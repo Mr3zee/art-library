@@ -20,7 +20,8 @@ body,
   position: fixed;
   outline: none;
   inset: 0;
-  overflow: hidden;
+  /* Not `hidden`: the focus on an object must not scroll the room to the parts of the light outside of it. */
+  overflow: clip;
   isolation: isolate;
   user-select: none;
   -webkit-font-smoothing: antialiased;
@@ -308,9 +309,10 @@ body,
 
 /* The air and the wall around the lamp shine. */
 .light-glow {
+  inset: -12%;
   mix-blend-mode: soft-light;
   background: radial-gradient(
-    ellipse 40% 62% at var(--lamp-x) 9%,
+    ellipse 34% 52% at calc(var(--lamp-x) + 12vw) 17%,
     color-mix(in srgb, var(--color-light) calc(var(--light-glow) * 240%), transparent),
     color-mix(in srgb, var(--color-light) calc(var(--light-glow) * 90%), transparent) 40%,
     transparent

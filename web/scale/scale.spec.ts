@@ -94,6 +94,11 @@ test('a tidy-up of the long shelf ends with all books in their places', async ({
   await page.keyboard.press('ArrowRight')
   await page.keyboard.press('Enter')
   await page.waitForTimeout(500)
+  // The focus on the duster and on its tags must not scroll the room.
+  await page.locator('.duster-handle').evaluate((handle) => {
+    handle.scrollIntoView({ block: 'end' })
+  })
+  expect(await page.locator('.room').evaluate((room) => room.scrollTop)).toBe(0)
   expect(await page.locator('.shelf-book').count()).toBeLessThan(400)
   await page.waitForTimeout(4000)
   const { problems, seen } = await scrollThrough(page, '.bookcase-scroller')
@@ -151,6 +156,7 @@ function scrollThrough(page: Page, selector: string): Promise<Findings> {
         maxElements = Math.max(maxElements, document.querySelectorAll('*').length)
         const page = document.documentElement
         if (page.scrollWidth > window.innerWidth) problems.add('The page is wider than the window.')
+        if (document.querySelector('.room')?.scrollTop !== 0) problems.add('The room itself is scrolled.')
         const frame = scroller.getBoundingClientRect()
         for (const row of scroller.querySelectorAll<HTMLElement>('.book-row')) {
           checkRow(row, frame)

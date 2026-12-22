@@ -1,7 +1,7 @@
 .reader {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .reader-book {
