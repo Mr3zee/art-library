@@ -1,6 +1,5 @@
 package io.github.mr3zee.artlibrary.library
 
-import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.account.AccountRole
@@ -17,7 +16,6 @@ import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
-import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 // The migrations in `db/library` create the tables and their constraints.
@@ -77,15 +75,6 @@ internal object ReadTable : Table("read") {
     val rating = short("rating").nullable()
     val review = text("review").nullable()
     val sequence = long("sequence").databaseGenerated()
-}
-
-/**
- * Runs a transaction that changes data. By default, Exposed runs a failed transaction again. When only the
- * answer to the commit is lost, the second run stores the change twice.
- */
-internal suspend fun <T> ServiceDatabase.change(block: JdbcTransaction.() -> T): T = query {
-    maxAttempts = 1
-    block()
 }
 
 /**

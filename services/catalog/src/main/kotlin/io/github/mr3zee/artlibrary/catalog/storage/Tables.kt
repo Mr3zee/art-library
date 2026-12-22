@@ -1,18 +1,7 @@
 package io.github.mr3zee.artlibrary.catalog.storage
 
-import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.java.javaUUID
-import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
-
-/**
- * Runs a transaction that changes data. Exposed repeats a failed transaction by default. When only the answer
- * of the commit is lost, the second run changes the data again.
- */
-internal suspend fun <T> ServiceDatabase.write(block: JdbcTransaction.() -> T): T = query {
-    maxAttempts = 1
-    block()
-}
 
 internal object Works : Table("work") {
     val id = javaUUID("id")

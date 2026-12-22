@@ -43,10 +43,13 @@ Run these commands in `web`:
 |---|---|
 | Build the Kotlin code for the web app and install all packages | `pnpm kotlin` |
 | Start the dev server on `http://localhost:5173` | `pnpm dev` |
-| Lint, check types, build | `pnpm lint`, `pnpm typecheck`, `pnpm build` |
+| Lint, check types, test, build | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
 
 Run `pnpm kotlin` first, and again after each change in `shared/*`. Then restart `pnpm dev`. The dev
 server sends `/api` to the gateway on port 8480. Set `GATEWAY_URL` to use another gateway.
+
+`pnpm dev` uses demo data in memory, and `pnpm build` uses the gateway on the origin of the page. Set
+`VITE_GATEWAY` to `demo` or `http` to select another one, see [web/README.md](web/README.md).
 
 `shared/client` compiles to an npm package with TypeScript definitions in
 `shared/client/build/dist/js/productionLibrary`. `web/package.json` has this directory as the `file:`
