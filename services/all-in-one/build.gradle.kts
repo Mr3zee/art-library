@@ -14,13 +14,7 @@ dependencies {
 
     testImplementation(testFixtures(projects.services.common))
     testImplementation(testFixtures(projects.services.catalog))
-    testImplementation(projects.shared.client)
-    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(projects.shared.clientTesting)
     testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.opentelemetry.sdk.testing)
-}
-
-// The tests that the in-memory gateway passes too.
-kotlin.sourceSets.test {
-    kotlin.srcDir(rootProject.file("shared/client/src/gatewayTest/kotlin"))
 }

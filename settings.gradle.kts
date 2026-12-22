@@ -16,6 +16,7 @@ include(
     ":shared:domain",
     ":shared:api",
     ":shared:client",
+    ":shared:client-testing",
     ":proto",
     ":services:common",
     ":services:gateway",

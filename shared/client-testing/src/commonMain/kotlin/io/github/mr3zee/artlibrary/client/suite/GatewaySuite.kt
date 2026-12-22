@@ -25,7 +25,7 @@ abstract class GatewaySuite {
     protected abstract fun run(test: suspend () -> Unit): TestResult
 }
 
-internal suspend fun assertError(status: Int, code: ApiErrorCode, call: suspend () -> Unit) {
+suspend fun assertError(status: Int, code: ApiErrorCode, call: suspend () -> Unit) {
     val exception = assertFailsWith<GatewayException> { call() }
     assertEquals(status to code, exception.status to exception.error?.code, exception.message)
 }
