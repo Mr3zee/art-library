@@ -1,0 +1,72 @@
+package io.github.mr3zee.artlibrary.client.library
+
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.domain.ShelfSort
+
+/**
+ * The bookcase, the cart next to it, and the feather duster.
+ *
+ * @property tallestMm the height of the tallest book of the library, or 0 without books
+ * @property held the book in the hand of the user, or `null`
+ * @property lastTidyUp the last use of the duster, or `null`
+ */
+data class BookcaseState(
+    val loading: Loading = Loading.NotStarted,
+    val shelves: List<BookRow> = emptyList(),
+    val cart: BookRow = BookRow(ItemPlace.Cart, name = "", books = emptyList(), boards = 1),
+    val tallestMm: Int = 0,
+    val held: HeldBook? = null,
+    val duster: Duster = Duster.OnHook,
+    val lastTidyUp: TidyUp? = null,
+    val notice: Notice? = null,
+) {
+    fun row(place: ItemPlace): BookRow? = if (place == ItemPlace.Cart) cart else shelves.find { it.place == place }
+}
+
+/**
+ * The books of a named shelf or of the cart, on one or more boards.
+ *
+ * @property books in the order of the list. While the user holds a book, the held book is at the place
+ * where it would land. When it can't land anywhere, no row has it.
+ */
+data class BookRow(val place: ItemPlace, val name: String, val books: List<PlacedBook>, val boards: Int)
+
+data class PlacedBook(val face: BookFace, val slot: BookSlot)
+
+/**
+ * @property origin the place where the user took the book
+ * @property target the place where the book lands, or `null` when the book goes back to [origin]
+ * @property isRefused the hand is over the cart, but a book with reads can't be on the cart
+ */
+data class HeldBook(
+    val face: BookFace,
+    val origin: ItemTarget,
+    val target: ItemTarget?,
+    val isRefused: Boolean = false,
+)
+
+sealed interface Duster {
+    data object OnHook : Duster
+    data object InHand : Duster
+
+    /** The duster offers the sort orders for this shelf. */
+    data class OverShelf(val shelfId: String) : Duster
+}
+
+/** @property number is different for each tidy-up */
+data class TidyUp(val shelfId: String, val sort: ShelfSort, val number: Int)
+
+/** A message that stays in the room until [BookcaseViewModel.dismissNotice] or the next action. */
+sealed interface Notice {
+    val text: String
+
+    /** The cart didn't take a book that has reads. */
+    data class CartRefused(val title: String) : Notice {
+        override val text: String get() = "You have read this book, so it stays in the library."
+    }
+
+    data class NotSaved(override val text: String) : Notice
+}
+
+enum class CarryDirection { LEFT, RIGHT, UP, DOWN }

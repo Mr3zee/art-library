@@ -44,6 +44,30 @@ class BookLookTest {
     }
 
     @Test
+    fun usesTypicalWidthWithoutMeasuredWidth() {
+        assertEquals(131, look(height = 200).widthMm)
+        assertEquals(150, BookLook.of(null, null, 200, emptyList(), "s", widthMm = 150).widthMm)
+        assertEquals(300, BookLook.of(null, null, 200, emptyList(), "s", widthMm = 900).widthMm)
+    }
+
+    @Test
+    fun variesTheBinding() {
+        val looks = List(500) { look(height = 210, seed = "edition-$it") }
+        assertEquals(BookBinding.entries.toSet(), looks.map { it.binding }.toSet())
+        assertEquals(SpineOrnament.entries.toSet(), looks.map { it.ornament }.toSet())
+        assertEquals(SpineTypeface.entries.toSet(), looks.map { it.typeface }.toSet())
+        assertEquals(setOf(true, false), looks.map { it.authorFirst }.toSet())
+        for (look in looks) {
+            assertEquals(look.binding == BookBinding.LEATHER, look.ornament == SpineOrnament.RAISED_BANDS)
+        }
+    }
+
+    @Test
+    fun smallBooksArePaperbacks() {
+        assertEquals(setOf(BookBinding.PAPER), List(50) { look(height = 175, seed = "$it").binding }.toSet())
+    }
+
+    @Test
     fun usesTheWholePalette() {
         val looks = List(500) { look(seed = "edition-$it") }
         assertEquals(clothPalette.toSet(), looks.map { it.spineColor }.toSet())
