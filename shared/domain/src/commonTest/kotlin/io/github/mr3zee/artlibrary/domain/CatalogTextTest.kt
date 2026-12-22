@@ -11,7 +11,7 @@ class CatalogTextTest {
 
     @Test
     fun findsAnIsbn() {
-        for (text in listOf("9780441172719", " 978-0-441-17271-9 ", "ISBN 9780441172719", "isbn: 978 0441172719", "ISBN-13: 9780441172719")) {
+        for (text in listOf("9780441172719", " 978-0-441-17271-9 ", "ISBN 9780441172719", "isbn: 978 0441172719", "ISBN-13: 9780441172719", "9780441172719,", "9780441172719.", "9780441172719 ;", "978\u00A00441172719", "\u200B9780441172719")) {
             assertEquals("9780441172719", isbn(text).isbn.value, text)
             assertEquals(false, isbn(text).isConverted, text)
         }
@@ -43,6 +43,13 @@ class CatalogTextTest {
         val texts = listOf("1984", "2666", "451", "1914-1918", "Dune", "ISBN", "isbn history", "11/22/63", "Catch-22", "The 39 Steps", "X")
         for (text in texts) assertEquals(CatalogText.Search(text), readCatalogText(text))
         assertEquals(CatalogText.Search("le guin"), readCatalogText("  le guin "))
+    }
+
+    @Test
+    fun splitsAListOfIsbns() {
+        assertEquals(listOf("9780441172719", "0441172717", "x"), readIsbnLines("9780441172719, 0441172717; x"))
+        assertEquals(listOf("9780441172719", "Dune, Frank Herbert"), readIsbnLines("9780441172719,\r\n\n Dune, Frank Herbert"))
+        assertEquals(emptyList(), readIsbnLines(" \n"))
     }
 
     @Test

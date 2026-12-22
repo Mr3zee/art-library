@@ -44,8 +44,7 @@ class TypedDateTest {
         assertEquals(ValidationError.WRONG_FORMAT, problem.error)
         assertEquals("This date has two meanings. Write the month as a word, for example 3 April 2015.", problem.message)
         problem("3-4-2015")
-        problem("0/4/2015")
-        problem("4/0/2015")
+        for (text in listOf("0/5/2015", "5/0/2015", "0-5-2015")) assertEquals("This date doesn't exist.", problem(text).message)
     }
 
     @Test
@@ -53,7 +52,7 @@ class TypedDateTest {
         for (text in listOf("March 2015", "mar 2015", "Mar. 2015", "MARCH, 2015", "2015 March")) {
             assertEquals("2015-03", read(text), text)
         }
-        for (text in listOf("14 March 2015", "14th March 2015", "March 14, 2015", "Mar 14th 2015", "2015 march 14", "14-Mar-2015")) {
+        for (text in listOf("14 March 2015", "14th March 2015", "14th of March 2015", "14\u00A0March\u202F2015", "\uFEFF14 March 2015", "March 14, 2015", "Mar 14th 2015", "2015 march 14", "14-Mar-2015")) {
             assertEquals("2015-03-14", read(text), text)
         }
         assertEquals("2015-09", read("Sept 2015"))

@@ -24,10 +24,10 @@ private val WRONG_FORMAT =
  * - `14.03.2015`: with dots, the day is always first.
  * - `14/3/2015`, `3/14/2015`: with `/` or `-`, the number above 12 is the day. When both numbers can be the month, the
  *   date has two meanings, and the result is an error.
- * - `March 2015`, `14 Mar 2015`, `March 14th, 2015`: an English month name with 3 or more letters, in any order.
+ * - `March 2015`, `14 Mar 2015`, `14th of March 2015`, `March 14th, 2015`: an English month name with 3 or more letters, in any order.
  */
 fun parseTypedDate(text: String): Validation<PartialDate> {
-    val clean = text.trim().lowercase().replace('\u2013', '-').replace(SPACE_AROUND_SEPARATOR, "$1")
+    val clean = text.withPlainSpaces().trim().lowercase().replace('\u2013', '-').replace(SPACE_AROUND_SEPARATOR, "$1")
     if (clean.isEmpty()) return Validation.Invalid(ValidationError.TOO_SHORT, "Write a date.")
 
     YEAR_FIRST.matchEntire(clean)?.let { match ->
@@ -42,15 +42,15 @@ fun parseTypedDate(text: String): Validation<PartialDate> {
         val (first, separator, second, year) = match.destructured
         return parseYearLast(first.toInt(), separator, second.toInt(), year.toInt())
     }
-    return parseWords(clean.split(WORD_SEPARATOR).filter { it.isNotEmpty() })
+    return parseWords(clean.split(WORD_SEPARATOR).filter { it.isNotEmpty() && it != "of" })
 }
 
 private fun parseYearLast(first: Int, separator: String, second: Int, year: Int): Validation<PartialDate> = when {
-    separator == "." || first > 12 || first == second -> PartialDate.of(year, month = second, day = first)
+    separator == "." || first > 12 || first == second || first == 0 || second == 0 -> PartialDate.of(year, month = second, day = first)
     second > 12 -> PartialDate.of(year, month = first, day = second)
     else -> Validation.Invalid(
         ValidationError.WRONG_FORMAT,
-        "This date has two meanings. Write the month as a word, for example $first ${monthNames[(second - 1).coerceAtLeast(0)]} $year.",
+        "This date has two meanings. Write the month as a word, for example $first ${monthNames[second - 1]} $year.",
     )
 }
 

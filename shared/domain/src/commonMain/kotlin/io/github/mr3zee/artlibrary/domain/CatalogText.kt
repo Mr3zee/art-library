@@ -25,16 +25,27 @@ private val ISBN_WORD = Regex("^isbn(?:[-\\s]?1[03](?=[:\\s]))?[:\\s]*", RegexOp
  * titles.
  */
 fun readCatalogText(text: String): CatalogText {
-    val trimmed = text.trim()
+    val trimmed = text.withPlainSpaces().trim()
     if (trimmed.isEmpty()) return CatalogText.Blank
-    val number = trimmed.replace(ISBN_WORD, "")
-    val hasIsbnWord = number.length != trimmed.length && number.any { it.isDigit() }
+    val number = trimmed.replace(ISBN_WORD, "").trimEnd(',', '.', ';', ' ')
+    val hasIsbnWord = ISBN_WORD.containsMatchIn(trimmed) && number.any { it.isDigit() }
     if (hasIsbnWord || number.looksLikeIsbn()) return readIsbn(number)
     return when (val query = validateSearchQuery(trimmed)) {
         is Validation.Valid -> CatalogText.Search(query.value)
         is Validation.Invalid -> CatalogText.WrongSearch(query.message)
     }
 }
+
+private val LIST_SEPARATOR = Regex("[,;]")
+
+/**
+ * Splits a pasted list of ISBNs into its lines. A line with commas or semicolons is more than one line when one of its
+ * parts is an ISBN. Blank lines disappear.
+ */
+fun readIsbnLines(text: String): List<String> = text.lines().flatMap { line ->
+    val parts = line.split(LIST_SEPARATOR)
+    if (parts.any { readCatalogText(it) is CatalogText.Isbn }) parts else listOf(line)
+}.map { it.withPlainSpaces().trim() }.filter { it.isNotEmpty() }
 
 private fun String.looksLikeIsbn(): Boolean {
     val characters = filter { it.isLetterOrDigit() }
