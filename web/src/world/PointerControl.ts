@@ -58,6 +58,12 @@ interface Press {
   timer: ReturnType<typeof setTimeout> | undefined
 }
 
+/**
+ * Millimeters of a shelf for one pixel of the wheel. A notch of a wheel has the same pixels in each window, so it is one
+ * step in each window too.
+ */
+const WHEEL_MM = 1.05
+
 /** Turns the pointer into the actions of the room. A move costs one ray for each frame, and it draws nothing by itself. */
 export class PointerControl {
   private readonly engine: Engine
@@ -398,7 +404,7 @@ export class PointerControl {
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? this.height * 0.8 : 1
     const [x, y] = event.shiftKey && event.deltaX === 0 ? [event.deltaY, 0] : [event.deltaX, event.deltaY]
     if (this.engine.rig.canPan && Math.abs(x) > Math.abs(y)) this.engine.rig.panBy((x * unit) / this.scale)
-    else this.engine.travels[this.areaAt(event.clientX)].push((y * unit) / this.scale)
+    else this.engine.travels[this.areaAt(event.clientX)].push(y * unit * WHEEL_MM)
     if (this.isDragging) this.frame ||= requestAnimationFrame(this.carry)
   }
 }
