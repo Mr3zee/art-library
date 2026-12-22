@@ -17,11 +17,13 @@
 | ID | Work package | Depends on | Status |
 |---|---|---|---|
 | WP1 | Build skeleton: Gradle modules, one gRPC call through kotlinx-rpc, Kotlin to TypeScript export, Compose file, CI | | Done |
-| WPC | Contracts: `.proto` files, gateway HTTP types, client API interfaces, in-memory implementation of the client API, domain types | WP1 | In progress |
-| WP2 | `catalog` service: ISBN and title lookup, edition cache, cover storage | WPC | Planned |
-| WP3 | `library` service: accounts, sessions, items, reads, statuses, shelves, positions | WPC | Planned |
-| WP4 | `gateway` service and the HTTP client in `shared/client`: HTTP API, sign-in, covers | WPC | Planned |
-| WP5 | View models and web scene on the in-memory client API: bookcase, books, cart, card catalog, library card, default design, animations | WPC | Planned |
-| WP6 | Integration: web scene on the real API, end-to-end tests | WP2, WP3, WP4, WP5 | Planned |
+| WPC | Contracts: `.proto` files, gateway HTTP types, client API interfaces, in-memory implementation of the client API, domain types | WP1 | Done |
+| WP2 | `catalog` service: ISBN and title lookup, edition cache, cover storage | WPC | In review |
+| WP3 | `library` service: accounts, sessions, items, reads, statuses, shelves, positions | WPC | Done |
+| WP4 | `gateway` service and the HTTP client in `shared/client`: HTTP API, sign-in, covers | WPC | In review |
+| WP5a | View models and web scene on the in-memory client API: design tokens, room, bookcase, books, cart, open book with library card, drag, tidy-up. First visual demo | WPC | Done |
+| WP5c | Scale and craft pass on the scene: a test with 2,000 books (P-030), then material detail, light, motion with weight, textures at the resolution of the screen (P-029) | WP5a | In progress |
+| WP5b | Web scene, editing: reads, status, shelves, card catalog, sign-in, settings | WP5a, stakeholder feedback | Planned |
+| WP6 | Integration: web scene on the real API, web app in the image, end-to-end tests | WP2, WP3, WP4, WP5b | Planned |
 
 Each work package ends with a review by a separate agent and a green CI run.

@@ -1,0 +1,304 @@
+package io.github.mr3zee.artlibrary.library.collection
+
+import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.PartialDate
+import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.RgbColor
+import io.github.mr3zee.artlibrary.domain.afterNewRead
+import io.github.mr3zee.artlibrary.domain.optionalText
+import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
+import io.github.mr3zee.artlibrary.domain.validateIndex
+import io.github.mr3zee.artlibrary.domain.validateReview
+import io.github.mr3zee.artlibrary.domain.validateShelfName
+import io.github.mr3zee.artlibrary.library.AccountTable
+import io.github.mr3zee.artlibrary.library.CustomStatusTable
+import io.github.mr3zee.artlibrary.library.ErrorKind
+import io.github.mr3zee.artlibrary.library.ItemTable
+import io.github.mr3zee.artlibrary.library.ReadTable
+import io.github.mr3zee.artlibrary.library.ShelfTable
+import io.github.mr3zee.artlibrary.library.accountNotFound
+import io.github.mr3zee.artlibrary.library.change
+import io.github.mr3zee.artlibrary.library.fail
+import io.github.mr3zee.artlibrary.library.invalid
+import io.github.mr3zee.artlibrary.library.lockAccount
+import io.github.mr3zee.artlibrary.library.nowInMicros
+import io.github.mr3zee.artlibrary.library.orInvalid
+import io.github.mr3zee.artlibrary.library.parseId
+import kotlin.time.Clock
+import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.anyFrom
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+
+/**
+ * Items, reads, shelves, the cart, and custom statuses. `library.proto` has the rules of each function.
+ *
+ * Each function first checks the values. Then it starts the transaction, which checks the IDs and the
+ * state, in this order.
+ */
+class Libraries(private val database: ServiceDatabase, private val clock: Clock) {
+    suspend fun get(accountId: String): Library = database.query {
+        // All queries see the data of the same moment, so the revision matches the data.
+        exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+        val account = parseId(accountId)
+            ?.let { id -> AccountTable.selectAll().where { AccountTable.id eq id }.singleOrNull() }
+            ?: accountNotFound()
+        AccountLibrary(this, account[AccountTable.id]).load(account[AccountTable.revision])
+    }
+
+    // Items.
+
+    suspend fun addItem(accountId: String, editionId: String, target: Target): Created {
+        checkIndex(target.index)
+        val edition = parseId(editionId) ?: invalid("The edition ID isn't valid.")
+        val itemId = Uuid.random()
+        return Created(itemId, change(accountId) {
+            val place = place(target.place)
+            if (hasEdition(edition)) fail(ErrorKind.ALREADY_EXISTS, "You have this book already.")
+            val status = initialStatus(place)
+            val item = Item(itemId, edition, place, status, format = null, reads = emptyList(), clock.nowInMicros())
+            val order = itemIds(place).inserted(itemId, target.index)
+            insertItem(item, order.indexOf(itemId))
+            setItemOrder(order)
+            changeOf(place, items = listOf(item))
+        })
+    }
+
+    suspend fun moveItem(accountId: String, itemId: String, target: Target): LibraryChange {
+        checkIndex(target.index)
+        return change(accountId) {
+            val item = item(itemId)
+            val place = place(target.place)
+            if (place == Place.Cart && item.reads.isNotEmpty()) {
+                fail(ErrorKind.WRONG_STATE, "This book has reads, so it can't move to the cart.")
+            }
+            val status = if (item.place == Place.Cart || place == Place.Cart) initialStatus(place) else item.status
+            val order = (itemIds(place) - item.id).inserted(item.id, target.index)
+            updateItem(item.id) {
+                it[shelfId] = place.shelfId
+                it[position] = order.indexOf(item.id)
+                it.setStatus(status)
+            }
+            setItemOrder(order)
+            if (item.place != place) setItemOrder(itemIds(item.place))
+            changeOf(item.place, place, items = listOf(item.copy(place = place, status = status)))
+        }
+    }
+
+    suspend fun removeItem(accountId: String, itemId: String): LibraryChange = change(accountId) {
+        val item = item(itemId)
+        ItemTable.deleteWhere { id eq item.id }
+        setItemOrder(itemIds(item.place))
+        changeOf(item.place).copy(removedItemIds = listOf(item.id))
+    }
+
+    suspend fun setStatus(accountId: String, itemId: String, status: ItemStatus): LibraryChange = change(accountId) {
+        val item = item(itemId)
+        val newStatus = when (status) {
+            is ItemStatus.BuiltIn -> status
+            is ItemStatus.Custom -> ItemStatus.Custom(customStatus(status.id).toString())
+        }
+        item.checkOnShelf()
+        updateItem(item.id) { it.setStatus(newStatus) }
+        changeOf(items = listOf(item.copy(status = newStatus)))
+    }
+
+    suspend fun setFormat(accountId: String, itemId: String, format: BookFormat?): LibraryChange = change(accountId) {
+        val item = item(itemId)
+        updateItem(item.id) { it[ItemTable.format] = format }
+        changeOf(items = listOf(item.copy(format = format)))
+    }
+
+    // Reads.
+
+    suspend fun addRead(accountId: String, itemId: String, values: ReadValues): Created {
+        val checked = values.checked()
+        val readId = Uuid.random()
+        return Created(readId, change(accountId) {
+            val item = item(itemId)
+            item.checkOnShelf()
+            ReadTable.insert {
+                it[id] = readId
+                it[ReadTable.itemId] = item.id
+                it.setRead(checked)
+            }
+            updateItem(item.id) { it.setStatus(item.status?.afterNewRead()) }
+            changeOf(items = items(listOf(item.id)))
+        })
+    }
+
+    suspend fun updateRead(accountId: String, readId: String, values: ReadValues): LibraryChange {
+        val checked = values.checked()
+        return change(accountId) {
+            val (item, read) = itemWithRead(readId)
+            ReadTable.update({ ReadTable.id eq read.id }) { it.setRead(checked) }
+            changeOf(items = items(listOf(item.id)))
+        }
+    }
+
+    suspend fun deleteRead(accountId: String, readId: String): LibraryChange = change(accountId) {
+        val (item, read) = itemWithRead(readId)
+        ReadTable.deleteWhere { id eq read.id }
+        changeOf(items = listOf(item.copy(reads = item.reads - read)))
+    }
+
+    // Shelves.
+
+    suspend fun createShelf(accountId: String, name: String, index: Int): Created {
+        checkIndex(index)
+        val shelfName = validateShelfName(name).orInvalid()
+        val shelfId = Uuid.random()
+        return Created(shelfId, change(accountId) {
+            val order = shelfIds().inserted(shelfId, index)
+            insertShelf(shelfId, shelfName, order.indexOf(shelfId))
+            setShelfOrder(order)
+            changeOf(Place.OnShelf(shelfId)).copy(shelfOrder = order)
+        })
+    }
+
+    suspend fun renameShelf(accountId: String, shelfId: String, name: String): LibraryChange {
+        val newName = validateShelfName(name).orInvalid()
+        return change(accountId) {
+            val shelf = shelf(shelfId)
+            ShelfTable.update({ ShelfTable.id eq shelf }) { it[ShelfTable.name] = newName }
+            changeOf(Place.OnShelf(shelf))
+        }
+    }
+
+    suspend fun moveShelf(accountId: String, shelfId: String, index: Int): LibraryChange {
+        checkIndex(index)
+        return change(accountId) {
+            val shelf = shelf(shelfId)
+            val order = (shelfIds() - shelf).inserted(shelf, index)
+            setShelfOrder(order)
+            changeOf().copy(shelfOrder = order)
+        }
+    }
+
+    suspend fun reorderShelf(accountId: String, shelfId: String, itemIds: List<String>): LibraryChange =
+        change(accountId) {
+            val place = Place.OnShelf(shelf(shelfId))
+            val order = itemIds.map(::parseId)
+            // The size also finds an ID that is in the request twice.
+            val current = itemIds(place)
+            if (order.size != current.size || order.toSet() != current.toSet()) {
+                fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.")
+            }
+            setItemOrder(order.filterNotNull())
+            changeOf(place)
+        }
+
+    suspend fun deleteShelf(accountId: String, shelfId: String, moveItemsToShelfId: String?): LibraryChange {
+        val targetId = optionalText(moveItemsToShelfId)
+        if (targetId.equals(shelfId, ignoreCase = true)) invalid("The books can't move to the shelf that you delete.")
+        return change(accountId) {
+            val shelf = shelf(shelfId)
+            val target = targetId?.let { Place.OnShelf(shelf(it)) }
+            val order = shelfIds() - shelf
+            if (order.isEmpty()) fail(ErrorKind.WRONG_STATE, "The bookcase needs at least one shelf.")
+            val moved = itemIds(Place.OnShelf(shelf))
+            if (moved.isNotEmpty() && target == null) {
+                fail(ErrorKind.WRONG_STATE, "The shelf has books. Select another shelf for them.")
+            }
+
+            val change = if (target == null || moved.isEmpty()) changeOf() else {
+                val targetOrder = itemIds(target) + moved
+                ItemTable.update({ ItemTable.shelfId eq shelf }) { it[ItemTable.shelfId] = target.shelfId }
+                setItemOrder(targetOrder)
+                changeOf(target, items = items(moved))
+            }
+            ShelfTable.deleteWhere { id eq shelf }
+            setShelfOrder(order)
+            change.copy(shelfOrder = order)
+        }
+    }
+
+    // Custom statuses.
+
+    suspend fun createCustomStatus(accountId: String, name: String, color: String): Created {
+        val statusName = validateCustomStatusName(name).orInvalid()
+        val statusColor = RgbColor.parse(color).orInvalid().toString()
+        val statusId = Uuid.random()
+        return Created(statusId, change(accountId) {
+            if (customStatuses().size >= LibraryLimits.MAX_CUSTOM_STATUSES) {
+                fail(
+                    ErrorKind.LIMIT_REACHED,
+                    "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.",
+                )
+            }
+            insertCustomStatus(statusId, statusName, statusColor)
+            changeOf().copy(customStatuses = customStatuses())
+        })
+    }
+
+    suspend fun updateCustomStatus(accountId: String, statusId: String, name: String, color: String): LibraryChange {
+        val newName = validateCustomStatusName(name).orInvalid()
+        val newColor = RgbColor.parse(color).orInvalid().toString()
+        return change(accountId) {
+            val status = customStatus(statusId)
+            CustomStatusTable.update({ CustomStatusTable.id eq status }) {
+                it[CustomStatusTable.name] = newName
+                it[CustomStatusTable.color] = newColor
+            }
+            changeOf().copy(customStatuses = customStatuses())
+        }
+    }
+
+    suspend fun deleteCustomStatus(accountId: String, statusId: String, replacement: BuiltInStatus): LibraryChange =
+        change(accountId) {
+            val status = customStatus(statusId)
+            val itemIds = itemsWithStatus(status)
+            ItemTable.update({ ItemTable.id eq anyFrom(itemIds) }) { it.setStatus(ItemStatus.BuiltIn(replacement)) }
+            CustomStatusTable.deleteWhere { id eq status }
+            changeOf(items = items(itemIds)).copy(customStatuses = customStatuses())
+        }
+
+    /** Runs one change of an account, and increases the revision by 1 when [block] doesn't throw. */
+    private suspend fun change(accountId: String, block: AccountLibrary.() -> LibraryChange): LibraryChange =
+        database.change {
+            val account = lockAccount(parseId(accountId))
+            val id = account[AccountTable.id]
+            val revision = account[AccountTable.revision] + 1
+            val change = AccountLibrary(this, id).block()
+            AccountTable.update({ AccountTable.id eq id }) { it[AccountTable.revision] = revision }
+            change.copy(revision = revision)
+        }
+}
+
+private fun initialStatus(place: Place): ItemStatus? = when (place) {
+    Place.Cart -> null
+    is Place.OnShelf -> ItemStatus.INITIAL
+}
+
+private fun Item.checkOnShelf() {
+    if (place == Place.Cart) fail(ErrorKind.WRONG_STATE, "This book is on the cart. Move it to a shelf first.")
+}
+
+private fun checkIndex(index: Int) {
+    validateIndex(index, size = 0).orInvalid()
+}
+
+private fun List<Uuid>.inserted(id: Uuid, index: Int): List<Uuid> {
+    val position = validateIndex(index, size).orInvalid()
+    return take(position) + id + drop(position)
+}
+
+private fun ReadValues.checked() = ReadValues(
+    date = PartialDate.parse(date).orInvalid().toString(),
+    rating = rating?.let { Rating.of(it).orInvalid().value },
+    review = validateReview(review).orInvalid().ifEmpty { null },
+)
+
+private fun UpdateBuilder<*>.setRead(values: ReadValues) {
+    this[ReadTable.date] = values.date
+    this[ReadTable.rating] = values.rating?.toShort()
+    this[ReadTable.review] = values.review
+}

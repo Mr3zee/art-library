@@ -4,11 +4,9 @@ package io.github.mr3zee.artlibrary.client.js
 
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import kotlin.time.Duration.Companion.milliseconds
-
-/** The client for the gateway on the origin of the page. All view models share it. */
-internal val gateway by lazy { GatewayClient(baseUrl = js("globalThis.location.origin") as String) }
 
 /**
  * A gateway for the functions that create view models. TypeScript can't call the gateway itself. View
@@ -16,13 +14,15 @@ internal val gateway by lazy { GatewayClient(baseUrl = js("globalThis.location.o
  */
 @JsExport
 @JsName("Gateway")
-class JsGateway internal constructor(internal val api: GatewayApi)
+class JsGateway internal constructor(internal val api: GatewayApi) {
+    internal val library = LibraryStore(api.library)
+}
 
 /** Returns the gateway on the origin of the page. Each call returns the same client. */
 @JsExport
 fun getHttpGateway(): JsGateway = httpGateway
 
-private val httpGateway by lazy { JsGateway(gateway) }
+private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalThis.location.origin") as String)) }
 
 /**
  * Creates a gateway without a server. It has about 40 books, and the data is lost when the page closes.

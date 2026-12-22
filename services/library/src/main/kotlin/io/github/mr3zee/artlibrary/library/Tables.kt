@@ -1,0 +1,112 @@
+package io.github.mr3zee.artlibrary.library
+
+import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.account.AccountRole
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
+import kotlin.time.toKotlinInstant
+import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
+import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
+import org.jetbrains.exposed.v1.jdbc.selectAll
+
+// The migrations in `db/library` create the tables and their constraints.
+
+internal object AccountTable : Table("account") {
+    val id = uuid("id")
+    val userName = text("user_name")
+    val displayName = text("display_name")
+    val passwordHash = text("password_hash")
+    val role = enumerationByName<AccountRole>("role", 20)
+    val revision = long("revision").databaseGenerated()
+    val createdAt = timestampWithTimeZone("created_at")
+}
+
+internal object SessionTable : Table("session") {
+    val tokenHash = binary("token_hash")
+    val accountId = uuid("account_id")
+    val expiresAt = timestampWithTimeZone("expires_at")
+}
+
+internal object InviteTable : Table("invite") {
+    val codeHash = binary("code_hash")
+    val expiresAt = timestampWithTimeZone("expires_at")
+}
+
+internal object ShelfTable : Table("shelf") {
+    val id = uuid("id")
+    val accountId = uuid("account_id")
+    val name = text("name")
+    val position = integer("position")
+}
+
+internal object CustomStatusTable : Table("custom_status") {
+    val id = uuid("id")
+    val accountId = uuid("account_id")
+    val name = text("name")
+    val color = text("color")
+    val sequence = long("sequence").databaseGenerated()
+}
+
+internal object ItemTable : Table("item") {
+    val id = uuid("id")
+    val accountId = uuid("account_id")
+    val editionId = uuid("edition_id")
+    val shelfId = uuid("shelf_id").nullable()
+    val position = integer("position")
+    val builtInStatus = enumerationByName<BuiltInStatus>("built_in_status", 20).nullable()
+    val customStatusId = uuid("custom_status_id").nullable()
+    val format = enumerationByName<BookFormat>("format", 20).nullable()
+    val addedAt = timestampWithTimeZone("added_at")
+}
+
+internal object ReadTable : Table("read") {
+    val id = uuid("id")
+    val itemId = uuid("item_id")
+    val date = text("date")
+    val rating = short("rating").nullable()
+    val review = text("review").nullable()
+    val sequence = long("sequence").databaseGenerated()
+}
+
+/**
+ * Runs a transaction that changes data. By default, Exposed runs a failed transaction again. When only the
+ * answer to the commit is lost, the second run stores the change twice.
+ */
+internal suspend fun <T> ServiceDatabase.change(block: JdbcTransaction.() -> T): T = query {
+    maxAttempts = 1
+    block()
+}
+
+/**
+ * Finds an account and locks its row until the end of the transaction. All changes of the library and of
+ * the password of one account take this lock, so they run one after the other.
+ */
+internal fun lockAccount(id: Uuid?): ResultRow =
+    id?.let {
+        AccountTable.selectAll().where { AccountTable.id eq it }
+            .forUpdate(ForUpdateOption.PostgreSQL.ForNoKeyUpdate)
+            .singleOrNull()
+    } ?: accountNotFound()
+
+internal fun accountNotFound(): Nothing = notFound("This account doesn't exist.")
+
+/** Returns `null` for a text that isn't a UUID. No entity has such an ID. */
+internal fun parseId(text: String): Uuid? = Uuid.parseHexDashOrNull(text)
+
+/** The current time with the precision of Postgres, so that a stored time and a returned time are equal. */
+internal fun Clock.nowInMicros(): Instant = now().toJavaInstant().truncatedTo(ChronoUnit.MICROS).toKotlinInstant()
+
+internal fun Instant.toSql(): OffsetDateTime = toJavaInstant().atOffset(ZoneOffset.UTC)
+
+internal fun OffsetDateTime.toKotlin(): Instant = toInstant().toKotlinInstant()

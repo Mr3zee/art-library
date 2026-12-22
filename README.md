@@ -4,8 +4,8 @@ A personal digital library for books, movies and series, music, and video games.
 shelves and every control is an object in the room. You host your own instance, and instances
 connect to each other, and friends visit each other's libraries.
 
-Status: early development. Milestone 1 (books on one local instance) is in progress. The build
-skeleton runs: a web page looks up one hard-coded book through the gateway and the catalog.
+Status: early development. Milestone 1 (books on one local instance) is in progress. The services
+start and the contracts are final, but the app has no features yet.
 
 ## Documentation
 
@@ -75,6 +75,8 @@ The services read environment variables:
 | `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
+| `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
+| `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
 
 The Gradle `run` tasks and the Compose file set the passwords of the development database. All other

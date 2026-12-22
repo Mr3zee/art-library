@@ -52,6 +52,8 @@ services:
     environment:
       LIBRARY_DB_URL: jdbc:postgresql://postgres:5432/library
       LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
+      INSTANCE_NAME: ${INSTANCE_NAME:-}
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     depends_on:
       postgres:

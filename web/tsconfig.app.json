@@ -8,6 +8,8 @@
     "types": ["vite/client"],
     "jsx": "react-jsx",
     "noEmit": true,
+    "allowImportingTsExtensions": true,
+    "resolveJsonModule": true,
     "strict": true,
     "verbatimModuleSyntax": true,
     "erasableSyntaxOnly": true,
@@ -17,5 +19,6 @@
     "noUnusedParameters": true,
     "noFallthroughCasesInSwitch": true
   },
-  "include": ["src"]
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
 }

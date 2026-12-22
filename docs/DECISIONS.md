@@ -34,6 +34,13 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-023 | 2026-12-22 | Unread is a built-in status for a library book that the user didn't start. Every library book has a status. The built-in statuses are unread, reading, read, postponed, and dropped. This row replaces the list in P-020. | Question |
 | P-024 | 2026-12-22 | The date of a read is a day, a month, or a year. | Question |
 | P-025 | 2026-12-22 | A named shelf is a section of the bookcase. When a board of the section is full, the section gets one more board. A named shelf has no limit on books. | Question |
+| P-026 | 2026-12-22 | The stakeholder approved the direction of the first visual demo: the room, the bookcase, the books, the cart, the open book with the library card, drag, and tidy-up. | Demo |
+| P-027 | 2026-12-22 | The spine of a book has a sticker with the rating of the latest read. The sticker doesn't show the year. A book without a rated read has no sticker. | Demo |
+| P-028 | 2026-12-22 | A wide bookcase has two or more bays. The named shelves fill the bays in turn. | Demo |
+| P-029 | 2026-12-22 | The scene must feel tactile, not like plastic: more detail in the materials, better animations, and higher resolution. | Demo |
+| P-030 | 2026-12-22 | The scene works with a library of 2,000 books: the visuals don't break and the motion stays smooth. A test proves it. | Demo |
+| P-031 | 2026-12-22 | The craft pass of P-029 covers four parts: book surfaces, wood and furniture, light and shadow, and motion. Higher resolution means sharp textures and text on a high-density screen. | Question |
+| P-032 | 2026-12-22 | The library has quiet physical sounds. The sounds are on by default, and the settings drawer has a switch for them. | Question |
 
 ## Technical decisions
 
@@ -98,4 +105,15 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 
 ## Open questions
 
+| T-057 | 2026-12-22 | Google Books is a source only when `CATALOG_GOOGLE_BOOKS_API_KEY` is set. This row replaces the "need no key" part of T-012. | Google Books rejects a request without a key (HTTP 429, quota 0). |
+| T-058 | 2026-12-22 | The catalog stores each cover as a JPEG with quality 0.9 and the original pixel size. TwelveMonkeys `imageio-webp` decodes WebP. | One stored format. The JDK has no WebP decoder. |
+| T-059 | 2026-12-22 | A source that isn't the last one gets at most 5 of the 8 seconds of a catalog call. Equal lookups at the same time share one request to the source. | A slow Open Library leaves time for Google Books. Two users who add the same book cause one request. |
+| T-060 | 2026-12-22 | Password hashes are Argon2id from Bouncy Castle with 19 MiB, 2 iterations, and parallelism 1. The hash stores its parameters, and a sign-in upgrades an old hash. | The parameters are a minimum configuration from OWASP. A later increase needs no migration. |
+| T-061 | 2026-12-22 | Attempt limits: 10 for each user name in 15 minutes and 100 for the instance in 1 minute. Sign-in, registration, and password change have separate counts. The counts are in memory. | A stranger with wrong sign-ins must not block a password change from a valid session. A count in the database isn't needed for one process. |
+| T-062 | 2026-12-22 | `ResolveSession` writes the session row only when the stored expiry is more than 5 minutes behind the new expiry. This row adds to T-040. | A page with many covers sends many requests with one session, and each write waits for the same row. |
+| T-063 | 2026-12-22 | An item has its shelf and its position in the `item` table. The cart is a null shelf. There is no `placement` table. Each change locks the account row and runs one time. | One constraint covers the positions on shelves and on the cart. Exposed repeats a failed transaction by default, and a repeat can store a change twice. |
+| T-064 | 2026-12-22 | The gateway has no session cache. A request has one deadline of 13 seconds for all its calls to the services. The client stops after 15 seconds. | The end of a session takes effect at once. The gateway must not send a change after the client stopped and reloaded. |
+| T-065 | 2026-12-22 | The view models compute the layout of the bookcase in millimeters. All library changes go through one store that sends one change at a time, shows the change before the answer, and rolls back or reloads. | The mobile apps reuse the layout and the store. The store implements T-042 and T-044 in one place. |
+| T-066 | 2026-12-22 | The web app uses demo data only in the development server or when `VITE_GATEWAY=demo` is set. | A production build with demo data loses every change on reload and shows no error. |
+| T-067 | 2026-12-22 | Agents don't run recursive deletes, kills by name, Docker removals outside their own Compose project, or git commands that discard work. The project has deny rules for these commands in `.claude/settings.local.json`. | Several agents and the other work of the stakeholder share one machine. |
 None.
