@@ -73,6 +73,13 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | T-032 | 2026-12-22 | The catalog owns the cover files. The gateway reads a cover with a server-streaming gRPC call (chunks of at most 64 KiB) and serves it with an immutable cache header. The key of a cover is the hash of its content. An upload is one unary call of at most 2 MiB. | The services need no shared volume. |
 | T-033 | 2026-12-22 | `services/common` registers its own grpc-java transport providers. They set the bind address and add the OpenTelemetry interceptors. | kotlinx-rpc build 191 listens on all network interfaces and accepts no grpc-java interceptor. Upstream has builder factories after build 191, which can replace the providers. |
 | T-034 | 2026-12-22 | The OpenTelemetry SDK runs in the service with library instrumentation, not with the Java agent. | The all-in-one image and the service images need no extra file or JVM flag. |
+| T-035 | 2026-12-22 | The contracts are merged before the services: the `.proto` files, the gateway HTTP types, and the client API interfaces with an in-memory implementation. | The catalog, library, gateway, and web scene work packages run in parallel against the contracts. |
+| T-036 | 2026-12-22 | Every library item is on a shelf. A new account has one shelf. A wishlist item is on the cart. | An item always has a visible place in the room. |
+| T-037 | 2026-12-22 | The client computes the order of a tidy-up with the sort rules in `shared/domain`, then sends the new order of the shelf. | The sort keys (author, title, color) are in the catalog and the positions are in the library. The client has both. |
+| T-038 | 2026-12-22 | The result of a title search is text only. The catalog stores an edition and its cover when the user picks a result. | The results are index cards in the card catalog. The catalog doesn't store editions that no user picked. |
+| T-039 | 2026-12-22 | A service trusts each gRPC caller. The gateway resolves the session and sends the account ID in each request to `library`. | Internal gRPC listens on the internal network only. Federation gets its own authenticated service in milestone 2. |
+| T-040 | 2026-12-22 | A session token is 256 random bits. The `library` database stores the SHA-256 hash of the token. A session ends 30 days after its last use. | A copy of the database doesn't give valid tokens. |
+| T-041 | 2026-12-22 | A move from the library to the wishlist is rejected when the item has reads. | The move deletes the status, and the reads have no meaning on the wishlist. |
 
 ## Open questions
 
