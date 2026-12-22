@@ -13,6 +13,21 @@ RUN --mount=type=cache,target=/root/.gradle \
       :services:gateway:installDist \
       :services:all-in-one:installDist
 
+# The Kotlin code of the web app, as an npm package.
+FROM build AS client
+RUN --mount=type=cache,target=/root/.gradle \
+    ./gradlew --no-daemon --console=plain :shared:client:jsBrowserProductionLibraryDistribution
+
+FROM node:26-slim AS web
+WORKDIR /src/web
+COPY web/package.json web/pnpm-lock.yaml ./
+RUN npm install --global "$(node --print 'require("./package.json").packageManager')"
+COPY --from=client /src/shared/client/build/dist/js/productionLibrary ../shared/client/build/dist/js/productionLibrary
+RUN --mount=type=cache,target=/pnpm-store \
+    pnpm install --frozen-lockfile --store-dir /pnpm-store
+COPY web .
+RUN pnpm build
+
 FROM eclipse-temurin:21-jre AS runtime
 RUN useradd --system --no-create-home app \
     # A new volume on this directory gets its owner.
@@ -39,13 +54,17 @@ ENTRYPOINT ["/app/bin/library"]
 
 FROM runtime AS gateway
 ENV GATEWAY_HTTP_HOST=0.0.0.0
+ENV GATEWAY_WEB_DIR=/web
 COPY --from=build /src/services/gateway/build/install/gateway /app
+COPY --from=web /src/web/dist /web
 EXPOSE 8480
 ENTRYPOINT ["/app/bin/gateway"]
 
 FROM runtime AS all-in-one
 ENV GATEWAY_HTTP_HOST=0.0.0.0
 ENV CATALOG_COVER_DIR=/data/covers
+ENV GATEWAY_WEB_DIR=/web
 COPY --from=build /src/services/all-in-one/build/install/all-in-one /app
+COPY --from=web /src/web/dist /web
 EXPOSE 8480
 ENTRYPOINT ["/app/bin/all-in-one"]
