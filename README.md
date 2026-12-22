@@ -86,7 +86,7 @@ The book data comes from Open Library and Google Books:
   [Books API](https://developers.google.com/books/docs/v1/using#APIKey). Without a key, the catalog asks
   only Open Library.
 - [Open Library](https://openlibrary.org/developers/api) accepts 1 request per second. It accepts 3 when
-  `CATALOG_USER_AGENT` has a contact, for example `MyLibrary (me@example.org)`.
+  `CATALOG_USER_AGENT` has an email address or a URL, for example `MyLibrary (me@example.org)`.
 
 To change the ports and the passwords of the Compose file, copy
 [`deploy/.env.example`](deploy/.env.example) to `deploy/.env`.

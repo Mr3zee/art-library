@@ -2,7 +2,6 @@ package io.github.mr3zee.artlibrary.catalog.core
 
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException.Kind
 import io.github.mr3zee.artlibrary.catalog.cover.CoverService
-import io.github.mr3zee.artlibrary.catalog.source.BookSource
 import io.github.mr3zee.artlibrary.catalog.source.SourceHttp
 import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
 import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
@@ -19,16 +18,12 @@ import kotlinx.coroutines.CoroutineScope
 import java.util.UUID
 import kotlin.time.Duration
 
-/**
- * The editions of the catalog. `catalog.proto` has the rules of each function.
- *
- * @param sources in the order in which a lookup asks them
- */
+/** The editions of the catalog. `catalog.proto` has the rules of each function. */
 internal class EditionService(
     private val editions: EditionRepository,
     private val covers: CoverService,
     private val http: SourceHttp,
-    private val sources: List<BookSource>,
+    private val sources: SourceQueries,
     scope: CoroutineScope,
     private val sourceTimeLimit: Duration,
 ) {
@@ -42,21 +37,9 @@ internal class EditionService(
         return flights.run(isbn) {
             val budget = SourceBudget(sourceTimeLimit)
             val stored = editions.findByIsbn(isbn.value)
-                ?: editions.store(fetchByIsbn(isbn, budget).withinLimits())
+                ?: editions.store(sources.findByIsbn(isbn, budget).withinLimits())
             withCover(stored, budget)
         }
-    }
-
-    private suspend fun fetchByIsbn(isbn: Isbn13, budget: SourceBudget): SourceEdition {
-        var allAnswered = true
-        for (source in sources) {
-            when (val answer = budget.ask(source.name, isLast = source == sources.last()) { source.findByIsbn(isbn) }) {
-                is Answer.Value -> answer.value?.let { return it }
-                Answer.Unavailable -> allAnswered = false
-            }
-        }
-        if (allAnswered) notFound("No edition has the ISBN $isbn.")
-        unavailable("A source of book data doesn't answer. Try again later.")
     }
 
     suspend fun search(query: String, limit: Int): List<Candidate> {
@@ -64,20 +47,7 @@ internal class EditionService(
         validateSearchLimit(limit).orInvalid()
         if (words.isEmpty()) return emptyList()
 
-        val budget = SourceBudget(sourceTimeLimit)
-        val found = mutableListOf<Candidate>()
-        var anyAnswered = false
-        for (source in sources) {
-            if (found.size >= limit) break
-            val answer = budget.ask(source.name, isLast = source == sources.last()) { source.search(words, limit) }
-            if (answer is Answer.Value) {
-                anyAnswered = true
-                val known = found.mapNotNullTo(mutableSetOf()) { it.isbn13 }
-                found += answer.value.filter { it.isbn13 == null || it.isbn13 !in known }
-            }
-        }
-        if (!anyAnswered) unavailable("No source of book data answers. Try again later.")
-        return found.take(limit)
+        return sources.search(words, limit, SourceBudget(sourceTimeLimit))
     }
 
     suspend fun import(source: EditionSource?, key: String): Edition {
@@ -89,17 +59,8 @@ internal class EditionService(
         return flights.run(source to key) {
             val budget = SourceBudget(sourceTimeLimit)
             val stored = editions.findByKey(source, key)
-                ?: editions.store(fetchByKey(source, key, budget).withinLimits(), requestedKey = key)
+                ?: editions.store(sources.findByKey(source, key, budget).withinLimits(), requestedKey = key)
             withCover(stored, budget)
-        }
-    }
-
-    private suspend fun fetchByKey(source: EditionSource, key: String, budget: SourceBudget): SourceEdition {
-        val client = sources.find { it.source == source }
-            ?: unavailable("This source isn't set up on this instance.")
-        return when (val answer = budget.ask(client.name) { client.findByKey(key) }) {
-            is Answer.Value -> answer.value ?: notFound("The source doesn't have this edition.")
-            Answer.Unavailable -> unavailable("${client.name} doesn't answer. Try again later.")
         }
     }
 
@@ -149,8 +110,6 @@ internal class EditionService(
         const val MAX_IDS = 500
     }
 }
-
-private fun unavailable(message: String): Nothing = throw CatalogException(Kind.UNAVAILABLE, message)
 
 private val UUID_FORMAT = Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 

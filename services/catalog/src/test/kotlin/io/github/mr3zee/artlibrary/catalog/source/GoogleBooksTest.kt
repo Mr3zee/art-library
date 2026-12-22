@@ -60,17 +60,17 @@ class GoogleBooksTest {
 
     @Test
     fun returnsNullForUnknownVolume() = runBlocking {
-        web.json("$GOOGLE_BOOKS?q", "googlebooks/search-none.json")
+        web.json("$GOOGLE_BOOKS?q*", "googlebooks/search-none.json")
         assertNull(source.findByIsbn(isbn("9799999999990")))
         assertNull(source.findByKey("zzz"))
         // The search returned a volume with another ISBN.
-        web.json("$GOOGLE_BOOKS?q", "googlebooks/search-google-story.json")
+        web.json("$GOOGLE_BOOKS?q*", "googlebooks/search-google-story.json")
         assertNull(source.findByIsbn(isbn("9780140328721")))
     }
 
     @Test
     fun searches() = runBlocking {
-        web.json("$GOOGLE_BOOKS?q", "googlebooks/search-google-story.json")
+        web.json("$GOOGLE_BOOKS?q*", "googlebooks/search-google-story.json")
         val expected = Candidate(
             EditionSource.GOOGLE_BOOKS, "zyTCAlFPjgYC", "The Google story",
             listOf("David A. Vise", "Mark Malseed"), 2005, STORY_ISBN, "Random House Digital, Inc.",
@@ -82,7 +82,7 @@ class GoogleBooksTest {
 
     @Test
     fun failsWhenTheQuotaIsUsed() = runBlocking<Unit> {
-        web.json(GOOGLE_BOOKS, "googlebooks/quota-exceeded.json", HttpStatusCode.TooManyRequests)
+        web.json("$GOOGLE_BOOKS*", "googlebooks/quota-exceeded.json", HttpStatusCode.TooManyRequests)
         assertFailsWith<IOException> { source.findByIsbn(isbn(STORY_ISBN)) }
         assertFailsWith<IOException> { source.findByKey("zyTCAlFPjgYC") }
         assertFailsWith<IOException> { source.search("x", limit = 1) }

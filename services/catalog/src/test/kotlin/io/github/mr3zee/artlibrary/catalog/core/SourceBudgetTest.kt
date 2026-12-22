@@ -28,6 +28,38 @@ class SourceBudgetTest {
     }
 
     @Test
+    fun timeInTheQueueIsNotTimeOfTheSource() = runTest {
+        val budget = SourceBudget(8.seconds, testTimeSource)
+        // 3 seconds in the queue and 4.5 seconds for the answer.
+        val answer = budget.ask("first", isLast = false) {
+            delay(1.seconds)
+            QueueClock.queue { delay(3.seconds) }
+            delay(3.5.seconds)
+            1
+        }
+        assertEquals(Answer.Value(1), answer)
+        assertEquals(7_500, currentTime)
+    }
+
+    @Test
+    fun queueUsesTheTotalTime() = runTest {
+        val budget = SourceBudget(8.seconds, testTimeSource)
+        val answer = budget.ask("first", isLast = false) { QueueClock.queue { awaitCancellation() } }
+        assertEquals(Answer.Unavailable, answer)
+        assertEquals(8_000, currentTime)
+        assertEquals(Duration.ZERO, budget.left)
+    }
+
+    @Test
+    fun describesTheCause() {
+        val failure = IOException("no answer", IllegalStateException("closed"))
+        assertEquals(
+            "java.io.IOException: no answer, caused by java.lang.IllegalStateException: closed",
+            failure.withCauses(),
+        )
+    }
+
+    @Test
     fun failureIsNoAnswer() = runTest {
         val budget = SourceBudget(8.seconds, testTimeSource)
         for (failure in listOf(IOException("x"), IllegalStateException("x"))) {

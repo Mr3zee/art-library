@@ -3,11 +3,14 @@ package io.github.mr3zee.artlibrary.catalog.source
 import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
+import io.github.mr3zee.artlibrary.catalog.core.QueueClock
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
+import io.github.mr3zee.artlibrary.catalog.core.withActiveTimeoutOrNull
+import io.github.mr3zee.artlibrary.catalog.core.withCauses
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
 import io.github.mr3zee.artlibrary.domain.valueOrNull
-import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonObject
 import org.slf4j.LoggerFactory
 import java.io.IOException
@@ -18,12 +21,27 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
     override val source = EditionSource.OPEN_LIBRARY
     override val name = "Open Library"
 
+    /**
+     * An edition needs several requests. When many editions share the rate limit, all of them get slow and run out
+     * of time. So the service gets one edition at a time, in the order of the calls.
+     */
+    private val turn = Mutex()
+
     // This address redirects to the address of the edition.
     override suspend fun findByIsbn(isbn: Isbn13): SourceEdition? = findAt("/isbn/$isbn", isbn.value)
 
     override suspend fun findByKey(key: String): SourceEdition? = findAt("/books/$key", isbn = null)
 
     private suspend fun findAt(path: String, isbn: String?): SourceEdition? {
+        QueueClock.queue { turn.lock() }
+        return try {
+            fetch(path, isbn)
+        } finally {
+            turn.unlock()
+        }
+    }
+
+    private suspend fun fetch(path: String, isbn: String?): SourceEdition? {
         var record = http.getJson("$SITE$path.json") ?: return null
         // The record of an edition that Open Library merged into another one.
         if (record.type() == "/type/redirect") {
@@ -82,11 +100,11 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
         return Work(record.string("title"), findAuthors(record.objects("authors").mapNotNull { it.obj("author") }))
     }
 
-    private suspend fun findIndexedWork(key: String): JsonObject? = withTimeoutOrNull(WORK_SEARCH_TIME) {
+    private suspend fun findIndexedWork(key: String): JsonObject? = withActiveTimeoutOrNull(WORK_SEARCH_TIME) {
         try {
             search("key:\"/works/$key\"", limit = 1, fields = "key,title,author_name").firstOrNull()
         } catch (e: IOException) {
-            log.warn("The search for the work {} failed: {}", key, e.toString())
+            log.warn("The search for the work {} failed: {}", key, e.withCauses())
             null
         }
     }

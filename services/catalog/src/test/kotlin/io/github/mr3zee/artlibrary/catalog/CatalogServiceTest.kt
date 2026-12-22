@@ -173,7 +173,7 @@ class CatalogServiceTest {
             val edition = catalog.lookup(STORY_ISBN)
             assertEquals(EditionSource.GOOGLE_BOOKS to "zyTCAlFPjgYC", edition.source to edition.sourceKey)
             // Also when Open Library doesn't answer.
-            web.down(OPEN_LIBRARY)
+            web.down("$OPEN_LIBRARY*")
             assertEquals(edition, catalog.lookup(STORY_ISBN))
         }
     }
@@ -196,14 +196,14 @@ class CatalogServiceTest {
 
     @Test
     fun lookupFindsNothing() {
-        web.json(GOOGLE_BOOKS, "googlebooks/search-none.json")
+        web.json("$GOOGLE_BOOKS*", "googlebooks/search-none.json")
         withCatalog { catalog ->
             assertFails(GrpcStatusCode.NOT_FOUND, "No edition has the ISBN $FOX_ISBN.") { catalog.lookup(FOX_ISBN) }
             for (failing in listOf(OPEN_LIBRARY, GOOGLE_BOOKS)) {
                 val other = if (failing == OPEN_LIBRARY) GOOGLE_BOOKS else OPEN_LIBRARY
                 val status = if (other == GOOGLE_BOOKS) HttpStatusCode.OK else HttpStatusCode.NotFound
-                web.text(other, """{"totalItems": 0}""", status)
-                web.down(failing)
+                web.text("$other*", """{"totalItems": 0}""", status)
+                web.down("$failing*")
                 assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.lookup(FOX_ISBN) }
             }
             assertEquals(0, count("edition"))
@@ -219,7 +219,7 @@ class CatalogServiceTest {
 
     @Test
     fun sourceWithoutAnswerIsUnavailable() {
-        for (site in listOf(OPEN_LIBRARY, GOOGLE_BOOKS)) web.on(site) { awaitCancellation() }
+        for (site in listOf(OPEN_LIBRARY, GOOGLE_BOOKS)) web.on("$site*") { awaitCancellation() }
         withCatalog(timeLimit = 300.milliseconds) { catalog ->
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.lookup(FOX_ISBN) }
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.search("fox") }
@@ -229,7 +229,7 @@ class CatalogServiceTest {
 
     @Test
     fun slowFirstSourceLeavesTimeForTheSecond() {
-        web.on(OPEN_LIBRARY) { awaitCancellation() }
+        web.on("$OPEN_LIBRARY*") { awaitCancellation() }
         web.addGoogleStory()
         withCatalog { assertEquals(EditionSource.GOOGLE_BOOKS, it.lookup(STORY_ISBN).source) }
     }
@@ -371,8 +371,8 @@ class CatalogServiceTest {
 
     @Test
     fun searchStoresNothing() {
-        web.json("$OPEN_LIBRARY/search.json", "openlibrary/search-matilda.json")
-        web.json(GOOGLE_BOOKS, "googlebooks/search-google-story.json")
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/search-matilda.json")
+        web.json("$GOOGLE_BOOKS*", "googlebooks/search-google-story.json")
         withCatalog { catalog ->
             val candidates = catalog.search(" roald dahl matilda ")
             assertEquals(6, candidates.size)
@@ -392,14 +392,14 @@ class CatalogServiceTest {
 
     @Test
     fun searchUsesTheSourcesThatAnswer() {
-        web.down(OPEN_LIBRARY)
-        web.json(GOOGLE_BOOKS, "googlebooks/search-google-story.json")
+        web.down("$OPEN_LIBRARY*")
+        web.json("$GOOGLE_BOOKS*", "googlebooks/search-google-story.json")
         withCatalog { catalog ->
             assertEquals("The Google story", catalog.search("google").single().title)
-            web.json("$OPEN_LIBRARY/search.json", "openlibrary/search-none.json")
-            web.down(GOOGLE_BOOKS)
+            web.json("$OPEN_LIBRARY/search.json*", "openlibrary/search-none.json")
+            web.down("$GOOGLE_BOOKS*")
             assertEquals(emptyList(), catalog.search("google"))
-            web.down("$OPEN_LIBRARY/search.json")
+            web.down("$OPEN_LIBRARY/search.json*")
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.search("google") }
         }
     }
@@ -451,7 +451,7 @@ class CatalogServiceTest {
         )
         for ((source, key, site) in sources) {
             assertFails(GrpcStatusCode.NOT_FOUND) { catalog.import(source, key) }
-            web.down(site)
+            web.down("$site*")
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.import(source, key) }
         }
     }
@@ -486,7 +486,7 @@ class CatalogServiceTest {
         val second = catalog.create { title = "My book"; isbn13 = FOX_ISBN }
         assertNotEquals(edition.id, second.id)
         assertNotEquals(edition.workId, second.workId)
-        web.json(GOOGLE_BOOKS, "googlebooks/search-none.json")
+        web.json("$GOOGLE_BOOKS*", "googlebooks/search-none.json")
         assertFails(GrpcStatusCode.NOT_FOUND) { catalog.lookup(FOX_ISBN) }
     }
 

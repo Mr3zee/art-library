@@ -26,6 +26,15 @@ class RateLimitTest {
     }
 
     @Test
+    fun contactInTheUserAgentGivesAHigherLimit() {
+        val contacts = listOf("My (me@example.org)", "My/1.0 (+https://example.org)", "http://example.org")
+        for (agent in contacts) assertEquals(1.seconds / 3, openLibraryLimit(agent).interval, agent)
+        for (agent in listOf("ArtLibrary/0.1.0", "My @home", "a@b")) {
+            assertEquals(1.seconds, openLibraryLimit(agent).interval, agent)
+        }
+    }
+
+    @Test
     fun cancelledRequestUsesNothing() = runTest {
         val limit = RateLimit(burst = 1, interval = 1.seconds, testTimeSource)
         limit.acquire()

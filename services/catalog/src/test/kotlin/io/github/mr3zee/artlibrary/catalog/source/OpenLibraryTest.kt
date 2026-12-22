@@ -46,7 +46,7 @@ class OpenLibraryTest {
                 isbn13 = FOX_ISBN,
             ),
             isbns = setOf(FOX_ISBN),
-            coverUrl = "$FOX_COVER?default=false",
+            coverUrl = FOX_COVER,
         )
         assertEquals(expected, source.findByIsbn(isbn(FOX_ISBN)))
         assertEquals(expected, source.findByKey("OL7353617M"))
@@ -55,7 +55,7 @@ class OpenLibraryTest {
 
     @Test
     fun returnsNullForUnknownEdition() = runBlocking {
-        web.json("$OPEN_LIBRARY/books/", "openlibrary/edition-missing.json", HttpStatusCode.NotFound)
+        web.json("$OPEN_LIBRARY/books/*", "openlibrary/edition-missing.json", HttpStatusCode.NotFound)
         assertNull(source.findByIsbn(isbn("9799999999990")))
         assertNull(source.findByKey("OL99999999999M"))
     }
@@ -77,7 +77,7 @@ class OpenLibraryTest {
     fun readsOddFields() = runBlocking {
         // The edition has no author, a date with an unknown order, and a size in centimeters.
         web.json("$OPEN_LIBRARY/books/OL62085090M.json", "openlibrary/edition-OL62085090M-odd-fields.json")
-        web.json("$OPEN_LIBRARY/search.json?q=key", "openlibrary/work-OL893414W.json")
+        web.json("$OPEN_LIBRARY/search.json?q=key*", "openlibrary/work-OL893414W.json")
         val expected = EditionData(
             title = "Duna",
             authors = listOf("Frank Herbert"),
@@ -148,8 +148,7 @@ class OpenLibraryTest {
     fun usesTheRecordsWhenTheSearchFails() = runBlocking {
         web.addFox()
         web.json("$OPEN_LIBRARY/authors/OL34184A.json", "openlibrary/author-OL34184A.json")
-        web.down("$OPEN_LIBRARY/search.json")
-        web.down("$OPEN_LIBRARY/search.json?q=key%3A%22%2Fworks%2FOL45804W")
+        web.down("$OPEN_LIBRARY/search.json*")
         assertEquals(listOf("Roald Dahl"), source.findByIsbn(isbn(FOX_ISBN))?.data?.authors)
         assertEquals(0, web.requestsTo("$OPEN_LIBRARY/works/"))
     }
@@ -158,7 +157,7 @@ class OpenLibraryTest {
     fun readsTheWorkWhenTheSearchDoesNotHaveIt() = runBlocking {
         // The edition has no author.
         web.json("$OPEN_LIBRARY/books/OL62085090M.json", "openlibrary/edition-OL62085090M-odd-fields.json")
-        web.json("$OPEN_LIBRARY/search.json", "openlibrary/search-none.json")
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/search-none.json")
         web.text(
             "$OPEN_LIBRARY/works/OL893414W.json",
             """{"title": "Dune", "authors": [{"author": {"key": "/authors/OL34184A"}}]}""",
@@ -170,7 +169,7 @@ class OpenLibraryTest {
 
     @Test
     fun searches() = runBlocking {
-        web.json("$OPEN_LIBRARY/search.json", "openlibrary/search-matilda.json")
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/search-matilda.json")
         val candidates = source.search("roald dahl matilda", limit = 5)
         assertEquals(5, candidates.size)
         assertEquals(
@@ -183,19 +182,19 @@ class OpenLibraryTest {
         val parameters = web.requests.single().url.parameters
         assertEquals("roald dahl matilda" to "5", parameters["q"] to parameters["limit"])
 
-        web.json("$OPEN_LIBRARY/search.json", "openlibrary/search-none.json")
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/search-none.json")
         assertEquals(emptyList(), source.search("zzqqxxyyzz", limit = 5))
     }
 
     @Test
     fun failsWhenTheAnswerIsNotUsable() = runBlocking<Unit> {
-        web.text("$OPEN_LIBRARY/books/", "<html>", HttpStatusCode.OK)
+        web.text("$OPEN_LIBRARY/books/*", "<html>", HttpStatusCode.OK)
         assertFailsWith<IOException> { source.findByKey("OL1M") }
-        web.text("$OPEN_LIBRARY/books/", "[]", HttpStatusCode.OK)
+        web.text("$OPEN_LIBRARY/books/*", "[]", HttpStatusCode.OK)
         assertFailsWith<IOException> { source.findByKey("OL1M") }
-        web.text("$OPEN_LIBRARY/", "{}", HttpStatusCode.TooManyRequests)
+        web.text("$OPEN_LIBRARY/*", "{}", HttpStatusCode.TooManyRequests)
         assertFailsWith<IOException> { source.findByKey("OL1M") }
-        web.text("$OPEN_LIBRARY/search.json", """{"error": "x"}""")
+        web.text("$OPEN_LIBRARY/search.json*", """{"error": "x"}""")
         assertFailsWith<IOException> { source.search("a", limit = 5) }
     }
 }

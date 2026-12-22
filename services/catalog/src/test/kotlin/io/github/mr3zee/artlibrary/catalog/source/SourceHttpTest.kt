@@ -19,12 +19,12 @@ class SourceHttpTest {
 
     @Test
     fun followsRedirectsBetweenCoverHosts() = runBlocking {
-        web.redirect("https://covers.openlibrary.org/b/id/1", "https://archive.org/download/1")
+        web.redirect("https://covers.openlibrary.org/b/id/1-L.jpg?default=false", "https://archive.org/download/1")
         web.redirect("https://archive.org/download/1", "https://ia800603.us.archive.org/view?file=1")
         web.bytes("https://ia800603.us.archive.org/view?file=1", image)
         web.redirect("https://books.google.com/books?id=1", "/books/content?id=1")
         web.bytes("https://books.google.com/books/content?id=1", image)
-        assertContentEquals(image, http.downloadCover("https://covers.openlibrary.org/b/id/1-L.jpg"))
+        assertContentEquals(image, http.downloadCover("https://covers.openlibrary.org/b/id/1-L.jpg?default=false"))
         assertContentEquals(image, http.downloadCover("https://books.google.com/books?id=1"))
     }
 
@@ -44,7 +44,7 @@ class SourceHttpTest {
 
     @Test
     fun requestsOnlyAllowedCoverAddresses() = runBlocking {
-        web.bytes("", image)
+        web.bytes("*", image)
         for (url in forbidden) assertFailsWith<IOException>(url) { http.downloadCover(url) }
         assertEquals(0, web.requests.size)
 
@@ -53,6 +53,19 @@ class SourceHttpTest {
             assertFailsWith<IOException>(url) { http.downloadCover("https://archive.org/start") }
         }
         assertEquals(setOf("https://archive.org/start"), web.requests.map { it.url.toString() }.toSet())
+    }
+
+    @Test
+    fun redirectReplacesTheQuery() = runBlocking {
+        val start = "https://archive.org/a?default=false&x=1"
+        web.redirect(start, "/b?x=2")
+        web.redirect("https://archive.org/b?x=2", "https://archive.org/c")
+        web.bytes("https://archive.org/c", image)
+        assertContentEquals(image, http.downloadCover(start))
+        assertEquals(
+            listOf(start, "https://archive.org/b?x=2", "https://archive.org/c"),
+            web.requests.map { it.url.toString() },
+        )
     }
 
     @Test

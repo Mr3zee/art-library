@@ -30,7 +30,7 @@ import kotlinx.serialization.json.JsonObject
  * The addresses of covers and of redirects come from the sources, so the client checks each address before
  * the request. Without the check, wrong data in a source could send requests into the network of the instance.
  *
- * @param openLibraryLimit the limit of Open Library for an app without a contact in its user agent
+ * @param openLibraryLimit the limit for the requests to openlibrary.org
  */
 internal class SourceHttp(
     engine: HttpClientEngine,
@@ -85,7 +85,7 @@ internal class SourceHttp(
             client.prepareGet(url) { for ((name, value) in headers) header(name, value) }.execute { response ->
                 val location = response.headers[HttpHeaders.Location]
                 if (response.status in REDIRECTS && location != null) {
-                    url = parse { URLBuilder(url).takeFrom(location).build() }
+                    url = parse { URLBuilder(url).apply { parameters.clear() }.takeFrom(location).build() }
                 } else {
                     result = Result.success(read(response))
                 }

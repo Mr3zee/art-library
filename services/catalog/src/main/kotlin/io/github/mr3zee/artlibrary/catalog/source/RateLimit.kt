@@ -1,15 +1,17 @@
 package io.github.mr3zee.artlibrary.catalog.source
 
+import io.github.mr3zee.artlibrary.catalog.core.QueueClock
 import kotlinx.coroutines.delay
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /** Allows [burst] requests at once, and then one more request after each [interval]. */
 internal class RateLimit(
     private val burst: Int,
-    private val interval: Duration,
+    internal val interval: Duration,
     private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
 ) {
     /** The time when all [burst] requests are possible again. */
@@ -24,7 +26,7 @@ internal class RateLimit(
         }
         try {
             // Does nothing for a negative time.
-            delay(wait)
+            QueueClock.queue { delay(wait) }
         } catch (e: CancellationException) {
             // The caller sends no request, so another caller can.
             synchronized(this) { full -= interval }
@@ -32,3 +34,9 @@ internal class RateLimit(
         }
     }
 }
+
+private val CONTACT = Regex("""[^\s@]+@[^\s@]+\.[^\s@]+|https?://\S+""")
+
+/** Open Library accepts 3 requests per second from an app with a contact in its user agent, and 1 from others. */
+internal fun openLibraryLimit(userAgent: String): RateLimit =
+    RateLimit(burst = 3, interval = if (CONTACT.containsMatchIn(userAgent)) 1.seconds / 3 else 1.seconds)
