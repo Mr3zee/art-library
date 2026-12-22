@@ -10,10 +10,17 @@ import io.github.mr3zee.artlibrary.catalog.FOX_ISBN
 import io.github.mr3zee.artlibrary.catalog.GOOGLE_BOOKS
 import io.github.mr3zee.artlibrary.catalog.OPEN_LIBRARY
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.common.RestartablePostgres
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class OutageTest {
+    /** A slow answer of a service that starts or stops is 504. */
+    private val outage = setOf(503, 504)
+
     @Test
     fun changesAreSavedWithoutCatalog() = stackTest { ann ->
         val bob = client()
@@ -37,13 +44,51 @@ class OutageTest {
         assertEquals(0, bob.library.getLibrary().items.size)
 
         startCatalog()
-        waitUntil {
-            try {
-                ann.library.getLibrary() == library
-            } catch (e: GatewayException) {
-                assertEquals(503, e.status)
-                false
+        waitUntilAvailable { assertEquals(library, ann.library.getLibrary()) }
+    }
+
+    @Test
+    fun sessionStaysWithoutLibrary() = stackTest {
+        RawBrowser(this).use { browser ->
+            browser.signIn("ann")
+            stopLibrary()
+            val answers = listOf(browser.get("/api/v1/auth/me"), browser.post("/api/v1/auth/logout", ""))
+            for (answer in answers) {
+                assertEquals(503, answer.statusCode())
+                assertNull(answer.header("Set-Cookie"))
             }
+            assertEquals(503, browser.get("/api/v1/ready").statusCode())
+
+            startLibrary()
+            waitUntil { browser.get("/api/v1/ready").statusCode() == 200 }
+            assertEquals(200, browser.get("/api/v1/auth/me").statusCode())
+        }
+    }
+
+    @Test
+    fun servicesWorkAfterRestartOfPostgres() = RestartablePostgres().use { postgres ->
+        stackTest(postgres = postgres) { ann ->
+            val edition = ann.books.createManual(ManualBookRequest("Mine"))
+            ann.library.addItem(edition.id, ItemTarget(ItemPlace.Cart, 0))
+            val library = ann.library.getLibrary()
+
+            postgres.stop()
+            val failure = assertFailsWith<GatewayException> { ann.library.getLibrary() }
+            assertTrue(failure.status in outage)
+
+            postgres.restart()
+            waitUntilAvailable { assertEquals(library, ann.library.getLibrary()) }
+            assertEquals(library.revision + 1, ann.library.createShelf("New", 0).change.revision)
+        }
+    }
+
+    private suspend fun waitUntilAvailable(call: suspend () -> Unit) = waitUntil {
+        try {
+            call()
+            true
+        } catch (e: GatewayException) {
+            assertTrue(e.status in outage, "${e.status}")
+            false
         }
     }
 

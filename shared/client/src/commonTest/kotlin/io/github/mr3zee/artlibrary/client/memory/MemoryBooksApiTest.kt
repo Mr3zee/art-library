@@ -1,7 +1,12 @@
 package io.github.mr3zee.artlibrary.client.memory
 
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.suite.BooksApiSuite
+import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.RgbColor
@@ -19,6 +24,19 @@ class MemoryBooksApiTest : BooksApiSuite() {
         InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock)
 
     override fun run(test: suspend () -> Unit) = runTest { test() }
+
+    @Test
+    fun searchStoresNothing() = runTest {
+        val gateway = InMemoryGateway()
+        val candidate = gateway.books.search("matilda").single()
+        val editionId = "edition-${candidate.isbn13}"
+        val target = ItemTarget(ItemPlace.Cart, index = 0)
+        assertError(404, ApiErrorCode.EDITION_NOT_FOUND) { gateway.library.addItem(editionId, target) }
+
+        val edition = gateway.books.importBook(ImportBookRequest(candidate.source, candidate.sourceKey))
+        assertEquals(editionId, edition.id)
+        gateway.library.addItem(editionId, target)
+    }
 
     @Test
     fun seedBooksAreValid() {

@@ -140,6 +140,16 @@ class BookFlowTest {
     }
 
     @Test
+    fun searchStoresNothing() = stackTest { ann ->
+        ann.books.lookup(FOX_ISBN)
+        assertEquals(1, countEditions())
+        val candidate = ann.books.search("matilda").single()
+        assertEquals(1, countEditions())
+        ann.books.importBook(ImportBookRequest(candidate.source, candidate.sourceKey))
+        assertEquals(2, countEditions())
+    }
+
+    @Test
     fun secondBrowserReloadsAfterGapInRevisions() = stackTest { laptop ->
         val phone = client()
         phone.auth.login(LoginRequest("ann", PASSWORD))

@@ -50,16 +50,11 @@ abstract class BooksApiSuite : GatewaySuite() {
     }
 
     @Test
-    fun searchStoresNothing() = test {
+    fun importsSearchResultOnce() = test {
         val candidate = books.search("matilda").single()
-        val target = ItemTarget(ItemPlace.Cart, index = 0)
-        assertError(404, ApiErrorCode.EDITION_NOT_FOUND) {
-            gateway.library.addItem(candidate.sourceKey, target)
-        }
-
         val edition = books.importBook(ImportBookRequest(candidate.source, candidate.sourceKey))
         assertEquals(edition, books.importBook(ImportBookRequest(candidate.source, candidate.sourceKey)))
-        gateway.library.addItem(edition.id, target)
+        gateway.library.addItem(edition.id, ItemTarget(ItemPlace.Cart, index = 0))
     }
 
     @Test

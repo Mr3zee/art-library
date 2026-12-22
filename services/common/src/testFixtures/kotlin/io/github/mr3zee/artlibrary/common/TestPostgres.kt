@@ -1,11 +1,31 @@
 package io.github.mr3zee.artlibrary.common
 
 import org.testcontainers.postgresql.PostgreSQLContainer
+import java.net.ServerSocket
 import java.util.concurrent.atomic.AtomicInteger
 
 /** One Postgres container for all tests of the JVM. Testcontainers removes it when the JVM exits. */
-object TestPostgres {
-    private val container = PostgreSQLContainer("postgres:18-alpine").apply { start() }
+object TestPostgres : PostgresServer()
+
+/** A Postgres container that keeps its port and its data between [stop] and [restart]. */
+class RestartablePostgres : PostgresServer(hostPort = ServerSocket(0).use { it.localPort }), AutoCloseable {
+    fun stop() {
+        container.dockerClient.stopContainerCmd(container.containerId).exec()
+    }
+
+    fun restart() {
+        container.dockerClient.startContainerCmd(container.containerId).exec()
+    }
+
+    override fun close() = container.stop()
+}
+
+/** @param hostPort the port on the host, or `null` for a free port that Docker selects at each start */
+abstract class PostgresServer internal constructor(hostPort: Int? = null) {
+    internal val container = PostgreSQLContainer("postgres:18-alpine").apply {
+        hostPort?.let { portBindings = listOf("$it:5432") }
+        start()
+    }
     private val counter = AtomicInteger()
 
     /** Creates an empty database with its own owner role, as `deploy/postgres/init-databases.sh` does. */

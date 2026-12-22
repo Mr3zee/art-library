@@ -8,8 +8,13 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.assertError
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -30,6 +35,26 @@ class AccountFlowTest {
         assertEquals(AccountRole.MEMBER, account.role)
         assertEquals(account, bob.auth.me())
         assertEquals("ann", ann.auth.me().userName)
+    }
+
+    @Test
+    fun oneOfTwoFirstRegistrationsBecomesAdministrator() {
+        for (mode in RegistrationMode.entries) RealStack(mode).use { stack ->
+            val results = runBlocking(Dispatchers.IO) {
+                listOf("ann", "bob").map { name ->
+                    val browser = stack.client()
+                    async { runCatching { browser.register(name).role } }
+                }.awaitAll()
+            }
+            val roles = results.mapNotNull { it.getOrNull() }
+            val errors = results.mapNotNull { (it.exceptionOrNull() as GatewayException?)?.error?.code }
+            val expected = when (mode) {
+                RegistrationMode.OPEN -> listOf(AccountRole.ADMINISTRATOR, AccountRole.MEMBER) to emptyList()
+                RegistrationMode.INVITE -> listOf(AccountRole.ADMINISTRATOR) to listOf(ApiErrorCode.INVALID_INVITE)
+                RegistrationMode.CLOSED -> listOf(AccountRole.ADMINISTRATOR) to listOf(ApiErrorCode.REGISTRATION_CLOSED)
+            }
+            assertEquals(expected, roles.sortedByDescending { it == AccountRole.ADMINISTRATOR } to errors)
+        }
     }
 
     @Test

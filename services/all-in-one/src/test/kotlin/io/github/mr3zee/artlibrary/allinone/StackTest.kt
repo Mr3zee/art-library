@@ -11,6 +11,8 @@ import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.assertError
+import io.github.mr3zee.artlibrary.common.PostgresServer
+import io.github.mr3zee.artlibrary.common.TestPostgres
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -36,8 +38,9 @@ suspend fun waitUntil(isDone: suspend () -> Boolean) = withTimeout(60.seconds) {
 fun stackTest(
     mode: RegistrationMode = RegistrationMode.OPEN,
     clock: TestClock = TestClock(),
+    postgres: PostgresServer = TestPostgres,
     test: suspend RealStack.(ann: GatewayClient) -> Unit,
-) = RealStack(mode, clock).use { stack ->
+) = RealStack(mode, clock, postgres).use { stack ->
     runBlocking {
         val ann = stack.client()
         ann.register("ann")
