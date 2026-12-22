@@ -26,6 +26,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class ReconnectingChannelTest {
     private class FakeChannel(var state: ConnectivityState) : ManagedChannel() {
@@ -81,7 +82,7 @@ class ReconnectingChannelTest {
     }
 
     @Test
-    fun clientWorksAfterRestartOfServer() {
+    fun clientWorksSoonAfterLongOutage() {
         fun server(port: Int) = grpcServer(LOOPBACK, port, OpenTelemetry.noop()) {
             services { registerService<Health> { HealthService(isReady = { true }) } }
         }.start()
@@ -95,12 +96,17 @@ class ReconnectingChannelTest {
                 health.check(HealthCheckRequest {})
                 first.shutdownNow()
                 first.awaitTermination(60.seconds)
-                val failure = assertFailsWith<GrpcStatusException> { health.check(HealthCheckRequest {}) }
-                assertEquals(GrpcStatusCode.UNAVAILABLE, failure.status.statusCode)
+                // After 10 seconds, the pause of grpc-java between two connections is about 6 seconds.
+                val outageEnd = TimeSource.Monotonic.markNow() + 10.seconds
+                while (outageEnd.hasNotPassedNow()) {
+                    val failure = assertFailsWith<GrpcStatusException> { health.check(HealthCheckRequest {}) }
+                    assertEquals(GrpcStatusCode.UNAVAILABLE, failure.status.statusCode)
+                    delay(100.milliseconds)
+                }
 
                 val second = server(port)
                 try {
-                    withTimeout(60.seconds) {
+                    withTimeout(1.seconds) {
                         while (true) {
                             try {
                                 health.check(HealthCheckRequest {})
