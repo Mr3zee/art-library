@@ -221,7 +221,7 @@ export function buildRoom(room: Room) {
     const start = left - ((index * 377) % 900)
     for (let part = 0; start + part * 1080 < right; part++) {
       const seed = 60 + index * 7 + part * 3
-      floor.block({ x: start + part * 1080, y: ground - 12, z: WALL_Z + index * plank, width: 1078.4, height: 12, depth: plank - 1.6, bevel: 1.5, grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
+      floor.block({ x: start + part * 1080, y: ground - 12, z: WALL_Z + index * plank, width: 1079.6, height: 12, depth: plank - 1.6, bevel: 1.5, grain: 'x', seed, tint: 0.8 + ((seed * 53) % 40) / 100 })
     }
   }
   return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), rail: rail.build() }

@@ -82,7 +82,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       { detail: surfaces.wallpaper.detail, tile: surfaces.wallpaper.tile },
     ),
     wainscot: createSolidMaterial(
-      { color: tokens['color.wall.dark'], roughness: 0.6, normalMap: surfaces.paint.normal },
+      { color: tokens['color.wall.dark'], roughness: 0.82, normalMap: surfaces.paint.normal },
       { detail: surfaces.paint.detail, tile: surfaces.paint.tile },
     ),
     floor: createSolidMaterial(

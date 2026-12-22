@@ -19,6 +19,8 @@ export function createPaper(width: number, height: number, rect: readonly [numbe
 }
 
 const SIGN = { width: 136, height: 25 }
+/** The length of the pins between the sign and the upper rail of the cart. */
+const PIN = 14
 /** The sign comes near to the reader when it has something to say. */
 const NEAR = { scale: 1.9, z: 60 }
 
@@ -49,7 +51,7 @@ export class CartSign {
     for (const side of [-1, 1]) {
       addScrew(brass, side * (width / 2 - 4.6), 0, 2, 1.7, side)
       // The two pins that hold the sign on the rail.
-      brass.block({ x: side * width * 0.36 - 1.6, y: -height / 2 - 8, z: -1.6, width: 3.2, height: 10, depth: 3.2, bevel: 1, grain: 'y', seed: 5 })
+      brass.block({ x: side * width * 0.36 - 1.6, y: -height / 2 - PIN, z: -1.6, width: 3.2, height: PIN + 2, depth: 3.2, bevel: 1, grain: 'y', seed: 5 })
     }
     this.board.add(new Mesh(wood.build(), materials.wood), new Mesh(brass.build(), materials.brass))
     this.group.add(this.board)
