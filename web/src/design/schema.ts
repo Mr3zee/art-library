@@ -15,7 +15,7 @@ export type TokenSpec =
   | { type: 'easing' }
   | { type: 'spring'; maxDuration: number; maxBounce: number }
 
-export type Unit = 'mm' | 'px' | 'ms' | 'deg' | 'ratio'
+export type Unit = 'mm' | 'px' | 'ms' | 'deg' | 'hz' | 'ratio'
 
 export type Easing = readonly [number, number, number, number]
 
@@ -167,6 +167,13 @@ export const tokenSchema = {
   'shadow.contact': number('mm', 1, 12),
   'shadow.lifted': number('mm', 8, 60),
   'shadow.strength': number('ratio', 0, 1),
+
+  // Sound. The volumes have low limits, because a design from another person must not be loud.
+  'sound.volume': number('ratio', 0, 0.5),
+  'sound.brightness': number('hz', 400, 4000),
+  'sound.friction': number('ratio', 0, 1),
+  'sound.impact': number('ratio', 0, 1),
+  'sound.variation': number('ratio', 0, 0.3),
 
   // Motion.
   'motion.pull': spring,

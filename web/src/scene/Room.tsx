@@ -9,6 +9,8 @@ import { Duster } from '../duster/Duster.tsx'
 import { gateway } from '../gateway.ts'
 import { CarriedBook } from '../hand/CarriedBook.tsx'
 import { OpenBook } from '../open-book/OpenBook.tsx'
+import { playSound } from '../sound/player.ts'
+import { Bell } from '../sound/Bell.tsx'
 import { useViewModel } from '../useViewModel.ts'
 import { Bookcase } from './Bookcase.tsx'
 import { findTabStop, useStableIds } from './books.ts'
@@ -31,6 +33,8 @@ const createOpenBook = () => createOpenBookViewModel(gateway)
 
 /** The boards have at least this height, so a library of small books doesn't have large books. */
 const MIN_TALLEST_MM = 230
+
+const BELL_BELOW_HOOK_MM = 230
 
 export function Room() {
   const viewport = useViewport()
@@ -261,10 +265,12 @@ export function Room() {
           failure={view.failure ?? null}
           onPull={() => {
             swingLamp()
+            playSound('cord')
             model.reload()
           }}
         />
         <AnimatePresence>{note && <PinnedNote key={note} x={geometry.lampX} text={note} />}</AnimatePresence>
+        <Bell x={geometry.duster.x} y={geometry.duster.y + BELL_BELOW_HOOK_MM * mm} />
         <Duster
           geometry={geometry}
           isInHand={view.isDusterInHand}

@@ -405,12 +405,13 @@ The files are in `web/src/design`:
 | `css.ts` | The only code that turns tokens into CSS variables: `size.plank` becomes `--size-plank` |
 | `textures.ts` | Draws the textures at the start, at the resolution of the screen. There are no image files. `surfaces.ts` computes cloth, leather, paper, brass, and page edges pixel by pixel. `wood.ts` has the oak and the plaster as SVG noise. |
 | `motion.ts` | The only code that turns motion tokens into Motion transitions. It also applies reduced motion. |
+| `../sound/recipes.ts` | The sounds as filtered noise and low tones. The sound tokens set the volume and the character. There are no sound files. |
 | `fonts.ts` | The self-hosted fonts that a design can use |
 
 | Token type | Value |
 |---|---|
 | Color | `#rrggbb` |
-| Number | A number in a range, with a unit: `mm`, `px`, `ms`, `deg`, or a ratio |
+| Number | A number in a range, with a unit: `mm`, `px`, `ms`, `deg`, `hz`, or a ratio |
 | Font | The name of a font in `fonts.ts` |
 | Easing | The four numbers of a cubic Bezier curve |
 | Spring | A duration and a bounce, each with a maximum |
@@ -427,6 +428,8 @@ The files are in `web/src/design`:
 - `spring` in `motion.ts` takes the weight of a book, so a heavy book moves slowly and swings less.
 - The bookcase and the cart have only the boards near the view in the DOM. `pnpm test:scale` checks the scene with
   2,000 books.
+- `SettingsStore` in `shared/client` keeps the settings of a device, for example the switch for the sounds. Each
+  platform gives it a `SettingsStorage`: the web app uses `localStorage`.
 - To add a token, add it to `schema.ts` and to each design file.
 
 ## Federation (milestone 2)

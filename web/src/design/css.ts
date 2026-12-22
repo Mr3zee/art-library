@@ -31,6 +31,8 @@ function toCssValue(spec: TokenSpec, value: Tokens[keyof Tokens]): string | null
     case 'spring':
       return null
     case 'number':
+      // CSS has no use for a frequency.
+      if (spec.unit === 'hz') return null
       if (spec.unit === 'mm') return `calc(var(--mm) * ${String(value)})`
       return spec.unit === 'ratio' ? String(value) : `${String(value)}${spec.unit}`
   }

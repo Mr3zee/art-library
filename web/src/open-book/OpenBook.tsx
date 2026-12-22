@@ -8,6 +8,7 @@ import { tokens } from '../design/design.ts'
 import { easing, prefersReducedMotion, seconds, spring } from '../design/motion.ts'
 import type { Geometry } from '../scene/geometry.ts'
 import type { Point } from '../hand/CarriedBook.tsx'
+import { playSound } from '../sound/player.ts'
 import { LibraryCard } from './LibraryCard.tsx'
 import './open-book.css'
 
@@ -69,6 +70,10 @@ export function OpenBook({ book, geometry, getPlace, isOpen, onClose, onReturned
     const place = getPlace()
     x.jump(place.x)
     y.jump(place.y)
+    // React StrictMode starts an effect two times. Only the second one is current after this task.
+    queueMicrotask(() => {
+      if (isCurrent()) playSound('slide-out', { weight })
+    })
     if (prefersReducedMotion()) {
       x.jump(width / 2)
       y.jump(readingY)
@@ -100,6 +105,8 @@ export function OpenBook({ book, geometry, getPlace, isOpen, onClose, onReturned
     const opening = { duration: seconds('motion.open'), ease: easing('easing.open') }
     animate(x, width / 2, opening)
     animate(hinge, -180, opening)
+    playSound('open', { weight })
+    playSound('ribbon', { delay: opening.duration * 0.95 })
     // The cover takes some pages with it. They fall back, the last one first.
     sheets.forEach((sheet, index) => {
       const angle = -tokens['motion.pages-angle'] * (1 - index * 0.24)
@@ -142,6 +149,7 @@ export function OpenBook({ book, geometry, getPlace, isOpen, onClose, onReturned
       if (!isCurrent()) return
       const slide = { duration: seconds('motion.turn') * 0.42, ease: easing('easing.drop') }
       animate(depth, FLAT, slide)
+      playSound('put-back', { weight })
       animate(y, place.y, slide)
       await animate(z, shelfZ, slide)
     }

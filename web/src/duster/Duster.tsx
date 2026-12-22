@@ -4,6 +4,7 @@ import { cssVariable, mm } from '../book/style.ts'
 import { tokens } from '../design/design.ts'
 import { easing, prefersReducedMotion, seconds, spring } from '../design/motion.ts'
 import type { Geometry, Rect } from '../scene/geometry.ts'
+import { playSound } from '../sound/player.ts'
 import { DusterHandle, Feathers } from './Feathers.tsx'
 import './duster.css'
 
@@ -81,7 +82,9 @@ export function Duster(props: DusterProps) {
   }, [shelf?.left, shelf?.top, shelf?.width, isInHand, hook.x, hook.y])
 
   const run = useEffectEvent(async () => {
-    if (!sweep || prefersReducedMotion()) return
+    if (!sweep) return
+    playSound('duster')
+    if (prefersReducedMotion()) return
     const { number } = sweep
     activeSweep.current = number
     const { left, top, width, height } = sweep.rect

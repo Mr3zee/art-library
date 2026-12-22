@@ -8,6 +8,7 @@ import { atDepth, type Geometry } from '../scene/geometry.ts'
 import { useCamera } from '../scene/roomMotion.ts'
 import type { Spot } from '../scene/rows.ts'
 import { cssVariable, depthOf, FLAT, lightOn, weightOf } from '../book/style.ts'
+import { playSound } from '../sound/player.ts'
 import './hand.css'
 
 /** The angle in degrees for a speed of one pixel per second. */
@@ -130,7 +131,9 @@ export function CarriedBook(props: CarriedBookProps) {
     await animate(z, rest, slide)
     // The last millimeters are a fall. The neighbors feel it.
     await animate(y, place.y, { duration: seconds('motion.slide') * 0.5, ease: easing('easing.drop') })
-    if (isCurrent()) props.onLanded()
+    if (!isCurrent()) return
+    playSound('thud', { weight })
+    props.onLanded()
   })
 
   const start = useEffectEvent((isCurrent: () => boolean) => {
@@ -141,6 +144,11 @@ export function CarriedBook(props: CarriedBookProps) {
     }
     animate(depth, 1, { duration: seconds('motion.slide') })
     animate(z, lift, spring('motion.pull', 0, weight))
+    // React StrictMode starts an effect two times. Only the second one is current after this task.
+    const isLift = depth.get() < 0.5
+    queueMicrotask(() => {
+      if (isLift && isCurrent()) playSound('lift', { weight })
+    })
     // A finger pulls the head of the spine first, and the foot follows.
     const tip = -tokens['motion.tip'] * 1.3
     animate(pitch, prefersReducedMotion() ? 0 : [pitch.get(), tip, 0], { duration: seconds('motion.slide') * 2.4, ease: easing('easing.rise') })
@@ -157,6 +165,7 @@ export function CarriedBook(props: CarriedBookProps) {
   }, [goal, spot?.area, spot?.x, spot?.y, scroll])
 
   useEffect(() => {
+    if (isRefused) playSound('refusal')
     if (!isRefused || prefersReducedMotion()) return
     const angle = tokens['motion.shake-angle']
     animate(shake, [0, -angle, angle * 0.8, angle * -0.6, angle * 0.4, 0], { duration: seconds('motion.shake') })

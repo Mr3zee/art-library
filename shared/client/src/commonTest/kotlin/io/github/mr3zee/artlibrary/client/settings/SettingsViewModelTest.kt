@@ -1,0 +1,61 @@
+package io.github.mr3zee.artlibrary.client.settings
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class SettingsViewModelTest {
+    private class MapStorage(val values: MutableMap<String, String> = mutableMapOf()) : SettingsStorage {
+        override fun read(key: String): String? = values[key]
+
+        override fun write(key: String, value: String) {
+            values[key] = value
+        }
+    }
+
+    private fun TestScope.model(store: SettingsStore) =
+        SettingsViewModel(store, UnconfinedTestDispatcher(testScheduler)).apply { subscribe {} }
+
+    @Test
+    fun soundIsOnByDefault() = runTest {
+        val storage = MapStorage()
+        model(SettingsStore(storage)).use { assertTrue(it.state.value.isSoundOn) }
+        assertEquals(emptyMap(), storage.values)
+    }
+
+    @Test
+    fun keepsTheSwitchForTheNextStart() = runTest {
+        val storage = MapStorage()
+        model(SettingsStore(storage)).use {
+            it.toggleSound()
+            assertFalse(it.state.value.isSoundOn)
+        }
+        model(SettingsStore(storage)).use {
+            assertFalse(it.state.value.isSoundOn)
+            it.toggleSound()
+        }
+        assertTrue(SettingsStore(storage).state.value.isSoundOn)
+    }
+
+    @Test
+    fun allViewModelsOfAStoreShowTheSameSettings() = runTest {
+        val store = SettingsStore(MapStorage())
+        model(store).use { first ->
+            model(store).use { second ->
+                first.toggleSound()
+                assertFalse(second.state.value.isSoundOn)
+            }
+        }
+    }
+
+    @Test
+    fun anUnknownValueMeansTheDefault() {
+        assertTrue(SettingsStore(MapStorage(mutableMapOf("sound" to "loud"))).state.value.isSoundOn)
+    }
+}
