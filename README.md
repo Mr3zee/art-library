@@ -64,6 +64,8 @@ The services read environment variables:
 |---|---|---|
 | `GATEWAY_HTTP_HOST` | `127.0.0.1` | gateway, all-in-one |
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
+| `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. | gateway, all-in-one |
+| `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway |
 | `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway |
 | `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST` | `127.0.0.1` | catalog, library |

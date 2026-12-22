@@ -1,19 +1,40 @@
 package io.github.mr3zee.artlibrary.gateway
 
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
+import io.github.mr3zee.artlibrary.library.v1.Account
+import io.github.mr3zee.artlibrary.library.v1.AccountRole
+import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.grpc.health.v1.Health
+import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.contentType
+import io.ktor.http.encodeURLParameter
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.opentelemetry.api.OpenTelemetry
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
 import kotlinx.serialization.json.Json
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
 
@@ -31,19 +52,94 @@ internal fun <T : Any> unused(type: Class<T>): T = type.cast(
     },
 )
 
+/** The token and the account of the session that [FakeSessions] has. */
+internal const val TOKEN = "a+b/c=;%"
+internal const val ACCOUNT_ID = "account-1"
+
+/** Knows only the session [TOKEN]. */
+internal open class FakeSessions : AccountService by unused() {
+    val resolved = mutableListOf<String>()
+
+    override suspend fun resolveSession(message: ResolveSessionRequest): ResolveSessionResponse {
+        resolved += message.sessionToken
+        if (message.sessionToken != TOKEN) throw GrpcStatusCode.UNAUTHENTICATED.asException("The session ended.")
+        return ResolveSessionResponse { account = testAccount(AccountRole.MEMBER) }
+    }
+}
+
+internal fun testAccount(accountRole: AccountRole) = Account {
+    id = ACCOUNT_ID
+    userName = "reader"
+    displayName = "Reader"
+    role = accountRole
+}
+
+internal val testConfig = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused")
+
 /** Runs the gateway with fake backends. [extraRoutes] adds routes that exist only in the test. */
 internal fun testGateway(
     catalog: CatalogService = unused(),
     library: LibraryService = unused(),
+    accounts: AccountService = FakeSessions(),
     health: Map<String, Health> = emptyMap(),
+    config: GatewayConfig = testConfig,
+    limits: TimeLimits = TimeLimits(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
-        gatewayModule(Backends(catalog, library, health), OpenTelemetry.noop())
+        gatewayModule(Backends(catalog, library, accounts, health), config, OpenTelemetry.noop(), limits)
         routing { extraRoutes() }
     }
     test()
+}
+
+/** Adds the cookie of the session [TOKEN]. */
+internal fun HttpRequestBuilder.signedIn() = sessionCookie(TOKEN.encodeURLParameter())
+
+internal fun HttpRequestBuilder.sessionCookie(rawValue: String) =
+    header(HttpHeaders.Cookie, "other=1; ${SessionCookie.NAME}=$rawValue")
+
+internal fun HttpRequestBuilder.json(body: String) {
+    contentType(ContentType.Application.Json)
+    setBody(body)
+}
+
+internal fun HttpResponse.setCookies(): List<String> = headers.getAll(HttpHeaders.SetCookie).orEmpty()
+
+internal suspend inline fun <reified T> HttpResponse.read(): T = Json.decodeFromString(bodyAsText())
+
+/** Checks that each status of [errors] from the backend becomes the HTTP status and the code. */
+internal suspend fun assertErrors(
+    errors: Map<GrpcStatusCode, Pair<Int, ApiErrorCode>>,
+    fail: (GrpcStatusCode) -> Unit,
+    request: suspend () -> HttpResponse,
+) {
+    val common = mapOf(
+        GrpcStatusCode.INVALID_ARGUMENT to (400 to ApiErrorCode.BAD_REQUEST),
+        GrpcStatusCode.UNAVAILABLE to (503 to ApiErrorCode.SERVICE_UNAVAILABLE),
+        GrpcStatusCode.DEADLINE_EXCEEDED to (504 to ApiErrorCode.SERVICE_UNAVAILABLE),
+        GrpcStatusCode.INTERNAL to (500 to ApiErrorCode.INTERNAL),
+    )
+    for ((grpc, expected) in common + errors) {
+        fail(grpc)
+        val response = request()
+        val error = response.read<ApiError>()
+        assertEquals(expected, response.status.value to error.code, "$grpc")
+    }
+}
+
+/** Returns the log events of all loggers during [block]. */
+internal fun loggedEvents(block: () -> Unit): List<ILoggingEvent> {
+    val logger = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger
+    val appender = ListAppender<ILoggingEvent>().apply { start() }
+    logger.addAppender(appender)
+    try {
+        block()
+    } finally {
+        logger.detachAppender(appender)
+    }
+    return appender.list
 }
 
 internal suspend fun HttpResponse.assertError(status: HttpStatusCode, code: ApiErrorCode, message: String? = null) {
