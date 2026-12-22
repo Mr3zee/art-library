@@ -45,16 +45,17 @@ export class CartSign {
     this.group.position.copy(this.rest)
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
+    const pins = new SolidBuilder()
     const { width, height } = SIGN
     wood.block({ x: -width / 2, y: -height / 2, z: -2, width, height, depth: 4, bevel: 1.2, grain: 'x', seed: 501 })
     for (const z of [2, -3.6]) addFrame(brass, -width / 2 + 2, -height / 2 + 2, z, width - 4, height - 4, 1.4)
     for (const side of [-1, 1]) {
       addScrew(brass, side * (width / 2 - 4.6), 0, 2, 1.7, side)
-      // The two pins that hold the sign on the rail.
-      brass.block({ x: side * width * 0.36 - 1.6, y: -height / 2 - PIN, z: -1.6, width: 3.2, height: PIN + 2, depth: 3.2, bevel: 1, grain: 'y', seed: 5 })
+      // The two pins that hold the sign on the rail. They don't turn with it.
+      pins.block({ x: side * width * 0.36 - 1.6, y: -height / 2 - PIN, z: -1.6, width: 3.2, height: PIN, depth: 3.2, bevel: 1, grain: 'y', seed: 5 })
     }
     this.board.add(new Mesh(wood.build(), materials.wood), new Mesh(brass.build(), materials.brass))
-    this.group.add(this.board)
+    this.group.add(this.board, new Mesh(pins.build(), materials.brass))
     this.group.traverse((object) => {
       object.castShadow = true
       object.receiveShadow = true
