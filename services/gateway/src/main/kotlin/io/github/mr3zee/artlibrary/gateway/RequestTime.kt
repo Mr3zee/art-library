@@ -43,8 +43,9 @@ internal class TimeLimits(
 )
 
 /** The end of the time that a request has for its calls to the services. */
-private class RequestDeadline(@Volatile var limit: Duration) : AbstractCoroutineContextElement(RequestDeadline) {
-    private val start = TimeSource.Monotonic.markNow()
+private class RequestDeadline(@Volatile var limit: Duration, timeSource: TimeSource) :
+    AbstractCoroutineContextElement(RequestDeadline) {
+    private val start = timeSource.markNow()
 
     val timeLeft: Duration get() = limit - start.elapsedNow()
 
@@ -60,8 +61,11 @@ internal suspend fun setRequestLimit(limit: Duration) {
 }
 
 /** Runs [block] with the time limit of a request. */
-internal suspend fun <T> withRequestLimit(limit: Duration, block: suspend () -> T): T =
-    withContext(RequestDeadline(limit)) { block() }
+internal suspend fun <T> withRequestLimit(
+    limit: Duration,
+    timeSource: TimeSource = TimeSource.Monotonic,
+    block: suspend () -> T,
+): T = withContext(RequestDeadline(limit, timeSource)) { block() }
 
 /** Call it before the first `install`, because the code after the request must run after `StatusPages`. */
 internal fun Application.limitRequestTime(limits: TimeLimits) {

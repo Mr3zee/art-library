@@ -104,11 +104,12 @@ class GatewayHttpTest {
 
     @Test
     fun givesUploadMoreTime() = runTest {
-        val engine = MockEngine {
+        val engine = MockEngine { request ->
+            if (request.body.contentLength != 1L) awaitCancellation()
             delay(100.milliseconds)
             respond("", HttpStatusCode.NoContent)
         }
-        val http = GatewayHttp("http://gateway", engine, timeout = 20.milliseconds, uploadTimeout = 10.seconds)
+        val http = GatewayHttp("http://gateway", engine, timeout = 20.milliseconds, uploadTimeout = 60.seconds)
         http.upload<Unit>("covers", ByteArrayContent(byteArrayOf(1)))
         assertFailsWith<GatewayException> { http.post<Unit>("covers") }
     }

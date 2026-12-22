@@ -1,10 +1,14 @@
 package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.testTimeSource
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.asException
@@ -14,6 +18,7 @@ import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class GrpcCallsTest {
     private fun failure(
         code: GrpcStatusCode,
@@ -66,43 +71,60 @@ class GrpcCallsTest {
     }
 
     @Test
-    fun startsNoCallAfterTheLimitOfTheRequest() {
+    fun startsNoCallAfterTheLimitOfTheRequest() = runTest {
         val exception = assertFailsWith<ApiException> {
-            runBlocking {
-                withRequestLimit(10.milliseconds) {
-                    delay(20.milliseconds)
-                    grpcCall<Unit> { error("The call started.") }
-                }
+            withRequestLimit(13.seconds, testTimeSource) {
+                delay(13.seconds)
+                grpcCall<Unit> { error("The call started.") }
             }
         }
         assertEquals(504, exception.status.value)
     }
 
     @Test
-    fun limitsOnlyFirstMessageOfStreamByRequest() = runBlocking {
+    fun limitsCallByTheTimeThatTheRequestHasLeft() = runTest {
+        assertFailsWith<ApiException> {
+            withRequestLimit(13.seconds, testTimeSource) {
+                grpcCall { delay(9.seconds) }
+                grpcCall { delay(9.seconds) }
+            }
+        }
+        assertEquals(13.seconds, currentTime.milliseconds)
+    }
+
+    @Test
+    fun limitsOnlyFirstMessageOfStreamByRequest() = runTest {
         val slow = flow {
-            emit(1)
-            delay(200.milliseconds)
-            emit(2)
-        }
-        val messages = withRequestLimit(100.milliseconds) {
-            grpcStream(slow) { next -> listOf(next(), next(), next()) }
-        }
-        assertEquals(listOf(1, 2, null), messages)
-
-        for (stream in listOf(flow { delay(1.seconds).also { emit(1) } }, slow)) {
-            val exception = assertFailsWith<ApiException> {
-                grpcStream(stream, timeout = 50.milliseconds) { next -> listOf(next(), next()) }
+            repeat(3) {
+                delay(9.seconds)
+                emit(it)
             }
-            assertEquals(504, exception.status.value)
+        }
+        val messages = withRequestLimit(13.seconds, testTimeSource) {
+            grpcStream(slow) { next -> List(4) { next() } }
+        }
+        assertEquals(listOf(0, 1, 2, null), messages)
+
+        assertFailsWith<ApiException> {
+            withRequestLimit(8.seconds, testTimeSource) { grpcStream(slow) { next -> next() } }
         }
     }
 
     @Test
-    fun limitsTime() {
-        val exception = assertFailsWith<ApiException> {
-            runBlocking { grpcCall<Unit>(timeout = 10.milliseconds) { awaitCancellation() } }
+    fun limitsEachMessageOfStream() = runTest {
+        val stopped = flow {
+            emit(1)
+            awaitCancellation()
         }
+        val exception = assertFailsWith<ApiException> { grpcStream(stopped) { next -> listOf(next(), next()) } }
         assertEquals(504, exception.status.value)
+        assertEquals(10.seconds, currentTime.milliseconds)
+    }
+
+    @Test
+    fun limitsTime() = runTest {
+        val exception = assertFailsWith<ApiException> { grpcCall<Unit> { awaitCancellation() } }
+        assertEquals(504, exception.status.value)
+        assertEquals(10.seconds, currentTime.milliseconds)
     }
 }

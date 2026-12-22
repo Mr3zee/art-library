@@ -108,7 +108,7 @@ internal fun Application.gatewayModule(
  * `requestReadTimeoutSeconds` of Ktor isn't enough: it keeps a connection that has no complete request, and it stops
  * a slow download, because the client sends nothing during a download.
  */
-private class SilentConnections(limit: Duration) : IdleStateHandler(0, 0, limit.inWholeMilliseconds, MILLISECONDS) {
+internal class SilentConnections(limit: Duration) : IdleStateHandler(0, 0, limit.inWholeMilliseconds, MILLISECONDS) {
     override fun channelIdle(context: ChannelHandlerContext, event: IdleStateEvent) {
         context.close()
     }

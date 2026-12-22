@@ -7,13 +7,17 @@ import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TOKEN
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
 import io.github.mr3zee.artlibrary.gateway.unused
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.ktor.http.encodeURLParameter
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
 import java.io.IOException
 import java.net.Socket
 import java.net.SocketTimeoutException
-import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.LinkedBlockingQueue
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -22,77 +26,109 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
-/** A client that stops in the middle of a request must not hold its connection. */
+/**
+ * A client that stops in the middle of a request must not hold its connection.
+ *
+ * The tests wait for the end of the connection, so a slow computer makes them slower and doesn't break them. The
+ * only race is between an answer and [TimeLimits.silence]. The first request loads the classes and connects to the
+ * services, so [start] sends it before the tests.
+ */
 class StalledRequestTest {
-    private val limits = TimeLimits(
-        body = 500.milliseconds,
-        uploadBody = 500.milliseconds,
-        rest = 500.milliseconds,
-        silence = 2.seconds,
-    )
+    companion object {
+        private val sessionChecks = LinkedBlockingQueue<String>()
+        private val uploads = LinkedBlockingQueue<Int>()
+        private lateinit var gateway: RunningGateway
+
+        @BeforeAll
+        @JvmStatic
+        fun start() {
+            val sessions = object : FakeSessions() {
+                override suspend fun resolveSession(message: ResolveSessionRequest) =
+                    super.resolveSession(message).also { sessionChecks += message.sessionToken }
+            }
+            val catalog = object : CatalogService by unused() {
+                override suspend fun uploadCover(message: UploadCoverRequest): UploadCoverResponse {
+                    uploads += message.content.size
+                    throw GrpcStatusCode.INVALID_ARGUMENT.asException()
+                }
+            }
+            val limits = TimeLimits(
+                body = 500.milliseconds,
+                uploadBody = 500.milliseconds,
+                rest = 500.milliseconds,
+                silence = 5.seconds,
+            )
+            gateway = RunningGateway(catalog, unused(), sessions, limits)
+            repeat(20) { if (runCatching { upload(size = 1) }.getOrNull()?.contains(" 400 ") == true) return }
+            fail("The gateway doesn't answer.")
+        }
+
+        @AfterAll
+        @JvmStatic
+        fun stop() = gateway.close()
+
+        /** Sends a complete upload. Returns the first line of the answer. */
+        private fun upload(size: Int): String = connect().use { socket ->
+            socket.getOutputStream().write(post("covers", "image/png", length = size) + ByteArray(size))
+            socket.getInputStream().bufferedReader().readLine()
+        }
+
+        /** The timeout only ends a test that hangs. */
+        private fun connect() = Socket("127.0.0.1", gateway.port).apply { soTimeout = 60_000 }
+
+        private fun post(path: String, contentType: String, length: Int = 1_000_000, cookie: Boolean = true) =
+            buildString {
+                append("POST /api/v1/$path HTTP/1.1\r\nHost: localhost\r\nContent-Type: $contentType\r\n")
+                if (cookie) append("Cookie: art_library_session=${TOKEN.encodeURLParameter()}\r\n")
+                append("Content-Length: $length\r\n\r\n")
+            }.toByteArray()
+    }
 
     /**
      * Sends [start], and then one more byte each 100 ms when [trickle] is true. Returns all that the gateway sends
      * until it closes the connection.
      */
-    private fun answer(start: String, trickle: Boolean = false): String =
-        RunningGateway(unused(), unused(), FakeSessions(), limits).use { gateway ->
-            Socket("127.0.0.1", gateway.port).use { socket ->
-                socket.soTimeout = 10_000
-                socket.getOutputStream().run {
-                    write(start.toByteArray())
-                    flush()
-                }
-                if (trickle) {
-                    thread(isDaemon = true) {
-                        try {
-                            while (true) {
-                                Thread.sleep(100)
-                                socket.getOutputStream().write('a'.code)
-                            }
-                        } catch (_: IOException) {
-                            // The connection is closed.
-                        }
-                    }
-                }
-                val answer = StringBuilder()
+    private fun answer(start: ByteArray, trickle: Boolean = false): String = connect().use { socket ->
+        socket.getOutputStream().write(start)
+        if (trickle) {
+            thread(isDaemon = true) {
                 try {
-                    while (true) answer.append(socket.getInputStream().read().takeIf { it >= 0 }?.toChar() ?: break)
-                } catch (_: SocketTimeoutException) {
-                    fail("The connection is still open after 10 seconds. Answer: $answer")
+                    while (true) {
+                        Thread.sleep(100)
+                        socket.getOutputStream().write('a'.code)
+                    }
                 } catch (_: IOException) {
-                    // The gateway can also reset the connection.
+                    // The connection is closed.
                 }
-                answer.toString()
             }
         }
-
-    private fun post(path: String, contentType: String, cookie: Boolean = true) = buildString {
-        append("POST /api/v1/$path HTTP/1.1\r\nHost: localhost\r\nContent-Type: $contentType\r\n")
-        if (cookie) append("Cookie: art_library_session=${TOKEN.encodeURLParameter()}\r\n")
-        append("Content-Length: 1000000\r\n\r\n{")
+        val answer = StringBuilder()
+        try {
+            while (true) answer.append(socket.getInputStream().read().takeIf { it >= 0 }?.toChar() ?: break)
+        } catch (_: SocketTimeoutException) {
+            fail("The connection is still open. Answer: $answer")
+        } catch (_: IOException) {
+            // The gateway can also reset the connection.
+        }
+        answer.toString()
     }
 
     @Test
-    fun closesIdleConnection() {
-        assertEquals("", answer(""))
-    }
-
-    @Test
-    fun closesConnectionWithIncompleteHeaders() {
-        assertEquals("", answer("GET /api/v1/health HTTP/1.1\r\nHost: loc"))
+    fun closesConnectionWithoutCompleteRequest() {
+        for (start in listOf("", "GET /api/v1/health HTTP/1.1\r\nHost: loc")) assertEquals("", answer(start.toByteArray()))
     }
 
     @Test
     fun closesIdleConnectionAfterResponse() {
-        assertContains(answer("GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n"), """{"status":"ok"}""")
+        val answer = answer("GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+        assertContains(answer, """{"status":"ok"}""")
     }
 
     @Test
     fun limitsTimeOfBody() {
-        for (trickle in listOf(false, true)) {
-            for (request in listOf(post("library/shelves", "application/json"), post("covers", "image/png"))) {
-                val answer = answer(request, trickle)
+        for (request in listOf(post("library/shelves", "application/json"), post("covers", "image/png"))) {
+            for (trickle in listOf(false, true)) {
+                val answer = answer(request + '{'.code.toByte(), trickle)
                 assertContains(answer, "HTTP/1.1 408 ")
                 assertContains(answer, """{"code":"BAD_REQUEST","message":"The request took too long."}""")
             }
@@ -108,27 +144,16 @@ class StalledRequestTest {
 
     @Test
     fun storesNoCoverOfBrokenUpload() {
-        val uploads = CopyOnWriteArrayList<Int>()
-        val catalog = object : CatalogService by unused() {
-            override suspend fun uploadCover(message: UploadCoverRequest): UploadCoverResponse {
-                uploads += message.content.size
-                throw GrpcStatusCode.INVALID_ARGUMENT.asException()
-            }
+        sessionChecks.clear()
+        uploads.clear()
+        connect().use { socket ->
+            socket.getOutputStream().write(post("covers", "image/png", length = 300_000) + ByteArray(3))
+            // The gateway reads the body after it has the session.
+            assertEquals(TOKEN, sessionChecks.poll(60, SECONDS))
         }
-        RunningGateway(catalog, unused(), FakeSessions()).use { gateway ->
-            fun upload(sent: Int) = Socket("127.0.0.1", gateway.port).use { socket ->
-                val request = post("covers", "image/png").removeSuffix("{").replace("1000000", "300000")
-                socket.getOutputStream().run {
-                    write(request.toByteArray() + ByteArray(sent))
-                    flush()
-                }
-                // The gateway must start to read the body before the connection breaks.
-                Thread.sleep(500)
-            }
-            upload(sent = 3)
-            Thread.sleep(500)
-            upload(sent = 300_000)
-        }
-        assertEquals(listOf(300_000), uploads)
+        // Without the check, the gateway sends the 3 bytes at once.
+        assertEquals(null, uploads.poll(1, SECONDS))
+        assertContains(upload(size = 300_000), " 400 ")
+        assertEquals(listOf(300_000), uploads.toList())
     }
 }

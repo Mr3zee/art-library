@@ -21,4 +21,5 @@ dependencies {
     testImplementation(libs.ktor.server.test.host)
     testImplementation(projects.shared.client)
     testImplementation(libs.logback.classic)
+    testImplementation(libs.kotlinx.coroutines.test)
 }
