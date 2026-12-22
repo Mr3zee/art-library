@@ -10,6 +10,7 @@
 | 4 | Movies and series | Planned |
 | 5 | Video games | Planned |
 | 6 | Music, sync import from streaming services | Planned |
+| Import | Import and sync with other book services. See [Import and sync](import-sync.md) | Design proposed, questions open |
 | Later | Cloud cluster on Hetzner, observability stack, administrator dashboard, mobile apps | Planned |
 
 ## Milestone 1 work packages
