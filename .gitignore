@@ -12,5 +12,5 @@ dist/
 .env.*
 !.env.example
 local.properties
-/data/
+data/
 *.tsbuildinfo

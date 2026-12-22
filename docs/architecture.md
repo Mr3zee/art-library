@@ -225,7 +225,7 @@ them too.
 - A login doesn't check the limits of the values. A value out of the limits returns
   `INVALID_CREDENTIALS`.
 - A blank optional text means "not set" and isn't an error: subtitle, publisher, date, language, ISBN,
-  cover key, invite code, review.
+  cover key, invite code, review, and the query parameter `moveItemsTo`.
 
 ### Failed calls
 
@@ -298,7 +298,7 @@ planned:
 |---|---|---|---|
 | `INSTANCE_NAME` | `Art Library` | library, all-in-one | The name on the sign-in screen |
 | `REGISTRATION_MODE` | `invite` | library, all-in-one | `open`, `invite`, or `closed` (T-011). The first account can always register. |
-| `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one | The directory of the cover files |
+| `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one | The directory of the cover files. The Docker images set `/data/covers`. |
 | `GATEWAY_PUBLIC_URL` | `http://localhost:8480` | gateway, all-in-one | The address that the browser uses. With `https`, the session cookie is `Secure`. |
 
 Each new configuration value has a default, also in the constructor of the configuration class. The
@@ -313,10 +313,13 @@ WP2 to WP5 run at the same time. Each package changes only its own paths:
 |---|---|
 | WP2 | `services/catalog/**` |
 | WP3 | `services/library/**` |
-| WP4 | `services/gateway/**`, `shared/api/**` (a change needs the approval of the coordinator). In `shared/client`: `Http*Api`, `GatewayHttp`, `GatewayClient`. |
-| WP5 | `web/**`. In `shared/client`: the view models and the `js` source set. In `shared/domain`: `BookLook`, `ShelfSort`. |
+| WP4 | `services/gateway/**`, `shared/api/**` (a change needs the approval of the coordinator). In `shared/client`: `Http*Api.kt`, `GatewayHttp`, `GatewayClient`. |
+| WP5 | `web/**`. In `shared/client`: the view models, the `js` source set, and `client/memory/**`. In `shared/domain`: `BookLook`, `ShelfSort`. |
 | Coordinator | All other paths, for example `proto/**`, `services/common/**`, `build-logic/**`, `settings.gradle.kts`, `.github/**`, `docs/DECISIONS.md`, and the status lines in the docs |
 
+- The interfaces in `AuthApi.kt`, `LibraryApi.kt`, and `BooksApi.kt` belong to the coordinator.
+- WP5 changes the behavior of `client/memory/**` only with the approval of the coordinator, because its
+  tests are the rules for WP2 and WP3.
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.

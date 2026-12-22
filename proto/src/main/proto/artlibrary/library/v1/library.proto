@@ -18,7 +18,8 @@ import "google/protobuf/timestamp.proto";
 // - The service checks the values first, then the IDs, then the state. So when several errors apply,
 //   INVALID_ARGUMENT wins over NOT_FOUND, and NOT_FOUND wins over all others.
 // - Each call is one transaction. A call that returns one of its listed errors changed nothing. After
-//   UNAVAILABLE, DEADLINE_EXCEEDED, or a lost connection, the result is unknown: the change can be stored.
+//   INTERNAL, UNAVAILABLE, DEADLINE_EXCEEDED, or a lost connection, the result is unknown: the change can
+//   be stored.
 //
 // Rules for the revision:
 // - The revision of a new account is 0. Each successful call that returns a LibraryChange increases it by

@@ -66,10 +66,12 @@ class AllInOneTest {
         // The gateway checks each of the two services. A server ends its span after it sends the response.
         val calls = waitFor {
             val spans = telemetry.spans
-            val request = spans.find { it.kind == SpanKind.SERVER && it.name == "GET /api/v1/ready" }
-            spans.filter { it.kind == SpanKind.CLIENT && it.parentSpanId == request?.spanId }
-                .mapNotNull { call -> spans.find { it.kind == SpanKind.SERVER && it.parentSpanId == call.spanId } }
-                .takeIf { it.size == 2 }
+            // The span of a request from another test can arrive after `clearSpans()`, so check each request.
+            spans.filter { it.kind == SpanKind.SERVER && it.name == "GET /api/v1/ready" }.firstNotNullOfOrNull { request ->
+                spans.filter { it.kind == SpanKind.CLIENT && it.parentSpanId == request.spanId }
+                    .mapNotNull { call -> spans.find { it.kind == SpanKind.SERVER && it.parentSpanId == call.spanId } }
+                    .takeIf { it.size == 2 }
+            }
         }
         assertEquals(List(2) { "grpc.health.v1.Health/Check" }, calls.map { it.name })
         assertEquals(1, calls.map { it.traceId }.distinct().size)

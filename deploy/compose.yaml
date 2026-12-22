@@ -33,6 +33,8 @@ services:
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    volumes:
+      - catalog-covers:/data/covers
     depends_on:
       postgres:
         condition: service_healthy
@@ -85,3 +87,4 @@ services:
 
 volumes:
   postgres-data:
+  catalog-covers:
