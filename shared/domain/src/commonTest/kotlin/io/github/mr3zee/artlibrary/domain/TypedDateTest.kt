@@ -1,0 +1,91 @@
+package io.github.mr3zee.artlibrary.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
+
+class TypedDateTest {
+    private fun read(text: String): String? = parseTypedDate(text).valueOrNull()?.toString()
+
+    private fun problem(text: String): Validation.Invalid = assertIs<Validation.Invalid>(parseTypedDate(text), text)
+
+    @Test
+    fun readsTheYearFirst() {
+        assertEquals("2015", read("2015"))
+        assertEquals("2015", read("  2015 "))
+        assertEquals("2015-03", read("2015-03"))
+        assertEquals("2015-03", read("2015-3"))
+        assertEquals("2015-03", read("2015/3"))
+        assertEquals("2015-03-14", read("2015-03-14"))
+        assertEquals("2015-03-04", read("2015.3.4"))
+        assertEquals("2015-03-14", read("2015 – 03 – 14"))
+    }
+
+    @Test
+    fun readsAMonthAndAYear() {
+        for (text in listOf("3/2015", "03/2015", "03.2015", "3-2015", "3 / 2015")) assertEquals("2015-03", read(text), text)
+    }
+
+    @Test
+    fun readsTheYearLast() {
+        assertEquals("2015-03-14", read("14.03.2015"))
+        assertEquals("2015-03-14", read("14. 3. 2015"))
+        assertEquals("2015-03-04", read("4.3.2015"))
+        assertEquals("2015-03-14", read("14/3/2015"))
+        assertEquals("2015-03-14", read("3/14/2015"))
+        assertEquals("2015-03-14", read("14-03-2015"))
+        assertEquals("2015-05-05", read("5/5/2015"))
+    }
+
+    @Test
+    fun rejectsADateWithTwoMeanings() {
+        val problem = problem("3/4/2015")
+        assertEquals(ValidationError.WRONG_FORMAT, problem.error)
+        assertEquals("This date has two meanings. Write the month as a word, for example 3 April 2015.", problem.message)
+        problem("3-4-2015")
+        problem("0/4/2015")
+        problem("4/0/2015")
+    }
+
+    @Test
+    fun readsMonthNames() {
+        for (text in listOf("March 2015", "mar 2015", "Mar. 2015", "MARCH, 2015", "2015 March")) {
+            assertEquals("2015-03", read(text), text)
+        }
+        for (text in listOf("14 March 2015", "14th March 2015", "March 14, 2015", "Mar 14th 2015", "2015 march 14", "14-Mar-2015")) {
+            assertEquals("2015-03-14", read(text), text)
+        }
+        assertEquals("2015-09", read("Sept 2015"))
+        assertEquals("2015-05", read("May 2015"))
+    }
+
+    @Test
+    fun rejectsDatesThatDontExist() {
+        for (text in listOf("2015-13", "2015-02-29", "31.04.2015", "13/2015", "30 February 2016", "0000", "0 March 2015")) {
+            assertEquals(ValidationError.OUT_OF_RANGE, problem(text).error, text)
+        }
+        assertEquals("2016-02-29", read("29 Feb 2016"))
+    }
+
+    @Test
+    fun rejectsOtherTexts() {
+        assertEquals("Write a date.", problem(" ").message)
+        val texts = listOf(
+            "15", "03/15", "14.03.15", "March", "March 15", "ma 2015", "summer 2015", "March April 2015",
+            "14 15 March 2015", "2015 2016 March", "14x March 2015", "yesterday", "2015-03/14", "14.03-2015",
+        )
+        for (text in texts) assertEquals(ValidationError.WRONG_FORMAT, problem(text).error, text)
+    }
+
+    @Test
+    fun writesTheDateInWords() {
+        assertEquals("2015", parseTypedDate("2015").valueOrNull()?.toWords())
+        assertEquals("March 2015", parseTypedDate("3/2015").valueOrNull()?.toWords())
+        assertEquals("4 March 2015", parseTypedDate("2015-03-04").valueOrNull()?.toWords())
+        for (month in 1..12) {
+            val date = assertIs<Validation.Valid<PartialDate>>(PartialDate.of(2015, month, 7)).value
+            assertTrue(parseTypedDate(date.toWords()) == Validation.Valid(date), date.toWords())
+        }
+    }
+}
