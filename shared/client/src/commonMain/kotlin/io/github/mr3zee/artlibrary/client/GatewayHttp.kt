@@ -8,12 +8,14 @@ import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.request
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.content.OutgoingContent
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
@@ -36,8 +38,9 @@ private val gatewayJson = Json {
 internal class GatewayHttp(
     private val baseUrl: String,
     engine: HttpClientEngine?,
-    // Longer than the timeout of the gateway for a call to a service, so that the user sees the error of the gateway.
+    // Both limits are longer than the limits of the gateway for a request, so that the user sees the error of the gateway.
     private val timeout: Duration = 15.seconds,
+    private val uploadTimeout: Duration = 60.seconds,
 ) : AutoCloseable {
     private val client = if (engine == null) HttpClient { configure() } else HttpClient(engine) { configure() }
 
@@ -59,6 +62,12 @@ internal class GatewayHttp(
 
     suspend inline fun <reified T> delete(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
         send(HttpMethod.Delete, path, configure) { it.body<T>() }
+
+    /** Sends a file, which can take longer than the other requests. */
+    suspend inline fun <reified T> upload(path: String, content: OutgoingContent): T = post(path) {
+        timeout { requestTimeoutMillis = uploadTimeout.inWholeMilliseconds }
+        setBody(content)
+    }
 
     suspend fun <T> send(
         method: HttpMethod,

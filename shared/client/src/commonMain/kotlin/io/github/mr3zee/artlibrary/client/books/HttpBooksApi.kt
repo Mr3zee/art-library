@@ -11,7 +11,6 @@ import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
 import io.github.mr3zee.artlibrary.client.pathPart
 import io.ktor.client.request.parameter
-import io.ktor.client.request.setBody
 import io.ktor.http.BadContentTypeFormatException
 import io.ktor.http.ContentType
 import io.ktor.http.content.ByteArrayContent
@@ -36,7 +35,7 @@ internal class HttpBooksApi(private val http: GatewayHttp) : BooksApi {
         http.put<BookResponse>("books/manual/${pathPart(editionId)}") { jsonBody(request) }.edition
 
     override suspend fun uploadCover(content: ByteArray, contentType: String): BookCover =
-        http.post("covers") { setBody(ByteArrayContent(content, parseContentType(contentType))) }
+        http.upload("covers", ByteArrayContent(content, parseContentType(contentType)))
 }
 
 /** A browser gives a file of an unknown type the type "". The gateway rejects the type that this function returns for it. */

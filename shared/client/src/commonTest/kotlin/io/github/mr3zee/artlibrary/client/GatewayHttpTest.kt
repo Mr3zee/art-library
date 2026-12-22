@@ -10,10 +10,12 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.close
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.IOException
@@ -22,6 +24,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class GatewayHttpTest {
     private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
@@ -97,6 +100,26 @@ class GatewayHttpTest {
     fun limitsTime() = runTest {
         val http = GatewayHttp("http://gateway", MockEngine { awaitCancellation() }, timeout = 20.milliseconds)
         assertNull(assertFailsWith<GatewayException> { http.get<BookEdition>("books/lookup") }.status)
+    }
+
+    @Test
+    fun givesUploadMoreTime() = runTest {
+        val engine = MockEngine {
+            delay(100.milliseconds)
+            respond("", HttpStatusCode.NoContent)
+        }
+        val http = GatewayHttp("http://gateway", engine, timeout = 20.milliseconds, uploadTimeout = 10.seconds)
+        http.upload<Unit>("covers", ByteArrayContent(byteArrayOf(1)))
+        assertFailsWith<GatewayException> { http.post<Unit>("covers") }
+    }
+
+    @Test
+    fun knowsWhenResultIsUnknown() = runTest {
+        val results = listOf(200, 302, 400, 404, 409, 499, 500, 503).associateWith { status ->
+            lookupFailure(engine(HttpStatusCode.fromValue(status), "text/html", "<html>")).isResultUnknown
+        }
+        assertEquals(listOf(400, 404, 409, 499), results.filterValues { !it }.keys.toList())
+        assertEquals(true, lookupFailure(MockEngine { throw Error("Fail to fetch") }).isResultUnknown)
     }
 
     @Test
