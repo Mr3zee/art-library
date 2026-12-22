@@ -42,6 +42,9 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-031 | 2026-12-22 | The craft pass of P-029 covers four parts: book surfaces, wood and furniture, light and shadow, and motion. Higher resolution means sharp textures and text on a high-density screen. | Question |
 | P-032 | 2026-12-22 | The library has quiet physical sounds. The sounds are on by default, and the settings drawer has a switch for them. | Question |
 | P-033 | 2026-12-22 | The web app renders the shelf scene with WebGL. The camera stays fixed. This row replaces the DOM and CSS 3D part of P-013. | Question |
+| P-034 | 2026-12-22 | The stakeholder approved the first WebGL build as the base. The books are the quality bar: the wood, the walls, the lamp, and the cart get the same level of detail. | Demo |
+| P-035 | 2026-12-22 | The cord of the lamp turns the lamp off and on. When the lamp turns on, the app loads the library again. With the lamp off, the room has a dim night look. | Demo |
+| P-036 | 2026-12-22 | The stakeholder uses Firefox. Each demo is checked in Firefox first, then in Chrome. | Question |
 
 ## Technical decisions
 
