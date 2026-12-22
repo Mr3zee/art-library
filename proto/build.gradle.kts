@@ -11,7 +11,8 @@ dependencies {
 
 // A code generator sends the generated code to buf on its standard output, and by default the JVM writes its own
 // warnings there too. One warning breaks the build with "cannot parse invalid wire-format data". JVMs that start at
-// the same time print such a warning when they lock the same file for performance data.
+// the same time print such a warning when they lock the same file for performance data. This is the most likely
+// cause of one failed CI run (D-001).
 val generatorJvmFlags = listOf("-XX:-UsePerfData", "-Xlog:disable", "-Xlog:all=warning:stderr", "-Xmx256m")
 
 rpc {

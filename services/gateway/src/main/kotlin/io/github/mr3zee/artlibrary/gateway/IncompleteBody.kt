@@ -10,7 +10,10 @@ private class Body(@Volatile var isComplete: Boolean = false)
 
 private val bodyKey = AttributeKey<Body>("Body")
 
-/** True when the connection broke before the end of the body. Call it after the last read of the body. */
+/**
+ * True when the connection broke before the end of the body. Call it after the last read of the body.
+ * The value is valid only for a request that has a body. For a request without a body, it is always true.
+ */
 internal val ApplicationCall.isBodyIncomplete: Boolean get() = attributes.getOrNull(bodyKey)?.isComplete == false
 
 /**

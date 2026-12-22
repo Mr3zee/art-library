@@ -19,6 +19,9 @@ updates:
       - dependency-name: "org.jetbrains.kotlinx:protoc-gen-*"
       - dependency-name: "org.jetbrains.kotlinx.rpc*"
       - dependency-name: "io.grpc:*"
+      # The pinned kotlinx-rpc build supports one Kotlin version (D-008).
+      - dependency-name: "org.jetbrains.kotlin:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
 
   - package-ecosystem: npm
     directory: /web
