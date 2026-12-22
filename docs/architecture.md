@@ -393,6 +393,34 @@ Every color, texture, font, and size in the web app comes from a design token (T
 a JSON file with a value for each token. The token schema gives the type and the range of each
 token. The app rejects a design that has a value out of range.
 
+### Design tokens
+
+The files are in `web/src/design`:
+
+| File | Holds |
+|---|---|
+| `warm-study.design.json` | The default design: a name and a value for each token |
+| `schema.ts` | The type and the range of each token. The TypeScript type of a design comes from it. |
+| `validate.ts` | `findDesignProblems` for a design from a user, and `parseDesign`, which throws |
+| `css.ts` | The only code that turns tokens into CSS variables: `size.plank` becomes `--size-plank` |
+| `textures.ts` | The wood, cloth, leather, paper, and plaster textures. The app draws them from the tokens at the start, so there are no image files. |
+| `motion.ts` | The only code that turns motion tokens into Motion transitions. It also applies reduced motion. |
+| `fonts.ts` | The self-hosted fonts that a design can use |
+
+| Token type | Value |
+|---|---|
+| Color | `#rrggbb` |
+| Number | A number in a range, with a unit: `mm`, `px`, `ms`, `deg`, or a ratio |
+| Font | The name of a font in `fonts.ts` |
+| Spring | A duration and a bounce, each with a maximum |
+
+- A length in `mm` is a millimeter of the room. The scene computes the number of pixels for one millimeter
+  from the size of the window, and sets it as `--mm` on an element with `data-scale`. The open book has
+  its own scale.
+- A style sheet has no colors, pixels, durations, or font names. `pnpm test` in `web` checks it. A style
+  sheet can have proportions and small lengths in `mm` that give an object its shape.
+- To add a token, add it to `schema.ts` and to each design file.
+
 ## Federation (milestone 2)
 
 - An instance has a domain and an Ed25519 key (T-017). An instance signs each request to another

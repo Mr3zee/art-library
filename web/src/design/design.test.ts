@@ -1,0 +1,67 @@
+import assert from 'node:assert/strict'
+import { globSync, readFileSync } from 'node:fs'
+import { test } from 'node:test'
+import { toStyleSheet } from './css.ts'
+import { tokenSchema } from './schema.ts'
+import { findDesignProblems, parseDesign } from './validate.ts'
+
+const source = new URL('..', import.meta.url).pathname
+const warmStudy: unknown = JSON.parse(readFileSync(new URL('warm-study.design.json', import.meta.url), 'utf8'))
+
+function changed(tokens: Record<string, unknown>) {
+  const design = structuredClone(warmStudy) as { name: string; tokens: Record<string, unknown> }
+  Object.assign(design.tokens, tokens)
+  return design
+}
+
+void test('the default design is valid', () => {
+  assert.deepEqual(findDesignProblems(warmStudy), [])
+})
+
+void test('reports each value out of its bounds', () => {
+  const wrong = {
+    'color.light': 'red',
+    'size.plank': 500,
+    'light.glow': '0.3',
+    'font.label': 'Comic Sans MS',
+    'motion.pull': { duration: 9, bounce: 0 },
+    'size.unknown': 1,
+  }
+  const problems = findDesignProblems(changed(wrong))
+  assert.deepEqual(problems.map((problem) => problem.split(' ')[0]).sort(), Object.keys(wrong).sort())
+})
+
+void test('rejects a design without a token or without an object', () => {
+  const design = changed({})
+  delete design.tokens['size.plank']
+  assert.deepEqual(findDesignProblems(design), ['size.plank is missing.'])
+  assert.throws(() => parseDesign(design), /size\.plank is missing/)
+  for (const value of [null, 'text', [], {}]) assert.notEqual(findDesignProblems(value).length, 0)
+})
+
+void test('a value cannot add CSS', () => {
+  assert.equal(findDesignProblems(changed({ 'color.light': '#ffffff; } body { display: none' })).length, 1)
+})
+
+const styles = globSync(`${source}**/*.css`).map((path) => ({ path, text: readFileSync(path, 'utf8') }))
+
+void test('style sheets have no colors, pixels, durations, or font names', () => {
+  assert.ok(styles.length > 5)
+  for (const { path, text } of styles) {
+    const rules = text.replace(/\/\*.*?\*\//gs, '').replace(/\.visually-hidden \{.*?\}/s, '')
+    const found = rules.match(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(|\b(?!0px)[\d.]+px\b|\b[\d.]+m?s\b|font-family: (?!var)[^;]*/gi)
+    // One pixel between two layers of a book has no visible size.
+    assert.deepEqual((found ?? []).filter((value) => !['1px', '0.55px'].includes(value)), [], path)
+  }
+})
+
+void test('style sheets use only variables that exist', () => {
+  const sheet = toStyleSheet(parseDesign(warmStudy).tokens)
+  const prefixes = new Set(Object.keys(tokenSchema).map((name) => name.split('.')[0]))
+  for (const { path, text } of styles) {
+    for (const [, name = ''] of text.matchAll(/var\(--([\w-]+)/g)) {
+      const isToken = prefixes.has(name.split('-')[0]) && !name.startsWith('texture-')
+      if (isToken) assert.ok(sheet.includes(`--${name}:`), `${name} in ${path}`)
+    }
+  }
+})

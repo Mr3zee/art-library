@@ -1,0 +1,175 @@
+/**
+ * The type and the range of each design token. A design (`*.design.json`) has a value for each token.
+ *
+ * - `color`: `#rrggbb`.
+ * - `number`: a number in [min, max]. The unit decides the CSS value. `mm` is a millimeter of the room,
+ *   so it scales with the scene.
+ * - `font`: one of the self-hosted families in `fonts.ts`.
+ * - `spring`: a Motion spring. The duration is the time until the object looks settled.
+ */
+export type TokenSpec =
+  | { type: 'color' }
+  | { type: 'number'; unit: Unit; min: number; max: number }
+  | { type: 'font' }
+  | { type: 'spring'; maxDuration: number; maxBounce: number }
+
+export type Unit = 'mm' | 'px' | 'ms' | 'deg' | 'ratio'
+
+export interface Spring {
+  duration: number
+  bounce: number
+}
+
+const color = { type: 'color' } as const
+const font = { type: 'font' } as const
+const spring = { type: 'spring', maxDuration: 1.5, maxBounce: 0.6 } as const
+
+function number<const U extends Unit>(unit: U, min: number, max: number) {
+  return { type: 'number', unit, min, max } as const
+}
+
+export const tokenSchema = {
+  // Materials.
+  'color.oak.light': color,
+  'color.oak.base': color,
+  'color.oak.dark': color,
+  'color.oak.grain': color,
+  'color.wall.light': color,
+  'color.wall.base': color,
+  'color.wall.dark': color,
+  'color.floor.light': color,
+  'color.floor.base': color,
+  'color.brass.light': color,
+  'color.brass.base': color,
+  'color.brass.dark': color,
+  'color.paper.light': color,
+  'color.paper.base': color,
+  'color.paper.dark': color,
+  'color.paper.rule': color,
+  'color.paper.margin': color,
+  'color.pages.base': color,
+  'color.pages.line': color,
+  'color.shade.light': color,
+  'color.shade.base': color,
+  'color.feather.light': color,
+  'color.feather.base': color,
+  'color.feather.dark': color,
+  'color.rubber': color,
+  'color.placeholder.cloth': color,
+  'color.placeholder.text': color,
+  // Inks.
+  'color.ink.print': color,
+  'color.ink.faded': color,
+  'color.ink.pen': color,
+  'color.ink.stamp': color,
+  'color.ink.gold': color,
+  // The ribbon of each built-in status.
+  'color.ribbon.unread': color,
+  'color.ribbon.reading': color,
+  'color.ribbon.read': color,
+  'color.ribbon.postponed': color,
+  'color.ribbon.dropped': color,
+  // Light.
+  'color.light': color,
+  'color.shadow': color,
+  'color.focus': color,
+  'light.glow': number('ratio', 0, 0.8),
+  'light.vignette': number('ratio', 0, 0.9),
+  'light.ambient-occlusion': number('ratio', 0, 1),
+  'light.reading-dim': number('ratio', 0.3, 0.95),
+  'light.sheen': number('ratio', 0, 0.8),
+
+  // Textures.
+  'texture.oak.strength': number('ratio', 0, 1),
+  'texture.oak.fiber': number('ratio', 0.05, 0.9),
+  'texture.oak.figure': number('ratio', 0.002, 0.03),
+  'texture.oak.pores': number('ratio', 0, 1),
+  'texture.cloth.strength': number('ratio', 0, 1),
+  'texture.cloth.weave': number('mm', 0.4, 2),
+  'texture.leather.strength': number('ratio', 0, 1),
+  'texture.leather.grain': number('ratio', 0.05, 0.6),
+  'texture.paper.strength': number('ratio', 0, 1),
+  'texture.wall.strength': number('ratio', 0, 1),
+
+  // Typography.
+  'font.spine.old-style': font,
+  'font.spine.modern': font,
+  'font.spine.condensed': font,
+  'font.spine.geometric': font,
+  'font.label': font,
+  'font.print': font,
+  'font.stamp': font,
+  'font.handwriting': font,
+  'size.spine-text.min': number('mm', 4, 8),
+  'size.spine-text.max': number('mm', 10, 26),
+  'size.label-text': number('mm', 5, 12),
+  'size.print-text': number('px', 11, 20),
+  'size.handwriting': number('px', 15, 30),
+  'size.stamp-text': number('px', 11, 20),
+  'size.title-text': number('px', 18, 40),
+
+  // The room, in millimeters.
+  'size.wall-above': number('mm', 0, 60),
+  'size.cornice': number('mm', 12, 70),
+  'size.plank': number('mm', 12, 34),
+  'size.stile': number('mm', 14, 50),
+  'size.base': number('mm', 24, 90),
+  'size.floor': number('mm', 12, 80),
+  'size.board-depth': number('mm', 170, 280),
+  'size.headroom': number('mm', 6, 50),
+  'size.bay-min': number('mm', 240, 500),
+  'size.margin': number('mm', 8, 60),
+  'size.aisle': number('mm', 40, 90),
+  'size.cart-board': number('mm', 140, 280),
+  'size.cart-post': number('mm', 8, 24),
+  'size.caster': number('mm', 16, 40),
+  'size.setback': number('mm', 0, 24),
+  'size.ribbon': number('mm', 3, 8),
+  'size.ribbon-drop': number('mm', 12, 40),
+  'size.label-width': number('mm', 50, 130),
+  'size.duster': number('mm', 110, 240),
+  'size.tag-width': number('px', 48, 90),
+  'scene.scale': number('px', 0.9, 2),
+  'scene.camera-height': number('ratio', 0.3, 0.6),
+  'scene.camera-distance': number('ratio', 1.2, 4),
+  'scene.reading-height': number('ratio', 0.5, 0.86),
+
+  // Edges.
+  'radius.wood': number('mm', 0, 4),
+  'radius.book': number('mm', 0, 3),
+  'radius.paper': number('px', 0, 8),
+  'radius.brass': number('mm', 0, 5),
+  'shadow.contact': number('mm', 1, 12),
+  'shadow.lifted': number('mm', 8, 60),
+
+  // Motion.
+  'motion.pull': spring,
+  'motion.settle': spring,
+  'motion.travel': spring,
+  'motion.follow': spring,
+  'motion.swing': spring,
+  'motion.turn': number('ms', 200, 1500),
+  'motion.open': number('ms', 200, 1500),
+  'motion.light': number('ms', 100, 2000),
+  'motion.fade': number('ms', 60, 400),
+  'motion.stagger': number('ms', 0, 120),
+  'motion.sign': number('ms', 2000, 12000),
+  'motion.tip': number('deg', 2, 20),
+  'motion.lift': number('mm', 20, 140),
+} as const satisfies Record<string, TokenSpec>
+
+type Schema = typeof tokenSchema
+export type TokenName = keyof Schema
+
+type ValueOf<S extends TokenSpec> = S extends { type: 'number' }
+  ? number
+  : S extends { type: 'spring' }
+    ? Spring
+    : string
+
+export type Tokens = { readonly [Name in TokenName]: ValueOf<Schema[Name]> }
+
+export interface Design {
+  readonly name: string
+  readonly tokens: Tokens
+}
