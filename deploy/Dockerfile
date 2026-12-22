@@ -5,7 +5,14 @@
 
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
-COPY . .
+# Without `web`, so that a change of the web app doesn't build the services again.
+COPY gradlew gradle.properties settings.gradle.kts ./
+COPY gradle gradle
+COPY build-settings build-settings
+COPY build-logic build-logic
+COPY shared shared
+COPY proto proto
+COPY services services
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew --no-daemon --console=plain \
       :services:catalog:installDist \
@@ -15,6 +22,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 # The Kotlin code of the web app, as an npm package.
 FROM build AS client
+COPY kotlin-js-store kotlin-js-store
 RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew --no-daemon --console=plain :shared:client:jsBrowserProductionLibraryDistribution
 
