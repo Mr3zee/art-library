@@ -23,6 +23,12 @@ dependencies {
     runtimeOnly(libs.postgresql)
     implementation(libs.logback.classic)
 
+    constraints {
+        implementation(libs.guava) {
+            because("grpc-java asks for 33.5.0-android, which has CVE-2026-102554")
+        }
+    }
+
     testFixturesApi(libs.testcontainers.postgresql)
 
     testImplementation(libs.kotlinx.coroutines.test)
