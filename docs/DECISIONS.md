@@ -50,6 +50,18 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-039 | 2026-12-22 | The shelves of the bookcase travel inside the fixed case. A brass lever on the side of the bookcase moves them. The mouse wheel, the trackpad, a swipe, and the keyboard operate the lever. The travel stops on whole shelves. The room has no free scrolling. | Question |
 | P-040 | 2026-12-22 | The stakeholder uses Firefox and Safari. Each demo is checked in Firefox, Safari, and Chrome. This row replaces P-036. | Demo |
 | P-041 | 2026-12-22 | While the library loads, the room is visible and shows the load with an object of the room. The page is never blank. | Demo |
+| P-042 | 2026-12-23 | Friends see the wishlist cart. The owner can hide the cart. | Question |
+| P-043 | 2026-12-23 | Friends see the ratings, the dates, and the reviews of the reads. The owner has three switches for the library: ratings, dates, reviews. | Question |
+| P-044 | 2026-12-23 | The owner can hide a single book from friends. A friend doesn't see the book, a gap, or a number. | Question |
+| P-045 | 2026-12-23 | A user finds a friend by address, or by an invite link that works one time for 7 days. The app has no search for users and no list of users. | Question |
+| P-046 | 2026-12-23 | The sender of a friend request learns nothing when the request has no success. The request stays "sent" and expires after 30 days. This is the same for a decline, a block, and an unknown address. | Question |
+| P-047 | 2026-12-23 | A visitor can move the shelves, take a book, open the book, and read the library card. A visitor can put a copy of a book on the own wishlist cart. A visitor changes nothing in the room of the owner. | Question |
+| P-048 | 2026-12-23 | A door with a mail slot holds the friends. Letters on the floor are friend requests. An address book next to the door has one card for each friend. The user goes through the door to visit a friend. The notice of a request has no number, no sound, and no e-mail. | Question |
+| P-049 | 2026-12-23 | The owner doesn't learn about visits. | Question |
+| P-050 | 2026-12-23 | The project runs no public relay. The relay is software that a self-hoster can run. A self-hoster makes the instance reachable, or runs a relay. | Question |
+| P-051 | 2026-12-23 | Federation requires that the instance has its own domain. A relay carries data only for a domain that the self-hoster owns. | Question |
+| P-052 | 2026-12-23 | An administrator sets federation for the instance to off, open, or a list of allowed instances. The administrator turns federation on or off for each account. The administrator doesn't see the friends of an account. | Question |
+| P-053 | 2026-12-23 | When the key of another instance changes without proof, each user decides for each friend on that instance if the friendship continues. | Question |
 
 ## Technical decisions
 
