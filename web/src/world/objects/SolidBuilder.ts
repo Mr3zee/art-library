@@ -23,6 +23,9 @@ export interface Block {
 /** The tile of the wood texture in millimeters. The other materials scale the coordinates. */
 export const GRAIN_TILE = { length: 1300, width: 325 }
 
+/** The cosine of the largest angle between two facets that look like one curve. */
+const SOFT_CORNER = 0.55
+
 const FACES = [
   { normal: [1, 0, 0], right: [0, 0, -1], up: [0, 1, 0] },
   { normal: [-1, 0, 0], right: [0, 0, 1], up: [0, 1, 0] },
@@ -136,57 +139,54 @@ export class SolidBuilder {
     geometry.dispose()
   }
 
-  /** Pulls a profile of [z, y] points along X, for a molding. The points go from the bottom to the top at the front. */
+  /**
+   * Pulls a profile of [z, y] points along X, for a molding. The points go from the bottom to the top at the front. The
+   * light flows over a soft corner, and a sharp corner stays sharp.
+   */
   molding(profile: readonly (readonly [number, number])[], left: number, right: number, seed: number) {
-    for (let index = 0; index + 1 < profile.length; index++) {
+    const facets = profile.slice(1).map(([z1, y1], index) => {
+      const [z0, y0] = profile[index] ?? [0, 0]
+      const length = Math.hypot(z1 - z0, y1 - y0) || 1
+      return [-(z1 - z0) / length, (y1 - y0) / length] as const
+    })
+    const mean = (own: readonly [number, number], other: readonly [number, number] | undefined) => {
+      if (!other || own[0] * other[0] + own[1] * other[1] < SOFT_CORNER) return own
+      const [y, z] = [own[0] + other[0], own[1] + other[1]]
+      const length = Math.hypot(y, z) || 1
+      return [y / length, z / length] as const
+    }
+    let along = hash(seed, 3, 5)
+    facets.forEach((facet, index) => {
       const [z0, y0] = profile[index] ?? [0, 0]
       const [z1, y1] = profile[index + 1] ?? [0, 0]
-      const length = Math.hypot(z1 - z0, y1 - y0) || 1
+      const lower = mean(facet, facets[index - 1])
+      const upper = mean(facet, facets[index + 1])
       const start = this.positions.length / 3
-      for (const [x, z, y] of [[left, z0, y0], [right, z0, y0], [right, z1, y1], [left, z1, y1]] as const) {
+      const next = along + Math.hypot(z1 - z0, y1 - y0) / GRAIN_TILE.width
+      for (const [x, z, y, normal, v] of [[left, z0, y0, lower, along], [right, z0, y0, lower, along], [right, z1, y1, upper, next], [left, z1, y1, upper, next]] as const) {
         this.positions.push(x, y, z)
-        this.normals.push(0, -(z1 - z0) / length, (y1 - y0) / length)
-        this.uvs.push(x / GRAIN_TILE.length + hash(seed, 2, 5), (y + z) / GRAIN_TILE.width + hash(seed, 3, 5))
+        this.normals.push(0, normal[0], normal[1])
+        this.uvs.push(x / GRAIN_TILE.length + hash(seed, 2, 5), v)
         this.tints.push(1)
       }
+      along = next
       this.indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
-    }
+    })
   }
 
-  /** A flat rectangle that faces the reader, with a part of a picture: the left lower corner and the size. */
-  picture(x: number, y: number, z: number, width: number, height: number, rect: readonly [number, number, number, number]) {
+  /** Closes the end of a molding. The profile must not have a hollow at its back. */
+  cap(profile: readonly (readonly [number, number])[], x: number, side: 1 | -1, seed: number) {
     const start = this.positions.length / 3
-    for (const [a, b] of [[0, 0], [1, 0], [1, 1], [0, 1]] as const) {
-      this.positions.push(x + a * width, y + b * height, z)
-      this.normals.push(0, 0, 1)
-      this.uvs.push(rect[0] + a * rect[2], rect[1] + b * rect[3])
-      this.tints.push(1)
+    const [backZ, bottomY] = [Math.min(...profile.map(([z]) => z)), Math.min(...profile.map(([, y]) => y))]
+    for (const [z, y] of [[backZ, bottomY] as const, ...profile]) {
+      this.positions.push(x, y, z)
+      this.normals.push(side, 0, 0)
+      this.uvs.push(z / GRAIN_TILE.width + hash(seed, 2, 5), y / GRAIN_TILE.width + hash(seed, 3, 5))
+      this.tints.push(0.8)
     }
-    this.indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
-  }
-
-  /**
-   * A page that bends down to the spine. Only its light bends, because the block of the pages is below it.
-   *
-   * @param side 1 when the spine is at the left end, and -1 when it is at the right end
-   */
-  page(width: number, height: number, side: 1 | -1) {
-    const columns = [0, 0.012, 0.03, 0.06, 0.1, 0.16, 0.26, 0.5, 1]
-    const start = this.positions.length / 3
-    for (const column of columns) {
-      const bend = Math.exp(-column * 17)
-      const x = side === 1 ? column * width : width - column * width
-      for (const row of [0, 1]) {
-        this.positions.push(x, row * height, 0)
-        this.normals.push(-side * bend * 0.75, 0, Math.sqrt(1 - (bend * 0.75) ** 2))
-        this.uvs.push(x / GRAIN_TILE.length, (row * height) / GRAIN_TILE.width)
-        this.tints.push(1 - 0.62 * bend - 0.05 * column)
-      }
-    }
-    for (let index = 0; index + 1 < columns.length; index++) {
-      const at = start + index * 2
-      if (side === 1) this.indices.push(at, at + 2, at + 3, at, at + 3, at + 1)
-      else this.indices.push(at, at + 3, at + 2, at, at + 1, at + 3)
+    for (let index = 1; index < profile.length; index++) {
+      if (side === 1) this.indices.push(start, start + index + 1, start + index)
+      else this.indices.push(start, start + index, start + index + 1)
     }
   }
 

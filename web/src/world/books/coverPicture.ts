@@ -1,41 +1,22 @@
 import type { BookView } from 'art-library-client'
 import { CanvasTexture, LinearFilter, LinearMipmapLinearFilter, type Texture } from 'three'
-import { layOutSpine } from '../../book/spineLayout.ts'
-import { surnames } from '../../book/text.ts'
+import { layOutSpine } from './spineLayout.ts'
+import { surnames } from './text.ts'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies } from '../../design/fonts.ts'
+import { drawCover } from './CoverShelf.ts'
 import { colorsOfBook } from './paintSpine.ts'
 import { breakLines, directionOf, shorten } from './textFit.ts'
-
-const MAX_IMAGES = 12
-/** Open Library sends an image of one pixel for a missing cover. */
-const MIN_IMAGE_PX = 20
-const images = new Map<string, Promise<HTMLImageElement | null>>()
-
-/** Loads the image of a cover. A book under the pointer is probably the next one to open, so the scene calls it early. */
-export function loadCover(url: string): Promise<HTMLImageElement | null> {
-  const known = images.get(url)
-  if (known) return known
-  const image = new Image()
-  // Without the permission of the server, the image can't be a texture. The book then has its cloth cover.
-  image.crossOrigin = 'anonymous'
-  image.src = url
-  const loading = image.decode().then(
-    () => (image.naturalWidth > MIN_IMAGE_PX ? image : null),
-    () => null,
-  )
-  images.set(url, loading)
-  if (images.size > MAX_IMAGES) images.delete(images.keys().next().value ?? '')
-  return loading
-}
 
 /** The picture on the front cover: the image of the edition, or a frame with the title and the author. */
 export class CoverPicture {
   readonly texture: Texture
   private readonly canvas = document.createElement('canvas')
   private readonly book: BookView
+  private isComplete = false
 
-  constructor(book: BookView, pixelsPerMm: number) {
+  /** @param image the image of the edition, or `null` when it isn't there yet */
+  constructor(book: BookView, pixelsPerMm: number, image: HTMLImageElement | null) {
     this.book = book
     this.canvas.width = Math.round(book.widthMm * pixelsPerMm)
     this.canvas.height = Math.round(book.heightMm * pixelsPerMm)
@@ -44,7 +25,8 @@ export class CoverPicture {
     this.texture.minFilter = LinearMipmapLinearFilter
     this.texture.magFilter = LinearFilter
     this.texture.anisotropy = 8
-    this.paintTitle()
+    if (image) this.paint(image, 1)
+    else this.paintTitle()
   }
 
   private paintTitle() {
@@ -81,17 +63,22 @@ export class CoverPicture {
     context.setTransform(1, 0, 0, 1, 0, 0)
   }
 
-  paintImage(image: HTMLImageElement) {
+  /** The image can still come. */
+  get isMissing(): boolean {
+    return !this.isComplete && !!this.book.coverUrl
+  }
+
+  /** Draws the image over the title. @param share from 0 for the title to 1 for the image */
+  paint(image: HTMLImageElement, share: number) {
     const { canvas } = this
     const context = canvas.getContext('2d')
     if (!context) return
-    // The image fills the cover. Its longer side loses a little at both ends.
-    const scale = Math.max(canvas.width / image.naturalWidth, canvas.height / image.naturalHeight)
-    const width = image.naturalWidth * scale
-    const height = image.naturalHeight * scale
     context.clearRect(0, 0, canvas.width, canvas.height)
-    context.imageSmoothingQuality = 'high'
-    context.drawImage(image, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height)
+    if (share < 1) this.paintTitle()
+    context.globalAlpha = share
+    drawCover(context, image, canvas.width, canvas.height)
+    context.globalAlpha = 1
+    this.isComplete = share >= 1
     this.texture.needsUpdate = true
   }
 

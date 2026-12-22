@@ -179,11 +179,13 @@ class CaseBuilder {
       for (const point of outline) {
         const [nx, nz] = point.normal
         const isSpine = point.part === PART.spine
-        const out = (isSpine ? ring.band : 0) - ring.inset
+        const out = -ring.inset
+        // A band stands out to the reader, and not into the next book.
+        const band = isSpine ? ring.band : 0
         const up = isSpine || ring.band === 0 ? ring.up : 0
         const side = Math.sqrt(Math.max(0, 1 - up * up)) * (ring.isInside ? -1 : 1)
         this.anchors.push(point.x[0], ring.y[0], point.z[0], point.z[1])
-        this.offsets.push(point.x[1] + nx * out, ring.y[1], point.z[2] + nz * out)
+        this.offsets.push(point.x[1] + nx * out, ring.y[1], point.z[2] + nz * (out + band))
         this.normals.push(nx * side, up, nz * side)
         this.parts.push(point.part, 1, point.arc)
       }
@@ -251,9 +253,11 @@ export function createRibbon(): BufferGeometry {
     { y: 0, z: -4, offset: 0.8 },
     { y: 0, z: 0.3, offset: 0.7 },
     { y: 0, z: 1.6, offset: -1.2 },
-    { y: -0.35, z: 1.5, offset: 0 },
-    { y: -0.7, z: 2, offset: 0 },
-    { y: -1, z: 1.5, offset: 0 },
+    { y: -0.2, z: 1.5, offset: 0 },
+    { y: -0.4, z: 1.7, offset: 0 },
+    { y: -0.6, z: 1.9, offset: 0 },
+    { y: -0.8, z: 1.8, offset: 0 },
+    { y: -1, z: 1.6, offset: 0 },
   ]
   path.forEach(({ y, z, offset }, index) => {
     const before = path[Math.max(0, index - 1)] ?? path[0]
@@ -273,5 +277,27 @@ export function createRibbon(): BufferGeometry {
       indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1)
     }
   })
+  return toGeometry(anchors, offsets, normals, parts, indices)
+}
+
+/** The free end of the ribbon in the open book: a flat strip that hangs from the fold. */
+export function createTail(): BufferGeometry {
+  const anchors: number[] = []
+  const offsets: number[] = []
+  const normals: number[] = []
+  const parts: number[] = []
+  const indices: number[] = []
+  const steps = 12
+  for (let step = 0; step <= steps; step++) {
+    for (const x of [0, 1]) {
+      anchors.push(x, -step / steps, 0, 0)
+      offsets.push(0, step === steps ? -x * 3.5 : 0, 0)
+      normals.push(0, 0, 1)
+      parts.push(PART.edge, 1, 0)
+    }
+    if (step === 0) continue
+    const at = step * 2
+    indices.push(at - 2, at, at + 1, at - 2, at + 1, at - 1)
+  }
   return toGeometry(anchors, offsets, normals, parts, indices)
 }

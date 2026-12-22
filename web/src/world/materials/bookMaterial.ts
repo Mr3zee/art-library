@@ -22,6 +22,8 @@ export interface BookUniforms extends Record<string, IUniform> {
   uClip: IUniform<[number, number, number, number]>
   /** The height of the space between two boards. */
   uSpace: IUniform<number>
+  /** The light around the book that has the focus. */
+  uFocus: IUniform<Color>
 }
 
 const vertexPars = /* glsl */ `
@@ -31,6 +33,7 @@ const vertexPars = /* glsl */ `
   attribute vec4 traits;
   varying float vHeight;
   varying float vArea;
+  varying float vFocus;
   vec3 bookPoint() {
     return vec3(
       anchor.x * bookSize.x + position.x,
@@ -44,6 +47,7 @@ const clipPars = /* glsl */ `
   uniform vec4 uClip;
   varying float vHeight;
   varying float vArea;
+  varying float vFocus;
   void clipToFurniture() {
     vec2 range = vArea < 0.5 ? uClip.xy : vArea < 1.5 ? uClip.zw : vec2(-1e6, 1e6);
     if (vHeight < range.x || vHeight > range.y) discard;
@@ -51,7 +55,8 @@ const clipPars = /* glsl */ `
 
 const worldHeight = /* glsl */ `
   vHeight = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;
-  vArea = traits.w;`
+  vArea = mod(traits.w, 4.0);
+  vFocus = step(3.5, traits.w);`
 
 function patchVertex(shader: WebGLProgramParametersWithUniforms, pars: string, start: string) {
   shader.vertexShader = shader.vertexShader
@@ -87,7 +92,8 @@ const shelfOcclusion = /* glsl */ `
 /**
  * The material of a cover. The parts of each instance: `bookSize` in millimeters, `atlasRect` for the text of the
  * spine, and `traits` with the place in the texture, the wear, the foil, and the furniture (0 is the bookcase, 1 is
- * the cart, and 2 is free space).
+ * the cart, and 2 is free space; 4 more means that the book has the focus). `coverRect` and `coverShare` are the
+ * picture on the front cover.
  *
  * The book in front of the reader has its own `cover`, but the same program, so opening a book compiles nothing.
  */
@@ -96,10 +102,7 @@ export function createCoverMaterial(
   surface: Surface,
   uniforms: BookUniforms,
   tokens: Tokens,
-  cover: { uCover: IUniform<Texture | null>; uCoverShare: IUniform<number> } = {
-    uCover: { value: null },
-    uCoverShare: { value: 0 },
-  },
+  uCover: IUniform<Texture | null>,
 ): MeshPhysicalMaterial {
   const roughness = {
     CLOTH: tokens['material.cloth.roughness'],
@@ -126,7 +129,7 @@ export function createCoverMaterial(
     uStamp: { value: tokens['material.stamp-depth'] * (binding === 'PAPER' ? 0.1 : 1) },
     uTone: { value: binding === 'PAPER' ? 0.6 : 1 },
     uWear: { value: tokens['texture.wear.strength'] },
-    ...cover,
+    uCover,
   }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms, own)
@@ -134,6 +137,10 @@ export function createCoverMaterial(
       shader,
       /* glsl */ `
         attribute vec4 atlasRect;
+        attribute vec4 coverRect;
+        attribute float coverShare;
+        varying vec4 vCover;
+        varying float vCoverShare;
         uniform vec2 uTile;
         varying vec3 vInBook;
         varying vec3 vBookSize;
@@ -144,6 +151,8 @@ export function createCoverMaterial(
         vInBook = inBook;
         vBookSize = bookSize;
         vAtlas = atlasRect;
+        vCover = coverRect;
+        vCoverShare = coverShare;
         vTraits = traits;
         vPart = part.x;
         // On the spine, the texture goes along the curve.
@@ -171,7 +180,9 @@ export function createCoverMaterial(
         varying vec4 vTraits;
         varying float vPart;
         uniform sampler2D uCover;
-        uniform float uCoverShare;
+        uniform vec3 uFocus;
+        varying vec4 vCover;
+        varying float vCoverShare;
         vec3 toLinear(vec3 color) {
           return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
         }`,
@@ -206,9 +217,10 @@ export function createCoverMaterial(
           diffuseColor.rgb = mix(diffuseColor.rgb, color * (1.0 - 0.1 * (0.5 - detail.r)), ink);
         }
         float print = 0.0;
-        if (vPart > 0.5 && vPart < 1.5 && uCoverShare > 0.0) {
-          vec4 image = texture2D(uCover, vec2(-vInBook.z / vBookSize.z, vInBook.y / vBookSize.y));
-          print = image.a * uCoverShare;
+        if (vPart > 0.5 && vPart < 1.5 && vCoverShare > 0.0) {
+          vec2 onCover = clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0);
+          vec4 image = texture2D(uCover, vCover.xy + onCover * vCover.zw);
+          print = image.a * vCoverShare;
           vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
           foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
           diffuseColor.rgb = mix(diffuseColor.rgb, color, print);
@@ -232,6 +244,15 @@ export function createCoverMaterial(
         mapN.xy *= 1.0 - 0.8 * print;
         mapN.xy += dent;
         normal = normalize(tbn * mapN);`,
+      )
+      .replace(
+        '#include <emissivemap_fragment>',
+        /* glsl */ `
+        // The focus is a warm line of light around the spine.
+        if (vFocus > 0.5) {
+          float toEdge = min(min(vInBook.x, vBookSize.x - vInBook.x), min(vInBook.y, vBookSize.y - vInBook.y));
+          totalEmissiveRadiance += uFocus * (vPart < 0.5 ? smoothstep(2.4, 1.2, toEdge) + 0.05 : 0.12);
+        }`,
       )
       .replace(
         '#include <aomap_fragment>',
@@ -300,11 +321,21 @@ export function createPagesMaterial(surface: Surface, uniforms: BookUniforms, to
   return material
 }
 
+/** The status ribbon. In `traits`, X is the stiffness, Y is the swing to the side, and Z is the swing to the front. */
 export function createRibbonMaterial(uniforms: BookUniforms): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: 0.48, side: DoubleSide })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
-    patchVertex(shader, 'varying float vAcross;', 'vAcross = anchor.x;')
+    patchVertex(
+      shader,
+      'varying float vAcross;',
+      // The free end hangs down and swings, and the upper end is fixed in the book.
+      /* glsl */ `vAcross = anchor.x;
+        float along = min(0.0, anchor.y);
+        float bend = pow(-along, max(1.0, traits.x));
+        inBook.x += traits.y * bend * min(bookSize.y, 60.0);
+        inBook.z += (traits.z * along * along - 0.04 * sin(along * 5.0)) * min(bookSize.y, 40.0);`,
+    )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${clipPars}\nvarying float vAcross;`)
       .replace('#include <clipping_planes_fragment>', 'clipToFurniture();')

@@ -1,60 +1,50 @@
 import type { BookView } from 'art-library-client'
-import { Color, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, Mesh, type BufferGeometry, type Material } from 'three'
+import {
+  CanvasTexture,
+  Color,
+  Group,
+  InstancedBufferAttribute,
+  InstancedMesh,
+  LinearFilter,
+  Matrix4,
+  Mesh,
+  PlaneGeometry,
+  Vector3,
+  type BufferGeometry,
+  type Material,
+} from 'three'
 import { tokens } from '../../design/design.ts'
-import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
-import type { Layout } from '../layout.ts'
+import type { CameraRig } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
-import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring, type Motor } from '../springs.ts'
-import type { BookField } from './BookField.ts'
-import { bindingOf, clothColor, wearOf, weightOf } from './bookStyle.ts'
-import { BOARD_MM, createCase, createPages, CURVE, OVERHANG_MM } from './caseGeometry.ts'
-import { CoverPicture, loadCover } from './coverPicture.ts'
+import { HEAD_STIFFNESS, ribbonPlace, type BookField } from './BookField.ts'
+import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
+import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
+import { CoverPicture } from './coverPicture.ts'
+import type { CoverShelf } from './CoverShelf.ts'
 import { isGilded } from './paintSpine.ts'
+import { smooth, type Pose } from './pose.ts'
+import { createSheet } from './sheetGeometry.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
+import { foldOf, pagesOf, READING_Y, readingScale, type Sheet } from './spread.ts'
 
 /** The depth of the pages in front of the reader. */
 const READING_Z = 250
 /** The angle of the open cover. A real one doesn't become fully flat. */
-const OPEN_ANGLE = Math.PI * 0.99
+const OPEN_ANGLE = Math.PI * 0.994
 /** The way has two parts: out of the shelf, and to the reader. A book in a hand doesn't bounce. */
 const WAY = { duration: (tokens['motion.turn'] / 1000) * 1.5, bounce: 0 }
 const COVER = { duration: tokens['motion.open'] / 1000, bounce: 0 }
+const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 const MAX_COVER_PX = 1500
+const LOOSE_SHEETS = 3
+/** How deep the card is in its pocket before the book is open, in parts of its height. */
+const CARD_IN_POCKET = 0.17
+/** Only the free end of the ribbon swings, because the ribbon lies along the fold of the open book. */
+const TAIL_STIFFNESS = 9
+const RADIANS = Math.PI / 180
 
-/** The place of the open book on the screen in CSS pixels. */
-export interface Spread {
-  left: number
-  top: number
-  /** The width of one page. */
-  width: number
-  height: number
-  /** CSS pixels for one millimeter of the book. */
-  scale: number
-}
-
-/** The size of the book in front of the reader, as large as the window allows it. */
-export function readingScale(book: BookView, layout: Layout): number {
-  const nearer = layout.cameraDistance / (layout.cameraDistance - READING_Z)
-  return Math.min(
-    (layout.view.height * tokens['scene.reading-height']) / (book.heightMm * nearer),
-    (layout.view.width * 0.93) / (2 * book.widthMm * nearer),
-  )
-}
-
-export function spreadOf(book: BookView, layout: Layout): Spread {
-  const nearer = layout.cameraDistance / (layout.cameraDistance - READING_Z)
-  const scale = readingScale(book, layout) * nearer * layout.scale
-  const width = book.widthMm * scale
-  const height = book.heightMm * scale
-  return { left: layout.width / 2 - width, top: (layout.height - height) / 2, width, height, scale }
-}
-
-const smooth = (from: number, to: number, value: number) => {
-  const share = Math.min(1, Math.max(0, (value - from) / (to - from)))
-  return share * share * (3 - 2 * share)
-}
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 
 /**
@@ -66,28 +56,42 @@ export class PulledBook {
   private readonly motor: Motor
   private readonly field: BookField
   private readonly atlas: SpineAtlas
+  private readonly covers: CoverShelf
   private readonly materials: Materials
+  private readonly rig: CameraRig
   private readonly front = new Group()
-  private readonly way: Spring
-  private readonly cover: Spring
+  private readonly card = new Group()
+  private readonly loose = Array.from({ length: LOOSE_SHEETS }, () => new Group())
+  private readonly way = new Spring(0, 0.0004, WAY)
+  private readonly cover = new Spring(0, 0.0004, COVER)
+  private readonly fade = new Spring(1, 0.004, FADE)
+  private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
   private readonly owned: { dispose: () => void }[] = []
+  private ribbons: InstancedBufferAttribute[] = []
+  private tail: Mesh | null = null
+  private tab: Mesh | null = null
+  private picture: CoverPicture | null = null
+  private ink: CanvasTexture | null = null
+  private start: Pose | null = null
   private book: BookView | null = null
-  private layout: Layout | null = null
   private isOpen = false
   private isCoverMoving = false
   private isLanding = false
+  private isReading = false
+  private lastX = 0
+  private speed = 0
   /** The pages are in front of the reader, or not anymore. */
   onRead: (isReading: boolean) => void = () => undefined
   onReturned: (itemId: string) => void = () => undefined
   onChange: () => void = () => undefined
 
-  constructor(materials: Materials, atlas: SpineAtlas, field: BookField, motor: Motor) {
+  constructor(materials: Materials, atlas: SpineAtlas, covers: CoverShelf, field: BookField, rig: CameraRig, motor: Motor) {
     this.materials = materials
     this.atlas = atlas
+    this.covers = covers
     this.field = field
+    this.rig = rig
     this.motor = motor
-    this.way = new Spring(0, 0.0004, WAY)
-    this.cover = new Spring(0, 0.0004, COVER)
     this.group.rotation.order = 'YZX'
     this.group.visible = false
   }
@@ -97,27 +101,37 @@ export class PulledBook {
     return this.way.value
   }
 
-  resize(layout: Layout) {
-    this.layout = layout
-    if (this.book) this.place()
+  get openAngle(): number {
+    return this.cover.value
   }
 
-  open(book: BookView, layout: Layout) {
-    this.layout = layout
+  /** The upper end of the fold in the room, for the tests. */
+  get readingPlace(): { x: number; y: number; z: number } | null {
+    const { book } = this
+    if (!book) return null
+    return this.group.localToWorld(new Vector3(book.thicknessMm - BOARD_MM[bindingOf(book)], book.heightMm, -foldOf(book)))
+  }
+
+  open(book: BookView) {
     if (this.book?.itemId !== book.itemId) {
-      this.clear()
-      this.build(book, layout)
-      this.field.setAway(book.itemId)
+      if (this.book) this.end()
+      this.build(book)
       const weight = weightOf(book)
+      this.start = { ...(this.field.poseOf(book.itemId) ?? { x: 0, y: 0, z: 0, tip: 0, lean: 0, yaw: 0 }) }
+      this.field.setAway(book.itemId)
       this.way.jump(0)
       this.cover.jump(0)
+      this.sway.jump(0)
       this.way.configure(WAY, weight, tokens['motion.weight'])
       this.cover.configure(COVER, weight, tokens['motion.weight'])
+      this.place()
+      this.lastX = this.group.position.x
+      this.speed = 0
       playSound('slide-out', { weight })
     }
     this.isOpen = true
     this.isLanding = false
-    this.way.target = 1
+    this.way.aim(1)
     this.motor.start(this.step)
   }
 
@@ -125,9 +139,34 @@ export class PulledBook {
     if (!this.book || !this.isOpen) return
     this.isOpen = false
     this.isCoverMoving = false
-    this.cover.target = 0
-    this.onRead(false)
+    this.cover.aim(0)
+    this.setReading(false)
     this.motor.start(this.step)
+  }
+
+  /** The text of the pages as a picture. The layer with the real text covers it while the reader reads. */
+  setInk(canvas: HTMLCanvasElement) {
+    this.ink?.dispose()
+    this.ink = new CanvasTexture(canvas)
+    this.ink.premultiplyAlpha = true
+    this.ink.generateMipmaps = false
+    this.ink.minFilter = LinearFilter
+    this.ink.anisotropy = 4
+    this.materials.ink.uInk.value = this.ink
+    this.motor.requestFrame()
+  }
+
+  /** Hides the picture of the text when the real text is there. */
+  showInk(isVisible: boolean) {
+    this.materials.ink.uInkShare.value = isVisible ? 1 : 0
+    this.motor.requestFrame()
+  }
+
+  private setReading(isReading: boolean) {
+    if (this.isReading === isReading) return
+    this.isReading = isReading
+    if (!isReading) this.showInk(true)
+    this.onRead(isReading)
   }
 
   private readonly step = (seconds: number): boolean => {
@@ -139,84 +178,132 @@ export class PulledBook {
     if (this.isOpen) {
       if (this.way.value > 0.93 && !this.isCoverMoving) {
         this.isCoverMoving = true
-        this.cover.target = 1
+        this.cover.aim(1)
+        this.sway.push(tokens['motion.ribbon-angle'] * RADIANS * 12)
         playSound('open', { weight })
+        playSound('ribbon', { delay: COVER.duration * 0.8 })
       }
-      if (this.isCoverMoving && this.cover.value > 0.985) this.onRead(true)
+      if (this.isCoverMoving && this.cover.value > 0.992) this.setReading(true)
     } else {
-      if (this.cover.value < 0.1) this.way.target = 0
+      if (this.cover.value < 0.1) this.way.aim(0)
       if (this.way.target === 0 && this.way.value < 0.3 && !this.isLanding) {
         this.isLanding = true
         playSound('put-back', { weight })
       }
       if (this.way.target === 0 && this.way.value < 0.004 && this.cover.value < 0.004) {
-        this.clear()
-        this.field.setAway(null)
-        this.onChange()
+        this.end()
         this.onReturned(book.itemId)
         return false
       }
     }
     this.place()
+    const isSwinging = this.swing(seconds)
+    // The neighbors follow the book in each frame, also on its way back.
+    this.field.setOpenness(smooth(0.03, 0.5, this.way.value))
     this.onChange()
-    const isAtRest = this.way.isAtRest && this.cover.isAtRest
-    // With reduced motion, each spring is at its target at once, but the next one starts only now.
-    return !isAtRest || (this.isOpen ? this.cover.value < 1 : prefersReducedMotion())
+    const isAtRest = this.way.isAtRest && this.cover.isAtRest && !isSwinging
+    return !isAtRest || (this.isOpen ? this.cover.value < 1 : true)
   }
 
-  private place() {
-    const { book, layout } = this
-    const pose = book && this.field.poseOf(book.itemId)
-    if (!pose || !layout) return
+  private end() {
+    this.clear()
+    this.field.setAway(null)
+    this.onChange()
+  }
+
+  /** Moves the book to its place between the board and the reader. A new size of the window calls it too. */
+  readonly place = () => {
+    const { book } = this
+    if (!book) return
+    // While the book is out, its board can scroll.
+    const pose = this.field.poseOf(book.itemId) ?? this.start
+    if (!pose) return
+    const { x, y, width, height, distance } = this.rig.view
+    const nearer = distance / (distance - READING_Z)
     const out = smooth(0, 0.36, this.way.value)
     const turn = smooth(0.22, 1, this.way.value)
     const opened = smooth(0, 1, this.cover.value)
-    const scale = readingScale(book, layout)
-    const { view } = layout
-    const shown = book.widthMm * scale
+    const scale = readingScale(book, width, height) / nearer
+    const fold = foldOf(book)
+    const pages = pagesOf(book)
     const board = BOARD_MM[bindingOf(book)]
+    // The lens moves a near point away from the middle of the view.
+    const middle = y + (0.5 - READING_Y) * (height / nearer)
     const { position, rotation } = this.group
     position.set(
-      mix(pose.x, view.width / 2 - (shown / 2) * (1 - opened), turn),
-      mix(pose.y + out * 4, view.height / 2 - (book.heightMm * scale) / 2, turn),
+      mix(pose.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
+      mix(pose.y + out * 4, middle - (book.heightMm * scale) / 2, turn),
       mix(pose.z + out * book.widthMm * 0.8, READING_Z - (book.thicknessMm - board) * scale, turn),
     )
-    rotation.set(pose.tip * (1 - out), (-Math.PI / 2) * turn, pose.lean * (1 - out))
+    rotation.set((this.start?.tip ?? 0) * (1 - out), (-Math.PI / 2) * turn, pose.lean * (1 - out))
     this.group.scale.setScalar(mix(1, scale, turn))
     this.front.rotation.y = -OPEN_ANGLE * this.cover.value
+    // The cover takes some pages with it. They fall back, the last one first.
+    this.loose.forEach((sheet, index) => {
+      const rise = Math.sin(Math.PI * smooth(0.08 + index * 0.05, 0.96 - index * 0.1, this.cover.value))
+      sheet.rotation.y = -tokens['motion.pages-angle'] * RADIANS * (1 - index * 0.24) * rise
+      sheet.visible = rise > 0.01
+    })
+    // The card comes out of its pocket when the cover is open.
+    this.card.position.y = -pages.card.height * CARD_IN_POCKET * (1 - smooth(0.62, 1, this.cover.value))
+    if (this.tab) {
+      // The tab comes out from behind the page when the cover is open.
+      const shown = smooth(0.7, 1, this.cover.value)
+      this.tab.position.y = pages.tab.height * (1 - shown) - pages.tab.height + 1
+      this.tab.visible = shown > 0.01
+    }
+    if (this.tail) {
+      const length = smooth(0.55, 1, this.cover.value)
+      this.tail.scale.y = Math.max(0.001, length)
+      this.tail.visible = length > 0.01
+    }
     this.group.updateMatrixWorld()
   }
 
-  private build(book: BookView, layout: Layout) {
+  /** The ribbons are pendulums: the motion of the book swings them, and they come to rest late. */
+  private swing(seconds: number): boolean {
+    const { x } = this.group.position
+    const speed = (x - this.lastX) / Math.max(seconds, 1 / 240)
+    this.lastX = x
+    const change = speed - this.speed
+    this.speed = speed
+    if (Math.abs(change) > 0.5) this.sway.push(-change * 0.004)
+    const isMoving = this.sway.step(seconds)
+    const value = Math.max(-0.6, Math.min(0.6, this.sway.value))
+    for (const traits of this.ribbons) {
+      traits.setY(0, value)
+      traits.needsUpdate = true
+    }
+    return isMoving
+  }
+
+  private build(book: BookView) {
     this.book = book
-    const { materials } = this
+    const { materials, group } = this
     const binding = bindingOf(book)
     const board = BOARD_MM[binding]
     const overhang = OVERHANG_MM[binding]
     const { thicknessMm: thickness, heightMm: height, widthMm: width } = book
-    const pixels = Math.min(spreadOf(book, layout).scale * Math.min(2, window.devicePixelRatio), MAX_COVER_PX / height)
-    const picture = new CoverPicture(book, pixels)
-    const share = { uCover: { value: picture.texture }, uCoverShare: { value: 1 } }
-    const material = materials.createOwnCover(binding, share)
+    const pages = pagesOf(book)
+    const fold = foldOf(book)
+    materials.ink.uInkSize.value = [pages.width, pages.fullHeight]
+
+    const pixels = Math.min((spreadPixels(book) * Math.min(2, window.devicePixelRatio)), MAX_COVER_PX / height)
+    const picture = new CoverPicture(book, pixels, this.covers.imageOf(book))
+    this.picture = picture
+    const material = materials.createOwnCover(binding, { value: picture.texture })
     this.owned.push(picture, material)
-    if (book.coverUrl) {
-      void loadCover(book.coverUrl).then((image) => {
-        if (!image || this.book !== book) return
-        picture.paintImage(image)
-        this.motor.start(this.refresh)
-      })
-    }
+    if (picture.isMissing) this.motor.start(this.awaitCover)
 
     const color = clothColor(book, new Color())
     const cell = this.atlas.request(book)
-    const traits = [book.variation / 10_000, wearOf(book), isGilded(book) ? 1 : 0, 2] as const
-    const single = (geometry: BufferGeometry, own: Material, size: readonly [number, number, number]) => {
+    const variation = book.variation / 10_000
+    const single = (geometry: BufferGeometry, own: Material, size: readonly [number, number, number], traits: readonly number[], tone = color) => {
       const mesh = new InstancedMesh(geometry, own, 1)
       mesh.setMatrixAt(0, new Matrix4())
-      mesh.setColorAt(0, color)
+      mesh.setColorAt(0, tone)
       geometry.setAttribute('bookSize', new InstancedBufferAttribute(new Float32Array(size), 3))
       geometry.setAttribute('traits', new InstancedBufferAttribute(new Float32Array(traits), 4))
-      geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(cell?.isPainted ? cell.rect : [0, 0, 0, 0]), 4))
       mesh.customDepthMaterial = materials.bookShadow
       mesh.castShadow = true
       mesh.receiveShadow = true
@@ -224,56 +311,142 @@ export class PulledBook {
       this.owned.push(mesh, geometry)
       return mesh
     }
-    const size = [thickness, height, width] as const
-    this.group.add(single(createCase(binding, 'without-front'), material, size))
+    const coverPart = (part: 'without-front' | 'front') => {
+      const geometry = createCase(binding, part)
+      geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(cell?.isPainted ? cell.rect : [0, 0, 0, 0]), 4))
+      geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array([0, 1, 1, -1]), 4))
+      geometry.setAttribute('coverShare', new InstancedBufferAttribute(new Float32Array([1]), 1))
+      return single(geometry, material, [thickness, height, width], [variation, wearOf(book), isGilded(book) ? 1 : 0, 2])
+    }
+    group.add(coverPart('without-front'))
 
-    const hinge = CURVE[binding] * thickness + 1
-    const pages = single(createPages(), materials.pages, [thickness - 2 * board - 0.3, height - 2 * overhang, width - overhang - hinge])
-    pages.position.set(board, overhang, -hinge)
-    this.group.add(pages)
+    const block = single(createPages(), materials.pages, [thickness - 2 * board - 0.3, height - 2 * overhang, width - overhang - fold], [variation, 0, 0, 2])
+    block.position.set(board, overhang, -fold)
+    group.add(block)
 
-    // The first page. It lies on the block and has no edges of other sheets in its picture.
-    this.group.add(this.sheet(width - overhang - hinge - 3.6, height - 2 * overhang - 1.4, thickness - board - 0.12, hinge, height / 2, 1))
+    const top = thickness - board
+    const page: Sheet = { left: 0, top: overhang + 0.7, width: pages.width - overhang - 2.2, height: height - 2 * overhang - 1.4 }
+    group.add(this.onPage(createSheet(page, 'left'), page, top - 0.12, fold))
+    // The tab is glued to the back of the page.
+    const { tab } = pages
+    this.tab = this.onPage(createSheet(tab, 'none'), tab, top - 0.6, fold)
+    group.add(this.tab)
+    this.loose.forEach((sheet, index) => {
+      sheet.clear()
+      sheet.position.set(top - 0.1 + index * 0.05, 0, -fold)
+      // They show the same text as the page below, so no page is empty while they move.
+      const mesh = this.onPage(createSheet({ ...page, width: page.width - index }, 'left'), page, 0, 0)
+      mesh.castShadow = true
+      sheet.add(mesh)
+      group.add(sheet)
+    })
 
-    const front = single(createCase(binding, 'front'), material, size)
-    front.position.x = -(thickness - board)
-    front.position.z = hinge
+    const front = coverPart('front')
+    front.position.set(-top, 0, fold)
     this.front.clear()
-    this.front.position.set(thickness - board, 0, -hinge)
+    this.front.position.set(top, 0, -fold)
     this.front.add(front)
-    const endpaper = this.sheet(width - hinge - 3.4, height - 6, -0.12, 0.4, height / 2, -1)
-    this.front.add(endpaper)
-    this.group.add(this.front)
-    this.group.visible = true
-    this.place()
+    const endpaper: Sheet = { left: -(pages.width - 3), top: 3, width: pages.width - 3.4, height: height - 6 }
+    this.front.add(this.onCover(createSheet(endpaper, 'right'), endpaper, -0.12, materials.pastedown))
+    this.card.clear()
+    this.card.add(this.shadeOn(pages.card, -0.24), this.onCover(createSheet(pages.card, 'none'), pages.card, -0.4, materials.card))
+    this.front.add(this.card, this.shadeOn(pages.pocket, -0.5), this.onCover(createSheet(pages.pocket, 'none'), pages.pocket, -0.65))
+    group.add(this.front)
+
+    const ribbon = ribbonColor(book, new Color())
+    this.ribbons = []
+    this.tail = null
+    if (ribbon) {
+      const ribbonWidth = Math.min(tokens['size.ribbon'], thickness * 0.5)
+      const head = single(createRibbon(), materials.ribbon, [ribbonWidth, ribbonLength(book), 1], [HEAD_STIFFNESS, 0, 0, 2], ribbon)
+      head.position.set(ribbonPlace(book), height, 0)
+      const tail = single(createTail(), materials.ribbon, [tokens['size.ribbon'], height + tokens['size.ribbon-drop'], 1], [TAIL_STIFFNESS, 0, 0, 2], ribbon)
+      tail.rotation.y = Math.PI / 2
+      tail.position.set(top + 0.5, height - overhang, -fold - 1.4)
+      group.add(head, tail)
+      this.tail = tail
+      this.ribbons = [head, tail].map((mesh) => mesh.geometry.getAttribute('traits') as InstancedBufferAttribute)
+    }
+    group.visible = true
   }
 
-  /** A sheet of paper in the plane of the pages. */
-  private sheet(width: number, height: number, x: number, fromSpine: number, y: number, side: 1 | -1): Mesh {
-    const builder = new SolidBuilder()
-    builder.page(width, height, side)
-    const geometry = builder.build()
-    const mesh = new Mesh(geometry, this.materials.endpaper)
-    mesh.rotation.y = (side * Math.PI) / 2
-    mesh.position.set(x, y - height / 2, side === 1 ? -fromSpine : -fromSpine - width)
-    mesh.receiveShadow = true
-    this.owned.push(geometry)
+  /** Puts a sheet on the block of the pages. */
+  private onPage(geometry: BufferGeometry, sheet: Sheet, x: number, fold: number): Mesh {
+    const mesh = this.paper(geometry)
+    mesh.rotation.y = Math.PI / 2
+    mesh.position.set(x, (this.book?.heightMm ?? 0) - sheet.top - sheet.height, -fold - sheet.left)
     return mesh
   }
 
-  private readonly refresh = () => false
+  /** Puts a sheet on the inner side of the front cover. Its left edge is far from the fold. */
+  private onCover(geometry: BufferGeometry, sheet: Sheet, x: number, material: Material = this.materials.endpaper): Mesh {
+    const mesh = this.paper(geometry, material)
+    mesh.rotation.y = -Math.PI / 2
+    mesh.position.set(x, (this.book?.heightMm ?? 0) - sheet.top - sheet.height, sheet.left)
+    return mesh
+  }
+
+  /** The soft contact shadow around a sheet on the cover. */
+  private shadeOn(sheet: Sheet, x: number): Mesh {
+    const edge = 3.4
+    const size = { width: sheet.width + 2 * edge, height: sheet.height + 2 * edge }
+    const geometry = new PlaneGeometry(size.width, size.height)
+    this.owned.push(geometry)
+    const mesh = new Mesh(geometry, this.materials.shade)
+    mesh.rotation.y = -Math.PI / 2
+    mesh.position.set(x, (this.book?.heightMm ?? 0) - sheet.top - sheet.height / 2 - 1, sheet.left + sheet.width / 2)
+    return mesh
+  }
+
+  private paper(geometry: BufferGeometry, material: Material = this.materials.endpaper): Mesh {
+    this.owned.push(geometry)
+    const mesh = new Mesh(geometry, material)
+    mesh.receiveShadow = true
+    return mesh
+  }
+
+  /** The image can arrive after the book left the board. Then it appears softly over the title. */
+  private readonly awaitCover = (seconds: number): boolean => {
+    const { book, picture } = this
+    if (!book || !picture?.isMissing) return false
+    const image = this.covers.imageOf(book)
+    if (!image) return false
+    if (this.fade.target !== 1 || this.fade.isAtRest) {
+      this.fade.jump(0)
+      this.fade.aim(1)
+    }
+    const isMoving = this.fade.step(seconds)
+    picture.paint(image, this.fade.value)
+    return isMoving
+  }
+
+  /** A cover arrived in the memory. */
+  coversChanged() {
+    if (this.picture?.isMissing) this.motor.start(this.awaitCover)
+  }
 
   private clear() {
     this.book = null
+    this.picture = null
+    this.start = null
     this.isCoverMoving = false
+    this.setReading(false)
     this.group.clear()
-    this.front.clear()
     this.group.visible = false
+    this.ribbons = []
+    this.tail = null
     for (const each of this.owned.splice(0)) each.dispose()
   }
 
   dispose() {
     this.motor.stop(this.step)
+    this.motor.stop(this.awaitCover)
     this.clear()
+    this.ink?.dispose()
   }
+}
+
+/** CSS pixels for one millimeter of the book in front of the reader. */
+function spreadPixels(book: BookView): number {
+  return readingScale(book, window.innerWidth, window.innerHeight)
 }

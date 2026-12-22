@@ -1,4 +1,4 @@
-import type { Tokens } from '../design/schema.ts'
+import type { Tokens } from '../../design/schema.ts'
 
 /** Text is readable from this contrast ratio of WCAG 2. */
 export const READABLE_CONTRAST = 4.5

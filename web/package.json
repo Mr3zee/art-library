@@ -26,7 +26,6 @@
     "@fontsource/special-elite": "5.3.1",
     "@react-three/fiber": "9.8.2",
     "art-library-client": "file:../shared/client/build/dist/js/productionLibrary",
-    "motion": "15.0.3",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "three": "0.188.0"

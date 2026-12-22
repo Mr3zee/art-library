@@ -1,0 +1,28 @@
+import { test as base } from '@playwright/test'
+
+/**
+ * No test makes a sound on the computer. Everything that a page plays goes through a volume of 0 before it reaches the
+ * speakers, in each browser. The audio graph runs as usual, so a test can look at it. The browsers of
+ * `playwright.config.ts` are also mute by their own options, when they have one.
+ */
+export function silence() {
+  const connect = Reflect.get(AudioNode.prototype, 'connect') as (this: AudioNode, ...values: unknown[]) => unknown
+  const contexts: BaseAudioContext[] = []
+  Object.assign(window, { audioContexts: contexts, silent: true })
+  Reflect.set(AudioNode.prototype, 'connect', function (this: AudioNode, target: unknown, ...values: unknown[]) {
+    if (!(target instanceof AudioDestinationNode)) return connect.call(this, target, ...values)
+    if (!contexts.includes(this.context)) contexts.push(this.context)
+    const nothing = this.context.createGain()
+    nothing.gain.value = 0
+    connect.call(this, nothing)
+    return connect.call(nothing, target)
+  })
+}
+
+/** Use this `test` in all files, so no page can forget it. */
+export const test = base.extend({
+  context: async ({ context }, provide) => {
+    await context.addInitScript(silence)
+    await provide(context)
+  },
+})

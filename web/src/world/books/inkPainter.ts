@@ -1,0 +1,135 @@
+import { graphemes } from './textFit.ts'
+
+/**
+ * Draws the text of elements into a canvas, at the same place and with the same letters. The open book shows this
+ * picture while it moves, and the elements take its place when it is at rest.
+ *
+ * It knows text, solid borders, and the ruled lines of `data-rules`. An element with `data-clip` cuts its content.
+ *
+ * @param scale pixels of the canvas for one CSS pixel
+ */
+export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: number) {
+  const area = root.getBoundingClientRect()
+  canvas.width = Math.max(1, Math.round(area.width * scale))
+  canvas.height = Math.max(1, Math.round(area.height * scale))
+  const context = canvas.getContext('2d')
+  if (!context) return
+  context.setTransform(canvas.width / Math.max(1, area.width), 0, 0, canvas.height / Math.max(1, area.height), 0, 0)
+  context.translate(-area.left, -area.top)
+  paintElement(context, root)
+}
+
+function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
+  const style = getComputedStyle(element)
+  if (style.display === 'none' || style.visibility === 'hidden') return
+  const box = element.getBoundingClientRect()
+  context.save()
+  if (element.dataset['clip'] !== undefined) {
+    context.beginPath()
+    context.rect(box.left, box.top, box.width, box.height)
+    context.clip()
+  }
+  paintBorders(context, box, style)
+  if (element.dataset['rules'] !== undefined) paintRules(context, element, box, style)
+  for (const child of element.childNodes) {
+    if (child instanceof HTMLElement) paintElement(context, child)
+    else if (child instanceof Text) paintText(context, child, style)
+  }
+  context.restore()
+}
+
+function paintBorders(context: CanvasRenderingContext2D, box: DOMRect, style: CSSStyleDeclaration) {
+  const top = parseFloat(style.borderTopWidth)
+  const bottom = parseFloat(style.borderBottomWidth)
+  const left = parseFloat(style.borderLeftWidth)
+  if (top > 0 && bottom > 0 && left > 0) {
+    context.strokeStyle = style.borderTopColor
+    context.lineWidth = top
+    const radius = Math.min(parseFloat(style.borderTopLeftRadius) || 0, box.width / 2, box.height / 2)
+    const isRound = style.borderTopLeftRadius.endsWith('%')
+    context.beginPath()
+    if (isRound) context.ellipse(box.left + box.width / 2, box.top + box.height / 2, (box.width - top) / 2, (box.height - top) / 2, 0, 0, Math.PI * 2)
+    else context.roundRect(box.left + top / 2, box.top + top / 2, box.width - top, box.height - top, Math.max(0, radius - top / 2))
+    context.stroke()
+    return
+  }
+  if (top > 0) {
+    context.fillStyle = style.borderTopColor
+    context.fillRect(box.left, box.top, box.width, top)
+  }
+  if (bottom > 0) {
+    context.fillStyle = style.borderBottomColor
+    context.fillRect(box.left, box.bottom - bottom, box.width, bottom)
+  }
+}
+
+/** The lines of the library card. CSS draws the same lines as a background that scrolls with the text. */
+function paintRules(context: CanvasRenderingContext2D, element: HTMLElement, box: DOMRect, style: CSSStyleDeclaration) {
+  const step = parseFloat(style.lineHeight)
+  if (!(step > 0)) return
+  const thickness = Math.max(1, step * RULE_SHARE)
+  context.fillStyle = style.getPropertyValue('--rule-color').trim() || style.color
+  for (let y = step - (element.scrollTop % step); y <= box.height + 0.5; y += step) {
+    context.fillRect(box.left, box.top + y - thickness, box.width, thickness)
+  }
+}
+
+/** The thickness of a ruled line, in parts of the height of a line. */
+export const RULE_SHARE = 0.045
+
+function paintText(context: CanvasRenderingContext2D, node: Text, style: CSSStyleDeclaration) {
+  if (node.data.trim() === '') return
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  context.fillStyle = style.color
+  context.direction = style.direction === 'rtl' ? 'rtl' : 'ltr'
+  context.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
+  context.textAlign = 'left'
+  context.textBaseline = 'alphabetic'
+  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = context.measureText('x')
+  for (const line of linesOf(node)) {
+    const text = style.textTransform === 'uppercase' ? line.text.toUpperCase() : line.text
+    context.fillText(text, line.left, line.top + (line.height * ascent) / (ascent + descent))
+  }
+}
+
+interface Line {
+  text: string
+  left: number
+  top: number
+  height: number
+}
+
+/** The lines as the browser broke them. */
+function linesOf(node: Text): Line[] {
+  const range = document.createRange()
+  const lines: Line[] = []
+  let offset = 0
+  let start = 0
+  let current: DOMRect | null = null
+  const push = (end: number) => {
+    const text = node.data.slice(start, end).replace(/\s+/g, ' ')
+    if (current && text.trim() !== '') {
+      range.setStart(node, start)
+      range.setEnd(node, end)
+      const box = range.getBoundingClientRect()
+      const lead = text.length - text.trimStart().length
+      lines.push({ text: lead > 0 && lines.length > 0 ? text.trimStart() : text.trimEnd(), left: box.left, top: current.top, height: current.height })
+    }
+  }
+  for (const letter of graphemes(node.data)) {
+    range.setStart(node, offset)
+    range.setEnd(node, offset + letter.length)
+    const box = range.getClientRects()[0]
+    if (box && box.width > 0) {
+      if (current && Math.abs(box.top - current.top) > box.height * 0.5) {
+        push(offset)
+        start = offset
+        current = box
+      }
+      current ??= box
+    }
+    offset += letter.length
+  }
+  push(offset)
+  return lines
+}

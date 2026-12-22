@@ -1,6 +1,6 @@
 import type { BookView } from 'art-library-client'
-import { fontFamilies, isFontFamily, type FontFamily } from '../design/fonts.ts'
-import type { TokenName, Tokens } from '../design/schema.ts'
+import { fontFamilies, isFontFamily, type FontFamily } from '../../design/fonts.ts'
+import type { TokenName, Tokens } from '../../design/schema.ts'
 import { surnames } from './text.ts'
 
 /** The lettering of a spine. All lengths are in millimeters. */

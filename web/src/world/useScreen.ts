@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from 'react'
+import { useEffect, useState, useSyncExternalStore } from 'react'
 
 export interface Screen {
   /** The size of the window in CSS pixels. */
@@ -57,4 +57,20 @@ function subscribe(onChange: () => void) {
 
 export function useScreen(): Screen {
   return useSyncExternalStore(subscribe, getSnapshot)
+}
+
+const RATIO_REST_MS = 250
+
+/** The pixel density after it stops changing. The texts are drawn for it, so a zoom in steps doesn't draw them each time. */
+export function useSettledRatio(ratio: number): number {
+  const [settled, setSettled] = useState(ratio)
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      setSettled(ratio)
+    }, RATIO_REST_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [ratio])
+  return settled
 }

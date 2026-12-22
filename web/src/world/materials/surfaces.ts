@@ -25,30 +25,31 @@ export interface Surfaces {
   leather: Surface
   paper: Surface
   brass: Surface
-  plaster: Surface
+  wallpaper: Surface
+  paint: Surface
   pages: Surface
 }
 
 const linear = (color: string) => ({ value: new Color(color) })
 
 export function bakeSurfaces(baker: Baker, tokens: Tokens): Surfaces {
-  const relief = (source: string, tile: Tile, size: [number, number], strength: number): Surface => ({
-    tile,
-    detail: baker.draw({ width: size[0], height: size[1], source }),
-    normal: baker.draw({
+  const relief = (source: string, tile: Tile, size: [number, number], strength: number): Surface => {
+    const { look, normal } = baker.draw({
       width: size[0],
       height: size[1],
       source,
       relief: { widthMm: tile.width, heightMm: tile.height, strength },
-    }),
-  })
+    })
+    return { tile, detail: look, normal }
+  }
   return {
     oak: bakeOak(baker, tokens),
     cloth: relief(clothSource(tokens), CLOTH_TILE, [1024, 1024], 2.2 * tokens['texture.cloth.strength']),
     leather: relief(leatherSource(tokens), LEATHER_TILE, [1024, 1024], 2.4 * tokens['texture.leather.strength']),
     paper: relief(paperSource(tokens), PAPER_TILE, [512, 512], 1.2 * tokens['texture.paper.strength']),
     brass: relief(brassSource(tokens), BRASS_TILE, [512, 512], 0.5 * tokens['texture.brass.strength']),
-    plaster: relief(plasterSource, PLASTER_TILE, [1024, 1024], 2 * tokens['texture.wall.strength']),
+    wallpaper: relief(wallpaperSource(), WALLPAPER_TILE, [1024, 1448], 1.5 * tokens['texture.wall.strength']),
+    paint: relief(paintSource, PAINT_TILE, [512, 512], 1.2 * tokens['texture.wall.strength']),
     pages: relief(pagesSource(tokens), PAGES_TILE, [512, 256], 0.16 * tokens['texture.pages.strength']),
   }
 }
@@ -57,7 +58,8 @@ const CLOTH_TILE = { width: 64, height: 64 }
 const LEATHER_TILE = { width: 72, height: 72 }
 const PAPER_TILE = { width: 90, height: 90 }
 const BRASS_TILE = { width: 60, height: 60 }
-const PLASTER_TILE = { width: 520, height: 520 }
+const WALLPAPER_TILE = { width: 170, height: 240 }
+const PAINT_TILE = { width: 240, height: 240 }
 const PAGES_TILE = { width: 36, height: 120 }
 const OAK_TILE = { width: 1300, height: 325 }
 
@@ -139,14 +141,60 @@ function brassSource(tokens: Tokens) {
     }`
 }
 
-/** A painted wall with the strokes of the trowel. */
-const plasterSource = /* glsl */ `
+/**
+ * Old wallpaper: a printed ornament of leaves and a flower that repeats with a half drop, on a paper with a fine laid
+ * structure. The ornament is a little higher and has a silky shine.
+ */
+function wallpaperSource() {
+  return /* glsl */ `
+    float leaf(vec2 point, vec2 at, float angle, vec2 size) {
+      point -= at;
+      float c = cos(angle);
+      float s = sin(angle);
+      point = vec2(c * point.x + s * point.y, -s * point.x + c * point.y);
+      // Pointed at both ends, with a vein in the middle.
+      float along = clamp(point.y / size.y, -1.0, 1.0);
+      float half_ = size.x * (1.0 - along * along);
+      float body = half_ - abs(point.x);
+      return min(body, size.y - abs(point.y));
+    }
+    float ornament(vec2 point) {
+      point.x = abs(point.x);
+      float shape = leaf(point, vec2(0.0, 0.2), 0.0, vec2(0.045, 0.13));
+      shape = max(shape, leaf(point, vec2(0.07, 0.15), -0.55, vec2(0.036, 0.12)));
+      shape = max(shape, leaf(point, vec2(0.12, 0.05), -1.0, vec2(0.034, 0.12)));
+      shape = max(shape, leaf(point, vec2(0.1, -0.09), -1.9, vec2(0.03, 0.1)));
+      shape = max(shape, leaf(point, vec2(0.05, -0.2), -2.6, vec2(0.026, 0.1)));
+      shape = max(shape, leaf(point, vec2(0.0, -0.3), 0.0, vec2(0.016, 0.08)));
+      shape = max(shape, 0.024 - length(point - vec2(0.0, 0.04)));
+      shape = max(shape, 0.011 - length(point - vec2(0.17, 0.17)));
+      shape = max(shape, 0.008 - length(point - vec2(0.2, -0.02)));
+      // The stems are thin lines.
+      shape = max(shape, 0.0045 - abs(length(point - vec2(0.17, -0.02)) - 0.12) - step(0.0, point.y - 0.09));
+      return shape;
+    }
+    vec4 surface(vec2 uv) {
+      vec2 stretched = vec2(1.0, 1.4);
+      vec2 first = (fract(uv) - 0.5) * stretched;
+      vec2 second = (fract(uv + 0.5) - 0.5) * stretched;
+      float shape = max(ornament(first), ornament(second * vec2(1.0, 1.0)));
+      float print = smoothstep(0.0, 0.004, shape);
+      float vein = smoothstep(0.0, 0.012, shape);
+      float laid = noise(uv * vec2(24.0, 420.0), ivec2(24, 420), 51);
+      float pulp = layers(uv, ivec2(30), 3, 53);
+      float age = layers(uv, ivec2(3), 4, 57);
+      float rubbed = smoothstep(0.35, 0.6, layers(uv, ivec2(24), 4, 59));
+      float light = 0.5 + print * (0.1 + 0.1 * vein) * (0.55 + 0.45 * rubbed) + (age - 0.5) * 0.16 + (pulp - 0.5) * 0.1 + (laid - 0.5) * 0.05;
+      return vec4(light, 1.0 - 0.36 * print, print, print * 0.5 + vein * 0.3 + laid * 0.05 + pulp * 0.12);
+    }`
+}
+
+/** Paint on wood: soft brush strokes along the board. */
+const paintSource = /* glsl */ `
   vec4 surface(vec2 uv) {
-    vec2 bend = vec2(layers(uv, ivec2(4), 3, 5), layers(uv, ivec2(4), 3, 6)) - 0.5;
-    float strokes = layers(uv + bend * 0.12, ivec2(9, 14), 5, 19);
-    float clouds = layers(uv, ivec2(3), 4, 21);
-    float fine = layers(uv, ivec2(120), 2, 27);
-    return vec4(0.5 + (clouds - 0.5) * 0.3 + (strokes - 0.5) * 0.12, 0.92 + (strokes - 0.5) * 0.2, clouds, strokes * 5.0 + fine * 0.35);
+    float strokes = noise(uv * vec2(5.0, 150.0), ivec2(5, 150), 71) * 0.6 + noise(uv * vec2(11.0, 260.0), ivec2(11, 260), 73) * 0.4;
+    float clouds = layers(uv, ivec2(3), 4, 75);
+    return vec4(0.5 + (strokes - 0.5) * 0.1 + (clouds - 0.5) * 0.14, 0.86 + (strokes - 0.5) * 0.3, clouds, strokes * 0.3);
   }`
 
 /** The cut edges of the sheets. U goes through the thickness of the book. */
@@ -194,10 +242,10 @@ function bakeOak(baker: Baker, tokens: Tokens): Surfaces['oak'] {
       color = mix(color, uDark, late * ${(strength * 0.5).toFixed(3)});
       color = mix(color, uGrain, smoothstep(0.45, 0.9, fibers) * ${(strength * 0.4).toFixed(3)});
       color = mix(color, uLight, rays * 0.3);
-      color = mix(color, uGrain, pores * 0.75);
+      color = mix(color, uGrain, pores * 0.9);
       color = mix(color, uGrain, smoothstep(0.45, 1.0, knot) * 0.8);
-      float height = -pores * 0.3 - late * 0.05 + fibers * 0.1;
-      return vec4(sqrt(color), height);
+      float height = -pores * 0.55 - late * 0.12 + fibers * 0.16 + rays * 0.05;
+      return vec4(sqrt(color), isRelief ? height : 1.0 - pores * 0.6);
     }`
   const uniforms = {
     uLight: linear(tokens['color.oak.light']),
@@ -205,15 +253,12 @@ function bakeOak(baker: Baker, tokens: Tokens): Surfaces['oak'] {
     uDark: linear(tokens['color.oak.dark']),
     uGrain: linear(tokens['color.oak.grain']),
   }
-  return {
-    tile: OAK_TILE,
-    color: baker.draw({ width: 2048, height: 1024, source: source.replace('sqrt(color), height', 'sqrt(color), 1.0 - pores * 0.6'), uniforms }),
-    normal: baker.draw({
-      width: 2048,
-      height: 1024,
-      source,
-      uniforms,
-      relief: { widthMm: OAK_TILE.width, heightMm: OAK_TILE.height, strength: 1.6 * strength },
-    }),
-  }
+  const { look, normal } = baker.draw({
+    width: 2048,
+    height: 1024,
+    source,
+    uniforms,
+    relief: { widthMm: OAK_TILE.width, heightMm: OAK_TILE.height, strength: 2.6 * strength },
+  })
+  return { tile: OAK_TILE, color: look, normal }
 }

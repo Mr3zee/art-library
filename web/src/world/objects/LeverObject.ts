@@ -1,0 +1,238 @@
+import {
+  Box3,
+  BufferAttribute,
+  CylinderGeometry,
+  Group,
+  LatheGeometry,
+  MathUtils,
+  Mesh,
+  SphereGeometry,
+  TorusGeometry,
+  Vector3,
+  type PlaneGeometry,
+} from 'three'
+import { tokens } from '../../design/design.ts'
+import type { Materials } from '../materials/materials.ts'
+import { Spring, type Motor } from '../springs.ts'
+import type { Travel } from '../Travel.ts'
+import { addFrame, addScrew, at, facing, points } from './furniture.ts'
+import type { Hotspot, ObjectName } from './Hotspot.ts'
+import { createPaper } from './PaperSigns.ts'
+import { SolidBuilder } from './SolidBuilder.ts'
+import { TextSheet, type PaperText } from './TextSheet.ts'
+
+interface LeverPlace {
+  name: ObjectName
+  /** The axis of the lever. */
+  x: number
+  y: number
+  z: number
+  /** The upper end of the chain and of the scale. */
+  top: number
+  /** The size of the lever. The one of the cart is smaller. */
+  size: number
+}
+
+const ARM_MM = 52
+const LINK_MM = 5.4
+const COUNTER = { width: 40, height: 13 }
+/** The way of the hand for the full pull, in millimeters. */
+export const PULL_MM = 44
+const MAX_ANGLE = 40 * (Math.PI / 180)
+
+/**
+ * The brass lever that moves the shelves. A chain goes from its gear up the side of the case, a pointer on a scale shows
+ * the place in the library, and a counter shows the number of the shelf. All inputs move the shelves, so the lever also
+ * tilts when the wheel does the work.
+ */
+export class LeverObject {
+  readonly group = new Group()
+  readonly hotspot: Hotspot
+  readonly axisY: number
+  private readonly arm = new Group()
+  private readonly gear: Mesh
+  private readonly chain: Mesh
+  private readonly pointer: Mesh
+  private readonly tilt = new Spring(0, 0.002, tokens['motion.settle'])
+  private readonly travel: Travel
+  private readonly motor: Motor
+  private readonly place: LeverPlace
+  private readonly materials: Materials
+  private readonly number: Mesh<PlaneGeometry>
+  private sheet: TextSheet | null = null
+  private count = 0
+  private density = 0
+  private shown = -1
+  private pull = 0
+  onMove: () => void = () => undefined
+
+  constructor(materials: Materials, place: LeverPlace, travel: Travel, motor: Motor) {
+    this.materials = materials
+    this.place = place
+    this.travel = travel
+    this.motor = motor
+    this.axisY = place.y
+    const { size } = place
+    this.group.position.set(place.x, place.y, place.z)
+    this.group.scale.setScalar(size)
+    const way = (place.top - place.y) / size
+
+    const plate = new SolidBuilder()
+    plate.block({ x: -4, y: -46, z: -4, width: 27, height: 92, depth: 3.4, bevel: 1.3, grain: 'y', seed: 1 })
+    plate.block({ x: -1.6, y: -43, z: -2, width: 22, height: 86, depth: 2.4, bevel: 1.1, grain: 'y', seed: 2 })
+    for (const [x, y] of [[9.5, 39], [9.5, -39]] as const) addScrew(plate, x, y, 0.4, 2, y)
+    // The slot for the arm has a rounded frame with marks for the speed.
+    for (const mark of [-2, -1, 0, 1, 2]) {
+      const angle = (mark / 2) * MAX_ANGLE
+      plate.block({ x: Math.cos(angle) * 25 + 8 - 2, y: Math.sin(angle) * 25 - 0.5, z: -0.4, width: mark === 0 ? 5 : 3, height: 1, depth: 1.4, bevel: 0.3, grain: 'x', seed: 3 })
+    }
+    plate.add(new TorusGeometry(25, 1.1, 8, 40, 2 * MAX_ANGLE + 0.3), at(8, 0, 0.4).multiply(at(0, 0, 0).makeRotationZ(-MAX_ANGLE - 0.15)))
+    // The scale: a flat bar with marks beside the chain, and a wheel at its end.
+    plate.block({ x: 10.4, y: 52, z: -3, width: 4.4, height: way - 66, depth: 2, bevel: 0.6, grain: 'y', seed: 4 })
+    for (let mark = 0; mark <= 20; mark++) {
+      plate.block({ x: 10.4, y: 56 + (mark * (way - 74)) / 20, z: -1.4, width: mark % 5 === 0 ? 4.4 : 2.4, height: 0.7, depth: 0.8, bevel: 0.1, grain: 'x', seed: 5, tint: 0.3 })
+    }
+    for (const y of [54, way - 17]) plate.block({ x: -3, y, z: -6, width: 18, height: 4, depth: 5, bevel: 1, grain: 'x', seed: 6 })
+    const wheel = new SolidBuilder()
+    wheel.add(new TorusGeometry(6, 1.7, 10, 36), at(0, 0, 0))
+    wheel.add(new CylinderGeometry(5.4, 5.4, 1.6, 28), facing(0, 0, 0))
+    wheel.add(new CylinderGeometry(1.8, 1.8, 6, 16), facing(0, 0, 0))
+    for (let spoke = 0; spoke < 5; spoke++) wheel.add(new SphereGeometry(1, 8, 6), at(Math.cos(spoke * 1.2566) * 3.6, Math.sin(spoke * 1.2566) * 3.6, 1), 0.3)
+    const pulley = new Mesh(wheel.build(), materials.brass)
+    pulley.position.set(2.4, way - 8, 0)
+
+    const gear = new SolidBuilder()
+    gear.add(new CylinderGeometry(9, 9, 2.6, 36), facing(0, 0, 0))
+    for (let tooth = 0; tooth < 16; tooth++) {
+      const angle = (tooth / 16) * Math.PI * 2
+      gear.add(new CylinderGeometry(1.1, 1.1, 2.4, 8), facing(Math.cos(angle) * 9.4, Math.sin(angle) * 9.4, 0))
+    }
+    this.gear = new Mesh(gear.build(), materials.darkBrass)
+    this.gear.position.set(8, 0, 2.4)
+
+    const arm = new SolidBuilder()
+    arm.add(new CylinderGeometry(5.2, 5.8, 5, 28), facing(0, 0, 0))
+    addScrew(arm, 0, 0, 2.6, 2.6, 0.5)
+    // A turned rod with a dark wooden grip.
+    const rod = new LatheGeometry(points([[0, 0], [2.6, 0], [2.6, 5], [1.9, 7], [1.7, 26], [2.5, 28], [2.5, 30], [1.8, 31]]), 20)
+    arm.add(rod, at(0, 0, 0).makeRotationZ(-Math.PI / 2))
+    const grip = new SolidBuilder()
+    grip.add(
+      new LatheGeometry(points([[0, 30], [2.6, 30.4], [3.6, 32], [3.2, 34.6], [3.9, 38], [4.7, 43], [4.6, 47], [3.4, 50.6], [1.6, 52], [0, 52.3]]), 28),
+      at(0, 0, 0).makeRotationZ(-Math.PI / 2),
+    )
+    this.arm.position.set(8, 0, 6)
+    this.arm.add(new Mesh(arm.build(), materials.brass), new Mesh(grip.build(), materials.wood))
+
+    const links = new SolidBuilder()
+    const count = Math.ceil((way - 20) / LINK_MM)
+    for (let link = 0; link < count; link++) {
+      const turned = link % 2 === 0
+      const ring = new TorusGeometry(1.9, 0.55, 6, 12)
+      links.add(ring, at(2.4 - 6 + 3.6, 12 + link * LINK_MM, 0).multiply(at(0, 0, 0).makeRotationY(turned ? 0 : Math.PI / 2)).multiply(at(0, 0, 0).makeScale(1, 1.75, 1)))
+    }
+    this.chain = new Mesh(links.build(), materials.brass)
+    const pointer = new SolidBuilder()
+    pointer.block({ x: 8.4, y: -2.6, z: -2.4, width: 8.4, height: 5.2, depth: 4, bevel: 1.2, grain: 'x', seed: 8 })
+    pointer.add(new LatheGeometry(points([[0, 0], [2.2, 0], [0, 5.4]]), 4), at(17, 0, 0).multiply(at(0, 0, 0).makeRotationZ(-Math.PI / 2)))
+    this.pointer = new Mesh(pointer.build(), materials.brass)
+
+    // The counter below the lever.
+    plate.block({ x: -4, y: -64, z: -4, width: COUNTER.width + 6, height: COUNTER.height + 5, depth: 4.4, bevel: 1.4, grain: 'x', seed: 9 })
+    addFrame(plate, -2.2, -62.4, 0.2, COUNTER.width + 2.4, COUNTER.height + 1.8, 1.4)
+    this.number = new Mesh(createPaper(COUNTER.width, COUNTER.height, [0, 0, 0, 0]).translate(COUNTER.width / 2 - 1, -61.6 + COUNTER.height, 0.9), materials.counter)
+    this.number.receiveShadow = true
+    this.group.add(new Mesh(plate.build(), materials.brass), pulley, this.gear, this.arm, this.chain, this.pointer, this.number)
+    this.group.traverse((object) => {
+      object.castShadow = object !== this.number
+      object.receiveShadow = true
+    })
+    this.hotspot = {
+      name: place.name,
+      order: 3,
+      box: new Box3(
+        new Vector3(place.x - 6 * size, place.y - 66 * size, place.z - 6),
+        new Vector3(place.x + (ARM_MM + 14) * size, place.y + 48 * size, place.z + 12),
+      ),
+      onHover: (isHovered) => {
+        if (isHovered && this.pull === 0) this.tilt.push(1.1)
+        this.motor.start(this.step)
+      },
+    }
+    this.update()
+  }
+
+  /** Draws the numbers. @param density pixels for one millimeter */
+  print(density: number) {
+    const count = this.travel.lastShelf + 1
+    if (density === this.density && count === this.count) return
+    this.density = density
+    this.count = count
+    this.shown = -1
+    const texts = Array.from({ length: count }, (_, index): PaperText => ({
+      ...COUNTER,
+      text: `${String(index + 1)} / ${String(count)}`,
+      size: tokens['size.label-text'] * 0.86,
+      font: 'font.typewriter',
+      lines: 1,
+    }))
+    const old = this.sheet
+    this.sheet = new TextSheet(texts, density * this.place.size)
+    // Each lever has its own numbers.
+    this.number.material = this.materials.counterOf(this.place.name, this.sheet.texture)
+    old?.texture.dispose()
+    this.update()
+  }
+
+  /** The hand holds the lever, from -1 for up to 1 for down. */
+  hold(pull: number) {
+    this.pull = Math.max(-1, Math.min(1, pull))
+    this.tilt.jump(-this.pull)
+    this.travel.drive(Math.abs(this.pull) < 0.08 ? 0 : this.pull)
+    this.motor.start(this.step)
+  }
+
+  /** The lever springs back to its middle. */
+  release() {
+    this.pull = 0
+    this.travel.drive(0)
+    this.motor.start(this.step)
+  }
+
+  /** The shelves moved. */
+  readonly follow = () => {
+    this.motor.start(this.step)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    if (this.pull === 0) this.tilt.aim(-this.travel.speed)
+    const isMoving = this.tilt.step(seconds)
+    this.update()
+    this.onMove()
+    return isMoving
+  }
+
+  private update() {
+    const { position, limit, shelf } = this.travel
+    const { size, top, y } = this.place
+    this.arm.rotation.z = this.tilt.value * MAX_ANGLE
+    this.gear.rotation.z = -position / (30 * size)
+    this.chain.position.y = MathUtils.euclideanModulo(position * 0.35, LINK_MM * 2) - LINK_MM
+    const way = (top - y) / size - 74
+    this.pointer.position.y = 56 + way * (1 - (limit > 0 ? Math.min(1, Math.max(0, position / limit)) : 0))
+    if (shelf === this.shown || !this.sheet) return
+    this.shown = shelf
+    const rects = this.number.geometry.getAttribute('pictureRect') as BufferAttribute
+    const rect = this.sheet.rectOf(shelf)
+    for (let index = 0; index < rects.count; index++) rects.setXYZW(index, ...rect)
+    rects.needsUpdate = true
+  }
+
+  dispose() {
+    this.motor.stop(this.step)
+    this.sheet?.texture.dispose()
+    this.group.traverse((object) => {
+      if (object instanceof Mesh) (object as Mesh).geometry.dispose()
+    })
+  }
+}

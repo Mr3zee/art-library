@@ -1,0 +1,190 @@
+import { Box3, BufferAttribute, Group, Mesh, PlaneGeometry, SphereGeometry, Vector3, type MeshStandardMaterial } from 'three'
+import { tokens } from '../../design/design.ts'
+import type { Materials } from '../materials/materials.ts'
+import type { Room } from '../room.ts'
+import { Spring, type Motor } from '../springs.ts'
+import type { CartPlan } from './furniture.ts'
+import { addFrame, addScrew, at } from './furniture.ts'
+import type { Hotspot } from './Hotspot.ts'
+import { SolidBuilder } from './SolidBuilder.ts'
+import { TextSheet, type PaperText } from './TextSheet.ts'
+
+/** A sheet that shows a part of a picture. The middle of its upper edge is the origin. */
+export function createPaper(width: number, height: number, rect: readonly [number, number, number, number]): PlaneGeometry {
+  const geometry = new PlaneGeometry(width, height, 6, 6).translate(0, -height / 2, 0)
+  const count = geometry.getAttribute('position').count
+  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(count).fill(1), 1))
+  geometry.setAttribute('pictureRect', new BufferAttribute(new Float32Array(Array.from({ length: count }, () => rect).flat()), 4))
+  return geometry
+}
+
+const SIGN = { width: 136, height: 25 }
+/** The sign comes near to the reader when it has something to say. */
+const NEAR = { scale: 1.9, z: 60 }
+
+/** The sign of the cart. Its back says why the cart doesn't take a book. */
+export class CartSign {
+  readonly group = new Group()
+  private readonly board = new Group()
+  private readonly turn = new Spring(0, 0.001, tokens['motion.swing'])
+  private readonly near = new Spring(0, 0.002, tokens['motion.settle'])
+  private readonly motor: Motor
+  private readonly material: MeshStandardMaterial
+  private sheet: TextSheet | null = null
+  private readonly geometries: PlaneGeometry[] = []
+  private readonly papers: Mesh[] = []
+  private readonly rest: Vector3
+  onMove: () => void = () => undefined
+
+  constructor(materials: Materials, room: Room, cart: CartPlan, motor: Motor) {
+    this.motor = motor
+    this.material = materials.sign
+    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + 5 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
+    this.group.position.copy(this.rest)
+    const wood = new SolidBuilder()
+    const brass = new SolidBuilder()
+    const { width, height } = SIGN
+    wood.block({ x: -width / 2, y: -height / 2, z: -2, width, height, depth: 4, bevel: 1.2, grain: 'x', seed: 501 })
+    for (const z of [2, -3.6]) addFrame(brass, -width / 2 + 2, -height / 2 + 2, z, width - 4, height - 4, 1.4)
+    for (const side of [-1, 1]) {
+      addScrew(brass, side * (width / 2 - 4.6), 0, 2, 1.7, side)
+      // The two pins that hold the sign on the rail.
+      brass.block({ x: side * width * 0.36 - 1.6, y: -height / 2 - 8, z: -1.6, width: 3.2, height: 10, depth: 3.2, bevel: 1, grain: 'y', seed: 5 })
+    }
+    this.board.add(new Mesh(wood.build(), materials.wood), new Mesh(brass.build(), materials.brass))
+    this.group.add(this.board)
+    this.group.traverse((object) => {
+      object.castShadow = true
+      object.receiveShadow = true
+    })
+  }
+
+  /** Draws the two sides. @param density pixels for one millimeter */
+  print(name: string, reason: string, density: number) {
+    const size = { width: SIGN.width - 16, height: SIGN.height - 6 }
+    const texts: PaperText[] = [
+      { ...size, text: name, size: tokens['size.sign-text'], font: 'font.label', lines: 1 },
+      { ...size, text: reason, size: tokens['size.sign-note'] * 0.72, font: 'font.label', lines: 2 },
+    ]
+    this.sheet?.texture.dispose()
+    // The back is larger for the reader, so it needs more pixels.
+    this.sheet = new TextSheet(texts, density * 1.6)
+    this.material.map = this.sheet.texture
+    this.material.needsUpdate = true
+    for (const paper of this.papers.splice(0)) this.board.remove(paper)
+    for (const geometry of this.geometries.splice(0)) geometry.dispose()
+    texts.forEach((_, index) => {
+      const geometry = createPaper(size.width, size.height, this.sheet?.rectOf(index) ?? [0, 0, 1, 1]).translate(0, size.height / 2, 2.4)
+      // The back is upside down, because the sign turns around its long side.
+      if (index === 1) geometry.rotateX(Math.PI)
+      const paper = new Mesh(geometry, this.material)
+      paper.receiveShadow = true
+      this.geometries.push(geometry)
+      this.papers.push(paper)
+      this.board.add(paper)
+    })
+  }
+
+  refuse(isRefused: boolean) {
+    this.turn.aim(isRefused ? Math.PI : 0)
+    this.near.aim(isRefused ? 1 : 0)
+    if (!this.turn.isAtRest || !this.near.isAtRest) this.motor.start(this.step)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const isTurning = this.turn.step(seconds)
+    const isComing = this.near.step(seconds)
+    this.board.rotation.x = this.turn.value
+    this.group.scale.setScalar(1 + (NEAR.scale - 1) * this.near.value)
+    this.group.position.set(this.rest.x, this.rest.y - 12 * this.near.value, this.rest.z + NEAR.z * this.near.value)
+    this.onMove()
+    return isTurning || isComing
+  }
+
+  dispose() {
+    this.motor.stop(this.step)
+    this.sheet?.texture.dispose()
+    this.group.traverse((object) => {
+      if (object instanceof Mesh) (object as Mesh).geometry.dispose()
+    })
+  }
+}
+
+const NOTE = { width: 250, height: 96 }
+
+/** A slip of paper with a pin on the cornice: a message about the whole library. A press takes it away. */
+export class PinnedNote {
+  readonly group = new Group()
+  readonly hotspot: Hotspot
+  private readonly swing = new Spring(1, 0.001, tokens['motion.swing'])
+  private readonly pin: Mesh
+  private readonly material: MeshStandardMaterial
+  private readonly motor: Motor
+  private paper: Mesh | null = null
+  private sheet: TextSheet | null = null
+  private text: string | null = null
+  onMove: () => void = () => undefined
+
+  constructor(materials: Materials, room: Room, motor: Motor) {
+    this.motor = motor
+    this.material = materials.note
+    const { left, right, top } = room.bookcase
+    const place = new Vector3((left + right) / 2, top - 8, 24)
+    this.group.position.copy(place)
+    this.group.visible = false
+    const pin = new SolidBuilder()
+    pin.add(new SphereGeometry(4.4, 24, 14), at(0, -6, 3.4))
+    this.pin = new Mesh(pin.build(), materials.brass)
+    this.pin.castShadow = true
+    this.group.add(this.pin)
+    this.hotspot = {
+      name: 'note',
+      order: 4,
+      box: new Box3(place.clone().add(new Vector3(-NOTE.width / 2, -NOTE.height, -4)), place.clone().add(new Vector3(NOTE.width / 2, 0, 8))),
+    }
+  }
+
+  get isVisible(): boolean {
+    return this.text !== null
+  }
+
+  show(text: string | null, density: number) {
+    if (text === this.text) return
+    this.text = text
+    if (text !== null) {
+      this.sheet?.texture.dispose()
+      this.sheet = new TextSheet([{ ...NOTE, text, size: tokens['size.sign-note'] * 1.3, font: 'font.handwriting', color: 'color.ink.pen', lines: 4 }], density * 1.3)
+      this.material.map = this.sheet.texture
+      this.material.needsUpdate = true
+      if (this.paper) {
+        this.group.remove(this.paper)
+        this.paper.geometry.dispose()
+      }
+      this.paper = new Mesh(createPaper(NOTE.width, NOTE.height, this.sheet.rectOf(0)), this.material)
+      this.paper.castShadow = true
+      this.paper.receiveShadow = true
+      this.group.add(this.paper)
+      this.group.visible = true
+      this.swing.jump(1)
+      this.swing.aim(0)
+    } else this.swing.aim(-1)
+    this.motor.start(this.step)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const isMoving = this.swing.step(seconds)
+    const { value } = this.swing
+    this.group.rotation.z = value * 0.5 - 0.016
+    this.group.scale.setScalar(Math.max(0.001, 1 - Math.abs(value) ** 1.5))
+    if (!isMoving && this.text === null) this.group.visible = false
+    this.onMove()
+    return isMoving
+  }
+
+  dispose() {
+    this.motor.stop(this.step)
+    this.sheet?.texture.dispose()
+    this.paper?.geometry.dispose()
+    this.pin.geometry.dispose()
+  }
+}

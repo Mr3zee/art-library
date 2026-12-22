@@ -5,25 +5,74 @@ body,
   margin: 0;
 }
 
+/* `clip` can't scroll, also when an element at the edge gets the focus. */
 .world {
   position: fixed;
   inset: 0;
-  overflow: hidden;
-  background: var(--color-wall-dark);
+  overflow: clip;
   touch-action: none;
   user-select: none;
+}
+
+.room {
+  opacity: 0;
+  transition: opacity calc(var(--motion-light) * 0.6);
+}
+
+.room[data-shown='true'] {
+  opacity: 1;
 }
 
 .world canvas {
   display: block;
 }
 
-.world-message {
+.world .page {
+  user-select: text;
+}
+
+.visually-hidden,
+.mirror:not(.mirror-visible) {
   position: absolute;
-  inset: auto 0 12%;
-  margin: 0;
-  text-align: center;
+  width: 1px;
+  height: 1px;
+  overflow: clip;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The plain lists for a browser without WebGL. */
+.mirror-visible {
+  position: absolute;
+  inset: 0;
+  padding: 4% 8%;
+  overflow: auto;
+  background: var(--color-paper-base);
+  color: var(--color-ink-print);
   font-family: var(--font-print);
   font-size: var(--size-print-text);
-  color: var(--color-paper-light);
+  touch-action: auto;
+}
+
+.mirror-visible button {
+  padding: 0.3em 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.mirror-visible button:focus-visible {
+  outline: 0.15em solid var(--color-ink-pen);
+}
+
+.mirror-visible ul {
+  padding: 0;
+  list-style: none;
+}
+
+.mirror-visible [data-object] {
+  display: block;
 }

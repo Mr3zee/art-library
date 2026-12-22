@@ -2,22 +2,17 @@
  * The type and the range of each design token. A design (`*.design.json`) has a value for each token.
  *
  * - `color`: `#rrggbb`.
- * - `number`: a number in [min, max]. The unit decides the CSS value. `mm` is a millimeter of the room,
- *   so it scales with the scene.
+ * - `number`: a number in [min, max]. `mm` is a millimeter of the room.
  * - `font`: one of the self-hosted families in `fonts.ts`.
- * - `easing`: the four numbers of a cubic Bezier curve.
- * - `spring`: a Motion spring. The duration is the time until the object looks settled.
+ * - `spring`: a spring. The duration is the time until the object looks settled.
  */
 export type TokenSpec =
   | { type: 'color' }
   | { type: 'number'; unit: Unit; min: number; max: number }
   | { type: 'font' }
-  | { type: 'easing' }
   | { type: 'spring'; maxDuration: number; maxBounce: number }
 
 export type Unit = 'mm' | 'px' | 'ms' | 'deg' | 'hz' | 'ratio'
-
-export type Easing = readonly [number, number, number, number]
 
 export interface Spring {
   duration: number
@@ -26,7 +21,6 @@ export interface Spring {
 
 const color = { type: 'color' } as const
 const font = { type: 'font' } as const
-const easing = { type: 'easing' } as const
 const spring = { type: 'spring', maxDuration: 1.5, maxBounce: 0.6 } as const
 
 function number<const U extends Unit>(unit: U, min: number, max: number) {
@@ -42,7 +36,6 @@ export const tokenSchema = {
   'color.wall.base': color,
   'color.wall.dark': color,
   'color.floor.base': color,
-  'color.brass.light': color,
   'color.brass.base': color,
   'color.brass.dark': color,
   'color.paper.light': color,
@@ -51,12 +44,13 @@ export const tokenSchema = {
   'color.paper.rule': color,
   'color.paper.margin': color,
   'color.pages.base': color,
-  'color.shade.light': color,
   'color.shade.base': color,
   'color.feather.light': color,
   'color.feather.base': color,
   'color.feather.dark': color,
   'color.rubber': color,
+  'color.cord': color,
+  'color.paper.card': color,
   'color.leather.light': color,
   'color.placeholder.cloth': color,
   'color.placeholder.text': color,
@@ -66,7 +60,6 @@ export const tokenSchema = {
   'color.ink.pen': color,
   'color.ink.stamp': color,
   'color.ink.gold': color,
-  'color.ink.gold-light': color,
   'color.headband.light': color,
   'color.headband.dark': color,
   // The ribbon of each built-in status.
@@ -77,13 +70,14 @@ export const tokenSchema = {
   'color.ribbon.dropped': color,
   // Light.
   'color.light': color,
+  /** The light of the night, when the lamp is off. */
+  'color.moon': color,
+  'color.night': color,
   'color.shadow': color,
   'color.dusk': color,
   'color.bounce': color,
   'color.focus': color,
   'light.glow': number('ratio', 0, 0.8),
-  'light.vignette': number('ratio', 0, 0.9),
-  'light.ambient-occlusion': number('ratio', 0, 1),
   'light.reading-dim': number('ratio', 0.3, 0.95),
   'light.bounce': number('ratio', 0, 0.6),
   'light.sway': number('mm', 0, 80),
@@ -91,6 +85,8 @@ export const tokenSchema = {
   /** The brightness of the lamp on the middle of the bookcase, and of the light from the room around it. */
   'light.lamp': number('ratio', 0.5, 8),
   'light.environment': number('ratio', 0.05, 1.5),
+  'light.moon': number('ratio', 0.2, 3),
+  'light.night': number('ratio', 0.1, 1.5),
   'light.exposure': number('ratio', 0.4, 2),
   /** The place of the light: in front of the bookcase and above the floor, in parts of the size of the view. */
   'light.lamp-distance': number('ratio', 0.4, 1.2),
@@ -103,6 +99,7 @@ export const tokenSchema = {
   'material.leather.roughness': number('ratio', 0.3, 0.9),
   'material.jacket.roughness': number('ratio', 0.25, 0.9),
   'material.wood.roughness': number('ratio', 0.3, 1),
+  'material.floor.roughness': number('ratio', 0.2, 1),
   'material.brass.roughness': number('ratio', 0.15, 0.7),
   'material.foil.roughness': number('ratio', 0.2, 0.7),
   'material.foil.metalness': number('ratio', 0, 0.9),
@@ -111,7 +108,6 @@ export const tokenSchema = {
 
   // Textures.
   'texture.oak.strength': number('ratio', 0, 1),
-  'texture.oak.fiber': number('ratio', 0.05, 0.9),
   'texture.oak.figure': number('ratio', 0.002, 0.03),
   'texture.oak.pores': number('ratio', 0, 1),
   'texture.oak.rays': number('ratio', 0, 1),
@@ -144,13 +140,17 @@ export const tokenSchema = {
   'size.sticker-text': number('mm', 5, 10),
   'size.cover-title': number('mm', 8, 18),
   'size.cover-author': number('mm', 5, 11),
+  // The pages of the open book.
+  'size.page-text': number('mm', 5, 8),
+  'size.page-title': number('mm', 9, 16),
+  'size.page-title-long': number('mm', 6, 10),
+  'size.page-type': number('mm', 4, 7),
+  'size.page-small': number('mm', 3, 5),
+  'size.page-hand': number('mm', 6, 9),
   'size.sign-text': number('mm', 9, 18),
   'size.sign-note': number('mm', 9, 15),
   'size.tag-text': number('mm', 8, 14),
   'size.print-text': number('px', 11, 20),
-  'size.handwriting': number('px', 15, 30),
-  'size.stamp-text': number('px', 11, 20),
-  'size.title-text': number('px', 18, 40),
 
   // The room, in millimeters.
   'size.wall-above': number('mm', 0, 120),
@@ -161,10 +161,8 @@ export const tokenSchema = {
   'size.floor': number('mm', 12, 80),
   'size.board-depth': number('mm', 170, 280),
   'size.headroom': number('mm', 6, 50),
-  'size.bay-min': number('mm', 240, 500),
   'size.margin': number('mm', 8, 60),
-  'size.aisle': number('mm', 40, 110),
-  'size.cart-board': number('mm', 140, 280),
+  'size.aisle': number('mm', 70, 200),
   'size.cart-post': number('mm', 8, 24),
   'size.caster': number('mm', 16, 40),
   'size.setback': number('mm', 4, 24),
@@ -173,22 +171,14 @@ export const tokenSchema = {
   'size.ribbon-drop': number('mm', 12, 40),
   'size.label-width': number('mm', 50, 130),
   'size.duster': number('mm', 110, 240),
-  'size.tag-width': number('px', 48, 90),
-  'scene.scale': number('px', 0.9, 2),
+  /** The smallest text of a spine on the screen. A narrow window shows one bay instead of smaller texts. */
+  'scene.min-spine-text': number('px', 3, 10),
   /** The vertical angle of the lens. A small angle has little distortion. */
   'scene.lens': number('deg', 8, 30),
-  'scene.camera-height': number('ratio', 0.3, 0.6),
-  'scene.camera-distance': number('ratio', 1.2, 4),
-  'scene.parallax': number('mm', 0, 30),
   'scene.reading-height': number('ratio', 0.5, 0.86),
 
   // Edges.
   'radius.wood': number('mm', 0, 4),
-  'radius.book': number('mm', 0, 3),
-  'radius.paper': number('px', 0, 8),
-  'radius.brass': number('mm', 0, 5),
-  'shadow.contact': number('mm', 1, 12),
-  'shadow.lifted': number('mm', 8, 60),
   'shadow.strength': number('ratio', 0, 1),
 
   // Sound. The volumes have low limits, because a design from another person must not be loud.
@@ -204,15 +194,18 @@ export const tokenSchema = {
   'motion.travel': spring,
   'motion.follow': spring,
   'motion.camera': spring,
+  /** The travel of the shelves to the next stop. */
+  'motion.shelf': spring,
   'motion.swing': spring,
+  'motion.ribbon': spring,
   'motion.turn': number('ms', 200, 1500),
   'motion.open': number('ms', 200, 1500),
   'motion.light': number('ms', 100, 2000),
   'motion.fade': number('ms', 60, 400),
-  'motion.slide': number('ms', 60, 500),
   'motion.shake': number('ms', 200, 1200),
   'motion.sweep': number('ms', 500, 3000),
-  'motion.dust': number('ms', 500, 4000),
+  /** The time in which the books of the first load start to slide in. */
+  'motion.arrival': number('ms', 0, 2500),
   'motion.lamp': number('ms', 800, 6000),
   'motion.weight': number('ratio', 0, 1.5),
   'motion.stagger': number('ms', 0, 120),
@@ -228,13 +221,6 @@ export const tokenSchema = {
   'motion.pages-angle': number('deg', 0, 70),
   'motion.ribbon-angle': number('deg', 0, 20),
   'motion.shake-angle': number('deg', 0, 15),
-  'easing.pull': easing,
-  'easing.turn': easing,
-  'easing.open': easing,
-  'easing.drop': easing,
-  'easing.rise': easing,
-  'easing.swing': easing,
-  'easing.pendulum': easing,
 } as const satisfies Record<string, TokenSpec>
 
 type Schema = typeof tokenSchema
@@ -244,9 +230,7 @@ type ValueOf<S extends TokenSpec> = S extends { type: 'number' }
   ? number
   : S extends { type: 'spring' }
     ? Spring
-    : S extends { type: 'easing' }
-      ? Easing
-      : string
+    : string
 
 export type Tokens = { readonly [Name in TokenName]: ValueOf<Schema[Name]> }
 

@@ -1,6 +1,6 @@
 import type { BookView } from 'art-library-client'
-import { colorsOfSpine } from '../../book/spineColors.ts'
-import { layOutSpine, type SpineLayout } from '../../book/spineLayout.ts'
+import { colorsOfSpine } from './spineColors.ts'
+import { layOutSpine, type SpineLayout } from './spineLayout.ts'
 import { tokens } from '../../design/design.ts'
 import { fontFamilies } from '../../design/fonts.ts'
 import { hash } from '../../design/noise.ts'
@@ -41,8 +41,18 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
   paintOrnament(context, book, layout, ink, panel)
   context.fillStyle = ink
   context.textBaseline = 'middle'
-  if (layout.isHorizontal) paintAcross(context, book, layout)
-  else paintDown(context, book, layout)
+  const lines = placeLines(context, book, layout)
+  context.save()
+  if (!layout.isHorizontal) {
+    context.translate(book.thicknessMm / 2, 0)
+    context.rotate(Math.PI / 2)
+  }
+  for (const { text, size, align, x, y } of lines) {
+    setFont(context, layout, text, size)
+    context.textAlign = align
+    context.fillText(text, x, y)
+  }
+  context.restore()
   const rating = book.reads[0]?.rating
   if (rating) paintSticker(context, book, rating)
 }
@@ -74,6 +84,16 @@ function paintOrnament(context: CanvasRenderingContext2D, book: BookView, layout
   }
 }
 
+/** One line of text on a spine. X and Y are its middle, in the direction in which the text runs. */
+export interface SpineLine {
+  text: string
+  size: number
+  align: 'left' | 'right' | 'center'
+  x: number
+  y: number
+  width: number
+}
+
 function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: string, size: number) {
   context.font = `600 ${String(size)}px "${layout.font}", ${fontFamilies[layout.font]}`
   context.direction = directionOf(text)
@@ -83,64 +103,70 @@ function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: s
 
 const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? text.toUpperCase() : text)
 
-/** One line of text from the top to the bottom. The title and the author are at the two ends. */
-function paintDown(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout) {
-  const { author } = layout
-  const start = layout.top
-  const end = book.heightMm - layout.bottom
-  context.save()
-  context.translate(book.thicknessMm / 2, 0)
-  context.rotate(Math.PI / 2)
-  let authorWidth = 0
-  if (author) {
-    const text = cased(layout, author.text)
-    const measure = setFont(context, layout, text, author.size)
-    const shown = shorten(text, (end - start) * 0.42, measure)
-    authorWidth = measure(shown) + GAP
-    context.textAlign = book.authorFirst ? 'left' : 'right'
-    context.fillText(shown, book.authorFirst ? start : end, author.size * 0.04)
-  }
-  const title = cased(layout, book.title)
-  const measure = setFont(context, layout, title, layout.title.size)
-  const length = end - start - authorWidth
-  const lines = breakLines(title, length, layout.title.lines, measure)
-  // Without an author, a short title is in the middle. Otherwise it starts at its end of the spine.
-  context.textAlign = author ? (book.authorFirst ? 'right' : 'left') : 'center'
-  const x = author ? (book.authorFirst ? end : start) : (start + end) / 2
-  const height = layout.title.size * LINE
-  lines.forEach((line, index) => {
-    // The first line is at the right, because the text is turned.
-    context.fillText(line, x, (index - (lines.length - 1) / 2) * height + layout.title.size * 0.04)
-  })
-  context.restore()
+/**
+ * The title and the author of a spine. For a turned text, X goes from the head to the foot, and Y goes from the right
+ * edge to the left one, from the middle of the spine.
+ */
+export function placeLines(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+  return layout.isHorizontal ? placeAcross(context, book, layout) : placeDown(context, book, layout)
 }
 
 const GAP = 7
 
-/** A thick spine has the words of the title below each other. */
-function paintAcross(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout) {
-  const { author, title } = layout
-  const width = book.thicknessMm * 0.84
-  const middle = book.thicknessMm / 2
-  context.textAlign = 'center'
-  const paintAuthor = (y: number) => {
-    if (!author) return
-    const text = cased(layout, author.text)
-    const measure = setFont(context, layout, text, author.size)
-    context.fillText(shorten(text, width, measure), middle, y)
+/** One or two lines from the top to the bottom. The title and the author are at the two ends. */
+function placeDown(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+  const { author } = layout
+  const start = layout.top
+  const end = book.heightMm - layout.bottom
+  const lines: SpineLine[] = []
+  let authorWidth = 0
+  if (author) {
+    const { size } = author
+    const measure = setFont(context, layout, author.text, size)
+    const text = shorten(cased(layout, author.text), (end - start) * 0.42, measure)
+    const width = measure(text)
+    authorWidth = width + GAP
+    lines.push({ text, size, align: book.authorFirst ? 'left' : 'right', x: book.authorFirst ? start : end, y: size * 0.04, width })
   }
-  const text = cased(layout, book.title)
-  const measure = setFont(context, layout, text, title.size)
-  const height = title.size * LINE
-  const words = text.split(/\s+/)
+  const { size } = layout.title
+  const measure = setFont(context, layout, book.title, size)
+  const titles = breakLines(cased(layout, book.title), end - start - authorWidth, layout.title.lines, measure)
+  titles.forEach((text, index) => {
+    lines.push({
+      text,
+      size,
+      // Without an author, a short title is in the middle. Otherwise it starts at its end of the spine.
+      align: author ? (book.authorFirst ? 'right' : 'left') : 'center',
+      x: author ? (book.authorFirst ? end : start) : (start + end) / 2,
+      // The first line is at the right, because the text is turned.
+      y: (index - (titles.length - 1) / 2) * size * LINE + size * 0.04,
+      width: measure(text),
+    })
+  })
+  return lines
+}
+
+/** A thick spine has the words of the title below each other. */
+function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+  const { author } = layout
+  const { size } = layout.title
+  const room = book.thicknessMm * 0.84
+  const x = book.thicknessMm / 2
   const top = layout.top + 5
   const bottom = book.heightMm - layout.bottom - 5
-  const block = words.length * height
-  const first = book.authorFirst ? bottom - block : top
-  words.forEach((word, index) => {
-    context.fillText(shorten(word, width, measure), middle, first + (index + 0.5) * height)
+  const words = cased(layout, book.title).split(/\s+/)
+  const first = book.authorFirst ? bottom - words.length * size * LINE : top
+  const measure = setFont(context, layout, book.title, size)
+  const lines = words.map((word, index): SpineLine => {
+    const text = shorten(word, room, measure)
+    return { text, size, align: 'center', x, y: first + (index + 0.5) * size * LINE, width: measure(text) }
   })
-  if (author) paintAuthor(book.authorFirst ? top + author.size / 2 : bottom - author.size / 2)
+  if (author) {
+    const measureAuthor = setFont(context, layout, author.text, author.size)
+    const text = shorten(cased(layout, author.text), room, measureAuthor)
+    lines.push({ text, size: author.size, align: 'center', x, y: book.authorFirst ? top + author.size / 2 : bottom - author.size / 2, width: measureAuthor(text) })
+  }
+  return lines
 }
 
 /** The paper label with the rating at the foot of the spine. */

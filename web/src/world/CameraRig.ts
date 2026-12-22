@@ -1,0 +1,115 @@
+import { PerspectiveCamera } from 'three'
+import { tokens } from '../design/design.ts'
+import { nearestStop, type Framing } from './framing.ts'
+import { Spring, type Motor } from './springs.ts'
+
+const REST_MS = 170
+const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
+
+/**
+ * The camera of the room. It looks straight at the bookcase with a long lens. A new size of the window and a move to
+ * the side are moves of the camera, so nothing in the room changes.
+ */
+export class CameraRig {
+  /** `manual` stops React Three Fiber from changing the aspect ratio. */
+  readonly camera = Object.assign(new PerspectiveCamera(tokens['scene.lens']), { manual: true })
+  private readonly x = new Spring(0, 0.02, tokens['motion.camera'])
+  private readonly y = new Spring(0, 0.02, tokens['motion.camera'])
+  /** The height of the view in millimeters. */
+  private readonly size = new Spring(0, 0.02, tokens['motion.camera'])
+  private readonly motor: Motor
+  private framing: Framing | null = null
+  private timer: ReturnType<typeof setTimeout> | undefined
+  onMove: () => void = () => undefined
+
+  constructor(motor: Motor) {
+    this.motor = motor
+  }
+
+  /** The part of the plane z = 0 in the view, in millimeters. */
+  get view() {
+    const height = this.size.value
+    const width = height * this.camera.aspect
+    return { x: this.x.value, y: this.y.value, width, height, distance: height / 2 / LENS }
+  }
+
+  /** The place of the camera after its current motion. */
+  get targetX(): number {
+    return this.x.target
+  }
+
+  get canPan(): boolean {
+    return (this.framing?.stops.length ?? 0) > 1
+  }
+
+  frame(framing: Framing) {
+    const isFirst = !this.framing
+    const before = this.framing
+    this.framing = framing
+    this.camera.aspect = framing.width / framing.height
+    // The user stays at the same furniture.
+    const x = before && before.stops.length > 1 && framing.stops.length === before.stops.length
+      ? (framing.stops[before.stops.indexOf(nearestStop(before, this.x.target))] ?? this.x.target)
+      : nearestStop(framing, isFirst ? 0 : this.x.target)
+    const height = framing.height / framing.scale
+    if (isFirst) {
+      this.x.jump(x)
+      this.y.jump(framing.y)
+      this.size.jump(height)
+    } else {
+      this.x.aim(x)
+      this.y.aim(framing.y)
+      this.size.aim(height)
+      this.motor.start(this.step)
+    }
+    this.apply()
+  }
+
+  panBy(distance: number) {
+    if (!this.framing || !this.canPan) return
+    const { stops } = this.framing
+    this.x.aim(Math.max(stops[0] ?? 0, Math.min(stops.at(-1) ?? 0, this.x.target + distance)))
+    this.motor.start(this.step)
+    clearTimeout(this.timer)
+    this.timer = setTimeout(this.settle, REST_MS)
+  }
+
+  /** Moves the camera when a place isn't in the view. */
+  reveal(left: number, right: number) {
+    if (!this.framing || !this.canPan) return
+    clearTimeout(this.timer)
+    const half = this.framing.width / this.framing.scale / 2
+    if (left >= this.x.target - half && right <= this.x.target + half) return
+    this.x.aim(nearestStop(this.framing, (left + right) / 2))
+    this.motor.start(this.step)
+  }
+
+  private readonly settle = () => {
+    if (!this.framing) return
+    this.x.aim(nearestStop(this.framing, this.x.target))
+    this.motor.start(this.step)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const isPanning = this.x.step(seconds)
+    const isRising = this.y.step(seconds)
+    const isZooming = this.size.step(seconds)
+    this.apply()
+    return isPanning || isRising || isZooming
+  }
+
+  private apply() {
+    const { x, y, distance } = this.view
+    this.camera.near = distance * 0.35
+    this.camera.far = distance + 900
+    this.camera.position.set(x, y, distance)
+    this.camera.updateProjectionMatrix()
+    this.camera.updateMatrixWorld()
+    this.onMove()
+  }
+
+  dispose() {
+    clearTimeout(this.timer)
+    this.motor.stop(this.step)
+  }
+}

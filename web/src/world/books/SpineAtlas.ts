@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { Box2, CanvasTexture, LinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
+import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 import { clearSpine, paintSpine } from './paintSpine.ts'
 
 export interface Cell {
@@ -16,14 +16,15 @@ interface Slot extends Cell {
   usedAt: number
 }
 
-const GUTTER = 2
+/** The space around a text, so the small versions of the texture don't mix two spines. */
+const GUTTER = 6
 const MAX_SIDE = 4096
 /** One text needs about 0.3 ms, so a scroll stays smooth. */
 const TEXTS_PER_FRAME = 10
 
 /**
- * The texts of the spines near the view in one texture. Each text has the pixels that the screen shows, so it is
- * sharp. A book that isn't near the view keeps its text until another one needs the space.
+ * The texts of the spines near the view in one texture. The number of pixels depends only on the pixel density of the
+ * screen, so a new size of the window draws nothing again. The small versions of the texture keep a distant text smooth. A book that isn't near the view keeps its text until another one needs the space.
  */
 export class SpineAtlas {
   private readonly renderer: WebGLRenderer
@@ -55,12 +56,13 @@ export class SpineAtlas {
   }
 
   /**
-   * Prepares a texture for the visible books. A new density or a larger number of books starts a new one.
+   * Prepares a texture for the visible books. A new density or a larger number of books starts a new one, and all texts
+   * are drawn again. Returns `true` in this case.
    *
    * @param density device pixels for one millimeter
    * @param totalMm the sum of the thickness of all books near the view
    */
-  prepare(density: number, tallestMm: number, totalMm: number) {
+  prepare(density: number, tallestMm: number, totalMm: number): boolean {
     const limit = Math.min(MAX_SIDE, this.renderer.capabilities.maxTextureSize)
     const stripsFor = (value: number) => Math.ceil(((totalMm * 1.35 + 160) * value) / limit)
     let fit = density
@@ -68,16 +70,17 @@ export class SpineAtlas {
     const stripHeight = Math.ceil(tallestMm * fit) + GUTTER
     const needed = Math.min(limit, stripsFor(fit) * stripHeight)
     const height = needed <= limit / 4 ? limit / 4 : needed <= limit / 2 ? limit / 2 : limit
-    if (this.target && this.density === fit && this.stripHeight === stripHeight && this.target.height >= height) return
+    if (this.target && this.density === fit && this.stripHeight === stripHeight && this.target.height >= height) return false
     this.target?.dispose()
     this.density = fit
     this.stripHeight = stripHeight
     this.target = new WebGLRenderTarget(limit, height, {
       depthBuffer: false,
-      minFilter: LinearFilter,
+      minFilter: LinearMipmapLinearFilter,
       magFilter: LinearFilter,
-      generateMipmaps: false,
+      generateMipmaps: true,
     })
+    this.target.texture.anisotropy = 4
     // The filter mixes a letter with its transparent surroundings, so the colors must have the opacity in them.
     this.target.texture.premultiplyAlpha = true
     const before = this.renderer.getRenderTarget()
@@ -90,6 +93,7 @@ export class SpineAtlas {
     this.canvas.height = stripHeight
     this.slots.clear()
     this.queue.clear()
+    return true
   }
 
   /** Marks the start of a new set of visible books. */
@@ -176,6 +180,7 @@ export class SpineAtlas {
     const { target, context } = this
     if (!target || !context || this.queue.size === 0) return false
     let count = 0
+    const last = Math.min(limit, this.queue.size) - 1
     // The visible books come first.
     for (const slot of this.queue) {
       if (count === limit) break
@@ -189,11 +194,14 @@ export class SpineAtlas {
       this.region.min.set(0, 0)
       this.region.max.set(slot.width, this.stripHeight)
       this.place.set(slot.x, slot.strip * this.stripHeight)
+      // The small versions of the texture are computed one time for all texts of a frame.
+      target.texture.generateMipmaps = count === last
       this.renderer.copyTextureToTexture(this.source, target.texture, this.region, this.place)
       slot.isPainted = true
       this.painted++
       count++
     }
+    target.texture.generateMipmaps = true
     return count > 0
   }
 

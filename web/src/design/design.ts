@@ -13,12 +13,11 @@ import warmStudy from './warm-study.design.json'
 
 export const tokens: Tokens = parseDesign(warmStudy).tokens
 
-/** Sets the CSS variables of the design. The promise ends when the fonts are ready. */
-export async function applyDesign(): Promise<void> {
+/** Sets the CSS variables of the design. */
+export function applyDesign() {
   const sheet = document.createElement('style')
   sheet.textContent = toStyleSheet(tokens)
   document.head.append(sheet)
-  await loadFonts()
 }
 
 /** Latin, Latin Extended, and Cyrillic letters. A font has one file for each group of letters. */
@@ -26,11 +25,10 @@ const SAMPLE_TEXT = 'Aé ŁőŞ Яжї'
 const FONT_TIMEOUT_MS = 2500
 
 /**
- * The spines need the widths of the letters before the first render. A slow font doesn't stop the app: the
- * spines are measured again when it arrives, see `useFontVersion`.
+ * Loads the fonts for the texts in the pictures. A slow font doesn't stop the app: the texts are drawn again when it
+ * arrives.
  */
-async function loadFonts() {
-  const names = Object.keys(fontFamilies)
-  const fonts = names.map((name) => document.fonts.load(`600 16px "${name}"`, SAMPLE_TEXT))
+export async function loadFonts(): Promise<void> {
+  const fonts = Object.keys(fontFamilies).map((name) => document.fonts.load(`600 16px "${name}"`, SAMPLE_TEXT))
   await Promise.race([Promise.allSettled(fonts), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
 }

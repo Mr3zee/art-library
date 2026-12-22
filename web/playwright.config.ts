@@ -2,16 +2,28 @@ import { defineConfig } from '@playwright/test'
 
 const PORT = 5287
 
-/** The test of the visuals with a large library. It builds the app with demo data and serves the build. */
+/** The tests of the room with a large library. They build the app with demo data and serve the build. */
 export default defineConfig({
   testDir: 'scale',
   outputDir: 'node_modules/.scale/results',
-  timeout: 180_000,
-  // The frame times need the whole machine.
+  timeout: 240_000,
+  expect: { timeout: 20_000 },
+  // The frames need the whole machine.
   workers: 1,
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
-  use: { baseURL: `http://localhost:${String(PORT)}`, browserName: 'chromium' },
+  use: { baseURL: `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
+  projects: [
+    // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
+    { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
+    // The engine of Safari. It has no option for the volume.
+    { name: 'webkit', use: { browserName: 'webkit' } },
+    {
+      name: 'chromium',
+      // A machine without a graphics card draws with the processor. The pictures are the same, only slower.
+      use: { browserName: 'chromium', launchOptions: { args: ['--mute-audio', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] } },
+    },
+  ],
   webServer: {
     command: `vite build --outDir node_modules/.scale/app --emptyOutDir && vite preview --outDir node_modules/.scale/app --port ${String(PORT)} --strictPort`,
     env: { VITE_GATEWAY: 'demo' },

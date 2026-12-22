@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { parseDesign } from '../design/validate.ts'
+import { parseDesign } from '../../design/validate.ts'
 import { colorsOfSpine, contrast, READABLE_CONTRAST } from './spineColors.ts'
 
-const file = new URL('../design/warm-study.design.json', import.meta.url)
+const file = new URL('../../design/warm-study.design.json', import.meta.url)
 const { tokens } = parseDesign(JSON.parse(readFileSync(file, 'utf8')))
 
 const kotlin = readFileSync(
-  new URL('../../../shared/domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/BookLook.kt', import.meta.url),
+  new URL('../../../../shared/domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/BookLook.kt', import.meta.url),
   'utf8',
 )
 const clothPalette = [...(kotlin.split('val clothPalette')[1] ?? '').matchAll(/0x([0-9a-f]{6}), \/\//g)].map(
