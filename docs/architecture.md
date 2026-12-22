@@ -93,6 +93,7 @@ account is one message. The default of grpc-java is 4 MiB.
 | All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
 | Gateway to a service, to connect | 3 seconds |
+| Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
 | Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
@@ -200,6 +201,7 @@ The tables don't repeat these errors:
 | 400 | `BAD_REQUEST` | All routes with a body or a query |
 | 401 | `UNAUTHENTICATED` | All routes with a session |
 | 403 | `FORBIDDEN` | All routes that change data, for a request from another site |
+| 405 | `METHOD_NOT_ALLOWED` | All, when the path exists and the method doesn't |
 | 408 | `BAD_REQUEST` | All routes with a body, when the body doesn't arrive in time |
 | 413 | `PAYLOAD_TOO_LARGE` | All routes with a body. The limit is 16 KiB for `/auth`, 2 MiB for `POST /covers`, and 1 MiB for all other routes. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | All routes with a body |
@@ -260,6 +262,7 @@ All these routes need a session.
 | `POST /covers` | The bytes of the image, with its content type | 201 `BookCover` | 400 `INVALID_COVER`, 429 `TOO_MANY_REQUESTS` |
 | `GET /covers/{key}` | | The bytes of the image | 404 `NOT_FOUND` |
 
+- When the connection breaks during `POST /covers`, the gateway doesn't send the incomplete image to the catalog.
 - For `POST /covers`, `TOO_MANY_REQUESTS` means that the catalog didn't convert the image in 8 seconds.
 - The cover of an edition has a `coverUrl`. The gateway returns the path `/api/v1/covers/{key}`. A
   client that isn't a page of the gateway adds the origin of the gateway.
@@ -272,7 +275,7 @@ All these routes need a session.
 
 ## Contract rules
 
-The `.proto` files have the rules and the errors of each call. The suites in `shared/client/src/gatewayTest` check
+The `.proto` files have the rules and the errors of each call. The suites in `shared/client-testing` check
 the same rules through the client API. They run on the in-memory gateway in `shared/client`, and on the real services
 in `services/all-in-one`. The tests of `library` and `catalog` must check the rules too.
 
@@ -387,6 +390,7 @@ Each work package changes only its own paths:
 | `shared/domain` | Kotlin Multiplatform (JVM, JS) | Domain types and rules: ISBN check, limits of values, partial dates, status rules, sort orders, book look generation |
 | `shared/api` | Kotlin Multiplatform (JVM, JS) | Request and response types of the gateway HTTP API |
 | `shared/client` | Kotlin Multiplatform (JVM, JS) | The client API (`GatewayApi`) with an HTTP and an in-memory implementation, the library store, the layout of the bookcase, and the view models (T-065). Exported to TypeScript (T-004) |
+| `shared/client-testing` | Kotlin Multiplatform (JVM, JS) | The test suites that each implementation of the client API must pass. Only tests depend on it. |
 | `proto` | Protobuf | The `.proto` contracts of all services (T-002) |
 | `services/common` | Kotlin JVM | Code that all services share: configuration, database, gRPC server and client, health, telemetry (T-025) |
 | `services/gateway` | Kotlin JVM, Ktor | The `gateway` service |
