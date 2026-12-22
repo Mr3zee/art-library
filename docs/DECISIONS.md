@@ -37,6 +37,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-026 | 2026-12-22 | The stakeholder approved the direction of the first visual demo: the room, the bookcase, the books, the cart, the open book with the library card, drag, and tidy-up. | Demo |
 | P-027 | 2026-12-22 | The spine of a book has a sticker with the rating of the latest read. The sticker doesn't show the year. A book without a rated read has no sticker. | Demo |
 | P-028 | 2026-12-22 | A wide bookcase has two or more bays. The named shelves fill the bays in turn. | Demo |
+| P-029 | 2026-12-22 | The scene must feel tactile, not like plastic: more detail in the materials, better animations, and higher resolution. | Demo |
 
 ## Technical decisions
 
