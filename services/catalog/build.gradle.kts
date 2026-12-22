@@ -1,5 +1,6 @@
 plugins {
     id("artlibrary.service")
+    `java-test-fixtures`
 }
 
 application {
@@ -16,9 +17,11 @@ dependencies {
     // The decoder registers itself in ImageIO.
     runtimeOnly(libs.twelvemonkeys.imageio.webp)
 
+    testFixturesApi(libs.ktor.client.mock)
+    testFixturesImplementation(projects.services.common)
+
     testImplementation(testFixtures(projects.services.common))
     testImplementation(libs.kotlinx.coroutines.test)
-    testImplementation(libs.ktor.client.mock)
 }
 
 tasks.processResources {
