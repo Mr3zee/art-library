@@ -28,6 +28,12 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-017 | 2026-12-22 | The default design is a warm wooden study: oak shelves, brass fittings, paper cards, lamp light. | Question |
 | P-018 | 2026-12-22 | Each read of a book has its own date, rating, and review. The shelf shows the latest read. | Question |
 | P-019 | 2026-12-22 | The format (paper, e-book, audiobook) is an optional tag. The format doesn't change the look of the book. | Question |
+| P-020 | 2026-12-22 | Reading is a built-in status. The built-in statuses are reading, read, postponed, and dropped. This row adds to P-005. | Question |
+| P-021 | 2026-12-22 | The world objects in [Product](product.md#world-objects) are the direction for milestone 1. The stakeholder reviews the objects at the first visual demo. | Question |
+| P-022 | 2026-12-22 | A user adds a book by ISBN, by a search for title or author, or by manual entry with a cover upload. | Question |
+| P-023 | 2026-12-22 | Unread is a built-in status for a library book that the user didn't start. Every library book has a status. The built-in statuses are unread, reading, read, postponed, and dropped. This row replaces the list in P-020. | Question |
+| P-024 | 2026-12-22 | The date of a read is a day, a month, or a year. | Question |
+| P-025 | 2026-12-22 | A named shelf is a section of the bookcase. When a board of the section is full, the section gets one more board. A named shelf has no limit on books. | Question |
 
 ## Technical decisions
 
@@ -56,10 +62,18 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | T-021 | 2026-12-22 | The shared Kotlin Multiplatform modules have no JavaScript-only dependency in the common source set. | The mobile apps (planned) reuse the modules with native UIs. |
 | T-022 | 2026-12-22 | Local deployment is Docker Compose. | Stakeholder requirement: local only for now. |
 | T-023 | 2026-12-22 | Opus agents implement each work package. A separate Opus agent reviews the change before the merge to `main`. GitHub Actions runs the build and the tests. | Stakeholder requirement. |
+| T-024 | 2026-12-22 | The build uses the kotlinx-rpc dev build `0.11.0-grpc-191` from the kotlinx-rpc gRPC repository, with Kotlin 2.5.0. | The gRPC artifacts aren't on Maven Central. This is the first build that supports Kotlin 2.5.0. Build 191 has no release tag. After it, upstream merged breaking changes: a new `GrpcServer` API with a coroutine-scoped lifecycle, and the move of `kotlinx.rpc.protobuf` to `kotlinx.protobuf`. For a small upgrade, `shared/*` and the domain code of the services don't import kotlinx-rpc. |
+| T-025 | 2026-12-22 | The module `services/common` holds the code that every service needs: configuration, the database connection with migrations, the gRPC server, and the health service. | Without it, each service has a copy of this code. |
+| T-026 | 2026-12-22 | gRPC uses `grpc-netty-shaded` in place of `grpc-netty`. | Ktor uses Netty 4.2 and grpc-java uses Netty 4.1. The all-in-one launcher has both on one classpath. |
+| T-027 | 2026-12-22 | In the all-in-one launcher, the services call each other with gRPC on localhost and on free ports. | kotlinx-rpc has no in-process transport. The code path is the same as with separate services. |
+| T-028 | 2026-12-22 | The web app uses `shared/client` as a `file:` dependency on the npm package that the Gradle build creates. | pnpm installs the npm dependencies of the package, and each `pnpm install` copies the current build. A `link:` dependency doesn't install them. |
+| T-029 | 2026-12-22 | The web app uses TypeScript 6.0. | typescript-eslint doesn't support TypeScript 7 yet. |
+| T-030 | 2026-12-22 | The JavaScript tests of the shared modules run on Node.js, not in a browser. | The build needs no installed browser. |
+| T-031 | 2026-12-22 | Each service has its own Postgres role, and the role can connect only to the database of the service. | Postgres enforces T-009. |
+| T-032 | 2026-12-22 | The catalog owns the cover files. The gateway reads a cover with a server-streaming gRPC call (chunks of at most 64 KiB) and serves it with an immutable cache header. The key of a cover is the hash of its content. An upload is one unary call of at most 2 MiB. | The services need no shared volume. |
+| T-033 | 2026-12-22 | `services/common` registers its own grpc-java transport providers. They set the bind address and add the OpenTelemetry interceptors. | kotlinx-rpc build 191 listens on all network interfaces and accepts no grpc-java interceptor. Upstream has builder factories after build 191, which can replace the providers. |
+| T-034 | 2026-12-22 | The OpenTelemetry SDK runs in the service with library instrumentation, not with the Java agent. | The all-in-one image and the service images need no extra file or JVM flag. |
 
 ## Open questions
 
-| ID | Question | Blocks |
-|---|---|---|
-| Q-001 | Is "reading" a built-in status next to read, postponed, and dropped? | Library service |
-| Q-002 | Does the stakeholder accept the world objects in [Product](product.md#world-objects)? | Web scene |
+None.

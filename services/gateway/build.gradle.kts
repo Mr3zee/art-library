@@ -1,0 +1,21 @@
+plugins {
+    id("artlibrary.service")
+}
+
+application {
+    applicationName = "gateway"
+    mainClass = "io.github.mr3zee.artlibrary.gateway.MainKt"
+}
+
+dependencies {
+    implementation(projects.shared.domain)
+    implementation(projects.shared.api)
+    implementation(libs.ktor.server.core)
+    implementation(libs.ktor.server.netty)
+    implementation(libs.ktor.server.content.negotiation)
+    implementation(libs.ktor.server.status.pages)
+    implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.opentelemetry.ktor)
+
+    testImplementation(libs.ktor.server.test.host)
+}

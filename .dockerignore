@@ -1,0 +1,13 @@
+*
+!gradle
+!gradlew
+!gradle.properties
+!settings.gradle.kts
+!build-settings
+!build-logic
+!shared
+!proto
+!services
+**/build
+**/.gradle
+**/.kotlin

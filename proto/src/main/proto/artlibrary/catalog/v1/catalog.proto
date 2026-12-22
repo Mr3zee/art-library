@@ -1,0 +1,31 @@
+syntax = "proto3";
+
+package artlibrary.catalog.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.catalog.v1";
+
+// Metadata of works and editions, shared by all accounts of the instance.
+service CatalogService {
+  // Finds the edition with the given ISBN.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the ISBN is not valid.
+  // - NOT_FOUND: no source has an edition with this ISBN.
+  rpc LookupByIsbn(LookupByIsbnRequest) returns (LookupByIsbnResponse);
+}
+
+message LookupByIsbnRequest {
+  // ISBN-10 or ISBN-13. Hyphens and spaces are allowed.
+  string isbn = 1;
+}
+
+message LookupByIsbnResponse {
+  Edition edition = 1;
+}
+
+message Edition {
+  string title = 1;
+  repeated string authors = 2;
+  // 13 digits, no separators.
+  string isbn13 = 3;
+}
