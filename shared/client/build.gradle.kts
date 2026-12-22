@@ -21,9 +21,13 @@ kotlin {
             implementation(libs.ktor.client.content.negotiation)
             implementation(libs.ktor.serialization.kotlinx.json)
         }
-        commonTest.dependencies {
-            implementation(libs.kotlinx.coroutines.test)
-            implementation(libs.ktor.client.mock)
+        commonTest {
+            // `services/all-in-one` compiles this directory too. Kotlin Multiplatform has no test fixtures.
+            kotlin.srcDir("src/gatewayTest/kotlin")
+            dependencies {
+                implementation(libs.kotlinx.coroutines.test)
+                implementation(libs.ktor.client.mock)
+            }
         }
         jvmMain.dependencies {
             implementation(libs.ktor.client.cio)
