@@ -3,6 +3,9 @@ package io.github.mr3zee.artlibrary.catalog.cover
 import io.github.mr3zee.artlibrary.catalog.core.SingleFlight
 import io.github.mr3zee.artlibrary.catalog.storage.CoverFiles
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.nio.channels.FileChannel
 import kotlin.coroutines.cancellation.CancellationException
@@ -23,6 +26,9 @@ internal class CoverVariants(
 ) {
     private val running = SingleFlight<String, Boolean>(scope)
 
+    /** Lets one version at a time into the queue of [converter], so many requests for versions don't delay an upload. */
+    private val turn = Mutex()
+
     /** Returns `null` when the service can't make the version. The caller closes the result. */
     suspend fun open(key: String, maxSide: Int): FileChannel? {
         val name = "$key-$maxSide"
@@ -36,7 +42,9 @@ internal class CoverVariants(
             true
         } else {
             // Reads the file when it is the turn of this cover, so the covers that wait need no memory.
-            val content = converter.run(timeLimit) { shrink(files.read(key), maxSide) }
+            val content = withTimeoutOrNull(timeLimit) {
+                turn.withLock { converter.run(timeLimit) { shrink(files.read(key), maxSide) } }
+            }
             if (content == null) log.warn("The service didn't make the cover {} in time", name)
             content?.let { files.write(name, it) } != null
         }

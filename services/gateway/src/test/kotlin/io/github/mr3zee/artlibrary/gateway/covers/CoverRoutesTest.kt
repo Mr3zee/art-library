@@ -44,12 +44,18 @@ import kotlin.test.assertNull
 
 private const val LIMIT = 2 * 1024 * 1024
 
-internal fun coverHeader(size: Long, type: String = "image/png", isFallback: Boolean = false) = ReadCoverResponse {
+internal fun coverHeader(
+    size: Long,
+    type: String = "image/png",
+    isFallback: Boolean = false,
+    imageWidth: Int = 2,
+) = ReadCoverResponse {
     part = ReadCoverResponse.Part.Header(
         CoverHeader {
             contentType = type
             totalBytes = size
             fallback = isFallback
+            width = imageWidth
         },
     )
 }
@@ -188,6 +194,19 @@ class CoverRoutesTest {
         assertEquals(listOf("private, max-age=60"), response.headers.getAll(HttpHeaders.CacheControl))
         assertNull(response.headers[HttpHeaders.ETag])
     }
+
+    @Test
+    fun imageOfOlderCatalogIsFallbackForSmallerSizes() =
+        testGateway(FakeCatalog(flow { emit(coverHeader(0, imageWidth = 0)) })) {
+            for (size in listOf("small", "medium")) {
+                val response = client.cover("k?size=$size")
+                assertEquals("private, max-age=60", response.headers[HttpHeaders.CacheControl])
+                assertNull(response.headers[HttpHeaders.ETag])
+            }
+            val large = client.cover("k")
+            assertEquals("private, max-age=31536000, immutable", large.headers[HttpHeaders.CacheControl])
+            assertEquals("\"k-large\"", large.headers[HttpHeaders.ETag])
+        }
 
     @Test
     fun reportsErrorsBeforeTheFirstByte() {

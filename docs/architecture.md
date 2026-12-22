@@ -86,8 +86,9 @@ A cover has three sizes. The request for a cover selects one:
 - When the catalog can't make the smaller image in 8 seconds, it logs a warning and returns the stored image as a
   fallback.
 
-The catalog converts one image at a time, also for the smaller sizes. When the conversion of an upload doesn't finish in 8 seconds, the
-answer is `RESOURCE_EXHAUSTED` (T-071).
+The catalog converts one image at a time, also for the smaller sizes. At most one smaller image waits for the
+converter, so many requests for smaller images don't delay an upload. When the conversion of an upload doesn't finish
+in 8 seconds, the answer is `RESOURCE_EXHAUSTED` (T-071).
 
 Rules for the download of a cover from a source (T-069):
 

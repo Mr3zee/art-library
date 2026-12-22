@@ -107,7 +107,9 @@ private suspend fun ApplicationCall.respondCover(catalog: CatalogService, key: S
         val header = (next()?.part as? ReadCoverResponse.Part.Header)?.value
             ?: error("The first message of the cover $key isn't the header.")
         val type = ContentType.parse(header.contentType)
-        if (header.fallback) {
+        // A catalog of an older version ignores the size and sends no width.
+        val isFallback = header.fallback || (coverSize != CoverSize.LARGE && header.width == 0)
+        if (isFallback) {
             // The next request can get the smaller image, so this one has no tag.
             response.header(HttpHeaders.CacheControl, "private, max-age=60")
         } else {
