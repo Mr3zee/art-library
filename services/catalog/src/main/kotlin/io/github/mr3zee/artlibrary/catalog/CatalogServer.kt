@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.catalog.core.EditionService
 import io.github.mr3zee.artlibrary.catalog.core.SourceQueries
 import io.github.mr3zee.artlibrary.catalog.cover.CoverConverter
 import io.github.mr3zee.artlibrary.catalog.cover.CoverService
+import io.github.mr3zee.artlibrary.catalog.cover.CoverVariants
 import io.github.mr3zee.artlibrary.catalog.grpc.CatalogGrpcService
 import io.github.mr3zee.artlibrary.catalog.source.GoogleBooks
 import io.github.mr3zee.artlibrary.catalog.source.OpenLibrary
@@ -68,7 +69,9 @@ internal fun startCatalog(
                 .info("CATALOG_GOOGLE_BOOKS_API_KEY isn't set, so the only source is Open Library")
         }
         val grpc = GrpcService.start("catalog", config.grpc, telemetry) { database ->
-            val covers = CoverService(CoverRepository(database), files, CoverConverter(scope))
+            val converter = CoverConverter(scope)
+            val variants = CoverVariants(files, converter, scope)
+            val covers = CoverService(CoverRepository(database), files, converter, variants)
             val editions = EditionService(EditionRepository(database), covers, http, sources, scope, sourceTimeLimit)
             registerService<CatalogService> { CatalogGrpcService(editions, covers) }
         }

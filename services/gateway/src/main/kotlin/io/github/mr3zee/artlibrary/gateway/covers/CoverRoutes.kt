@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway.covers
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.CoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
@@ -39,6 +40,8 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 
 private val uploadTypes = BookLimits.COVER_CONTENT_TYPES.map(ContentType::parse).toTypedArray()
 
+private val SIZES = mapOf("small" to CoverSize.SMALL, "medium" to CoverSize.MEDIUM, "large" to CoverSize.LARGE)
+
 /** The format of a key in `catalog.proto`. It is safe in a header. */
 private val KEY = Regex("[A-Za-z0-9_-]+")
 
@@ -63,6 +66,8 @@ internal fun Route.coverRoutes(catalog: CatalogService) {
             call.respond(HttpStatusCode.Created, response.cover.toApi())
         }
         get("/{key}") {
+            val sizeName = call.request.queryParameters["size"] ?: "large"
+            val size = SIZES[sizeName] ?: badRequest("The size of a cover is small, medium, or large.")
             val key = call.parameters.getOrFail("key")
             if (!KEY.matches(key)) {
                 throw ApiException(
@@ -71,33 +76,43 @@ internal fun Route.coverRoutes(catalog: CatalogService) {
                     defaultMessage(ApiErrorCode.NOT_FOUND),
                 )
             }
-            // The key is the hash of the content, so a client that has the tag has the current content.
-            if (call.hasCopyOf(key)) {
-                call.addCacheHeaders(key)
+            // A key and a size always give the same content, so a client that has the tag has the current content.
+            val tag = "\"$key-$sizeName\""
+            if (call.hasCopyOf(tag)) {
+                call.addCacheHeaders(tag)
                 call.respond(HttpStatusCode.NotModified)
             } else {
-                call.respondCover(catalog, key)
+                call.respondCover(catalog, key, size, tag)
             }
         }
     }
 }
 
-private fun ApplicationCall.hasCopyOf(key: String): Boolean =
+private fun ApplicationCall.hasCopyOf(tag: String): Boolean =
     request.headers.getAll(HttpHeaders.IfNoneMatch).orEmpty()
         .flatMap { it.split(',') }
-        .any { it.trim().removePrefix("W/") == "\"$key\"" }
+        .any { it.trim().removePrefix("W/") == tag }
 
-private fun ApplicationCall.addCacheHeaders(key: String) {
+private fun ApplicationCall.addCacheHeaders(tag: String) {
     response.header(HttpHeaders.CacheControl, "private, max-age=31536000, immutable")
-    response.header(HttpHeaders.ETag, "\"$key\"")
+    response.header(HttpHeaders.ETag, tag)
 }
 
-private suspend fun ApplicationCall.respondCover(catalog: CatalogService, key: String) =
-    grpcStream(catalog.readCover(ReadCoverRequest { coverKey = key })) { next ->
+private suspend fun ApplicationCall.respondCover(catalog: CatalogService, key: String, coverSize: CoverSize, tag: String) {
+    val request = ReadCoverRequest {
+        coverKey = key
+        size = coverSize
+    }
+    grpcStream(catalog.readCover(request)) { next ->
         val header = (next()?.part as? ReadCoverResponse.Part.Header)?.value
             ?: error("The first message of the cover $key isn't the header.")
         val type = ContentType.parse(header.contentType)
-        addCacheHeaders(key)
+        if (header.fallback) {
+            // The next request can get the smaller image, so this one has no tag.
+            response.header(HttpHeaders.CacheControl, "private, max-age=60")
+        } else {
+            addCacheHeaders(tag)
+        }
         respondBytesWriter(type, contentLength = header.totalBytes) {
             var sent = 0L
             while (true) {
@@ -112,3 +127,4 @@ private suspend fun ApplicationCall.respondCover(catalog: CatalogService, key: S
             check(sent == header.totalBytes) { "The cover $key has $sent of ${header.totalBytes} bytes." }
         }
     }
+}

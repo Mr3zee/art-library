@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
 import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
+import io.github.mr3zee.artlibrary.catalog.v1.CoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
@@ -43,25 +44,39 @@ import kotlin.test.assertNull
 
 private const val LIMIT = 2 * 1024 * 1024
 
-internal fun coverHeader(size: Long, type: String = "image/png") = ReadCoverResponse {
+internal fun coverHeader(size: Long, type: String = "image/png", isFallback: Boolean = false) = ReadCoverResponse {
     part = ReadCoverResponse.Part.Header(
         CoverHeader {
             contentType = type
             totalBytes = size
+            fallback = isFallback
         },
     )
 }
+
+/** The cover with the key `k` in the API. */
+internal val apiCover = BookCover(
+    key = "k",
+    coverUrl = "/api/v1/covers/k",
+    width = 2,
+    height = 3,
+    dominantColors = listOf("#112233"),
+    smallUrl = "/api/v1/covers/k?size=small",
+    mediumUrl = "/api/v1/covers/k?size=medium",
+)
 
 internal fun coverChunk(bytes: ByteArray) = ReadCoverResponse { part = ReadCoverResponse.Part.Chunk(ByteString(bytes)) }
 
 class CoverRoutesTest {
     private class FakeCatalog(private val cover: Flow<ReadCoverResponse> = flow {}) : CatalogService by unused() {
         val keys = mutableListOf<String>()
+        val sizes = mutableListOf<CoverSize>()
         val uploads = mutableListOf<UploadCoverRequest>()
         var failure: GrpcStatusCode? = null
 
         override fun readCover(message: ReadCoverRequest): Flow<ReadCoverResponse> {
             keys += message.coverKey
+            sizes += message.size
             return cover
         }
 
@@ -110,7 +125,7 @@ class CoverRoutesTest {
                 listOf("private, max-age=31536000, immutable"),
                 response.headers.getAll(HttpHeaders.CacheControl),
             )
-            assertEquals("\"Ab_-1\"", response.headers[HttpHeaders.ETag])
+            assertEquals("\"Ab_-1-large\"", response.headers[HttpHeaders.ETag])
             assertEquals(listOf("nosniff"), response.headers.getAll("X-Content-Type-Options"))
             assertEquals(listOf("Ab_-1"), catalog.keys)
         }
@@ -118,10 +133,10 @@ class CoverRoutesTest {
 
     @Test
     fun hasNoBodyWhenClientHasTheCover() = testGateway {
-        for (tag in listOf("\"k\"", "W/\"k\"", "\"other\", \"k\"")) {
+        for (tag in listOf("\"k-large\"", "W/\"k-large\"", "\"other\", \"k-large\"")) {
             val response = client.cover("k", tag)
             assertEquals(HttpStatusCode.NotModified, response.status)
-            assertEquals("\"k\"", response.headers[HttpHeaders.ETag])
+            assertEquals("\"k-large\"", response.headers[HttpHeaders.ETag])
             assertEquals("private, max-age=31536000, immutable", response.headers[HttpHeaders.CacheControl])
             assertEquals(0, response.bodyAsBytes().size)
         }
@@ -129,7 +144,49 @@ class CoverRoutesTest {
 
     @Test
     fun sendsCoverForOtherTags() = testGateway(FakeCatalog(flow { emit(coverHeader(0)) })) {
-        for (tag in listOf("\"other\"", "*", "k")) assertEquals(HttpStatusCode.OK, client.cover("k", tag).status, tag)
+        for (tag in listOf("\"other\"", "*", "k-large", "\"k\"", "\"k-small\"")) assertEquals(HttpStatusCode.OK, client.cover("k", tag).status, tag)
+    }
+
+    @Test
+    fun hasTagForEachSize() {
+        val catalog = FakeCatalog(flow { emit(coverHeader(0)) })
+        testGateway(catalog) {
+            val sizes = mapOf(
+                "?size=small" to CoverSize.SMALL,
+                "?size=medium" to CoverSize.MEDIUM,
+                "?size=large" to CoverSize.LARGE,
+                "" to CoverSize.LARGE,
+            )
+            val tags = sizes.keys.map { query ->
+                val response = client.cover("k$query")
+                assertEquals("private, max-age=31536000, immutable", response.headers[HttpHeaders.CacheControl])
+                checkNotNull(response.headers[HttpHeaders.ETag])
+            }
+            assertEquals(sizes.values.toList(), catalog.sizes)
+            assertEquals(listOf("\"k-small\"", "\"k-medium\"", "\"k-large\"", "\"k-large\""), tags)
+
+            for ((query, tag) in sizes.keys zip tags) for (other in tags.distinct()) {
+                val expected = if (other == tag) HttpStatusCode.NotModified else HttpStatusCode.OK
+                val response = client.cover("k$query", other)
+                assertEquals(expected, response.status, "$query $other")
+                assertEquals(tag, response.headers[HttpHeaders.ETag])
+            }
+        }
+    }
+
+    @Test
+    fun rejectsUnknownSize() = testGateway {
+        for (size in listOf("", "SMALL", "256")) {
+            client.cover("k?size=$size").assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        }
+    }
+
+    @Test
+    fun browserKeepsFallbackOnlyForAShortTime() = testGateway(FakeCatalog(flow { emit(coverHeader(0, isFallback = true)) })) {
+        val response = client.cover("k?size=small")
+        assertEquals(HttpStatusCode.OK, response.status)
+        assertEquals(listOf("private, max-age=60"), response.headers.getAll(HttpHeaders.CacheControl))
+        assertNull(response.headers[HttpHeaders.ETag])
     }
 
     @Test
@@ -174,7 +231,7 @@ class CoverRoutesTest {
             val content = ByteArray(LIMIT) { it.toByte() }
             val response = client.upload(content)
             assertEquals(HttpStatusCode.Created, response.status)
-            assertEquals(BookCover("k", "/api/v1/covers/k", 2, 3, listOf("#112233")), response.read())
+            assertEquals(apiCover, response.read())
             assertEquals("image/png", catalog.uploads.single().contentType)
             assertContentEquals(content, catalog.uploads.single().content.toByteArray())
 
