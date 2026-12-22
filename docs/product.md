@@ -1,0 +1,69 @@
+# Product
+
+Art Library is a personal digital library for books, movies and series, music, and video games.
+The goal is the look of the user's own collections. Art Library isn't a social network.
+
+The IDs in parentheses point to the [decision log](DECISIONS.md).
+
+## Items
+
+An item is one piece of art in the collection of one user (P-003):
+
+- A wishlist item has no status, rating, or review.
+- A library item has a status and zero or more reads.
+
+A read is one time that the user finished the item (P-018). A read has:
+
+- A date.
+- A rating: an integer from 1 to 10, optional (P-004).
+- A review: text, optional.
+
+A library item has one status (P-005):
+
+| Status | Meaning |
+|---|---|
+| Read | The user finished the item at least once. |
+| Postponed | The user stopped and plans to continue. |
+| Dropped | The user stopped and doesn't plan to continue. |
+| Custom | A status that the user defines: a name and a color. |
+
+A book has an optional format tag: paper, e-book, or audiobook (P-019).
+
+## Shelves
+
+- A user has one bookcase with named shelves (P-016).
+- The user drags a book to a shelf and to a position on the shelf. The server saves the arrangement.
+- The tidy-up action sorts one shelf by author, title, date, rating, or color.
+
+## World objects
+
+Status: proposed by the coordinator, not confirmed (Q-002).
+
+Every function of the app is an object in the room (P-006):
+
+| Function | Object | Action |
+|---|---|---|
+| Library | Bookcase with named shelves | Drag a book between shelves. |
+| Wishlist | Library cart next to the bookcase | Drag a book from the cart to a shelf to move it to the library. |
+| Book details | The book | Pull the book from the shelf. The book turns its cover to the user and opens. |
+| Reads | Library card in the pocket of the book | Write a date and a review on a new line. Stamp the rating. |
+| Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
+| Add a book | Card catalog drawer | Type an ISBN or a title on an index card. The book comes out of the drawer. |
+| Shelf name | Brass label holder on the shelf | Type on the paper label. |
+| Tidy up | Feather duster on a hook | Pick a sort order. The books move to their new positions. |
+| Sign in | Reader card at the front desk | Type the user name and the password on the card. |
+| Settings | Desk drawer | Open the drawer. |
+
+## Designs
+
+A user changes the look of every object within bounds and shares the result (P-008). Milestone 1
+has one design, the warm wooden study (P-017). The design editor is in milestone 3.
+
+## Friends
+
+Friends are in milestone 2:
+
+- A user visits another library only when the two users are explicit friends (P-009).
+- A visitor reads. A visitor can't comment (P-010).
+- A user can't see the friends of a friend (P-010).
+- A friend can be on another instance (P-012).

@@ -1,0 +1,65 @@
+# Decision log
+
+Each decision has an ID. `P` is a product decision and the stakeholder owns it. `T` is a technical
+decision and the coordinator owns it, unless the row names the stakeholder.
+
+To change a decision, add a new row that names the row it replaces. Don't edit the old row.
+
+## Product decisions
+
+| ID | Date | Decision | Source |
+|---|---|---|---|
+| P-001 | 2026-12-22 | The product is a personal digital library for books, movies and series, music, and video games. Its goal is the look of the user's own collections. | Brief |
+| P-002 | 2026-12-22 | Implementation starts with books. The other art forms follow. | Brief |
+| P-003 | 2026-12-22 | An item is on the wishlist or in the library. A library item has a status. | Brief |
+| P-004 | 2026-12-22 | A rating is an integer from 1 to 10. | Brief |
+| P-005 | 2026-12-22 | The statuses are read (watched for video), postponed, dropped, and statuses that the user defines. | Brief |
+| P-006 | 2026-12-22 | Every UI element is an object of the library world. Books look like books and stand on shelves. | Brief |
+| P-007 | 2026-12-22 | Every action that moves something has an animation. | Brief |
+| P-008 | 2026-12-22 | Users create their own designs for all elements within bounds, and share the designs. | Brief |
+| P-009 | 2026-12-22 | A user visits another library only when the two users are explicit friends. | Brief |
+| P-010 | 2026-12-22 | Users can't comment on the content of other users. A user can't see the friends of a friend. | Brief |
+| P-011 | 2026-12-22 | Lookup sources: ISBN for books, open databases for games and movies, sync import from the major streaming services for music. | Brief |
+| P-012 | 2026-12-22 | An instance has many accounts. A user has the address `user@instance`. | Question |
+| P-013 | 2026-12-22 | The web app renders a 2.5D shelf scene with a fixed camera, built from DOM elements and CSS 3D transforms. | Question |
+| P-014 | 2026-12-22 | Milestone 1 is the solo library on one local instance. Milestone 2 adds friends and federation. Milestone 3 adds the design editor and design sharing. | Question |
+| P-015 | 2026-12-22 | The license is AGPL-3.0. The public repository is `Mr3zee/art-library`. | Question |
+| P-016 | 2026-12-22 | The user arranges books by hand between named shelves. A tidy-up action sorts one shelf by author, title, date, rating, or color. | Question |
+| P-017 | 2026-12-22 | The default design is a warm wooden study: oak shelves, brass fittings, paper cards, lamp light. | Question |
+| P-018 | 2026-12-22 | Each read of a book has its own date, rating, and review. The shelf shows the latest read. | Question |
+| P-019 | 2026-12-22 | The format (paper, e-book, audiobook) is an optional tag. The format doesn't change the look of the book. | Question |
+
+## Technical decisions
+
+| ID | Date | Decision | Reason |
+|---|---|---|---|
+| T-001 | 2026-12-22 | Services communicate with gRPC through kotlinx-rpc. | Stakeholder requirement. |
+| T-002 | 2026-12-22 | The `.proto` files are the source of truth for every service contract. | kotlinx-rpc gRPC is pre-1.0. With `.proto` contracts the wire format is standard gRPC, so another gRPC library can replace kotlinx-rpc. |
+| T-003 | 2026-12-22 | The web server is Ktor. The database is Postgres. | Stakeholder requirement. |
+| T-004 | 2026-12-22 | The web frontend is TypeScript. Business logic is Kotlin Multiplatform, compiled to JavaScript with TypeScript definitions. | Stakeholder requirement. |
+| T-005 | 2026-12-22 | The frontend uses React, Vite, and Motion. | Motion gives layout and drag animations on DOM elements, which P-013 and P-007 require. |
+| T-006 | 2026-12-22 | Milestone 1 has three services: `gateway`, `library`, and `catalog`. See [Architecture](architecture.md). | The split follows data ownership: user data, and shared metadata that every art form adds a provider to. |
+| T-007 | 2026-12-22 | An all-in-one launcher runs the three services in one process. | A self-hoster runs one container and one database. |
+| T-008 | 2026-12-22 | The browser calls the gateway with HTTP and JSON. The request and response types are in a shared Kotlin Multiplatform module. | A browser can't open a native gRPC connection. HTTP and JSON need no proxy. |
+| T-009 | 2026-12-22 | Each service owns one Postgres database. Flyway runs the migrations. Exposed is the query layer. | A service can move to its own database server without a schema change. |
+| T-010 | 2026-12-22 | Sign-in in milestone 1 uses a user name and a password (Argon2id hash). The session is stored on the server and the browser has an HttpOnly cookie. | No external identity provider is needed for a local instance. |
+| T-011 | 2026-12-22 | An instance has a registration mode: open, invite, or closed. The first account is the administrator. | The instance owner controls who gets an account. |
+| T-012 | 2026-12-22 | Book metadata comes from Open Library first and Google Books second. When both have no result, the user types the metadata. | Both sources are free and need no key for low volume. |
+| T-013 | 2026-12-22 | The catalog copies cover images to the storage of the instance. | The library still shows covers when the source is offline or removes the image. |
+| T-014 | 2026-12-22 | The catalog stores each edition with the key of its work. | Two friends with different editions of one work can be matched in milestone 2. |
+| T-015 | 2026-12-22 | Every visual value comes from a design token. A design is a validated set of tokens in JSON. | The bounds of P-008 are the ranges in the token schema. The editor of milestone 3 edits tokens only. |
+| T-016 | 2026-12-22 | The look of a book is generated: spine color from the cover, thickness from the page count, height from the physical size. | Open sources have cover images but no spine images. |
+| T-017 | 2026-12-22 | Federation uses gRPC with versioned protobuf packages (`artlibrary.federation.v1`). An instance has a domain and an Ed25519 key, and signs each request. | A versioned contract lets instances with different releases communicate. |
+| T-018 | 2026-12-22 | An instance reads the library of a friend from the instance of the friend on demand. Instances don't replicate libraries. | The owner instance checks the friendship on each read, so the end of a friendship takes effect at once. |
+| T-019 | 2026-12-22 | The cloud cluster runs k3s on Hetzner with the same service images as a self-hosted instance. The cluster also runs a relay for instances without a public address. | One code path for cloud and self-hosted. A home server behind NAT can still federate. |
+| T-020 | 2026-12-22 | Each service exports traces, metrics, and logs with OpenTelemetry. The Grafana stack (Prometheus, Loki, Tempo) is standard in the cloud and optional for a self-hosted instance. | One telemetry format for both deployments. |
+| T-021 | 2026-12-22 | The shared Kotlin Multiplatform modules have no JavaScript-only dependency in the common source set. | The mobile apps (planned) reuse the modules with native UIs. |
+| T-022 | 2026-12-22 | Local deployment is Docker Compose. | Stakeholder requirement: local only for now. |
+| T-023 | 2026-12-22 | Opus agents implement each work package. A separate Opus agent reviews the change before the merge to `main`. GitHub Actions runs the build and the tests. | Stakeholder requirement. |
+
+## Open questions
+
+| ID | Question | Blocks |
+|---|---|---|
+| Q-001 | Is "reading" a built-in status next to read, postponed, and dropped? | Library service |
+| Q-002 | Does the stakeholder accept the world objects in [Product](product.md#world-objects)? | Web scene |
