@@ -221,6 +221,7 @@ class LibraryStore(private val api: LibraryApi) {
         val change = try {
             api.send(current)
         } catch (e: GatewayException) {
+            if (!e.isSent) return ChangeResult.Rejected(code = null, e.message)
             val status = e.status
             // Only a client error means that nothing changed. A 2xx status comes here when the body isn't readable.
             val isUnknown = status == null || status !in 400..499

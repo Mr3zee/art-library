@@ -49,7 +49,11 @@ internal class WatchedGateway(
     }
 
     private suspend inline fun <T> watchVerified(call: () -> T): T = watch {
-        verify()
+        try {
+            verify()
+        } catch (e: GatewayException) {
+            throw if (e.isResultUnknown) GatewayException(Messages.NOT_SENT, e.status, e.error, e, isSent = false) else e
+        }
         call()
     }
 
@@ -77,7 +81,10 @@ internal class WatchedGateway(
     }
 
     private inner class WatchedLibrary(private val api: LibraryApi) : LibraryApi {
-        override suspend fun getLibrary() = watchVerified { api.getLibrary() }
+        override suspend fun getLibrary() = watch {
+            verify()
+            api.getLibrary()
+        }
         override suspend fun addItem(editionId: String, target: ItemTarget) = watchVerified { api.addItem(editionId, target) }
         override suspend fun moveItem(itemId: String, target: ItemTarget) = watch { api.moveItem(itemId, target) }
         override suspend fun removeItem(itemId: String) = watch { api.removeItem(itemId) }

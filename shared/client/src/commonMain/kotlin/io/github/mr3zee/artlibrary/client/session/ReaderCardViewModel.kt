@@ -180,7 +180,8 @@ class ReaderCardViewModel(
 
     /** The user left a field, so the state can show a problem with it. */
     fun finishField(field: ReaderField) {
-        val form = editableForm(field) ?: return
+        // The field also loses the focus when the form closes or turns after it was sent.
+        val form = state.value.form?.takeIf { !it.isSending && field in it.fields } ?: return
         if (form.texts[field].isNullOrEmpty()) return
         val problem = form.problemOf(field) ?: return
         update { it.copy(form = form.copy(problems = form.problems + (field to problem))) }

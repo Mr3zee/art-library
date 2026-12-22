@@ -35,7 +35,6 @@ import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
@@ -71,7 +70,9 @@ class CardCatalogViewModel(
 
     init {
         val text = drafts.catalogText
-        mutableState.value = withManual(CardCatalogState(text = text, meaning = readCatalogText(text)))
+        mutableState.value = withManual(
+            CardCatalogState(text, readCatalogText(text), inHand = drafts.inHand, lastPlaced = drafts.lastPlaced),
+        )
     }
 
     override fun onFirstSubscribe() {
@@ -111,6 +112,7 @@ class CardCatalogViewModel(
             return
         }
         work?.cancel()
+        drafts.inHand = null
         update { it.cleared().copy(text = text, meaning = meaning) }
         if (meaning is CatalogText.Search && meaning.query.length < MIN_SEARCH_LENGTH) return
         work = readerScope.launch {
@@ -128,12 +130,13 @@ class CardCatalogViewModel(
 
     private fun start(action: suspend () -> Unit) {
         work?.cancel()
+        drafts.inHand = null
         update { it.cleared() }
         work = readerScope.launch { action() }
     }
 
     private fun CardCatalogState.cleared() =
-        copy(isBusy = false, cards = emptyList(), problem = null, offersManual = false, inHand = null)
+        copy(isBusy = false, cards = emptyList(), problem = null, offersManual = false)
 
     private suspend fun find(meaning: CatalogText) {
         when (meaning) {
@@ -169,7 +172,8 @@ class CardCatalogViewModel(
     private suspend fun takeOut(edition: BookEdition) {
         // The user can type a new text while an old call ends.
         currentCoroutineContext().ensureActive()
-        update { it.copy(inHand = BookInHand(edition, edition.newBookFace()), cards = emptyList()) }
+        drafts.inHand = BookInHand(edition, edition.newBookFace())
+        update { it.copy(cards = emptyList()) }
     }
 
     /** Takes the book of a search result out of the drawer. When this fails, the cards stay. */
@@ -200,17 +204,21 @@ class CardCatalogViewModel(
     }
 
     private fun place(target: ItemTarget) {
+        // Only the state knows whether the library has the book.
         val book = state.value.inHand
             ?: return update { it.copy(problem = Problem(ProblemKind.NOT_FOUND, Messages.NO_BOOK_IN_HAND)) }
         // The state has the reason in both cases.
         if (book.isPlacing || book.owned != null) return
-        update { it.copy(inHand = book.copy(isPlacing = true, problem = null)) }
+        drafts.inHand = book.copy(isPlacing = true, problem = null)
+        update { it }
         drafts.scope.launch {
             val problem = add(book.edition, target.copy(index = target.index.coerceAtLeast(0)))
             if (problem == null) {
                 drafts.catalogText = ""
-                update { CardCatalogState(lastPlaced = markPlaced(book.edition) ?: it.lastPlaced, list = it.list) }
-            } else update { it.copy(inHand = book.copy(problem = problem)) }
+                drafts.lastPlaced = markPlaced(book.edition) ?: drafts.lastPlaced
+            }
+            drafts.inHand = if (problem == null) null else book.copy(problem = problem)
+            drafts.touch()
         }
     }
 
@@ -222,7 +230,7 @@ class CardCatalogViewModel(
     }
 
     /** The state shows that the room gets the book now, so the drawer doesn't react. */
-    private fun isPlacing(): Boolean = state.value.inHand?.isPlacing == true
+    private fun isPlacing(): Boolean = drafts.inHand?.isPlacing == true
 
     /** Returns `null` when the library has the book. */
     private suspend fun add(edition: BookEdition, target: ItemTarget): Problem? {
@@ -241,7 +249,9 @@ class CardCatalogViewModel(
 
     /** Puts the book in the hand back into the drawer. */
     fun putAway() {
-        if (!isPlacing()) update { it.copy(inHand = null) }
+        if (isPlacing()) return
+        drafts.inHand = null
+        update { it }
     }
 
     /**
@@ -261,6 +271,7 @@ class CardCatalogViewModel(
             drafts.manual = ManualInput(texts = mapOf(field))
         }
         drafts.manualProblem = null
+        drafts.inHand = null
         update { it.cleared() }
     }
 
@@ -273,7 +284,8 @@ class CardCatalogViewModel(
 
     /** The user left a field, so the state can show a problem with it. */
     fun finishManual(field: ManualField) {
-        val input = editableManual() ?: return
+        // The field also loses the focus when the card closes after a save.
+        val input = drafts.manual?.takeUnless { drafts.isManualSaving } ?: return
         drafts.manual = input.copy(checked = if (input.texts[field].isNullOrBlank()) input.checked - field else input.checked + field)
         update { it }
     }
@@ -495,10 +507,14 @@ class CardCatalogViewModel(
     private fun update(change: (CardCatalogState) -> CardCatalogState) {
         var next = change(state.value)
         val finished = drafts.finishedManual
-        // A closed view model must not take the book away from the next one.
-        if (finished != null && next.inHand?.isPlacing != true && scope.isActive) {
+        if (finished != null && !isPlacing()) {
             drafts.finishedManual = null
-            next = next.cleared().copy(inHand = BookInHand(finished, finished.newBookFace()))
+            drafts.inHand = BookInHand(finished, finished.newBookFace())
+            next = next.cleared()
+        }
+        // The card is empty after its book is in the room.
+        if (next.text != drafts.catalogText) {
+            next = next.cleared().copy(text = drafts.catalogText, meaning = readCatalogText(drafts.catalogText))
         }
         val library = store.state.value.library
         mutableState.value = withManual(
@@ -507,10 +523,11 @@ class CardCatalogViewModel(
                     val isbn = card.candidate.isbn13
                     card.copy(owned = isbn?.let { library?.ownedBook { edition -> edition.isbn13 == isbn } })
                 },
-                inHand = next.inHand?.let { book ->
+                inHand = drafts.inHand?.let { book ->
                     // The new item is in the library a moment before the hand is empty.
                     if (book.isPlacing) book else book.copy(owned = library?.owned { it == book.edition.id })
                 },
+                lastPlaced = drafts.lastPlaced,
             ),
         )
     }

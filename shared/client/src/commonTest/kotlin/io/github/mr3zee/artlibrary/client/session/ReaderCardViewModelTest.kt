@@ -6,9 +6,11 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.FaultyGateway
+import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.CardCatalogViewModel
 import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
 import io.github.mr3zee.artlibrary.client.library.Loading
@@ -18,6 +20,7 @@ import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -602,7 +605,7 @@ class ReaderCardViewModelTest {
     fun anIgnoredActionHasAReason() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         val actions = listOf<ReaderCardViewModel.() -> Unit>(
-            { type(ReaderField.USER_NAME, "x") }, { finishField(ReaderField.USER_NAME) }, { submit() },
+            { type(ReaderField.USER_NAME, "x") }, { submit() },
             { openForm(ReaderFormKind.SIGN_IN) },
         )
         for (action in actions) {
@@ -613,5 +616,122 @@ class ReaderCardViewModelTest {
         desk.model.signOut()
         desk.model.createInvite()
         assertEquals(Messages.ONLY_ADMINISTRATOR, desk.state.problem?.text)
+    }
+
+    @Test
+    fun leavingAFieldAfterTheFormClosedIsNoProblem() = runTest {
+        val desk = Desk(this).start()
+        val gate = desk.api.stop("login")
+        desk.signIn()
+        desk.model.finishField(ReaderField.PASSWORD)
+        gate.complete(Unit)
+        desk.model.finishField(ReaderField.PASSWORD)
+        assertNull(desk.state.problem)
+        desk.model.openForm(ReaderFormKind.PASSWORD)
+        desk.model.finishField(ReaderField.USER_NAME)
+        assertNull(desk.state.problem)
+    }
+
+    /** The retry loads the library first. During this load, another account signs in. */
+    @Test
+    fun aRetryNeverGivesItsTextToTheNextReader() = runTest {
+        val retries = listOf<suspend Desk.() -> Unit>(
+            {
+                val open = OpenBookViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                open.pullOut(library!!.shelves[0].itemIds[0])
+                open.writeEntry("2015")
+                loseThenSwitch("addRead") { open.saveEntry() }
+            },
+            {
+                val open = OpenBookViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                open.pullOut(library!!.shelves[0].itemIds[0])
+                open.writeStatus()
+                open.typeStatusName("Private")
+                loseThenSwitch("createCustomStatus") { open.saveStatus() }
+            },
+            {
+                val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                shelves.addShelf()
+                shelves.typeLabel("Private")
+                loseThenSwitch("createShelf") { shelves.commitLabel() }
+            },
+        )
+        for (retry in retries) {
+            val desk = Desk(this, InMemoryGateway()).start()
+            desk.retry()
+            desk.assertShowsBob()
+            val drafts = desk.session.drafts
+            assertTrue(drafts.reads.isEmpty() && drafts.openReads.isEmpty() && drafts.savingReads.isEmpty())
+            assertNull(drafts.status)
+            assertNull(drafts.label)
+            assertNull(drafts.labelAttempt)
+            assertNull(drafts.bookProblem)
+            assertNull(drafts.shelvesProblem)
+        }
+    }
+
+    private suspend fun Desk.loseThenSwitch(call: String, save: () -> Unit) {
+        api.lose(call)
+        api.reject("getLibrary", noConnection)
+        save()
+        val load = api.stop("getLibrary")
+        // The answer is on its way already, so the cancellation comes too late for it.
+        api.ignoresCancellation = true
+        save()
+        switchInAnotherTab()
+        model.checkSession()
+        load.complete(Unit)
+        assertEquals(1, api.count(call))
+    }
+
+    /** Without the account check, the client sends nothing, so the user must not hear that the change can be saved. */
+    @Test
+    fun aFailedAccountCheckSendsNothing() = runTest {
+        for (error in listOf(noConnection, apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))) {
+            val desk = Desk(this, InMemoryGateway()).start()
+            val session = desk.session
+            val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
+            shelves.addShelf()
+            shelves.typeLabel("New")
+            desk.api.reject("me", error)
+            shelves.commitLabel()
+            assertEquals(ProblemKind.UNAVAILABLE to Messages.NOT_SENT, shelves.state.value.problem?.let { it.kind to it.text })
+            assertEquals("New", shelves.state.value.draft?.text)
+            assertNull(session.drafts.labelAttempt)
+            assertEquals(0, desk.api.count("createShelf"))
+            assertEquals(1, desk.api.count("getLibrary"))
+
+            desk.model.openForm(ReaderFormKind.PASSWORD)
+            desk.fill(ReaderField.CURRENT_PASSWORD to PASSWORD, ReaderField.NEW_PASSWORD to "a new password")
+            desk.api.reject("me", error)
+            desk.model.submit()
+            assertEquals(Messages.NOT_SENT, desk.form?.problem?.text)
+            assertEquals(0, desk.api.count("changePassword"))
+            desk.model.submit()
+            assertEquals(Messages.PASSWORD_CHANGED, desk.state.note)
+        }
+    }
+
+    @Test
+    fun aLateCheckDoesNotUndoASignOut() = runTest {
+        val server = InMemoryGateway()
+        val answer = CompletableDeferred<Unit>()
+        var isSlow = false
+        // The gateway read the session before the sign-out, but its answer comes later.
+        val slow = object : GatewayApi by server {
+            override val auth = object : AuthApi by server.auth {
+                override suspend fun me() = server.auth.me().also { if (isSlow) answer.await() }
+            }
+        }
+        val dispatcher = UnconfinedTestDispatcher(testScheduler)
+        val session = SessionStore(slow, dispatcher)
+        val model = ReaderCardViewModel(session, dispatcher).apply { subscribe {} }
+        isSlow = true
+        model.checkSession()
+        model.signOut()
+        assertEquals(SessionPhase.SignedOut(), model.state.value.phase)
+        answer.complete(Unit)
+        assertEquals(SessionPhase.SignedOut(), model.state.value.phase)
+        assertNull(session.library.state.value.library)
     }
 }

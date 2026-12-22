@@ -66,6 +66,7 @@ class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatc
 
     /** Finds the phase. Throws a [GatewayException] when the gateway doesn't answer. */
     internal suspend fun check() {
+        val before = number
         val account = try {
             api.auth.me()
         } catch (e: GatewayException) {
@@ -75,7 +76,8 @@ class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatc
             }
             null
         }
-        if (account != null) enter(account)
+        // The answer is old when the user signed in or out while the call ran.
+        if (account != null && number == before) enter(account)
         val instance = try {
             api.auth.instance()
         } catch (e: GatewayException) {

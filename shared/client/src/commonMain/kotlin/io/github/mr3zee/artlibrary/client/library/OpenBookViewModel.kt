@@ -20,6 +20,8 @@ import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Validation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -104,7 +106,9 @@ class OpenBookViewModel(
 
     /** The user left the date field, so the state can show a problem with the date. */
     fun finishDate() {
-        changeEntry { it.copy(showsDateProblem = it.date.isNotBlank()) }
+        // The field also loses the focus when the line closes after a save.
+        val key = openItem()?.let { drafts.openReads[it.id] } ?: return
+        if (key !in drafts.savingReads) changeEntry { it.copy(showsDateProblem = it.date.isNotBlank()) }
     }
 
     /** @param rating 1 to 10, or `null` to remove the stamp */
@@ -150,6 +154,8 @@ class OpenBookViewModel(
         val input = drafts.reads.getValue(key)
         if (input.attempt != null) {
             store.load()
+            // Another reader can have signed in, and this work belongs to the last one.
+            currentCoroutineContext().ensureActive()
             val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
             val savedId = library.findRead(key.itemId, input.attempt)
             if (savedId != null) {
@@ -197,8 +203,10 @@ class OpenBookViewModel(
     private fun turnIntoChange(key: ReadKey, readId: String): ReadKey {
         val change = ReadKey(key.itemId, readId)
         drafts.reads[change] = drafts.reads.getValue(key).copy(attempt = null)
+        // The user can write another line now.
+        val isOpen = drafts.openReads[key.itemId] == key
         forget(key)
-        drafts.openReads[key.itemId] = change
+        if (isOpen) drafts.openReads[key.itemId] = change
         return change
     }
 
@@ -289,6 +297,8 @@ class OpenBookViewModel(
     private suspend fun saveStatus(input: StatusInput, request: CustomStatusRequest): Problem? {
         if (input.attempt != null) {
             store.load()
+            // Another reader can have signed in, and this work belongs to the last one.
+            currentCoroutineContext().ensureActive()
             val library = store.state.value.current
             if (library == null) {
                 drafts.status = input
@@ -359,16 +369,23 @@ class OpenBookViewModel(
     private fun openItem(): LibraryItem? = itemId?.let { library()?.item(it) }
 
     /** Shows the reason why an action isn't possible. */
-    private fun refuse(reason: String = if (library() == null) Messages.SIGNED_OUT else Messages.CHANGED_ELSEWHERE) {
+    private fun refuse(
+        reason: String = when {
+            library() == null -> Messages.SIGNED_OUT
+            openItem() == null -> Messages.NO_OPEN_BOOK
+            else -> Messages.CHANGED_ELSEWHERE
+        },
+    ) {
         val kind = if (reason == Messages.CHANGED_ELSEWHERE) ProblemKind.NOT_FOUND else ProblemKind.REJECTED
         show(Problem(kind, reason))
     }
 
     /** Returns the line that the user writes, or shows the reason why the user can't change it. */
     private fun editableKey(): ReadKey? {
-        val key = openItem()?.let { drafts.openReads[it.id] }
+        val item = openItem()
+        val key = item?.let { drafts.openReads[it.id] }
         when (key) {
-            null -> refuse()
+            null -> if (item == null) refuse() else refuse(Messages.NO_OPEN_LINE)
             in drafts.savingReads -> refuse(Messages.STILL_SAVING)
             else -> return key
         }
@@ -378,7 +395,7 @@ class OpenBookViewModel(
     private fun editableStatus(): StatusInput? {
         val input = drafts.status
         when {
-            input == null -> refuse()
+            input == null -> if (openItem() == null) refuse() else refuse(Messages.NO_OPEN_STATUS)
             input.isSaving -> refuse(Messages.STILL_SAVING)
             else -> return input
         }

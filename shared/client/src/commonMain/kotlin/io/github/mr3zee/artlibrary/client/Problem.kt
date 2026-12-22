@@ -30,6 +30,7 @@ enum class ProblemKind {
 internal fun GatewayException.toProblem(): Problem {
     val status = status
     return when {
+        !isSent -> Problem(if (status == null) ProblemKind.NO_CONNECTION else ProblemKind.UNAVAILABLE, message)
         status == null -> Problem(ProblemKind.NO_CONNECTION, Messages.NO_CONNECTION)
         status == 401 && error?.code != ApiErrorCode.INVALID_CREDENTIALS -> Problem(ProblemKind.SIGNED_OUT, Messages.SIGNED_OUT)
         status == 404 -> Problem(ProblemKind.NOT_FOUND, message)
@@ -44,7 +45,7 @@ internal fun ChangeResult.toProblem(): Problem? = when (this) {
     is ChangeResult.Saved -> null
     is ChangeResult.Unknown -> Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
     is ChangeResult.Rejected -> when (code) {
-        // The library didn't load, so the store didn't send the change.
+        // The library didn't load or the check of the account failed, so the store didn't send the change.
         null -> Problem(ProblemKind.UNAVAILABLE, message)
         ApiErrorCode.UNAUTHENTICATED -> Problem(ProblemKind.SIGNED_OUT, Messages.SIGNED_OUT)
         ApiErrorCode.NOT_FOUND, ApiErrorCode.EDITION_NOT_FOUND, ApiErrorCode.ITEM_NOT_IN_LIBRARY,

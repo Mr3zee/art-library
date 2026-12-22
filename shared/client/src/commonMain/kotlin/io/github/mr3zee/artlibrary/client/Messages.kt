@@ -13,6 +13,11 @@ internal object Messages {
     const val UNAVAILABLE = "The service isn't available now. Try again later."
     const val TOO_MANY_REQUESTS = "Too many requests. Try again later."
 
+    const val NOT_SENT = "The server doesn't answer, so nothing was sent. Try again later."
+    const val NO_OPEN_BOOK = "Take a book from the room first."
+    const val NO_OPEN_LINE = "Start a line on the card first."
+    const val NO_OPEN_STATUS = "Start a status first."
+    const val NO_OPEN_LABEL = "Choose a label first."
     const val STILL_SAVING = "The app is still saving. Wait a moment."
     const val PUT_ON_SHELF_FIRST = "Put the book on a shelf first."
     const val READ_REMOVED_ELSEWHERE = "Another device removed this line. Your text is still here. Save it to write the line again."

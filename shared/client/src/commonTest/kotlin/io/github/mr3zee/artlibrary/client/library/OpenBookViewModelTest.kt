@@ -698,4 +698,44 @@ class OpenBookViewModelTest {
         room.model.removeStatus("status-lent")
         assertNull(room.undo.state.value.slip)
     }
+
+    @Test
+    fun leavingTheDateFieldAfterASaveIsNoProblem() = runTest {
+        val room = open(itemWith(BuiltInStatus.UNREAD))
+        room.write("2015")
+        val gate = api.stop("addRead")
+        room.model.saveEntry()
+        room.model.finishDate()
+        assertNull(room.state.problem)
+        gate.complete(Unit)
+        room.model.finishDate()
+        assertNull(room.state.problem)
+        room.model.typeDate("2016")
+        assertEquals(Messages.NO_OPEN_LINE, room.state.problem?.text)
+        room.model.typeStatusName("x")
+        assertEquals(Messages.NO_OPEN_STATUS, room.state.problem?.text)
+        room.model.putBack()
+        room.model.finishDate()
+        assertNull(room.state.problem)
+        room.model.typeDate("2016")
+        assertEquals(Messages.NO_OPEN_BOOK, room.state.problem?.text)
+    }
+
+    @Test
+    fun aReloadDoesNotMoveTheUserToAnotherLine() = runTest {
+        val id = readItem()
+        val room = open(id)
+        room.loseEntry()
+        room.model.typeReview("Second text")
+        val other = saved(id).reads.first { it.review != "First text" }
+        room.model.editEntry(other.id)
+        room.model.typeReview("I type here")
+        room.store.refresh()
+        assertEquals(other.id, room.entry?.readId)
+        assertEquals("I type here", room.entry?.review)
+        // The other text is a change of the saved line now.
+        val first = saved(id).reads.first { it.review == "First text" }
+        room.model.editEntry(first.id)
+        assertEquals("Second text", room.entry?.review)
+    }
 }

@@ -12,6 +12,8 @@ import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.validateShelfName
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
 /**
@@ -128,7 +130,7 @@ class ShelvesViewModel(
     }
 
     fun typeLabel(text: String) {
-        val draft = drafts.label ?: return refuse(Messages.CHANGED_ELSEWHERE)
+        val draft = drafts.label ?: return refuse(Messages.NO_OPEN_LABEL)
         if (draft.isSaving) return refuse(Messages.STILL_SAVING)
         val isTooLong = text.trim().length > LibraryLimits.SHELF_NAME_MAX_LENGTH
         val problem = if (isTooLong) (validateShelfName(text) as? Validation.Invalid)?.message else null
@@ -172,6 +174,8 @@ class ShelvesViewModel(
         val oldAttempt = drafts.labelAttempt
         if (oldAttempt != null) {
             store.load()
+            // Another reader can have signed in, and this work belongs to the last one.
+            currentCoroutineContext().ensureActive()
             val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
             val savedId = library.findShelf(oldAttempt)
             drafts.labelAttempt = null

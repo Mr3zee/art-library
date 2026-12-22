@@ -593,4 +593,47 @@ class CardCatalogViewModelTest {
         room.model.typeManual(ManualField.TITLE, "x")
         assertEquals(Messages.NO_MANUAL_CARD, room.state.problem?.text)
     }
+
+    @Test
+    fun leavingAFieldAfterASaveIsNoProblem() = runTest {
+        val room = room()
+        room.model.type("A title")
+        room.model.writeByHand()
+        val gate = api.stop("createManual")
+        room.model.saveManual()
+        room.model.finishManual(ManualField.TITLE)
+        gate.complete(Unit)
+        room.model.finishManual(ManualField.TITLE)
+        assertNull(room.state.problem)
+        assertNotNull(room.state.inHand)
+    }
+
+    @Test
+    fun theBookInTheHandStaysForANewViewModel() = runTest {
+        val first = room()
+        first.find(MATILDA)
+        api.reject("addItem", noConnection)
+        val gate = api.stop("addItem")
+        first.model.placeOnCart()
+        first.model.close()
+        val second = room()
+        assertTrue(second.state.inHand!!.isPlacing)
+        gate.complete(Unit)
+        assertFalse(second.state.inHand!!.isPlacing)
+        assertEquals(ProblemKind.UNCONFIRMED, second.state.inHand?.problem?.kind)
+        second.model.close()
+        val third = room()
+        assertEquals(ProblemKind.UNCONFIRMED, third.state.inHand?.problem?.kind)
+
+        val nextGate = api.stop("addItem")
+        third.model.placeOnCart()
+        third.model.close()
+        val last = room()
+        assertEquals(MATILDA, last.state.text)
+        nextGate.complete(Unit)
+        assertNull(last.state.inHand)
+        assertEquals("", last.state.text)
+        assertEquals(CatalogText.Blank, last.state.meaning)
+        assertEquals(library().cart.last(), last.state.lastPlaced?.itemId)
+    }
 }

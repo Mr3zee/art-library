@@ -1,8 +1,10 @@
 package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.client.books.BookInHand
 import io.github.mr3zee.artlibrary.client.books.CoverState
 import io.github.mr3zee.artlibrary.client.books.ManualInput
+import io.github.mr3zee.artlibrary.client.books.NewItem
 import io.github.mr3zee.artlibrary.client.books.Picture
 import io.github.mr3zee.artlibrary.client.library.LabelDraft
 import io.github.mr3zee.artlibrary.client.library.ReadInput
@@ -55,8 +57,10 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal var picture: Picture? = null
     internal var cover: CoverState = CoverState.None
 
-    /** The edition of a card that is saved, until a view model takes it into the hand. */
+    /** The edition of a saved card, while the user still puts another book into the room. */
     internal var finishedManual: BookEdition? = null
+    internal var inHand: BookInHand? = null
+    internal var lastPlaced: NewItem? = null
 
     internal fun touch() {
         mutableChanges.value++
@@ -78,6 +82,8 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
         forgetManual()
         isManualSaving = false
         finishedManual = null
+        inHand = null
+        lastPlaced = null
         touch()
     }
 
