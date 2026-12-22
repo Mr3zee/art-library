@@ -7,9 +7,6 @@ import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.validateGoogleBooksKey
 import io.github.mr3zee.artlibrary.domain.valueOrNull
-import io.ktor.client.request.HttpRequestBuilder
-import io.ktor.client.request.header
-import io.ktor.client.request.parameter
 import kotlinx.serialization.json.JsonObject
 
 /** The [API of Google Books](https://developers.google.com/books/docs/v1/using). */
@@ -19,7 +16,7 @@ internal class GoogleBooks(private val http: SourceHttp, private val apiKey: Str
 
     override suspend fun findByIsbn(isbn: Isbn13): SourceEdition? {
         // The search can also return volumes that only mention the ISBN.
-        val volume = search("isbn:$isbn", limit = 5) {}
+        val volume = searchVolumes("isbn:$isbn", limit = 5)
             .firstOrNull { isbn.value in it.info().isbns() } ?: return null
         // Only the record of one volume has the size of the book and the large covers.
         val edition = volume.key()?.let { findByKey(it) } ?: return null
@@ -61,7 +58,7 @@ internal class GoogleBooks(private val http: SourceHttp, private val apiKey: Str
     }
 
     override suspend fun search(words: String, limit: Int): List<Candidate> =
-        search(words, limit) { parameter("printType", "books") }.mapNotNull { volume ->
+        searchVolumes(words, limit, mapOf("printType" to "books")).mapNotNull { volume ->
             val info = volume.info()
             val key = volume.key()
             val title = info.string("title")
@@ -77,26 +74,20 @@ internal class GoogleBooks(private val http: SourceHttp, private val apiKey: Str
             )
         }
 
-    private suspend fun search(
+    private suspend fun searchVolumes(
         query: String,
         limit: Int,
-        configure: HttpRequestBuilder.() -> Unit,
+        parameters: Map<String, Any> = emptyMap(),
     ): List<JsonObject> {
-        val answer = get(VOLUMES) {
-            parameter("q", query)
-            parameter("maxResults", limit.coerceAtMost(MAX_RESULTS))
-            configure()
-        } ?: throw SourceException("The search doesn't exist")
+        val all = mapOf("q" to query, "maxResults" to limit.coerceAtMost(MAX_RESULTS)) + parameters
+        val answer = get(VOLUMES, all) ?: throw SourceException("The search doesn't exist")
         // Without a match, the answer has no list.
         return answer.objects("items")
     }
 
     // A key in the address would be in the traces.
-    private suspend fun get(url: String, configure: HttpRequestBuilder.() -> Unit = {}): JsonObject? =
-        http.getJson(url) {
-            header("X-Goog-Api-Key", apiKey)
-            configure()
-        }
+    private suspend fun get(url: String, parameters: Map<String, Any> = emptyMap()): JsonObject? =
+        http.getJson(url, parameters, headers = mapOf("X-Goog-Api-Key" to apiKey))
 
     private companion object {
         const val VOLUMES = "https://www.googleapis.com/books/v1/volumes"

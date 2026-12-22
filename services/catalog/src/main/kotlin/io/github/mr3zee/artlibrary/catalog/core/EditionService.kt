@@ -41,7 +41,9 @@ internal class EditionService(
         }
         return flights.run(isbn) {
             val budget = SourceBudget(sourceTimeLimit)
-            withCover(editions.findByIsbn(isbn.value) ?: editions.store(fetchByIsbn(isbn, budget)), budget)
+            val stored = editions.findByIsbn(isbn.value)
+                ?: editions.store(fetchByIsbn(isbn, budget).withinLimits())
+            withCover(stored, budget)
         }
     }
 
@@ -86,7 +88,9 @@ internal class EditionService(
         }
         return flights.run(source to key) {
             val budget = SourceBudget(sourceTimeLimit)
-            withCover(editions.findByKey(source, key) ?: editions.store(fetchByKey(source, key, budget)), budget)
+            val stored = editions.findByKey(source, key)
+                ?: editions.store(fetchByKey(source, key, budget).withinLimits(), requestedKey = key)
+            withCover(stored, budget)
         }
     }
 
@@ -102,11 +106,11 @@ internal class EditionService(
     /** Downloads a missing cover. A failure isn't an error: the next call tries it again. */
     private suspend fun withCover(stored: StoredEdition, budget: SourceBudget): Edition {
         val url = stored.missingCoverUrl ?: return stored.edition
-        val content = when (val answer = budget.ask("The cover $url") { http.download(url) }) {
+        val content = when (val answer = budget.ask("The cover $url") { http.downloadCover(url) }) {
             is Answer.Value -> answer.value
             Answer.Unavailable -> return stored.edition
         }
-        val cover = covers.storeDownload(url, content) ?: return stored.edition
+        val cover = covers.storeDownload(url, content, budget.left) ?: return stored.edition
         editions.setCover(stored.edition.id, cover.key)
         return stored.edition.copy(cover = cover)
     }

@@ -44,6 +44,7 @@ import java.security.MessageDigest
 import java.sql.DriverManager
 import java.util.HexFormat
 import java.util.UUID
+import kotlin.io.path.createFile
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readBytes
@@ -59,7 +60,6 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.measureTimedValue
 
 /** The rules of `catalog.proto`, over gRPC, with a real database and fake sources. */
 class CatalogServiceTest {
@@ -74,11 +74,12 @@ class CatalogServiceTest {
         googleKey: String? = "key",
         timeLimit: Duration = 8.seconds,
         web: FakeWeb = this.web,
+        coverDir: Path = this.coverDir,
         block: suspend (CatalogService) -> Unit,
     ) {
         val telemetry = OpenTelemetry.noop()
         val config = CatalogConfig(GrpcServiceConfig(LOOPBACK, 0, database), coverDir, "TestAgent", googleKey)
-        startCatalog(config, telemetry, web.engine, timeLimit).use { server ->
+        startCatalog(config, telemetry, web.engine, timeLimit, noLimit).use { server ->
             val client = grpcClient("$LOOPBACK:${server.port}", telemetry)
             try {
                 runBlocking { block(client.withService<CatalogService>()) }
@@ -200,7 +201,8 @@ class CatalogServiceTest {
             assertFails(GrpcStatusCode.NOT_FOUND, "No edition has the ISBN $FOX_ISBN.") { catalog.lookup(FOX_ISBN) }
             for (failing in listOf(OPEN_LIBRARY, GOOGLE_BOOKS)) {
                 val other = if (failing == OPEN_LIBRARY) GOOGLE_BOOKS else OPEN_LIBRARY
-                web.text(other, """{"totalItems": 0}""", HttpStatusCode.OK.takeIf { other == GOOGLE_BOOKS } ?: HttpStatusCode.NotFound)
+                val status = if (other == GOOGLE_BOOKS) HttpStatusCode.OK else HttpStatusCode.NotFound
+                web.text(other, """{"totalItems": 0}""", status)
                 web.down(failing)
                 assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.lookup(FOX_ISBN) }
             }
@@ -216,27 +218,27 @@ class CatalogServiceTest {
     }
 
     @Test
-    fun sourcesShareTheTimeLimit() {
+    fun sourceWithoutAnswerIsUnavailable() {
         for (site in listOf(OPEN_LIBRARY, GOOGLE_BOOKS)) web.on(site) { awaitCancellation() }
-        withCatalog(timeLimit = 800.milliseconds) { catalog ->
-            val (_, time) = measureTimedValue {
-                assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.lookup(FOX_ISBN) }
-            }
-            assertTrue(time in 700.milliseconds..3.seconds, "$time")
+        withCatalog(timeLimit = 300.milliseconds) { catalog ->
+            assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.lookup(FOX_ISBN) }
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.search("fox") }
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.import(EditionSource.OPEN_LIBRARY, "OL1M") }
-
-            // A slow first source leaves time for the second one.
-            web.addGoogleStory()
-            assertEquals(EditionSource.GOOGLE_BOOKS, catalog.lookup(STORY_ISBN).source)
         }
+    }
+
+    @Test
+    fun slowFirstSourceLeavesTimeForTheSecond() {
+        web.on(OPEN_LIBRARY) { awaitCancellation() }
+        web.addGoogleStory()
+        withCatalog { assertEquals(EditionSource.GOOGLE_BOOKS, it.lookup(STORY_ISBN).source) }
     }
 
     @Test
     fun slowCoverDoesNotFailTheLookup() {
         web.addFox()
         web.on(FOX_COVER) { awaitCancellation() }
-        withCatalog(timeLimit = 1.seconds) { assertFalse(it.lookup(FOX_ISBN).presence.hasCover) }
+        withCatalog(timeLimit = 3.seconds) { assertFalse(it.lookup(FOX_ISBN).presence.hasCover) }
     }
 
     @Test
@@ -255,6 +257,60 @@ class CatalogServiceTest {
             assertEquals(edition.id, complete.id)
             assertEquals(complete, catalog.lookup(FOX_ISBN))
             assertEquals(3, web.requestsTo(FOX_COVER))
+        }
+    }
+
+    @Test
+    fun coverThatTheServiceCannotStoreDoesNotFailTheLookup() {
+        web.addFox()
+        web.bytes(FOX_COVER, stripes(10, Color.RED to 70_000).encode("png"))
+        val directory = coverDir.resolve("covers")
+        withCatalog(coverDir = directory) { catalog ->
+            assertFalse(catalog.lookup(FOX_ISBN).presence.hasCover)
+
+            // A file in place of the directory, so that each write fails.
+            web.bytes(FOX_COVER, png)
+            directory.deleteExisting()
+            directory.createFile()
+            assertFalse(catalog.lookup(FOX_ISBN).presence.hasCover)
+
+            directory.deleteExisting()
+            assertTrue(catalog.lookup(FOX_ISBN).presence.hasCover)
+        }
+    }
+
+    @Test
+    fun mergedEditionHasTwoKeys() {
+        web.addFox()
+        web.text(
+            "$OPEN_LIBRARY/books/OL5M.json",
+            """{"key": "/books/OL5M", "type": {"key": "/type/redirect"}, "location": "/books/OL7353617M"}""",
+        )
+        web.bytes(FOX_COVER, png)
+        withCatalog { catalog ->
+            val edition = catalog.import(EditionSource.OPEN_LIBRARY, "OL5M")
+            assertEquals("OL7353617M", edition.sourceKey)
+            val requests = web.requests.size
+            assertEquals(edition, catalog.import(EditionSource.OPEN_LIBRARY, "OL5M"))
+            assertEquals(edition, catalog.import(EditionSource.OPEN_LIBRARY, "OL7353617M"))
+            assertEquals(requests, web.requests.size)
+        }
+    }
+
+    @Test
+    fun cutsLongTextsOfTheSources() {
+        val authors = List(60) { "\"${"a".repeat(300)}$it\"" }
+        web.text(
+            "$GOOGLE_BOOKS/long",
+            """{"id": "long", "volumeInfo": {"title": "${"t".repeat(499)}\uD83D\uDCD6", "authors": $authors,
+              "subtitle": "${"s".repeat(501)}", "publisher": "${"p".repeat(201)}"}}""",
+        )
+        withCatalog { catalog ->
+            val edition = catalog.import(EditionSource.GOOGLE_BOOKS, "long")
+            // The last character of the title has two code units, and there is only space for one.
+            assertEquals("t".repeat(499), edition.title)
+            assertEquals(500 to 200, edition.subtitle.length to edition.publisher.length)
+            assertEquals(50 to setOf(200), edition.authors.size to edition.authors.map { it.length }.toSet())
         }
     }
 

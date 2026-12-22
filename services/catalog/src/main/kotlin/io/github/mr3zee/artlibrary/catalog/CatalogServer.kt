@@ -1,10 +1,12 @@
 package io.github.mr3zee.artlibrary.catalog
 
 import io.github.mr3zee.artlibrary.catalog.core.EditionService
+import io.github.mr3zee.artlibrary.catalog.cover.CoverConverter
 import io.github.mr3zee.artlibrary.catalog.cover.CoverService
 import io.github.mr3zee.artlibrary.catalog.grpc.CatalogGrpcService
 import io.github.mr3zee.artlibrary.catalog.source.GoogleBooks
 import io.github.mr3zee.artlibrary.catalog.source.OpenLibrary
+import io.github.mr3zee.artlibrary.catalog.source.RateLimit
 import io.github.mr3zee.artlibrary.catalog.source.SourceHttp
 import io.github.mr3zee.artlibrary.catalog.storage.CoverFiles
 import io.github.mr3zee.artlibrary.catalog.storage.CoverRepository
@@ -46,11 +48,12 @@ internal fun startCatalog(
     telemetry: OpenTelemetry,
     engine: HttpClientEngine,
     sourceTimeLimit: Duration = SOURCE_TIME_LIMIT,
+    openLibraryLimit: RateLimit = RateLimit(burst = 3, interval = 1.seconds),
 ): CatalogServer {
     // Without this property, the image code starts a graphical application on macOS.
     System.setProperty("java.awt.headless", "true")
 
-    val http = SourceHttp(engine, config.userAgent, telemetry)
+    val http = SourceHttp(engine, config.userAgent, telemetry, openLibraryLimit)
     val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val resources = listOf(engine, http, AutoCloseable { scope.cancel() })
     try {
@@ -64,7 +67,7 @@ internal fun startCatalog(
                 .info("CATALOG_GOOGLE_BOOKS_API_KEY isn't set, so the only source is Open Library")
         }
         val grpc = GrpcService.start("catalog", config.grpc, telemetry) { database ->
-            val covers = CoverService(CoverRepository(database), files)
+            val covers = CoverService(CoverRepository(database), files, CoverConverter(scope))
             val editions = EditionService(EditionRepository(database), covers, http, sources, scope, sourceTimeLimit)
             registerService<CatalogService> { CatalogGrpcService(editions, covers) }
         }

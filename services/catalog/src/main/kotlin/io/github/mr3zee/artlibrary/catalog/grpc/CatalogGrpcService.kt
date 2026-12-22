@@ -116,6 +116,7 @@ private inline fun <T> withStatus(block: () -> T): T = try {
         Kind.NOT_FOUND -> GrpcStatusCode.NOT_FOUND
         Kind.FORBIDDEN -> GrpcStatusCode.PERMISSION_DENIED
         Kind.CONFLICT -> GrpcStatusCode.FAILED_PRECONDITION
+        Kind.BUSY -> GrpcStatusCode.RESOURCE_EXHAUSTED
         Kind.UNAVAILABLE -> GrpcStatusCode.UNAVAILABLE
     }
     throw code.asException(e.message)

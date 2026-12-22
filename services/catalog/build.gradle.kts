@@ -17,6 +17,7 @@ dependencies {
     runtimeOnly(libs.twelvemonkeys.imageio.webp)
 
     testImplementation(testFixtures(projects.services.common))
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.ktor.client.mock)
 }
 

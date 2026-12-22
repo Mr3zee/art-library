@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog
 
+import io.github.mr3zee.artlibrary.catalog.source.RateLimit
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
@@ -11,6 +12,9 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
+
+internal val noLimit = RateLimit(burst = 1, interval = Duration.ZERO)
 
 /** The sites of the sources. An address without an answer returns the status 404. */
 class FakeWeb {

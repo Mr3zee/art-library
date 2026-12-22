@@ -15,20 +15,24 @@ internal fun detectContentType(content: ByteArray): String? = when {
 /** A part of an image file. [end] is after the last byte. */
 private class Chunk(val type: String, val start: Int, val end: Int)
 
-/** Returns the width and the height of each frame of a WebP file. */
-internal fun webpFrameSizes(content: ByteArray): List<Pair<Int, Int>> = webpChunks(content).mapNotNull { chunk ->
-    val data = ByteBuffer.wrap(content, chunk.start, chunk.end - chunk.start).slice().order(ByteOrder.LITTLE_ENDIAN)
-    when {
-        // The size comes after the frame tag (3 bytes) and the start code (3 bytes).
-        chunk.type == "VP8 " && data.limit() >= 10 ->
-            (data.getShort(6).toInt() and 0x3fff) to (data.getShort(8).toInt() and 0x3fff)
-        // The size comes after the signature (1 byte).
-        chunk.type == "VP8L" && data.limit() >= 5 ->
-            data.getInt(1).let { (it and 0x3fff) + 1 to (it shr 14 and 0x3fff) + 1 }
+// The next two functions search the whole file and don't follow its structure. A decoder can read a damaged
+// file in another way than this code, and must not find a scan or a frame that this code didn't see.
 
-        else -> null
-    }
-}.toList()
+/** Returns at least the number of scans of a JPEG file. */
+internal fun countJpegScans(content: ByteArray): Int = content.positionsOf("\u00ff\u00da").count()
+
+/** Returns the width and the height of each frame of a WebP file. */
+internal fun webpFrameSizes(content: ByteArray): List<Pair<Int, Int>> {
+    val data = ByteBuffer.wrap(content).order(ByteOrder.LITTLE_ENDIAN)
+    // The data of a frame starts after the type and the length, 4 bytes each.
+    val lossy = content.positionsOf("VP8 ").map { it + 8 }.filter { it + 10 <= content.size }
+        // The size comes after the frame tag (3 bytes) and the start code (3 bytes).
+        .map { (data.getShort(it + 6).toInt() and 0x3fff) to (data.getShort(it + 8).toInt() and 0x3fff) }
+    val lossless = content.positionsOf("VP8L").map { it + 8 }.filter { it + 5 <= content.size }
+        // The size comes after the signature (1 byte).
+        .map { start -> data.getInt(start + 1).let { (it and 0x3fff) + 1 to (it shr 14 and 0x3fff) + 1 } }
+    return (lossy + lossless).toList()
+}
 
 /** Returns the EXIF orientation from 1 to 8. It is 1 when the file has no valid orientation. */
 internal fun exifOrientation(content: ByteArray, contentType: String): Int {
@@ -92,7 +96,6 @@ private fun pngChunks(content: ByteArray): Sequence<Chunk> = sequence {
     }
 }
 
-/** Also returns the chunks inside animation frames. */
 private fun webpChunks(content: ByteArray): Sequence<Chunk> = sequence {
     val data = ByteBuffer.wrap(content).order(ByteOrder.LITTLE_ENDIAN)
     var position = 12L
@@ -101,8 +104,8 @@ private fun webpChunks(content: ByteArray): Sequence<Chunk> = sequence {
         val length = data.getInt(position.toInt() + 4).toLong() and 0xffffffffL
         val type = content.text(position.toInt())
         yield(Chunk(type, start, minOf(start + length, content.size.toLong()).toInt()))
-        // The data of a frame is a header of 16 bytes and then chunks. A chunk has an even length.
-        position = if (type == "ANMF") start + 16L else start + length + (length and 1)
+        // A chunk has an even length.
+        position = start + length + (length and 1)
     }
 }
 
@@ -110,3 +113,5 @@ private fun ByteArray.text(offset: Int): String = String(this, offset, 4, Charse
 
 private fun ByteArray.hasText(offset: Int, text: String): Boolean =
     size >= offset + text.length && text.indices.all { this[offset + it] == text[it].code.toByte() }
+
+private fun ByteArray.positionsOf(text: String): Sequence<Int> = indices.asSequence().filter { hasText(it, text) }

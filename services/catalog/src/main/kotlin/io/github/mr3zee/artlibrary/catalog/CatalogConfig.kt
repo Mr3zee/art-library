@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.catalog
 
 import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
+import io.github.mr3zee.artlibrary.common.StartupException
 import java.nio.file.Path
 import java.util.Properties
 import kotlin.io.path.Path
@@ -18,6 +19,12 @@ data class CatalogConfig(
     val userAgent: String = defaultUserAgent,
     val googleBooksApiKey: String? = null,
 ) {
+    init {
+        // The HTTP client rejects such a header with an exception that has the value.
+        checkHeader("CATALOG_USER_AGENT", userAgent)
+        googleBooksApiKey?.let { checkHeader("CATALOG_GOOGLE_BOOKS_API_KEY", it) }
+    }
+
     override fun toString(): String =
         "CatalogConfig(grpc=$grpc, coverDir=$coverDir, userAgent=$userAgent, " +
             "googleBooksApiKey=${if (googleBooksApiKey == null) "not set" else "set"})"
@@ -27,8 +34,14 @@ data class CatalogConfig(
             grpc = GrpcServiceConfig.fromEnvironment("catalog", defaultPort = 8481, environment),
             coverDir = Path(environment.string("CATALOG_COVER_DIR", DEFAULT_COVER_DIR)),
             userAgent = environment.string("CATALOG_USER_AGENT", defaultUserAgent),
-            googleBooksApiKey = environment.optional("CATALOG_GOOGLE_BOOKS_API_KEY"),
+            googleBooksApiKey = environment.optional("CATALOG_GOOGLE_BOOKS_API_KEY")?.trim(),
         )
+    }
+}
+
+private fun checkHeader(variable: String, value: String) {
+    if (value.any { it !in ' '..'~' }) {
+        throw StartupException("$variable has a character that isn't valid in an HTTP header.")
     }
 }
 

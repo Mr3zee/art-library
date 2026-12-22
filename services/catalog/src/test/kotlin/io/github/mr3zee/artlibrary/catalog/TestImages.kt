@@ -4,6 +4,8 @@ import java.awt.Color
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.nio.ByteBuffer
+import java.util.zip.CRC32
+import java.util.zip.DeflaterOutputStream
 import javax.imageio.ImageIO
 
 /** An image with vertical stripes. Each stripe has a width in pixels. */
@@ -51,10 +53,22 @@ fun pngHeader(width: Int, height: Int): ByteArray {
     return pngSignature + pngChunk("IHDR", header)
 }
 
+/** A black PNG file with 16 bits for each of the 4 channels. The function never has all pixels in memory. */
+fun deepPng(width: Int, height: Int): ByteArray {
+    val header = ByteBuffer.allocate(13).putInt(width).putInt(height).put(16).put(6).put(ByteArray(3)).array()
+    // Each row starts with the number of its filter.
+    val row = ByteArray(1 + width * 8)
+    for (x in 0 until width) row[1 + x * 8 + 6] = 0xff.toByte()
+    val pixels = ByteArrayOutputStream()
+    DeflaterOutputStream(pixels).use { output -> repeat(height) { output.write(row) } }
+    return pngSignature + pngChunk("IHDR", header) + pngChunk("IDAT", pixels.toByteArray()) +
+        pngChunk("IEND", ByteArray(0))
+}
+
 private val pngSignature = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a)
 
 private fun pngChunk(type: String, data: ByteArray): ByteArray {
-    val checksum = java.util.zip.CRC32().apply { update(type.encodeToByteArray() + data) }.value.toInt()
+    val checksum = CRC32().apply { update(type.encodeToByteArray() + data) }.value.toInt()
     return ByteBuffer.allocate(12 + data.size)
         .putInt(data.size).put(type.encodeToByteArray()).put(data).putInt(checksum).array()
 }

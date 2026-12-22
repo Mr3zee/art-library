@@ -8,8 +8,10 @@ import kotlin.time.Duration
 import kotlin.time.TimeSource
 
 /** The time that all requests to the sources in one call share. It starts with the construction. */
-internal class SourceBudget(total: Duration) {
-    private val end = TimeSource.Monotonic.markNow() + total
+internal class SourceBudget(total: Duration, timeSource: TimeSource = TimeSource.Monotonic) {
+    private val end = timeSource.markNow() + total
+
+    val left: Duration get() = (-end.elapsedNow()).coerceAtLeast(Duration.ZERO)
 
     /** The longest time for a source when another source comes after it. */
     private val share = total * 5 / 8
@@ -20,7 +22,6 @@ internal class SourceBudget(total: Duration) {
      * @param isLast the source can use all the time that is left
      */
     suspend fun <T> ask(name: String, isLast: Boolean = true, request: suspend () -> T): Answer<T> {
-        val left = -end.elapsedNow()
         val answer = withTimeoutOrNull(if (isLast) left else minOf(left, share)) {
             try {
                 Answer.Value(request())
@@ -30,13 +31,16 @@ internal class SourceBudget(total: Duration) {
                 log.warn("{} isn't available: {}", name, e.toString())
                 Answer.Unavailable
             } catch (e: Exception) {
-                log.error("The request to {} failed", name, e)
+                // The message can have the headers of the request, and so the API key.
+                log.error("The request to {} failed", name, withoutMessage(e))
                 Answer.Unavailable
             }
         }
         if (answer == null) log.warn("{} didn't answer in time", name)
         return answer ?: Answer.Unavailable
     }
+
+    private fun withoutMessage(e: Exception) = Exception(e.javaClass.name).apply { stackTrace = e.stackTrace }
 
     private companion object {
         private val log = LoggerFactory.getLogger(SourceBudget::class.java)

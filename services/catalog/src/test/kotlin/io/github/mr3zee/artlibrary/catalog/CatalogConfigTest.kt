@@ -44,6 +44,22 @@ class CatalogConfigTest {
     }
 
     @Test
+    fun checksHeaderValues() {
+        fun config(name: String, value: String) =
+            CatalogConfig.fromEnvironment(Environment(mapOf(password, name to value)))
+
+        assertEquals("k", config("CATALOG_GOOGLE_BOOKS_API_KEY", " k\n").googleBooksApiKey)
+        assertNull(config("CATALOG_GOOGLE_BOOKS_API_KEY", " \n").googleBooksApiKey)
+        for (name in listOf("CATALOG_GOOGLE_BOOKS_API_KEY", "CATALOG_USER_AGENT")) {
+            for (value in listOf("hunter\n2", "hunter\u00002", "hunter\u00e9")) {
+                val exception = assertFailsWith<StartupException> { config(name, value) }
+                assertContains(exception.message.orEmpty(), name)
+                assertFalse("hunter" in exception.message.orEmpty())
+            }
+        }
+    }
+
+    @Test
     fun reportsUnusableCoverDirectory(@TempDir directory: Path) {
         val file = directory.resolve("file").createFile()
         val grpc = GrpcServiceConfig(LOOPBACK, port = 0, database = DatabaseConfig("unused", "", ""))

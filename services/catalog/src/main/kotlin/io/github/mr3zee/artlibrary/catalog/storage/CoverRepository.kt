@@ -14,7 +14,7 @@ internal class CoverRepository(private val database: ServiceDatabase) {
 
     /** Does nothing when the database has the cover. */
     suspend fun store(cover: Cover) {
-        database.query {
+        database.write {
             Covers.insertIgnore {
                 it[key] = cover.key
                 it[contentType] = cover.contentType

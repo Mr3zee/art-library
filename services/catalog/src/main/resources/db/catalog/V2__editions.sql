@@ -55,3 +55,11 @@ CREATE TABLE edition_isbn (
     edition_id uuid NOT NULL REFERENCES edition (id),
     PRIMARY KEY (isbn13, edition_id)
 );
+
+-- Old keys of editions that the source merged into another edition.
+CREATE TABLE edition_alias (
+    source text NOT NULL,
+    source_key text NOT NULL,
+    edition_id uuid NOT NULL REFERENCES edition (id),
+    PRIMARY KEY (source, source_key)
+);

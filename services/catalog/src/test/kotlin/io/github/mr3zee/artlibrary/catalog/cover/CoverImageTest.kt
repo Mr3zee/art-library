@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.catalog.cover
 
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException
+import io.github.mr3zee.artlibrary.catalog.deepPng
 import io.github.mr3zee.artlibrary.catalog.encode
 import io.github.mr3zee.artlibrary.catalog.pngHeader
 import io.github.mr3zee.artlibrary.catalog.resource
@@ -16,6 +17,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -155,6 +157,83 @@ class CoverImageTest {
             .put("VP8 ".encodeToByteArray()).putInt(10)
             .put(ByteArray(3)).put(byteArrayOf(0x9d.toByte(), 1, 0x2a)).putShort(16_383).putShort(16_383)
         assertInvalid("The cover has more than 40 megapixels.", file.array(), "image/webp")
+    }
+
+    @Test
+    fun makesLargeImagesSmaller() {
+        val sizes = mapOf(
+            (2_000 to 1_000) to (2_000 to 1_000),
+            (2_001 to 1_000) to (2_000 to 1_000),
+            (1_500 to 5_000) to (600 to 2_000),
+        )
+        for ((size, expected) in sizes) {
+            val image = stripes(size.second, Color.RED to size.first / 2, Color.BLUE to size.first - size.first / 2)
+            for ((format, type) in mapOf("png" to "image/png", "jpeg" to "image/jpeg")) {
+                val cover = convertCover(image.encode(format), type)
+                assertEquals(expected, cover.width to cover.height)
+                val pixels = cover.pixels()
+                assertEquals(expected, pixels.width to pixels.height)
+                assertColor(Color.RED, pixels, 20, expected.second - 5)
+                assertColor(Color.BLUE, pixels, expected.first - 1, 5)
+            }
+        }
+        // Turned and smaller.
+        val wide = stripes(1_000, Color.RED to 2_000, Color.BLUE to 2_000).encode("jpeg")
+        val turned = convertCover(wide.withJpegExif(6), "image/jpeg")
+        assertEquals(500 to 2_000, turned.width to turned.height)
+        assertColor(Color.RED, turned.pixels(), 250, 5)
+    }
+
+    @Test
+    fun convertsLargestImageWithSixteenBits() {
+        // All pixels of this image need 320 MB.
+        val cover = convertCover(deepPng(8_000, 5_000), "image/png")
+        assertEquals(2_000 to 1_250, cover.width to cover.height)
+    }
+
+    @Test
+    fun rejectsNarrowImages() {
+        val message = "One side of the cover is more than 20 times as long as the other side."
+        for (image in listOf(stripes(10, Color.RED to 70_000), stripes(201, Color.RED to 10))) {
+            assertInvalid(message, image.encode("png"), "image/png")
+        }
+        assertEquals(10, convertCover(stripes(200, Color.RED to 10).encode("png"), "image/png").width)
+    }
+
+    /** Repeats the last scan until the file has [scans] scans. */
+    private fun progressiveJpeg(image: BufferedImage, scans: Int): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+        ImageIO.createImageOutputStream(bytes).use {
+            writer.output = it
+            val parameters = writer.defaultWriteParam.apply { progressiveMode = ImageWriteParam.MODE_DEFAULT }
+            writer.write(null, IIOImage(image, null, null), parameters)
+        }
+        val content = bytes.toByteArray()
+        assertTrue(countJpegScans(content) in 2..scans)
+        val lastScan = String(content, Charsets.ISO_8859_1).lastIndexOf("\u00ff\u00da")
+        // The last 2 bytes are the end marker.
+        val end = content.size - 2
+        val repeated = List(scans - countJpegScans(content)) { content.copyOfRange(lastScan, end) }
+        return repeated.fold(content.copyOf(end), ByteArray::plus) + content.copyOfRange(end, content.size)
+    }
+
+    @Test
+    fun limitsJpegScans() {
+        val message = "The cover has too many JPEG scans. Save the image again with another program."
+        assertEquals(60, convertCover(progressiveJpeg(redBlue, scans = 100), "image/jpeg").width)
+        assertInvalid(message, progressiveJpeg(redBlue, scans = 101), "image/jpeg")
+
+        val large = BufferedImage(8_000, 5_000, BufferedImage.TYPE_BYTE_GRAY)
+        assertEquals(2_000, convertCover(progressiveJpeg(large, scans = 12), "image/jpeg").width)
+        assertInvalid(message, progressiveJpeg(large, scans = 21), "image/jpeg")
+    }
+
+    @Test
+    fun rejectsWebpWithSeveralFrames() {
+        val frame = resource("images/red-blue.webp")
+        val message = "The cover is an animation. Use an image without animation."
+        assertInvalid(message, frame + frame.copyOfRange(12, frame.size), "image/webp")
     }
 
     @Test

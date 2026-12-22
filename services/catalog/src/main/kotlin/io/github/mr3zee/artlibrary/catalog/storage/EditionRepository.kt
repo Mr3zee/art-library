@@ -39,7 +39,7 @@ internal class EditionRepository(private val database: ServiceDatabase) {
     }
 
     suspend fun findByKey(source: EditionSource, key: String): StoredEdition? =
-        database.query { selectByKey(source, key) }
+        database.query { selectByKey(source, key) ?: selectByAlias(source, key) }
 
     suspend fun findAll(ids: List<UUID>): List<Edition> = database.query {
         editionsWithCovers.selectAll().where { Editions.id inList ids }.map { it.toStoredEdition().edition }
@@ -53,8 +53,11 @@ internal class EditionRepository(private val database: ServiceDatabase) {
     /**
      * Stores the edition and its work. When another call stored one of them first, the stored values stay.
      * A known edition gets the ISBNs that it doesn't have yet.
+     *
+     * @param requestedKey the key in the request to the source. It differs from the key of the edition when the
+     * source merged two editions. [findByKey] finds the edition with both keys.
      */
-    suspend fun store(edition: SourceEdition): StoredEdition = database.query {
+    suspend fun store(edition: SourceEdition, requestedKey: String = edition.key): StoredEdition = database.write {
         Works.insertIgnore {
             it[id] = UUID.randomUUID()
             it[bookSource] = edition.source.name
@@ -80,14 +83,21 @@ internal class EditionRepository(private val database: ServiceDatabase) {
                 it[editionId] = UUID.fromString(stored.edition.id)
             }
         }
+        if (requestedKey != edition.key) {
+            EditionAliases.insertIgnore {
+                it[bookSource] = edition.source.name
+                it[sourceKey] = requestedKey
+                it[editionId] = UUID.fromString(stored.edition.id)
+            }
+        }
         stored
     }
 
     suspend fun setCover(editionId: String, key: String) {
-        database.query { Editions.update({ Editions.id eq UUID.fromString(editionId) }) { it[coverKey] = key } }
+        database.write { Editions.update({ Editions.id eq UUID.fromString(editionId) }) { it[coverKey] = key } }
     }
 
-    suspend fun createManual(accountId: String, data: EditionData, cover: Cover?): Edition = database.query {
+    suspend fun createManual(accountId: String, data: EditionData, cover: Cover?): Edition = database.write {
         val editionId = UUID.randomUUID()
         val newWorkId = UUID.randomUUID()
         Works.insert {
@@ -109,7 +119,7 @@ internal class EditionRepository(private val database: ServiceDatabase) {
         selectById(editionId)
     }
 
-    suspend fun updateManual(id: UUID, data: EditionData, cover: Cover?): Edition = database.query {
+    suspend fun updateManual(id: UUID, data: EditionData, cover: Cover?): Edition = database.write {
         Editions.update({ Editions.id eq id }) {
             it[coverKey] = cover?.key
             it.setData(data)
@@ -127,6 +137,12 @@ internal class EditionRepository(private val database: ServiceDatabase) {
     private fun selectByKey(source: EditionSource, key: String): StoredEdition? =
         editionsWithCovers.selectAll()
             .where { (Editions.bookSource eq source.name) and (Editions.sourceKey eq key) }
+            .singleOrNull()?.toStoredEdition()
+
+    private fun selectByAlias(source: EditionSource, key: String): StoredEdition? =
+        editionsWithCovers.join(EditionAliases, JoinType.INNER, Editions.id, EditionAliases.editionId)
+            .selectAll()
+            .where { (EditionAliases.bookSource eq source.name) and (EditionAliases.sourceKey eq key) }
             .singleOrNull()?.toStoredEdition()
 }
 

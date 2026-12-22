@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
+import io.github.mr3zee.artlibrary.catalog.noLimit
 import io.ktor.http.HttpStatusCode
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.runBlocking
@@ -20,7 +21,7 @@ import kotlin.test.assertNull
 
 class GoogleBooksTest {
     private val web = FakeWeb()
-    private val source = GoogleBooks(SourceHttp(web.engine, "TestAgent", OpenTelemetry.noop()), "secret")
+    private val source = GoogleBooks(SourceHttp(web.engine, "TestAgent", OpenTelemetry.noop(), noLimit), "secret")
 
     @Test
     fun findsVolumeByIsbn() = runBlocking {

@@ -5,11 +5,17 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.UserAgent
-import io.ktor.client.request.HttpRequestBuilder
+import io.ktor.client.request.header
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.URLBuilder
+import io.ktor.http.URLParserException
+import io.ktor.http.URLProtocol
+import io.ktor.http.Url
+import io.ktor.http.takeFrom
 import io.ktor.utils.io.readBuffer
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.instrumentation.ktor.v3_0.KtorClientTelemetry
@@ -18,18 +24,38 @@ import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 
-/** The HTTP client for all sources. The caller limits the total time of its requests. */
-internal class SourceHttp(engine: HttpClientEngine, userAgent: String, telemetry: OpenTelemetry) : AutoCloseable {
+/**
+ * The HTTP client for all sources. The caller limits the total time of its requests.
+ *
+ * The addresses of covers and of redirects come from the sources, so the client checks each address before
+ * the request. Without the check, wrong data in a source could send requests into the network of the instance.
+ *
+ * @param openLibraryLimit the limit of Open Library for an app without a contact in its user agent
+ */
+internal class SourceHttp(
+    engine: HttpClientEngine,
+    userAgent: String,
+    telemetry: OpenTelemetry,
+    private val openLibraryLimit: RateLimit,
+) : AutoCloseable {
     private val client = HttpClient(engine) {
+        followRedirects = false
         install(UserAgent) { agent = userAgent }
         install(HttpTimeout) { connectTimeoutMillis = 3_000 }
         install(KtorClientTelemetry) { setOpenTelemetry(telemetry) }
     }
 
-    /** Returns `null` for the status 404. */
-    suspend fun getJson(url: String, configure: HttpRequestBuilder.() -> Unit = {}): JsonObject? =
-        client.prepareGet(url, configure).execute { response ->
-            if (response.status == HttpStatusCode.NotFound) return@execute null
+    /** Follows only redirects to the same host. Returns `null` for the status 404. */
+    suspend fun getJson(
+        url: String,
+        parameters: Map<String, Any> = emptyMap(),
+        headers: Map<String, String> = emptyMap(),
+    ): JsonObject? {
+        val start = URLBuilder(url).apply {
+            for ((name, value) in parameters) this.parameters.append(name, value.toString())
+        }.build()
+        return get(start, headers, isAllowedHost = { it == start.host }) { response ->
+            if (response.status == HttpStatusCode.NotFound) return@get null
             val text = response.content(MAX_JSON_BYTES).decodeToString()
             try {
                 Json.parseToJsonElement(text) as? JsonObject ?: throw SourceException("The answer isn't a JSON object")
@@ -37,10 +63,45 @@ internal class SourceHttp(engine: HttpClientEngine, userAgent: String, telemetry
                 throw SourceException("The answer isn't JSON", e)
             }
         }
+    }
 
-    /** Downloads an image. */
-    suspend fun download(url: String): ByteArray =
-        client.prepareGet(url).execute { it.content(BookLimits.COVER_MAX_BYTES) }
+    /** Downloads a cover from one of the cover hosts of the sources. */
+    suspend fun downloadCover(url: String): ByteArray =
+        get(parse { Url(url) }, emptyMap(), ::isCoverHost) { it.content(BookLimits.COVER_MAX_BYTES) }
+
+    private suspend fun <T> get(
+        start: Url,
+        headers: Map<String, String>,
+        isAllowedHost: (String) -> Boolean,
+        read: suspend (HttpResponse) -> T,
+    ): T {
+        var url = start
+        repeat(MAX_REDIRECTS + 1) {
+            if (!url.isPlainHttps() || !isAllowedHost(url.host)) {
+                throw SourceException("The address $url isn't allowed")
+            }
+            if (url.host == OPEN_LIBRARY_HOST) openLibraryLimit.acquire()
+            var result: Result<T>? = null
+            client.prepareGet(url) { for ((name, value) in headers) header(name, value) }.execute { response ->
+                val location = response.headers[HttpHeaders.Location]
+                if (response.status in REDIRECTS && location != null) {
+                    url = parse { URLBuilder(url).takeFrom(location).build() }
+                } else {
+                    result = Result.success(read(response))
+                }
+            }
+            result?.let { return it.getOrThrow() }
+        }
+        throw SourceException("The address $start has too many redirects")
+    }
+
+    private fun parse(block: () -> Url): Url = try {
+        block()
+    } catch (e: URLParserException) {
+        throw SourceException("The address isn't valid", e)
+    }
+
+    private fun Url.isPlainHttps() = protocol == URLProtocol.HTTPS && port == 443 && user == null && password == null
 
     private suspend fun HttpResponse.content(maxBytes: Int): ByteArray {
         if (status != HttpStatusCode.OK) throw SourceException("The answer has the status ${status.value}")
@@ -51,7 +112,19 @@ internal class SourceHttp(engine: HttpClientEngine, userAgent: String, telemetry
 
     override fun close() = client.close()
 
-    private companion object {
+    companion object {
         const val MAX_JSON_BYTES = 4 * 1024 * 1024
+        private const val MAX_REDIRECTS = 5
+        private const val OPEN_LIBRARY_HOST = "openlibrary.org"
+        private val REDIRECTS = setOf(
+            HttpStatusCode.MovedPermanently, HttpStatusCode.Found, HttpStatusCode.SeeOther,
+            HttpStatusCode.TemporaryRedirect, HttpStatusCode.PermanentRedirect,
+        )
+
+        // covers.openlibrary.org redirects to archive.org, and that redirects to a server such as
+        // ia800603.us.archive.org.
+        private val COVER_HOSTS = setOf("covers.openlibrary.org", "archive.org", "books.google.com")
+
+        private fun isCoverHost(host: String) = host in COVER_HOSTS || host.endsWith(".us.archive.org")
     }
 }

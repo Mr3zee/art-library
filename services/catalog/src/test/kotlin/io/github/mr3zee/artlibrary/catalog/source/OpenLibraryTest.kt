@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
+import io.github.mr3zee.artlibrary.catalog.noLimit
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.ktor.http.HttpHeaders
@@ -25,7 +26,7 @@ internal fun isbn(text: String): Isbn13 = (Isbn13.parse(text) as IsbnParseResult
 
 class OpenLibraryTest {
     private val web = FakeWeb()
-    private val source = OpenLibrary(SourceHttp(web.engine, "TestAgent", OpenTelemetry.noop()))
+    private val source = OpenLibrary(SourceHttp(web.engine, "TestAgent", OpenTelemetry.noop(), noLimit))
 
     @Test
     fun findsEditionByIsbn() = runBlocking {
@@ -118,6 +119,53 @@ class OpenLibraryTest {
         assertEquals("OL7353617M", source.findByKey("OL5M")?.key)
         web.text("$OPEN_LIBRARY/books/OL6M.json", """{"key": "/books/OL6M", "type": {"key": "/type/delete"}}""")
         assertNull(source.findByKey("OL6M"))
+    }
+
+    @Test
+    fun ignoresKeysThatAreNotKeys() = runBlocking {
+        val locations =
+            listOf("@127.0.0.1:9000/x", ".evil.example/x", "/books/../x", "/books/OL1M/../../x", "/authors/OL1A")
+        for (location in locations) {
+            web.text(
+                "$OPEN_LIBRARY/books/OL5M.json",
+                """{"type": {"key": "/type/redirect"}, "location": "$location"}""",
+            )
+            assertFailsWith<IOException>(location) { source.findByKey("OL5M") }
+        }
+        assertEquals(setOf("$OPEN_LIBRARY/books/OL5M.json"), web.requests.map { it.url.toString() }.toSet())
+
+        web.requests.clear()
+        web.text(
+            "$OPEN_LIBRARY/books/OL1M.json",
+            """{"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "T",
+              "works": [{"key": "/works/../x"}], "authors": [{"key": "/authors/../../x"}, {"key": "@evil.example"}]}""",
+        )
+        assertEquals("OL1M", source.findByKey("OL1M")?.workKey)
+        assertEquals(1, web.requests.size)
+    }
+
+    @Test
+    fun usesTheRecordsWhenTheSearchFails() = runBlocking {
+        web.addFox()
+        web.json("$OPEN_LIBRARY/authors/OL34184A.json", "openlibrary/author-OL34184A.json")
+        web.down("$OPEN_LIBRARY/search.json")
+        web.down("$OPEN_LIBRARY/search.json?q=key%3A%22%2Fworks%2FOL45804W")
+        assertEquals(listOf("Roald Dahl"), source.findByIsbn(isbn(FOX_ISBN))?.data?.authors)
+        assertEquals(0, web.requestsTo("$OPEN_LIBRARY/works/"))
+    }
+
+    @Test
+    fun readsTheWorkWhenTheSearchDoesNotHaveIt() = runBlocking {
+        // The edition has no author.
+        web.json("$OPEN_LIBRARY/books/OL62085090M.json", "openlibrary/edition-OL62085090M-odd-fields.json")
+        web.json("$OPEN_LIBRARY/search.json", "openlibrary/search-none.json")
+        web.text(
+            "$OPEN_LIBRARY/works/OL893414W.json",
+            """{"title": "Dune", "authors": [{"author": {"key": "/authors/OL34184A"}}]}""",
+        )
+        web.json("$OPEN_LIBRARY/authors/OL34184A.json", "openlibrary/author-OL34184A.json")
+        val edition = checkNotNull(source.findByKey("OL62085090M"))
+        assertEquals("Dune" to listOf("Roald Dahl"), edition.workTitle to edition.data.authors)
     }
 
     @Test

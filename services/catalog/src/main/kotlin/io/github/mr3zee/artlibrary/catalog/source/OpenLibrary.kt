@@ -7,8 +7,11 @@ import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
 import io.github.mr3zee.artlibrary.domain.valueOrNull
-import io.ktor.client.request.parameter
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.JsonObject
+import org.slf4j.LoggerFactory
+import java.io.IOException
+import kotlin.time.Duration.Companion.seconds
 
 /** The [API of Open Library](https://openlibrary.org/developers/api). */
 internal class OpenLibrary(private val http: SourceHttp) : BookSource {
@@ -24,33 +27,33 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
         var record = http.getJson("$SITE$path.json") ?: return null
         // The record of an edition that Open Library merged into another one.
         if (record.type() == "/type/redirect") {
-            val location = record.string("location") ?: throw SourceException("The redirect of $path has no location")
-            record = http.getJson("$SITE$location.json") ?: return null
+            val target = record.editionKey("location")
+                ?: throw SourceException("The redirect of $path has no valid location")
+            record = http.getJson("$SITE/books/$target.json") ?: return null
         }
         return if (record.type() == "/type/edition") toEdition(record, isbn) else null
     }
 
     private suspend fun toEdition(record: JsonObject, isbn: String?): SourceEdition? {
-        val key = record.key("/books/")?.let { validateOpenLibraryKey(it).valueOrNull() }
-            ?: throw SourceException("The edition has no key")
-        val workKey = record.objects("works").firstNotNullOfOrNull { it.key("/works/") }
-        val work = workKey?.let { findWork(it) }
-        val title = record.string("title") ?: work?.string("title") ?: return null
+        val key = record.editionKey() ?: throw SourceException("The edition has no valid key")
+        val workKey = record.objects("works").firstNotNullOfOrNull { it.key("key", "/works/", WORK_KEY) }
+        val work = findWork(workKey, record)
+        val title = record.string("title") ?: work.title ?: return null
         val isbns = parseIsbns(listOfNotNull(isbn) + record.strings("isbn_13") + record.strings("isbn_10"))
         val size = record.string("physical_dimensions")?.let(::parseSize)
         return SourceEdition(
             source = source,
             key = key,
             workKey = workKey ?: key,
-            workTitle = work?.string("title") ?: title,
+            workTitle = work.title ?: title,
             data = EditionData(
                 title = title,
                 subtitle = record.string("subtitle"),
-                authors = work?.strings("author_name")?.ifEmpty { null }?.distinct() ?: findAuthors(record),
+                authors = work.authors,
                 publisher = record.strings("publishers").firstOrNull(),
                 publishDate = record.string("publish_date")?.let(::parsePublishDate)?.toString(),
                 pageCount = parsePageCount(record.int("number_of_pages")),
-                language = record.objects("languages").firstNotNullOfOrNull { it.key("/languages/") }
+                language = record.objects("languages").firstNotNullOfOrNull { it.key("key", "/languages/", ANY) }
                     ?.let(::parseLanguage),
                 heightMm = size?.heightMm,
                 widthMm = size?.widthMm,
@@ -63,20 +66,40 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
         )
     }
 
-    /** The search has the names of all authors in one answer. The record of the work has only their keys. */
-    private suspend fun findWork(key: String): JsonObject? =
-        search("key:\"/works/$key\"", limit = 1, fields = "key,title,author_name").firstOrNull()
+    private class Work(val title: String?, val authors: List<String>)
 
-    /** The search index doesn't have a new work yet, and an edition can be without a work. */
-    private suspend fun findAuthors(edition: JsonObject): List<String> =
-        edition.objects("authors").mapNotNull { it.key("/authors/") }.take(MAX_AUTHOR_REQUESTS)
+    /**
+     * Finds the title of the work and the names of the authors. The search has all of them in one answer. When
+     * it fails or doesn't have the work yet, the names come from the records of the authors.
+     */
+    private suspend fun findWork(key: String?, edition: JsonObject): Work {
+        val indexed = key?.let { findIndexedWork(it) }
+        val title = indexed?.string("title")
+        indexed?.strings("author_name")?.ifEmpty { null }?.let { return Work(title, it.distinct()) }
+        val authors = findAuthors(edition.objects("authors"))
+        if (authors.isNotEmpty() || key == null || indexed != null) return Work(title, authors)
+        val record = http.getJson("$SITE/works/$key.json") ?: return Work(null, emptyList())
+        return Work(record.string("title"), findAuthors(record.objects("authors").mapNotNull { it.obj("author") }))
+    }
+
+    private suspend fun findIndexedWork(key: String): JsonObject? = withTimeoutOrNull(WORK_SEARCH_TIME) {
+        try {
+            search("key:\"/works/$key\"", limit = 1, fields = "key,title,author_name").firstOrNull()
+        } catch (e: IOException) {
+            log.warn("The search for the work {} failed: {}", key, e.toString())
+            null
+        }
+    }
+
+    private suspend fun findAuthors(authors: List<JsonObject>): List<String> =
+        authors.mapNotNull { it.key("key", "/authors/", AUTHOR_KEY) }.take(MAX_AUTHOR_REQUESTS)
             .mapNotNull { http.getJson("$SITE/authors/$it.json")?.string("name") }
 
     override suspend fun search(words: String, limit: Int): List<Candidate> =
         search(words, limit, SEARCH_FIELDS).mapNotNull { work ->
             // Each work has the edition that matches best.
             val edition = work.obj("editions")?.objects("docs")?.firstOrNull() ?: return@mapNotNull null
-            val key = edition.key("/books/")?.let { validateOpenLibraryKey(it).valueOrNull() }
+            val key = edition.editionKey()
             val title = edition.string("title") ?: work.string("title")
             if (key == null || title == null) return@mapNotNull null
             Candidate(
@@ -91,11 +114,7 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
         }
 
     private suspend fun search(query: String, limit: Int, fields: String): List<JsonObject> {
-        val answer = http.getJson("$SITE/search.json") {
-            parameter("q", query)
-            parameter("fields", fields)
-            parameter("limit", limit)
-        }
+        val answer = http.getJson("$SITE/search.json", mapOf("q" to query, "fields" to fields, "limit" to limit))
         if (answer == null || "docs" !in answer) throw SourceException("The search result has no list")
         return answer.objects("docs")
     }
@@ -104,13 +123,27 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
         const val SITE = "https://openlibrary.org"
         const val COVERS = "https://covers.openlibrary.org"
         const val MAX_AUTHOR_REQUESTS = 3
+
+        /** Leaves time for the other requests when the search is slow. */
+        val WORK_SEARCH_TIME = 2.5.seconds
         const val SEARCH_FIELDS = "key,title,author_name,editions,editions.key,editions.title,editions.isbn," +
             "editions.publisher,editions.publish_date"
+        private val log = LoggerFactory.getLogger(OpenLibrary::class.java)
     }
 }
 
 private fun JsonObject.type(): String? = obj("type")?.string("key")
 
-/** Returns the key without its [prefix], for example `OL45804W` for `/works/OL45804W`. */
-private fun JsonObject.key(prefix: String): String? =
-    string("key")?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)
+private val WORK_KEY = Regex("OL[1-9][0-9]{0,11}W")
+private val AUTHOR_KEY = Regex("OL[1-9][0-9]{0,11}A")
+private val ANY = Regex(".*")
+
+private fun JsonObject.editionKey(field: String = "key"): String? =
+    key(field, "/books/", ANY)?.let { validateOpenLibraryKey(it).valueOrNull() }
+
+/**
+ * Returns the key without its [prefix], for example `OL45804W` for `/works/OL45804W`. A key becomes a part of
+ * an address, so a key with another [format] is absent.
+ */
+private fun JsonObject.key(field: String, prefix: String, format: Regex): String? =
+    string(field)?.takeIf { it.startsWith(prefix) }?.removePrefix(prefix)?.takeIf(format::matches)
