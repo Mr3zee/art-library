@@ -49,6 +49,6 @@ A round does these tasks:
 
 | Round | After | Status |
 |---|---|---|
-| M1 | WP2, WP3, WP4, WP6a | In progress |
+| M1 | WP2, WP3, WP4, WP6a | Done |
 | M2 | WP5d, WP5b | Planned |
 
