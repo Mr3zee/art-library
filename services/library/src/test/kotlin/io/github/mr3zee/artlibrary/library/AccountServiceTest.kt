@@ -35,6 +35,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.status
@@ -241,6 +242,32 @@ class AccountServiceTest {
     }
 
     @Test
+    fun renewsStoredSessionOnlyAfterFiveMinutes() = test {
+        val token = register("ann").sessionToken
+        fun expiry() = select("SELECT extract(epoch FROM expires_at)::bigint FROM session") { it.getLong(1) }.single()
+        val first = expiry()
+        assertEquals((clock.now() + 30.days).epochSeconds, first)
+
+        clock.advance(5.minutes)
+        resolve(token)
+        assertEquals(first, expiry())
+
+        clock.advance(1.seconds)
+        resolve(token)
+        assertEquals((clock.now() + 30.days).epochSeconds, expiry())
+    }
+
+    @Test
+    fun useOfSessionDoesNotWaitForItsRow() = test {
+        val token = register("ann").sessionToken
+        duringTransaction("SELECT * FROM session FOR UPDATE") {
+            withTimeout(5.seconds) { resolve(token) }
+            clock.advance(1.hours)
+            withTimeout(5.seconds) { resolve(token) }
+        }
+    }
+
+    @Test
     fun deletesExpiredSessionsAndInvites() = test {
         val ann = register("ann").account.id
         signIn("ann")
@@ -305,6 +332,29 @@ class AccountServiceTest {
         signIn("ann")
     }
 
+    @Test
+    fun raiseOfParametersDuringCheckKeepsCorrectPassword() {
+        val passwords = CountingHasher()
+        test(passwords = passwords) {
+            val ann = register("ann")
+            val old = Argon2PasswordHasher(Argon2Cost(memoryKib = 1024, iterations = 1)).hash(PASSWORD)
+            val calls = listOf<suspend () -> Unit>(
+                { signIn("ann") },
+                { changePassword(ann.account.id, ann.sessionToken, PASSWORD, "new password") },
+            )
+            for (call in calls) {
+                execute("UPDATE account SET password_hash = '$old'")
+                // Another device signs in after the check of the old hash, and replaces the hash.
+                passwords.afterVerify = {
+                    passwords.afterVerify = null
+                    signIn("ann")
+                }
+                call()
+            }
+            signIn("ann", "new password")
+        }
+    }
+
     // Attempt limits.
 
     @Test
@@ -313,9 +363,16 @@ class AccountServiceTest {
         register("bob")
         repeat(3) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x") } }
         assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann") }
-        // The limit comes before the check of the session and the password.
-        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { changePassword(ann.account.id, "x", "x", "new password") }
-        assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { changePassword(ann.account.id, "x", "x", "x") }
+        // Wrong sign-ins don't block the owner of a session.
+        val (id, token) = ann.account.id to ann.sessionToken
+        changePassword(id, token, PASSWORD, "new password")
+        changePassword(id, token, "new password", PASSWORD)
+
+        repeat(3) { assertStatus(GrpcStatusCode.PERMISSION_DENIED) { changePassword(id, token, "x", "new password") } }
+        // The limit comes after the values, and before the session and the password.
+        assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { changePassword(id, "x", "x", "x") }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { changePassword(id, "x", "x", "new password") }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { changePassword(id, token, PASSWORD, "new password") }
 
         repeat(3) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("nobody", "x") } }
         assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("nobody", "x") }
@@ -388,7 +445,9 @@ class AccountServiceTest {
         assertStatus(GrpcStatusCode.UNAUTHENTICATED) { changePassword(id, "x", "x", "new password") }
         assertStatus(GrpcStatusCode.UNAUTHENTICATED) { changePassword(id, bob.sessionToken, PASSWORD, "new password") }
         for (wrong in listOf("x", "a".repeat(201))) {
-            assertStatus(GrpcStatusCode.PERMISSION_DENIED) { changePassword(id, ann.sessionToken, wrong, "new password") }
+            assertStatus(GrpcStatusCode.PERMISSION_DENIED) {
+                changePassword(id, ann.sessionToken, wrong, "new password")
+            }
         }
         signIn("ann")
         clock.advance(30.days + 1.hours)

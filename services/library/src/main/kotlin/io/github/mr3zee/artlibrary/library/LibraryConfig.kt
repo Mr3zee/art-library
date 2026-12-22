@@ -8,8 +8,8 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 
 /**
  * @property instanceName the name on the sign-in screen
- * @property attemptLimits the limits for sign-in, and the same limits again for registration. They have no
- *   environment variable.
+ * @property attemptLimits the limits for sign-in, for registration, and for changes of a password. Each of the
+ *   three has its own count. The limits have no environment variable.
  */
 data class LibraryConfig(
     val grpc: GrpcServiceConfig,

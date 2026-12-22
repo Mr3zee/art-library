@@ -21,7 +21,8 @@ class LargeLibraryTest {
         runBlocking {
             val account = server.register("ann").account.id
             // Two bytes for each character in UTF-8: the reviews have 60 MB.
-            server.execute(insertItems(account, count = 3_000, review = "repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})"))
+            val review = "repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})"
+            server.execute(insertItems(account, count = 3_000, review))
             val calls = AccountCalls(server.library, account)
             val (library, duration) = measureTimedValue { calls.get() }
             println("GetLibrary with 3,000 items and 60 MB of reviews: $duration")
@@ -73,6 +74,7 @@ class LargeLibraryTest {
             FROM generate_series(1, $count) number
             RETURNING id
         )
-        INSERT INTO read (id, item_id, date, rating, review) SELECT gen_random_uuid(), id, '2020-03', 8, $review FROM new_item
+        INSERT INTO read (id, item_id, date, rating, review)
+        SELECT gen_random_uuid(), id, '2020-03', 8, $review FROM new_item
     """.trimIndent()
 }

@@ -18,7 +18,13 @@ interface PasswordHasher {
     fun isOutdated(hash: String): Boolean
 }
 
-/** The cost of one hash. The default is a minimum configuration of the OWASP Password Storage Cheat Sheet. */
+/**
+ * The cost of one hash. The default is a minimum configuration of the OWASP Password Storage Cheat Sheet.
+ *
+ * Before you raise the default, make the response times equal again. Until its next sign-in, an account keeps
+ * a hash with the old cost. A wrong password for this account gets a faster answer than an unknown user name,
+ * so the time shows that the account exists.
+ */
 data class Argon2Cost(val memoryKib: Int = 19_456, val iterations: Int = 2, val parallelism: Int = 1)
 
 /**
@@ -67,7 +73,8 @@ class Argon2PasswordHasher(private val cost: Argon2Cost = Argon2Cost()) : Passwo
 
     private class Encoded(val cost: Argon2Cost, val salt: ByteArray, val hash: ByteArray) {
         override fun toString(): String = with(cost) {
-            "\$argon2id\$v=19\$m=$memoryKib,t=$iterations,p=$parallelism\$${base64.encode(salt)}\$${base64.encode(hash)}"
+            val parameters = "m=$memoryKib,t=$iterations,p=$parallelism"
+            "\$argon2id\$v=19\$$parameters\$${base64.encode(salt)}\$${base64.encode(hash)}"
         }
 
         companion object {

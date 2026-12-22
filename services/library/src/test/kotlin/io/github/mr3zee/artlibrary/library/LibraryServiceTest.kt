@@ -235,7 +235,8 @@ class LibraryServiceTest {
         calls.setStatus(item, custom(status.uppercase())).applied()
         assertEquals(custom(status), item(item).status)
 
-        for (wrong in listOf(ItemStatus {}, builtIn(BuiltInStatus.UNSPECIFIED), builtIn(BuiltInStatus.UNRECOGNIZED(9)))) {
+        val unspecified = builtIn(BuiltInStatus.UNSPECIFIED)
+        for (wrong in listOf(ItemStatus {}, unspecified, builtIn(BuiltInStatus.UNRECOGNIZED(9)))) {
             invalid { calls.setStatus("x", wrong) }
         }
         for (id in listOf("x", "", unknown)) notFound { calls.setStatus(item, custom(id)) }
@@ -601,6 +602,30 @@ class LibraryServiceTest {
                 assertEquals(library.items.map { it.id }.toSet(), library.shelves.single().itemIds.toSet())
             }
             writes.await()
+        }
+    }
+
+    @Test
+    fun changeThatFailsAtCommitRunsOnce() = TestServer().use { server ->
+        runBlocking {
+            val calls = AccountCalls(server.library, server.register("ann").account.id)
+            // A rollback doesn't reset a sequence, so it counts the attempts.
+            server.execute("CREATE SEQUENCE attempts")
+            server.execute(
+                "CREATE FUNCTION fail_commit() RETURNS trigger LANGUAGE plpgsql AS " +
+                    "'BEGIN PERFORM nextval(''attempts''); RAISE EXCEPTION ''No commit''; END'",
+            )
+            server.execute(
+                "CREATE CONSTRAINT TRIGGER fail_commit AFTER INSERT ON item " +
+                    "DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_commit()",
+            )
+            assertStatus(GrpcStatusCode.INTERNAL) { calls.addItem(CART, 0) }
+            val attempts = server.select("SELECT last_value, is_called FROM attempts") {
+                it.getInt(1) to it.getBoolean(2)
+            }
+            assertEquals(listOf(1 to true), attempts)
+            assertEquals(0, calls.get().revision)
+            assertEquals(0, calls.get().items.size)
         }
     }
 

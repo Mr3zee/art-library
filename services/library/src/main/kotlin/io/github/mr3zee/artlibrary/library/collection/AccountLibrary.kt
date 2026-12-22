@@ -54,7 +54,8 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun item(id: String): Item =
         parseId(id)?.let { items(listOf(it)).singleOrNull() } ?: notFound("This book isn't in your library.")
 
-    fun items(ids: List<Uuid>): List<Item> = items((ItemTable.accountId eq accountId) and (ItemTable.id eq anyFrom(ids)))
+    fun items(ids: List<Uuid>): List<Item> =
+        items((ItemTable.accountId eq accountId) and (ItemTable.id eq anyFrom(ids)))
 
     /** Returns the items in the order of their positions. */
     private fun items(condition: Op<Boolean>): List<Item> {

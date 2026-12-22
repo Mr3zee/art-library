@@ -26,6 +26,7 @@ fun startLibrary(
         registrationMode = config.registrationMode,
         passwords = passwords,
         signInLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
+        passwordChangeLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
         registrationLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
         clock = clock,
     )

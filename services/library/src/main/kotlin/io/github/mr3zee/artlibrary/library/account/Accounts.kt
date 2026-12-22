@@ -21,23 +21,27 @@ import io.github.mr3zee.artlibrary.library.notFound
 import io.github.mr3zee.artlibrary.library.nowInMicros
 import io.github.mr3zee.artlibrary.library.orInvalid
 import io.github.mr3zee.artlibrary.library.parseId
+import io.github.mr3zee.artlibrary.library.toKotlin
 import io.github.mr3zee.artlibrary.library.toSql
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.less
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.statements.StatementType
+import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.javatime.JavaOffsetDateTimeColumnType
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
-import org.jetbrains.exposed.v1.jdbc.updateReturning
 
 /**
  * Accounts, sessions, and invites. `account.proto` has the rules and the order of the errors.
@@ -45,7 +49,8 @@ import org.jetbrains.exposed.v1.jdbc.updateReturning
  * A password hash is slow, so no function computes it inside a transaction. After the hash, the
  * transaction checks the state again.
  *
- * @param signInLimiter also limits the changes of a password, because they check the same password
+ * @param passwordChangeLimiter is separate from [signInLimiter], so that wrong sign-ins of a stranger don't
+ *   block the owner of a session
  */
 class Accounts(
     private val database: ServiceDatabase,
@@ -53,6 +58,7 @@ class Accounts(
     private val registrationMode: RegistrationMode,
     private val passwords: PasswordHasher,
     private val signInLimiter: AttemptLimiter,
+    private val passwordChangeLimiter: AttemptLimiter,
     private val registrationLimiter: AttemptLimiter,
     private val clock: Clock,
 ) {
@@ -143,19 +149,55 @@ class Accounts(
         val found = database.query {
             AccountTable.selectAll().where { AccountTable.userName eq name }.singleOrNull()
         }
-        val hash = found?.get(AccountTable.passwordHash)
-        if (!passwords.verify(password, hash) || found == null || hash == null) wrongCredentials()
-        val newHash = if (passwords.isOutdated(hash)) passwords.hash(password) else hash
-
-        val signedIn = database.change {
-            val account = lockAccount(found[AccountTable.id])
-            // The password changed after the check, and the change ended all sessions.
-            if (account[AccountTable.passwordHash] != hash) wrongCredentials()
-            if (newHash != hash) setPassword(account[AccountTable.id], newHash)
-            SignedIn(account.toAccount(), startSession(account[AccountTable.id]))
+        if (found == null) {
+            passwords.verify(password, hash = null)
+            wrongCredentials()
         }
+
+        val (signedIn, hash) = changeWithPassword(found, password, { wrongCredentials() }) { account ->
+            val session = SignedIn(account.toAccount(), startSession(account[AccountTable.id]))
+            session to account[AccountTable.passwordHash]
+        }
+        if (passwords.isOutdated(hash)) replaceHash(signedIn.account.id, hash, passwords.hash(password))
         signInLimiter.reset(userName)
         return signedIn
+    }
+
+    /**
+     * Checks [password], then runs [change] with the locked account. The stored hash can change between the
+     * two steps: a sign-in raised its cost, or the password is another one. Then the check runs once more.
+     *
+     * @param check runs before the comparison of the hashes, so its error comes first
+     */
+    private suspend fun <T : Any> changeWithPassword(
+        found: ResultRow,
+        password: String,
+        wrong: () -> Nothing,
+        check: () -> Unit = {},
+        change: JdbcTransaction.(ResultRow) -> T,
+    ): T {
+        var hash = found[AccountTable.passwordHash]
+        repeat(2) {
+            if (!passwords.verify(password, hash)) wrong()
+            val (result, currentHash) = database.change {
+                val account = lockAccount(found[AccountTable.id])
+                check()
+                val currentHash = account[AccountTable.passwordHash]
+                (if (currentHash == hash) change(account) else null) to currentHash
+            }
+            if (result != null) return result
+            hash = currentHash
+        }
+        wrong()
+    }
+
+    /** Does nothing when the password changed after the sign-in. */
+    private suspend fun replaceHash(accountId: Uuid, old: String, new: String) {
+        database.change {
+            AccountTable.update({ (AccountTable.id eq accountId) and (AccountTable.passwordHash eq old) }) {
+                it[passwordHash] = new
+            }
+        }
     }
 
     private fun wrongCredentials(): Nothing =
@@ -163,11 +205,28 @@ class Accounts(
 
     suspend fun resolveSession(token: String): Account = database.change {
         val now = clock.now()
-        val session = SessionTable.updateReturning(
-            returning = listOf(SessionTable.accountId),
-            where = { (SessionTable.tokenHash eq Secrets.hash(token)) and (SessionTable.expiresAt greater now.toSql()) },
-        ) { it[expiresAt] = (now + SESSION_LIFETIME).toSql() }.singleOrNull() ?: noSession()
+        val tokenHash = Secrets.hash(token)
+        val session = SessionTable.selectAll()
+            .where { (SessionTable.tokenHash eq tokenHash) and (SessionTable.expiresAt greater now.toSql()) }
+            .singleOrNull() ?: noSession()
+        val newExpiry = now + SESSION_LIFETIME
+        if (newExpiry - session[SessionTable.expiresAt].toKotlin() > SESSION_RENEWAL_STEP) {
+            renewSession(tokenHash, newExpiry)
+        }
         AccountTable.selectAll().where { AccountTable.id eq session[SessionTable.accountId] }.single().toAccount()
+    }
+
+    /** A page sends many requests at the same time. One of them renews the session, and the others don't wait. */
+    private fun renewSession(tokenHash: ByteArray, newExpiry: Instant) {
+        val rowIsFree = !SessionTable.selectAll()
+            .where {
+                (SessionTable.tokenHash eq tokenHash) and
+                    (SessionTable.expiresAt less (newExpiry - SESSION_RENEWAL_STEP).toSql())
+            }
+            .forUpdate(ForUpdateOption.PostgreSQL.ForUpdate(ForUpdateOption.PostgreSQL.MODE.SKIP_LOCKED))
+            .empty()
+        if (!rowIsFree) return
+        SessionTable.update({ SessionTable.tokenHash eq tokenHash }) { it[expiresAt] = newExpiry.toSql() }
     }
 
     suspend fun endSession(token: String) {
@@ -188,24 +247,18 @@ class Accounts(
         val found = database.query { findAccount(accountId) } ?: accountNotFound()
         val id = found[AccountTable.id]
         val userName = found[AccountTable.userName]
-        signInLimiter.acquire(userName)
+        passwordChangeLimiter.acquire(userName)
 
         val tokenHash = Secrets.hash(token)
         database.query { checkSession(tokenHash, id) }
-        val hash = found[AccountTable.passwordHash]
-        if (currentPassword.length > AccountLimits.PASSWORD_MAX_LENGTH || !passwords.verify(currentPassword, hash)) {
-            wrongPassword()
-        }
+        if (currentPassword.length > AccountLimits.PASSWORD_MAX_LENGTH) wrongPassword()
         val newHash = passwords.hash(newPassword)
 
-        database.change {
-            val account = lockAccount(id)
-            checkSession(tokenHash, id)
-            if (account[AccountTable.passwordHash] != hash) wrongPassword()
-            setPassword(id, newHash)
+        changeWithPassword(found, currentPassword, { wrongPassword() }, check = { checkSession(tokenHash, id) }) {
+            AccountTable.update({ AccountTable.id eq id }) { it[passwordHash] = newHash }
             SessionTable.deleteWhere { (SessionTable.accountId eq id) and (SessionTable.tokenHash neq tokenHash) }
         }
-        signInLimiter.reset(userName)
+        passwordChangeLimiter.reset(userName)
     }
 
     private fun wrongPassword(): Nothing = fail(ErrorKind.FORBIDDEN, "The current password is wrong.")
@@ -219,10 +272,6 @@ class Accounts(
                 (SessionTable.expiresAt greater clock.now().toSql())
         }
         if (sessions.empty()) noSession()
-    }
-
-    private fun setPassword(accountId: Uuid, hash: String) {
-        AccountTable.update({ AccountTable.id eq accountId }) { it[passwordHash] = hash }
     }
 
     private fun JdbcTransaction.startSession(accountId: Uuid): String {
@@ -255,6 +304,9 @@ class Accounts(
 
     private companion object {
         val SESSION_LIFETIME = 30.days
+
+        /** A use of a session changes the stored expiry only when the expiry moves by more than this time. */
+        val SESSION_RENEWAL_STEP = 5.minutes
         val INVITE_LIFETIME = 7.days
 
         /** The service has no other advisory lock. */

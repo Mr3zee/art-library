@@ -74,6 +74,16 @@ class TestServer(
         connect { it.createStatement().use { statement -> statement.execute(sql) } }
     }
 
+    /** Runs [block] while another transaction, which ran [sql], is open. */
+    suspend fun duringTransaction(sql: String, block: suspend () -> Unit) {
+        DriverManager.getConnection(database.jdbcUrl, database.user, database.password).use { connection ->
+            connection.autoCommit = false
+            connection.createStatement().use { it.execute(sql) }
+            block()
+            connection.rollback()
+        }
+    }
+
     fun <T> select(sql: String, read: (ResultSet) -> T): List<T> = connect { connection ->
         connection.createStatement().use { statement ->
             statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(read(rows)) } }
