@@ -1,0 +1,281 @@
+syntax = "proto3";
+
+// DRAFT for milestone 2. The build doesn't compile this file. See docs/federation.md.
+package artlibrary.federation.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.federation.v1";
+
+// The library of a user, for a friend on another instance. The package has no call that changes a library.
+//
+// The rules and errors at InstanceService apply. More rules for all calls:
+// - The receiver checks before the first message that the friendship is active, belongs to the calling
+//   instance, and has `reader_user_name` as the friend. Before each later message, it checks that the friendship is
+//   still active and that the visible data still has the same `version`. Otherwise the stream ends with NOT_FOUND or
+//   ABORTED. A change that the friend can't see never ends a stream.
+// - The first valid read of the friend also confirms a friendship that waits for the OK to ConfirmFriendship.
+// - NOT_FOUND with the reason `NOT_FRIENDS` has the same description for an unknown ID, a waiting request, an ended
+//   friendship, and a wrong reader. It isn't final: the caller closes the room and marks the friend as "not
+//   available", and it keeps its record.
+// - FAILED_PRECONDITION with the reason `FRIENDSHIP_PAUSED` goes only to the matching friend. The friendship can
+//   continue later: federation is off for the account of the owner, or the signature has another key than the one
+//   that is stored for this friendship.
+// - The caller checks the signed trailer after the last message, before it uses any part of the answer.
+// - The caller doesn't store an answer. See "Caching" in docs/federation.md.
+// - The instance of the owner removes everything that the owner hides before it creates the answer (P-042,
+//   P-043, P-044). For a hidden item, the answer is the same as when the item doesn't exist:
+//   - The lists have only visible items. The position of an item is its index in the list, so the visible items
+//     have the positions 0, 1, 2, and so on, without a gap.
+//   - No field has a stored position, a board, a number of hidden items, or the revision of the library.
+//   - A shelf with only hidden items is an empty shelf.
+//   - The cover of a hidden item is NOT_FOUND, with the same reason and description as an unknown item.
+service SharedLibraryService {
+  // Returns the room of the owner. The first message is `header`. All other messages are `batch`.
+  //
+  // All messages are from the same moment. A message has at most 1 MiB. The stream has at most 64 MiB, after the
+  // decompression. The stream is complete only when it ends with a signed OK. The caller discards any other stream.
+  //
+  // Errors:
+  // - NOT_FOUND, `NOT_FRIENDS`: see the rules at the service. It can also end a stream that started.
+  // - FAILED_PRECONDITION, `FRIENDSHIP_PAUSED`: see the rules at the service.
+  // - ABORTED: the visible data changed before the answer was complete, or the receiver stops. The caller tries one
+  //   more time.
+  // - RESOURCE_EXHAUSTED, `LIBRARY_TOO_LARGE`: the visible library breaks a limit of v1. A retry doesn't help.
+  // - RESOURCE_EXHAUSTED, `RATE_LIMITED`: see the common errors.
+  rpc ReadSharedLibrary(ReadSharedLibraryRequest) returns (stream ReadSharedLibraryResponse);
+
+  // Returns the cover of one visible item. The first message is `header`. All other messages are `chunk`.
+  //
+  // The request has the item and not the key of the cover. So a friend can't ask for the covers of other
+  // users of the receiver.
+  //
+  // Errors:
+  // - NOT_FOUND, `NOT_FRIENDS`: see the rules at the service.
+  // - NOT_FOUND, `NO_COVER`: the owner has no visible item with this ID, or the item has no cover.
+  // - FAILED_PRECONDITION, `FRIENDSHIP_PAUSED`: see the rules at the service.
+  // - ABORTED: as for ReadSharedLibrary.
+  rpc ReadSharedCover(ReadSharedCoverRequest) returns (stream ReadSharedCoverResponse);
+}
+
+message ReadSharedLibraryRequest {
+  // 16 bytes.
+  bytes friendship_id = 1;
+  // The user of the calling instance who opens the library.
+  string reader_user_name = 2;
+  // The `version` of the answer that the caller still shows. When the visible data is the same, the answer has
+  // only a header with `unchanged`.
+  optional bytes known_version = 3;
+  // The features of the caller, as in GetCapabilitiesResponse. The receiver uses a higher limit or a new form of
+  // the answer only when its feature is in the list.
+  repeated string features = 4;
+}
+
+// The caller rejects the complete answer only for these errors in its structure:
+// - A limit for the size or the number of messages, items, shelves, statuses, or reads is broken.
+// - The first message isn't `header`, or a second `header` follows.
+// - Two shelves, items, or statuses have the same ID, or an item is in two lists or two times in one list.
+// - An ID in a list has no item, an item is in no list, or a status ID or an item ID in `more_reads` is unknown.
+// - The number of items isn't `item_count`.
+//
+// For a wrong single value, the caller uses a fallback and keeps the rest:
+// - A text that is too long: cut at the limit. An empty title or name: a placeholder.
+// - An optional field with a wrong value, for example a date, a rating, a color, a size, or an ISBN: not set.
+// - A list that is too long inside one edition, for example the authors: cut at the limit.
+//
+// A message without a known `part` is ignored, but it counts for the signature.
+message ReadSharedLibraryResponse {
+  oneof part {
+    SharedLibraryHeader header = 1;
+    SharedLibraryBatch batch = 2;
+  }
+}
+
+message SharedLibraryHeader {
+  // 1 to 60 characters.
+  string owner_display_name = 1;
+  // In the order of the bookcase. At most 500.
+  repeated SharedShelf shelves = 2;
+  // Absent: the owner doesn't show the wishlist. An empty cart is present.
+  optional SharedCart cart = 3;
+  // Only the statuses that a visible item has. At most 100.
+  repeated SharedCustomStatus custom_statuses = 4;
+  // The number of visible items: the sum of the items in all batches. At most 20,000.
+  int32 item_count = 5;
+  // 16 bytes. A hash of the visible data of this answer. A change of a hidden book doesn't change it.
+  bytes version = 6;
+  // True: the data has the `known_version` of the request. All other fields except `version` are not set, and no
+  // batch follows.
+  bool unchanged = 7;
+}
+
+// An ID in these messages is an opaque text of 1 to 36 characters: letters, digits, and `-`. It
+// is valid only for this owner.
+
+message SharedShelf {
+  string id = 1;
+  // 1 to 60 characters.
+  string name = 2;
+  // From left to right. Only visible items.
+  repeated string item_ids = 3;
+}
+
+message SharedCart {
+  // In the order of the cart. Only visible items.
+  repeated string item_ids = 1;
+}
+
+message SharedCustomStatus {
+  string id = 1;
+  // 1 to 30 characters.
+  string name = 2;
+  // `#rrggbb` in lowercase.
+  string color = 3;
+}
+
+message SharedLibraryBatch {
+  // Each item has its edition. Two items never have the same edition.
+  repeated SharedItem items = 1;
+  // More reads of items that this batch or an earlier batch has. The sender uses it when one item doesn't fit into
+  // one message. They follow the reads that the caller already has.
+  repeated SharedItemReads more_reads = 2;
+}
+
+message SharedItemReads {
+  string item_id = 1;
+  repeated SharedRead reads = 2;
+}
+
+message SharedItem {
+  string id = 1;
+  SharedEdition edition = 2;
+  // Present for each item on a shelf. Absent for each item on the cart.
+  optional SharedStatus status = 3;
+  optional SharedBookFormat format = 4;
+  // Newest date first, as the owner sees them. A field that the owner hides is absent. The number of reads is
+  // visible also when all fields are hidden. At most 1,000 for one item, with `more_reads`.
+  repeated SharedRead reads = 5;
+}
+
+// Without a known arm, or with an unknown built-in status, the room shows the book without a ribbon.
+message SharedStatus {
+  oneof kind {
+    SharedBuiltInStatus built_in = 1;
+    string custom_status_id = 2;
+  }
+}
+
+enum SharedBuiltInStatus {
+  SHARED_BUILT_IN_STATUS_UNSPECIFIED = 0;
+  SHARED_BUILT_IN_STATUS_UNREAD = 1;
+  SHARED_BUILT_IN_STATUS_READING = 2;
+  SHARED_BUILT_IN_STATUS_READ = 3;
+  SHARED_BUILT_IN_STATUS_POSTPONED = 4;
+  SHARED_BUILT_IN_STATUS_DROPPED = 5;
+}
+
+// Unknown: not set.
+enum SharedBookFormat {
+  SHARED_BOOK_FORMAT_UNSPECIFIED = 0;
+  SHARED_BOOK_FORMAT_PAPER = 1;
+  SHARED_BOOK_FORMAT_EBOOK = 2;
+  SHARED_BOOK_FORMAT_AUDIOBOOK = 3;
+}
+
+message SharedRead {
+  // `2015`, `2015-03`, or `2015-03-14`. Absent: the owner hides the dates.
+  optional string date = 1;
+  // 1 to 10. Absent: no rating, or the owner hides the ratings.
+  optional int32 rating = 2;
+  // At most 10,000 characters. Absent: no review, or the owner hides the reviews.
+  optional string review = 3;
+}
+
+// The metadata that the room draws. It has no account ID and no ID of the catalog of the owner.
+message SharedEdition {
+  // The edition at the public source. A visitor who copies the book imports it from this source. Absent for a
+  // manual edition. When the caller doesn't know the source, it handles the edition as one without a key.
+  optional SharedEditionKey source_key = 1;
+  // 1 to 500 characters.
+  string title = 2;
+  // At most 500 characters.
+  optional string subtitle = 3;
+  // At most 50 names of at most 200 characters.
+  repeated string authors = 4;
+  // At most 200 characters.
+  optional string publisher = 5;
+  // `2015`, `2015-03`, or `2015-03-14`.
+  optional string publish_date = 6;
+  // 13 digits, no separators.
+  optional string isbn13 = 7;
+  // 1 to 100,000.
+  optional int32 page_count = 8;
+  // The size of the closed book. 1 to 2,000 each.
+  optional int32 height_mm = 9;
+  optional int32 width_mm = 10;
+  optional int32 thickness_mm = 11;
+  // ISO 639 code in lowercase: 2 or 3 letters.
+  optional string language = 12;
+  optional SharedCover cover = 13;
+}
+
+message SharedEditionKey {
+  SharedEditionSource source = 1;
+  // The key of the edition at the source, for example `OL7353617M`. At most 40 characters: letters, digits, `_`,
+  // `-`. With another value, the edition has no source key.
+  string key = 2;
+}
+
+// Unknown: the edition has no source key.
+enum SharedEditionSource {
+  SHARED_EDITION_SOURCE_UNSPECIFIED = 0;
+  SHARED_EDITION_SOURCE_OPEN_LIBRARY = 1;
+  SHARED_EDITION_SOURCE_GOOGLE_BOOKS = 2;
+}
+
+// It has no hash and no key of the image. A hash can tell which photo another instance has.
+message SharedCover {
+  // The size of the LARGE image in pixels. 1 to 2,000 each.
+  int32 width = 1;
+  int32 height = 2;
+  // 1 to 5 colors as `#rrggbb` in lowercase, most dominant first.
+  repeated string dominant_colors = 3;
+}
+
+message ReadSharedCoverRequest {
+  // 16 bytes.
+  bytes friendship_id = 1;
+  string reader_user_name = 2;
+  string item_id = 3;
+  // Absent, unspecified, or unknown: LARGE.
+  optional SharedCoverSize size = 4;
+}
+
+// The same sizes as `CoverSize` in the catalog.
+enum SharedCoverSize {
+  SHARED_COVER_SIZE_UNSPECIFIED = 0;
+  // The longest side has at most 256 pixels.
+  SHARED_COVER_SIZE_SMALL = 1;
+  // The longest side has at most 768 pixels.
+  SHARED_COVER_SIZE_MEDIUM = 2;
+  // The stored image. The longest side has at most 2,000 pixels.
+  SHARED_COVER_SIZE_LARGE = 3;
+}
+
+// The caller sends no byte to the browser before it checked the signed trailer. It rejects the image when the sum of
+// the chunks isn't `total_bytes`, when it isn't a JPEG, or when a side has more than 2,000 pixels.
+message ReadSharedCoverResponse {
+  oneof part {
+    SharedCoverHeader header = 1;
+    // 1 byte to 64 KiB (65,536 bytes).
+    bytes chunk = 2;
+  }
+}
+
+message SharedCoverHeader {
+  // Always a JPEG. At most 8 MiB (8,388,608 bytes).
+  int64 total_bytes = 1;
+  // The size of the returned image in pixels.
+  int32 width = 2;
+  int32 height = 3;
+  // The image is larger than the requested size. See `CoverHeader.fallback` in the catalog.
+  bool fallback = 4;
+}

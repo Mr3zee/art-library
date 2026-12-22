@@ -1,0 +1,109 @@
+syntax = "proto3";
+
+// DRAFT for milestone 2. The build doesn't compile this file. See docs/federation.md.
+package artlibrary.federation.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.federation.v1";
+
+// The messages that change a friendship between users of two instances.
+//
+// The rules and errors at InstanceService apply. More rules for all calls:
+// - `friendship_id` is 16 random bytes that the requesting instance creates. The receiver stores it together
+//   with the domain of the caller. The ID of another instance is an unknown ID.
+// - An account has at most one live record for one address. The table "Messages and states" in docs/federation.md
+//   has the new state and the answer for each state and each message.
+// - Each call is idempotent. The sender repeats a call until it gets a signed OK or a signed final error. See
+//   "Retries and delivery" in docs/federation.md.
+// - A message for an existing record counts only when its signature has the key that is stored for this friendship. With
+//   another key of the same domain, it changes nothing in every state. ConfirmFriendship and EndFriendship then
+//   return FAILED_PRECONDITION with the reason `FRIENDSHIP_PAUSED`. It isn't final: the sender keeps the message.
+// - The sender keeps one order for all messages of one of its users to one address.
+// - Only two things end a friendship: EndFriendship with a valid signature, and a signed NOT_FOUND as the answer to
+//   ConfirmFriendship. No other error ends one.
+// - An end is final. No call makes the same `friendship_id` active again. A new friendship has a new ID.
+// - No call returns a list of friends, or tells whether a user exists.
+service FriendshipService {
+  // Delivers a friend request to a user of the receiver.
+  //
+  // OK means only that the receiver got the request. The receiver answers before it looks for the user. So
+  // the answer and its time are the same in all these cases:
+  // - The user got the request.
+  // - No user has the name.
+  // - The user blocked the sender or its domain, or accepts no requests from other instances.
+  // - The list of waiting requests of the user is full, or the sending domain has no free place in it.
+  // - The user declined an earlier request of this sender, and it isn't expired.
+  // - The receiver has a request with this `friendship_id`. It ignores the second one.
+  // - The invite proof is wrong or expired. The receiver handles the request as one without a proof.
+  // - The recipient has a live record for the sender with another key. The request never counts as an agreement then.
+  //
+  // When the recipient has a waiting request to the sender, both users agreed. The receiver accepts this request and
+  // sends ConfirmFriendship with its ID.
+  //
+  // Errors: only the common errors.
+  rpc RequestFriendship(RequestFriendshipRequest) returns (RequestFriendshipResponse);
+
+  // Tells the requesting instance that its request was accepted. After OK, the friendship is active on both
+  // instances. A repeated call for an active friendship returns OK.
+  //
+  // When both users sent a request at the same time, each instance can accept the request of the other one. Then two
+  // IDs are live. The friendship gets the smaller ID, compared as unsigned bytes. The caller stores the ID in the
+  // answer.
+  //
+  // Errors:
+  // - NOT_FOUND: no request with one of the two IDs and these two users waits for this answer. The sender canceled
+  //   it, it expired, or it never existed. The caller ends its own record, when it still has this ID.
+  // - FAILED_PRECONDITION, `FRIENDSHIP_PAUSED`: see the rules at the service.
+  rpc ConfirmFriendship(ConfirmFriendshipRequest) returns (ConfirmFriendshipResponse);
+
+  // Tells the other instance that a request was canceled or a friendship ended. The caller already stopped
+  // all access before this call. An unknown ID is not an error.
+  //
+  // The message has no reason. So the other user can't distinguish a removal from a block.
+  //
+  // Errors:
+  // - FAILED_PRECONDITION, `FRIENDSHIP_PAUSED`: see the rules at the service.
+  rpc EndFriendship(EndFriendshipRequest) returns (EndFriendshipResponse);
+}
+
+message RequestFriendshipRequest {
+  // 16 bytes.
+  bytes friendship_id = 1;
+  // A user of the calling instance. 3 to 30 characters: `a` to `z`, digits, `_`, `-`.
+  string sender_user_name = 2;
+  // 1 to 60 characters. The receiver shows it next to the address, never in place of the address.
+  string sender_display_name = 3;
+  // A user of the receiver. The same rules as for `sender_user_name`.
+  string recipient_user_name = 4;
+  // 32 bytes. Proves that the sender has an invite code of the recipient, without sending the code. See "Invite
+  // links" in docs/federation.md. With a valid proof, the receiver accepts the request at once. The proof is valid
+  // only for this sender, this recipient, and this `friendship_id`.
+  optional bytes invite_proof = 5;
+}
+
+message RequestFriendshipResponse {}
+
+message ConfirmFriendshipRequest {
+  // The accepted request. 16 bytes.
+  bytes friendship_id = 1;
+  // The user of the calling instance who accepted.
+  string accepter_user_name = 2;
+  // 1 to 60 characters.
+  string accepter_display_name = 3;
+  // The user of the receiver who sent the request.
+  string requester_user_name = 4;
+  // The own request of the accepter to the same user, when the acceptance replaced it. 16 bytes. The receiver
+  // ignores a RequestFriendship with this ID that arrives later.
+  optional bytes superseded_friendship_id = 5;
+}
+
+message ConfirmFriendshipResponse {
+  // The ID of the active friendship. 16 bytes. It is one of the two IDs in the request.
+  bytes friendship_id = 1;
+}
+
+message EndFriendshipRequest {
+  // The current or the superseded ID. 16 bytes.
+  bytes friendship_id = 1;
+}
+
+message EndFriendshipResponse {}
