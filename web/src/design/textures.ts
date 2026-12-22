@@ -112,7 +112,7 @@ function leather(tokens: Tokens): Texture {
     content: `
       <filter id="grain" x="0" y="0" width="100%" height="100%" color-interpolation-filters="sRGB">
         <feTurbulence type="turbulence" baseFrequency="${String(tokens['texture.leather.grain'])}" numOctaves="3" seed="9" stitchTiles="stitch"/>
-        <feDiffuseLighting surfaceScale="${String(strength * 3)}" lighting-color="#fff"><feDistantLight azimuth="235" elevation="42"/></feDiffuseLighting>
+        <feDiffuseLighting surfaceScale="${String(strength * 3)}" lighting-color="${tokens['color.leather.light']}"><feDistantLight azimuth="235" elevation="42"/></feDiffuseLighting>
         <feColorMatrix values=".7 0 0 0 .03 0 .7 0 0 .03 0 0 .7 0 .03 0 0 0 0 1"/>
       </filter>${layer('grain')}`,
   }

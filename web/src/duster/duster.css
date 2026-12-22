@@ -42,7 +42,7 @@
   pointer-events: auto;
   touch-action: none;
   transform-origin: top;
-  transition: rotate var(--motion-turn) cubic-bezier(0.3, 1.9, 0.5, 1);
+  transition: rotate var(--motion-turn) var(--easing-swing);
 }
 
 .duster-handle[data-in-hand='true'] {
@@ -94,7 +94,7 @@
   padding: calc(var(--mm) * 12) calc(var(--mm) * 3) calc(var(--mm) * 4);
   box-sizing: border-box;
   font-family: var(--font-label);
-  font-size: calc(var(--mm) * 11.4);
+  font-size: var(--size-tag-text);
   font-weight: 600;
   line-height: 1.05;
   color: var(--color-ink-print);

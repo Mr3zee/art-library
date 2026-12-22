@@ -25,6 +25,7 @@ void test('reports each value out of its bounds', () => {
     'light.glow': '0.3',
     'font.label': 'Comic Sans MS',
     'motion.pull': { duration: 9, bounce: 0 },
+    'easing.turn': [2, 0, 0, 1],
     'size.unknown': 1,
   }
   const problems = findDesignProblems(changed(wrong))
@@ -49,10 +50,39 @@ void test('style sheets have no colors, pixels, durations, or font names', () =>
   assert.ok(styles.length > 5)
   for (const { path, text } of styles) {
     const rules = text.replace(/\/\*.*?\*\//gs, '').replace(/\.visually-hidden \{.*?\}/s, '')
-    const found = rules.match(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(|\b(?!0px)[\d.]+px\b|\b[\d.]+m?s\b|font-family: (?!var)[^;]*/gi)
+    const found = rules.match(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(|\b(?!0px)[\d.]+px\b|\b[\d.]+m?s\b|font-family: (?!var)[^;]*|font-size: calc\(var\(--mm\)[^;]*/gi)
     // One pixel between two layers of a book has no visible size.
-    assert.deepEqual((found ?? []).filter((value) => !['1px', '0.55px'].includes(value)), [], path)
+    assert.deepEqual((found ?? []).filter((value) => value !== '1px'), [], path)
   }
+})
+
+const scripts = globSync(`${source}**/*.{ts,tsx}`)
+  .filter((path) => !path.endsWith('.test.ts'))
+  .map((path) => ({ path, text: readFileSync(path, 'utf8').replace(/\/\*[^]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '') }))
+
+void test('components have no colors, durations, or easings', () => {
+  assert.ok(scripts.length > 25)
+  // `linear` is the only named easing, because it has no shape to design.
+  const literals = [
+    /['"`]#[0-9a-f]{3,8}\b/gi,
+    /\b(?:rgb|hsl|oklch)a?\(/g,
+    /\b(?:duration|visualDuration|delay|bounce|velocity)\b\s*:[^,}\n]*?(?<![\w.*/+-]\s?)(?!0(?![.\d]))\d[\d.]*(?=\s*[,}\n])/g,
+    /\bease:\s*(?:['"](?!linear)|\[\s*[\d.])/g,
+    /cubic-bezier\(\s*[\d.]/g,
+  ]
+  for (const { path, text } of scripts) {
+    for (const literal of literals) assert.deepEqual(text.match(literal) ?? [], [], path)
+  }
+})
+
+void test('each token has a use', () => {
+  const all = [...scripts.filter(({ path }) => !path.endsWith('schema.ts')), ...styles].map(({ text }) => text).join()
+  const unused = Object.keys(tokenSchema).filter((name) => {
+    // Components build these names from the status and from the tone of a feather.
+    const isBuilt = name.startsWith('color.ribbon.') || name.startsWith('color.feather.')
+    return !isBuilt && !all.includes(`'${name}'`) && !all.includes(`var(--${name.replaceAll('.', '-')})`)
+  })
+  assert.deepEqual(unused, [])
 })
 
 void test('style sheets use only variables that exist', () => {

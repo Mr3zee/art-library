@@ -42,6 +42,8 @@ function findProblem(spec: TokenSpec, value: unknown): string | null {
         : `must be a number from ${String(spec.min)} to ${String(spec.max)}.`
     case 'font':
       return isFontFamily(value) ? null : 'must be a font of the app.'
+    case 'easing':
+      return isEasing(value) ? null : 'must be four numbers of a cubic Bezier curve.'
     case 'spring':
       return isRecord(value) &&
         isInRange(value['duration'], 0.05, spec.maxDuration) &&
@@ -49,6 +51,15 @@ function findProblem(spec: TokenSpec, value: unknown): string | null {
         ? null
         : `must have a duration from 0.05 to ${String(spec.maxDuration)} and a bounce from 0 to ${String(spec.maxBounce)}.`
   }
+}
+
+/** The time can't go back, so the first and the third number are from 0 to 1. */
+function isEasing(value: unknown) {
+  return (
+    Array.isArray(value) &&
+    value.length === 4 &&
+    value.every((number, index) => (index % 2 === 0 ? isInRange(number, 0, 1) : isInRange(number, -1, 2)))
+  )
 }
 
 function isInRange(value: unknown, min: number, max: number) {

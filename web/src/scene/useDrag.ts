@@ -77,21 +77,43 @@ export function useDrag({ scene, model, getScrolls, scrollBookcase, onClick, onL
   const move = (event: PointerEvent) => {
     const current = press.current
     if (current?.pointerId !== event.pointerId) return
-    pointer.current = { x: event.clientX, y: event.clientY }
-    if (current.isDragging) aim()
-    else if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) > DRAG_DISTANCE_PX) {
-      lift(current)
+    // The release was outside of the window.
+    if (event.pointerType === 'mouse' && event.buttons === 0) {
+      cancel()
+      return
     }
+    pointer.current = { x: event.clientX, y: event.clientY }
+    if (current.isDragging) {
+      aim()
+      return
+    }
+    if (Math.hypot(event.clientX - current.startX, event.clientY - current.startY) <= DRAG_DISTANCE_PX) return
+    // A finger that moves at once scrolls. It lifts a book only with a long press.
+    if (current.isTouch) end()
+    else lift(current)
+  }
+
+  /** Ends the press without a click. A book in the hand goes back. */
+  const cancel = () => {
+    if (press.current?.isDragging) model.putBack()
+    end()
+  }
+
+  const openMenu = (event: Event) => {
+    // A long press with a finger also asks for the menu.
+    if (press.current?.isTouch) event.preventDefault()
+    else cancel()
   }
 
   const release = (event: PointerEvent) => {
     const current = press.current
     if (current?.pointerId !== event.pointerId) return
-    const wasDragging = current.isDragging
-    end()
     if (event.type === 'pointercancel') {
-      if (wasDragging) model.putBack()
-    } else if (wasDragging) model.drop()
+      cancel()
+      return
+    }
+    end()
+    if (current.isDragging) model.drop()
     else onClick(current.itemId)
   }
 
@@ -108,7 +130,13 @@ export function useDrag({ scene, model, getScrolls, scrollBookcase, onClick, onL
     if (getScrolls().bookcase !== before) aim()
   }
 
-  const { move: onMove, release: onRelease, scrollAtEdge: onFrame } = useLatest({ move, release, scrollAtEdge })
+  const {
+    move: onMove,
+    release: onRelease,
+    scrollAtEdge: onFrame,
+    cancel: onCancel,
+    openMenu: onMenu,
+  } = useLatest({ move, release, scrollAtEdge, cancel, openMenu })
 
   useEffect(() => {
     // A browser can't change `touch-action` during a touch, so only this stops the scroll.
@@ -118,14 +146,18 @@ export function useDrag({ scene, model, getScrolls, scrollBookcase, onClick, onL
     window.addEventListener('pointermove', onMove)
     window.addEventListener('pointerup', onRelease)
     window.addEventListener('pointercancel', onRelease)
+    window.addEventListener('blur', onCancel)
+    window.addEventListener('contextmenu', onMenu)
     window.addEventListener('touchmove', onTouchMove, { passive: false })
     return () => {
       window.removeEventListener('pointermove', onMove)
       window.removeEventListener('pointerup', onRelease)
       window.removeEventListener('pointercancel', onRelease)
+      window.removeEventListener('blur', onCancel)
+      window.removeEventListener('contextmenu', onMenu)
       window.removeEventListener('touchmove', onTouchMove)
     }
-  }, [onMove, onRelease])
+  }, [onMove, onRelease, onCancel, onMenu])
 
   useEffect(() => {
     if (!isDragging) return
@@ -139,7 +171,8 @@ export function useDrag({ scene, model, getScrolls, scrollBookcase, onClick, onL
   }, [isDragging, onFrame])
 
   const startPress = (event: ReactPointerEvent<HTMLElement>, itemId: string) => {
-    if (event.button !== 0 || press.current) return
+    // On a Mac, a click with Control opens the menu.
+    if (event.button !== 0 || event.ctrlKey || press.current) return
     const current: Press = {
       itemId,
       pointerId: event.pointerId,
@@ -161,5 +194,5 @@ export function useDrag({ scene, model, getScrolls, scrollBookcase, onClick, onL
     }
   }
 
-  return { grip: { x: gripX, y: gripY }, isDragging, startPress, cancelDrag: end }
+  return { grip: { x: gripX, y: gripY }, isDragging, startPress, cancelDrag: cancel }
 }

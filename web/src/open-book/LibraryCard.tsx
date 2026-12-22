@@ -8,7 +8,7 @@ const RATINGS = Array.from({ length: 10 }, (_, index) => index + 1)
 export function LibraryCard({ book, ref }: { book: BookView; ref: Ref<HTMLDivElement> }) {
   return (
     <>
-      <div className="library-card" ref={ref} tabIndex={-1} role="group" aria-label="Library card">
+      <div className="library-card" ref={ref} tabIndex={0} role="group" aria-label="Library card">
         <div className="library-card-head">
           <span className="library-card-author">{surnames(book.authors)}</span>
           <span className="library-card-title">{book.title}</span>

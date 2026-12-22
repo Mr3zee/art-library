@@ -412,13 +412,16 @@ The files are in `web/src/design`:
 | Color | `#rrggbb` |
 | Number | A number in a range, with a unit: `mm`, `px`, `ms`, `deg`, or a ratio |
 | Font | The name of a font in `fonts.ts` |
+| Easing | The four numbers of a cubic Bezier curve |
 | Spring | A duration and a bounce, each with a maximum |
 
 - A length in `mm` is a millimeter of the room. The scene computes the number of pixels for one millimeter
   from the size of the window, and sets it as `--mm` on an element with `data-scale`. The open book has
   its own scale.
-- A style sheet has no colors, pixels, durations, or font names. `pnpm test` in `web` checks it. A style
-  sheet can have proportions and small lengths in `mm` that give an object its shape.
+- A style sheet has no colors, pixels, durations, text sizes, or font names, and a component has no colors,
+  durations, or easings. `pnpm test` in `web` checks it. The code can have proportions, and small lengths in
+  `mm` that give an object its shape.
+- All texts of a spine have a contrast of at least 4.5 (`web/src/book/spineColors.ts`).
 - To add a token, add it to `schema.ts` and to each design file.
 
 ## Federation (milestone 2)

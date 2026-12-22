@@ -3,11 +3,14 @@ import { animate, motion, useMotionValue, useMotionValueEvent, useTransform, use
 import { useEffect, useEffectEvent, useLayoutEffect } from 'react'
 import { BookBody } from '../book/BookBody.tsx'
 import { tokens } from '../design/design.ts'
-import { prefersReducedMotion, spring } from '../design/motion.ts'
+import { easing, prefersReducedMotion, seconds, spring } from '../design/motion.ts'
 import { atDepth, type Geometry } from '../scene/geometry.ts'
 import type { Spot } from '../scene/rows.ts'
 import { FLAT } from '../book/style.ts'
 import './hand.css'
+
+/** The angle in degrees for a speed of one pixel per second. */
+const SWAY_FOR_SPEED = 0.006
 
 export interface Point {
   x: number
@@ -50,6 +53,7 @@ export function CarriedBook(props: CarriedBookProps) {
   const { book, geometry, from, spot, toPoint, scroll, goal, grip, isRefused } = props
   const { mm, camera } = geometry
   const rest = -tokens['size.setback'] * mm
+  const maxSway = tokens['motion.sway']
   const lift = tokens['motion.lift'] * mm
 
   const x = useMotionValue(0)
@@ -61,11 +65,11 @@ export function CarriedBook(props: CarriedBookProps) {
   const sway = useMotionValue(0)
   const rotate = useTransform(() => sway.get() + shake.get())
   const shadowOffset = useTransform(z, [rest, lift], [0, lift * 0.55])
-  const shadowOpacity = useTransform(z, [rest, lift], [0, 0.75])
+  const shadowOpacity = useTransform(z, [rest, lift], [0, tokens['shadow.strength']])
 
   useMotionValueEvent(speed, 'change', (value) => {
     if (prefersReducedMotion()) return
-    animate(sway, Math.max(-9, Math.min(9, value * 0.006)), spring('motion.settle'))
+    animate(sway, Math.max(-maxSway, Math.min(maxSway, value * SWAY_FOR_SPEED)), spring('motion.settle'))
   })
 
   const moveTo = (point: Point, height: number, name: 'motion.follow' | 'motion.settle' | 'motion.travel') => {
@@ -102,7 +106,7 @@ export function CarriedBook(props: CarriedBookProps) {
       animate(z, near, spring('motion.settle')),
     ])
     if (!isCurrent()) return
-    const slide = { duration: prefersReducedMotion() ? 0 : 0.15, ease: 'easeIn' } as const
+    const slide = { duration: seconds('motion.slide'), ease: easing('easing.drop') }
     // The speed of the book also animates the sway, and an interrupted animation never ends.
     animate(sway, 0, slide)
     animate(depth, FLAT, slide)
@@ -114,11 +118,11 @@ export function CarriedBook(props: CarriedBookProps) {
 
   const start = useEffectEvent((isCurrent: () => boolean) => {
     if (goal === 'land') {
-      animate(depth, 1, { duration: prefersReducedMotion() ? 0 : 0.12 })
+      animate(depth, 1, { duration: seconds('motion.slide') })
       void land(isCurrent)
       return
     }
-    animate(depth, 1, { duration: prefersReducedMotion() ? 0 : 0.16 })
+    animate(depth, 1, { duration: seconds('motion.slide') })
     animate(z, lift, spring('motion.pull'))
     const place = spot && toPoint(spot)
     if (goal === 'hover' && place) moveTo({ x: place.x, y: place.y - 9 * mm }, lift, 'motion.settle')
@@ -134,7 +138,8 @@ export function CarriedBook(props: CarriedBookProps) {
 
   useEffect(() => {
     if (!isRefused || prefersReducedMotion()) return
-    animate(shake, [0, -5, 4, -3, 2, 0], { duration: 0.5 })
+    const angle = tokens['motion.shake-angle']
+    animate(shake, [0, -angle, angle * 0.8, angle * -0.6, angle * 0.4, 0], { duration: seconds('motion.shake') })
   }, [isRefused, shake])
 
   return (

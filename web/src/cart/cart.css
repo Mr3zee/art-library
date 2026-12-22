@@ -177,14 +177,14 @@
 
 .cart-sign-name {
   font-family: var(--font-label);
-  font-size: calc(var(--mm) * 14);
+  font-size: var(--size-sign-text);
   font-weight: 600;
   letter-spacing: 0.04em;
 }
 
 .cart-sign-text {
   font-family: var(--font-handwriting);
-  font-size: calc(var(--mm) * 12.4);
+  font-size: var(--size-sign-note);
   line-height: 0.98;
   color: var(--color-ink-stamp);
 }

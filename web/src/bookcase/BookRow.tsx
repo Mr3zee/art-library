@@ -95,12 +95,12 @@ function relaxAngle(row: RowView, index: number, openIndex: number): number {
   const book = row.books[index]
   if (!open || !book || book.board !== open.board || book.leanDegrees > 0) return 0
   const widest = (Math.asin(Math.min(1, open.book.thicknessMm / book.book.heightMm)) * 180) / Math.PI
-  if (index === openIndex + 1) return -Math.min(3.2, widest * 0.7)
-  if (index === openIndex - 1) return Math.min(1, widest * 0.2)
+  if (index === openIndex + 1) return -Math.min(tokens['motion.relax'], widest * 0.7)
+  if (index === openIndex - 1) return Math.min(tokens['motion.relax'] / 3, widest * 0.2)
   return 0
 }
 
 function pushFrom(distance: number, number: number): Push | null {
   if (distance === 0 || Math.abs(distance) > 4) return null
-  return { number, degrees: Math.sign(distance) * (1.6 / Math.abs(distance)) }
+  return { number, degrees: Math.sign(distance) * (tokens['motion.push'] / Math.abs(distance)) }
 }

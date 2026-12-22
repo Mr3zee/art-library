@@ -5,15 +5,19 @@
  * - `number`: a number in [min, max]. The unit decides the CSS value. `mm` is a millimeter of the room,
  *   so it scales with the scene.
  * - `font`: one of the self-hosted families in `fonts.ts`.
+ * - `easing`: the four numbers of a cubic Bezier curve.
  * - `spring`: a Motion spring. The duration is the time until the object looks settled.
  */
 export type TokenSpec =
   | { type: 'color' }
   | { type: 'number'; unit: Unit; min: number; max: number }
   | { type: 'font' }
+  | { type: 'easing' }
   | { type: 'spring'; maxDuration: number; maxBounce: number }
 
 export type Unit = 'mm' | 'px' | 'ms' | 'deg' | 'ratio'
+
+export type Easing = readonly [number, number, number, number]
 
 export interface Spring {
   duration: number
@@ -22,6 +26,7 @@ export interface Spring {
 
 const color = { type: 'color' } as const
 const font = { type: 'font' } as const
+const easing = { type: 'easing' } as const
 const spring = { type: 'spring', maxDuration: 1.5, maxBounce: 0.6 } as const
 
 function number<const U extends Unit>(unit: U, min: number, max: number) {
@@ -34,10 +39,8 @@ export const tokenSchema = {
   'color.oak.base': color,
   'color.oak.dark': color,
   'color.oak.grain': color,
-  'color.wall.light': color,
   'color.wall.base': color,
   'color.wall.dark': color,
-  'color.floor.light': color,
   'color.floor.base': color,
   'color.brass.light': color,
   'color.brass.base': color,
@@ -55,6 +58,7 @@ export const tokenSchema = {
   'color.feather.base': color,
   'color.feather.dark': color,
   'color.rubber': color,
+  'color.leather.light': color,
   'color.placeholder.cloth': color,
   'color.placeholder.text': color,
   // Inks.
@@ -103,6 +107,12 @@ export const tokenSchema = {
   'size.spine-text.min': number('mm', 4, 8),
   'size.spine-text.max': number('mm', 10, 26),
   'size.label-text': number('mm', 5, 12),
+  'size.sticker-text': number('mm', 5, 10),
+  'size.cover-title': number('mm', 8, 18),
+  'size.cover-author': number('mm', 5, 11),
+  'size.sign-text': number('mm', 9, 18),
+  'size.sign-note': number('mm', 9, 15),
+  'size.tag-text': number('mm', 8, 14),
   'size.print-text': number('px', 11, 20),
   'size.handwriting': number('px', 15, 30),
   'size.stamp-text': number('px', 11, 20),
@@ -141,6 +151,7 @@ export const tokenSchema = {
   'radius.brass': number('mm', 0, 5),
   'shadow.contact': number('mm', 1, 12),
   'shadow.lifted': number('mm', 8, 60),
+  'shadow.strength': number('ratio', 0, 1),
 
   // Motion.
   'motion.pull': spring,
@@ -152,10 +163,26 @@ export const tokenSchema = {
   'motion.open': number('ms', 200, 1500),
   'motion.light': number('ms', 100, 2000),
   'motion.fade': number('ms', 60, 400),
+  'motion.slide': number('ms', 60, 500),
+  'motion.shake': number('ms', 200, 1200),
+  'motion.sweep': number('ms', 500, 3000),
+  'motion.dust': number('ms', 500, 4000),
   'motion.stagger': number('ms', 0, 120),
   'motion.sign': number('ms', 2000, 12000),
   'motion.tip': number('deg', 2, 20),
   'motion.lift': number('mm', 20, 140),
+  'motion.cord': number('mm', 2, 30),
+  'motion.sway': number('deg', 0, 20),
+  'motion.push': number('deg', 0, 6),
+  'motion.relax': number('deg', 0, 8),
+  'motion.swing-angle': number('deg', 0, 60),
+  'motion.shake-angle': number('deg', 0, 15),
+  'easing.pull': easing,
+  'easing.turn': easing,
+  'easing.open': easing,
+  'easing.drop': easing,
+  'easing.rise': easing,
+  'easing.swing': easing,
 } as const satisfies Record<string, TokenSpec>
 
 type Schema = typeof tokenSchema
@@ -165,7 +192,9 @@ type ValueOf<S extends TokenSpec> = S extends { type: 'number' }
   ? number
   : S extends { type: 'spring' }
     ? Spring
-    : string
+    : S extends { type: 'easing' }
+      ? Easing
+      : string
 
 export type Tokens = { readonly [Name in TokenName]: ValueOf<Schema[Name]> }
 

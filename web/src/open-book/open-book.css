@@ -121,7 +121,7 @@
 
 .title-page h2 {
   margin-top: 0.7em;
-  font-size: clamp(var(--size-title-text) * 0.8, var(--size-title-text) * 1.75 - var(--letters) * 0.55px, var(--size-title-text) * 1.6);
+  font-size: clamp(var(--size-title-text) * 0.8, var(--size-title-text) * (1.75 - var(--letters) * 0.02), var(--size-title-text) * 1.6);
   font-weight: 600;
   line-height: 1.12;
 }
@@ -172,6 +172,35 @@
   inset: 0;
   background: var(--color-shadow);
   pointer-events: none;
+}
+
+.library-card:focus-visible {
+  box-shadow: 0 0 calc(var(--mm) * 5) var(--color-focus);
+}
+
+/* A paper tab at the edge of the page, for the keyboard and for a screen reader. It comes out with the focus. */
+.put-back {
+  position: absolute;
+  right: 0;
+  bottom: 12%;
+  padding: 0.35em 1em;
+  border: 0;
+  outline: none;
+  opacity: 0;
+  font-family: var(--font-label);
+  font-size: var(--size-print-text);
+  color: var(--color-ink-print);
+  background: var(--texture-paper) var(--color-paper-base);
+  background-blend-mode: soft-light;
+  border-radius: 0 var(--radius-paper) var(--radius-paper) 0;
+  box-shadow: 0 0 calc(var(--mm) * 5) var(--color-focus);
+  pointer-events: none;
+  transition: translate var(--motion-fade);
+}
+
+.put-back:focus-visible {
+  opacity: 1;
+  translate: 70%;
 }
 
 /* Library card */

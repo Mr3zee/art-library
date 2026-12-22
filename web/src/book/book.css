@@ -179,7 +179,7 @@
 
 .spine-ornament[data-ornament='PANEL'] {
   inset: calc(var(--mm) * 7) 0;
-  background: color-mix(in oklab, var(--book-cloth) 80%, var(--book-ink));
+  background: var(--book-panel);
   border-block: calc(var(--line) * 0.6) solid color-mix(in srgb, var(--book-ink) 60%, transparent);
 }
 
@@ -245,7 +245,6 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  opacity: 0.88;
 }
 
 .spine-text[data-direction='across'] .spine-author {
@@ -257,16 +256,14 @@
   letter-spacing: 0.03em;
 }
 
-/* The call-number label of a library book shows the rating and the year of the latest read. */
-.call-label {
+/* The sticker of a library book shows the rating of the latest read. */
+.sticker {
   position: absolute;
   inset-inline: 0;
   bottom: calc(var(--mm) * 6);
-  height: calc(var(--mm) * 15);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
+  height: calc(var(--mm) * 11);
+  display: grid;
+  place-items: center;
   line-height: 1;
   font-family: var(--font-stamp);
   color: var(--color-ink-print);
@@ -274,14 +271,11 @@
   background-blend-mode: soft-light;
 }
 
-.call-label b {
-  font-size: calc(var(--mm) * 7.4);
+.sticker b {
+  padding-top: 0.12em;
+  font-size: var(--size-sticker-text);
   font-weight: 400;
   color: var(--color-ink-stamp);
-}
-
-.call-label span {
-  font-size: calc(var(--mm) * 5);
 }
 
 /* Ribbon */
@@ -361,14 +355,14 @@
 }
 
 .cover-title {
-  font-size: calc(var(--mm) * 12);
+  font-size: var(--size-cover-title);
   font-weight: 600;
   line-height: 1.12;
   overflow-wrap: anywhere;
 }
 
 .cover-author {
-  font-size: calc(var(--mm) * 7);
+  font-size: var(--size-cover-author);
 }
 
 .cover-image {

@@ -1,5 +1,5 @@
-import type { Spring, TokenName } from './schema.ts'
 import { tokens } from './design.ts'
+import { tokenSchema, type Easing, type Spring, type TokenName } from './schema.ts'
 
 type SpringName = {
   [Name in TokenName]: (typeof tokens)[Name] extends Spring ? Name : never
@@ -16,6 +16,17 @@ export function spring(name: SpringName, delay = 0) {
   return { type: 'spring', visualDuration: duration, bounce, delay } as const
 }
 
-export function seconds(name: 'motion.turn' | 'motion.open' | 'motion.light' | 'motion.fade' | 'motion.stagger'): number {
+type DurationName = {
+  [Name in TokenName]: (typeof tokenSchema)[Name] extends { unit: 'ms' } ? Name : never
+}[TokenName]
+
+export function seconds(name: DurationName): number {
   return prefersReducedMotion() ? 0 : tokens[name] / 1000
+}
+
+type EasingName = Extract<TokenName, `easing.${string}`>
+
+export function easing(name: EasingName): [number, number, number, number] {
+  const [x1, y1, x2, y2]: Easing = tokens[name]
+  return [x1, y1, x2, y2]
 }

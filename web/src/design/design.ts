@@ -25,8 +25,16 @@ export async function applyDesign(): Promise<void> {
   }
 }
 
-/** The spines need the widths of the letters before the first render. */
+/** Latin, Latin Extended, and Cyrillic letters. A font has one file for each group of letters. */
+const SAMPLE_TEXT = 'Aé ŁőŞ Яжї'
+const FONT_TIMEOUT_MS = 2500
+
+/**
+ * The spines need the widths of the letters before the first render. A slow font doesn't stop the app: the
+ * spines are measured again when it arrives, see `useFontVersion`.
+ */
 async function loadFonts() {
   const names = Object.keys(fontFamilies)
-  await Promise.allSettled(names.map((name) => document.fonts.load(`600 16px "${name}"`)))
+  const fonts = names.map((name) => document.fonts.load(`600 16px "${name}"`, SAMPLE_TEXT))
+  await Promise.race([Promise.allSettled(fonts), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
 }

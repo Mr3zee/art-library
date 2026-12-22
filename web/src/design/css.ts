@@ -1,5 +1,5 @@
 import { fontFamilies, isFontFamily } from './fonts.ts'
-import { tokenSchema, type Tokens, type TokenSpec } from './schema.ts'
+import { tokenSchema, type Easing, type Tokens, type TokenSpec } from './schema.ts'
 
 /**
  * The only place that turns tokens into CSS. `size.plank` becomes `--size-plank`.
@@ -21,6 +21,7 @@ export function toStyleSheet(tokens: Tokens): string {
 
 /** Returns `null` for a spring, which only Motion uses. */
 function toCssValue(spec: TokenSpec, value: Tokens[keyof Tokens]): string | null {
+  if (spec.type === 'easing') return `cubic-bezier(${(value as Easing).join(', ')})`
   if (typeof value === 'object') return null
   switch (spec.type) {
     case 'color':

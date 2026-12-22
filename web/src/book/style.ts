@@ -1,4 +1,6 @@
 import type { BookView, RibbonView } from 'art-library-client'
+import { tokens } from '../design/design.ts'
+import { colorsOfSpine } from './spineColors.ts'
 
 export function mm(value: number): string {
   return `calc(var(--mm) * ${String(value)})`
@@ -6,24 +8,24 @@ export function mm(value: number): string {
 
 /** The colors and the size of a book, for the element that holds its faces. */
 export function bookStyle(book: BookView): Record<`--${string}`, string> {
-  const isDark = book.textColor === '#f7f0e0' || book.textColor === '#ffffff'
-  const isGilded = book.binding !== 'PAPER' && isDark && luminance(book.spineColor) < 0.09
+  const colors = book.isPlaceholder
+    ? colorsOfSpine(
+        {
+          spineColor: tokens['color.placeholder.cloth'],
+          textColor: tokens['color.placeholder.text'],
+          binding: book.binding,
+        },
+        tokens,
+      )
+    : colorsOfSpine(book, tokens)
   return {
     '--book-thickness': mm(book.thicknessMm),
     '--book-height': mm(book.heightMm),
     '--book-width': mm(book.widthMm),
-    '--book-cloth': book.isPlaceholder ? 'var(--color-placeholder-cloth)' : book.spineColor,
-    '--book-ink': book.isPlaceholder
-      ? 'var(--color-placeholder-text)'
-      : isGilded
-        ? 'var(--color-ink-gold)'
-        : book.textColor,
+    '--book-cloth': colors.cloth,
+    '--book-ink': colors.ink,
+    '--book-panel': colors.panel,
   }
-}
-
-function luminance(color: string): number {
-  const channel = (start: number) => (parseInt(color.slice(start, start + 2), 16) / 255) ** 2.2
-  return 0.21 * channel(1) + 0.72 * channel(3) + 0.07 * channel(5)
 }
 
 /** A CSS variable for the `style` of a Motion component, which has no type for it. */

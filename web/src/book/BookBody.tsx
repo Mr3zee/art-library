@@ -3,6 +3,7 @@ import { motion, useMotionTemplate, useMotionValue, type MotionValue } from 'mot
 import { memo, useState, type ReactNode } from 'react'
 import { tokens } from '../design/design.ts'
 import { fontFamilies } from '../design/fonts.ts'
+import { useFontVersion } from '../design/useFontVersion.ts'
 import { layOutSpine } from './spineLayout.ts'
 import { bookStyle, cssVariable, mm, ribbonColor } from './style.ts'
 import { surnames } from './text.ts'
@@ -35,7 +36,9 @@ export const BookBody = memo(function BookBody({ book, showsCover = false, depth
 
 export const Spine = memo(function Spine({ book }: { book: BookView }) {
   const layout = layOutSpine(book, tokens)
-  const read = book.reads[0]
+  // The text has another width after a font arrives.
+  useFontVersion()
+  const rating = book.reads[0]?.rating
   const title = (
     <span
       className="spine-title"
@@ -69,10 +72,9 @@ export const Spine = memo(function Spine({ book }: { book: BookView }) {
         {book.authorFirst ? author : title}
         {book.authorFirst ? title : author}
       </div>
-      {read && (
-        <div className="call-label">
-          {read.rating && <b>{read.rating}</b>}
-          {(book.thicknessMm >= 17 || !read.rating) && <span>’{read.date.slice(2, 4)}</span>}
+      {rating && (
+        <div className="sticker">
+          <b>{rating}</b>
         </div>
       )}
       <div className="spine-shade" />

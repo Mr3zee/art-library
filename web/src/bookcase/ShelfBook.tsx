@@ -5,12 +5,14 @@ import { BookBody } from '../book/BookBody.tsx'
 import { mm } from '../book/style.ts'
 import { describeBook } from '../book/text.ts'
 import { tokens } from '../design/design.ts'
-import { prefersReducedMotion, seconds, spring } from '../design/motion.ts'
+import { easing, prefersReducedMotion, seconds, spring } from '../design/motion.ts'
 
 export interface BookActions {
   onPress: (event: PointerEvent<HTMLElement>, itemId: string) => void
   onKey: (event: KeyboardEvent<HTMLElement>, itemId: string) => void
   onFocus: (itemId: string) => void
+  /** Opens the book without a pointer or a key, for example from a screen reader. */
+  onActivate: (itemId: string) => void
 }
 
 /** @property number is different for each push */
@@ -34,6 +36,9 @@ interface ShelfBookProps {
   index: number
   actions: BookActions
 }
+
+/** The start speed of a swing that goes about one degree far. */
+const SPEED_FOR_ANGLE = 18
 
 /** A book that the user looks at is probably the next one to open. */
 function preloadCover(book: BookView) {
@@ -74,7 +79,7 @@ export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
     const delay = index * seconds('motion.stagger')
     const travel = tokens['motion.travel'].duration
     const out = (book.widthMm + (index % 3) * 16) * scale
-    animate(z, [0, out, out, 0], { duration: travel * 2, times: [0, 0.27, 0.68, 1], ease: ['easeOut', 'linear', 'easeIn'], delay })
+    animate(z, [0, out, out, 0], { duration: travel * 2, times: [0, 0.27, 0.68, 1], ease: [easing('easing.rise'), 'linear', easing('easing.drop')], delay })
     animate(rotate, [null, 0, 0, targetAngle], { duration: travel * 2.2, times: [0, 0.2, 0.85, 1], delay })
     const move = spring('motion.travel', delay + travel * 0.45)
     animate(x, targetX, move)
@@ -85,7 +90,7 @@ export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
   const pushDegrees = push?.degrees ?? 0
   useEffect(() => {
     if (pushNumber === undefined || prefersReducedMotion()) return
-    animate(rotate, targetAngle, { ...spring('motion.swing'), velocity: pushDegrees * 18 })
+    animate(rotate, targetAngle, { ...spring('motion.swing'), velocity: pushDegrees * SPEED_FOR_ANGLE })
     // Only a new push moves the book. The other effect follows the target angle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pushNumber])
@@ -123,6 +128,10 @@ export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
         }}
         onPointerDown={(event) => {
           actions.onPress(event, book.itemId)
+        }}
+        onClick={(event) => {
+          // A pointer click has a count, and `onPointerDown` handles it.
+          if (event.detail === 0) actions.onActivate(book.itemId)
         }}
         onKeyDown={(event) => {
           actions.onKey(event, book.itemId)

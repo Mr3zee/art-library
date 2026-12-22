@@ -5,7 +5,7 @@ import { Cover, Spine } from '../book/BookBody.tsx'
 import { bookStyle, cssVariable, FLAT, mm, ribbonColor } from '../book/style.ts'
 import { dateText, formatName, statusName } from '../book/text.ts'
 import { tokens } from '../design/design.ts'
-import { prefersReducedMotion, seconds, spring } from '../design/motion.ts'
+import { easing, prefersReducedMotion, seconds, spring } from '../design/motion.ts'
 import type { Geometry } from '../scene/geometry.ts'
 import type { Point } from '../hand/CarriedBook.tsx'
 import { LibraryCard } from './LibraryCard.tsx'
@@ -53,6 +53,7 @@ export function OpenBook({ book, geometry, getPlace, isOpen, onClose, onReturned
   const coverAngle = useTransform(hinge, (value) => 90 + value)
   const pageShade = useTransform(hinge, [-180, -90, 0], [0, 0.35, 0.8])
   const card = useRef<HTMLDivElement>(null)
+  const dialog = useRef<HTMLDivElement>(null)
 
   const pullOut = useEffectEvent(async (isCurrent: () => boolean) => {
     const place = getPlace()
@@ -69,40 +70,40 @@ export function OpenBook({ book, geometry, getPlace, isOpen, onClose, onReturned
       return
     }
     const slide = book.widthMm * geometry.mm * 0.72
-    const pull = { duration: seconds('motion.turn') * 0.62, ease: [0.5, 0, 0.3, 1] } as const
+    const pull = { duration: seconds('motion.turn') * 0.62, ease: easing('easing.pull') }
     animate(depth, 1, pull)
     animate(y, place.y - 5 * geometry.mm, pull)
     await animate(z, slide, pull)
     if (!isCurrent()) return
-    const turning = { duration: seconds('motion.turn'), ease: [0.45, 0, 0.2, 1] } as const
+    const turning = { duration: seconds('motion.turn'), ease: easing('easing.turn') }
     animate(x, (width - pageWidth) / 2, turning)
     animate(y, readingY, turning)
     animate(scale, 1, turning)
-    animate(turn, -90, { ...turning, ease: [0.4, 0, 0.2, 1.06] })
+    animate(turn, -90, turning)
     await animate(z, readingZ, turning)
     if (!isCurrent()) return
-    const opening = { duration: seconds('motion.open'), ease: [0.5, 0, 0.25, 1] } as const
+    const opening = { duration: seconds('motion.open'), ease: easing('easing.open') }
     animate(x, width / 2, opening)
     animate(hinge, -180, opening)
   })
 
   const putBack = useEffectEvent(async (isCurrent: () => boolean) => {
     if (!prefersReducedMotion()) {
-      const closing = { duration: seconds('motion.open') * 0.72, ease: [0.5, 0, 0.4, 1] } as const
+      const closing = { duration: seconds('motion.open') * 0.72, ease: easing('easing.open') }
       // A book that isn't open yet has less to close.
       const share = Math.min(1, Math.abs(hinge.get()) / 180)
       animate(x, (width - pageWidth) / 2, { ...closing, duration: closing.duration * share })
       await animate(hinge, 0, { ...closing, duration: closing.duration * share })
       if (!isCurrent()) return
       const place = getPlace()
-      const turning = { duration: seconds('motion.turn') * 0.9, ease: [0.45, 0, 0.25, 1] } as const
+      const turning = { duration: seconds('motion.turn') * 0.9, ease: easing('easing.turn') }
       animate(x, place.x, turning)
       animate(y, place.y - 5 * geometry.mm, turning)
       animate(scale, shelfScale, turning)
       animate(turn, 0, turning)
       await animate(z, book.widthMm * geometry.mm * 0.6, turning)
       if (!isCurrent()) return
-      const slide = { duration: seconds('motion.turn') * 0.42, ease: [0.5, 0, 0.8, 0.6] } as const
+      const slide = { duration: seconds('motion.turn') * 0.42, ease: easing('easing.drop') }
       animate(depth, FLAT, slide)
       animate(y, place.y, slide)
       await animate(z, shelfZ, slide)
@@ -119,6 +120,23 @@ export function OpenBook({ book, geometry, getPlace, isOpen, onClose, onReturned
     } else void putBack(isCurrent)
     return () => {
       isActive = false
+    }
+  }, [isOpen])
+
+  // The focus stays in the book. The listener is on the window, because a click can remove the focus.
+  useEffect(() => {
+    if (!isOpen) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab' || !dialog.current) return
+      const stops = [...dialog.current.querySelectorAll<HTMLElement>('[tabindex="0"], button, input, textarea, a[href]')]
+      const current = stops.findIndex((stop) => stop === document.activeElement)
+      const next = current < 0 ? 0 : current + (event.shiftKey ? -1 : 1)
+      stops.at(next % stops.length)?.focus({ preventScroll: true })
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
     }
   }, [isOpen])
 
@@ -148,7 +166,9 @@ export function OpenBook({ book, geometry, getPlace, isOpen, onClose, onReturned
       <motion.div
         className="reader-book"
         data-scale
+        ref={dialog}
         role="dialog"
+        aria-modal
         aria-label={book.title}
         style={{
           ...bookStyle(book),
@@ -169,6 +189,9 @@ export function OpenBook({ book, geometry, getPlace, isOpen, onClose, onReturned
             <div className="page-block-board" />
             <div className="page-block-edges" />
             <TitlePage book={book} />
+            <button type="button" className="put-back" onClick={onClose}>
+              Put back
+            </button>
             <motion.div className="page-shade" style={{ opacity: pageShade }} />
           </div>
 

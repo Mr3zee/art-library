@@ -2,7 +2,7 @@ import { animate, motion, useMotionValue, AnimatePresence } from 'motion/react'
 import { useEffect, useEffectEvent, useRef, type PointerEvent, type RefObject } from 'react'
 import { cssVariable, mm } from '../book/style.ts'
 import { tokens } from '../design/design.ts'
-import { prefersReducedMotion, seconds, spring } from '../design/motion.ts'
+import { easing, prefersReducedMotion, seconds, spring } from '../design/motion.ts'
 import type { Geometry, Rect } from '../scene/geometry.ts'
 import { Feathers } from './Feathers.tsx'
 import './duster.css'
@@ -37,7 +37,8 @@ export function Duster(props: DusterProps) {
   const y = useMotionValue(hook.y)
   const rotate = useMotionValue(0)
   const size = useMotionValue(1)
-  const isSweeping = useRef(false)
+  /** The number of the running sweep, or 0. A sweep that another motion stopped never ends. */
+  const activeSweep = useRef(0)
   const tags = useRef<HTMLDivElement>(null)
 
   const goTo = (point: { x: number; y: number }, angle: number, name: 'motion.follow' | 'motion.travel') => {
@@ -59,11 +60,12 @@ export function Duster(props: DusterProps) {
   })
 
   const settle = useEffectEvent(() => {
+    if (isInHand) activeSweep.current = 0
     // Over a shelf, the duster is near the reader and holds all tags.
     animate(size, shelf ? 1.22 : 1, spring('motion.travel'))
     if (shelf) goTo({ x: shelf.left + shelf.width / 2 + 100 * scale, y: shelf.top + 34 * scale }, 90, 'motion.travel')
     else if (isInHand) goTo({ x: x.get() - 20 * scale, y: y.get() - 14 * scale }, 24, 'motion.travel')
-    else if (!isSweeping.current) goTo(hook, 0, 'motion.travel')
+    else if (activeSweep.current === 0) goTo(hook, 0, 'motion.travel')
   })
   useEffect(() => {
     settle()
@@ -71,14 +73,16 @@ export function Duster(props: DusterProps) {
 
   const run = useEffectEvent(async () => {
     if (!sweep || prefersReducedMotion()) return
-    isSweeping.current = true
+    const { number } = sweep
+    activeSweep.current = number
     const { left, top, width, height } = sweep.rect
-    const duration = tokens['motion.travel'].duration * 2.4
+    const duration = seconds('motion.sweep')
     animate(rotate, [90, 130, 100, 135, 105, 130, 60], { duration })
     animate(y, [top + 30 * scale, top + height * 0.4, top + height * 0.3, top + height * 0.45, top + height * 0.35], { duration })
     await animate(x, [left + width, left + width * 0.7, left + width * 0.45, left + width * 0.2, left + 30 * scale], { duration })
-    isSweeping.current = false
-    if (!isInHand) goTo(hook, 0, 'motion.travel')
+    if (activeSweep.current !== number) return
+    activeSweep.current = 0
+    goTo(hook, 0, 'motion.travel')
   })
   const sweepNumber = sweep?.number
   useEffect(() => {
@@ -105,6 +109,10 @@ export function Duster(props: DusterProps) {
           aria-label="Feather duster: tidy up a shelf"
           onPointerDown={(event) => {
             if (event.button === 0 && !isInHand) props.onTake(event)
+          }}
+          onClick={(event) => {
+            // A pointer click has a count, and `onPointerDown` handles it.
+            if (event.detail === 0 && !isInHand) props.onTake(null)
           }}
           onKeyDown={(event) => {
             if (event.key !== 'Enter' && event.key !== ' ') return
@@ -144,7 +152,7 @@ export function Duster(props: DusterProps) {
                 className="duster-tag"
                 tabIndex={index === 0 ? 0 : -1}
                 style={cssVariable('--string', mm(20 + ((index * 13) % 22)))}
-                initial={{ rotate: 34 - index * 6, y: -20 * scale, opacity: 0 }}
+                initial={{ rotate: tokens['motion.swing-angle'] - index * 6, y: -20 * scale, opacity: 0 }}
                 animate={{ rotate: ((index * 7) % 5) - 2, y: 0, opacity: 1 }}
                 whileHover={{ rotate: 0, y: 4 * scale }}
                 whileFocus={{ rotate: 0, y: 4 * scale }}
@@ -185,7 +193,10 @@ function Dust({ rect, scale }: { rect: Rect; scale: number }) {
         }}
         initial={{ opacity: 0 }}
         animate={{ opacity: [0, 0.85, 0], x: (((index * 43) % 60) - 40) * scale, y: -(20 + ((index * 17) % 50)) * scale }}
-        transition={{ duration: 1.7 + ((index * 23) % 10) / 8, delay: (1 - start) * 1, ease: 'easeOut' }}
+        transition={{ duration: seconds('motion.dust') * (0.8 + ((index * 23) % 10) / 20),
+          delay: (1 - start) * seconds('motion.sweep') * 0.7,
+          ease: easing('easing.rise'),
+        }}
       />
     )
   })
