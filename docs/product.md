@@ -42,6 +42,7 @@ A user adds a book in one of three ways (P-022):
 ## Shelves
 
 - A user has one bookcase with named shelves (P-016).
+- A wide bookcase has two or more bays. The named shelves fill the bays in turn (P-028).
 - A named shelf is a section of the bookcase with one or more boards. When a board is full, the section gets one more board (P-025).
 - The user drags a book to a shelf and to a position on the shelf. The server saves the arrangement.
 - The tidy-up action sorts one shelf by author, title, date, rating, or color.
@@ -56,6 +57,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Wishlist | Library cart next to the bookcase | Drag a book from the cart to a shelf to move it to the library. |
 | Book details | The book | Pull the book from the shelf. The book turns its cover to the user and opens. |
 | Reads | Library card in the pocket of the book | Write a date and a review on a new line. Stamp the rating. |
+| Latest rating | Sticker at the foot of the spine | The sticker shows the rating of the latest read (P-027). |
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
 | Add a book | Card catalog drawer | Type an ISBN or a title on an index card. The book comes out of the drawer. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
