@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.catalog
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
+import io.github.mr3zee.artlibrary.catalog.v1.CoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
@@ -44,10 +45,12 @@ import java.security.MessageDigest
 import java.sql.DriverManager
 import java.util.HexFormat
 import java.util.UUID
+import javax.imageio.ImageIO
 import kotlin.io.path.createFile
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readBytes
+import kotlin.io.path.writeBytes
 import kotlin.io.path.walk
 import kotlin.random.Random
 import kotlin.test.Test
@@ -635,5 +638,68 @@ class CatalogServiceTest {
         // A new upload repairs the storage.
         assertEquals(cover, catalog.upload(png))
         assertEquals(2, catalog.read(cover.key).size)
+    }
+
+    private fun List<ReadCoverResponse>.header() = (first().part as ReadCoverResponse.Part.Header).value
+
+    private fun List<ReadCoverResponse>.content() =
+        drop(1).map { (it.part as ReadCoverResponse.Part.Chunk).value.toByteArray() }.reduce(ByteArray::plus)
+
+    private suspend fun CatalogService.read(key: String, coverSize: CoverSize) =
+        readCover(ReadCoverRequest { coverKey = key; size = coverSize }).toList()
+
+    @Test
+    fun readsEachCoverSize() = withCatalog { catalog ->
+        val upload = stripes(1_500, Color.RED to 600, Color.BLUE to 400).encode("jpeg").withJpegExif(1)
+        val cover = catalog.upload(upload, "image/jpeg")
+        val stored = catalog.read(cover.key)
+        assertEquals(1_000 to 1_500, stored.header().width to stored.header().height)
+
+        for ((size, expected) in listOf(CoverSize.SMALL to (171 to 256), CoverSize.MEDIUM to (512 to 768))) {
+            val first = catalog.read(cover.key, size)
+            val header = first.header()
+            val image = ImageIO.read(first.content().inputStream())
+            assertEquals(expected, header.width to header.height)
+            assertEquals(expected, image.width to image.height)
+            assertEquals("image/jpeg" to first.content().size.toLong(), header.contentType to header.totalBytes)
+            assertFalse(header.fallback)
+            assertTrue(Color(image.getRGB(10, 10)).red > 200)
+            assertTrue(Color(image.getRGB(image.width - 10, 10)).blue > 200)
+            assertFalse("Exif" in String(first.content(), Charsets.ISO_8859_1))
+            assertContentEquals(first.content(), catalog.read(cover.key, size).content())
+        }
+        for (size in listOf(CoverSize.LARGE, CoverSize.UNSPECIFIED)) {
+            assertContentEquals(stored.content(), catalog.read(cover.key, size).content())
+        }
+        assertEquals(3, coverDir.walk().count { it.isRegularFile() })
+        assertFails(GrpcStatusCode.NOT_FOUND) { catalog.read("0".repeat(64), CoverSize.SMALL) }
+    }
+
+    @Test
+    fun neverMakesCoverLarger() = withCatalog { catalog ->
+        val small = catalog.upload(png)
+        val limit = catalog.upload(stripes(256, Color.RED to 100).encode("png"))
+        for (cover in listOf(small, limit)) for (size in listOf(CoverSize.SMALL, CoverSize.MEDIUM)) {
+            val read = catalog.read(cover.key, size)
+            assertEquals(cover.width to cover.height, read.header().width to read.header().height)
+            assertContentEquals(catalog.read(cover.key).content(), read.content())
+            assertFalse(read.header().fallback)
+        }
+        assertEquals(2, coverDir.walk().count { it.isRegularFile() })
+    }
+
+    @Test
+    fun returnsStoredCoverWhenTheSmallerOneFails() = withCatalog { catalog ->
+        val cover = catalog.upload(stripes(300, Color.RED to 200).encode("png"))
+        val file = coverDir.walk().single { it.isRegularFile() }
+        val content = file.readBytes()
+        file.writeBytes("damaged".encodeToByteArray())
+        val fallback = catalog.read(cover.key, CoverSize.SMALL)
+        assertEquals("damaged", fallback.content().decodeToString())
+        assertEquals(200 to 300, fallback.header().width to fallback.header().height)
+        assertTrue(fallback.header().fallback)
+
+        file.writeBytes(content)
+        assertFalse(catalog.read(cover.key, CoverSize.SMALL).header().fallback)
     }
 }

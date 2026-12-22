@@ -40,6 +40,8 @@ internal fun Edition.toApi() = BookEdition(
 internal fun Cover.toApi() = BookCover(
     key = key,
     coverUrl = "/api/v1/covers/$key",
+    smallUrl = "/api/v1/covers/$key?size=small",
+    mediumUrl = "/api/v1/covers/$key?size=medium",
     width = width,
     height = height,
     dominantColors = dominantColors,

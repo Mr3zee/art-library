@@ -19,12 +19,16 @@ internal class CoverConverter(
      * Returns `null` when [timeLimit] is over. A conversion that didn't start yet never starts then. Nothing can
      * stop a decoder, so a running conversion continues without a caller.
      */
-    suspend fun convert(content: ByteArray, contentType: String, timeLimit: Duration): CoverImage? {
-        val conversion = scope.async(Dispatchers.Default) { mutex.withLock { convert(content, contentType) } }
+    suspend fun convert(content: ByteArray, contentType: String, timeLimit: Duration): CoverImage? =
+        run(timeLimit) { convert(content, contentType) }
+
+    /** Runs another conversion with the rules of [convert]. */
+    suspend fun <T : Any> run(timeLimit: Duration, conversion: suspend () -> T): T? {
+        val running = scope.async(Dispatchers.Default) { mutex.withLock { conversion() } }
         try {
-            return withTimeoutOrNull(timeLimit) { conversion.await() }
+            return withTimeoutOrNull(timeLimit) { running.await() }
         } finally {
-            conversion.cancel()
+            running.cancel()
         }
     }
 }

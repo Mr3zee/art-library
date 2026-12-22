@@ -72,6 +72,7 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
             customStatuses = emptyList(),
             editions = emptyList(),
             revision = 0,
+            accountId = account.id,
         )
         return MemoryAccount(account, password, library).also { accounts[userName] = it }
     }

@@ -83,11 +83,14 @@ internal class CatalogGrpcService(
     }
 
     override fun readCover(message: ReadCoverRequest): Flow<ReadCoverResponse> = flow {
-        withStatus { covers.open(message.coverKey) }.use { cover ->
+        withStatus { covers.open(message.coverKey, message.size.toDomain()) }.use { cover ->
             val size = withContext(Dispatchers.IO) { cover.file.size() }
             val header = CoverHeader {
                 contentType = cover.contentType
                 totalBytes = size
+                width = cover.size.width
+                height = cover.size.height
+                fallback = cover.isFallback
             }
             emit(ReadCoverResponse { part = ReadCoverResponse.Part.Header(header) })
             while (true) {

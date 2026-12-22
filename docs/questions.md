@@ -1,0 +1,11 @@
+# Questions for the stakeholder
+
+The coordinator adds a question here when the stakeholder isn't available. Each question has the default that the
+work uses until the stakeholder answers. An answer becomes a row in the [decision log](DECISIONS.md), and the
+question leaves this list.
+
+| ID | Question | Default in use | Asked |
+|---|---|---|---|
+| Q-001 | The deny rules for destructive commands are in `.claude/settings.local.json`, but the running session didn't load them. Will you open `/permissions` one time or restart the session? | The agents follow the written rules in each brief. | 2026-12-22 |
+| Q-002 | A long agent ran out of context without an automatic compaction. Do you want a project agent definition with an earlier compaction point (`autoCompactWindow`)? | No definition. Each agent gets one stage and writes a notes file. | 2026-12-23 |
+| Q-003 | The editing view models use these defaults. Do you want to change one? Undo for 8 seconds after a removal. A date such as `3/4/2015` is refused as ambiguous. A new read starts without a date. A valid ISBN in the card catalog brings its book without Enter. The books of a removed custom status become unread. A bulk list takes ISBNs only. | The defaults as listed. | 2026-12-23 |

@@ -29,6 +29,7 @@ data class Shelf(val id: Uuid, val name: String, val itemIds: List<Uuid>)
 data class CustomStatus(val id: Uuid, val name: String, val color: String)
 
 data class Library(
+    val accountId: Uuid,
     val shelves: List<Shelf>,
     val cart: List<Uuid>,
     val items: List<Item>,

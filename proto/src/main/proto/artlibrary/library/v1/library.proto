@@ -333,6 +333,8 @@ message GetLibraryResponse {
   repeated Item items = 3;
   CustomStatuses custom_statuses = 4;
   int64 revision = 5;
+  // The account that owns the library: the `account_id` of the request.
+  string account_id = 6;
 }
 
 message AddItemRequest {

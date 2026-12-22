@@ -235,6 +235,7 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
                 items = library.items.map { it.toProto() }
                 customStatuses = CustomStatuses { statuses = library.customStatuses.map { it.toProto() } }
                 revision = library.revision
+                accountId = message.accountId
             }
         }
 

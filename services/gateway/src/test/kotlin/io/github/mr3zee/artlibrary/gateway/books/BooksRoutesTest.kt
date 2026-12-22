@@ -2,7 +2,6 @@ package io.github.mr3zee.artlibrary.gateway.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookResponse
 import io.github.mr3zee.artlibrary.api.books.BookSearchResponse
@@ -27,6 +26,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
+import io.github.mr3zee.artlibrary.gateway.covers.apiCover
 import io.github.mr3zee.artlibrary.gateway.json
 import io.github.mr3zee.artlibrary.gateway.read
 import io.github.mr3zee.artlibrary.gateway.signedIn
@@ -278,7 +278,7 @@ private val apiEdition = BookEdition(
     thicknessMm = 3,
     isbn10 = "0140328726",
     isbn13 = "9780140328721",
-    cover = BookCover("k", "/api/v1/covers/k", width = 2, height = 3, dominantColors = listOf("#112233")),
+    cover = apiCover,
     source = BookSource.OPEN_LIBRARY,
     sourceKey = "OL1M",
 )

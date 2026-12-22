@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.api
 
+import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
@@ -61,6 +62,18 @@ class JsonFormatTest {
                 items = listOf(item),
                 editions = listOf(BookEdition("e", "T", source = BookSource.MANUAL, sourceKey = "e")),
             ),
+        )
+    }
+
+    @Test
+    fun coverWithoutSizesHasOneAddress() {
+        assertJson(
+            """{"key":"k","coverUrl":"/k","width":2,"height":3,"dominantColors":["#112233"]}""",
+            BookCover("k", "/k", 2, 3, listOf("#112233"), smallUrl = "/k", mediumUrl = "/k"),
+        )
+        assertJson(
+            """{"key":"k","coverUrl":"/k","width":2,"height":3,"dominantColors":[],"smallUrl":"/s","mediumUrl":"/m"}""",
+            BookCover("k", "/k", 2, 3, emptyList(), smallUrl = "/s", mediumUrl = "/m"),
         )
     }
 
