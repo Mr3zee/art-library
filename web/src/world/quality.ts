@@ -1,15 +1,12 @@
-import { useEffect, useState } from 'react'
-import type { Engine } from './Engine.ts'
-
 /** More pixels than this aren't visible, and they cost time and memory. */
 export const MAX_PIXEL_RATIO = 2
 
-interface Quality {
+export interface Quality {
   pixelRatio: number
   shadowSize: number
 }
 
-const LEVELS: readonly [Quality, ...Quality[]] = [
+export const LEVELS: readonly [Quality, ...Quality[]] = [
   { pixelRatio: 2, shadowSize: 2048 },
   { pixelRatio: 1.5, shadowSize: 2048 },
   { pixelRatio: 1.25, shadowSize: 1024 },
@@ -19,27 +16,36 @@ const SAMPLE = 24
 /** A frame of a motion that is longer than this looks rough. */
 const SLOW_MS = 24
 const LONGEST_MS = 200
+/** Fewer pixels help when the time of a frame gets shorter than this part. */
+const HELPS = 0.85
 
 /**
- * Lowers the quality when the motions of the scene are slow. It measures only frames that follow each other, so a
- * scene at rest changes nothing. The quality doesn't go up again, because it would go up and down.
+ * Chooses the level of the quality from the times of the frames. It goes down while the motions are slow, and not up
+ * again, because it would go up and down. When the lowest level is as slow as the first one, the pixels aren't the cause:
+ * Safari draws only 30 frames in a second in the Low Power Mode. The best quality comes back then, and it stays.
  */
-export function useQuality(engine: Engine | null): Quality {
-  const [level, setLevel] = useState(0)
-  useEffect(() => {
-    if (!engine) return
-    const times: number[] = []
-    engine.watchFrameTime((milliseconds) => {
-      if (milliseconds > LONGEST_MS) return
-      times.push(milliseconds)
-      if (times.length < SAMPLE) return
-      const median = times.sort((a, b) => a - b)[SAMPLE / 2] ?? 0
-      times.length = 0
-      if (median > SLOW_MS) setLevel((last) => Math.min(LEVELS.length - 1, last + 1))
-    })
-    return () => {
-      engine.watchFrameTime(null)
+export class QualityControl {
+  level = 0
+  private readonly times: number[] = []
+  private first = 0
+  private isDone = false
+
+  /** Takes the time of a frame that follows another one. Returns `true` when the level changed. */
+  add(milliseconds: number): boolean {
+    if (this.isDone || milliseconds > LONGEST_MS) return false
+    this.times.push(milliseconds)
+    if (this.times.length < SAMPLE) return false
+    const median = this.times.sort((a, b) => a - b)[SAMPLE / 2] ?? 0
+    this.times.length = 0
+    if (median <= SLOW_MS) return false
+    if (this.level === 0) this.first = median
+    if (this.level < LEVELS.length - 1) {
+      this.level++
+      return true
     }
-  }, [engine])
-  return LEVELS[level] ?? LEVELS[0]
+    this.isDone = true
+    if (median < this.first * HELPS) return false
+    this.level = 0
+    return true
+  }
 }
