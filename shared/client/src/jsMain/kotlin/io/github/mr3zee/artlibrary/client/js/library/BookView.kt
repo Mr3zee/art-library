@@ -1,0 +1,64 @@
+@file:OptIn(ExperimentalJsExport::class)
+
+package io.github.mr3zee.artlibrary.client.js.library
+
+import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.client.library.BookFace
+import io.github.mr3zee.artlibrary.client.library.Ribbon
+
+/**
+ * A book. The lengths are in millimeters and the colors are `#rrggbb`.
+ *
+ * @property isPlaceholder the catalog doesn't have the edition of the book
+ * @property binding `CLOTH`, `PAPER`, or `LEATHER`
+ * @property ornament `NONE`, `RULES`, `DOUBLE_RULES`, `PANEL`, or `RAISED_BANDS`
+ * @property typeface `OLD_STYLE`, `MODERN`, `CONDENSED`, or `GEOMETRIC`
+ * @property ribbon the status, or `null` for a book on the cart
+ * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
+ * @property reads newest first
+ */
+@JsExport
+class BookView internal constructor(internal val face: BookFace) {
+    val itemId: String = face.itemId
+    val isPlaceholder: Boolean = face.edition == null
+    val title: String = face.title
+    val subtitle: String? = face.edition?.subtitle
+    val authors: Array<String> = face.authors.toTypedArray()
+    val publisher: String? = face.edition?.publisher
+    val publishDate: String? = face.edition?.publishDate
+    val pageCount: Int? = face.edition?.pageCount
+    val coverUrl: String? = face.edition?.cover?.coverUrl
+    val thicknessMm: Int = face.look.thicknessMm
+    val heightMm: Int = face.look.heightMm
+    val widthMm: Int = face.look.widthMm
+    val spineColor: String = face.look.spineColor.toString()
+    val textColor: String = face.look.textColor.toString()
+    val binding: String = face.look.binding.name
+    val ornament: String = face.look.ornament.name
+    val typeface: String = face.look.typeface.name
+    val authorFirst: Boolean = face.look.authorFirst
+    val ribbon: RibbonView? = face.ribbon?.let(::RibbonView)
+    val format: String? = face.format?.name
+    val reads: Array<ReadView> = face.reads.map(::ReadView).toTypedArray()
+}
+
+/**
+ * @property status the name of the built-in status, or `null` for a status of the user
+ * @property name the name of the status of the user, or `null` for a built-in status
+ * @property color the color of the status of the user, or `null` for a built-in status
+ */
+@JsExport
+class RibbonView internal constructor(ribbon: Ribbon) {
+    val status: String? = (ribbon as? Ribbon.BuiltIn)?.status?.name
+    val name: String? = (ribbon as? Ribbon.Custom)?.name
+    val color: String? = (ribbon as? Ribbon.Custom)?.color?.toString()
+}
+
+/** @property date `2015`, `2015-03`, or `2015-03-14` */
+@JsExport
+class ReadView internal constructor(read: BookRead) {
+    val id: String = read.id
+    val date: String = read.date
+    val rating: Int? = read.rating
+    val review: String? = read.review
+}

@@ -1,0 +1,187 @@
+@file:OptIn(ExperimentalJsExport::class)
+
+package io.github.mr3zee.artlibrary.client.js.library
+
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.client.js.JsGateway
+import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.toViewSource
+import io.github.mr3zee.artlibrary.client.library.BookFace
+import io.github.mr3zee.artlibrary.client.library.BookRow
+import io.github.mr3zee.artlibrary.client.library.BookcaseState
+import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
+import io.github.mr3zee.artlibrary.client.library.CarryDirection
+import io.github.mr3zee.artlibrary.client.library.Duster
+import io.github.mr3zee.artlibrary.client.library.Loading
+import io.github.mr3zee.artlibrary.client.library.Notice
+import io.github.mr3zee.artlibrary.client.library.PlacedBook
+import io.github.mr3zee.artlibrary.client.library.TidyUp
+import io.github.mr3zee.artlibrary.domain.ShelfSort
+
+@JsExport
+@JsName("createBookcaseViewModel")
+fun createJsBookcaseViewModel(gateway: JsGateway): JsBookcaseViewModel =
+    JsBookcaseViewModel(BookcaseViewModel(gateway.library))
+
+/** The ID of the cart in [RowView.id] and in [JsBookcaseViewModel.carryOver]. */
+@JsExport
+fun getCartRowId(): String = CART_ROW_ID
+
+/** See `BookcaseViewModel` in `shared/client` for the rules of the actions. */
+@JsExport
+@JsName("BookcaseViewModel")
+class JsBookcaseViewModel internal constructor(private val model: BookcaseViewModel) :
+    JsViewModel<BookcaseView>(model.toViewSource(BookcaseViews()::view)) {
+    fun reload() {
+        model.reload()
+    }
+
+    fun resize(boardMm: Double, cartBoardMm: Double) {
+        model.resize(boardMm, cartBoardMm)
+    }
+
+    fun pickUp(itemId: String) {
+        model.pickUp(itemId)
+    }
+
+    fun carryOver(rowId: String, board: Int, offsetMm: Double) {
+        model.carryOver(if (rowId == CART_ROW_ID) ItemPlace.Cart else ItemPlace.OnShelf(rowId), board, offsetMm)
+    }
+
+    fun carryAway() {
+        model.carryAway()
+    }
+
+    fun carryLeft() {
+        model.carry(CarryDirection.LEFT)
+    }
+
+    fun carryRight() {
+        model.carry(CarryDirection.RIGHT)
+    }
+
+    fun carryUp() {
+        model.carry(CarryDirection.UP)
+    }
+
+    fun carryDown() {
+        model.carry(CarryDirection.DOWN)
+    }
+
+    fun drop() {
+        model.drop()
+    }
+
+    fun putBack() {
+        model.putBack()
+    }
+
+    fun takeDuster() {
+        model.takeDuster()
+    }
+
+    fun aimDuster(shelfId: String) {
+        model.aimDuster(shelfId)
+    }
+
+    fun hangDuster() {
+        model.hangDuster()
+    }
+
+    /** @param sort `AUTHOR`, `TITLE`, `DATE`, `RATING`, or `COLOR` */
+    fun tidyUp(sort: String) {
+        model.tidyUp(ShelfSort.valueOf(sort))
+    }
+
+    fun dismissNotice() {
+        model.dismissNotice()
+    }
+}
+
+/**
+ * @property isLoaded the room has a library. It can be out of date when [failure] isn't `null`.
+ * @property failure the reason why the last load failed, or `null`
+ * @property heldItemId the book in the hand of the user, or `null`
+ * @property isRefused the cart doesn't take the held book, because the book has reads
+ * @property hasTarget the held book has a place to land. The rows have the book at this place.
+ * @property isDusterInHand the user took the duster from the hook
+ * @property dustedShelfId the shelf that the duster is over, or `null`
+ */
+@JsExport
+class BookcaseView internal constructor(state: BookcaseState, val shelves: Array<RowView>, val cart: RowView) {
+    val isLoaded: Boolean = state.shelves.isNotEmpty()
+    val isLoading: Boolean = state.loading == Loading.Running
+    val failure: String? = (state.loading as? Loading.Failed)?.message
+    val heldItemId: String? = state.held?.face?.itemId
+    val isRefused: Boolean = state.held?.isRefused == true
+    val hasTarget: Boolean = state.held?.target != null
+    val isDusterInHand: Boolean = state.duster != Duster.OnHook
+    val dustedShelfId: String? = (state.duster as? Duster.OverShelf)?.shelfId
+    val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
+    val notice: NoticeView? = state.notice?.let(::NoticeView)
+}
+
+/**
+ * A named shelf or the cart.
+ *
+ * @property boards the number of boards, at least 1
+ * @property books in the order of the shelf
+ */
+@JsExport
+class RowView internal constructor(row: BookRow, val books: Array<PlacedBookView>) {
+    val id: String = (row.place as? ItemPlace.OnShelf)?.shelfId ?: CART_ROW_ID
+    val name: String = row.name
+    val boards: Int = row.boards
+}
+
+/**
+ * @property board the number of the board in the row, from 0 at the top
+ * @property offsetMm from the left end of the board to the left edge of the foot of the book
+ * @property leanDegrees more than 0 when the book leans to the left
+ */
+@JsExport
+class PlacedBookView internal constructor(placed: PlacedBook, val book: BookView) {
+    val board: Int = placed.slot.board
+    val offsetMm: Double = placed.slot.offsetMm
+    val leanDegrees: Double = placed.slot.leanDegrees
+}
+
+/** @property number is different for each tidy-up */
+@JsExport
+class TidyUpView internal constructor(tidyUp: TidyUp) {
+    val shelfId: String = tidyUp.shelfId
+    val number: Int = tidyUp.number
+}
+
+/** @property isFromCart the cart shows the text. The other texts are about the whole library. */
+@JsExport
+class NoticeView internal constructor(notice: Notice) {
+    val isFromCart: Boolean = notice is Notice.CartRefused
+    val text: String = notice.text
+}
+
+private const val CART_ROW_ID = "cart"
+
+/** Returns the same objects for the rows and the books that didn't change, so React renders only the others. */
+private class BookcaseViews {
+    private var books = emptyMap<String, BookView>()
+    private var rows = emptyMap<ItemPlace, Pair<BookRow, RowView>>()
+
+    fun view(state: BookcaseState): BookcaseView {
+        val all = state.shelves + state.cart
+        // The held book can be in no row. Its view must survive.
+        books = books + all.flatMap { row -> row.books.map { it.face.itemId to bookView(it.face) } }
+        rows = all.associate { row -> row.place to (row to rowView(row)) }
+        return BookcaseView(
+            state,
+            state.shelves.map { rows.getValue(it.place).second }.toTypedArray(),
+            rows.getValue(ItemPlace.Cart).second,
+        )
+    }
+
+    private fun bookView(face: BookFace): BookView = books[face.itemId]?.takeIf { it.face == face } ?: BookView(face)
+
+    private fun rowView(row: BookRow): RowView =
+        rows[row.place]?.takeIf { it.first == row }?.second
+            ?: RowView(row, row.books.map { PlacedBookView(it, books.getValue(it.face.itemId)) }.toTypedArray())
+}
