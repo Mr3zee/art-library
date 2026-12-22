@@ -18,7 +18,7 @@
 |---|---|---|---|
 | WP1 | Build skeleton: Gradle modules, one gRPC call through kotlinx-rpc, Kotlin to TypeScript export, Compose file, CI | | Done |
 | WPC | Contracts: `.proto` files, gateway HTTP types, client API interfaces, in-memory implementation of the client API, domain types | WP1 | Done |
-| WP2 | `catalog` service: ISBN and title lookup, edition cache, cover storage | WPC | In review |
+| WP2 | `catalog` service: ISBN and title lookup, edition cache, cover storage | WPC | Done |
 | WP3 | `library` service: accounts, sessions, items, reads, statuses, shelves, positions | WPC | Done |
 | WP4 | `gateway` service and the HTTP client in `shared/client`: HTTP API, sign-in, covers | WPC | In review |
 | WP5a | View models and web scene on the in-memory client API: design tokens, room, bookcase, books, cart, open book with library card, drag, tidy-up. First visual demo | WPC | Done |
