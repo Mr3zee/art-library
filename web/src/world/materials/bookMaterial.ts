@@ -1,0 +1,318 @@
+import {
+  Color,
+  DoubleSide,
+  MeshDepthMaterial,
+  MeshPhysicalMaterial,
+  MeshStandardMaterial,
+  RGBADepthPacking,
+  type IUniform,
+  type Texture,
+  type WebGLProgramParametersWithUniforms,
+} from 'three'
+import type { Tokens } from '../../design/schema.ts'
+import type { Binding } from '../books/caseGeometry.ts'
+import type { Surface } from './surfaces.ts'
+
+/** The values that all book materials share. */
+export interface BookUniforms extends Record<string, IUniform> {
+  /** The texts of the spines. */
+  uAtlas: IUniform<Texture | null>
+  uAtlasTexel: IUniform<[number, number]>
+  /** The visible heights of the bookcase (x, y) and of the cart (z, w). */
+  uClip: IUniform<[number, number, number, number]>
+  /** The height of the space between two boards. */
+  uSpace: IUniform<number>
+}
+
+const vertexPars = /* glsl */ `
+  attribute vec4 anchor;
+  attribute vec3 part;
+  attribute vec3 bookSize;
+  attribute vec4 traits;
+  varying float vHeight;
+  varying float vArea;
+  vec3 bookPoint() {
+    return vec3(
+      anchor.x * bookSize.x + position.x,
+      anchor.y * bookSize.y + position.y,
+      -anchor.z * bookSize.z - anchor.w * bookSize.x + position.z
+    );
+  }`
+
+/** The part of a book outside of the opening of its furniture isn't visible. */
+const clipPars = /* glsl */ `
+  uniform vec4 uClip;
+  varying float vHeight;
+  varying float vArea;
+  void clipToFurniture() {
+    vec2 range = vArea < 0.5 ? uClip.xy : vArea < 1.5 ? uClip.zw : vec2(-1e6, 1e6);
+    if (vHeight < range.x || vHeight > range.y) discard;
+  }`
+
+const worldHeight = /* glsl */ `
+  vHeight = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;
+  vArea = traits.w;`
+
+function patchVertex(shader: WebGLProgramParametersWithUniforms, pars: string, start: string) {
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', `#include <common>\n${vertexPars}\n${pars}`)
+    .replace('#include <uv_vertex>', `#include <uv_vertex>\nvec3 inBook = bookPoint();\n${start}`)
+    .replace('#include <begin_vertex>', `vec3 transformed = inBook;\n${worldHeight}`)
+}
+
+/** The shadow of a book has the same size and the same limits as the book. */
+export function createBookShadow(uniforms: BookUniforms): MeshDepthMaterial {
+  const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: DoubleSide })
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms)
+    patchVertex(shader, '', '')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${clipPars}`)
+      .replace('#include <clipping_planes_fragment>', 'clipToFurniture();')
+  }
+  material.customProgramCacheKey = () => 'book-shadow'
+  return material
+}
+
+/** The light from the room is weak between two boards, deep in the shelf, and between two books. */
+const shelfOcclusion = /* glsl */ `
+  float occlusionInShelf(vec3 point, float space, float isSide) {
+    float depth = max(0.0, -point.z);
+    float foot = 1.0 - 0.6 * exp(-point.y / 5.0) - 0.25 * exp(-point.y / 26.0);
+    float head = 1.0 - 0.6 * exp(-(space - point.y) / 34.0);
+    float inside = exp(-depth / mix(75.0, 16.0, isSide));
+    return clamp(foot * head * mix(0.12, 1.0, inside), 0.0, 1.0);
+  }`
+
+/**
+ * The material of a cover. The parts of each instance: `bookSize` in millimeters, `atlasRect` for the text of the
+ * spine, and `traits` with the place in the texture, the wear, the foil, and the furniture (0 is the bookcase, 1 is
+ * the cart, and 2 is free space).
+ *
+ * The book in front of the reader has its own `cover`, but the same program, so opening a book compiles nothing.
+ */
+export function createCoverMaterial(
+  binding: Binding,
+  surface: Surface,
+  uniforms: BookUniforms,
+  tokens: Tokens,
+  cover: { uCover: IUniform<Texture | null>; uCoverShare: IUniform<number> } = {
+    uCover: { value: null },
+    uCoverShare: { value: 0 },
+  },
+): MeshPhysicalMaterial {
+  const roughness = {
+    CLOTH: tokens['material.cloth.roughness'],
+    LEATHER: tokens['material.leather.roughness'],
+    PAPER: tokens['material.jacket.roughness'],
+  }[binding]
+  const material = new MeshPhysicalMaterial({
+    roughness,
+    metalness: 0,
+    normalMap: surface.normal,
+    side: DoubleSide,
+    shadowSide: DoubleSide,
+  })
+  if (binding === 'CLOTH' && tokens['material.cloth.sheen'] > 0) {
+    material.sheen = tokens['material.cloth.sheen']
+    material.sheenRoughness = 0.55
+    material.sheenColor = new Color(tokens['color.light'])
+  }
+  const own = {
+    uDetail: { value: surface.detail },
+    uTile: { value: [surface.tile.width, surface.tile.height] },
+    uFoil: { value: [tokens['material.foil.metalness'], tokens['material.foil.roughness']] },
+    uGold: { value: new Color(tokens['color.ink.gold']) },
+    uStamp: { value: tokens['material.stamp-depth'] * (binding === 'PAPER' ? 0.1 : 1) },
+    uTone: { value: binding === 'PAPER' ? 0.6 : 1 },
+    uWear: { value: tokens['texture.wear.strength'] },
+    ...cover,
+  }
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms, own)
+    patchVertex(
+      shader,
+      /* glsl */ `
+        attribute vec4 atlasRect;
+        uniform vec2 uTile;
+        varying vec3 vInBook;
+        varying vec3 vBookSize;
+        varying vec4 vAtlas;
+        varying vec4 vTraits;
+        varying float vPart;`,
+      /* glsl */ `
+        vInBook = inBook;
+        vBookSize = bookSize;
+        vAtlas = atlasRect;
+        vTraits = traits;
+        vPart = part.x;
+        // On the spine, the texture goes along the curve.
+        vec2 onSurface = part.x < 0.5 ? vec2(part.z * bookSize.x, inBook.y) : vec2(-inBook.z, inBook.y);
+        vNormalMapUv = onSurface / uTile + vec2(fract(traits.x * 7.31), fract(traits.x * 3.17)) + part.x * 0.37;`,
+    )
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        '#include <common>',
+        /* glsl */ `#include <common>
+        ${clipPars}
+        ${shelfOcclusion}
+        uniform sampler2D uAtlas;
+        uniform vec2 uAtlasTexel;
+        uniform sampler2D uDetail;
+        uniform vec2 uFoil;
+        uniform vec3 uGold;
+        uniform float uStamp;
+        uniform float uTone;
+        uniform float uWear;
+        uniform float uSpace;
+        varying vec3 vInBook;
+        varying vec3 vBookSize;
+        varying vec4 vAtlas;
+        varying vec4 vTraits;
+        varying float vPart;
+        uniform sampler2D uCover;
+        uniform float uCoverShare;
+        vec3 toLinear(vec3 color) {
+          return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
+        }`,
+      )
+      .replace('#include <clipping_planes_fragment>', 'clipToFurniture();')
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        vec4 detail = texture2D(uDetail, vNormalMapUv);
+        diffuseColor.rgb *= vColor.rgb;
+        // The edges of a used book are pale and rough.
+        float toEnd = min(vInBook.y, vBookSize.y - vInBook.y);
+        float toSide = vPart < 0.5 ? min(vInBook.x, vBookSize.x - vInBook.x) : 99.0;
+        float rubbed = exp(-toEnd / 3.5) + 0.55 * exp(-toSide / 1.4);
+        rubbed = smoothstep(0.62, 0.98, detail.b * 0.75 + rubbed * 0.5) * vTraits.y * uWear;
+        diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.75 + vec3(0.11, 0.095, 0.075), rubbed);
+        diffuseColor.rgb *= 1.0 + (detail.r - 0.5) * uTone;
+        float ink = 0.0;
+        float foil = 0.0;
+        vec2 dent = vec2(0.0);
+        if (vPart < 0.5 && vAtlas.z > 0.0 && vNormal.z > -2.0) {
+          vec2 share = vec2(vInBook.x / vBookSize.x, 1.0 - vInBook.y / vBookSize.y);
+          vec2 at = vAtlas.xy + clamp(share, 0.0, 1.0) * vAtlas.zw;
+          vec4 text = texture2D(uAtlas, at);
+          ink = text.a;
+          vec3 color = toLinear(ink > 0.004 ? text.rgb / ink : vec3(0.0));
+          foil = ink * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold)));
+          dent = vec2(
+            texture2D(uAtlas, at + vec2(uAtlasTexel.x, 0.0)).a - texture2D(uAtlas, at - vec2(uAtlasTexel.x, 0.0)).a,
+            texture2D(uAtlas, at - vec2(0.0, uAtlasTexel.y)).a - texture2D(uAtlas, at + vec2(0.0, uAtlasTexel.y)).a
+          ) * uStamp;
+          diffuseColor.rgb = mix(diffuseColor.rgb, color * (1.0 - 0.1 * (0.5 - detail.r)), ink);
+        }
+        float print = 0.0;
+        if (vPart > 0.5 && vPart < 1.5 && uCoverShare > 0.0) {
+          vec4 image = texture2D(uCover, vec2(-vInBook.z / vBookSize.z, vInBook.y / vBookSize.y));
+          print = image.a * uCoverShare;
+          vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
+          foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
+          diffuseColor.rgb = mix(diffuseColor.rgb, color, print);
+        }`,
+      )
+      .replace('#include <color_fragment>', '')
+      .replace(
+        '#include <roughnessmap_fragment>',
+        /* glsl */ `
+        float roughnessFactor = mix(roughness * detail.g, 1.0, rubbed * 0.5);
+        roughnessFactor = mix(roughnessFactor, uFoil.y, foil);
+        roughnessFactor = mix(roughnessFactor, 0.42, print * (1.0 - foil));`,
+      )
+      .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = foil * uFoil.x;')
+      .replace(
+        '#include <normal_fragment_maps>',
+        /* glsl */ `
+        vec3 mapN = texture2D(normalMap, vNormalMapUv).xyz * 2.0 - 1.0;
+        // The stamp presses the threads flat.
+        mapN.xy *= 1.0 - 0.8 * max(foil, ink * uStamp);
+        mapN.xy *= 1.0 - 0.8 * print;
+        mapN.xy += dent;
+        normal = normalize(tbn * mapN);`,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        /* glsl */ `
+        float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vInBook, uSpace, step(0.5, vPart));
+        // The curve of the spine turns into the gap between two books.
+        if (vPart < 0.5) {
+          float side = abs(vInBook.x / vBookSize.x * 2.0 - 1.0);
+          occlusion *= 1.0 - 0.5 * smoothstep(0.62, 1.0, side);
+        }
+        reflectedLight.indirectDiffuse *= occlusion;
+        reflectedLight.indirectSpecular *= occlusion;
+        reflectedLight.directDiffuse *= mix(1.0, occlusion, 0.35);
+        reflectedLight.directSpecular *= mix(1.0, occlusion, 0.35);
+        #ifdef USE_SHEEN
+          sheenSpecularIndirect *= occlusion;
+        #endif`,
+      )
+  }
+  material.customProgramCacheKey = () => `cover-${binding}`
+  return material
+}
+
+/** The cut edges of the pages, with a headband at the spine. */
+export function createPagesMaterial(surface: Surface, uniforms: BookUniforms, tokens: Tokens): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({
+    color: tokens['color.pages.base'],
+    roughness: 0.94,
+    normalMap: surface.normal,
+    shadowSide: DoubleSide,
+  })
+  const own = {
+    uDetail: { value: surface.detail },
+    uTile: { value: [surface.tile.width, surface.tile.height] },
+    uBand: { value: [new Color(tokens['color.headband.light']), new Color(tokens['color.headband.dark'])] },
+  }
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms, own)
+    patchVertex(
+      shader,
+      'uniform vec2 uTile; varying vec3 vInBook;',
+      /* glsl */ `
+        vInBook = inBook;
+        vec2 onEdge = abs(normal.y) > 0.5 ? vec2(inBook.x, inBook.z) : vec2(abs(normal.x) > 0.5 ? inBook.z : inBook.x, inBook.y);
+        vNormalMapUv = onEdge / uTile + fract(traits.x * 5.77);`,
+    )
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${clipPars}\n${shelfOcclusion}\nuniform sampler2D uDetail; uniform vec3 uBand[2]; uniform float uSpace; varying vec3 vInBook;`)
+      .replace('#include <clipping_planes_fragment>', 'clipToFurniture();')
+      .replace(
+        '#include <map_fragment>',
+        /* glsl */ `
+        vec4 detail = texture2D(uDetail, vNormalMapUv);
+        diffuseColor.rgb *= 0.5 + detail.r;
+        if (vInBook.z > -2.6) diffuseColor.rgb = uBand[int(step(0.5, fract(vInBook.x / 1.9)))];`,
+      )
+      .replace(
+        '#include <aomap_fragment>',
+        /* glsl */ `
+        float occlusion = vArea > 1.5 ? 1.0 : occlusionInShelf(vInBook, uSpace, 0.35);
+        reflectedLight.indirectDiffuse *= occlusion;
+        reflectedLight.indirectSpecular *= occlusion;`,
+      )
+  }
+  material.customProgramCacheKey = () => 'pages'
+  return material
+}
+
+export function createRibbonMaterial(uniforms: BookUniforms): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ roughness: 0.48, side: DoubleSide })
+  material.onBeforeCompile = (shader) => {
+    Object.assign(shader.uniforms, uniforms)
+    patchVertex(shader, 'varying float vAcross;', 'vAcross = anchor.x;')
+    shader.fragmentShader = shader.fragmentShader
+      .replace('#include <common>', `#include <common>\n${clipPars}\nvarying float vAcross;`)
+      .replace('#include <clipping_planes_fragment>', 'clipToFurniture();')
+      .replace(
+        '#include <map_fragment>',
+        'diffuseColor.rgb *= 0.86 + 0.14 * sin(vAcross * 60.0) * smoothstep(0.3, 0.0, fwidth(vAcross * 9.0)) + 0.1 * step(0.08, vAcross) * step(vAcross, 0.92);',
+      )
+  }
+  material.customProgramCacheKey = () => 'ribbon'
+  return material
+}

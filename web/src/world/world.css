@@ -1,0 +1,29 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.world {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  background: var(--color-wall-dark);
+  touch-action: none;
+  user-select: none;
+}
+
+.world canvas {
+  display: block;
+}
+
+.world-message {
+  position: absolute;
+  inset: auto 0 12%;
+  margin: 0;
+  text-align: center;
+  font-family: var(--font-print);
+  font-size: var(--size-print-text);
+  color: var(--color-paper-light);
+}

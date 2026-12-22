@@ -88,6 +88,27 @@ export const tokenSchema = {
   'light.bounce': number('ratio', 0, 0.6),
   'light.sway': number('mm', 0, 80),
 
+  /** The brightness of the lamp on the middle of the bookcase, and of the light from the room around it. */
+  'light.lamp': number('ratio', 0.5, 8),
+  'light.environment': number('ratio', 0.05, 1.5),
+  'light.exposure': number('ratio', 0.4, 2),
+  /** The place of the light: in front of the bookcase and above the floor, in parts of the size of the view. */
+  'light.lamp-distance': number('ratio', 0.4, 1.2),
+  'light.lamp-height': number('ratio', 0.8, 1.8),
+  'light.shadow-softness': number('ratio', 0, 6),
+
+  // Physical materials. A design can't make a mirror: a roughness has a lower limit.
+  'material.cloth.roughness': number('ratio', 0.6, 1),
+  'material.cloth.sheen': number('ratio', 0, 1),
+  'material.leather.roughness': number('ratio', 0.3, 0.9),
+  'material.jacket.roughness': number('ratio', 0.25, 0.9),
+  'material.wood.roughness': number('ratio', 0.3, 1),
+  'material.brass.roughness': number('ratio', 0.15, 0.7),
+  'material.foil.roughness': number('ratio', 0.2, 0.7),
+  'material.foil.metalness': number('ratio', 0, 0.9),
+  'material.enamel.roughness': number('ratio', 0.1, 0.8),
+  'material.stamp-depth': number('ratio', 0, 1),
+
   // Textures.
   'texture.oak.strength': number('ratio', 0, 1),
   'texture.oak.fiber': number('ratio', 0.05, 0.9),
@@ -132,7 +153,7 @@ export const tokenSchema = {
   'size.title-text': number('px', 18, 40),
 
   // The room, in millimeters.
-  'size.wall-above': number('mm', 0, 60),
+  'size.wall-above': number('mm', 0, 120),
   'size.cornice': number('mm', 12, 70),
   'size.plank': number('mm', 12, 34),
   'size.stile': number('mm', 14, 50),
@@ -142,7 +163,7 @@ export const tokenSchema = {
   'size.headroom': number('mm', 6, 50),
   'size.bay-min': number('mm', 240, 500),
   'size.margin': number('mm', 8, 60),
-  'size.aisle': number('mm', 40, 90),
+  'size.aisle': number('mm', 40, 110),
   'size.cart-board': number('mm', 140, 280),
   'size.cart-post': number('mm', 8, 24),
   'size.caster': number('mm', 16, 40),
@@ -154,6 +175,8 @@ export const tokenSchema = {
   'size.duster': number('mm', 110, 240),
   'size.tag-width': number('px', 48, 90),
   'scene.scale': number('px', 0.9, 2),
+  /** The vertical angle of the lens. A small angle has little distortion. */
+  'scene.lens': number('deg', 8, 30),
   'scene.camera-height': number('ratio', 0.3, 0.6),
   'scene.camera-distance': number('ratio', 1.2, 4),
   'scene.parallax': number('mm', 0, 30),

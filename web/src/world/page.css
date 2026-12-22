@@ -1,0 +1,144 @@
+/* The scene has the paper and the light. This layer has only the ink and the card. */
+.page {
+  position: absolute;
+  display: flex;
+  opacity: 0;
+  transition: opacity var(--motion-fade);
+  color: var(--color-ink-print);
+  font-family: var(--font-print);
+  font-size: clamp(var(--size-print-text) * 0.72, var(--mm) * 6.4, var(--size-print-text) * 1.3);
+}
+
+.page[data-ready='true'] {
+  opacity: 1;
+}
+
+.page p,
+.page h2,
+.page ol {
+  margin: 0;
+  padding: 0;
+}
+
+.page-left,
+.page-right {
+  width: 50%;
+  height: 100%;
+  box-sizing: border-box;
+}
+
+.page-left {
+  padding: 9% 5% 9% 6%;
+}
+
+.page-card {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 4% 6%;
+  background: color-mix(in srgb, var(--color-paper-light) 62%, transparent);
+  box-shadow: 0 calc(var(--mm) * 0.6) calc(var(--mm) * 2.4) color-mix(in srgb, var(--color-shadow) 38%, transparent);
+  border-radius: calc(var(--mm) * 0.8);
+}
+
+.page-card:focus-visible {
+  outline: calc(var(--mm) * 0.7) solid var(--color-focus);
+}
+
+.page-card header {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2em;
+  padding-bottom: 0.6em;
+  border-bottom: calc(var(--mm) * 0.3) solid var(--color-paper-margin);
+  font-family: var(--font-typewriter);
+}
+
+.page-card-author {
+  font-size: 0.85em;
+}
+
+.page-card ol {
+  flex: 1;
+  overflow-y: auto;
+  list-style: none;
+  scrollbar-width: thin;
+}
+
+.page-card li {
+  padding: 0.5em 0;
+  border-bottom: calc(var(--mm) * 0.2) solid var(--color-paper-rule);
+}
+
+.page-date,
+.page-card li p,
+.page-none {
+  font-family: var(--font-handwriting);
+  font-size: 1.4em;
+  line-height: 1.15;
+  color: var(--color-ink-pen);
+}
+
+.page-rating {
+  float: right;
+  display: flex;
+  gap: 0.25em;
+  font-family: var(--font-typewriter);
+  font-size: 0.75em;
+}
+
+.page-rating i {
+  font-style: normal;
+  padding: 0.25em;
+  color: var(--color-ink-faded);
+}
+
+.page-rating i[data-stamped='true'] {
+  color: var(--color-ink-stamp);
+  outline: calc(var(--mm) * 0.4) solid var(--color-ink-stamp);
+  border-radius: 50%;
+  font-weight: 700;
+}
+
+.page-right {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: center;
+  padding: 11% 8% 7% 10%;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.page-right h2 {
+  margin: 0.4em 0;
+  font-size: 1.9em;
+  line-height: 1.1;
+  font-weight: 600;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 7;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+}
+
+.page-authors {
+  font-style: italic;
+}
+
+.page-right button {
+  font: inherit;
+  font-family: var(--font-typewriter);
+  color: var(--color-ink-stamp);
+  background: none;
+  border: calc(var(--mm) * 0.4) solid currentColor;
+  border-radius: calc(var(--mm) * 1);
+  padding: 0.4em 1em;
+  cursor: pointer;
+}
+
+.page-right button:focus-visible {
+  outline: calc(var(--mm) * 0.7) solid var(--color-focus);
+  outline-offset: calc(var(--mm) * 0.8);
+}

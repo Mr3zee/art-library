@@ -35,7 +35,7 @@ const ORNAMENT_MM: Record<string, number> = {
   RULES: 11,
   DOUBLE_RULES: 13,
   PANEL: 11,
-  RAISED_BANDS: 29,
+  RAISED_BANDS: 7,
 }
 
 export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
@@ -48,9 +48,11 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
   const max = tokens['size.spine-text.max']
   const widthOf = (text: string) => measure(isUppercase ? text.toUpperCase() : text, font, isUppercase)
 
-  const ornament = ORNAMENT_MM[book.ornament] ?? 6
+  // The text of a leather spine is between the inner bands, which are at a fifth of the height.
+  const bands = book.ornament === 'RAISED_BANDS' ? book.heightMm * 0.2 : 0
+  const ornament = bands + (ORNAMENT_MM[book.ornament] ?? 6)
   const hasRibbon = book.ribbon && book.ribbon.status !== 'UNREAD'
-  const top = Math.max(ornament, hasRibbon ? tokens['size.ribbon-drop'] + 4 : 11)
+  const top = Math.max(ornament, hasRibbon ? tokens['size.ribbon-drop'] + 5 : book.ribbon ? 13 : 11)
   const label = book.reads[0]?.rating ? STICKER_MM + 3 : 0
   const bottom = Math.max(ornament, label)
   const length = book.heightMm - top - bottom
@@ -107,12 +109,27 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
 
 let context: CanvasRenderingContext2D | null = null
 
+/** The width of each measured text. A scroll through a large library asks for the same words again and again. */
+const widths = new Map<string, number>()
+const MAX_WIDTHS = 20_000
+
+/** A font arrived, so the measured widths are out of date. */
+export function forgetWidths() {
+  widths.clear()
+}
+
 /** Returns the width of a text in em. */
 function measure(text: string, font: FontFamily, isSpaced: boolean): number {
+  const key = `${font}|${text}`
+  const known = widths.get(key)
+  if (known !== undefined) return known
   context ??= document.createElement('canvas').getContext('2d')
   if (!context) return text.length * 0.5
   context.font = `600 100px "${font}", ${fontFamilies[font]}`
-  return context.measureText(text).width / 100 + (isSpaced ? text.length * LETTER_SPACING : 0)
+  const width = context.measureText(text).width / 100 + (isSpaced ? text.length * LETTER_SPACING : 0)
+  if (widths.size >= MAX_WIDTHS) widths.clear()
+  widths.set(key, width)
+  return width
 }
 
 function clamp(value: number, min: number, max: number) {

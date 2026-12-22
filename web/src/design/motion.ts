@@ -1,13 +1,12 @@
 import { tokens } from './design.ts'
+import { prefersReducedMotion } from './reducedMotion.ts'
 import { tokenSchema, type Easing, type Spring, type TokenName } from './schema.ts'
 
 type SpringName = {
   [Name in TokenName]: (typeof tokens)[Name] extends Spring ? Name : never
 }[TokenName]
 
-export function prefersReducedMotion(): boolean {
-  return window.matchMedia('(prefers-reduced-motion: reduce)').matches
-}
+export { prefersReducedMotion }
 
 /**
  * The Motion transition of a spring token. With reduced motion, the object is at its place at once.
