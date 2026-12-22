@@ -165,7 +165,10 @@ export function createNoiseBuffer(context: BaseAudioContext): AudioBuffer {
   return buffer
 }
 
-/** All sounds go through one soft low-pass filter and one volume. */
+/** No design and no number of sounds at the same time is louder than this. The full scale is 1. */
+const CEILING = 0.5
+
+/** All sounds go through one soft low-pass filter, one volume, and a limiter. */
 export function createOutput(context: BaseAudioContext, tokens: Tokens): AudioNode {
   const filter = context.createBiquadFilter()
   filter.type = 'lowpass'
@@ -173,6 +176,19 @@ export function createOutput(context: BaseAudioContext, tokens: Tokens): AudioNo
   filter.Q.value = 0.4
   const volume = context.createGain()
   volume.gain.value = tokens['sound.volume']
-  filter.connect(volume).connect(context.destination)
+  const limiter = context.createWaveShaper()
+  limiter.curve = limiterCurve()
+  filter.connect(volume).connect(limiter).connect(context.destination)
   return filter
+}
+
+/** Quiet sounds pass without a change. Loud ones bend to the ceiling, so they don't click. */
+export function limiterCurve(): Float32Array<ArrayBuffer> {
+  const knee = CEILING * 0.6
+  const room = CEILING - knee
+  return Float32Array.from({ length: 2049 }, (_, index) => {
+    const input = index / 1024 - 1
+    const size = Math.abs(input)
+    return size <= knee ? input : Math.sign(input) * (knee + room * Math.tanh((size - knee) / room))
+  })
 }
