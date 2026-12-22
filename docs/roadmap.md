@@ -22,8 +22,9 @@
 | WP3 | `library` service: accounts, sessions, items, reads, statuses, shelves, positions | WPC | Done |
 | WP4 | `gateway` service and the HTTP client in `shared/client`: HTTP API, sign-in, covers | WPC | Done |
 | WP5a | View models and web scene on the in-memory client API: design tokens, room, bookcase, books, cart, open book with library card, drag, tidy-up. First visual demo | WPC | Done |
-| WP5c | Scale and craft pass on the scene: a test with 2,000 books (P-030), then material detail, light, motion with weight, textures at the resolution of the screen (P-029) | WP5a | In progress |
-| WP5b | Web scene, editing: reads, status, shelves, card catalog, sign-in, settings | WP5a, stakeholder feedback | Planned |
+| WP5c | Scale and craft pass on the DOM scene: demo data with 2,000 books, sounds, settings store. The DOM renderer of this pass isn't merged (P-033) | WP5a | Stopped |
+| WP5d | WebGL renderer for the scene on the existing view models: materials, lamp light and shadows, 2,000 books, DOM mirror for accessibility (P-033, T-074, T-075) | WP5c | In progress |
+| WP5b | Web scene, editing: reads, status, shelves, card catalog, sign-in, settings | WP5d | Planned |
 | WP6a | Integration of the services: end-to-end tests on the real services through the HTTP client, the web app in the image, the page security policy | WP2, WP3, WP4 | In progress |
 | WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b, WP6a | Planned |
 

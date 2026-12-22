@@ -41,6 +41,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-030 | 2026-12-22 | The scene works with a library of 2,000 books: the visuals don't break and the motion stays smooth. A test proves it. | Demo |
 | P-031 | 2026-12-22 | The craft pass of P-029 covers four parts: book surfaces, wood and furniture, light and shadow, and motion. Higher resolution means sharp textures and text on a high-density screen. | Question |
 | P-032 | 2026-12-22 | The library has quiet physical sounds. The sounds are on by default, and the settings drawer has a switch for them. | Question |
+| P-033 | 2026-12-22 | The web app renders the shelf scene with WebGL. The camera stays fixed. This row replaces the DOM and CSS 3D part of P-013. | Question |
 
 ## Technical decisions
 
@@ -122,4 +123,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | T-071 | 2026-12-22 | `UploadCover` returns `RESOURCE_EXHAUSTED` (HTTP 429) when the conversion doesn't finish in 8 seconds. | The converter handles one image at a time. |
 | T-072 | 2026-12-22 | The gateway closes a connection after 75 seconds without traffic. The body of a request has 10 seconds, or 40 seconds for a cover. The upload of a cover has a deadline of 55 seconds in the gateway and 60 seconds in the client. This row adds to T-064. | A stalled request must not hold a connection. Common reverse proxies close idle connections after 60 seconds. |
 | T-073 | 2026-12-22 | `gh pr merge` runs without `--delete-branch`. | With that flag, `gh` deletes the local worktree directory of the merged branch. |
+| T-074 | 2026-12-22 | The scene renderer uses three.js with React Three Fiber. The renderer draws a frame only when something changes. Books are instanced meshes with physical materials, and the lamp is a real light with shadows. This row replaces the Motion part of T-005. | The stakeholder saw many visual bugs and a very high processor load with DOM and CSS 3D (P-033). Painted light and one textured layer for each detail don't reach the tactile look of P-029. |
+| T-075 | 2026-12-22 | The page has a DOM mirror of the scene for the keyboard and for screen readers: each shelf and each book is a focusable element that isn't visible. Text that the user reads or types, such as the library card, is a DOM layer on top of the 3D page. | A canvas has no accessibility tree. DOM text is sharp, selectable, and editable. |
+| T-076 | 2026-12-22 | A demo for the stakeholder is checked first in a real browser with a GPU, at several window sizes and pixel densities, with the processor load measured while nothing moves. | The demo of the craft pass was checked only in a headless browser at fixed sizes, and it broke on the machine of the stakeholder. |
 None.
