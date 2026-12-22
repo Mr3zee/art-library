@@ -23,7 +23,7 @@ With demo data, the parameter `books` of the address creates a large library wit
 |---|---|
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
-| `pnpm test:scale` | Fails until stage B of WP5d, because it checks the old scene. The visuals and the frame times with 2,000 difficult books, in Chromium. Run `pnpm exec playwright install chromium` one time first, and stop `pnpm preview`. |
+| `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
 | `pnpm test` | The default design, the bounds of the tokens, the contrast of the spines, and that the code has no visual values outside of the tokens |
 
 ## Fonts
