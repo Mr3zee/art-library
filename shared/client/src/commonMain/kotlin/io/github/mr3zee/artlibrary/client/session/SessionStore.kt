@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.client.session
 
+import io.github.mr3zee.artlibrary.api.ApiError
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
@@ -9,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.WatchedGateway
 import io.github.mr3zee.artlibrary.client.isSessionEnd
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
@@ -44,7 +47,7 @@ sealed interface SessionPhase {
  * All view models must use [api], because it finds the end of the session in the answer to any call. Then the library is
  * empty and the phase is [SessionPhase.SignedOut]. The [drafts] stay for the same account.
  */
-class SessionStore(gateway: GatewayApi, dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) {
+class SessionStore(private val gateway: GatewayApi, dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(SessionState())
     val state: StateFlow<SessionState> = mutableState.asStateFlow()
@@ -53,17 +56,23 @@ class SessionStore(gateway: GatewayApi, dispatcher: CoroutineDispatcher = Dispat
     private var number = 0
     private var draftOwner: String? = null
 
-    val api: GatewayApi = WatchedGateway(gateway, session = { number }, onSessionEnd = ::expire)
+    /** The library can be from another account when it was loaded before the first successful check. */
+    private var hasFailedCheck = false
+
+    val api: GatewayApi = WatchedGateway(gateway, session = { number }, onSessionEnd = ::expire, verify = ::verify)
     val library = LibraryStore(api.library)
     val undo = UndoStore(library, dispatcher)
-    val drafts = Drafts()
+    val drafts = Drafts(dispatcher)
 
     /** Finds the phase. Throws a [GatewayException] when the gateway doesn't answer. */
     internal suspend fun check() {
         val account = try {
             api.auth.me()
         } catch (e: GatewayException) {
-            if (!e.isSessionEnd) throw e
+            if (!e.isSessionEnd) {
+                if (state.value.phase == SessionPhase.Unknown) hasFailedCheck = true
+                throw e
+            }
             null
         }
         if (account != null) enter(account)
@@ -111,8 +120,9 @@ class SessionStore(gateway: GatewayApi, dispatcher: CoroutineDispatcher = Dispat
     internal suspend fun signOut() {
         library.sendAll()
         api.auth.logout()
-        drafts.clear()
         leave(SessionPhase.SignedOut())
+        drafts.clear()
+        undo.forget()
     }
 
     internal suspend fun changeName(displayName: String) {
@@ -138,12 +148,35 @@ class SessionStore(gateway: GatewayApi, dispatcher: CoroutineDispatcher = Dispat
             return
         }
         number++
-        if (draftOwner != account.id) drafts.clear()
+        // Before the first check, the room can be open already, and its drafts belong to this account.
+        val isOtherReader = current is SessionPhase.SignedIn ||
+            if (draftOwner == null) current != SessionPhase.Unknown else draftOwner != account.id
         draftOwner = account.id
+        if (isOtherReader) {
+            library.clear()
+            drafts.clear()
+            undo.forget()
+        }
         val instance = state.value.instance?.copy(hasAccounts = true)
         mutableState.value = SessionState(SessionPhase.SignedIn(account), instance)
-        scope.launch { library.load() }
+        val mustReload = hasFailedCheck
+        hasFailedCheck = false
+        scope.launch { if (mustReload) library.refresh() else library.load() }
     }
+
+    /** Fails without a change when the cookie belongs to another account than the library in the room. */
+    private suspend fun verify() {
+        val account = (state.value.phase as? SessionPhase.SignedIn)?.account ?: return
+        val before = number
+        val current = gateway.auth.me()
+        if (number != before) throw rejection(401, ApiErrorCode.UNAUTHENTICATED, Messages.SIGNED_OUT)
+        if (current.id == account.id) return
+        enter(current)
+        throw rejection(409, ApiErrorCode.CONFLICT, Messages.OTHER_READER)
+    }
+
+    private fun rejection(status: Int, code: ApiErrorCode, text: String) =
+        GatewayException(text, status, ApiError(code, text))
 
     private fun expire() {
         val phase = state.value.phase

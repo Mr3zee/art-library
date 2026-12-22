@@ -17,6 +17,8 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.afterNewRead
 import io.github.mr3zee.artlibrary.domain.valueOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 
 /** The ID of a read until the server gives it one. */
 internal const val UNSAVED_READ_ID = "unsaved-read"
@@ -31,8 +33,10 @@ internal suspend fun LibraryStore.save(
     isSaved: (Library) -> Boolean = { false },
 ): Problem? {
     val result = change(preview, send)
+    // The change ends also when another reader took the place of its caller. The rest of the work must not run then.
+    currentCoroutineContext().ensureActive()
     if (result is ChangeResult.Unknown) {
-        val library = state.value.takeIf { it.loading == Loading.Done }?.library
+        val library = state.value.current
         if (library != null && isSaved(library)) return null
     }
     return result.toProblem()

@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
@@ -25,11 +26,15 @@ class ShelvesViewModelTest {
     private val server = InMemoryGateway()
     private val api = FaultyGateway(server)
 
-    private inner class Room(scope: TestScope) {
+    private inner class Room(
+        scope: TestScope,
+        val store: LibraryStore = LibraryStore(api.library),
+        drafts: Drafts? = null,
+    ) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
-        val store = LibraryStore(api.library)
+        val drafts = drafts ?: Drafts(dispatcher)
         val undo = UndoStore(store, dispatcher)
-        val model = ShelvesViewModel(store, undo, dispatcher = dispatcher).apply { subscribe {} }
+        val model = ShelvesViewModel(store, undo, this.drafts, dispatcher).apply { subscribe {} }
         val state get() = model.state.value
         val names get() = state.labels.map { it.name }
         fun id(index: Int) = state.labels[index].shelfId
@@ -113,7 +118,7 @@ class ShelvesViewModelTest {
         room.model.addShelf()
         assertEquals(4, room.state.draft?.index)
         room.model.addShelf(-1)
-        assertEquals(4, room.state.draft?.index)
+        assertEquals(0, room.state.draft?.index)
     }
 
     @Test
@@ -166,9 +171,15 @@ class ShelvesViewModelTest {
         assertEquals(room.names, savedNames())
         room.model.moveShelf(room.id(0), 0)
         room.model.moveShelf(room.id(2), 99)
-        room.model.moveShelf(room.id(2), -1)
+        assertNull(room.state.problem)
         room.model.moveShelf("unknown", 0)
+        assertNotNull(room.state.problem)
         assertEquals(1, api.count("moveShelf"))
+        api.lose("moveShelf")
+        room.model.moveShelf(room.id(2), -1)
+        assertEquals(listOf("Ideas", "Classics", "Other worlds"), savedNames())
+        assertEquals(savedNames(), room.names)
+        assertNull(room.state.problem)
         api.reject("moveShelf", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
         room.model.moveShelf(room.id(0), 2)
         assertEquals(savedNames(), room.names)
@@ -225,5 +236,66 @@ class ShelvesViewModelTest {
         room.undo.finish()
         assertEquals("Empty", room.names[0])
         assertEquals(Messages.CHANGED_ELSEWHERE, room.undo.state.value.problem?.text)
+    }
+
+    @Test
+    fun aRetryNeverCreatesASecondShelf() = runTest {
+        val room = room()
+        fun lose(name: String) {
+            room.model.addShelf()
+            room.model.typeLabel(name)
+            api.lose("createShelf")
+            api.reject("getLibrary", noConnection)
+            room.model.commitLabel()
+            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+        }
+        lose("One")
+        api.reject("getLibrary", noConnection)
+        room.model.commitLabel()
+        assertEquals(1, api.count("createShelf"))
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+
+        lose("Two")
+        room.store.refresh()
+        assertNull(room.state.draft)
+        assertNull(room.state.problem)
+
+        lose("Three")
+        room.model.typeLabel("Four")
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+        assertEquals(listOf("Other worlds", "Classics", "Ideas", "One", "Two", "Four"), savedNames())
+        assertEquals(savedNames(), room.names)
+        assertEquals(3, api.count("createShelf"))
+    }
+
+    @Test
+    fun aShelfIsCreatedWithoutItsViewModel() = runTest {
+        val room = room()
+        room.model.addShelf()
+        room.model.typeLabel("New")
+        val gate = api.stop("createShelf")
+        room.model.commitLabel()
+        room.model.close()
+        val next = Room(this, room.store, room.drafts)
+        assertTrue(next.state.draft!!.isSaving)
+        gate.complete(Unit)
+        assertNull(next.state.draft)
+        assertEquals(1, savedNames().count { it == "New" })
+        assertEquals(1, api.count("createShelf"))
+    }
+
+    @Test
+    fun anIgnoredActionHasAReason() = runTest {
+        val room = room()
+        val actions = listOf<ShelvesViewModel.() -> Unit>(
+            { editLabel("unknown") }, { typeLabel("x") }, { removeShelf("unknown") }, { moveShelf("unknown", 0) },
+        )
+        for (action in actions) {
+            room.model.dismissProblem()
+            room.model.action()
+            assertNotNull(room.state.problem)
+        }
     }
 }

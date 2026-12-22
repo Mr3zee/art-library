@@ -23,11 +23,16 @@ import io.github.mr3zee.artlibrary.client.js.library.BookViewCache
 import io.github.mr3zee.artlibrary.client.js.library.getCartRowId
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.domain.CatalogText
+import org.khronos.webgl.ArrayBuffer
+import org.khronos.webgl.Int8Array
+import org.khronos.webgl.Uint8Array
 
 @JsExport
 @JsName("createCardCatalogViewModel")
 fun createJsCardCatalogViewModel(gateway: JsGateway): JsCardCatalogViewModel =
-    JsCardCatalogViewModel(CardCatalogViewModel(gateway.session.api.books, gateway.library, gateway.session.drafts))
+    JsCardCatalogViewModel(CardCatalogViewModel(
+        gateway.session.api.books, gateway.library, gateway.session.undo, gateway.session.drafts,
+    ))
 
 /** See `CardCatalogViewModel` in `shared/client` for the rules of the actions. */
 @JsExport
@@ -77,8 +82,15 @@ class JsCardCatalogViewModel internal constructor(private val model: CardCatalog
         model.cancelManual()
     }
 
-    fun addCover(content: ByteArray, contentType: String) {
-        model.addCover(content, contentType)
+    /** @param content the result of `arrayBuffer()` of a `File` */
+    fun addCover(content: ArrayBuffer, contentType: String) {
+        model.addCover(Int8Array(content).unsafeCast<ByteArray>(), contentType)
+    }
+
+    /** @param content the result of `bytes()` of a `File` */
+    fun addCoverBytes(content: Uint8Array, contentType: String) {
+        val bytes = Int8Array(content.buffer, content.byteOffset, content.length)
+        model.addCover(bytes.unsafeCast<ByteArray>(), contentType)
     }
 
     fun retryCover() {
@@ -176,21 +188,32 @@ class BookInHandView internal constructor(hand: BookInHand, val book: BookView) 
     val problem: ProblemView? = hand.problem?.let(::ProblemView)
 }
 
-/** @property number is different for each new item */
+/**
+ * The place of a new item. `lastPlaced` of the bookcase also has its board.
+ *
+ * @property rowId the ID of the shelf, or [getCartRowId]
+ * @property number is different for each new item
+ */
 @JsExport
 class NewItemView internal constructor(item: NewItem) {
     val itemId: String = item.itemId
+    val rowId: String = (item.place as? ItemPlace.OnShelf)?.shelfId ?: getCartRowId()
+    val index: Int = item.index
     val number: Int = item.number
 }
 
 /**
  * @property fields `TITLE`, `SUBTITLE`, `AUTHORS`, `PUBLISHER`, `PUBLISH_DATE`, `PAGE_COUNT`, `LANGUAGE`, `ISBN`,
  * `HEIGHT`, `WIDTH`, and `THICKNESS`, always in this order
+ * @property understoodAuthors the names that the app reads in the text
+ * @property understoodDate the date in words, or `null` when the text isn't a date
  */
 @JsExport
 class ManualCardView internal constructor(card: ManualCard) {
     val fields: Array<FieldView> =
         ManualField.entries.map { FieldView(it.name, card.texts[it].orEmpty(), card.problems[it]) }.toTypedArray()
+    val understoodAuthors: Array<String> = card.understoodAuthors.toTypedArray()
+    val understoodDate: String? = card.understoodDate
     val cover: CoverStateView = CoverStateView(card.cover)
     val isSaving: Boolean = card.isSaving
     val problem: ProblemView? = card.problem?.let(::ProblemView)
@@ -217,12 +240,16 @@ class CoverStateView internal constructor(cover: CoverState) {
     val canRetry: Boolean = (cover as? CoverState.Failed)?.canRetry == true
 }
 
-/** @property rowId the ID of the shelf that gets the books, or [getCartRowId] */
+/**
+ * @property rowId the ID of the shelf that gets the books, or [getCartRowId]
+ * @property waitsForUndo the next book waits for the end of the undo slip
+ */
 @JsExport
 class IsbnListView internal constructor(list: IsbnList) {
     val lines: Array<ListLineView> = list.lines.map(::ListLineView).toTypedArray()
     val rowId: String = (list.place as? ItemPlace.OnShelf)?.shelfId ?: getCartRowId()
     val isRunning: Boolean = list.isRunning
+    val waitsForUndo: Boolean = list.waitsForUndo
     val problem: ProblemView? = list.problem?.let(::ProblemView)
 }
 

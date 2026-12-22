@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Validation
@@ -10,15 +11,22 @@ import io.github.mr3zee.artlibrary.domain.toWords
 import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 
-/** @property readId `null` for a new line */
-internal data class ReadKey(val itemId: String, val readId: String?)
+/**
+ * @property readId `null` for a new line
+ * @property removedReadId the read that another device removed while the user changed it. The text is a new line then.
+ */
+internal data class ReadKey(val itemId: String, val readId: String?, val removedReadId: String? = null)
 
-/** @property showsDateProblem the user left the date field or tried to save */
+/**
+ * @property showsDateProblem the user left the date field or tried to save
+ * @property attempt the last try to save a new line when its result is unknown
+ */
 internal data class ReadInput(
     val date: String = "",
     val rating: Int? = null,
     val review: String = "",
     val showsDateProblem: Boolean = false,
+    val attempt: Attempt<ReadRequest>? = null,
 ) {
     constructor(read: BookRead) : this(
         date = PartialDate.parse(read.date).valueOrNull()?.toWords() ?: read.date,

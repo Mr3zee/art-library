@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.ValidationError
 import io.github.mr3zee.artlibrary.domain.optionalText
+import io.github.mr3zee.artlibrary.domain.parseAuthors
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.validateManualEdition
 
@@ -61,7 +62,7 @@ private fun ManualEdition.with(field: ManualField, text: String): Validation<Man
     return when (field) {
         ManualField.TITLE -> Validation.Valid(copy(title = text))
         ManualField.SUBTITLE -> Validation.Valid(copy(subtitle = value))
-        ManualField.AUTHORS -> Validation.Valid(copy(authors = text.split(AUTHOR_SEPARATOR)))
+        ManualField.AUTHORS -> Validation.Valid(copy(authors = parseAuthors(text)))
         ManualField.PUBLISHER -> Validation.Valid(copy(publisher = value))
         ManualField.PUBLISH_DATE -> when (val date = value?.let(::parseTypedDate)) {
             null -> Validation.Valid(this)
@@ -77,6 +78,3 @@ private fun ManualEdition.with(field: ManualField, text: String): Validation<Man
         ManualField.THICKNESS -> number { copy(thicknessMm = it) }
     }
 }
-
-/** "Jr." and "Sr." belong to the name before the comma. */
-private val AUTHOR_SEPARATOR = Regex("[;\\n]|,(?!\\s*[JjSs][Rr]\\b)")

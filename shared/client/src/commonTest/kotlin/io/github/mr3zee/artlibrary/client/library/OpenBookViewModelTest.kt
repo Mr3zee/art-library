@@ -33,11 +33,10 @@ import kotlin.test.assertTrue
 class OpenBookViewModelTest {
     private val server = InMemoryGateway()
     private val api = FaultyGateway(server)
-    private val drafts = Drafts()
+    private lateinit var drafts: Drafts
 
-    private inner class Room(scope: TestScope) {
+    private inner class Room(scope: TestScope, val store: LibraryStore = LibraryStore(api.library)) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
-        val store = LibraryStore(api.library)
         val undo = UndoStore(store, dispatcher)
         val model = OpenBookViewModel(store, undo, drafts, dispatcher).apply { subscribe {} }
         val state get() = model.state.value
@@ -51,6 +50,11 @@ class OpenBookViewModelTest {
         }
     }
 
+    private fun TestScope.room(): Room {
+        if (!::drafts.isInitialized) drafts = Drafts(UnconfinedTestDispatcher(testScheduler))
+        return Room(this)
+    }
+
     private suspend fun items() = server.library.getLibrary().items
 
     private suspend fun saved(id: String): LibraryItem = items().first { it.id == id }
@@ -60,7 +64,7 @@ class OpenBookViewModelTest {
 
     private suspend fun readItem() = items().first { it.reads.size == 2 }.id
 
-    private suspend fun TestScope.open(itemId: String) = Room(this).apply {
+    private suspend fun TestScope.open(itemId: String) = room().apply {
         store.load()
         model.pullOut(itemId)
     }
@@ -87,6 +91,7 @@ class OpenBookViewModelTest {
         room.model.editEntry(UNSAVED_READ_ID)
         room.model.removeEntry(UNSAVED_READ_ID)
         assertEquals("march 2015", room.entry?.date)
+        assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
 
         gate.complete(Unit)
         assertNull(room.entry)
@@ -265,6 +270,149 @@ class OpenBookViewModelTest {
         room.model.saveEntry()
         assertEquals("2015", room.entry?.date)
         assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+
+        // The library still doesn't load, so the line can't be sent again.
+        api.reject("getLibrary", noConnection)
+        room.model.saveEntry()
+        assertEquals("2015", room.entry?.date)
+        assertEquals(1, api.count("addRead"))
+        // Now it loads, and it has the line.
+        room.model.saveEntry()
+        assertNull(room.entry)
+        assertNull(room.state.problem)
+        assertEquals(1, api.count("addRead"))
+        assertEquals(1, room.state.book?.reads?.size)
+    }
+
+    private suspend fun Room.loseEntry() {
+        write("2015", 5, "First text")
+        api.lose("addRead")
+        api.reject("getLibrary", noConnection)
+        model.saveEntry()
+        assertEquals(ProblemKind.UNCONFIRMED, state.problem?.kind)
+    }
+
+    @Test
+    fun theNextLoadClosesALineThatWasSaved() = runTest {
+        val room = open(itemWith(BuiltInStatus.UNREAD))
+        room.loseEntry()
+        room.store.refresh()
+        assertNull(room.entry)
+        assertNull(room.state.problem)
+        assertEquals(1, room.state.book?.reads?.size)
+    }
+
+    @Test
+    fun aNewTextAfterALostAnswerChangesTheSavedLine() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        for (loadsBeforeTheSave in listOf(false, true)) {
+            val room = open(id)
+            val size = saved(id).reads.size
+            room.loseEntry()
+            room.model.typeReview("Second text")
+            if (loadsBeforeTheSave) {
+                room.store.refresh()
+                assertEquals("Second text", room.entry?.review)
+                assertNotNull(room.entry?.readId)
+            }
+            room.model.saveEntry()
+            assertNull(room.entry)
+            assertEquals(size + 1, saved(id).reads.size)
+            assertEquals("Second text", saved(id).reads[0].review)
+        }
+        assertEquals(2, api.count("addRead"))
+    }
+
+    @Test
+    fun aLineThatWasReallyLostIsSentAgain() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.write("2015")
+        api.reject("addRead", noConnection)
+        api.reject("getLibrary", noConnection)
+        room.model.saveEntry()
+        room.model.saveEntry()
+        assertNull(room.entry)
+        assertEquals(1, saved(id).reads.size)
+        assertEquals(2, api.count("addRead"))
+    }
+
+    @Test
+    fun aSaveEndsWithoutItsViewModel() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.write("2015")
+        val gate = api.stop("addRead")
+        room.model.saveEntry()
+        room.model.close()
+        val next = Room(this, room.store)
+        next.model.pullOut(id)
+        assertTrue(next.entry!!.isSaving)
+        gate.complete(Unit)
+        assertNull(next.entry)
+        assertEquals(1, next.state.book?.reads?.size)
+        assertEquals(1, saved(id).reads.size)
+        assertEquals(1, api.count("addRead"))
+        assertEquals(1, api.count("getLibrary"))
+    }
+
+    @Test
+    fun savesTheLinesOfTwoBooks() = runTest {
+        val first = itemWith(BuiltInStatus.UNREAD)
+        val second = readItem()
+        val room = open(first)
+        val gate = api.stop("addRead")
+        room.write("2015")
+        room.model.saveEntry()
+        room.model.pullOut(second)
+        room.write("2016")
+        room.model.saveEntry()
+        assertTrue(room.entry!!.isSaving)
+        assertEquals("2024-03-02", room.state.book?.latestRead?.date)
+        gate.complete(Unit)
+        assertNull(room.entry)
+        assertEquals(1, saved(first).reads.size)
+        assertEquals(3, saved(second).reads.size)
+        assertEquals(1, api.mostRunning)
+    }
+
+    @Test
+    fun aRemovedLineAndANewLineBothStay() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val read = saved(id).reads[0]
+        room.write("2001", review = "New line")
+        room.model.editEntry(read.id)
+        room.model.typeReview("Changed line")
+        server.library.deleteRead(read.id)
+        room.store.refresh()
+        assertEquals("Changed line", room.entry?.review)
+        assertEquals(Messages.READ_REMOVED_ELSEWHERE, room.state.problem?.text)
+        room.model.saveEntry()
+        assertNull(room.entry)
+        room.model.writeEntry()
+        assertEquals("New line", room.entry?.review)
+        room.model.saveEntry()
+        assertEquals(setOf("New line", "Changed line"), saved(id).reads.mapNotNull { it.review }.toSet() - "Slow at the start, then impossible to put down.")
+    }
+
+    @Test
+    fun anIgnoredActionHasAReason() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        val actions = listOf<OpenBookViewModel.() -> Unit>(
+            { typeDate("2015") }, { saveEntry() }, { cancelEntry() }, { typeReview("x") }, { stampRating(11) },
+            { editEntry("unknown") }, { removeEntry("unknown") }, { setStatus(StatusRef.Custom("unknown")) },
+            { editStatus("unknown") }, { removeStatus("unknown") }, { saveStatus() }, { typeStatusName("x") }, { cancelStatus() },
+        )
+        for (action in actions) {
+            room.model.dismissProblem()
+            room.model.action()
+            assertNotNull(room.state.problem)
+        }
+        room.model.putBack()
+        room.model.writeEntry()
+        assertNotNull(room.state.problem)
     }
 
     @Test
@@ -462,6 +610,56 @@ class OpenBookViewModelTest {
         assertNull(room.state.statuses.draft)
         assertEquals("Borrowed", room.state.statuses.options.single { it.isSelected }.name)
         assertEquals(2, server.library.getLibrary().customStatuses.size)
+    }
+
+    @Test
+    fun aRetryNeverCreatesASecondStatus() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        fun lose(name: String) {
+            room.model.writeStatus()
+            room.model.typeStatusName(name)
+            api.lose("createCustomStatus")
+            api.reject("getLibrary", noConnection)
+            room.model.saveStatus()
+            assertEquals(name, room.state.statuses.draft?.name)
+        }
+        lose("One")
+        api.reject("getLibrary", noConnection)
+        room.model.saveStatus()
+        assertEquals(1, api.count("createCustomStatus"))
+        room.model.saveStatus()
+        assertNull(room.state.statuses.draft)
+        assertEquals("One", room.state.statuses.options.single { it.isSelected }.name)
+
+        lose("Two")
+        room.store.refresh()
+        assertNull(room.state.statuses.draft)
+        assertNull(room.state.problem)
+        assertEquals("Two", room.state.statuses.options.single { it.isSelected }.name)
+
+        lose("Three")
+        room.model.typeStatusName("Four")
+        room.model.saveStatus()
+        assertEquals("Four", room.state.statuses.options.single { it.isSelected }.name)
+        assertEquals(listOf("Lent out", "One", "Two", "Four"), server.library.getLibrary().customStatuses.map { it.name })
+        assertEquals(3, api.count("createCustomStatus"))
+    }
+
+    @Test
+    fun aStatusIsCreatedWithoutItsViewModel() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.model.writeStatus()
+        room.model.typeStatusName("Borrowed")
+        val gate = api.stop("createCustomStatus")
+        room.model.saveStatus()
+        room.model.close()
+        gate.complete(Unit)
+        val next = Room(this, room.store)
+        next.model.pullOut(id)
+        assertNull(next.state.statuses.draft)
+        assertEquals("Borrowed", next.state.statuses.options.single { it.isSelected }.name)
     }
 
     @Test

@@ -20,8 +20,19 @@ import kotlinx.coroutines.withContext
 /**
  * @property library the last library from the server with the changes that aren't saved yet, or `null`
  * before the first load
+ * @property lastPlaced the last book that the user put on a shelf or on the cart, or `null`
  */
-data class StoredLibrary(val library: Library? = null, val loading: Loading = Loading.NotStarted)
+data class StoredLibrary(
+    val library: Library? = null,
+    val loading: Loading = Loading.NotStarted,
+    val lastPlaced: PlacedItem? = null,
+) {
+    /** The library when it is up to date, or `null` after a failure and before the first load. */
+    internal val current: Library? get() = library?.takeIf { loading == Loading.Done }
+}
+
+/** @property number is different for each time */
+data class PlacedItem(val itemId: String, val number: Int)
 
 sealed interface Loading {
     data object NotStarted : Loading
@@ -75,6 +86,7 @@ class LibraryStore(private val api: LibraryApi) {
     private var session = 0
     private var saved: Library? = null
     private var isOutdated = true
+    private var placedNumber = 0
 
     /** Loads the library, unless the store has the current one. */
     suspend fun load() {
@@ -95,7 +107,8 @@ class LibraryStore(private val api: LibraryApi) {
 
     /**
      * Shows the result of [preview] at once and sends the change after all changes before it. When the
-     * change fails, the preview disappears.
+     * change fails, the preview disappears. When the change has its turn, it also ends without its caller, for example
+     * when a view model closes.
      *
      * @param preview must accept a library without the changed objects, because another device can delete them
      * @param send gets the library without the previews of later changes
@@ -112,8 +125,10 @@ class LibraryStore(private val api: LibraryApi) {
         publish()
         try {
             return turn.withLock {
-                for (change in earlier) sendHeldInTurn(change)
-                sendInTurn(session, send)
+                withContext(NonCancellable) {
+                    for (change in earlier) sendHeldInTurn(change)
+                    sendInTurn(session, send)
+                }
             }
         } finally {
             pending -= entry
@@ -139,11 +154,17 @@ class LibraryStore(private val api: LibraryApi) {
 
     /** Returns false when it is too late to undo the change. */
     internal fun undo(change: HeldChange): Boolean {
-        if (!change.isFinal.complete(false)) return false
-        pending -= checkNotNull(held.remove(change))
+        if (change.isFinal.isCompleted) return false
+        // First remove it: the code that waits for the decision can start another change at once, and this change sends
+        // everything that is still held.
+        held.remove(change)?.let { pending -= it }
         publish()
-        return true
+        return change.isFinal.complete(false)
     }
+
+    /** Tells the room where the user put a book. */
+    internal fun markPlaced(itemId: String): PlacedItem =
+        PlacedItem(itemId, ++placedNumber).also { mutableState.value = state.value.copy(lastPlaced = it) }
 
     internal suspend fun sendHeld(change: HeldChange): ChangeResult {
         change.isFinal.complete(true)
@@ -199,9 +220,6 @@ class LibraryStore(private val api: LibraryApi) {
         val session = session
         val change = try {
             api.send(current)
-        } catch (e: CancellationException) {
-            isOutdated = true
-            throw e
         } catch (e: GatewayException) {
             val status = e.status
             // Only a client error means that nothing changed. A 2xx status comes here when the body isn't readable.

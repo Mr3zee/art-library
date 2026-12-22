@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.Library
-import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
@@ -49,56 +49,65 @@ data class LabelDraft(
     val isSaving: Boolean = false,
 )
 
-/** The brass labels of the bookcase: the names, the order, and the number of the shelves. */
+/**
+ * The brass labels of the bookcase: the names, the order, and the number of the shelves. The label that the user types on
+ * and the work that saves it are in [Drafts], so they don't depend on this view model.
+ */
 class ShelvesViewModel(
     private val store: LibraryStore,
     private val undo: UndoStore,
-    private val drafts: Drafts = Drafts(),
+    private val drafts: Drafts,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel<ShelvesState>(ShelvesState(), dispatcher) {
-    private var draftOwner = drafts.owner
-
     override fun onFirstSubscribe() {
-        scope.launch {
-            store.state.collect { stored ->
-                if (draftOwner != drafts.owner) {
-                    draftOwner = drafts.owner
-                    update { ShelvesState(it.labels) }
-                }
-                stored.library?.let(::follow) ?: showNothing()
-            }
-        }
+        scope.launch { store.state.collect { show() } }
+        scope.launch { drafts.changes.collect { show() } }
     }
 
-    private fun follow(library: Library) {
-        update { state ->
-            state.copy(
-                labels = library.shelves.map { shelf ->
-                    ShelfLabel(
-                        shelfId = shelf.id,
-                        name = shelf.name,
-                        bookCount = shelf.itemIds.size,
-                        needsTarget = shelf.itemIds.isNotEmpty(),
-                        keepReason = if (library.shelves.size == 1) Messages.LAST_SHELF else null,
-                    )
-                },
-                // Another device can remove the shelf while the user types.
-                draft = state.draft?.takeIf { it.shelfId == null || library.indexOfShelf(it.shelfId) >= 0 },
-            )
+    /** Computes the state from the library and the drafts. Without a library, the draft stays for the next sign-in. */
+    private fun show(problem: Problem? = drafts.shelvesProblem) {
+        drafts.shelvesProblem = problem
+        store.state.value.current?.let(::settle)
+        val library = library()
+        // Another device can remove the shelf while the user types.
+        val shelfId = drafts.label?.shelfId
+        if (library != null && shelfId != null && library.indexOfShelf(shelfId) < 0) {
+            drafts.label = null
+            drafts.shelvesProblem = Problem(ProblemKind.NOT_FOUND, Messages.CHANGED_ELSEWHERE)
         }
+        mutableState.value = ShelvesState(
+            labels = library?.shelves.orEmpty().map { shelf ->
+                ShelfLabel(
+                    shelfId = shelf.id,
+                    name = shelf.name,
+                    bookCount = shelf.itemIds.size,
+                    needsTarget = shelf.itemIds.isNotEmpty(),
+                    keepReason = if (library?.shelves?.size == 1) Messages.LAST_SHELF else null,
+                )
+            },
+            draft = drafts.label,
+            problem = drafts.shelvesProblem,
+        )
     }
 
-    /** Keeps the draft, because the session can end while the user types. */
-    private fun showNothing() {
-        update { it.copy(labels = emptyList()) }
+    /** Ends a new label with an unknown result when the loaded library has its shelf. */
+    private fun settle(library: Library) {
+        val draft = drafts.label?.takeIf { !it.isSaving } ?: return
+        val attempt = drafts.labelAttempt ?: return
+        val shelfId = library.findShelf(attempt) ?: return
+        drafts.labelAttempt = null
+        drafts.label = if (draft.text.trim() == attempt.request) null
+        // The user changed the text after the first try, so it is a new name for this shelf.
+        else draft.copy(shelfId = shelfId, index = library.indexOfShelf(shelfId), problem = null)
+        if (drafts.shelvesProblem?.kind == ProblemKind.UNCONFIRMED) drafts.shelvesProblem = null
     }
 
     /** Starts to type on the label of a shelf. */
     fun editLabel(shelfId: String) {
-        val library = library() ?: return
+        val library = library() ?: return refuse(Messages.SIGNED_OUT)
         val index = library.indexOfShelf(shelfId)
-        if (index < 0 || state.value.draft?.isSaving == true) return
-        update { ShelvesState(it.labels, LabelDraft(shelfId, index, library.shelves[index].name)) }
+        if (index < 0) return refuse(Messages.CHANGED_ELSEWHERE)
+        startLabel(LabelDraft(shelfId, index, library.shelves[index].name))
     }
 
     /**
@@ -107,75 +116,118 @@ class ShelvesViewModel(
      * @param index the position in the bookcase, from 0. A position after the end means the end.
      */
     fun addShelf(index: Int = Int.MAX_VALUE) {
-        val library = library() ?: return
-        if (index < 0 || state.value.draft?.isSaving == true) return
-        update { ShelvesState(it.labels, LabelDraft(shelfId = null, index.coerceAtMost(library.shelves.size), text = "")) }
+        val library = library() ?: return refuse(Messages.SIGNED_OUT)
+        startLabel(LabelDraft(shelfId = null, index.coerceIn(0, library.shelves.size), text = ""))
+    }
+
+    private fun startLabel(draft: LabelDraft) {
+        if (drafts.label?.isSaving == true) return refuse(Messages.STILL_SAVING)
+        drafts.label = draft
+        drafts.labelAttempt = null
+        show(problem = null)
     }
 
     fun typeLabel(text: String) {
-        val draft = editableDraft() ?: return
+        val draft = drafts.label ?: return refuse(Messages.CHANGED_ELSEWHERE)
+        if (draft.isSaving) return refuse(Messages.STILL_SAVING)
         val isTooLong = text.trim().length > LibraryLimits.SHELF_NAME_MAX_LENGTH
         val problem = if (isTooLong) (validateShelfName(text) as? Validation.Invalid)?.message else null
-        update { it.copy(draft = draft.copy(text = text, problem = problem)) }
+        drafts.label = draft.copy(text = text, problem = problem)
+        show()
     }
 
     /**
      * Saves the label, for example on Enter or when the label loses the focus. An invalid name stays in the draft with a
-     * problem. Without a draft, the function does nothing, so the UI can call it two times.
+     * problem. Without a draft and while the label is saved, there is nothing to do, so the UI can call it two times.
      */
     fun commitLabel() {
-        val draft = editableDraft() ?: return
+        val draft = drafts.label?.takeIf { !it.isSaving } ?: return
         val name = when (val result = validateShelfName(draft.text)) {
             is Validation.Valid -> result.value
             is Validation.Invalid -> {
-                update { it.copy(draft = draft.copy(problem = result.message)) }
+                drafts.label = draft.copy(problem = result.message)
+                show()
                 return
             }
         }
-        val library = library() ?: return
-        val shelfId = draft.shelfId
-        if (shelfId != null && library.shelves.any { it.id == shelfId && it.name == name }) {
+        val library = library() ?: return refuse(Messages.SIGNED_OUT)
+        if (draft.shelfId != null && library.shelves.any { it.id == draft.shelfId && it.name == name }) {
             cancelLabel()
             return
         }
-        update { it.copy(draft = draft.copy(problem = null, isSaving = true), problem = null) }
-        scope.launch {
-            var oldIds = emptySet<String>()
-            val problem = if (shelfId == null) store.save(
-                // The shelf has no ID until the server answers, so no book can land on it before.
-                preview = { it },
-                send = { current ->
-                    oldIds = current.shelves.map { it.id }.toSet()
-                    createShelf(name, draft.index).change
-                },
-                isSaved = { current -> current.shelves.any { it.id !in oldIds && it.name == name } },
-            ) else store.save(
-                preview = { it.withShelfName(shelfId, name) },
-                send = { renameShelf(shelfId, name) },
-                isSaved = { current -> current.shelves.any { it.id == shelfId && it.name == name } },
-            )
-            update { state ->
-                when {
-                    problem == null -> state.copy(draft = null)
-                    // The shelf doesn't exist any more, so there is no label for the text.
-                    state.draft == null -> state.copy(problem = problem)
-                    else -> state.copy(draft = draft.copy(problem = problem.text), problem = problem)
-                }
-            }
+        drafts.label = draft.copy(problem = null, isSaving = true)
+        show(problem = null)
+        drafts.scope.launch {
+            val problem = saveLabel(draft, name)
+            if (problem == null) {
+                drafts.label = null
+                drafts.labelAttempt = null
+            } else drafts.label = drafts.label?.copy(problem = problem.text, isSaving = false)
+            show(problem)
+            drafts.touch()
         }
+    }
+
+    private suspend fun saveLabel(draft: LabelDraft, name: String): Problem? {
+        val oldAttempt = drafts.labelAttempt
+        if (oldAttempt != null) {
+            store.load()
+            val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
+            val savedId = library.findShelf(oldAttempt)
+            drafts.labelAttempt = null
+            if (savedId != null) return if (oldAttempt.request == name) null else rename(savedId, name)
+        }
+        if (draft.shelfId != null) return rename(draft.shelfId, name)
+
+        var attempt = Attempt(name, oldIds = emptySet())
+        val problem = store.save(
+            // The shelf has no ID until the server answers, so no book can land on it before.
+            preview = { it },
+            send = { current ->
+                attempt = Attempt(name, current.shelves.map { it.id }.toSet())
+                createShelf(name, draft.index).change
+            },
+            isSaved = { it.findShelf(attempt) != null },
+        )
+        if (problem?.kind == ProblemKind.UNCONFIRMED) drafts.labelAttempt = attempt
+        return problem
+    }
+
+    private suspend fun rename(shelfId: String, name: String): Problem? {
+        drafts.label = drafts.label?.copy(shelfId = shelfId)
+        return store.save(
+            preview = { it.withShelfName(shelfId, name) },
+            send = { renameShelf(shelfId, name) },
+            isSaved = { current -> current.shelves.any { it.id == shelfId && it.name == name } },
+        )
     }
 
     /** Forgets the text that the user typed, for example on Escape. */
     fun cancelLabel() {
-        if (editableDraft() != null) update { it.copy(draft = null) }
+        val draft = drafts.label ?: return
+        if (draft.isSaving) return refuse(Messages.STILL_SAVING)
+        drafts.label = null
+        drafts.labelAttempt = null
+        show()
     }
 
-    /** @param index the position in the bookcase without the moved shelf, from 0 */
+    /** @param index the position in the bookcase without the moved shelf, from 0. A position after the end means the end. */
     fun moveShelf(shelfId: String, index: Int) {
-        val library = library() ?: return
+        val library = library() ?: return refuse(Messages.SIGNED_OUT)
         val from = library.indexOfShelf(shelfId)
-        if (from < 0 || index < 0 || from == index.coerceAtMost(library.shelves.size - 1)) return
-        change({ it.withMovedShelf(shelfId, index) }) { moveShelf(shelfId, index) }
+        if (from < 0) return refuse(Messages.CHANGED_ELSEWHERE)
+        val target = index.coerceIn(0, library.shelves.size - 1)
+        if (from == target) return
+        show(problem = null)
+        drafts.scope.launch {
+            val problem = store.save(
+                preview = { it.withMovedShelf(shelfId, target) },
+                send = { moveShelf(shelfId, target) },
+                isSaved = { it.indexOfShelf(shelfId) == target.coerceAtMost(it.shelves.size - 1) },
+            ) ?: return@launch
+            show(problem)
+            drafts.touch()
+        }
     }
 
     /**
@@ -184,40 +236,36 @@ class ShelvesViewModel(
      * @param moveBooksTo the shelf that gets the books, required when [ShelfLabel.needsTarget] is true
      */
     fun removeShelf(shelfId: String, moveBooksTo: String? = null) {
-        val library = library() ?: return
-        val shelf = library.shelves.find { it.id == shelfId } ?: return
+        val library = library() ?: return refuse(Messages.SIGNED_OUT)
+        val shelf = library.shelves.find { it.id == shelfId } ?: return refuse(Messages.CHANGED_ELSEWHERE)
         val target = library.shelves.find { it.id == moveBooksTo && it.id != shelfId }?.id
-        val refusal = when {
-            library.shelves.size == 1 -> Messages.LAST_SHELF
-            shelf.itemIds.isNotEmpty() && target == null -> Messages.CHOOSE_SHELF_FOR_BOOKS
-            else -> null
+        if (library.shelves.size == 1) return refuse(Messages.LAST_SHELF)
+        if (shelf.itemIds.isNotEmpty() && target == null) return refuse(Messages.CHOOSE_SHELF_FOR_BOOKS)
+        val draft = drafts.label
+        if (draft?.shelfId == shelfId) {
+            if (draft.isSaving) return refuse(Messages.STILL_SAVING)
+            drafts.label = null
         }
-        if (refusal != null) {
-            update { it.copy(problem = Problem(ProblemKind.REJECTED, refusal)) }
-            return
-        }
-        update { it.copy(problem = null) }
+        show(problem = null)
         undo.remove(
             RemovedKind.SHELF, Messages.REMOVED_SHELF, { it.withoutShelf(shelfId, target) }, { it.indexOfShelf(shelfId) < 0 },
         ) { deleteShelf(shelfId, target) }
     }
 
     fun dismissProblem() {
-        update { it.copy(problem = null) }
-    }
-
-    private fun change(preview: (Library) -> Library, send: suspend LibraryApi.(Library) -> LibraryChange) {
-        update { it.copy(problem = null) }
-        scope.launch { store.save(preview, send)?.let { problem -> update { it.copy(problem = problem) } } }
+        show(problem = null)
     }
 
     private fun library(): Library? = store.state.value.library
 
-    private fun editableDraft(): LabelDraft? = state.value.draft?.takeIf { !it.isSaving }
-
-    private fun update(change: (ShelvesState) -> ShelvesState) {
-        mutableState.value = change(state.value)
+    /** Shows the reason why an action isn't possible. */
+    private fun refuse(reason: String) {
+        val kind = if (reason == Messages.CHANGED_ELSEWHERE) ProblemKind.NOT_FOUND else ProblemKind.REJECTED
+        show(Problem(kind, reason))
     }
 }
+
+private fun Library.findShelf(attempt: Attempt<String>): String? =
+    shelves.find { it.id !in attempt.oldIds && it.name == attempt.request }?.id
 
 private fun Library.indexOfShelf(shelfId: String): Int = shelves.indexOfFirst { it.id == shelfId }

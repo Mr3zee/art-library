@@ -350,7 +350,7 @@ class ReaderCardViewModelTest {
         val desk = Desk(this, InMemoryGateway()).start()
         val session = desk.session
         val open = OpenBookViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
-        val catalog = CardCatalogViewModel(session.api.books, session.library, session.drafts, desk.dispatcher).apply { subscribe {} }
+        val catalog = CardCatalogViewModel(session.api.books, session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
         val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
         val book = desk.library!!.shelves[0].itemIds[0]
         val otherBook = desk.library!!.shelves[0].itemIds[1]
@@ -372,7 +372,7 @@ class ReaderCardViewModelTest {
         assertNull(open.state.value.book)
         assertEquals(emptyList(), shelves.state.value.labels)
         assertNull(session.undo.state.value.slip)
-        assertNull(session.undo.state.value.problem)
+        assertEquals(Messages.REMOVAL_LOST, session.undo.state.value.problem?.text)
 
         desk.signIn()
         open.pullOut(book)
@@ -401,7 +401,7 @@ class ReaderCardViewModelTest {
     fun anotherAccountAfterTheEndOfTheSessionGetsNoDrafts() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
         val session = desk.session
-        val catalog = CardCatalogViewModel(session.api.books, session.library, session.drafts, desk.dispatcher).apply { subscribe {} }
+        val catalog = CardCatalogViewModel(session.api.books, session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
         catalog.type("9780142410370")
         catalog.submit()
         desk.server.auth.logout()
@@ -441,7 +441,9 @@ class ReaderCardViewModelTest {
         bookcase.drop()
         val lateLookup = desk.api.stop("lookup")
         desk.api.reject("lookup", apiError(401, ApiErrorCode.UNAUTHENTICATED))
-        val catalog = CardCatalogViewModel(desk.session.api.books, desk.session.library, dispatcher = desk.dispatcher)
+        val catalog = CardCatalogViewModel(
+            desk.session.api.books, desk.session.library, desk.session.undo, desk.session.drafts, desk.dispatcher,
+        )
         catalog.type("9780142410370")
         catalog.submit()
 
@@ -459,5 +461,157 @@ class ReaderCardViewModelTest {
         desk.model.signOut()
         desk.server.auth.login(LoginRequest(USER, PASSWORD))
         assertEquals(old.cart, desk.server.library.getLibrary().cart)
+    }
+
+    /** Another tab of the browser changes the account of the cookie. */
+    private suspend fun Desk.switchInAnotherTab() {
+        server.auth.register(RegisterRequest("bob", "long password", "Bob"))
+    }
+
+    private suspend fun Desk.assertShowsBob() {
+        assertEquals("bob", account().userName)
+        assertEquals(Messages.OTHER_READER, state.note)
+        assertNull(form)
+        assertNull(state.invite)
+        assertEquals(emptyList(), library?.items)
+        assertEquals(listOf("My books"), server.library.getLibrary().shelves.map { it.name })
+        assertEquals(1, server.library.getLibrary().shelves.size)
+    }
+
+    @Test
+    fun findsAnotherReaderWhenTheAppIsVisibleAgain() = runTest {
+        val desk = Desk(this, InMemoryGateway()).start()
+        desk.model.createInvite()
+        desk.model.openForm(ReaderFormKind.DISPLAY_NAME)
+        desk.session.undo.removeBook(desk.library!!.cart[0])
+        desk.model.checkSession()
+        assertNotNull(desk.form)
+        assertNotNull(desk.state.invite)
+        desk.api.reject("me", noConnection)
+        desk.model.checkSession()
+        assertNull(desk.state.problem)
+        desk.switchInAnotherTab()
+        desk.model.checkSession()
+        desk.assertShowsBob()
+        assertFalse(desk.state.isBusy)
+        assertNull(desk.session.undo.state.value.slip)
+        assertNull(desk.session.undo.state.value.problem)
+        assertEquals(0, desk.api.count("removeItem"))
+    }
+
+    /** Without a check, each call that could change the library of the other reader finds the switch. */
+    @Test
+    fun noChangeReachesAnotherReader() = runTest {
+        val book = "edition-9780142410370"
+        val actions = listOf<suspend Desk.() -> Unit>(
+            {
+                val shelves = ShelvesViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                shelves.addShelf()
+                shelves.typeLabel("New")
+                server.auth.logout()
+                switchInAnotherTab()
+                shelves.commitLabel()
+                assertNull(shelves.state.value.draft)
+            },
+            {
+                val open = OpenBookViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                open.pullOut(library!!.shelves[0].itemIds[0])
+                open.writeStatus()
+                open.typeStatusName("New")
+                switchInAnotherTab()
+                open.saveStatus()
+                assertNull(open.state.value.book)
+            },
+            {
+                val open = OpenBookViewModel(session.library, session.undo, session.drafts, dispatcher).apply { subscribe {} }
+                open.pullOut(library!!.shelves[0].itemIds[0])
+                open.writeEntry("2015")
+                switchInAnotherTab()
+                open.saveEntry()
+                assertNull(open.state.value.book)
+                assertTrue(session.drafts.reads.isEmpty())
+            },
+            {
+                val catalog = CardCatalogViewModel(session.api.books, session.library, session.undo, session.drafts, dispatcher)
+                    .apply { subscribe {} }
+                catalog.type("9780142410370")
+                catalog.submit()
+                assertEquals(book, catalog.state.value.inHand?.edition?.id)
+                switchInAnotherTab()
+                catalog.placeOnCart()
+                assertNull(catalog.state.value.inHand)
+            },
+            {
+                model.openForm(ReaderFormKind.DISPLAY_NAME)
+                fill(ReaderField.DISPLAY_NAME to "Wrong name")
+                switchInAnotherTab()
+                model.submit()
+                assertEquals("Bob", account().displayName)
+            },
+            {
+                switchInAnotherTab()
+                model.createInvite()
+            },
+            {
+                switchInAnotherTab()
+                session.library.refresh()
+            },
+        )
+        for (action in actions) {
+            val desk = Desk(this, InMemoryGateway()).start()
+            desk.action()
+            desk.assertShowsBob()
+        }
+    }
+
+    @Test
+    fun aLateFirstCheckKeepsTheDrafts() = runTest {
+        val desk = Desk(this, InMemoryGateway())
+        val session = desk.session
+        val open = OpenBookViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
+        BookcaseViewModel(session.library, desk.dispatcher).subscribe {}
+        desk.api.reject("me", noConnection)
+        desk.start()
+        assertEquals(SessionPhase.Unknown, desk.state.phase)
+        open.pullOut(desk.library!!.shelves[0].itemIds[0])
+        open.writeEntry("2015")
+        open.typeReview("A review")
+        desk.model.checkSession()
+        assertIs<SessionPhase.SignedIn>(desk.state.phase)
+        assertEquals("A review", open.state.value.entry?.review)
+        open.typeReview("A longer review")
+        open.saveEntry()
+        assertNull(open.state.value.entry)
+        assertEquals("A longer review", desk.library!!.items.flatMap { it.reads }.single { it.review == "A longer review" }.review)
+    }
+
+    @Test
+    fun theViewModelsForgetClearedDraftsAtOnce() = runTest {
+        val desk = Desk(this, InMemoryGateway()).start()
+        val session = desk.session
+        val open = OpenBookViewModel(session.library, session.undo, session.drafts, desk.dispatcher).apply { subscribe {} }
+        open.pullOut(desk.library!!.shelves[0].itemIds[0])
+        open.writeEntry("2015")
+        session.drafts.clear()
+        assertNull(open.state.value.entry)
+        open.typeReview("x")
+        assertNotNull(open.state.value.problem)
+    }
+
+    @Test
+    fun anIgnoredActionHasAReason() = runTest {
+        val desk = Desk(this, InMemoryGateway()).start()
+        val actions = listOf<ReaderCardViewModel.() -> Unit>(
+            { type(ReaderField.USER_NAME, "x") }, { finishField(ReaderField.USER_NAME) }, { submit() },
+            { openForm(ReaderFormKind.SIGN_IN) },
+        )
+        for (action in actions) {
+            desk.model.dismissProblem()
+            desk.model.action()
+            assertNotNull(desk.state.problem)
+        }
+        desk.model.signOut()
+        desk.model.createInvite()
+        assertEquals(Messages.ONLY_ADMINISTRATOR, desk.state.problem?.text)
     }
 }

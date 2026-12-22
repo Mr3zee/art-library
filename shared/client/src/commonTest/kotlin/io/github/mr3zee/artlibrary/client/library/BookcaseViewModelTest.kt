@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -440,7 +441,8 @@ class BookcaseViewModelTest {
         first.close()
         api.gate.complete(Unit)
         model(store).start().use { second ->
-            assertEquals(2, api.loads)
+            // The move ended without its view model.
+            assertEquals(1, api.loads)
             assertShowsSavedLibrary(second)
         }
     }
@@ -450,7 +452,7 @@ class BookcaseViewModelTest {
         val store = LibraryStore(api)
         model(store).start().use { bookcase ->
             val dispatcher = UnconfinedTestDispatcher(testScheduler)
-            OpenBookViewModel(store, UndoStore(store, dispatcher), dispatcher = dispatcher).use { open ->
+            OpenBookViewModel(store, UndoStore(store, dispatcher), Drafts(dispatcher), dispatcher).use { open ->
                 open.subscribe {}
                 val shelf = shelf(0)
                 val ids = saved(shelf)
@@ -629,6 +631,28 @@ class BookcaseViewModelTest {
             val state = model.state.value
             model.carryAway()
             assertTrue(state === model.state.value)
+        }
+    }
+
+    @Test
+    fun knowsWhereTheUserPutTheLastBook() = runTest {
+        model().start().use { model ->
+            val item = saved(shelf(0))[0]
+            model.resize(boardMm = 200.0, cartBoardMm = 200.0)
+            assertNull(model.state.value.lastPlaced)
+            model.pickUp(item)
+            model.carryOver(shelf(1), board = 1, offsetMm = 0.0)
+            model.drop()
+            val location = assertNotNull(model.state.value.lastPlaced)
+            assertEquals(item to shelf(1), location.itemId to location.place)
+            assertEquals(saved(shelf(1)).indexOf(item), location.index)
+            assertEquals(1, location.board)
+            // The place follows the boards.
+            model.resize(boardMm = 2000.0, cartBoardMm = 200.0)
+            assertEquals(location.copy(board = 0), model.state.value.lastPlaced)
+            gateway.library.removeItem(item)
+            model.reload()
+            assertNull(model.state.value.lastPlaced)
         }
     }
 }

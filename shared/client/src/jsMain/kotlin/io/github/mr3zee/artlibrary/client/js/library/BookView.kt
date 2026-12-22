@@ -5,6 +5,7 @@ package io.github.mr3zee.artlibrary.client.js.library
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
+import io.github.mr3zee.artlibrary.client.library.UNSAVED_READ_ID
 
 /**
  * A book. The lengths are in millimeters and the colors are `#rrggbb`.
@@ -56,11 +57,15 @@ class RibbonView internal constructor(ribbon: Ribbon) {
     val color: String? = (ribbon as? Ribbon.Custom)?.color?.toString()
 }
 
-/** @property date `2015`, `2015-03`, or `2015-03-14` */
+/**
+ * @property date `2015`, `2015-03`, or `2015-03-14`
+ * @property isSaving the server doesn't have the read yet, so the user can't change or remove it
+ */
 @JsExport
 class ReadView internal constructor(read: BookRead) {
     val id: String = read.id
     val date: String = read.date
     val rating: Int? = read.rating
     val review: String? = read.review
+    val isSaving: Boolean = read.id == UNSAVED_READ_ID
 }

@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
  * @property tallestMm the height of the tallest book of the library, or 0 without books
  * @property held the book in the hand of the user, or `null`
  * @property lastTidyUp the last use of the duster, or `null`
+ * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
  */
 data class BookcaseState(
     val loading: Loading = Loading.NotStarted,
@@ -19,6 +20,7 @@ data class BookcaseState(
     val held: HeldBook? = null,
     val duster: Duster = Duster.OnHook,
     val lastTidyUp: TidyUp? = null,
+    val lastPlaced: BookLocation? = null,
     val notice: Notice? = null,
 ) {
     fun row(place: ItemPlace): BookRow? = if (place == ItemPlace.Cart) cart else shelves.find { it.place == place }
@@ -31,6 +33,12 @@ data class BookcaseState(
  * where it would land. When it can't land anywhere, no row has it.
  */
 data class BookRow(val place: ItemPlace, val name: String, val books: List<PlacedBook>, val boards: Int)
+
+/**
+ * @property index the position in the row
+ * @property number is different for each time that the user puts a book somewhere
+ */
+data class BookLocation(val itemId: String, val place: ItemPlace, val board: Int, val index: Int, val number: Int)
 
 data class PlacedBook(val face: BookFace, val slot: BookSlot)
 

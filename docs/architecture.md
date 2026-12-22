@@ -436,11 +436,13 @@ Rules for the modules:
 | `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
 
 - `SessionStore` owns the library store, the last removal, and the drafts of one client. The view models use its `api`, so
-  a 401 from any call ends the session: the library is empty, and the drafts stay for the same account.
+  a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
+  the library or creates an object first checks that the cookie still has the same account.
+- `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
 - `UndoStore` shows a removal at once and sends it after 8 seconds. The next change of the library sends it earlier,
   because the positions in that change don't count the removed object.
 - After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
-  again.
+  again by itself. When the user tries again, it first looks for the result of the last try.
 - `Messages.kt` has all texts for the user, except for the texts of the checks in `shared/domain`.
 
 ## Data

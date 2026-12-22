@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.noConnection
+import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.unreadable
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
@@ -29,10 +30,12 @@ class UndoViewModelTest {
     private val server = InMemoryGateway()
     private val api = FaultyGateway(server)
 
+    private val clock = TestClock()
+
     private inner class Room(scope: TestScope) {
         val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
         val store = LibraryStore(api.library)
-        val undo = UndoStore(store, dispatcher, window = 5.seconds)
+        val undo = UndoStore(store, dispatcher, window = 5.seconds, clock = clock)
         val model = UndoViewModel(undo, dispatcher).apply { subscribe {} }
         val slip get() = model.state.value.slip
         val problem get() = model.state.value.problem
@@ -52,6 +55,7 @@ class UndoViewModelTest {
         assertEquals(old.drop(1), room.ids())
         assertEquals(RemovedKind.BOOK, room.slip?.removed)
         assertEquals(5.seconds, room.slip?.window)
+        assertEquals(clock.now(), room.slip?.startedAt)
 
         advanceTimeBy(5.seconds - 1.milliseconds)
         assertNotNull(room.slip)
@@ -87,6 +91,7 @@ class UndoViewModelTest {
         room.model.undo()
         room.model.removeBook("unknown")
         assertNull(room.slip)
+        assertEquals(ProblemKind.NOT_FOUND, room.problem?.kind)
     }
 
     @Test

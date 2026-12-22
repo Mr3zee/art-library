@@ -23,12 +23,16 @@ internal val GatewayException.isSessionEnd: Boolean
 /**
  * Tells the app when a call finds that the session ended. The call still fails with its exception.
  *
+ * Another tab of the browser can change the account of the cookie. The IDs in most calls belong to one account, so the
+ * gateway rejects them for another one. The other calls first [verify] the account.
+ *
  * @param session a value that changes with each session. An answer to a call from an older session has no effect.
  */
 internal class WatchedGateway(
     api: GatewayApi,
     private val session: () -> Int,
     private val onSessionEnd: () -> Unit,
+    private val verify: suspend () -> Unit,
 ) : GatewayApi {
     override val auth: AuthApi = WatchedAuth(api.auth)
     override val library: LibraryApi = WatchedLibrary(api.library)
@@ -44,22 +48,27 @@ internal class WatchedGateway(
         }
     }
 
+    private suspend inline fun <T> watchVerified(call: () -> T): T = watch {
+        verify()
+        call()
+    }
+
     private inner class WatchedAuth(private val api: AuthApi) : AuthApi {
         override suspend fun instance() = watch { api.instance() }
         override suspend fun register(request: RegisterRequest) = watch { api.register(request) }
         override suspend fun login(request: LoginRequest) = watch { api.login(request) }
         override suspend fun logout() = watch { api.logout() }
         override suspend fun me() = watch { api.me() }
-        override suspend fun updateProfile(displayName: String) = watch { api.updateProfile(displayName) }
-        override suspend fun changePassword(request: ChangePasswordRequest) = watch { api.changePassword(request) }
-        override suspend fun createInvite() = watch { api.createInvite() }
+        override suspend fun updateProfile(displayName: String) = watchVerified { api.updateProfile(displayName) }
+        override suspend fun changePassword(request: ChangePasswordRequest) = watchVerified { api.changePassword(request) }
+        override suspend fun createInvite() = watchVerified { api.createInvite() }
     }
 
     private inner class WatchedBooks(private val api: BooksApi) : BooksApi {
         override suspend fun lookup(isbn: String) = watch { api.lookup(isbn) }
         override suspend fun search(query: String, limit: Int) = watch { api.search(query, limit) }
         override suspend fun importBook(request: ImportBookRequest) = watch { api.importBook(request) }
-        override suspend fun createManual(request: ManualBookRequest) = watch { api.createManual(request) }
+        override suspend fun createManual(request: ManualBookRequest) = watchVerified { api.createManual(request) }
         override suspend fun updateManual(editionId: String, request: ManualBookRequest) =
             watch { api.updateManual(editionId, request) }
 
@@ -68,8 +77,8 @@ internal class WatchedGateway(
     }
 
     private inner class WatchedLibrary(private val api: LibraryApi) : LibraryApi {
-        override suspend fun getLibrary() = watch { api.getLibrary() }
-        override suspend fun addItem(editionId: String, target: ItemTarget) = watch { api.addItem(editionId, target) }
+        override suspend fun getLibrary() = watchVerified { api.getLibrary() }
+        override suspend fun addItem(editionId: String, target: ItemTarget) = watchVerified { api.addItem(editionId, target) }
         override suspend fun moveItem(itemId: String, target: ItemTarget) = watch { api.moveItem(itemId, target) }
         override suspend fun removeItem(itemId: String) = watch { api.removeItem(itemId) }
         override suspend fun setStatus(itemId: String, status: StatusRef) = watch { api.setStatus(itemId, status) }
@@ -77,7 +86,7 @@ internal class WatchedGateway(
         override suspend fun addRead(itemId: String, request: ReadRequest) = watch { api.addRead(itemId, request) }
         override suspend fun updateRead(readId: String, request: ReadRequest) = watch { api.updateRead(readId, request) }
         override suspend fun deleteRead(readId: String) = watch { api.deleteRead(readId) }
-        override suspend fun createShelf(name: String, index: Int) = watch { api.createShelf(name, index) }
+        override suspend fun createShelf(name: String, index: Int) = watchVerified { api.createShelf(name, index) }
         override suspend fun renameShelf(shelfId: String, name: String) = watch { api.renameShelf(shelfId, name) }
         override suspend fun moveShelf(shelfId: String, index: Int) = watch { api.moveShelf(shelfId, index) }
         override suspend fun reorderShelf(shelfId: String, itemIds: List<String>) =
@@ -86,7 +95,7 @@ internal class WatchedGateway(
         override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?) =
             watch { api.deleteShelf(shelfId, moveItemsToShelfId) }
 
-        override suspend fun createCustomStatus(request: CustomStatusRequest) = watch { api.createCustomStatus(request) }
+        override suspend fun createCustomStatus(request: CustomStatusRequest) = watchVerified { api.createCustomStatus(request) }
         override suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest) =
             watch { api.updateCustomStatus(statusId, request) }
 

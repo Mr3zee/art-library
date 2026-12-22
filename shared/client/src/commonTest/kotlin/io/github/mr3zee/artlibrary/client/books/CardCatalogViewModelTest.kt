@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
+import io.github.mr3zee.artlibrary.client.library.UndoStore
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
@@ -41,13 +42,19 @@ private const val UNKNOWN = "9780306406157"
 class CardCatalogViewModelTest {
     private val server = InMemoryGateway()
     private val api = FaultyGateway(server)
-    private val drafts = Drafts()
+    private lateinit var drafts: Drafts
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0)
 
     private inner class Room(scope: TestScope) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
+
+        init {
+            if (!::drafts.isInitialized) drafts = Drafts(dispatcher)
+        }
+
         val store = LibraryStore(api.library)
-        val model = CardCatalogViewModel(api.books, store, drafts, dispatcher, pause = 300.milliseconds)
+        val undo = UndoStore(store, dispatcher)
+        val model = CardCatalogViewModel(api.books, store, undo, drafts, dispatcher, pause = 300.milliseconds)
         val state get() = model.state.value
         val titles get() = state.cards.map { it.candidate.title }
 
@@ -206,7 +213,7 @@ class CardCatalogViewModelTest {
         val item = library().items.last()
         assertEquals(item.id, library().shelves[0].itemIds[2])
         assertEquals(StatusRef.BuiltIn(BuiltInStatus.UNREAD), item.status)
-        assertEquals(NewItem(item.id, 1), room.state.lastPlaced)
+        assertEquals(NewItem(item.id, item.place, index = 2, number = 1), room.state.lastPlaced)
         assertNull(room.state.inHand)
         assertEquals("", room.state.text)
         assertEquals(library().shelves, room.store.state.value.library?.shelves)
@@ -216,6 +223,7 @@ class CardCatalogViewModelTest {
         room.model.placeOnCart()
         assertEquals(2, room.state.lastPlaced?.number)
         assertEquals(library().cart.last(), room.state.lastPlaced?.itemId)
+        assertEquals(room.state.lastPlaced?.itemId, room.store.state.value.lastPlaced?.itemId)
     }
 
     @Test
@@ -303,7 +311,7 @@ class CardCatalogViewModelTest {
         assertEquals(setOf(ManualField.TITLE), room.state.manual?.problems?.keys)
         val texts = mapOf(
             ManualField.TITLE to " My book ",
-            ManualField.AUTHORS to "Ann Lee, Bob Roe; Martin Luther King, Jr.\nEve",
+            ManualField.AUTHORS to "Ann Lee; Le Guin, Ursula K.; Martin Luther King, Jr.\nEve",
             ManualField.PUBLISHER to "Home",
             ManualField.PUBLISH_DATE to "March 2015",
             ManualField.PAGE_COUNT to "120",
@@ -314,11 +322,13 @@ class CardCatalogViewModelTest {
         )
         for ((field, text) in texts) room.model.typeManual(field, text)
         assertEquals(emptyMap(), room.state.manual?.problems)
+        assertEquals(listOf("Ann Lee", "Le Guin, Ursula K.", "Martin Luther King, Jr.", "Eve"), room.state.manual?.understoodAuthors)
+        assertEquals("March 2015", room.state.manual?.understoodDate)
         room.model.saveManual()
         assertNull(room.state.manual)
         val edition = room.state.inHand!!.edition
         assertEquals("My book", edition.title)
-        assertEquals(listOf("Ann Lee", "Bob Roe", "Martin Luther King, Jr.", "Eve"), edition.authors)
+        assertEquals(listOf("Ann Lee", "Le Guin, Ursula K.", "Martin Luther King, Jr.", "Eve"), edition.authors)
         assertEquals("2015-03", edition.publishDate)
         assertEquals(listOf(120, 210, 140, null), listOf(edition.pageCount, edition.heightMm, edition.widthMm, edition.thicknessMm))
         assertEquals("en" to UNKNOWN, edition.language to edition.isbn13)
@@ -360,8 +370,6 @@ class CardCatalogViewModelTest {
     @Test
     fun checksThePictureBeforeTheUpload() = runTest {
         val room = room()
-        room.model.addCover(png, "image/png")
-        room.model.writeByHand()
         fun failure() = (room.state.manual?.cover as? CoverState.Failed)?.reason
         room.model.addCover(ByteArray(0), "image/png")
         assertEquals(CoverFailure.EMPTY, failure())
@@ -450,8 +458,10 @@ class CardCatalogViewModelTest {
         room.model.type("A title")
         room.model.writeByHand()
         room.model.typeManual(ManualField.PUBLISHER, "Home")
+        room.model.addCover(png, "image/png")
         room.model.close()
         val next = Room(this)
+        assertIs<CoverState.Ready>(next.state.manual?.cover)
         assertEquals("A title", next.state.text)
         assertEquals("Home", next.state.manual?.texts?.get(ManualField.PUBLISHER))
         assertEquals(0, api.count("search"))
@@ -516,5 +526,71 @@ class CardCatalogViewModelTest {
         assertFalse(room.state.list!!.isRunning)
         room.model.continueList()
         assertTrue(room.state.list!!.lines.all { it.state == LineState.ADDED })
+    }
+
+    @Test
+    fun aPictureWithoutACardOpensOne() = runTest {
+        val room = room()
+        room.model.addCover(png, "image/png")
+        assertIs<CoverState.Ready>(room.state.manual?.cover)
+    }
+
+    @Test
+    fun aRemovedPictureNeverComesBack() = runTest {
+        val room = room()
+        room.model.writeByHand()
+        val gate = api.stop("uploadCover")
+        room.model.addCover(png, "image/png")
+        room.model.removeCover()
+        gate.complete(Unit)
+        assertEquals(CoverState.None, room.state.manual?.cover)
+    }
+
+    @Test
+    fun aCardIsSavedWithoutItsViewModel() = runTest {
+        val room = room()
+        room.model.type("A title")
+        room.model.writeByHand()
+        val gate = api.stop("createManual")
+        room.model.addCover(png, "image/png")
+        room.model.saveManual()
+        room.model.close()
+        val next = room()
+        assertTrue(next.state.manual!!.isSaving)
+        gate.complete(Unit)
+        assertNull(next.state.manual)
+        assertEquals("A title", next.state.inHand?.edition?.title)
+        assertNotNull(next.state.inHand?.edition?.cover)
+        assertEquals(1, api.count("createManual"))
+    }
+
+    @Test
+    fun theListWaitsForTheUndoSlip() = runTest {
+        val room = room()
+        val removed = library().cart[0]
+        room.undo.removeBook(removed)
+        room.model.addList("$MATILDA, $ULYSSES;", ItemPlace.Cart)
+        assertTrue(room.state.list!!.waitsForUndo)
+        assertEquals(2, room.state.list?.lines?.size)
+        assertEquals(0, api.count("addItem"))
+        room.undo.undo()
+        assertFalse(room.state.list!!.waitsForUndo)
+        assertTrue(room.state.list!!.lines.all { it.state == LineState.ADDED })
+        assertTrue(removed in library().cart)
+        assertEquals(0, api.count("removeItem"))
+    }
+
+    @Test
+    fun anIgnoredActionHasAReason() = runTest {
+        val room = room()
+        room.model.choose(0)
+        assertNotNull(room.state.problem)
+        room.model.type("x")
+        assertNull(room.state.problem)
+        room.model.placeOnCart()
+        assertNotNull(room.state.problem)
+        room.model.type("y")
+        room.model.typeManual(ManualField.TITLE, "x")
+        assertEquals(Messages.NO_MANUAL_CARD, room.state.problem?.text)
     }
 }

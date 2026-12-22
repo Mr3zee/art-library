@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
@@ -53,12 +54,18 @@ data class StatusDraft(
     val isSaving: Boolean = false,
 )
 
+/**
+ * @property itemId the book that gets a new status
+ * @property attempt the last try to create the status when its result is unknown
+ */
 internal data class StatusInput(
+    val itemId: String,
     val statusId: String?,
     val name: String,
     val color: String,
     val showsProblems: Boolean = false,
     val isSaving: Boolean = false,
+    val attempt: Attempt<CustomStatusRequest>? = null,
 ) {
     fun toRequest(): CustomStatusRequest? {
         val name = validateCustomStatusName(name).valueOrNull() ?: return null

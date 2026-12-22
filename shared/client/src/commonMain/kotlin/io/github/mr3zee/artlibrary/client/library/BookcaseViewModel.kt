@@ -136,6 +136,7 @@ class BookcaseViewModel(
         val itemId = held.face.itemId
         // The preview starts before the hand opens. Otherwise the book is at its old place for a moment.
         change({ it.withMovedItem(itemId, target) }) { moveItem(itemId, target) }
+        store.markPlaced(itemId)
         release(notice)
     }
 
@@ -224,7 +225,7 @@ class BookcaseViewModel(
         if (library == null) {
             // Before the first load, and after the session ends.
             rows = emptyMap()
-            mutableState.value = BookcaseState(loading = next.loading, notice = next.notice)
+            mutableState.value = BookcaseState(loading = next.loading)
             return
         }
         if (held == null) minBoards = emptyMap()
@@ -237,7 +238,17 @@ class BookcaseViewModel(
             shelves = shelves.map { it.row },
             cart = cart.row,
             tallestMm = faces.tallestMm,
+            lastPlaced = stored.lastPlaced?.let(::locate),
         )
+    }
+
+    private fun locate(item: PlacedItem): BookLocation? {
+        for (row in rows.values) {
+            val index = row.ids.indexOf(item.itemId)
+            val book = row.row.books.getOrNull(index) ?: continue
+            return BookLocation(item.itemId, row.row.place, book.slot.board, index, item.number)
+        }
+        return null
     }
 
     /** A row with the values that it was computed from. */

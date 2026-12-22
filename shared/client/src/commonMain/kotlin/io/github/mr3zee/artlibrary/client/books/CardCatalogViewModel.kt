@@ -12,12 +12,19 @@ import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
+import io.github.mr3zee.artlibrary.client.library.UndoStore
+import io.github.mr3zee.artlibrary.client.library.itemIds
 import io.github.mr3zee.artlibrary.client.library.newBookFace
 import io.github.mr3zee.artlibrary.client.library.save
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.CatalogText
+import io.github.mr3zee.artlibrary.domain.parseAuthors
+import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.readCatalogText
+import io.github.mr3zee.artlibrary.domain.readIsbnLines
+import io.github.mr3zee.artlibrary.domain.toWords
+import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +34,8 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlin.time.Duration
@@ -43,23 +52,20 @@ import kotlin.time.Duration.Companion.milliseconds
 class CardCatalogViewModel(
     private val books: BooksApi,
     private val store: LibraryStore,
-    private val drafts: Drafts = Drafts(),
+    private val undo: UndoStore,
+    private val drafts: Drafts,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val pause: Duration = 400.milliseconds,
 ) : ViewModel<CardCatalogState>(CardCatalogState(), dispatcher) {
     /** The search, the lookup, or the import. A new one cancels the old one, so an old answer never shows. */
     private var work: Job? = null
 
-    /** All work for the current reader. The subscription to the library is in [scope]. */
+    /**
+     * The searches and the list of the current reader. The subscriptions are in [scope], and the work that saves a card is
+     * in [Drafts.scope].
+     */
     private var readerScope = newReaderScope()
 
-    private class Picture(val content: ByteArray, val contentType: String)
-
-    private var picture: Picture? = null
-    private var cover: CoverState = CoverState.None
-    private var upload: Job? = null
-    private var isManualSaving = false
-    private var manualProblem: Problem? = null
     private var isListStopping = false
     private var draftOwner = drafts.owner
 
@@ -71,6 +77,11 @@ class CardCatalogViewModel(
     override fun onFirstSubscribe() {
         scope.launch {
             store.state.collect {
+                update { it }
+            }
+        }
+        scope.launch {
+            drafts.changes.collect {
                 if (draftOwner != drafts.owner) forgetAll()
                 update { it }
             }
@@ -84,8 +95,6 @@ class CardCatalogViewModel(
         draftOwner = drafts.owner
         readerScope.cancel()
         readerScope = newReaderScope()
-        isManualSaving = false
-        forgetManual()
         mutableState.value = CardCatalogState()
     }
 
@@ -94,7 +103,7 @@ class CardCatalogViewModel(
      * [MIN_SEARCH_LENGTH] characters brings the search results.
      */
     fun type(text: String) {
-        if (state.value.inHand?.isPlacing == true) return
+        if (isPlacing()) return
         drafts.catalogText = text
         val meaning = readCatalogText(text)
         if (meaning == state.value.meaning) {
@@ -112,7 +121,7 @@ class CardCatalogViewModel(
 
     /** Starts the search or the lookup now, for example on Enter. It also repeats a search that failed. */
     fun submit() {
-        if (state.value.inHand?.isPlacing == true) return
+        if (isPlacing()) return
         val meaning = state.value.meaning
         start { find(meaning) }
     }
@@ -165,8 +174,9 @@ class CardCatalogViewModel(
 
     /** Takes the book of a search result out of the drawer. When this fails, the cards stay. */
     fun choose(index: Int) {
-        val candidate = state.value.cards.getOrNull(index)?.candidate ?: return
-        if (state.value.inHand?.isPlacing == true) return
+        if (isPlacing()) return
+        val candidate = state.value.cards.getOrNull(index)?.candidate
+            ?: return update { it.copy(problem = Problem(ProblemKind.NOT_FOUND, Messages.NO_CARD)) }
         work?.cancel()
         work = readerScope.launch {
             fetch(Messages.NO_BOOK_WITH_TEXT) {
@@ -190,23 +200,29 @@ class CardCatalogViewModel(
     }
 
     private fun place(target: ItemTarget) {
-        val book = state.value.inHand ?: return
-        if (book.isPlacing || book.owned != null || target.index < 0) return
+        val book = state.value.inHand
+            ?: return update { it.copy(problem = Problem(ProblemKind.NOT_FOUND, Messages.NO_BOOK_IN_HAND)) }
+        // The state has the reason in both cases.
+        if (book.isPlacing || book.owned != null) return
         update { it.copy(inHand = book.copy(isPlacing = true, problem = null)) }
-        readerScope.launch {
-            val problem = add(book.edition, target)
+        drafts.scope.launch {
+            val problem = add(book.edition, target.copy(index = target.index.coerceAtLeast(0)))
             if (problem == null) {
-                val itemId = store.state.value.library?.owned { it == book.edition.id }?.itemId
                 drafts.catalogText = ""
-                update { state ->
-                    CardCatalogState(
-                        lastPlaced = itemId?.let { NewItem(it, (state.lastPlaced?.number ?: 0) + 1) } ?: state.lastPlaced,
-                        list = state.list,
-                    )
-                }
+                update { CardCatalogState(lastPlaced = markPlaced(book.edition) ?: it.lastPlaced, list = it.list) }
             } else update { it.copy(inHand = book.copy(problem = problem)) }
         }
     }
+
+    private fun markPlaced(edition: BookEdition): NewItem? {
+        val library = store.state.value.library ?: return null
+        val item = library.items.find { it.editionId == edition.id } ?: return null
+        val index = library.itemIds(item.place).orEmpty().indexOf(item.id)
+        return NewItem(item.id, item.place, index, store.markPlaced(item.id).number)
+    }
+
+    /** The state shows that the room gets the book now, so the drawer doesn't react. */
+    private fun isPlacing(): Boolean = state.value.inHand?.isPlacing == true
 
     /** Returns `null` when the library has the book. */
     private suspend fun add(edition: BookEdition, target: ItemTarget): Problem? {
@@ -225,7 +241,7 @@ class CardCatalogViewModel(
 
     /** Puts the book in the hand back into the drawer. */
     fun putAway() {
-        if (state.value.inHand?.isPlacing != true) update { it.copy(inHand = null) }
+        if (!isPlacing()) update { it.copy(inHand = null) }
     }
 
     /**
@@ -233,7 +249,7 @@ class CardCatalogViewModel(
      * from the index card.
      */
     fun writeByHand() {
-        if (state.value.inHand?.isPlacing == true) return
+        if (isPlacing()) return
         work?.cancel()
         if (drafts.manual == null) {
             val text = state.value.text.trim()
@@ -244,12 +260,13 @@ class CardCatalogViewModel(
             }
             drafts.manual = ManualInput(texts = mapOf(field))
         }
-        manualProblem = null
+        drafts.manualProblem = null
         update { it.cleared() }
     }
 
     fun typeManual(field: ManualField, text: String) {
         val input = editableManual() ?: return
+        drafts.manualProblem = null
         drafts.manual = input.copy(texts = input.texts + (field to text))
         update { it }
     }
@@ -264,22 +281,17 @@ class CardCatalogViewModel(
     /** Forgets the card and its picture. */
     fun cancelManual() {
         if (editableManual() == null) return
-        forgetManual()
+        drafts.forgetManual()
         update { it }
     }
 
-    private fun forgetManual() {
-        drafts.manual = null
-        manualProblem = null
-        forgetPicture()
-    }
-
     /**
-     * Sends a picture for the card.
+     * Sends a picture for the card. Without a card, it opens one.
      *
      * @param contentType for example `image/jpeg`
      */
     fun addCover(content: ByteArray, contentType: String) {
+        if (drafts.manual == null) writeByHand()
         if (editableManual() == null) return
         forgetPicture()
         val refusal = when {
@@ -293,29 +305,30 @@ class CardCatalogViewModel(
             else -> null
         }
         if (refusal != null) {
-            cover = refusal
+            drafts.cover = refusal
             update { it }
             return
         }
-        picture = Picture(content, contentType)
+        drafts.picture = Picture(content, contentType)
         retryCover()
     }
 
     /** Sends the same picture again. */
     fun retryCover() {
-        val picture = picture ?: return
-        if (editableManual() == null || cover == CoverState.Uploading) return
-        cover = CoverState.Uploading
+        val picture = drafts.picture ?: return
+        if (editableManual() == null || drafts.cover == CoverState.Uploading) return
+        drafts.cover = CoverState.Uploading
         update { it }
-        upload = readerScope.launch {
+        drafts.scope.launch {
             val result = try {
                 CoverState.Ready(books.uploadCover(picture.content, picture.contentType))
             } catch (e: GatewayException) {
                 e.toCoverFailure()
             }
-            currentCoroutineContext().ensureActive()
-            cover = result
-            update { it }
+            // The user can remove the picture or add another one while this one is on its way.
+            if (drafts.picture !== picture) return@launch
+            drafts.cover = result
+            drafts.touch()
         }
     }
 
@@ -326,9 +339,8 @@ class CardCatalogViewModel(
     }
 
     private fun forgetPicture() {
-        upload?.cancel()
-        picture = null
-        cover = CoverState.None
+        drafts.picture = null
+        drafts.cover = CoverState.None
     }
 
     /** Saves the card, and the book comes into the hand. It waits for a picture that is on its way. */
@@ -339,42 +351,48 @@ class CardCatalogViewModel(
             update { it }
             return
         }
-        manualProblem = null
-        isManualSaving = true
+        drafts.manualProblem = null
+        drafts.isManualSaving = true
         update { it }
-        readerScope.launch {
-            upload?.join()
+        drafts.scope.launch {
+            drafts.changes.first { drafts.cover != CoverState.Uploading }
             createManual(input)
-            isManualSaving = false
-            update { it }
+            drafts.isManualSaving = false
+            drafts.touch()
         }
     }
 
     private suspend fun createManual(input: ManualInput) {
-        val current = cover
+        val current = drafts.cover
         // The user decides: send the picture again, or remove it.
         if (current is CoverState.Failed) return
         val request = input.toRequest((current as? CoverState.Ready)?.cover?.key) ?: return
         try {
             val edition = books.createManual(request)
-            forgetManual()
-            takeOut(edition)
+            currentCoroutineContext().ensureActive()
+            drafts.forgetManual()
+            drafts.finishedManual = edition
         } catch (e: GatewayException) {
+            currentCoroutineContext().ensureActive()
             if (e.error?.code == ApiErrorCode.COVER_NOT_FOUND) {
-                cover = CoverState.Failed(CoverFailure.OTHER, Messages.COVER_LOST, canRetry = picture != null)
-            } else manualProblem = e.toProblem()
+                drafts.cover = CoverState.Failed(CoverFailure.OTHER, Messages.COVER_LOST, canRetry = drafts.picture != null)
+            } else drafts.manualProblem = e.toProblem()
         }
     }
 
-    private fun editableManual(): ManualInput? = drafts.manual?.takeUnless { isManualSaving }
+    /** The state shows a card that is saved now. Without a card, the function shows the reason. */
+    private fun editableManual(): ManualInput? {
+        if (drafts.manual == null) update { it.copy(problem = Problem(ProblemKind.REJECTED, Messages.NO_MANUAL_CARD)) }
+        return drafts.manual?.takeUnless { drafts.isManualSaving }
+    }
 
     /**
-     * Adds many books, one ISBN in each line. The app sends one request at a time, because the book sources limit the
+     * Adds many books. The text has one ISBN in each line, or commas or semicolons between the ISBNs. The app sends one request at a time, because the book sources limit the
      * number of requests. The list stops when the sources don't answer, and [continueList] goes on.
      */
     fun addList(text: String, place: ItemPlace) {
         if (state.value.list?.isRunning == true) return
-        val lines = text.lines().map { it.trim() }.filter { it.isNotEmpty() }.map { ListLine(it) }
+        val lines = readIsbnLines(text).map { ListLine(it) }
         if (lines.isEmpty()) return
         update { it.copy(list = IsbnList(lines, place, isRunning = false)) }
         continueList()
@@ -442,6 +460,7 @@ class CardCatalogViewModel(
             finish(LineState.OWNED, it.text)
             return null
         }
+        waitForUndo()
         val problem = add(edition, ItemTarget(place, Int.MAX_VALUE))
         if (problem == null) {
             finish(LineState.ADDED, edition.title)
@@ -451,6 +470,14 @@ class CardCatalogViewModel(
         val other = owned() ?: return endLine(problem, ::finish)
         finish(LineState.OWNED, other.text)
         return null
+    }
+
+    /** A change of the library ends the time to undo the last removal, and the user didn't make this change just now. */
+    private suspend fun waitForUndo() {
+        if (undo.state.value.slip == null) return
+        changeList { it.copy(waitsForUndo = true) }
+        undo.state.first { it.slip == null }
+        changeList { it.copy(waitsForUndo = false) }
     }
 
     /** A problem with the services stops the list, and the line waits. Another problem ends only the line. */
@@ -466,7 +493,13 @@ class CardCatalogViewModel(
 
     /** Changes the state and computes the parts that come from the library and from the drafts. */
     private fun update(change: (CardCatalogState) -> CardCatalogState) {
-        val next = change(state.value)
+        var next = change(state.value)
+        val finished = drafts.finishedManual
+        // A closed view model must not take the book away from the next one.
+        if (finished != null && next.inHand?.isPlacing != true && scope.isActive) {
+            drafts.finishedManual = null
+            next = next.cleared().copy(inHand = BookInHand(finished, finished.newBookFace()))
+        }
         val library = store.state.value.library
         mutableState.value = withManual(
             next.copy(
@@ -487,9 +520,11 @@ class CardCatalogViewModel(
             ManualCard(
                 texts = input.texts,
                 problems = input.problems().filterKeys { it in input.checked },
-                cover = cover,
-                isSaving = isManualSaving,
-                problem = manualProblem,
+                understoodAuthors = parseAuthors(input.texts[ManualField.AUTHORS].orEmpty()),
+                understoodDate = parseTypedDate(input.texts[ManualField.PUBLISH_DATE].orEmpty()).valueOrNull()?.toWords(),
+                cover = drafts.cover,
+                isSaving = drafts.isManualSaving,
+                problem = drafts.manualProblem,
             )
         },
     )

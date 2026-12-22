@@ -97,7 +97,8 @@ class ReaderCardViewModel(
             needsInvite = mode == RegistrationMode.INVITE && !isFirstRun,
             canInvite = (phase as? SessionPhase.SignedIn)?.account?.role == AccountRole.ADMINISTRATOR,
         )
-        if (phase::class == before.phase::class) {
+        val isSameReader = (phase as? SessionPhase.SignedIn)?.account?.id == (before.phase as? SessionPhase.SignedIn)?.account?.id
+        if (phase::class == before.phase::class && isSameReader) {
             mutableState.value = changed
             return
         }
@@ -117,12 +118,29 @@ class ReaderCardViewModel(
             }
         }
         if (phase is SessionPhase.SignedIn) interruptedName = null
-        mutableState.value = changed.copy(form = form, invite = null, note = null, problem = null)
+        val isSwitch = phase is SessionPhase.SignedIn && before.phase is SessionPhase.SignedIn
+        val note = if (isSwitch) Messages.OTHER_READER else null
+        mutableState.value = changed.copy(form = form, invite = null, note = note, problem = null)
     }
 
-    /** Asks the gateway again after it didn't answer. */
+    /**
+     * Asks the gateway for the session. Call it after the gateway didn't answer, and each time the app becomes visible
+     * again: the reader can sign in or out in another tab. When the phase is known, the check runs in the background: the
+     * form stays, and a failure changes nothing.
+     */
     fun checkSession() {
-        perform { session.check() }
+        if (state.value.phase == SessionPhase.Unknown) {
+            perform { session.check() }
+            return
+        }
+        scope.launch {
+            try {
+                session.check()
+            } catch (_: GatewayException) {
+                // The next call of the app shows the problem.
+            }
+            follow()
+        }
     }
 
     /** Turns the card to another form. Without a session, only sign-in and registration are possible. */
@@ -136,7 +154,8 @@ class ReaderCardViewModel(
 
             ReaderFormKind.DISPLAY_NAME, ReaderFormKind.PASSWORD -> state.phase is SessionPhase.SignedIn
         }
-        if (!isPossible || state.form?.kind == kind) return
+        if (!isPossible) return refuse(state.registerRefusal ?: Messages.FORM_NOT_POSSIBLE)
+        if (state.form?.kind == kind) return
         // The user can type the name first and then see that this is the wrong form.
         val userName = state.form?.texts?.get(ReaderField.USER_NAME)
         val account = (state.phase as? SessionPhase.SignedIn)?.account
@@ -169,7 +188,7 @@ class ReaderCardViewModel(
 
     /** Sends the form. */
     fun submit() {
-        val form = state.value.form ?: return
+        val form = state.value.form ?: return refuse(Messages.NO_FORM)
         if (form.isSending) return
         val problems = form.fields.mapNotNull { field -> form.problemOf(field)?.let { field to it } }.toMap()
         if (problems.isNotEmpty()) {
@@ -276,7 +295,7 @@ class ReaderCardViewModel(
 
     /** Creates an invite. Only the administrator can do it. */
     fun createInvite() {
-        if (!state.value.canInvite) return
+        if (!state.value.canInvite) return refuse(Messages.ONLY_ADMINISTRATOR)
         perform {
             val invite = session.createInvite()
             update { it.copy(invite = invite) }
@@ -301,15 +320,23 @@ class ReaderCardViewModel(
                 null
             } catch (e: GatewayException) {
                 // After the end of the session, the card shows the sign-in form.
-                e.toProblem().takeIf { it.kind != ProblemKind.SIGNED_OUT }
+                e.toProblem().takeIf { it.kind != ProblemKind.SIGNED_OUT && it.text != Messages.OTHER_READER }
             }
             follow()
             update { it.copy(isBusy = false, problem = problem) }
         }
     }
 
-    private fun editableForm(field: ReaderField): ReaderForm? =
-        state.value.form?.takeIf { !it.isSending && field in it.fields }
+    private fun editableForm(field: ReaderField): ReaderForm? {
+        val form = state.value.form
+        if (form == null || field !in form.fields) refuse(Messages.NO_FORM)
+        return form?.takeIf { !it.isSending && field in it.fields }
+    }
+
+    /** Shows the reason why an action isn't possible. */
+    private fun refuse(reason: String) {
+        update { it.copy(problem = Problem(ProblemKind.REJECTED, reason)) }
+    }
 
     private fun update(change: (ReaderCardState) -> ReaderCardState) {
         mutableState.value = change(state.value)

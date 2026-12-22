@@ -54,25 +54,37 @@ data class BookInHand(
     val problem: Problem? = null,
 )
 
-/** @property number is different for each new item */
-data class NewItem(val itemId: String, val number: Int)
+/**
+ * The place of a new item. `BookcaseState.lastPlaced` also has its board.
+ *
+ * @property index the position on the shelf or on the cart
+ * @property number is different for each new item
+ */
+data class NewItem(val itemId: String, val place: ItemPlace, val index: Int, val number: Int)
 
 /**
  * The card that the user writes by hand.
  *
  * @property problems the problems of the fields that the user left. After a try to save, all fields can have one.
  * @property problem the reason why the server didn't save the card
+ * @property understoodAuthors the names that the app reads in the text
+ * @property understoodDate the date in words, or `null` when the text isn't a date
  */
 data class ManualCard(
     val texts: Map<ManualField, String>,
+    val understoodAuthors: List<String>,
+    val understoodDate: String?,
     val problems: Map<ManualField, String>,
     val cover: CoverState,
     val isSaving: Boolean,
     val problem: Problem?,
 )
 
-/** The [AUTHORS] have a comma, a semicolon, or a line break between the names. The sizes are in millimeters. */
+/** `parseAuthors` in `shared/domain` reads the [AUTHORS]. The sizes are in millimeters. */
 enum class ManualField { TITLE, SUBTITLE, AUTHORS, PUBLISHER, PUBLISH_DATE, PAGE_COUNT, LANGUAGE, ISBN, HEIGHT, WIDTH, THICKNESS }
+
+/** The bytes of a picture that the user added. */
+internal class Picture(val content: ByteArray, val contentType: String)
 
 sealed interface CoverState {
     data object None : CoverState
@@ -90,12 +102,14 @@ enum class CoverFailure { EMPTY, TOO_LARGE, NOT_AN_IMAGE, SERVER_BUSY, OTHER }
 /**
  * A list of ISBNs. The app looks up one line at a time.
  *
+ * @property waitsForUndo the next book waits, because a new book ends the time to undo the last removal
  * @property problem the reason why the list stopped before its end. The user can continue it.
  */
 data class IsbnList(
     val lines: List<ListLine>,
     val place: ItemPlace,
     val isRunning: Boolean,
+    val waitsForUndo: Boolean = false,
     val problem: Problem? = null,
 )
 
