@@ -4,12 +4,493 @@ package artlibrary.library.v1;
 
 option java_package = "io.github.mr3zee.artlibrary.library.v1";
 
-// Accounts and their items, reads, statuses, and shelves.
+import "google/protobuf/timestamp.proto";
+
+// Items, reads, shelves, the cart, and custom statuses of one account.
+//
+// Rules for all calls:
+// - Each request has the `account_id` of the account that makes the call. An unknown account is NOT_FOUND.
+// - An entity of another account is NOT_FOUND, with the same description as an unknown ID.
+// - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
+// - The service checks the values with the rules in `shared/domain`. A wrong value is INVALID_ARGUMENT.
+// - The service checks the values first, then the IDs, then the state. So when several errors apply,
+//   INVALID_ARGUMENT wins over NOT_FOUND, and NOT_FOUND wins over all others.
+// - Each call is one transaction. A failed call changes nothing.
+//
+// Rules for an index:
+// - An index is the position in the list after the call. The first position is 0.
+// - For a move, the index refers to the list without the moved entity.
+// - An index larger than the size of the list means the end of the list.
+// - A negative index is INVALID_ARGUMENT.
 service LibraryService {
-  // Checks the connection to the service.
-  rpc Ping(PingRequest) returns (PingResponse);
+  // Returns everything that the room of the account needs.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  rpc GetLibrary(GetLibraryRequest) returns (GetLibraryResponse);
+
+  // Adds an edition to the cart or to a shelf. On a shelf, the item gets the status UNREAD.
+  //
+  // The service can't check that the edition exists. The caller checks it with the catalog first.
+  //
+  // Changes: the new item, and the shelf or the cart.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the target has no place, the index is negative, or `edition_id` is not a UUID.
+  // - NOT_FOUND: no shelf of the account has the ID.
+  // - ALREADY_EXISTS: the account has an item with this edition, in the library or on the cart.
+  rpc AddItem(AddItemRequest) returns (AddItemResponse);
+
+  // Moves an item to a place in the same list or in another list.
+  //
+  // The status depends on the direction:
+  // - Cart to shelf: UNREAD.
+  // - Shelf to cart: no status.
+  // - Shelf to shelf, and inside one list: no change.
+  //
+  // Changes: the item, and each list that lost or got the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the target has no place, or the index is negative.
+  // - NOT_FOUND: no item or no shelf of the account has the ID.
+  // - FAILED_PRECONDITION: the target is the cart, and the item has reads.
+  rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
+
+  // Sets the order of all items on a shelf. The tidy-up action uses it.
+  //
+  // Changes: the shelf.
+  //
+  // Errors:
+  // - NOT_FOUND: no shelf of the account has the ID.
+  // - FAILED_PRECONDITION: `item_ids` doesn't have each item of the shelf exactly once. The shelf
+  //   changed after the client loaded it, so the client loads the library again.
+  rpc ReorderShelf(ReorderShelfRequest) returns (ReorderShelfResponse);
+
+  // Deletes an item with its reads.
+  //
+  // Changes: the removed item, and the shelf or the cart.
+  //
+  // Errors:
+  // - NOT_FOUND: no item of the account has the ID.
+  rpc RemoveItem(RemoveItemRequest) returns (RemoveItemResponse);
+
+  // Sets the status of a library item. Every change is allowed: the reads don't limit the status.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the status is missing or unspecified.
+  // - NOT_FOUND: no item or no custom status of the account has the ID.
+  // - FAILED_PRECONDITION: the item is on the cart.
+  rpc SetStatus(SetStatusRequest) returns (SetStatusResponse);
+
+  // Sets or deletes the format of an item. An item on the cart can have a format.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the format is present and unspecified.
+  // - NOT_FOUND: no item of the account has the ID.
+  rpc SetFormat(SetFormatRequest) returns (SetFormatResponse);
+
+  // Adds a read to a library item. When the status is UNREAD or READING, it becomes READ. Another status
+  // stays.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the date, the rating, or the review is not valid.
+  // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item is on the cart.
+  rpc AddRead(AddReadRequest) returns (AddReadResponse);
+
+  // Replaces the date, the rating, and the review of a read. The status of the item stays.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the date, the rating, or the review is not valid.
+  // - NOT_FOUND: no read of the account has the ID.
+  rpc UpdateRead(UpdateReadRequest) returns (UpdateReadResponse);
+
+  // Deletes a read. The status of the item stays, also when the item has no more reads.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - NOT_FOUND: no read of the account has the ID.
+  rpc DeleteRead(DeleteReadRequest) returns (DeleteReadResponse);
+
+  // Creates an empty shelf. Two shelves can have the same name.
+  //
+  // Changes: the new shelf and the shelf order.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the name is not valid, or the index is negative.
+  // - NOT_FOUND: no account has the ID.
+  rpc CreateShelf(CreateShelfRequest) returns (CreateShelfResponse);
+
+  // Changes: the shelf.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the name is not valid.
+  // - NOT_FOUND: no shelf of the account has the ID.
+  rpc RenameShelf(RenameShelfRequest) returns (RenameShelfResponse);
+
+  // Moves a shelf to another position in the bookcase.
+  //
+  // Changes: the shelf order.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the index is negative.
+  // - NOT_FOUND: no shelf of the account has the ID.
+  rpc MoveShelf(MoveShelfRequest) returns (MoveShelfResponse);
+
+  // Deletes a shelf. The items of the shelf move to the end of the target shelf and keep their order.
+  //
+  // Changes: the shelf order. When items moved: the items and the target shelf.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the target is the deleted shelf.
+  // - NOT_FOUND: no shelf of the account has one of the two IDs.
+  // - FAILED_PRECONDITION: the shelf is the only shelf of the account, or the shelf has items and the
+  //   request has no target.
+  rpc DeleteShelf(DeleteShelfRequest) returns (DeleteShelfResponse);
+
+  // Creates a custom status. Two custom statuses can have the same name.
+  //
+  // Changes: the custom statuses.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the name or the color is not valid.
+  // - NOT_FOUND: no account has the ID.
+  // - RESOURCE_EXHAUSTED: the account has 20 custom statuses.
+  rpc CreateCustomStatus(CreateCustomStatusRequest) returns (CreateCustomStatusResponse);
+
+  // Replaces the name and the color of a custom status.
+  //
+  // Changes: the custom statuses.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the name or the color is not valid.
+  // - NOT_FOUND: no custom status of the account has the ID.
+  rpc UpdateCustomStatus(UpdateCustomStatusRequest) returns (UpdateCustomStatusResponse);
+
+  // Deletes a custom status. Each item with this status gets the replacement.
+  //
+  // Changes: the custom statuses, and each item that got the replacement.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the replacement is unspecified.
+  // - NOT_FOUND: no custom status of the account has the ID.
+  rpc DeleteCustomStatus(DeleteCustomStatusRequest) returns (DeleteCustomStatusResponse);
 }
 
-message PingRequest {}
+// The part of the library that a call changed. The comment of each call lists its changes.
+//
+// Each entity and each list is complete, so a client replaces its old copy. A field without a value
+// didn't change.
+message LibraryChange {
+  // New items and changed items.
+  repeated Item items = 1;
+  repeated string removed_item_ids = 2;
+  // New shelves, and shelves with a changed name or changed items.
+  repeated Shelf shelves = 3;
+  // The order of the bookcase. A shelf that isn't in it is deleted.
+  optional ShelfOrder shelf_order = 4;
+  optional Cart cart = 5;
+  optional CustomStatuses custom_statuses = 6;
+}
 
-message PingResponse {}
+message Item {
+  // UUID.
+  string id = 1;
+  // UUID of the edition in the catalog.
+  string edition_id = 2;
+  Place place = 3;
+  // Present for each item on a shelf. Absent for each item on the cart.
+  optional ItemStatus status = 4;
+  // Absent: the user didn't set a format.
+  optional BookFormat format = 5;
+  // Newest date first. For equal dates, the read that was added last is first. The latest read of the
+  // item is the first one. The dates have the order of `PartialDate` in `shared/domain`, which is the
+  // byte order of the texts: `2015` is before `2015-03`, and `2015-03` is before `2015-03-14`.
+  repeated Read reads = 6;
+  // The time of AddItem. A move doesn't change it.
+  google.protobuf.Timestamp added_at = 7;
+}
+
+// The list that an item is in.
+message Place {
+  oneof kind {
+    OnCart cart = 1;
+    string shelf_id = 2;
+  }
+}
+
+message OnCart {}
+
+message Target {
+  Place place = 1;
+  // See the rules for an index at LibraryService.
+  int32 index = 2;
+}
+
+message ItemStatus {
+  oneof kind {
+    BuiltInStatus built_in = 1;
+    string custom_status_id = 2;
+  }
+}
+
+enum BuiltInStatus {
+  BUILT_IN_STATUS_UNSPECIFIED = 0;
+  BUILT_IN_STATUS_UNREAD = 1;
+  BUILT_IN_STATUS_READING = 2;
+  BUILT_IN_STATUS_READ = 3;
+  BUILT_IN_STATUS_POSTPONED = 4;
+  BUILT_IN_STATUS_DROPPED = 5;
+}
+
+enum BookFormat {
+  BOOK_FORMAT_UNSPECIFIED = 0;
+  BOOK_FORMAT_PAPER = 1;
+  BOOK_FORMAT_EBOOK = 2;
+  BOOK_FORMAT_AUDIOBOOK = 3;
+}
+
+message Read {
+  // UUID.
+  string id = 1;
+  ReadContent content = 2;
+}
+
+message ReadContent {
+  // `2015`, `2015-03`, or `2015-03-14`. A date in the future is valid, because the service doesn't have
+  // the time zone of the user.
+  string date = 1;
+  // 1 to 10.
+  optional int32 rating = 2;
+  // At most 10,000 characters. The service trims it. A review without text becomes no review.
+  optional string review = 3;
+}
+
+message Shelf {
+  // UUID.
+  string id = 1;
+  string name = 2;
+  // From left to right.
+  repeated string item_ids = 3;
+}
+
+message ShelfOrder {
+  // All shelves of the account, in the order of the bookcase.
+  repeated string shelf_ids = 1;
+}
+
+message Cart {
+  // All wishlist items, in the order of the cart.
+  repeated string item_ids = 1;
+}
+
+message CustomStatus {
+  // UUID.
+  string id = 1;
+  string name = 2;
+  // `#rrggbb` in lowercase.
+  string color = 3;
+}
+
+message CustomStatuses {
+  // All custom statuses of the account. The oldest is first.
+  repeated CustomStatus statuses = 1;
+}
+
+message GetLibraryRequest {
+  string account_id = 1;
+}
+
+message GetLibraryResponse {
+  // In the order of the bookcase. At least one.
+  repeated Shelf shelves = 1;
+  Cart cart = 2;
+  // All items of the shelves and the cart, in no specific order.
+  repeated Item items = 3;
+  CustomStatuses custom_statuses = 4;
+}
+
+message AddItemRequest {
+  string account_id = 1;
+  string edition_id = 2;
+  Target target = 3;
+}
+
+message AddItemResponse {
+  string item_id = 1;
+  LibraryChange change = 2;
+}
+
+message MoveItemRequest {
+  string account_id = 1;
+  string item_id = 2;
+  Target target = 3;
+}
+
+message MoveItemResponse {
+  LibraryChange change = 1;
+}
+
+message ReorderShelfRequest {
+  string account_id = 1;
+  string shelf_id = 2;
+  // All items of the shelf in the new order.
+  repeated string item_ids = 3;
+}
+
+message ReorderShelfResponse {
+  LibraryChange change = 1;
+}
+
+message RemoveItemRequest {
+  string account_id = 1;
+  string item_id = 2;
+}
+
+message RemoveItemResponse {
+  LibraryChange change = 1;
+}
+
+message SetStatusRequest {
+  string account_id = 1;
+  string item_id = 2;
+  ItemStatus status = 3;
+}
+
+message SetStatusResponse {
+  LibraryChange change = 1;
+}
+
+message SetFormatRequest {
+  string account_id = 1;
+  string item_id = 2;
+  // Absent: deletes the format.
+  optional BookFormat format = 3;
+}
+
+message SetFormatResponse {
+  LibraryChange change = 1;
+}
+
+message AddReadRequest {
+  string account_id = 1;
+  string item_id = 2;
+  ReadContent content = 3;
+}
+
+message AddReadResponse {
+  string read_id = 1;
+  LibraryChange change = 2;
+}
+
+message UpdateReadRequest {
+  string account_id = 1;
+  string read_id = 2;
+  // A field without a value deletes the old value.
+  ReadContent content = 3;
+}
+
+message UpdateReadResponse {
+  LibraryChange change = 1;
+}
+
+message DeleteReadRequest {
+  string account_id = 1;
+  string read_id = 2;
+}
+
+message DeleteReadResponse {
+  LibraryChange change = 1;
+}
+
+message CreateShelfRequest {
+  string account_id = 1;
+  // 1 to 60 characters after the trim.
+  string name = 2;
+  // The position in the bookcase. See the rules for an index at LibraryService.
+  int32 index = 3;
+}
+
+message CreateShelfResponse {
+  string shelf_id = 1;
+  LibraryChange change = 2;
+}
+
+message RenameShelfRequest {
+  string account_id = 1;
+  string shelf_id = 2;
+  // 1 to 60 characters after the trim.
+  string name = 3;
+}
+
+message RenameShelfResponse {
+  LibraryChange change = 1;
+}
+
+message MoveShelfRequest {
+  string account_id = 1;
+  string shelf_id = 2;
+  // The position in the bookcase. See the rules for an index at LibraryService.
+  int32 index = 3;
+}
+
+message MoveShelfResponse {
+  LibraryChange change = 1;
+}
+
+message DeleteShelfRequest {
+  string account_id = 1;
+  string shelf_id = 2;
+  // Required when the shelf has items.
+  optional string move_items_to_shelf_id = 3;
+}
+
+message DeleteShelfResponse {
+  LibraryChange change = 1;
+}
+
+message CreateCustomStatusRequest {
+  string account_id = 1;
+  // 1 to 30 characters after the trim.
+  string name = 2;
+  // `#rrggbb`. The service changes uppercase letters to lowercase.
+  string color = 3;
+}
+
+message CreateCustomStatusResponse {
+  string status_id = 1;
+  LibraryChange change = 2;
+}
+
+message UpdateCustomStatusRequest {
+  string account_id = 1;
+  string status_id = 2;
+  // 1 to 30 characters after the trim.
+  string name = 3;
+  // `#rrggbb`. The service changes uppercase letters to lowercase.
+  string color = 4;
+}
+
+message UpdateCustomStatusResponse {
+  LibraryChange change = 1;
+}
+
+message DeleteCustomStatusRequest {
+  string account_id = 1;
+  string status_id = 2;
+  // Required, also when no item has the status.
+  BuiltInStatus replacement = 3;
+}
+
+message DeleteCustomStatusResponse {
+  LibraryChange change = 1;
+}

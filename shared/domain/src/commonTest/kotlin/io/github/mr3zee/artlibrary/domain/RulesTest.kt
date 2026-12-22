@@ -1,0 +1,117 @@
+package io.github.mr3zee.artlibrary.domain
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+
+internal fun <T : Any> assertValid(expected: T, result: Validation<T>) =
+    assertEquals(expected, assertIs<Validation.Valid<T>>(result, "$result").value)
+
+internal fun assertInvalid(expected: ValidationError, result: Validation<*>) =
+    assertEquals(expected, assertIs<Validation.Invalid>(result, "$result").error)
+
+class RulesTest {
+    @Test
+    fun checksUserName() {
+        assertValid("a-1", validateUserName("a-1"))
+        assertValid("a".repeat(30), validateUserName("a".repeat(30)))
+        assertInvalid(ValidationError.TOO_SHORT, validateUserName("ab"))
+        assertInvalid(ValidationError.TOO_LONG, validateUserName("a".repeat(31)))
+        for (name in listOf("Alex", "al ex", " alex", "alëx", "al.ex", "alex\n")) {
+            assertInvalid(ValidationError.WRONG_CHARACTER, validateUserName(name))
+        }
+    }
+
+    @Test
+    fun trimsNames() {
+        assertValid("Ann Lee", validateDisplayName("  Ann Lee\n"))
+        assertValid("a".repeat(60), validateShelfName(" " + "a".repeat(60)))
+        assertInvalid(ValidationError.TOO_SHORT, validateShelfName("  "))
+        assertInvalid(ValidationError.TOO_LONG, validateDisplayName("a".repeat(61)))
+        assertInvalid(ValidationError.TOO_LONG, validateCustomStatusName("a".repeat(31)))
+        assertInvalid(ValidationError.WRONG_CHARACTER, validateShelfName("a\nb"))
+    }
+
+    @Test
+    fun keepsSpacesOfPassword() {
+        assertValid(" ".repeat(10), validatePassword(" ".repeat(10)))
+        assertInvalid(ValidationError.TOO_SHORT, validatePassword("a".repeat(9)))
+        assertInvalid(ValidationError.TOO_LONG, validatePassword("a".repeat(201)))
+    }
+
+    @Test
+    fun checksReview() {
+        assertValid("", validateReview(null))
+        assertValid("", validateReview(" \n"))
+        assertValid("a\nb", validateReview("a\nb\n"))
+        assertValid("a".repeat(10_000), validateReview("a".repeat(10_000) + " "))
+        assertInvalid(ValidationError.TOO_LONG, validateReview("a".repeat(10_001)))
+        assertInvalid(ValidationError.WRONG_CHARACTER, validateReview("a\u0000b"))
+    }
+
+    @Test
+    fun limitsIndexToTheEndOfTheList() {
+        assertValid(0, validateIndex(0, size = 0))
+        assertValid(2, validateIndex(2, size = 2))
+        assertValid(2, validateIndex(Int.MAX_VALUE, size = 2))
+        assertInvalid(ValidationError.OUT_OF_RANGE, validateIndex(-1, size = 2))
+    }
+
+    @Test
+    fun checksRating() {
+        assertEquals((1..10).toList(), (-1..12).mapNotNull { (Rating.of(it) as? Validation.Valid)?.value?.value })
+        assertInvalid(ValidationError.OUT_OF_RANGE, Rating.of(11))
+    }
+
+    @Test
+    fun changesStatusAfterNewRead() {
+        val custom = ItemStatus.Custom("1")
+        assertEquals(custom, custom.afterNewRead())
+        assertEquals(
+            listOf(
+                BuiltInStatus.READ,
+                BuiltInStatus.READ,
+                BuiltInStatus.READ,
+                BuiltInStatus.POSTPONED,
+                BuiltInStatus.DROPPED,
+            ).map(ItemStatus::BuiltIn),
+            BuiltInStatus.entries.map { ItemStatus.BuiltIn(it).afterNewRead() },
+        )
+    }
+
+    @Test
+    fun normalizesManualEdition() {
+        assertValid(
+            ManualEdition("T", authors = listOf("A", "B"), publishDate = "2015-03", language = "en"),
+            validateManualEdition(
+                ManualEdition(
+                    " T ",
+                    subtitle = " ",
+                    authors = listOf(" A", "", "B "),
+                    publisher = "",
+                    publishDate = "2015-03",
+                    language = "en",
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun rejectsWrongManualEdition() {
+        val valid = ManualEdition("T")
+        val expected = mapOf(
+            valid.copy(title = " ") to ValidationError.TOO_SHORT,
+            valid.copy(subtitle = "a".repeat(501)) to ValidationError.TOO_LONG,
+            valid.copy(authors = List(51) { "A$it" }) to ValidationError.TOO_LONG,
+            valid.copy(authors = listOf("A", "a".repeat(201))) to ValidationError.TOO_LONG,
+            valid.copy(publisher = "a\tb") to ValidationError.WRONG_CHARACTER,
+            valid.copy(publishDate = "March 2015") to ValidationError.WRONG_FORMAT,
+            valid.copy(pageCount = 0) to ValidationError.OUT_OF_RANGE,
+            valid.copy(language = "English") to ValidationError.WRONG_FORMAT,
+            valid.copy(heightMm = 0) to ValidationError.OUT_OF_RANGE,
+            valid.copy(widthMm = 2001) to ValidationError.OUT_OF_RANGE,
+            valid.copy(thicknessMm = -1) to ValidationError.OUT_OF_RANGE,
+        )
+        for ((edition, error) in expected) assertInvalid(error, validateManualEdition(edition))
+    }
+}

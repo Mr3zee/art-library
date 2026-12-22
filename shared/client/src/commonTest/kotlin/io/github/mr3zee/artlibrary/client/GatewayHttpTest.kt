@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpHeaders
@@ -23,15 +24,15 @@ class GatewayHttpTest {
         assertFailsWith<GatewayException> { GatewayClient("http://gateway", engine).books.lookup("9780306406157") }
 
     @Test
-    fun readsEditionAndIgnoresUnknownKeys() = runTest {
+    fun readsEditionOfNewerGateway() = runTest {
         val engine = engine(
             HttpStatusCode.OK,
             "application/json",
-            """{"edition":{"title":"T","authors":["A","B"],"isbn13":"9780140328721","pages":96}}""",
+            """{"edition":{"id":"1","title":"T","authors":["A","B"],"source":"NEW_SOURCE","sourceKey":"K","pages":96}}""",
         )
 
         assertEquals(
-            BookEdition("T", listOf("A", "B"), "9780140328721"),
+            BookEdition(id = "1", title = "T", authors = listOf("A", "B"), source = BookSource.UNKNOWN, sourceKey = "K"),
             GatewayClient("http://gateway", engine).books.lookup("0-14-032872-6"),
         )
         assertEquals(

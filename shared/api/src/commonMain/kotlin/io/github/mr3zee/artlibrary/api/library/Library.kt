@@ -1,0 +1,98 @@
+package io.github.mr3zee.artlibrary.api.library
+
+import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemStatus
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlin.time.Instant
+
+/** The response of `GET /api/v1/library`: everything that the room of the account needs. */
+@Serializable
+data class Library(
+    /** In the order of the bookcase. At least one. */
+    val shelves: List<Shelf>,
+    /** The IDs of the wishlist items, in the order of the cart. */
+    val cart: List<String>,
+    /** All items of the shelves and the cart, in no specific order. */
+    val items: List<LibraryItem>,
+    /** The oldest is first. */
+    val customStatuses: List<CustomStatus>,
+)
+
+@Serializable
+data class Shelf(
+    val id: String,
+    val name: String,
+    /** From left to right. */
+    val itemIds: List<String>,
+)
+
+@Serializable
+data class CustomStatus(
+    val id: String,
+    val name: String,
+    /** `#rrggbb` in lowercase. */
+    val color: String,
+)
+
+@Serializable
+data class LibraryItem(
+    val id: String,
+    val edition: BookEdition,
+    val place: ItemPlace,
+    /** `null` for each item on the cart, and only for these items. */
+    val status: StatusRef? = null,
+    val format: BookFormat? = null,
+    /** Newest date first. For equal dates, the read that was added last is first. */
+    val reads: List<BookRead> = emptyList(),
+    val addedAt: Instant,
+) {
+    /** The read that the shelf shows. */
+    val latestRead: BookRead? get() = reads.firstOrNull()
+}
+
+@Serializable
+data class BookRead(
+    val id: String,
+    /** `2015`, `2015-03`, or `2015-03-14`. */
+    val date: String,
+    /** 1 to 10. */
+    val rating: Int? = null,
+    val review: String? = null,
+)
+
+/** The list that an item is in. */
+@Serializable
+sealed interface ItemPlace {
+    @Serializable
+    @SerialName("CART")
+    data object Cart : ItemPlace
+
+    @Serializable
+    @SerialName("SHELF")
+    data class OnShelf(val shelfId: String) : ItemPlace
+}
+
+/** The JSON form of [ItemStatus]. */
+@Serializable
+sealed interface StatusRef {
+    @Serializable
+    @SerialName("BUILT_IN")
+    data class BuiltIn(val status: BuiltInStatus) : StatusRef
+
+    @Serializable
+    @SerialName("CUSTOM")
+    data class Custom(val statusId: String) : StatusRef
+}
+
+fun StatusRef.toDomain(): ItemStatus = when (this) {
+    is StatusRef.BuiltIn -> ItemStatus.BuiltIn(status)
+    is StatusRef.Custom -> ItemStatus.Custom(statusId)
+}
+
+fun ItemStatus.toApi(): StatusRef = when (this) {
+    is ItemStatus.BuiltIn -> StatusRef.BuiltIn(status)
+    is ItemStatus.Custom -> StatusRef.Custom(id)
+}

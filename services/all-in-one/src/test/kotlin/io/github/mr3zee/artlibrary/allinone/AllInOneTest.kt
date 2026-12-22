@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.allinone
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.catalog.CatalogConfig
 import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -58,9 +58,10 @@ class AllInOneTest {
 
     @Test
     fun findsEditionByIsbn10() = runBlocking {
+        val edition = client.books.lookup("0-14-032872-6")
         assertEquals(
-            BookEdition("Fantastic Mr. Fox", listOf("Roald Dahl"), "9780140328721"),
-            client.books.lookup("0-14-032872-6"),
+            listOf("Fantastic Mr. Fox", listOf("Roald Dahl"), "9780140328721", BookSource.OPEN_LIBRARY),
+            listOf(edition.title, edition.authors, edition.isbn13, edition.source),
         )
     }
 

@@ -6,6 +6,7 @@ plugins {
 kotlin {
     sourceSets {
         commonMain.dependencies {
+            api(projects.shared.domain)
             api(libs.kotlinx.serialization.json)
         }
     }

@@ -8,5 +8,7 @@ application {
 }
 
 dependencies {
+    implementation(projects.shared.domain)
+
     testImplementation(testFixtures(projects.services.common))
 }

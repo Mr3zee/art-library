@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
@@ -19,7 +20,7 @@ private const val OTHER = "9780306406157"
 
 class LookupViewModelTest {
     /** Answers a lookup when the test completes the deferred value. Ignores cancellation. */
-    private class ControlledBooks : BooksApi {
+    private class ControlledBooks : BooksApi by InMemoryGateway().books {
         val calls = mutableListOf<Pair<String, CompletableDeferred<BookEdition>>>()
 
         override suspend fun lookup(isbn: String): BookEdition {
@@ -34,7 +35,7 @@ class LookupViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun TestScope.viewModel() = LookupViewModel(books, UnconfinedTestDispatcher(testScheduler))
 
-    private fun edition(isbn: String) = BookEdition("Title of $isbn", listOf("A"), isbn)
+    private fun edition(isbn: String) = BookEdition(id = isbn, title = "Title of $isbn", isbn13 = isbn, sourceKey = isbn)
 
     @Test
     fun findsBook() = runTest {
