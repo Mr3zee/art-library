@@ -6,12 +6,16 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.Messages
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * @property library the last library from the server with the changes that aren't saved yet, or `null`
@@ -49,11 +53,26 @@ sealed interface ChangeResult {
 class LibraryStore(private val api: LibraryApi) {
     private class Pending(val preview: (Library) -> Library)
 
+    /** A change that the store shows but doesn't send yet. The user can still undo it. */
+    internal class HeldChange(
+        val session: Int,
+        val preview: (Library) -> Library,
+        val send: suspend LibraryApi.(Library) -> LibraryChange,
+    ) {
+        /** True: send the change. False: the user undid it. */
+        val isFinal = CompletableDeferred<Boolean>()
+        var result: ChangeResult? = null
+    }
+
     private val mutableState = MutableStateFlow(StoredLibrary())
     val state: StateFlow<StoredLibrary> = mutableState.asStateFlow()
 
     private val turn = Mutex()
     private val pending = mutableListOf<Pending>()
+    private val held = mutableMapOf<HeldChange, Pending>()
+
+    /** Increases when the session ends. An answer for an older session must not reach the next account. */
+    private var session = 0
     private var saved: Library? = null
     private var isOutdated = true
 
@@ -86,12 +105,15 @@ class LibraryStore(private val api: LibraryApi) {
         send: suspend LibraryApi.(Library) -> LibraryChange,
     ): ChangeResult {
         val entry = Pending(preview)
+        val session = session
         pending += entry
+        // The positions in this change don't count the objects that a held change removed.
+        val earlier = held.keys.toList().filter { it.finish() }
         publish()
         try {
             return turn.withLock {
-                if (isOutdated) reload()?.let { return@withLock ChangeResult.Rejected(code = null, it) }
-                sendNext(checkNotNull(saved), send)
+                for (change in earlier) sendHeldInTurn(change)
+                sendInTurn(session, send)
             }
         } finally {
             pending -= entry
@@ -99,7 +121,82 @@ class LibraryStore(private val api: LibraryApi) {
         }
     }
 
+    /**
+     * Shows the result of [preview] at once, but doesn't send the change. Then call [sendHeld] or [undo]. The next
+     * call of [change] sends the held changes first, and after it the user can't undo them.
+     */
+    internal fun hold(
+        preview: (Library) -> Library,
+        send: suspend LibraryApi.(Library) -> LibraryChange,
+    ): HeldChange {
+        val change = HeldChange(session, preview, send)
+        val entry = Pending(preview)
+        held[change] = entry
+        pending += entry
+        publish()
+        return change
+    }
+
+    /** Returns false when it is too late to undo the change. */
+    internal fun undo(change: HeldChange): Boolean {
+        if (!change.isFinal.complete(false)) return false
+        pending -= checkNotNull(held.remove(change))
+        publish()
+        return true
+    }
+
+    internal suspend fun sendHeld(change: HeldChange): ChangeResult {
+        change.isFinal.complete(true)
+        return turn.withLock { sendHeldInTurn(change) }
+    }
+
+    /** Sends all held changes, and waits for the changes that are on their way. */
+    internal suspend fun sendAll() {
+        val changes = held.keys.toList().filter { it.finish() }
+        turn.withLock { for (change in changes) sendHeldInTurn(change) }
+    }
+
+    /** Forgets the library when the session ends. The changes that aren't sent yet are lost. */
+    internal fun clear() {
+        session++
+        saved = null
+        isOutdated = true
+        val changes = held.keys.toList()
+        held.clear()
+        pending.clear()
+        mutableState.value = StoredLibrary()
+        for (change in changes) change.isFinal.complete(true)
+    }
+
+    /** Returns true when the change isn't sent yet. The end of the wait can send it at once. */
+    private fun HeldChange.finish(): Boolean {
+        isFinal.complete(true)
+        return result == null
+    }
+
+    private suspend fun sendHeldInTurn(change: HeldChange): ChangeResult = change.result ?: run {
+        // The caller can be a view model that closes. The change belongs to the user, not to this view model.
+        val result = withContext(NonCancellable) { sendInTurn(change.session, change.send) }
+        change.result = result
+        held.remove(change)?.let { pending -= it }
+        publish()
+        result
+    }
+
+    private suspend fun sendInTurn(
+        session: Int,
+        send: suspend LibraryApi.(Library) -> LibraryChange,
+    ): ChangeResult {
+        if (session != this.session) return signedOut()
+        if (isOutdated) reload()?.let { return ChangeResult.Rejected(code = null, it) }
+        val current = saved
+        return if (session != this.session || current == null) signedOut() else sendNext(current, send)
+    }
+
+    private fun signedOut() = ChangeResult.Rejected(ApiErrorCode.UNAUTHENTICATED, Messages.SIGNED_OUT)
+
     private suspend fun sendNext(current: Library, send: suspend LibraryApi.(Library) -> LibraryChange): ChangeResult {
+        val session = session
         val change = try {
             api.send(current)
         } catch (e: CancellationException) {
@@ -116,6 +213,7 @@ class LibraryStore(private val api: LibraryApi) {
             }
             return if (isUnknown) ChangeResult.Unknown(e.message) else ChangeResult.Rejected(e.error?.code, e.message)
         }
+        if (session != this.session) return ChangeResult.Saved(change)
         when (val result = current.with(change)) {
             is ApplyResult.Applied -> saved = result.library
             ApplyResult.ReloadNeeded -> {
@@ -131,17 +229,20 @@ class LibraryStore(private val api: LibraryApi) {
      * a change publishes it together with the end of its preview.
      */
     private suspend fun reload(): String? {
+        val session = session
         mutableState.value = state.value.copy(loading = Loading.Running)
         try {
-            saved = api.getLibrary()
+            val library = api.getLibrary()
+            if (session != this.session) return Messages.SIGNED_OUT
+            saved = library
             isOutdated = false
             mutableState.value = state.value.copy(loading = Loading.Done)
             return null
         } catch (e: GatewayException) {
-            mutableState.value = state.value.copy(loading = Loading.Failed(e.message))
+            if (session == this.session) mutableState.value = state.value.copy(loading = Loading.Failed(e.message))
             return e.message
         } catch (e: CancellationException) {
-            mutableState.value = state.value.copy(loading = Loading.NotStarted)
+            if (session == this.session) mutableState.value = state.value.copy(loading = Loading.NotStarted)
             throw e
         }
     }

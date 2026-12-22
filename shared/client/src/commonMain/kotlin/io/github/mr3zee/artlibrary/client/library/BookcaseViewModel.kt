@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 import kotlinx.coroutines.CoroutineDispatcher
@@ -187,7 +188,7 @@ class BookcaseViewModel(
                 is ChangeResult.Unknown -> result.message
                 is ChangeResult.Rejected -> when (result.code) {
                     ApiErrorCode.ITEM_HAS_READS, ApiErrorCode.SHELF_CHANGED, ApiErrorCode.NOT_FOUND ->
-                        "Your library changed on another device. This is how it looks now."
+                        Messages.CHANGED_ELSEWHERE
 
                     else -> result.message
                 }
@@ -221,7 +222,9 @@ class BookcaseViewModel(
             }
         }
         if (library == null) {
-            mutableState.value = next
+            // Before the first load, and after the session ends.
+            rows = emptyMap()
+            mutableState.value = BookcaseState(loading = next.loading, notice = next.notice)
             return
         }
         if (held == null) minBoards = emptyMap()
@@ -284,7 +287,3 @@ class BookcaseViewModel(
 
 private fun ItemPlace.isShelf(shelfId: String) = this is ItemPlace.OnShelf && this.shelfId == shelfId
 
-private fun Library.withoutItem(itemId: String): Library {
-    val place = item(itemId)?.place ?: return this
-    return withItemIds(place, itemIds(place).orEmpty() - itemId)
-}

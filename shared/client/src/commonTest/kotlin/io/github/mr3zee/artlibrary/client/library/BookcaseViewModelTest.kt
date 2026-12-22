@@ -449,7 +449,8 @@ class BookcaseViewModelTest {
     fun theOpenBookFollowsTheLibrary() = runTest {
         val store = LibraryStore(api)
         model(store).start().use { bookcase ->
-            OpenBookViewModel(store, UnconfinedTestDispatcher(testScheduler)).use { open ->
+            val dispatcher = UnconfinedTestDispatcher(testScheduler)
+            OpenBookViewModel(store, UndoStore(store, dispatcher), dispatcher = dispatcher).use { open ->
                 open.subscribe {}
                 val shelf = shelf(0)
                 val ids = saved(shelf)

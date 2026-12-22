@@ -1,0 +1,163 @@
+package io.github.mr3zee.artlibrary.client.session
+
+import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
+import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
+import io.github.mr3zee.artlibrary.api.auth.Invite
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.client.Drafts
+import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.WatchedGateway
+import io.github.mr3zee.artlibrary.client.isSessionEnd
+import io.github.mr3zee.artlibrary.client.library.LibraryStore
+import io.github.mr3zee.artlibrary.client.library.UndoStore
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+
+/** @property instance `null` until the gateway answers */
+data class SessionState(val phase: SessionPhase = SessionPhase.Unknown, val instance: InstanceInfo? = null)
+
+sealed interface SessionPhase {
+    /** Nobody asked the gateway yet, or it didn't answer. */
+    data object Unknown : SessionPhase
+
+    /** The instance has no accounts. The first one becomes the administrator. */
+    data object FirstRun : SessionPhase
+
+    /** @property expired the account whose session ended without a sign-out, or `null` */
+    data class SignedOut(val expired: Account? = null) : SessionPhase
+
+    data class SignedIn(val account: Account) : SessionPhase
+}
+
+/**
+ * The session of one client, and everything that belongs to it: the library, the last removal, and the drafts.
+ *
+ * All view models must use [api], because it finds the end of the session in the answer to any call. Then the library is
+ * empty and the phase is [SessionPhase.SignedOut]. The [drafts] stay for the same account.
+ */
+class SessionStore(gateway: GatewayApi, dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate) {
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
+    private val mutableState = MutableStateFlow(SessionState())
+    val state: StateFlow<SessionState> = mutableState.asStateFlow()
+
+    /** Increases when an account signs in or out. */
+    private var number = 0
+    private var draftOwner: String? = null
+
+    val api: GatewayApi = WatchedGateway(gateway, session = { number }, onSessionEnd = ::expire)
+    val library = LibraryStore(api.library)
+    val undo = UndoStore(library, dispatcher)
+    val drafts = Drafts()
+
+    /** Finds the phase. Throws a [GatewayException] when the gateway doesn't answer. */
+    internal suspend fun check() {
+        val account = try {
+            api.auth.me()
+        } catch (e: GatewayException) {
+            if (!e.isSessionEnd) throw e
+            null
+        }
+        if (account != null) enter(account)
+        val instance = try {
+            api.auth.instance()
+        } catch (e: GatewayException) {
+            // The reader needs the name and the registration mode only to sign in.
+            if (account == null) throw e
+            return
+        }
+        mutableState.value = state.value.copy(instance = instance)
+        if (account == null && state.value.phase !is SessionPhase.SignedIn) {
+            // Without a session, the first load of the library failed.
+            library.clear()
+            val signedOut = state.value.phase as? SessionPhase.SignedOut ?: SessionPhase.SignedOut()
+            setPhase(if (instance.hasAccounts) signedOut else SessionPhase.FirstRun)
+        }
+    }
+
+    internal suspend fun signIn(request: LoginRequest) {
+        enter(confirm(request.userName) { api.auth.login(request) })
+    }
+
+    internal suspend fun register(request: RegisterRequest) {
+        enter(confirm(request.userName) { api.auth.register(request) })
+    }
+
+    /** After an unknown result, the gateway can have started the session. */
+    private suspend fun confirm(userName: String, call: suspend () -> Account): Account =
+        try {
+            call()
+        } catch (e: GatewayException) {
+            if (!e.isResultUnknown) throw e
+            currentAccount()?.takeIf { it.userName == userName } ?: throw e
+        }
+
+    private suspend fun currentAccount(): Account? =
+        try {
+            api.auth.me()
+        } catch (_: GatewayException) {
+            null
+        }
+
+    /** Sends the removals that the user can still undo, then signs out. */
+    internal suspend fun signOut() {
+        library.sendAll()
+        api.auth.logout()
+        drafts.clear()
+        leave(SessionPhase.SignedOut())
+    }
+
+    internal suspend fun changeName(displayName: String) {
+        val account = try {
+            api.auth.updateProfile(displayName)
+        } catch (e: GatewayException) {
+            if (!e.isResultUnknown) throw e
+            currentAccount()?.takeIf { it.displayName == displayName } ?: throw e
+        }
+        if (state.value.phase is SessionPhase.SignedIn) setPhase(SessionPhase.SignedIn(account))
+    }
+
+    internal suspend fun changePassword(request: ChangePasswordRequest) {
+        api.auth.changePassword(request)
+    }
+
+    internal suspend fun createInvite(): Invite = api.auth.createInvite()
+
+    private fun enter(account: Account) {
+        val current = state.value.phase
+        if (current is SessionPhase.SignedIn && current.account.id == account.id) {
+            setPhase(SessionPhase.SignedIn(account))
+            return
+        }
+        number++
+        if (draftOwner != account.id) drafts.clear()
+        draftOwner = account.id
+        val instance = state.value.instance?.copy(hasAccounts = true)
+        mutableState.value = SessionState(SessionPhase.SignedIn(account), instance)
+        scope.launch { library.load() }
+    }
+
+    private fun expire() {
+        val phase = state.value.phase
+        // Before the first check, a call without a session is normal. The check finds the phase.
+        if (phase is SessionPhase.SignedIn) leave(SessionPhase.SignedOut(expired = phase.account))
+    }
+
+    private fun leave(phase: SessionPhase) {
+        number++
+        setPhase(phase)
+        library.clear()
+    }
+
+    private fun setPhase(phase: SessionPhase) {
+        mutableState.value = state.value.copy(phase = phase)
+    }
+}

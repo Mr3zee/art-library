@@ -70,17 +70,23 @@ internal fun Library.bookFace(itemId: String): BookFace? = item(itemId)?.let { i
     item.toFace(editions.find { it.id == item.editionId }, customStatuses.associateBy { it.id })
 }
 
+/** The face of a book that isn't in the library yet. It looks the same after the user puts it on a shelf. */
+internal fun BookEdition.newBookFace() =
+    BookFace(itemId = id, edition = this, look = lookOf(this, id), ribbon = null, format = null, reads = emptyList())
+
+private fun lookOf(edition: BookEdition?, editionId: String) = BookLook.of(
+    thicknessMm = edition?.thicknessMm,
+    pageCount = edition?.pageCount,
+    heightMm = edition?.heightMm,
+    dominantColors = edition?.cover?.dominantColors.orEmpty().mapNotNull { RgbColor.parse(it).valueOrNull() },
+    seed = editionId,
+    widthMm = edition?.widthMm,
+)
+
 private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, CustomStatus>) = BookFace(
     itemId = id,
     edition = edition,
-    look = BookLook.of(
-        thicknessMm = edition?.thicknessMm,
-        pageCount = edition?.pageCount,
-        heightMm = edition?.heightMm,
-        dominantColors = edition?.cover?.dominantColors.orEmpty().mapNotNull { RgbColor.parse(it).valueOrNull() },
-        seed = editionId,
-        widthMm = edition?.widthMm,
-    ),
+    look = lookOf(edition, editionId),
     ribbon = when (val status = status) {
         null -> null
         is StatusRef.BuiltIn -> Ribbon.BuiltIn(status.status)
