@@ -10,6 +10,8 @@ interface Player {
 /** More sounds of one kind at the same time are only louder. */
 const MAX_AT_ONCE = 3
 const SAME_MOMENT_SECONDS = 0.25
+const CLOSE_AGAIN_MS = 300
+const CLOSE_ATTEMPTS = 5
 
 let player: Player | null = null
 let isOn = false
@@ -43,7 +45,14 @@ async function close() {
   const closing = player
   player = null
   lastStarts.clear()
-  await closing?.context.close()
+  if (!closing) return
+  const { context } = closing
+  // Safari can ignore a close in the first moments of the audio, or never answer it. The audio thread then runs until the
+  // page closes.
+  for (let attempt = 0; attempt < CLOSE_ATTEMPTS && context.state !== 'closed'; attempt++) {
+    void context.close().catch(() => undefined)
+    await new Promise((resolve) => setTimeout(resolve, CLOSE_AGAIN_MS))
+  }
 }
 
 /**
