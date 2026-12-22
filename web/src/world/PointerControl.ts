@@ -111,7 +111,7 @@ export class PointerControl {
       cancelAnimationFrame(this.frame)
       clearTimeout(this.press?.timer)
       this.engine.motor.stop(this.moveAtEdge)
-      document.body.style.cursor = ''
+      this.setCursor('')
     }
   }
 
@@ -148,8 +148,10 @@ export class PointerControl {
     this.setCursor(target ? 'pointer' : '')
   }
 
+  /** On the canvas only. On the page, all the thousands of elements of the mirror would inherit it and get new styles. */
   private setCursor(cursor: string) {
-    if (document.body.style.cursor !== cursor) document.body.style.cursor = cursor
+    const { style } = this.engine.renderer.domElement
+    if (style.cursor !== cursor) style.cursor = cursor
   }
 
   private readonly onMove = (event: PointerEvent) => {
