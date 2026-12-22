@@ -54,7 +54,10 @@ class Gateway private constructor(
                             host = config.host
                             port = config.port
                         }
-                        channelPipelineConfig = { addFirst(SilentConnections(limits.silence)) }
+                        channelPipelineConfig = {
+                            addFirst(SilentConnections(limits.silence))
+                            addLast(BodyWatcher())
+                        }
                     },
                 ) {
                     gatewayModule(connections.backends, config, telemetry, limits)

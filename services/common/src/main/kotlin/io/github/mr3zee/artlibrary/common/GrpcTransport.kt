@@ -25,7 +25,7 @@ import java.net.SocketAddress
 // interceptor, which the OpenTelemetry instrumentation needs. But kotlinx-rpc gets its transport
 // from the grpc-java provider with the highest priority. The two providers in this file have the
 // highest priority and add the bind address and the interceptors.
-// TODO: remove the providers when kotlinx-rpc has these options.
+// TODO(D-008): remove the providers when kotlinx-rpc has these options.
 
 /** Creates a server that listens only on [host]. */
 fun grpcServer(

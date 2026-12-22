@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.gateway.checkContentType
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.grpcStream
+import io.github.mr3zee.artlibrary.gateway.isBodyIncomplete
 import io.github.mr3zee.artlibrary.gateway.receiveWithin
 import io.github.mr3zee.artlibrary.gateway.setRequestLimit
 import io.github.mr3zee.artlibrary.gateway.timeLimits
@@ -23,7 +24,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
-import io.ktor.server.request.contentLength
 import io.ktor.server.request.receive
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
@@ -51,9 +51,7 @@ internal fun Route.coverRoutes(catalog: CatalogService) {
             setRequestLimit(limits.upload)
             val type = call.checkContentType(*uploadTypes)
             val bytes = call.receiveWithin(limits.uploadBody) { call.receive<ByteArray>() }
-            // Ktor ends the body without an error when the connection breaks.
-            val length = call.request.contentLength()
-            if (length != null && length != bytes.size.toLong()) badRequest("The upload isn't complete.")
+            if (call.isBodyIncomplete) badRequest("The upload isn't complete.")
             val response = grpcCall(mapOf(GrpcStatusCode.INVALID_ARGUMENT to ApiErrorCode.INVALID_COVER)) {
                 catalog.uploadCover(
                     UploadCoverRequest {

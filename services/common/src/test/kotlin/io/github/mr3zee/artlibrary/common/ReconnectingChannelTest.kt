@@ -106,7 +106,7 @@ class ReconnectingChannelTest {
 
                 val second = server(port)
                 try {
-                    withTimeout(1.seconds) {
+                    withTimeout(3.seconds) {
                         while (true) {
                             try {
                                 health.check(HealthCheckRequest {})

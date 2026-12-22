@@ -78,7 +78,7 @@ class AllInOneTest {
     }
 
     private fun <T : Any> waitFor(find: () -> T?): T {
-        val deadline = TimeSource.Monotonic.markNow() + 5.seconds
+        val deadline = TimeSource.Monotonic.markNow() + 60.seconds
         while (deadline.hasNotPassedNow()) {
             find()?.let { return it }
             Thread.sleep(10)

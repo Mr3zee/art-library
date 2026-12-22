@@ -260,10 +260,11 @@ class AccountServiceTest {
     @Test
     fun useOfSessionDoesNotWaitForItsRow() = test {
         val token = register("ann").sessionToken
+        // The timeout only ends a test that hangs.
         duringTransaction("SELECT * FROM session FOR UPDATE") {
-            withTimeout(5.seconds) { resolve(token) }
+            withTimeout(60.seconds) { resolve(token) }
             clock.advance(1.hours)
-            withTimeout(5.seconds) { resolve(token) }
+            withTimeout(60.seconds) { resolve(token) }
         }
     }
 
