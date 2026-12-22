@@ -2,6 +2,10 @@ import { createInMemoryGateway, getHttpGateway, type Gateway } from 'art-library
 
 const DEMO_DELAY_MS = 120
 
-/** `VITE_GATEWAY=http` selects the gateway on the origin of the page. The default has demo data. */
-export const gateway: Gateway =
-  import.meta.env['VITE_GATEWAY'] === 'http' ? getHttpGateway() : createInMemoryGateway(DEMO_DELAY_MS)
+/**
+ * `VITE_GATEWAY` selects the gateway: `http` is the gateway on the origin of the page, and `demo` has demo data
+ * in memory. Without it, the dev server uses `demo` and a build uses `http`.
+ */
+const selected: unknown = import.meta.env['VITE_GATEWAY'] ?? (import.meta.env.DEV ? 'demo' : 'http')
+
+export const gateway: Gateway = selected === 'demo' ? createInMemoryGateway(DEMO_DELAY_MS) : getHttpGateway()
