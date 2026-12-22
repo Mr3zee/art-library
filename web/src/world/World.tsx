@@ -68,6 +68,17 @@ export default function World() {
   }, [])
   /** The 3D room is on the screen, over the picture of the dark room from `index.html`. */
   const [isShown, setIsShown] = useState(false)
+  const hidesNight = isShown || !canDraw
+  useEffect(() => {
+    if (!hidesNight) return
+    // The picture from `index.html` has an endless animation, which costs power also under the room.
+    const timer = setTimeout(() => {
+      for (const night of document.querySelectorAll<SVGElement>('.night')) night.style.display = 'none'
+    }, tokens['motion.light'])
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [hidesNight])
   const { shadowSize } = quality
   useLayoutEffect(() => {
     engine?.lamp.setShadowSize(shadowSize)

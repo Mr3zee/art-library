@@ -203,6 +203,8 @@ test('the scene stays in its budgets and draws nothing at rest', async ({ page }
   const frames = await page.evaluate(() => window.room.frames)
   await page.waitForTimeout(4000)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
+  // The page around the canvas has no motion either. The first picture of the room has one.
+  expect(await page.evaluate(() => document.getAnimations().filter((each) => each.playState === 'running').length)).toBe(0)
 
   // A pointer that stays on one book costs no frames either.
   const book = await page.evaluate(() => window.room.books.filter((each) => each.area === 'bookcase').sort((a, b) => b.thickness - a.thickness)[0])
