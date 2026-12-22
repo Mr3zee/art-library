@@ -7,29 +7,53 @@ import io.ktor.client.request.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.routing.HttpMethodRouteSelector
+import io.ktor.server.routing.RoutingNode
+import io.ktor.server.routing.getAllRoutes
+import io.ktor.server.routing.path
+import io.ktor.server.routing.routing
+import io.ktor.server.testing.testApplication
+import io.opentelemetry.api.OpenTelemetry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class BrowserProtectionTest {
-    /** Each route that changes data. */
-    private val changes = listOf(
-        "POST auth/register", "POST auth/login", "POST auth/logout", "PUT auth/profile", "PUT auth/password",
-        "POST auth/invites", "POST library/items", "PUT library/items/i/place", "DELETE library/items/i",
-        "PUT library/items/i/status", "PUT library/items/i/format", "POST library/items/i/reads",
-        "PUT library/reads/r", "DELETE library/reads/r", "POST library/shelves", "PUT library/shelves/s/name",
-        "PUT library/shelves/s/index", "PUT library/shelves/s/items", "DELETE library/shelves/s",
-        "POST library/statuses", "PUT library/statuses/s", "DELETE library/statuses/s?replacement=READ",
-        "POST books/import", "POST books/manual", "PUT books/manual/e", "POST covers",
+    /** The routes that work without a session. A new route needs a session, unless this list has it. */
+    private val open = setOf(
+        "GET /api/v1/health", "GET /api/v1/ready", "GET /api/v1/instance",
+        "POST /api/v1/auth/register", "POST /api/v1/auth/login", "POST /api/v1/auth/logout",
     )
-    private val reads = listOf("auth/me", "library", "books/lookup?isbn=1", "books/search?query=a", "covers/k")
+
+    /** Each route of the gateway as `METHOD path`. A path parameter has the value `x`. */
+    private val routes: List<String> by lazy {
+        lateinit var nodes: List<RoutingNode>
+        testApplication {
+            application {
+                gatewayModule(Backends(unused(), unused(), unused(), emptyMap()), testConfig, OpenTelemetry.noop())
+                nodes = routing {}.getAllRoutes()
+            }
+            startApplication()
+        }
+        nodes.map { node ->
+            val method = generateSequence(node) { it.parent }.firstNotNullOf { it.selector as? HttpMethodRouteSelector }.method
+            "${method.value} ${node.path.replace(Regex("\\{[^}]*}"), "x")}"
+        }
+    }
+
+    @Test
+    fun findsAllRoutes() {
+        // The number of rows in the HTTP tables of `docs/architecture.md`, and the two health routes.
+        assertEquals(34, routes.size, routes.joinToString("\n"))
+        assertEquals(emptySet(), open - routes.toSet())
+    }
 
     // The fakes also check that no request reaches a service.
     @Test
     fun rejectsChangesFromOtherSites() = testGateway(accounts = unused()) {
-        for (change in changes) for (site in listOf("cross-site", "same-site", "new-value")) {
+        for (change in routes.filter { !it.startsWith("GET ") }) for (site in listOf("cross-site", "same-site", "new-value")) {
             val (method, path) = change.split(' ')
-            val response = client.request("/api/v1/$path") {
+            val response = client.request(path) {
                 this.method = HttpMethod(method)
                 signedIn()
                 header("Sec-Fetch-Site", site)
@@ -60,10 +84,9 @@ class BrowserProtectionTest {
 
     @Test
     fun needsSession() = testGateway(accounts = unused()) {
-        val open = setOf("POST auth/register", "POST auth/login", "POST auth/logout")
-        for (route in changes - open + reads.map { "GET $it" }) {
+        for (route in routes - open) {
             val (method, path) = route.split(' ')
-            val response = client.request("/api/v1/$path") { this.method = HttpMethod(method) }
+            val response = client.request(path) { this.method = HttpMethod(method) }
             response.assertError(HttpStatusCode.Unauthorized, ApiErrorCode.UNAUTHENTICATED)
             assertEquals(emptyList(), response.setCookies(), route)
         }
@@ -71,8 +94,11 @@ class BrowserProtectionTest {
 
     @Test
     fun setsSecurityHeaders() = testGateway {
-        for (path in listOf("/api/v1/health", "/api/v1/nothing", "/api/v1/library")) {
-            val headers = client.get(path) { header(HttpHeaders.Origin, "https://other.example") }.headers
+        val paths = listOf("/api/v1/health", "/api/v1/nothing", "/api/v1/library") +
+            // The routing decodes the path and ignores empty segments.
+            listOf("/%61pi/v1/auth/me", "//api/v1/auth/me", "/%61pi/v1/nothing", "/api/v1/%zz")
+        for (path in paths) {
+            val headers = client.get("http://localhost$path") { header(HttpHeaders.Origin, "https://other.example") }.headers
             assertEquals("nosniff", headers["X-Content-Type-Options"], path)
             assertEquals("DENY", headers["X-Frame-Options"], path)
             assertEquals("default-src 'none'; frame-ancestors 'none'", headers["Content-Security-Policy"], path)

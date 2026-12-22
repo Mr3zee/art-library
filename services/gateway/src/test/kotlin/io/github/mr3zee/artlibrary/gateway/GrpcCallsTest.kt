@@ -2,6 +2,8 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
@@ -10,6 +12,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class GrpcCallsTest {
     private fun failure(
@@ -60,6 +63,39 @@ class GrpcCallsTest {
         val codes = mapOf(GrpcStatusCode.NOT_FOUND to ApiErrorCode.EDITION_NOT_FOUND)
         val exception = failure(GrpcStatusCode.NOT_FOUND, codes = codes)
         assertEquals(404 to ApiErrorCode.EDITION_NOT_FOUND, exception.status.value to exception.code)
+    }
+
+    @Test
+    fun startsNoCallAfterTheLimitOfTheRequest() {
+        val exception = assertFailsWith<ApiException> {
+            runBlocking {
+                withRequestLimit(10.milliseconds) {
+                    delay(20.milliseconds)
+                    grpcCall<Unit> { error("The call started.") }
+                }
+            }
+        }
+        assertEquals(504, exception.status.value)
+    }
+
+    @Test
+    fun limitsOnlyFirstMessageOfStreamByRequest() = runBlocking {
+        val slow = flow {
+            emit(1)
+            delay(200.milliseconds)
+            emit(2)
+        }
+        val messages = withRequestLimit(100.milliseconds) {
+            grpcStream(slow) { next -> listOf(next(), next(), next()) }
+        }
+        assertEquals(listOf(1, 2, null), messages)
+
+        for (stream in listOf(flow { delay(1.seconds).also { emit(1) } }, slow)) {
+            val exception = assertFailsWith<ApiException> {
+                grpcStream(stream, timeout = 50.milliseconds) { next -> listOf(next(), next()) }
+            }
+            assertEquals(504, exception.status.value)
+        }
     }
 
     @Test

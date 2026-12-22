@@ -13,6 +13,9 @@ import io.github.mr3zee.artlibrary.gateway.checkContentType
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.grpcStream
+import io.github.mr3zee.artlibrary.gateway.receiveWithin
+import io.github.mr3zee.artlibrary.gateway.setRequestLimit
+import io.github.mr3zee.artlibrary.gateway.timeLimits
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
@@ -42,8 +45,10 @@ internal fun Route.coverRoutes(catalog: CatalogService) {
         install(RequestBodyLimit) { bodyLimit { BookLimits.COVER_MAX_BYTES.toLong() } }
 
         post {
+            val limits = call.application.timeLimits
+            setRequestLimit(limits.upload)
             val type = call.checkContentType(*uploadTypes)
-            val bytes = call.receive<ByteArray>()
+            val bytes = call.receiveWithin(limits.uploadBody) { call.receive<ByteArray>() }
             val response = grpcCall(mapOf(GrpcStatusCode.INVALID_ARGUMENT to ApiErrorCode.INVALID_COVER)) {
                 catalog.uploadCover(
                     UploadCoverRequest {

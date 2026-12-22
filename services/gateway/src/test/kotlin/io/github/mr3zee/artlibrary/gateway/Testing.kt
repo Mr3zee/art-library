@@ -79,11 +79,12 @@ internal fun testGateway(
     accounts: AccountService = FakeSessions(),
     health: Map<String, Health> = emptyMap(),
     config: GatewayConfig = testConfig,
+    limits: TimeLimits = TimeLimits(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
-        gatewayModule(Backends(catalog, library, accounts, health), config, OpenTelemetry.noop())
+        gatewayModule(Backends(catalog, library, accounts, health), config, OpenTelemetry.noop(), limits)
         routing { extraRoutes() }
     }
     test()

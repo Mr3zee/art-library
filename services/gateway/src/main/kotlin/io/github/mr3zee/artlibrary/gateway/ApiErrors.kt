@@ -16,6 +16,8 @@ import io.ktor.server.plugins.UnsupportedMediaTypeException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.ContentTransformationException
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.response.respond
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
@@ -43,6 +45,10 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
         exception<ApiException> { call, e ->
             // The response already started. Ktor logs the exception and closes the connection.
             if (call.response.isCommitted) throw e
+            if (e.status.value >= 500) {
+                val request = call.request
+                call.application.log.warn("{} {} failed: {}", request.httpMethod.value, request.path(), e.status, e)
+            }
             if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
             call.respond(e.status, ApiError(e.code, e.message))
         }

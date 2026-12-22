@@ -12,6 +12,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import org.junit.jupiter.api.io.TempDir
 import java.io.File
+import java.nio.file.Files
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -57,8 +58,8 @@ class WebAppTest {
 
     @Test
     fun hasNoPageForMissingAssetsAndApiPaths() = testWebApp {
-        for (path in listOf("/assets/app-old.js", "/api", "/api/v1/nothing", "/api/v2/health")) {
-            client.get(path).assertError(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND)
+        for (path in listOf("/assets/app-old.js", "/api", "/api/v1/nothing", "/api/v2/health", "/%61pi/v1/nothing", "//api")) {
+            client.get("http://localhost$path").assertError(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND)
         }
         assertEquals("""{"status":"ok"}""", client.get("/api/v1/health").bodyAsText())
     }
@@ -67,6 +68,23 @@ class WebAppTest {
     fun hidesFilesOutsideOfTheDirectory() = testWebApp {
         for (path in listOf("/../secret.txt", "/%2e%2e/secret.txt", "/..%2fsecret.txt", "/assets/..%2f..%2fsecret.txt")) {
             assertNotEquals("secret", client.get(path).bodyAsText(), path)
+        }
+    }
+
+    @Test
+    fun followsNoLinkOutOfTheDirectory() {
+        Files.createSymbolicLink(dir.resolve("link.txt").toPath(), parent.resolve("secret.txt").toPath())
+        Files.createSymbolicLink(dir.resolve("assets/up").toPath(), parent.toPath())
+        Files.createSymbolicLink(dir.resolve("inside.js").toPath(), dir.resolve("assets/app-1a2b.js").toPath())
+        // The configured directory itself can be a link.
+        val link = Files.createSymbolicLink(parent.resolve("current").toPath(), dir.toPath()).toFile()
+        for (root in listOf(dir, link)) testGateway(config = testConfig.copy(webDir = root)) {
+            for (path in listOf("/link.txt", "/assets/up/secret.txt")) {
+                val response = client.get(path)
+                assertEquals(HttpStatusCode.Forbidden, response.status, path)
+                assertEquals("", response.bodyAsText(), path)
+            }
+            assertEquals("run()", client.get("/inside.js").bodyAsText())
         }
     }
 

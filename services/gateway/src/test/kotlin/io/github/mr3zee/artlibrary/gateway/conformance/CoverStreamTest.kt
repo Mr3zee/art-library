@@ -5,11 +5,13 @@ import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TOKEN
+import io.github.mr3zee.artlibrary.gateway.TimeLimits
 import io.github.mr3zee.artlibrary.gateway.covers.coverChunk
 import io.github.mr3zee.artlibrary.gateway.covers.coverHeader
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.ktor.http.encodeURLParameter
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -27,15 +29,20 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 /** The behavior of a cover response on a real connection. */
 class CoverStreamTest {
-    private fun withCover(cover: suspend FlowCollector<ReadCoverResponse>.() -> Unit, test: (HttpResponse<InputStream>) -> Unit) {
+    private fun withCover(
+        cover: suspend FlowCollector<ReadCoverResponse>.() -> Unit,
+        limits: TimeLimits = TimeLimits(),
+        test: (HttpResponse<InputStream>) -> Unit,
+    ) {
         val catalog = object : CatalogService by unused() {
             override fun readCover(message: ReadCoverRequest): Flow<ReadCoverResponse> = flow(cover)
         }
-        RunningGateway(catalog, unused(), FakeSessions()).use { gateway ->
+        RunningGateway(catalog, unused(), FakeSessions(), limits).use { gateway ->
             HttpClient.newHttpClient().use { client ->
                 val request = HttpRequest.newBuilder(URI("${gateway.url}/api/v1/covers/k"))
                     .header("Cookie", "art_library_session=${TOKEN.encodeURLParameter()}")
@@ -60,6 +67,19 @@ class CoverStreamTest {
             assertContentEquals(byteArrayOf(3, 4), response.body().readAllBytes())
         }
     }
+
+    // The client sends nothing during a download, and the connection isn't silent.
+    @Test
+    fun keepsSlowDownload() = withCover(
+        cover = {
+            emit(coverHeader(20 * 65_536))
+            repeat(20) {
+                delay(100.milliseconds)
+                emit(coverChunk(ByteArray(65_536)))
+            }
+        },
+        limits = TimeLimits(request = 500.milliseconds, silence = 1.seconds),
+    ) { response -> assertEquals(20 * 65_536, response.body().readAllBytes().size) }
 
     // The browser must not store an incomplete image as a complete one.
     @Test

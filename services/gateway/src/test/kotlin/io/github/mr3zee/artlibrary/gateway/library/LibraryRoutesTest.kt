@@ -20,6 +20,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
+import io.github.mr3zee.artlibrary.gateway.FakeSessions
+import io.github.mr3zee.artlibrary.gateway.TimeLimits
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
 import io.github.mr3zee.artlibrary.gateway.json
@@ -62,6 +64,7 @@ import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
@@ -85,11 +88,14 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.delay
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
 import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
@@ -492,6 +498,36 @@ class LibraryRoutesTest {
         catalog.failure = GrpcStatusCode.UNAVAILABLE
         client.send("POST /items", ADD_ITEM)
             .assertError(HttpStatusCode.ServiceUnavailable, ApiErrorCode.SERVICE_UNAVAILABLE)
+    }
+
+    // The browser stops waiting after 15 seconds and loads the library. After that, nothing may change.
+    @Test
+    fun addsNoItemAfterTheLimitOfTheRequest() {
+        val limits = TimeLimits(request = 300.milliseconds)
+        val slowSessions = object : FakeSessions() {
+            override suspend fun resolveSession(message: ResolveSessionRequest) =
+                delay(1.seconds).let { super.resolveSession(message) }
+        }
+        testGateway(catalog, library, slowSessions, limits = limits) {
+            client.send("POST /items", ADD_ITEM)
+                .assertError(HttpStatusCode.GatewayTimeout, ApiErrorCode.SERVICE_UNAVAILABLE)
+        }
+        assertEquals(emptyList(), catalog.requests)
+
+        // Each call is shorter than the limit, but the sum isn't.
+        val sessions = object : FakeSessions() {
+            override suspend fun resolveSession(message: ResolveSessionRequest) =
+                delay(200.milliseconds).let { super.resolveSession(message) }
+        }
+        val slowCatalog = object : CatalogService by catalog {
+            override suspend fun getEditions(message: GetEditionsRequest) =
+                delay(200.milliseconds).let { catalog.getEditions(message) }
+        }
+        testGateway(slowCatalog, library, sessions, limits = limits) {
+            client.send("POST /items", ADD_ITEM)
+                .assertError(HttpStatusCode.GatewayTimeout, ApiErrorCode.SERVICE_UNAVAILABLE)
+        }
+        assertEquals(emptyList(), library.requests)
     }
 
     @Test

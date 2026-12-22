@@ -23,10 +23,17 @@ import kotlin.time.Duration.Companion.seconds
  * from the backend.
  *
  * @param codes replaces the default [ApiErrorCode] of a gRPC status. The HTTP status stays the same.
+ * @param timeout the limit when the request has more time left. Without time left, the call doesn't start.
  */
 internal suspend fun <T : Any> grpcCall(
     codes: Map<GrpcStatusCode, ApiErrorCode> = emptyMap(),
     timeout: Duration = 10.seconds,
+    call: suspend () -> T,
+): T = limitedCall(codes, minOf(timeout, timeLeft()), call)
+
+private suspend fun <T : Any> limitedCall(
+    codes: Map<GrpcStatusCode, ApiErrorCode>,
+    timeout: Duration,
     call: suspend () -> T,
 ): T = try {
     withTimeoutOrNull(timeout) { call() } ?: throw timeoutException()
@@ -37,7 +44,8 @@ internal suspend fun <T : Any> grpcCall(
 /**
  * Reads a server stream with the error mapping of [grpcCall].
  *
- * @param timeout the limit for each message, not for the stream: a slow browser slows down the stream
+ * @param timeout the limit for each message, not for the stream: a slow browser slows down the stream. The time limit
+ * of the request applies only to the first message.
  * @param read gets a function that returns the next message, or `null` after the last message
  */
 internal suspend fun <T : Any, R> grpcStream(
@@ -47,11 +55,12 @@ internal suspend fun <T : Any, R> grpcStream(
     read: suspend (next: suspend () -> T?) -> R,
 ): R = supervisorScope {
     val channel = messages.buffer(Channel.RENDEZVOUS).produceIn(this)
+    var messageTimeout = minOf(timeout, timeLeft())
     try {
         read {
-            grpcCall(codes, timeout) {
+            limitedCall(codes, messageTimeout) {
                 channel.receiveCatching().also { result -> result.exceptionOrNull()?.let { throw it } }
-            }.getOrNull()
+            }.also { messageTimeout = timeout }.getOrNull()
         }
     } finally {
         channel.cancel()

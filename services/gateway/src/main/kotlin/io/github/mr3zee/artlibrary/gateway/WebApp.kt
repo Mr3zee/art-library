@@ -26,6 +26,7 @@ internal fun Route.webApp(dir: File) {
     staticFiles("/", dir, index = WEB_INDEX) {
         enableAutoHeadResponse()
         filter { isApiPath(it.request.path()) }
+        exclude { !it.isIn(dir) }
         cacheControl { file ->
             if (file.startsWith(assets)) {
                 listOf(CacheControl.MaxAge(365 * 24 * 60 * 60, visibility = CacheControl.Visibility.Public), Immutable)
@@ -35,10 +36,13 @@ internal fun Route.webApp(dir: File) {
         }
         fallback { _, call ->
             // After an update, an old page asks for assets that don't exist. The page isn't a valid answer for a script.
-            if (!call.request.path().startsWith("/$ASSETS/")) {
+            if (firstSegment(call.request.path()) != ASSETS && index.isIn(dir)) {
                 call.response.header(HttpHeaders.CacheControl, CacheControl.NoCache(null).toString())
                 call.respond(LocalFileContent(index))
             }
         }
     }
 }
+
+/** Follows symbolic links, so a link in [dir] can't publish a file outside of it. */
+private fun File.isIn(dir: File): Boolean = canonicalFile.startsWith(dir.canonicalFile)
