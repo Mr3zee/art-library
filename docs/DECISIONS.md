@@ -38,6 +38,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-027 | 2026-12-22 | The spine of a book has a sticker with the rating of the latest read. The sticker doesn't show the year. A book without a rated read has no sticker. | Demo |
 | P-028 | 2026-12-22 | A wide bookcase has two or more bays. The named shelves fill the bays in turn. | Demo |
 | P-029 | 2026-12-22 | The scene must feel tactile, not like plastic: more detail in the materials, better animations, and higher resolution. | Demo |
+| P-030 | 2026-12-22 | The scene works with a library of 2,000 books: the visuals don't break and the motion stays smooth. A test proves it. | Demo |
 
 ## Technical decisions
 

@@ -22,7 +22,7 @@
 | WP3 | `library` service: accounts, sessions, items, reads, statuses, shelves, positions | WPC | In progress |
 | WP4 | `gateway` service and the HTTP client in `shared/client`: HTTP API, sign-in, covers | WPC | In progress |
 | WP5a | View models and web scene on the in-memory client API: design tokens, room, bookcase, books, cart, open book with library card, drag, tidy-up. First visual demo | WPC | In progress |
-| WP5c | Craft pass on the scene: material detail, light, motion with weight, textures at the resolution of the screen (P-029) | WP5a | Planned |
+| WP5c | Scale and craft pass on the scene: a test with 2,000 books (P-030), then material detail, light, motion with weight, textures at the resolution of the screen (P-029) | WP5a | Planned |
 | WP5b | Web scene, editing: reads, status, shelves, card catalog, sign-in, settings | WP5a, stakeholder feedback | Planned |
 | WP6 | Integration: web scene on the real API, web app in the image, end-to-end tests | WP2, WP3, WP4, WP5b | Planned |
 
