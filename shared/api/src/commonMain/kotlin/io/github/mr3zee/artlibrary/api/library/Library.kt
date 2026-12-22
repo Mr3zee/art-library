@@ -26,6 +26,11 @@ data class Library(
     val editions: List<BookEdition>,
     /** The number of the last change of the library. */
     val revision: Long,
+    /**
+     * The ID of the account that owns the library. Another tab of the browser can sign in another account, so compare it
+     * with the account that the client shows. `null` only in the response of an older server.
+     */
+    val accountId: String? = null,
 )
 
 @Serializable

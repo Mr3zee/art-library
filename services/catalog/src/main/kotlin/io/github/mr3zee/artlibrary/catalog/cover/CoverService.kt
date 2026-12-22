@@ -21,6 +21,7 @@ internal class CoverService(
     private val covers: CoverRepository,
     private val files: CoverFiles,
     private val converter: CoverConverter,
+    private val variants: CoverVariants,
 ) {
     suspend fun find(key: String): Cover? = if (KEY.matches(key)) covers.find(key) else null
 
@@ -68,14 +69,21 @@ internal class CoverService(
     }
 
     /** The caller closes the result. */
-    suspend fun open(key: String): OpenCover {
+    suspend fun open(key: String, size: CoverSize): OpenCover {
         val cover = find(key) ?: notFound("This cover doesn't exist.")
+        val maxSide = size.maxSide?.takeIf { it < maxOf(cover.width, cover.height) }
+        if (maxSide != null) {
+            val variant = variants.open(key, maxSide)
+            if (variant != null) {
+                return OpenCover(cover.contentType, shrunkSize(cover.width, cover.height, maxSide), false, variant)
+            }
+        }
         val file = files.open(key)
         if (file == null) {
             log.error("The database has the cover {}, but the cover directory doesn't", key)
             notFound("This cover doesn't exist.")
         }
-        return OpenCover(cover.contentType, file)
+        return OpenCover(cover.contentType, ImageSize(cover.width, cover.height), isFallback = maxSide != null, file)
     }
 
     private companion object {
@@ -87,4 +95,10 @@ internal class CoverService(
     }
 }
 
-internal class OpenCover(val contentType: String, val file: FileChannel) : AutoCloseable by file
+/** @property isFallback the image is larger than the requested size */
+internal class OpenCover(
+    val contentType: String,
+    val size: ImageSize,
+    val isFallback: Boolean,
+    val file: FileChannel,
+) : AutoCloseable by file

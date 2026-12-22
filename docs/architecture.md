@@ -70,8 +70,25 @@ The catalog rejects these images:
   most 800 million.
 - An animated WebP.
 
-The catalog converts one image at a time. When the conversion of an upload doesn't finish in 8 seconds, the
-answer is `RESOURCE_EXHAUSTED` (T-071).
+A cover has three sizes. The request for a cover selects one:
+
+| Size | Longest side | Image |
+|---|---|---|
+| `small` | At most 256 pixels | Made from the stored image |
+| `medium` | At most 768 pixels | Made from the stored image |
+| `large` | At most 2,000 pixels | The stored image |
+
+- The catalog makes a smaller image on the first request and keeps it next to the stored image, as the file
+  `{key}-{longest side}`. The file is a cache: the catalog can make it again.
+- A smaller image is also a JPEG with quality 0.9 and without metadata.
+- The catalog never makes an image larger. When the stored image fits into the size, the answer is the stored image.
+- Equal requests at the same time share one conversion.
+- When the catalog can't make the smaller image in 8 seconds, it logs a warning and returns the stored image as a
+  fallback.
+
+The catalog converts one image at a time, also for the smaller sizes. At most one smaller image waits for the
+converter, so many requests for smaller images don't delay an upload. When the conversion of an upload doesn't finish
+in 8 seconds, the answer is `RESOURCE_EXHAUSTED` (T-071).
 
 Rules for the download of a cover from a source (T-069):
 
@@ -248,6 +265,9 @@ All these routes need a session.
 | `PUT /library/statuses/{statusId}` | `CustomStatusRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `DELETE /library/statuses/{statusId}` | Query: `replacement`, required `BuiltInStatus` | `LibraryChange` | 404 `NOT_FOUND` |
 
+`Library` has the ID of its account in `accountId`. Another tab of the browser can sign in another account, so a client
+compares the ID with the account that it shows. `LibraryChange` has no account ID.
+
 ### Books and covers
 
 All these routes need a session.
@@ -260,14 +280,18 @@ All these routes need a session.
 | `POST /books/manual` | `ManualBookRequest` | 201 `BookResponse` | 409 `COVER_NOT_FOUND` |
 | `PUT /books/manual/{editionId}` | `ManualBookRequest` | `BookResponse` | 403 `FORBIDDEN`, 404 `EDITION_NOT_FOUND`, 409 `COVER_NOT_FOUND` |
 | `POST /covers` | The bytes of the image, with its content type | 201 `BookCover` | 400 `INVALID_COVER`, 429 `TOO_MANY_REQUESTS` |
-| `GET /covers/{key}` | | The bytes of the image | 404 `NOT_FOUND` |
+| `GET /covers/{key}` | Query: `size` (`small`, `medium`, or `large`, default `large`) | The bytes of the image | 404 `NOT_FOUND` |
 
 - When the connection breaks during `POST /covers`, the gateway doesn't send the incomplete image to the catalog.
 - For `POST /covers`, `TOO_MANY_REQUESTS` means that the catalog didn't convert the image in 8 seconds.
-- The cover of an edition has a `coverUrl`. The gateway returns the path `/api/v1/covers/{key}`. A
-  client that isn't a page of the gateway adds the origin of the gateway.
-- `GET /covers/{key}` returns the headers `Cache-Control: private, max-age=31536000, immutable` and
-  `X-Content-Type-Options: nosniff`.
+- `BookCover` has one address for each [size](#cover-files): `smallUrl`, `mediumUrl`, and `coverUrl` for `large`. The
+  gateway returns the path `/api/v1/covers/{key}`, with the query for a smaller size. A client uses the addresses
+  without changes. A client that isn't a page of the gateway adds the origin of the gateway.
+- When the JSON has no `smallUrl` or no `mediumUrl`, the client uses `coverUrl`.
+- `GET /covers/{key}` returns the headers `Cache-Control: private, max-age=31536000, immutable`,
+  `ETag: "{key}-{size}"`, and `X-Content-Type-Options: nosniff`.
+- A fallback has the header `Cache-Control: private, max-age=60` and no `ETag`, so the browser soon asks for the smaller
+  image again.
 
 ### Health routes
 
@@ -454,7 +478,7 @@ Rules for the modules:
 | `edition` | Work, source, key at the source, ISBN-13, title, subtitle, authors, publisher, date, page count, size, language, cover, address of the cover at the source, account that created a manual edition |
 | `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
-| `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. |
+| `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
 
 ## Designs
 

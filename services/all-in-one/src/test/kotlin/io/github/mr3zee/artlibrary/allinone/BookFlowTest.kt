@@ -28,9 +28,11 @@ import java.security.MessageDigest
 import java.util.HexFormat
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class BookFlowTest {
     private val png = stripes(40, Color.RED to 30, Color.BLUE to 20).encode("png")
@@ -123,6 +125,36 @@ class BookFlowTest {
             assertEquals(0, cached.body().size)
             assertEquals(tag, cached.header("ETag"))
             assertEquals("private, max-age=31536000, immutable", cached.header("Cache-Control"))
+        }
+    }
+
+    @Test
+    fun coverHasThreeSizes() = stackTest { ann ->
+        val upload = stripes(2_400, Color.RED to 900, Color.BLUE to 700).encode("jpeg")
+        val cover = ann.books.uploadCover(upload, "image/jpeg")
+        assertEquals(1_333 to 2_000, cover.width to cover.height)
+        RawBrowser(this).use { browser ->
+            browser.signIn("ann")
+            val images = listOf(
+                cover.smallUrl to (171 to 256),
+                cover.mediumUrl to (512 to 768),
+                cover.coverUrl to (1_333 to 2_000),
+            ).map { (url, size) ->
+                val answer = browser.get(url)
+                assertEquals(200, answer.statusCode(), url)
+                assertEquals("image/jpeg", answer.header("Content-Type"))
+                val image = ImageIO.read(answer.body().inputStream())
+                assertEquals(size, image.width to image.height)
+                assertContentEquals(answer.body(), browser.get(url).body())
+                val tag = assertNotNull(answer.header("ETag"))
+                assertEquals(304, browser.get(url, "If-None-Match" to tag).statusCode())
+                tag to answer.body()
+            }
+            assertEquals(3, images.map { it.first }.toSet().size)
+            val (small, medium, large) = images.map { it.second }
+            assertTrue(small.size < medium.size && medium.size < large.size)
+            assertEquals(cover.key, HexFormat.of().formatHex(MessageDigest.getInstance("SHA-256").digest(large)))
+            assertEquals(400, browser.get("${cover.coverUrl}?size=tiny").statusCode())
         }
     }
 

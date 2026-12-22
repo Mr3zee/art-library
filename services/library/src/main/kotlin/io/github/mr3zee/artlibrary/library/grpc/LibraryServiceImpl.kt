@@ -48,6 +48,7 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
             items = library.items.map { it.toProto() }
             customStatuses = library.customStatuses.toProto()
             revision = library.revision
+            accountId = library.accountId.toString()
         }
     }
 
