@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+// DRAFT for milestone 2. The build doesn't compile this file. See docs/federation.md.
+package artlibrary.federation.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.federation.v1";
+
+// The messages that change a friendship between users of two instances.
+//
+// The rules and errors at InstanceService apply. More rules for all calls:
+// - `friendship_id` is 16 random bytes that the requesting instance creates. The receiver stores it together
+//   with the domain of the caller. The ID of another instance is an unknown ID.
+// - Each call is idempotent. The sender repeats a call until it gets OK or a final error. See "Delivery" in
+//   docs/federation.md.
+// - An end is final. After EndFriendship, no call makes the same `friendship_id` active again. A new
+//   friendship has a new ID.
+// - No call returns a list of friends, or tells whether a user exists.
+service FriendshipService {
+  // Delivers a friend request to a user of the receiver.
+  //
+  // OK means only that the receiver got the request. The receiver answers before it looks for the user. So
+  // the answer and its time are the same in all these cases:
+  // - The user got the request.
+  // - No user has the name.
+  // - The user blocked the sender, or accepts no requests.
+  // - The list of waiting requests of the user is full.
+  // - The receiver has a request with this `friendship_id`. It ignores the second one.
+  // - The invite code is wrong or expired. The receiver handles the request as one without a code.
+  //
+  // Two users can send a request to each other at the same time. When the recipient has a waiting request to the
+  // sender, the receiver compares the two IDs as unsigned bytes:
+  // - The ID of this request is smaller: the receiver accepts this request and drops its own one.
+  // - The ID of this request is larger: the receiver ignores this request and sends its own one again. The
+  //   other instance then accepts it with the same rule.
+  //
+  // Errors: only the common errors.
+  rpc RequestFriendship(RequestFriendshipRequest) returns (RequestFriendshipResponse);
+
+  // Tells the requesting instance that its request was accepted. After OK, the friendship is active on both
+  // instances. A repeated call for an active friendship returns OK.
+  //
+  // Errors:
+  // - NOT_FOUND: the caller's domain has no waiting or active request with this ID and these two users. The
+  //   sender canceled the request, it expired, or it never existed. The caller ends its own record.
+  rpc ConfirmFriendship(ConfirmFriendshipRequest) returns (ConfirmFriendshipResponse);
+
+  // Tells the other instance that a request was canceled or a friendship ended. The caller already stopped
+  // all access before this call. An unknown ID is not an error.
+  //
+  // The message has no reason. So the other user can't distinguish a removal from a block.
+  //
+  // Errors: only the common errors.
+  rpc EndFriendship(EndFriendshipRequest) returns (EndFriendshipResponse);
+}
+
+message RequestFriendshipRequest {
+  // 16 bytes.
+  bytes friendship_id = 1;
+  // A user of the calling instance. The rules are the same as for `RegisterRequest.user_name`.
+  string sender_user_name = 2;
+  // 1 to 60 characters. The receiver shows it next to the address, never in place of the address.
+  string sender_display_name = 3;
+  // A user of the receiver.
+  string recipient_user_name = 4;
+  // The code from a friend invite of the recipient. With a valid code, the receiver accepts the request at
+  // once, because the recipient made the invite.
+  optional string invite_code = 5;
+}
+
+message RequestFriendshipResponse {}
+
+message ConfirmFriendshipRequest {
+  bytes friendship_id = 1;
+  // The user of the calling instance who accepted.
+  string accepter_user_name = 2;
+  // 1 to 60 characters.
+  string accepter_display_name = 3;
+  // The user of the receiver who sent the request.
+  string requester_user_name = 4;
+}
+
+message ConfirmFriendshipResponse {}
+
+message EndFriendshipRequest {
+  bytes friendship_id = 1;
+}
+
+message EndFriendshipResponse {}

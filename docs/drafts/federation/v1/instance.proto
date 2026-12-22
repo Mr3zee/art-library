@@ -1,0 +1,50 @@
+syntax = "proto3";
+
+// DRAFT for milestone 2. The build doesn't compile this file. See docs/federation.md.
+package artlibrary.federation.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.federation.v1";
+
+import "google/protobuf/timestamp.proto";
+
+// Facts about an instance that other instances need.
+//
+// Rules for all calls between instances, in all services of this package:
+// - The caller is an instance, not a user. It signs each request with its instance key. See "Request signing"
+//   in docs/federation.md. The domain of the caller comes only from the signature.
+// - A request never has the domain of the caller. A field with a user of the calling instance has only the
+//   user name, so an instance can't speak for the users of another instance.
+// - An `optional` field without a value means "not set".
+// - A receiver ignores unknown fields. It treats an unknown enum value as UNSPECIFIED.
+// - Times are for display and for expiry only. No rule depends on the clock of the other instance, except the
+//   check of the signature.
+//
+// Errors that every call can return:
+// - UNAUTHENTICATED: the signature is missing or not valid. The trailer `art-library-reason` has one of these
+//   values: `SIGNATURE_INVALID`, `KEY_UNKNOWN`, `KEY_CHANGED`, `CLOCK_SKEW`, `REPLAYED`, `WRONG_DESTINATION`.
+// - PERMISSION_DENIED: the administrator of the receiver doesn't allow the calling instance. The reason is
+//   `INSTANCE_NOT_ALLOWED`.
+// - RESOURCE_EXHAUSTED: a rate limit is reached. The trailer `art-library-retry-after` has the seconds to wait.
+// - INVALID_ARGUMENT: a value is missing, malformed, or longer than its limit.
+// - UNAVAILABLE: a dependency of the receiver isn't available, or the receiver can't get the keys of the
+//   caller. The caller can send the call again.
+// - UNIMPLEMENTED: the receiver has an older release without this call.
+service InstanceService {
+  // Returns the features of the receiver. The caller keeps the answer for at most 24 hours.
+  //
+  // It is also the health check between instances, and the first call after a key rotation: the new key in the
+  // signature makes the receiver load the keys of the caller again.
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+}
+
+message GetCapabilitiesRequest {}
+
+message GetCapabilitiesResponse {
+  // Optional behavior that the receiver supports, for example `friend-invites`. The names are in
+  // docs/federation.md. The list has no feature that every v1 instance must have.
+  repeated string features = 1;
+  // The release of the software, for the administrator only. No code decides with it. At most 50 characters.
+  string software_version = 2;
+  // The clock of the receiver, to find a clock that is wrong.
+  google.protobuf.Timestamp server_time = 3;
+}
