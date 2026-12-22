@@ -1,10 +1,9 @@
 # Friends and federation
 
-This document is the design of milestone 2. It isn't implemented. The IDs in parentheses point to the
-[decision log](DECISIONS.md). The product decisions for this design are P-009, P-010, P-012, and P-042 to P-053.
+This document is the design of milestone 2. The stakeholder approved it (P-055), and it isn't implemented. The IDs in
+parentheses point to the [decision log](DECISIONS.md). The product decisions for this design are P-009, P-010, P-012, and P-042 to P-055.
 
-The draft contract is in [drafts/federation/v1](drafts/federation/v1). The draft for the optional relay is in
-[drafts/relay/v1](drafts/relay/v1).
+The draft contract is in [drafts/federation/v1](drafts/federation/v1).
 
 ## Overview
 
@@ -14,7 +13,7 @@ The draft contract is in [drafts/federation/v1](drafts/federation/v1). The draft
 - The browser of the visitor contacts only its own instance.
 - Two friends on one instance use the same `federation` service without the network. So the friends feature also
   works when the federation with other instances is off.
-- Each instance has its own domain (P-051). There is no central server, and the project runs no relay (P-050).
+- Each instance has its own domain (P-051). There is no central server, and the project has no relay (P-054).
 
 ### Diagram 1: the instances
 
@@ -24,14 +23,13 @@ flowchart TB
   UC["User and browser"] -->|HTTPS| C["Hosted cloud instance<br/>c.example"]
   UB["User and browser at home"] -->|"HTTPS, home network"| B["Self-hosted instance at home<br/>own domain b.example"]
   A <-->|signed gRPC over TLS| C
-  A -->|signed gRPC over TLS| R["Own relay or tunnel<br/>of the self-hoster"]
-  C -->|signed gRPC over TLS| R
-  R -->|same TLS bytes, not opened| B
+  A <-->|"signed gRPC over TLS, directly<br/>or through the self-hoster's own tunnel"| B
+  C <-->|"signed gRPC over TLS, directly<br/>or through the self-hoster's own tunnel"| B
   A & B & C -->|HTTPS| S["Open Library<br/>Google Books"]
 ```
 
-All instances are equal, also the cloud instance. There is no central server and no public relay.
-Only calls to the home instance use its own relay or tunnel. Its calls to other instances go out directly.
+All instances are equal, also the cloud instance. There is no central server and no relay.
+A home instance is reached directly, or through a tunnel that its owner runs.
 
 ### Diagram 2: inside one instance
 
@@ -94,7 +92,7 @@ Rules for a user:
 |---|---|---|
 | Storage | A PKCS #8 file, `/data/federation/instance.key`, mode 0600. The service creates it at the first start. | A database dump doesn't contain the key. |
 | Backup | The setup text and the settings drawer tell the administrator to save the file. | Without the file, each friendship with another instance pauses. |
-| Use | The key signs requests, key rotations, and calls to an own relay. | One key is simple to pin and to save. Each use signs a text with another fixed prefix, so a signature of one use is never valid for another one. |
+| Use | The key signs requests and key rotations. | One key is simple to pin and to save. Each use signs a text with another fixed prefix, so a signature of one use is never valid for another one. |
 | Library | The JDK (`Ed25519` in `java.security`) signs and verifies. | The project uses JDK 21. No new library is needed. |
 
 ### What is public
@@ -120,7 +118,7 @@ Each instance stores its own record for each of its users.
 | `ACTIVE` | Both users can visit. | `ENDED` |
 | `ENDED` | Final. The record stays for 30 days, so a late message can't start the friendship again. | |
 
-### Diagram 6: the states of a friendship
+### Diagram 5: the states of a friendship
 
 ```mermaid
 stateDiagram-v2
@@ -234,7 +232,7 @@ What the design can't hide:
 | The instance of a friend | The friendships between its own users and yours | Friendships with a third instance |
 | A curious instance that guesses | Nothing. Each request gets the same answer. | Whether a user or a friendship exists |
 | A network observer | The two domains are in contact, the time, and the amount of data | Users and content |
-| A relay or a tunnel | The same as a network observer | Users and content. [Certificates](#domain-and-certificate-behind-a-relay) has the condition. |
+| The operator of a tunnel or of a rented server in front of a home instance | The same as a network observer | Users and content. [Certificates](#domain-and-certificate) has the condition. |
 
 When an instance has one user, contact between two domains shows a probable friendship. Only an anonymity network can
 hide this, and that is out of scope.
@@ -329,7 +327,7 @@ the key for the domain (a pin). These are the cases for a later document:
   an administrator loses the key.
 - The pin protects the requests, because each request has a signature. It doesn't protect an answer: the proof for an
   answer is the certificate of the endpoint. So the control over certificates matters, see
-  [Certificates](#domain-and-certificate-behind-a-relay).
+  [Certificates](#domain-and-certificate).
 
 The instance loads the document again in these cases:
 
@@ -417,7 +415,7 @@ The reverse proxy sends the path prefix `/artlibrary.federation.v1.` to port 848
 | nginx | Yes | `http2 on` and `grpc_pass`. The default limit of 60 seconds between two messages ([documentation][nginx-grpc]) is enough, because no call waits longer. |
 | Traefik | Yes | The scheme `h2c` for the service ([documentation][traefik-grpc]) |
 | Cloudflare proxy | Yes, on port 443 with the gRPC switch ([documentation][cf-grpc]) | Cloudflare can read and change the data. |
-| Cloudflare Tunnel | No. A public host name [doesn't support gRPC][cf-tunnel]. | See [Reachable endpoint](#a-reachable-endpoint) for other ways. The document can stay behind the tunnel. |
+| Cloudflare Tunnel | No. A public host name [doesn't support gRPC][cf-tunnel]. | See [Reachable endpoint](#a-reachable-endpoint) for the two ways. The document can stay behind the tunnel. |
 | A proxy with HTTP/1.1 to the service | No | gRPC needs HTTP/2 and trailers. |
 
 ### Request signing
@@ -458,8 +456,6 @@ Rules:
   complete before the call starts, because each call in this package has one request message.
 - The signer hashes the bytes that it sends, and the verifier hashes the bytes that it got. No side serializes the
   message again. Protobuf has no unique encoding.
-- The only exception is `Accept` between a home instance and its own relay. It has a request stream and no digest. The
-  verifier selects this second list by the path and never by the content of the request.
 - `@authority` isn't in the list. A reverse proxy and a separate host for the endpoint can
   change it, and the verifier then needs to know the original value.
 - The answer has no signature. TLS protects it, and nobody stores or forwards it.
@@ -578,116 +574,66 @@ instance ends its record when it gets `NOT_FRIENDS`.
 ## A reachable endpoint
 
 An instance needs a domain that its administrator owns (P-051), and other instances must reach port 443 of its endpoint.
-There are three ways. Federation works the same with each one, and the other instances don't see a difference.
+There are two ways. The project documents both and has no software of its own for them (P-054). The other instances
+don't see a difference.
 
 | Way | Needs | Good for |
 |---|---|---|
-| 1. A public address | A port forward of 443 in the home router, or a server with a public address | Most self-hosters. Use it when it is possible. |
-| 2. A tunnel product | An account at the product, or a small rented server | Homes without a public IPv4 address, or a router that nobody can configure |
-| 3. The own relay of this project (optional) | A small rented server | The same case as 2, for users who want only software of this project |
+| 1. Direct | A public address: a port forward of 443 in the home router, or a server on the internet. A reverse proxy on the own domain. | Most self-hosters. Use it when it is possible. |
+| 2. Through a tunnel | A small rented server with WireGuard or frp | Homes without a public IPv4 address, or with a router that nobody can configure |
 
-The project runs no public relay (P-050).
+### Way 1: direct
 
-### Way 1: a public address
-
-- The DNS record of the domain has the address of the home. A dynamic DNS client updates it when the address changes.
-- The router sends port 443 to the reverse proxy. The proxy gets the certificate without more settings.
+- The DNS record of the domain has the address of the home or of the server. A dynamic DNS client updates it when the
+  address changes.
+- The router sends port 443 to the reverse proxy. The proxy ends TLS and gets the certificate. For the settings of the
+  proxy, see [Connection](#connection).
 - Many providers share one IPv4 address between customers (CGNAT). Then a port forward doesn't work. An IPv6 address
   can work, but only for friends whose instance has IPv6 too.
 
-### Way 2: a tunnel
+### Way 2: a tunnel on a rented server
 
-A tunnel must carry HTTP/2 to the reverse proxy without a change, or carry the TLS bytes. This table comes from the
-documentation of the products. This project didn't test them.
-
-| Product | Works | Who can read the traffic |
-|---|---|---|
-| Rented server with WireGuard and a TCP forward of port 443 | Yes. The server forwards bytes. | Only the home |
-| [frp][frp] with a proxy of the type `https` or `tcp` on a rented server | Yes. It forwards by the domain or by the port. | Only the home, when the local service ends TLS |
-| [Tailscale Funnel][ts-funnel] with [`--tcp=443`][ts-funnel-cli] | Probably. The name is always under `ts.net`, so it is only the `host` in the document. The document is on a static web host of the own domain. The bandwidth has a limit. | Only the home |
-| [ngrok TLS endpoint][ngrok-tls] without termination | Probably, with an own domain on a paid plan | Only the home |
-| [ngrok HTTP endpoint][ngrok-grpc] with `--app-protocol=http2` | Yes | ngrok too |
-| Cloudflare Tunnel with a public host name | [No gRPC][cf-tunnel] | |
-| A tunnel that speaks only HTTP/1.1 to the home | No | |
-
-### Way 3: the own relay
-
-`services/relay` is a small program for a rented server. A self-hoster runs it for the own home, or for friends who trust
-the self-hoster. No other part of the project needs it, and it is the last work package.
-
-- The DNS record of the domain has the address of the relay.
-- The home instance connects out to the relay and waits. The home router needs no change.
-- The relay reads the domain from the first bytes of a TLS connection (SNI), and forwards all bytes to the home.
-- The reverse proxy at home ends TLS. The relay has no certificate for the domain.
-- For other instances, this is a normal HTTPS server. They need no code for a relay, and the contract
-  `artlibrary.federation.v1` doesn't mention it.
-- The relay carries all HTTPS traffic of the domain. So it also makes the web app reachable from the internet, as a port
+- The DNS record of the domain has the address of the rented server.
+- The home opens the tunnel from inside, so the home router needs no change.
+- The rented server forwards the TLS bytes of port 443 to the reverse proxy at home. It doesn't end TLS and has no
+  certificate for the domain.
+- The tunnel carries all HTTPS traffic of the domain. So it also makes the web app reachable from the internet, as a port
   forward does.
 
-### Diagram 5: a request through an own relay
+This project tested none of these tools. The guide covers the first two, and F10 tests them before the guide is published.
 
-```mermaid
-sequenceDiagram
-  participant A as Instance a.example
-  participant R as Own relay, port 443
-  participant P as Reverse proxy at home
-  participant F as federation at home
-  F->>R: Listen, outbound, stays open
-  A->>R: TLS connection for b.example
-  Note over R: Sees: b.example, IP addresses, time, size
-  R-->>F: A connection waits
-  F->>R: Accept, outbound
-  R->>P: The same bytes, through federation
-  Note over A,P: TLS from end to end
-  A->>P: Signed gRPC request inside TLS
-  Note over R: Can't see: users, books, reviews, the request
-  P->>F: Request after TLS
-  F-->>A: Answer inside the same TLS connection
-```
+| Tool | What its documentation says | Expected result | Who can read the traffic | Status |
+|---|---|---|---|---|
+| WireGuard and a TCP forward of port 443 | It is an IP tunnel, so it has no rule for HTTP/2 or gRPC. | Works, because the TLS bytes stay the same | Only the home | Untested, in the guide |
+| [frp][frp] with a proxy of the type `tcp` or `https` | `tcp` forwards a port, and `https` selects the home by the domain. The document doesn't mention gRPC for them, and doesn't say clearly where TLS ends for `https`. | `tcp` works. `https` most likely works. | Only the home, when TLS ends there | Untested, in the guide |
+| [Tailscale Funnel][ts-funnel] | The relay servers can't decrypt the data. Names are only under `ts.net`. The bandwidth has a limit. The page doesn't mention HTTP/2 or gRPC. The command line has [`--tcp`][ts-funnel-cli] for a TCP forward. | Possible. The own domain then has only the document, on a static web host, with the `ts.net` name as the `host`. | Only the home | Untested, not in the guide |
+| [ngrok TLS endpoint][ngrok-tls] | Without termination, ngrok can't see the data. Own domains are possible. This mode needs a paid plan. | Most likely works | Only the home | Untested, not in the guide |
+| [ngrok HTTP endpoint][ngrok-grpc] | gRPC works with `--app-protocol=http2`. ngrok ends TLS. | Works | The home and ngrok | Untested, not in the guide |
+| Cloudflare Tunnel with a public host name | [gRPC isn't supported][cf-tunnel]. | Doesn't work | | Excluded by the documentation |
 
-The relay forwards closed envelopes. It sees which domain gets a connection, but not what is inside.
-The certificate and its private key stay at home.
+A tunnel can hide the address of the visitor's instance from the proxy at home. Then the limits for a source address count
+all instances together. The PROXY protocol solves it: [frp][frp] can send it, and [Caddy][caddy-options] can read it.
+With WireGuard, the TCP forward on the rented server must send it.
 
-### The tunnel between the home and the relay
+### Domain and certificate
 
-| Topic | Decision |
-|---|---|
-| Contract | [`artlibrary.relay.v1`](drafts/relay/v1/relay.proto), gRPC over TLS on port 7443 |
-| Proof of the relay | A self-signed Ed25519 certificate. The home instance has the key ID of the relay in its configuration. |
-| Proof of the home | The signature of the instance key. The relay has a list of domains with their key IDs in its configuration. |
-| State | None. The relay has no database. |
-| Safety limits | 200 open connections for one domain, and 5 minutes without data |
-| Address of the client | The relay sends it, and `federation` gives it to the local proxy with the PROXY protocol. [Caddy][caddy-options] supports it. |
-| Lost connection | The home connects again after 1 second, then with longer pauses of up to 2 minutes, with a random part |
+The reverse proxy at home has the certificate and its private key. The gateway serves the document. When the main domain
+is a website on another server, that server has the document as a static file, and only the `host` in the document, for
+example `books.b.example`, points to the home or to the tunnel.
 
-- The relay has no accounts, no tokens, and no traffic limits. The operator knows each home instance in the list.
-- A test on JDK 21 confirmed TLS 1.3 with a pinned Ed25519 certificate. The test used JSSE sockets, not the Netty transport
-  of gRPC. The work package of the relay tests Netty first.
-- When the relay is down, friends can't visit the home, and messages wait in the outbox of the friends. The home
-  can still use the web app in its own network and visit friends whose instance has the document in its cache.
+| ACME challenge | Way 1 | Way 2 | Effort for the self-hoster |
+|---|---|---|---|
+| TLS-ALPN-01 | Works | Works in principle, because the challenge is a TLS connection on port 443. Untested. | None. Caddy uses it [by default][caddy-https]. **This is the recommended way.** |
+| HTTP-01 | Works when port 80 is open | Only when the tunnel also forwards port 80 | A second port |
+| DNS-01 | Works | Works without any connection to the home | A Caddy build with the plugin of the DNS provider, and an API token at home. Let's Encrypt [names the token as a risk][le-challenges]. |
 
-### Domain and certificate behind a relay
+With a tunnel, DNS points to a server outside the home. The operator of this server can ask for a certificate of the
+domain and answer the challenge. With it, the operator can open the connections and read and change visits.
 
-| Question | Answer |
-|---|---|
-| Where does DNS point? | The domain points to the relay or to the tunnel. |
-| Who serves the document? | The gateway at home, through the relay. Or a static web host, when the main domain is a website: then only the `host` in the document, for example `books.b.example`, points to the relay. |
-| Who has the certificate? | The reverse proxy at home |
-| How does the proxy get it? | With ACME, see the next table |
-
-| ACME challenge | Behind a relay | Effort for the self-hoster |
-|---|---|---|
-| TLS-ALPN-01 | Works, because the challenge is a TLS connection on port 443, and the relay forwards it | None. Caddy uses it [by default][caddy-https]. **This is the recommended way.** |
-| HTTP-01 | Doesn't work. The relay doesn't forward port 80. | |
-| DNS-01 | Works without any connection to the home | A Caddy build with the plugin of the DNS provider, and an API token at home. Let's Encrypt [names the token as a risk][le-challenges]. Use it only when port 443 has a problem. |
-
-The weak point is the certificate authority. DNS points to the relay, so the operator of the relay can ask for a
-certificate of the domain and answer the challenge. With it, the relay can open the connections and read and change
-visits. The same is true for a tunnel product.
-
-- For the own relay on an own server, this is no new risk.
-- For a relay of a friend and for a tunnel product, a CAA record in DNS prevents it. It allows only the ACME account of the
-  home. Let's Encrypt [supports it][le-caa]:
+- The self-hoster rents the server, so the operator is the self-hoster and the hosting company. For a tunnel product,
+  it is the company of the product.
+- A CAA record in DNS prevents the false certificate. It allows only the ACME account of the home. Let's Encrypt
+  [supports it][le-caa]:
 
   ```
   b.example. CAA 0 issue "letsencrypt.org;accounturi=https://acme-v02.api.letsencrypt.org/acme/acct/<account>"
@@ -695,30 +641,36 @@ visits. The same is true for a tunnel product.
 
   The record also applies to the names under the domain. It allows only Let's Encrypt, so the proxy can't use another
   certificate authority as a fallback.
+- The DNS provider must not be the operator of the tunnel. Otherwise the operator can change the record.
+- The public log of certificates shows an attempt.
 
-- So the statement "a relay can't read or change data" is true for each relay that doesn't get a false certificate,
-  and the CAA record stops it from getting one. The public log of certificates shows an attempt.
+### Self-test
 
-| Automated by the project | Documented in the setup guide |
+The administrator starts the self-test in the settings drawer. Each check has a result and a text with the next step.
+
+| Check | Finds |
 |---|---|
-| The Caddy file with both routes, TLS-ALPN-01, and the PROXY protocol | Buy a domain and set the DNS record |
-| The connection to the relay, and the new connection after a failure | Port forward, or the setup of a tunnel product |
-| A self-test: DNS, document, certificate, HTTP/2, and one signed call from outside | The CAA record. The self-test shows the exact text when it finds none. |
-| The Compose file of the relay | Rent a server and update it |
+| The domain has an address in DNS | A missing or old record |
+| The document loads with HTTPS, without a redirect, and has the own domain and the current key | A wrong proxy rule, or an old static file |
+| The certificate of the endpoint is valid for the `host` | A failed ACME challenge |
+| The endpoint accepts HTTP/2 (ALPN `h2`) | A proxy or a tunnel with only HTTP/1.1 |
+| A signed `GetCapabilities` to the own endpoint returns OK, with its trailers | A proxy that changes gRPC, or a path rule that goes to the gateway |
+| A call of the internal interface through the public address fails | A wrong path rule that opens port 8483 |
+| The source address of this call isn't the address of the proxy | Missing `FEDERATION_TRUSTED_PROXIES` or PROXY protocol |
+| No other instance answered with `CLOCK_SKEW` in the last 24 hours | A wrong clock |
+| A CAA record with an ACME account exists | A warning only. It matters for way 2. |
 
-"From outside" needs help: many routers don't connect a public address from inside. The self-test tries the own public
-address, and otherwise shows a command for a computer outside. A visit from a friend is the final test.
+The calls go to the public address. Many home routers don't connect their own public address from inside. Then the test
+says "Not checked from outside" and never "OK". It shows a command for a computer in another network. The project has
+no service that checks from outside.
 
 ### Rejected
 
 | Alternative | Reason |
 |---|---|
-| A public relay of the project | P-050 |
-| Names under the domain of a relay | P-051 |
-| A relay that the calling instance must know | Each instance needs code for it, and federation depends on the relay. With SNI, only the two sides of the tunnel need code. |
-| A relay that reads and forwards requests | It can read each library. |
-| A second TLS connection between the instances with the instance keys | It works only when each caller knows the relay. The certificate of the own domain gives the same protection with the CAA record. |
-| TURN, hole punching | They are made for media and UDP. A small amount of data doesn't need a direct path. |
+| A relay, public or as software for self-hosters | P-054. WireGuard and frp do the same work, and the project would have to maintain a second service. |
+| Names under a shared domain | P-051 |
+| Contact without a reachable endpoint (hole punching, TURN) | It needs a central server for the first contact. |
 
 ## Reading the library of a friend
 
@@ -976,7 +928,7 @@ This is the text for the self-hoster:
 
 > - Two instances with releases that are at most 12 months apart can exchange friendships and visits.
 > - An update never needs an action from your friends.
-> - A friendship survives an update, a restart, a new IP address, a new endpoint, a new tunnel or relay, and a key
+> - A friendship survives an update, a restart, a new IP address, a new endpoint, a new tunnel, and a key
 >   rotation.
 > - A friendship doesn't survive a new domain. A lost key needs a confirmation from each friend.
 > - An instance that is offline for up to 30 days loses no friendship message.
@@ -993,14 +945,14 @@ This is the text for the self-hoster:
 | **Network attacker** | TLS, the signature, the nonce, the destination | The two domains and the time |
 | Attacker with control of DNS or a false certificate | The pin: the attacker can't send requests for the instance. The CAA record: no false certificate. | At the first contact, and for the answers of a visit, a false certificate is enough. Friends can compare the key ID in the settings drawer. |
 | TLS proxy of a third party | None. It is part of the instance for this design. | It can read and change the traffic. A tunnel that carries TLS bytes avoids it. |
-| **Compromised relay or tunnel** | TLS ends at home, and the CAA record | Refused service, and data about contacts. Without the CAA record, the relay can get a certificate and read visits. |
+| **Operator of a tunnel or of a rented server** in front of a home instance | TLS ends at home, and the CAA record stops a false certificate | Refused service, and data about contacts. Without the CAA record, the operator can get a certificate and read and change visits. |
 | Friend copies a manual edition | Only the text, never the cover | The text stays with the friend. |
 | **Compromised instance key** | Rotation, and the domain as a second proof | Requests of the thief until the peers know the new key, at most 24 hours |
 | Compromised server | None | The attacker has everything that the instance has. |
 | **New owner of a domain** | The key pin pauses the friendships | New friendships are possible with the new owner. The app shows "New lock" for a known address. |
 | **Spam friend requests** | Limits for instance and user, no free text, block, the allowlist mode, one quiet place in the room without a sound | A stranger with many domains can send single requests. |
 | **Enumeration of users** | The same answer before the lookup, no user in the document, no WebFinger | A user sees the acceptance of a request |
-| **Denial of service** | Cheap checks first, limits, few streams at the same time, separate ports and separate thread pools for own users and for other instances | A large attack on the network of a home server. An own relay or a proxy hides its address. |
+| **Denial of service** | Cheap checks first, limits, few streams at the same time, separate ports and separate thread pools for own users and for other instances | A large attack on the network of a home server. A tunnel on a rented server hides its address. |
 | Attack on others through this service | One document for each domain with a cache, limits for unknown domains | 30 small requests in 1 minute |
 
 Out of scope:
@@ -1029,23 +981,13 @@ Out of scope:
 | `FEDERATION_DB_URL`, `FEDERATION_DB_USER`, `FEDERATION_DB_PASSWORD` | As for the other services | federation |
 | `FEDERATION_ADDRESS` | `127.0.0.1:8483` | gateway |
 
-Only with an own relay:
-
-| Variable | Default | Used by |
-|---|---|---|
-| `FEDERATION_RELAY` | None. `host:port#<key ID of the relay>` | federation |
-| `FEDERATION_RELAY_FORWARD_TO` | None. The local reverse proxy, for example `caddy:443`. | federation |
-| `RELAY_INSTANCES` | None, required. A list of `domain#<key ID>`. A domain can have two entries during a rotation. | relay |
-| `RELAY_KEY_FILE` | `./data/relay/relay.key` | relay |
-| `RELAY_PUBLIC_PORT`, `RELAY_TUNNEL_PORT` | `443`, `7443` | relay |
-
 The block list and the allowlist are in the database. The administrator changes them in the settings drawer without a
 restart.
 
 ### What the administrator sees
 
 - The own address, the key ID, and a copy button for the document.
-- A self-test: DNS, the document, the certificate, HTTP/2, the clock, and the CAA record.
+- The [self-test](#self-test) with its results.
 - For each known instance: the domain, the last contact, the last error, and the state of the key. The list has no user
   names and no number of friendships, because the administrator doesn't see the friends of an account (P-052).
 - The accounts, each with a switch for federation.
@@ -1059,7 +1001,6 @@ restart.
 | Rejected signatures | Reason |
 | Outgoing messages: waiting, and the age of the oldest | |
 | Friendships | State |
-| Own relay: connected or not, open connections | |
 | Loads of documents | Result |
 
 - A domain isn't a label, because a stranger can create any number of them. The domain is in the log line.
@@ -1094,8 +1035,7 @@ restart.
 
 | Part | Change |
 |---|---|
-| `federation` (new) | All of this document except the relay. Database `federation`. |
-| `relay` (new, optional) | The own relay. An instance doesn't need it, so the all-in-one image doesn't have it. |
+| `federation` (new) | All of this document. Database `federation`. |
 | `library` | `AccountService.FindAccount` by user name, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedLibrary`, `GetSharedItem`, `GetSharingSettings`, `UpdateSharingSettings`. `LibraryService.SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
 | `catalog` | None. `GetEditions` and `ReadCover` are enough. |
 | `gateway` | The routes below, the document, and the administrator routes. `federation` isn't part of its readiness. |
@@ -1181,14 +1121,12 @@ so they differ from the maintenance rounds `M1` and `M2`.
 | F7 | Web: the visit through the door, the read-only room, the copy to the own wishlist | F5 | F2, F6, F8 | A demo with 2,000 books |
 | F8 | `federation`: document, pins, rotation, administrator rules, inbox, outbox, remote friendships | F2, F4 | F6, F7 | Two services in one process, lost and repeated messages |
 | F9 | `federation`: shared library and covers of another instance, checks of foreign data. The document and the administrator routes in the gateway. | F6, F8 | F7 | 3,000 books, hostile answers, an end during a stream |
-| F10 | Deployment: Compose file for two instances, Caddy file, all-in-one image, guide for way 1 and way 2, self-test, metrics | F9 | F11 | A smoke test in CI with two instances |
+| F10 | Deployment: Compose file for two instances, Caddy file, all-in-one image, guide for way 1 and way 2, self-test, metrics. A trial of WireGuard and frp with gRPC and TLS-ALPN-01. | F9 | F11 | A smoke test in CI with two instances |
 | F11 | End-to-end tests with two browsers, a security review by a separate agent, compatibility tests of two releases | F7, F9 | F10 | |
-| F12 | Optional: the own relay (way 3) with its Compose file and guide | F10 | | A home instance without an open port, a restart, a TLS-ALPN-01 challenge |
 
 - After F1, four packages can run at the same time: F2, F3, F4, and F5.
 - After F6 and F7, friends on one instance work. This is a possible first release.
-- After F11, the milestone is complete. Nothing depends on F12. A self-hoster without F12 uses way 1 or way 2.
-- Before F12, compare its value with a guide for WireGuard or frp, which do the same work today.
+- After F11, the milestone is complete.
 
 ## Proposed changes in other documents
 
@@ -1202,19 +1140,44 @@ New rows in the decision log:
 | `federation` has separate ports for the gateway and for other instances. This row adds to T-039. | A wrong proxy rule must not open the internal interface. |
 | An instance publishes `/.well-known/art-library`. Peers pin the key, and accept a new key only with a signature of the old key or a confirmation of the user. | The domain or the key alone isn't a safe proof. |
 | Requests have a signature with a fixed profile of RFC 9421. This row adds to T-017. | A standard with test vectors. It works behind a reverse proxy. |
-| The cloud cluster has no relay. The optional relay of a self-hoster forwards TLS bytes by the domain name, and other instances don't know it. This row replaces the relay part of T-019. | P-050. Federation doesn't depend on the relay, and TLS ends at home. |
+| The cloud cluster runs k3s on Hetzner with the same service images as a self-hosted instance. The project has no relay. A self-hoster exposes the instance directly or uses a tunnel on a rented server. This row replaces T-019. | P-050, P-054. One code path for cloud and self-hosted. WireGuard and frp already solve the case of a home behind NAT. |
 | A copy to the own wishlist uses the public source or the typed text, never the cover of a manual edition. | A private photo must not stay with a friend after the end of the friendship. |
 | The reader's instance stores no data of a friend's library. This row adds to T-018. | The end of a friendship takes effect at once. |
 | A cover of a friend goes through the instance of the reader. | The friend's instance doesn't see the browser. |
 | The owner's `library` service removes hidden data. The answer has no positions, no revision, and no number of hidden items. | P-044. Hidden data never leaves the owner's instance. |
 | Two releases that are at most 12 months apart are compatible. | The written form of a stable communication layer. |
 
-| Document | Sections |
+Sections in the other documents:
+
+| Document | Change |
 |---|---|
-| `architecture.md` | "Services", "Time limits", "HTTP API", "Modules", "Data", "Deployment". Replace "Federation (milestone 2)" with a link to this document. |
-| `product.md` | "Friends", "World objects": the door, the mail slot, the address book |
-| `roadmap.md` | A table with the work packages of milestone 2. Remove "relay" from the content of milestone 2, or mark it as optional. |
+| `architecture.md` | "Federation (milestone 2)" and the table in "Deployment": the text is below. "Services", "Time limits", "HTTP API", "Modules", and "Data" change with the work packages. |
+| `product.md` | "Friends", and the door, the mail slot, and the address book in "World objects" |
+| `roadmap.md` | A table with the work packages F1 to F11. The content of milestone 2 becomes "Friends, federation between instances". |
 | `tech-debt.md` | D-014 is due in F10. |
+
+The new text of "Federation (milestone 2)" in `architecture.md`:
+
+> [Friends and federation](federation.md) has the design.
+>
+> - An instance has its own domain and an Ed25519 key (P-051, T-017). It signs each request to another instance.
+> - The `federation` service owns the key and the friendships. It is the only service that other instances call.
+> - Each instance stores its side of a friendship.
+> - When a user visits a friend, the instance of the user calls the instance of the friend (T-018). The instance of
+>   the friend checks the friendship, removes the hidden data, and returns the library. The reader's instance doesn't
+>   store it.
+> - The contract is the protobuf package `artlibrary.federation.v1`. A change to a published version must be backward
+>   compatible. A change that isn't backward compatible gets a new package version.
+> - Other instances must reach the instance on port 443, directly or through a tunnel of the self-hoster. The project
+>   has no relay (P-054).
+
+The new table in "Deployment":
+
+| Target | Form | Status |
+|---|---|---|
+| Local | Docker Compose: Postgres and the services (T-022) | Milestone 1 |
+| Self-hosted | One all-in-one image and Postgres (T-007). For federation also an own domain and a reverse proxy, reached directly or through a tunnel on a rented server (P-054). | Planned |
+| Cloud | k3s on Hetzner, the same images | Planned |
 
 ## References
 
@@ -1227,9 +1190,6 @@ New rows in the decision log:
 - [Mastodon: security][mastodon-security], [authorized fetch and its limits][authorized-fetch],
   [a failed follow between two servers][authorized-fetch-loop],
   [link previews from each instance][mastodon-stampede], [CVE-2023-42451][mastodon-cve]
-- Relays that forward only encrypted data: [Syncthing][syncthing-relay], [Tailscale][tailscale],
-  [libp2p circuit relay v2][libp2p-relay], and an IETF draft for [TLS forwarding by SNI][snif], which is the model of the
-  own relay
 - Tunnels: [frp][frp], [Tailscale Funnel][ts-funnel] and [its command line][ts-funnel-cli],
   [ngrok TLS endpoints][ngrok-tls], [ngrok gRPC][ngrok-grpc]
 - Certificates: [challenge types][le-challenges], [CAA records][le-caa], [Caddy automatic HTTPS][caddy-https],
@@ -1237,7 +1197,6 @@ New rows in the decision log:
 - [nginx gRPC module][nginx-grpc], [Traefik gRPC][traefik-grpc], [Caddy reverse_proxy][caddy-proxy]
 - [Cloudflare gRPC][cf-grpc], [Cloudflare Tunnel gRPC][cf-tunnel]
 - [gRPC keepalive][grpc-keepalive]
-- [JDK security updates][jdk-eddsa]: EdDSA in TLS
 - [buf breaking rules][buf-breaking]
 
 [rfc9421]: https://www.rfc-editor.org/rfc/rfc9421.html
@@ -1252,9 +1211,6 @@ New rows in the decision log:
 [mastodon-stampede]: https://gist.github.com/renchap/3ae0df45b7b4534f98a8055d91d52186
 [authorized-fetch]: https://hub.sunny.garden/2023/06/28/what-does-authorized_fetch-actually-do
 [authorized-fetch-loop]: https://www.github.com/bookwyrm-social/bookwyrm/issues/3280
-[syncthing-relay]: https://docs.syncthing.net/specs/relay-v1.html
-[libp2p-relay]: https://github.com/libp2p/specs/blob/master/relay/circuit-v2.md
-[snif]: https://datatracker.ietf.org/doc/html/draft-zubov-snif-05
 [frp]: https://github.com/fatedier/frp
 [ts-funnel]: https://tailscale.com/docs/features/tailscale-funnel
 [ts-funnel-cli]: https://tailscale.com/docs/reference/tailscale-cli/funnel
@@ -1264,11 +1220,9 @@ New rows in the decision log:
 [le-caa]: https://letsencrypt.org/docs/caa/
 [caddy-https]: https://caddyserver.com/docs/automatic-https
 [caddy-options]: https://caddyserver.com/docs/caddyfile/options
-[tailscale]: https://tailscale.com/blog/how-tailscale-works
 [nginx-grpc]: https://nginx.org/en/docs/http/ngx_http_grpc_module.html
 [traefik-grpc]: https://doc.traefik.io/traefik/user-guides/grpc/
 [caddy-proxy]: https://caddyserver.com/docs/caddyfile/directives/reverse_proxy
 [cf-grpc]: https://developers.cloudflare.com/network/grpc-connections/
 [cf-tunnel]: https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/use-cases/grpc
-[jdk-eddsa]: https://docs.oracle.com/en/java/javase/17/migrate/security-updates.html
 [buf-breaking]: https://buf.build/docs/breaking/rules/
