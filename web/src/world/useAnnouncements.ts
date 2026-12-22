@@ -8,8 +8,6 @@ export interface Announcement {
   number: number
 }
 
-const SORT_NAMES: Record<string, string> = { AUTHOR: 'author', TITLE: 'title', DATE: 'date', RATING: 'rating', COLOR: 'color' }
-
 /** The text for a screen reader: where the held book is, and the result of each action. */
 export function useAnnouncements(view: BookcaseView) {
   const [last, setLast] = useState<Announcement>({ text: '', number: 0 })
@@ -37,8 +35,6 @@ export function useAnnouncements(view: BookcaseView) {
   const announcement: Announcement = heldText ? { text: heldText, number: -1 } : last
   return { announcement, announce }
 }
-
-export const sortName = (sort: string): string => SORT_NAMES[sort] ?? sort
 
 function describeChange(before: BookcaseView, view: BookcaseView, origin: string | null): string | null {
   if (view.failure && view.failure !== before.failure) return `${view.failure} Pull the lamp cord to try again.`
