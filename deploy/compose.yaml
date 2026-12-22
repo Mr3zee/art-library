@@ -32,6 +32,8 @@ services:
     environment:
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
+      CATALOG_USER_AGENT: ${CATALOG_USER_AGENT:-}
+      CATALOG_GOOGLE_BOOKS_API_KEY: ${CATALOG_GOOGLE_BOOKS_API_KEY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     volumes:
       - catalog-covers:/data/covers

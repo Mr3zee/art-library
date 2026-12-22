@@ -72,12 +72,23 @@ The services read environment variables:
 | `LIBRARY_DB_USER` | `library` | library, all-in-one |
 | `CATALOG_DB_PASSWORD` | None, required | catalog, all-in-one |
 | `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
+| `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
+| `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
+| `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
 
 The Gradle `run` tasks and the Compose file set the passwords of the development database. All other
 [`OTEL_*` variables](https://opentelemetry.io/docs/languages/java/configuration/) work too.
+
+The book data comes from Open Library and Google Books:
+
+- Google Books rejects requests without an API key. To use it, create a key for the
+  [Books API](https://developers.google.com/books/docs/v1/using#APIKey). Without a key, the catalog asks
+  only Open Library.
+- [Open Library](https://openlibrary.org/developers/api) accepts 1 request per second. It accepts 3 when
+  `CATALOG_USER_AGENT` has an email address or a URL, for example `MyLibrary (me@example.org)`.
 
 To change the ports and the passwords of the Compose file, copy
 [`deploy/.env.example`](deploy/.env.example) to `deploy/.env`.
