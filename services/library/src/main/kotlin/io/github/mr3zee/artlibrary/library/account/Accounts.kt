@@ -14,7 +14,6 @@ import io.github.mr3zee.artlibrary.library.InviteTable
 import io.github.mr3zee.artlibrary.library.SessionTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
-import io.github.mr3zee.artlibrary.library.change
 import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.lockAccount
 import io.github.mr3zee.artlibrary.library.notFound
@@ -75,7 +74,7 @@ class Accounts(
         // A registration that isn't allowed costs no hash.
         database.query { checkRegistration(name, codeHash) }
         val passwordHash = passwords.hash(password)
-        return database.change {
+        return database.write {
             // One registration at a time: only one account is the first one, and an invite works one time.
             exec("SELECT pg_advisory_xact_lock($REGISTRATION_LOCK)", explicitStatementType = StatementType.SELECT)
             val isFirst = !hasAccounts()
@@ -126,7 +125,7 @@ class Accounts(
 
     suspend fun createInvite(accountId: String): Invite {
         val invite = Invite(Secrets.newInviteCode(), clock.nowInMicros() + INVITE_LIFETIME)
-        database.change {
+        database.write {
             val account = findAccount(accountId) ?: accountNotFound()
             if (account[AccountTable.role] != AccountRole.ADMINISTRATOR) {
                 fail(ErrorKind.FORBIDDEN, "Only an administrator can create an invite.")
@@ -179,7 +178,7 @@ class Accounts(
         var hash = found[AccountTable.passwordHash]
         repeat(2) {
             if (!passwords.verify(password, hash)) wrong()
-            val (result, currentHash) = database.change {
+            val (result, currentHash) = database.write {
                 val account = lockAccount(found[AccountTable.id])
                 check()
                 val currentHash = account[AccountTable.passwordHash]
@@ -193,7 +192,7 @@ class Accounts(
 
     /** Does nothing when the password changed after the sign-in. */
     private suspend fun replaceHash(accountId: Uuid, old: String, new: String) {
-        database.change {
+        database.write {
             AccountTable.update({ (AccountTable.id eq accountId) and (AccountTable.passwordHash eq old) }) {
                 it[passwordHash] = new
             }
@@ -203,7 +202,7 @@ class Accounts(
     private fun wrongCredentials(): Nothing =
         fail(ErrorKind.UNAUTHENTICATED, "The user name or the password is wrong.")
 
-    suspend fun resolveSession(token: String): Account = database.change {
+    suspend fun resolveSession(token: String): Account = database.write {
         val now = clock.now()
         val tokenHash = Secrets.hash(token)
         val session = SessionTable.selectAll()
@@ -230,12 +229,12 @@ class Accounts(
     }
 
     suspend fun endSession(token: String) {
-        database.change { SessionTable.deleteWhere { tokenHash eq Secrets.hash(token) } }
+        database.write { SessionTable.deleteWhere { tokenHash eq Secrets.hash(token) } }
     }
 
     suspend fun updateProfile(accountId: String, displayName: String): Account {
         val name = validateDisplayName(displayName).orInvalid()
-        return database.change {
+        return database.write {
             val account = lockAccount(parseId(accountId)).toAccount().copy(displayName = name)
             AccountTable.update({ AccountTable.id eq account.id }) { it[AccountTable.displayName] = name }
             account

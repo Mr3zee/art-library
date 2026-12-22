@@ -37,9 +37,25 @@ class ServiceDatabase private constructor(
     // JDBC blocks the thread. More threads than connections would only wait for a connection.
     private val dispatcher = Dispatchers.IO.limitedParallelism(dataSource.maximumPoolSize)
 
-    /** Runs [block] in one transaction. An exception rolls the transaction back. */
+    /**
+     * Reads data in one transaction. An exception rolls the transaction back.
+     *
+     * After an [SQLException][java.sql.SQLException], Exposed runs [block] again, up to 3 times in total. Use
+     * [write] to change data.
+     */
     suspend fun <T> query(block: JdbcTransaction.() -> T): T =
         withContext(dispatcher) { transaction(exposed) { block() } }
+
+    /**
+     * Changes data in one transaction. An exception rolls the transaction back.
+     *
+     * [block] runs at most one time. When the connection breaks during the commit, the database can have stored
+     * the change. A second run then stores it twice.
+     */
+    suspend fun <T> write(block: JdbcTransaction.() -> T): T = query {
+        maxAttempts = 1
+        block()
+    }
 
     suspend fun isAvailable(): Boolean = probe.isAvailable()
 

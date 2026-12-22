@@ -21,7 +21,6 @@ import io.github.mr3zee.artlibrary.library.ItemTable
 import io.github.mr3zee.artlibrary.library.ReadTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
-import io.github.mr3zee.artlibrary.library.change
 import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.lockAccount
@@ -263,7 +262,7 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
 
     /** Runs one change of an account, and increases the revision by 1 when [block] doesn't throw. */
     private suspend fun change(accountId: String, block: AccountLibrary.() -> LibraryChange): LibraryChange =
-        database.change {
+        database.write {
             val account = lockAccount(parseId(accountId))
             val id = account[AccountTable.id]
             val revision = account[AccountTable.revision] + 1
