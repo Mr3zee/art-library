@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.library.Library
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -51,6 +52,21 @@ class GatewayHttpTest {
             "http://gateway/api/v1/books/lookup?isbn=0-14-032872-6",
             engine.requestHistory.single().url.toString(),
         )
+    }
+
+    @Test
+    fun readsLibraryOfOlderAndNewerGateway() = runTest {
+        val library = Library(emptyList(), emptyList(), emptyList(), emptyList(), emptyList(), revision = 3)
+        val fields = """"shelves":[],"cart":[],"items":[],"customStatuses":[],"editions":[],"revision":3"""
+        val answers = mapOf(
+            "{$fields}" to library,
+            """{$fields,"accountId":"a"}""" to library.copy(accountId = "a"),
+            """{$fields,"accountId":"a","newField":{"b":1}}""" to library.copy(accountId = "a"),
+        )
+        for ((json, expected) in answers) {
+            val engine = engine(HttpStatusCode.OK, "application/json", json)
+            assertEquals(expected, GatewayClient("http://gateway", engine).library.getLibrary())
+        }
     }
 
     @Test

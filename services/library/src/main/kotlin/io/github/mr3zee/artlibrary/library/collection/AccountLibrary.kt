@@ -38,6 +38,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         val items = items(ItemTable.accountId eq accountId)
         val lists = items.groupBy({ it.place }, { it.id })
         return Library(
+            accountId = accountId,
             shelves = shelfRows().map { row ->
                 val id = row[ShelfTable.id]
                 Shelf(id, row[ShelfTable.name], lists[Place.OnShelf(id)].orEmpty())

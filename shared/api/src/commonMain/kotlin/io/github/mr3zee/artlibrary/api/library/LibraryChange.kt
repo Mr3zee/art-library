@@ -56,6 +56,7 @@ fun Library.with(change: LibraryChange): ApplyResult {
             customStatuses = change.customStatuses ?: customStatuses,
             editions = (editions + change.editions).associateBy { it.id }.values.filter { it.id in editionIds },
             revision = change.revision,
+            accountId = accountId,
         ),
     )
 }
