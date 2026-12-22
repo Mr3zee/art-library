@@ -4,8 +4,8 @@ A personal digital library for books, movies and series, music, and video games.
 shelves and every control is an object in the room. You host your own instance, and instances
 connect to each other, and friends visit each other's libraries.
 
-Status: early development. Milestone 1 (books on one local instance) is in progress.
-skeleton runs: a web page looks up one hard-coded book through the gateway and the catalog.
+Status: early development. Milestone 1 (books on one local instance) is in progress. The services
+start and the contracts are final, but the app has no features yet.
 
 ## Documentation
 
