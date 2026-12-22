@@ -30,3 +30,25 @@
 | WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b-2, WP6a | Planned |
 
 Each work package ends with a review by a separate agent and a green CI run.
+
+## Maintenance rounds
+
+A maintenance round is a work package without features. A round starts in each of these cases:
+
+- Three or four feature work packages merged after the last round.
+- A milestone ends.
+- CI fails for a reason that isn't a change in the code, or a review reports the same weakness a second time.
+
+A round does these tasks:
+
+1. Take the open items of [Technical debt](tech-debt.md) that are due, and fix them.
+2. Update the dependencies, and run the full build and the end-to-end tests.
+3. Check CI: failures without a code cause, the run time, and the tests that depend on real time.
+4. Compare the docs with the code, and correct the docs.
+5. Remove dead code, unused dependencies, and merged branches.
+
+| Round | After | Status |
+|---|---|---|
+| M1 | WP2, WP3, WP4, WP6a | In progress |
+| M2 | WP5d, WP5b | Planned |
+

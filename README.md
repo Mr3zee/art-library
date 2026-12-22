@@ -13,6 +13,7 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 - [Architecture](docs/architecture.md): services, modules, data, federation.
 - [Roadmap](docs/roadmap.md): milestones and work packages.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
+- [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
 
 ## Run
 

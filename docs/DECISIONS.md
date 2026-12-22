@@ -138,3 +138,4 @@ None.
 
 | T-077 | 2026-12-22 | The bookcase has a fixed shape in millimeters: two bays and one board width. The layout of the books doesn't use the size of the window. In a narrow window, the camera shows one bay, and the user pans to the next bay. This row replaces the part of P-028 that makes the number of bays depend on the width. | P-037. The same library has the same layout on every screen. |
 | T-078 | 2026-12-22 | The scene creates its textures one time. A resize of the window changes only the camera. | The stakeholder saw new wood textures in each frame of a resize. |
+| T-079 | 2026-12-22 | The development cycle has maintenance rounds. [Technical debt](tech-debt.md) lists the open items, and [Roadmap](roadmap.md#maintenance-rounds) states when a round starts and what a round does. | Stakeholder requirement. |
