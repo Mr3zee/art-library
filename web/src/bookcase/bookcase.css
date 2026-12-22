@@ -353,11 +353,11 @@
   opacity: 0.5;
 }
 
-/* The shadow of a board on the space below. */
-.board-edge::after {
+/* The shadow of the board above. It belongs to the space below, so nothing sticks out of the last board. */
+.board::before {
   content: '';
   position: absolute;
-  top: 100%;
+  top: 0;
   inset-inline: 0;
   height: calc(var(--mm) * 15);
   background: linear-gradient(

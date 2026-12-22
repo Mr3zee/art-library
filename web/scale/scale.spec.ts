@@ -157,6 +157,10 @@ function scrollThrough(page: Page, selector: string): Promise<Findings> {
         const page = document.documentElement
         if (page.scrollWidth > window.innerWidth) problems.add('The page is wider than the window.')
         if (document.querySelector('.room')?.scrollTop !== 0) problems.add('The room itself is scrolled.')
+        const content = scroller.firstElementChild as HTMLElement
+        if (scroller.scrollHeight > Math.max(scroller.clientHeight, content.offsetHeight) + tolerance) {
+          problems.add(`${selector} scrolls past its last board.`)
+        }
         const frame = scroller.getBoundingClientRect()
         for (const row of scroller.querySelectorAll<HTMLElement>('.book-row')) {
           checkRow(row, frame)

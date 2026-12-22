@@ -21,7 +21,7 @@ interface DusterOptions {
 /** Connects the duster to the shelves of the room. */
 export function useDusterControl(options: DusterOptions) {
   const { scene, model, scroll, getScrolls, revealBoard, handle, focusedIds, announce } = options
-  const { geometry, sections, view } = scene
+  const { geometry, sections, tokens, view } = scene
   const [sweep, setSweep] = useState<{ number: number; rect: Rect } | null>(null)
   const press = useRef<{ x: number; y: number } | null>(null)
 
@@ -32,7 +32,7 @@ export function useDusterControl(options: DusterOptions) {
   const aim = (shelfId: string | undefined) => {
     const section = sections.find(({ row }) => row.id === shelfId)
     if (!section) return
-    revealBoard({ area: 'bookcase', x: 0, y: (section.start + 1) * geometry.rowHeight })
+    revealBoard({ area: 'bookcase', x: 0, y: (section.start + 1) * geometry.rowHeight - tokens['size.plank'] * geometry.mm })
     model.aimDuster(section.row.id)
   }
 
