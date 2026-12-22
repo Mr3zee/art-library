@@ -9,7 +9,7 @@ import kotlinx.coroutines.launch
 class SettingsViewModel(
     private val store: SettingsStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-) : ViewModel<Settings>(Settings(), dispatcher) {
+) : ViewModel<Settings>(store.state.value, dispatcher) {
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { mutableState.value = it } }
     }

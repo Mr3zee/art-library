@@ -44,6 +44,12 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun startsWithTheStoredValueBeforeTheFirstSubscription() {
+        val store = SettingsStore(MapStorage(mutableMapOf("sound" to "false")))
+        SettingsViewModel(store, UnconfinedTestDispatcher()).use { assertFalse(it.state.value.isSoundOn) }
+    }
+
+    @Test
     fun allViewModelsOfAStoreShowTheSameSettings() = runTest {
         val store = SettingsStore(MapStorage())
         model(store).use { first ->
