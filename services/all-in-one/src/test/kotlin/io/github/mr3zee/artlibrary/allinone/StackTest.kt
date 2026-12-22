@@ -1,0 +1,46 @@
+package io.github.mr3zee.artlibrary.allinone
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.library.ApplyResult
+import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.with
+import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.suite.TestClock
+import io.github.mr3zee.artlibrary.client.suite.assertError
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.assertIs
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+const val PASSWORD = "correct horse"
+
+suspend fun GatewayApi.register(userName: String, inviteCode: String? = null) =
+    auth.register(RegisterRequest(userName, PASSWORD, userName, inviteCode))
+
+fun Library.after(change: LibraryChange): Library = assertIs<ApplyResult.Applied>(with(change)).library
+
+suspend fun assertUnavailable(call: suspend () -> Unit) = assertError(503, ApiErrorCode.SERVICE_UNAVAILABLE, call)
+
+/** Tries again until [isDone]. The limit is only for a broken build: it is much longer than each wait needs. */
+suspend fun waitUntil(isDone: suspend () -> Boolean) = withTimeout(60.seconds) {
+    while (!isDone()) delay(20.milliseconds)
+}
+
+/** Runs [test] with a new stack and the first account `ann`, whose browser is the parameter. */
+fun stackTest(
+    mode: RegistrationMode = RegistrationMode.OPEN,
+    clock: TestClock = TestClock(),
+    test: suspend RealStack.(ann: GatewayClient) -> Unit,
+) = RealStack(mode, clock).use { stack ->
+    runBlocking {
+        val ann = stack.client()
+        ann.register("ann")
+        stack.test(ann)
+    }
+}

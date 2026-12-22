@@ -19,7 +19,7 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** The start of all services in one process. The end-to-end tests of the features belong to WP6. */
+/** The start of all services in one process. */
 class AllInOneTest {
     companion object {
         @RegisterExtension

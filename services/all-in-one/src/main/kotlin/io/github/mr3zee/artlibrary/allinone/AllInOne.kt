@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.allinone
 
 import io.github.mr3zee.artlibrary.catalog.CatalogConfig
+import io.github.mr3zee.artlibrary.catalog.CatalogServer
 import io.github.mr3zee.artlibrary.catalog.startCatalog
 import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
@@ -11,6 +12,7 @@ import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
 import io.opentelemetry.api.OpenTelemetry
+import kotlin.time.Clock
 
 data class AllInOneConfig(val catalog: CatalogConfig, val library: LibraryConfig, val gateway: GatewayConfig) {
     companion object {
@@ -33,12 +35,21 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
     }
 
     companion object {
-        fun start(config: AllInOneConfig, telemetry: OpenTelemetry): AllInOne {
+        /**
+         * @param clock the time for sessions, invites, attempt limits, and new items
+         * @param startCatalog a test replaces it to use other sources of books
+         */
+        fun start(
+            config: AllInOneConfig,
+            telemetry: OpenTelemetry,
+            clock: Clock = Clock.System,
+            startCatalog: (CatalogConfig, OpenTelemetry) -> CatalogServer = ::startCatalog,
+        ): AllInOne {
             val started = mutableListOf<AutoCloseable>()
             try {
                 val catalog = startCatalog(config.catalog.copy(grpc = config.catalog.grpc.internal()), telemetry)
                     .also { started += it }
-                val library = startLibrary(config.library.copy(grpc = config.library.grpc.internal()), telemetry)
+                val library = startLibrary(config.library.copy(grpc = config.library.grpc.internal()), telemetry, clock)
                     .also { started += it }
                 val gatewayConfig = config.gateway.copy(
                     catalogAddress = "$LOOPBACK:${catalog.port}",

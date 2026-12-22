@@ -1,0 +1,115 @@
+package io.github.mr3zee.artlibrary.allinone
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.suite.TestClock
+import io.github.mr3zee.artlibrary.client.suite.assertError
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+
+class AccountFlowTest {
+    private val clock = TestClock()
+
+    @Test
+    fun administratorInvitesSecondAccount() = stackTest(RegistrationMode.INVITE) { ann ->
+        assertEquals(AccountRole.ADMINISTRATOR, ann.auth.me().role)
+        val bob = client()
+        assertError(404, ApiErrorCode.INVALID_INVITE) { bob.register("bob") }
+        val account = bob.register("bob", ann.auth.createInvite().code)
+        assertEquals(AccountRole.MEMBER, account.role)
+        assertEquals(account, bob.auth.me())
+        assertEquals("ann", ann.auth.me().userName)
+    }
+
+    @Test
+    fun useOfSessionRenewsCookieAndSession() = stackTest(clock = clock) {
+        RawBrowser(this).use { browser ->
+            browser.signIn("ann")
+            val cookie = assertNotNull(browser.cookie)
+            // Two times 29 days are longer than the 30 days of a session without use.
+            repeat(2) {
+                clock.advance(29.days)
+                val answer = browser.get("/api/v1/auth/me")
+                assertEquals(200, answer.statusCode())
+                assertEquals(
+                    "$cookie; Max-Age=2592000; Path=/api; HttpOnly; SameSite=Strict",
+                    answer.header("Set-Cookie"),
+                )
+            }
+
+            clock.advance(30.days)
+            assertEquals(401, browser.get("/api/v1/auth/me").statusCode())
+            assertNull(browser.cookie)
+        }
+    }
+
+    @Test
+    fun logoutEndsOnlyItsOwnSession() = stackTest { ann ->
+        RawBrowser(this).use { browser ->
+            browser.signIn("ann")
+            val copy = "Cookie" to assertNotNull(browser.cookie)
+            assertEquals(204, browser.post("/api/v1/auth/logout", "").statusCode())
+            assertNull(browser.cookie)
+            // A copy of the cookie doesn't work either.
+            assertEquals(401, browser.get("/api/v1/library", copy).statusCode())
+        }
+        ann.auth.me()
+    }
+
+    @Test
+    fun passwordChangeEndsOtherSessions() = stackTest { ann ->
+        val phone = client()
+        phone.auth.login(LoginRequest("ann", PASSWORD))
+        phone.library.getLibrary()
+
+        ann.auth.changePassword(ChangePasswordRequest(PASSWORD, "new password"))
+        ann.auth.me()
+        assertError(401, ApiErrorCode.UNAUTHENTICATED) { phone.library.getLibrary() }
+        assertError(401, ApiErrorCode.INVALID_CREDENTIALS) { phone.auth.login(LoginRequest("ann", PASSWORD)) }
+        phone.auth.login(LoginRequest("ann", "new password"))
+    }
+
+    @Test
+    fun limitsAttemptsForOneUserName() = stackTest(clock = clock) { ann ->
+        ann.register("bob")
+        val stranger = client()
+        repeat(10) {
+            assertError(401, ApiErrorCode.INVALID_CREDENTIALS) { stranger.auth.login(LoginRequest("ann", "wrong")) }
+        }
+        // The correct password doesn't help, and another account can sign in.
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { stranger.auth.login(LoginRequest("ann", PASSWORD)) }
+        stranger.auth.login(LoginRequest("bob", PASSWORD))
+
+        clock.advance(15.minutes)
+        stranger.auth.login(LoginRequest("ann", PASSWORD))
+    }
+
+    @Test
+    fun accountsHaveSeparateLibraries() = stackTest { ann ->
+        val bob = client()
+        bob.register("bob")
+        val edition = ann.books.createManual(ManualBookRequest("Shared"))
+        val cart = ItemTarget(ItemPlace.Cart, 0)
+        val item = ann.library.addItem(edition.id, cart).itemId
+        val annLibrary = ann.library.getLibrary()
+
+        assertError(404, ApiErrorCode.NOT_FOUND) { bob.library.removeItem(item) }
+        assertError(403, ApiErrorCode.FORBIDDEN) { bob.books.updateManual(edition.id, ManualBookRequest("Stolen")) }
+        assertEquals(0, bob.library.getLibrary().items.size)
+        assertNotEquals(item, bob.library.addItem(edition.id, cart).itemId)
+        bob.library.createShelf("Bob's shelf", 0)
+
+        assertEquals(annLibrary, ann.library.getLibrary())
+    }
+}
