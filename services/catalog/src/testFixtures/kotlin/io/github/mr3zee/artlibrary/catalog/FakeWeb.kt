@@ -13,11 +13,16 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import io.opentelemetry.api.OpenTelemetry
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration
 
 internal val noLimit = RateLimit(burst = 1, interval = Duration.ZERO)
+
+/** Starts the catalog with the sources in [web] and without the rate limit of Open Library. The server closes [web]. */
+fun startCatalog(config: CatalogConfig, telemetry: OpenTelemetry, web: FakeWeb): CatalogServer =
+    startCatalog(config, telemetry, web.engine, openLibraryLimit = noLimit)
 
 /** The sites of the sources. An address without an answer returns the status 404. */
 class FakeWeb(dispatcher: CoroutineDispatcher = Dispatchers.IO) {

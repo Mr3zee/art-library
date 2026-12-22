@@ -27,8 +27,24 @@ internal val CrossSiteProtection = createApplicationPlugin("CrossSiteProtection"
 /** An answer of the API is never a page, so it can load nothing. */
 private const val API_POLICY = "default-src 'none'; frame-ancestors 'none'"
 
-// TODO(WP6): limit the sources of scripts, styles, images, and fonts when the gateway image has the web app.
-private const val PAGE_POLICY = "base-uri 'self'; object-src 'none'; frame-ancestors 'none'"
+/**
+ * The page of the web app loads everything from the gateway, with these exceptions:
+ * - The app puts the variables of the design in a `<style>` element. No element needs a `style` attribute in HTML,
+ *   because React sets styles from the script.
+ * - The app draws the textures to `blob:` images, and their sources are `data:` images.
+ */
+private val PAGE_POLICY = listOf(
+    "default-src 'none'",
+    "script-src 'self'",
+    "style-src 'self' 'unsafe-inline'",
+    "style-src-attr 'none'",
+    "img-src 'self' data: blob:",
+    "font-src 'self'",
+    "connect-src 'self'",
+    "base-uri 'none'",
+    "form-action 'self'",
+    "frame-ancestors 'none'",
+).joinToString("; ")
 
 internal val SecurityHeaders = createApplicationPlugin("SecurityHeaders") {
     onCall { call ->

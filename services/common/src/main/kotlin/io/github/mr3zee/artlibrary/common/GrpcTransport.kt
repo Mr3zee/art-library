@@ -11,6 +11,7 @@ import io.grpc.ServerProvider
 import io.grpc.ServerRegistry
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
+import io.grpc.netty.shaded.io.netty.channel.ChannelOption
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.instrumentation.grpc.v1_6.GrpcTelemetry
 import kotlinx.rpc.grpc.client.GrpcClient
@@ -55,6 +56,12 @@ private const val HIGHEST_PRIORITY = 10
  * and the default of grpc-java is 4 MiB.
  */
 private const val MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+
+/**
+ * The time to connect to a service. The default of Netty is 30 seconds, and all calls wait in this time. The address
+ * of a container that stopped doesn't answer at all.
+ */
+private const val CONNECT_TIMEOUT_MILLIS = 3_000
 
 /** Holds the options for the builder that kotlinx-rpc creates inside [with], on the same thread. */
 private class PendingOptions<O : Any> {
@@ -121,9 +128,11 @@ private object ClientTransport : ManagedChannelProvider() {
     override fun newChannelBuilder(target: String, credentials: ChannelCredentials): NewChannelBuilderResult =
         NewChannelBuilderResult.channelBuilder(instrumented(NettyChannelBuilder.forTarget(target, credentials)))
 
-    private fun instrumented(builder: NettyChannelBuilder): NettyChannelBuilder {
+    private fun instrumented(builder: NettyChannelBuilder): ManagedChannelBuilder<*> {
         val telemetry = pending.get() ?: return builder
         builder.maxInboundMessageSize(MAX_MESSAGE_BYTES)
-        return builder.intercept(GrpcTelemetry.create(telemetry).createClientInterceptor())
+        builder.withOption(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
+        builder.intercept(GrpcTelemetry.create(telemetry).createClientInterceptor())
+        return ReconnectingChannelBuilder(builder)
     }
 }

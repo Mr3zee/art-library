@@ -92,6 +92,7 @@ account is one message. The default of grpc-java is 4 MiB.
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
 | All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
+| Gateway to a service, to connect | 3 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
 | Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
@@ -99,6 +100,9 @@ account is one message. The default of grpc-java is 4 MiB.
 When a request has no time left, the gateway starts no more calls and returns 504. So the gateway starts no
 change after the browser stopped waiting. For the download of a cover, the limit of 10 seconds applies to each
 message of the stream.
+
+When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
+service is back can still fail, and the next calls work.
 
 ### Errors
 
@@ -170,6 +174,22 @@ The gateway protects the user against requests from other sites (CSRF):
 - A route with a JSON body accepts only the content type `application/json`. The answer to another one is
   415.
 - The gateway sends no CORS headers.
+
+### Content Security Policy
+
+The gateway sends the header `Content-Security-Policy` with each response:
+
+| Response | Policy |
+|---|---|
+| API | Loads nothing |
+| Web app | Scripts, fonts, and requests only from the gateway. Images also from `data:` and `blob:`, because the app draws its textures. Styles also from a `<style>` element, because the app creates one with the variables of the design. No `style` attributes in HTML. |
+
+- A script can still set the styles of an element, as React does.
+- An image from another site doesn't load. The covers come from the gateway. A build with demo data shows no covers when
+  a gateway serves it.
+- The policy blocks workers and audio worklets from `blob:` URLs, and `fetch` of a `data:` URL. So a sound or a worklet
+  must be a file of the build. Vite puts small files into the script as `data:` URLs, so set `build.assetsInlineLimit`
+  to keep audio files out of it.
 
 ### Common errors
 
@@ -252,9 +272,9 @@ All these routes need a session.
 
 ## Contract rules
 
-The `.proto` files have the rules and the errors of each call. The tests of the in-memory gateway in
-`shared/client` (`client/memory`) check the same rules. The tests of `library` and `catalog` must check
-them too.
+The `.proto` files have the rules and the errors of each call. The suites in `shared/client/src/gatewayTest` check
+the same rules through the client API. They run on the in-memory gateway in `shared/client`, and on the real services
+in `services/all-in-one`. The tests of `library` and `catalog` must check the rules too.
 
 ### Who checks what
 
@@ -357,8 +377,8 @@ Each work package changes only its own paths:
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.
-- The end-to-end tests of the features belong to WP6. Until then, `AllInOneTest` and the CI check of the
-  images use only `/health` and `/ready`.
+- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the three real services
+  with fake book sources. The CI check of the images runs `deploy/smoke-test.sh`.
 
 ## Modules
 
@@ -497,7 +517,11 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 - A time limit for the headers of a request. The gateway closes a connection after 75 seconds without traffic. A
   client that sends its headers slowly has traffic, and only the size limit of the headers stops it.
 
-The Docker images store the cover files in `/data/covers`.
+- The Docker images store the cover files in `/data/covers`.
+- The images `gateway` and `all-in-one` have the built web app in `/web`. The build of the web app uses the gateway on
+  the origin of the page.
+- The Compose file publishes the gateway, and Postgres for the development. Both listen only on `127.0.0.1` of the host.
+  The catalog and the library have no published port.
 
 ## Observability
 

@@ -5,7 +5,7 @@ shelves and every control is an object in the room. You host your own instance, 
 connect to each other, and friends visit each other's libraries.
 
 Status: early development. Milestone 1 (books on one local instance) is in progress. The three
-services work, and the shelf scene runs on demo data. The scene doesn't use the services yet.
+services and the shelf scene work together, but the scene has no sign-in yet.
 
 ## Documentation
 
@@ -13,6 +13,36 @@ services work, and the shelf scene runs on demo data. The scene doesn't use the 
 - [Architecture](docs/architecture.md): services, modules, data, federation.
 - [Roadmap](docs/roadmap.md): milestones and work packages.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
+
+## Run
+
+You need Docker. In the root of the repository, run:
+
+```sh
+docker compose -f deploy/compose.yaml up --build --detach --wait
+```
+
+First steps:
+
+1. Open `http://localhost:8480`. The gateway serves the web app and the API on this port.
+2. Register the first account. It can register in every registration mode, and it becomes the administrator. The web app
+   has no page for it yet, so use the API:
+
+   ```sh
+   curl --json '{"userName":"ann","password":"a long password","displayName":"Ann"}' \
+     http://localhost:8480/api/v1/auth/register
+   ```
+3. All other accounts need an invite from the administrator, unless you change `REGISTRATION_MODE`.
+
+To change the ports, the passwords, and the other settings, copy [`deploy/.env.example`](deploy/.env.example) to
+`deploy/.env`.
+
+| Task | Command |
+|---|---|
+| Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
+| Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
+| Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
+| Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the account `smoke`. |
 
 ## Development
 
@@ -24,10 +54,8 @@ You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Do
 | Start Postgres | `docker compose -f deploy/compose.yaml up -d --wait postgres` |
 | Run all services in one process | `./gradlew :services:all-in-one:run` |
 | Run one service | `./gradlew :services:catalog:run` (or `library`, `gateway`) |
-| Build and start everything in Docker | `docker compose -f deploy/compose.yaml up --build` |
 | Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
-| Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
-| Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
+| Run only the end-to-end tests of the services | `./gradlew :services:all-in-one:test` |
 
 Check a running gateway:
 
@@ -94,9 +122,6 @@ The book data comes from Open Library and Google Books:
   only Open Library.
 - [Open Library](https://openlibrary.org/developers/api) accepts 1 request per second. It accepts 3 when
   `CATALOG_USER_AGENT` has an email address or a URL, for example `MyLibrary (me@example.org)`.
-
-To change the ports and the passwords of the Compose file, copy
-[`deploy/.env.example`](deploy/.env.example) to `deploy/.env`.
 
 ## License
 

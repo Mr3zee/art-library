@@ -50,6 +50,18 @@ class WebAppTest {
     }
 
     @Test
+    fun limitsWhatThePageLoads() = testWebApp {
+        for (path in listOf("/", "/shelf/1", "/assets/app-1a2b.js")) {
+            val policy = client.get(path).headers.getAll("Content-Security-Policy").orEmpty().single()
+            val directives = policy.split("; ").associate { it.substringBefore(' ') to it.substringAfter(' ') }
+            assertEquals("'none'", directives["default-src"], path)
+            assertEquals("'self'", directives["script-src"], path)
+            assertEquals("'self' data: blob:", directives["img-src"], path)
+            assertEquals("'none'", directives["frame-ancestors"], path)
+        }
+    }
+
+    @Test
     fun cachesAssets() = testWebApp {
         val response = client.get("/assets/app-1a2b.js")
         assertEquals("run()", response.bodyAsText())
