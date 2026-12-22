@@ -46,7 +46,8 @@ import "google/protobuf/timestamp.proto";
 //   doesn't allow the calling instance.
 // - RESOURCE_EXHAUSTED, `RATE_LIMITED`: the trailer `art-library-retry-after` has the seconds to wait. It isn't signed,
 //   so the caller waits at most 1 hour because of it.
-// - RESOURCE_EXHAUSTED without a reason and without a signature: the headers or the message of the request are too large.
+// - RESOURCE_EXHAUSTED without a reason and without a signature: the message of the request is too large. For headers that
+//   are too large, the transport ends the call, and its status isn't fixed.
 // - INVALID_ARGUMENT: a value is missing, malformed, or longer than its limit.
 // - UNAVAILABLE: a dependency of the receiver isn't available. The caller can send the call again.
 // - UNIMPLEMENTED: the receiver has an older release without this call. The answer has a signature.
