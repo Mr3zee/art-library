@@ -34,17 +34,25 @@ data class BookEdition(
     val sourceKey: String,
 )
 
+/**
+ * An image in three sizes. The addresses are absolute URLs, or paths on the origin of the gateway. A client doesn't
+ * change them. Without [smallUrl] or [mediumUrl] in the JSON, the image has only the size of [coverUrl].
+ */
 @Serializable
 data class BookCover(
     /** The value for [ManualBookRequest.coverKey]. */
     val key: String,
-    /** The address of the image: an absolute URL, or a path on the origin of the gateway. */
+    /** The address of the largest image. */
     val coverUrl: String,
-    /** The size of the image in pixels. */
+    /** The size of the largest image in pixels. All sizes have the same side ratio, except for the rounding. */
     val width: Int,
     val height: Int,
     /** 1 to 5 colors as `#rrggbb`, most dominant first. */
     val dominantColors: List<String>,
+    /** The address of the image with a longest side of at most 256 pixels, for a list or a book on a shelf. */
+    val smallUrl: String = coverUrl,
+    /** The address of the image with a longest side of at most 768 pixels, for one book in front of the user. */
+    val mediumUrl: String = coverUrl,
 )
 
 @Serializable

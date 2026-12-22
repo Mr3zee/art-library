@@ -14,8 +14,12 @@ import kotlin.io.path.createDirectories
 import kotlin.io.path.deleteIfExists
 import kotlin.io.path.exists
 import kotlin.io.path.isWritable
+import kotlin.io.path.readBytes
 
-/** The directory of the cover files. The key of a cover is the name of its file. */
+/**
+ * The directory of the cover files. The key of a cover is the name of its file. A smaller version of the cover has the
+ * name `{key}-{longest side}`.
+ */
 internal class CoverFiles private constructor(private val directory: Path) {
     suspend fun write(key: String, content: ByteArray) = withContext(Dispatchers.IO) {
         val target = path(key)
@@ -39,6 +43,10 @@ internal class CoverFiles private constructor(private val directory: Path) {
     suspend fun open(key: String): FileChannel? = withContext(Dispatchers.IO) {
         path(key).takeIf { it.exists() }?.let { FileChannel.open(it, StandardOpenOption.READ) }
     }
+
+    suspend fun read(key: String): ByteArray = withContext(Dispatchers.IO) { path(key).readBytes() }
+
+    suspend fun exists(key: String): Boolean = withContext(Dispatchers.IO) { path(key).exists() }
 
     // Subdirectories keep each directory small.
     private fun path(key: String): Path = directory.resolve(key.take(2)).resolve(key)

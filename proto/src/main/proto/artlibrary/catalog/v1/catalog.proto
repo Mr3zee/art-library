@@ -107,6 +107,15 @@ service CatalogService {
 
   // Returns the content of a cover. The first message is `header`. All other messages are `chunk`.
   //
+  // The service makes the image of a smaller size on the first request, and keeps it:
+  // - It is a JPEG with the same quality as the stored image, and without metadata.
+  // - It is never larger than the stored image. When the stored image fits into the size, the call returns the
+  //   stored image.
+  // - A key and a size always give the same bytes, except for a fallback.
+  //
+  // When the service can't make the smaller image in 8 seconds, the call returns the stored image and sets
+  // `fallback`. This is not an error.
+  //
   // Errors:
   // - NOT_FOUND: no cover has the key. The error comes before the first message.
   rpc ReadCover(ReadCoverRequest) returns (stream ReadCoverResponse);
@@ -275,6 +284,18 @@ message UploadCoverResponse {
 
 message ReadCoverRequest {
   string cover_key = 1;
+  // Absent, unspecified, or unknown: LARGE.
+  optional CoverSize size = 2;
+}
+
+enum CoverSize {
+  COVER_SIZE_UNSPECIFIED = 0;
+  // The longest side has at most 256 pixels.
+  COVER_SIZE_SMALL = 1;
+  // The longest side has at most 768 pixels.
+  COVER_SIZE_MEDIUM = 2;
+  // The stored image.
+  COVER_SIZE_LARGE = 3;
 }
 
 message ReadCoverResponse {
@@ -289,4 +310,10 @@ message CoverHeader {
   string content_type = 1;
   // The sum of the sizes of all chunks.
   int64 total_bytes = 2;
+  // The size of the returned image in pixels.
+  int32 width = 3;
+  int32 height = 4;
+  // The image is larger than the requested size, because the service couldn't make the smaller one. A later call
+  // can return the smaller one, so don't keep this image for long.
+  bool fallback = 5;
 }

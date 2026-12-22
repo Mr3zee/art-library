@@ -144,6 +144,37 @@ private fun upright(image: BufferedImage, orientation: Int): BufferedImage {
     return result
 }
 
+internal data class ImageSize(val width: Int, val height: Int)
+
+/** The size of a cover after [shrinkCover]. */
+internal fun shrunkSize(width: Int, height: Int, maxSide: Int): ImageSize {
+    val scale = minOf(1.0, maxSide.toDouble() / maxOf(width, height))
+    return ImageSize(maxOf(1, (width * scale).roundToInt()), maxOf(1, (height * scale).roundToInt()))
+}
+
+/** Makes a stored cover smaller, so that its longest side has at most [maxSide] pixels. */
+internal fun shrinkCover(content: ByteArray, maxSide: Int): ByteArray {
+    var image = decode(content, "image/jpeg")
+    val target = shrunkSize(image.width, image.height, maxSide)
+    // The interpolation reads only 4 pixels for each new pixel, so one large step loses details.
+    while (maxOf(image.width, image.height) > 2 * maxSide) {
+        image = resized(image, ImageSize((image.width + 1) / 2, (image.height + 1) / 2))
+    }
+    return encodeJpeg(resized(image, target))
+}
+
+private fun resized(image: BufferedImage, size: ImageSize): BufferedImage {
+    val result = BufferedImage(size.width, size.height, BufferedImage.TYPE_3BYTE_BGR)
+    val graphics = result.createGraphics()
+    try {
+        graphics.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR)
+        graphics.drawImage(image, 0, 0, size.width, size.height, null)
+    } finally {
+        graphics.dispose()
+    }
+    return result
+}
+
 private fun encodeJpeg(image: BufferedImage): ByteArray {
     val writer = ImageIO.getImageWritersByMIMEType("image/jpeg").next()
     val bytes = ByteArrayOutputStream()

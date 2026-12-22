@@ -91,6 +91,8 @@ internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogServic
                     customStatuses = response.customStatuses.statuses.map { it.toApi() },
                     editions = editions,
                     revision = response.revision,
+                    // Empty in the response of an older library service.
+                    accountId = response.accountId.ifEmpty { null },
                 ),
             )
         }

@@ -108,6 +108,7 @@ class AccountServiceTest {
         assertEquals(0, created.shelves.single().itemIds.size + created.items.size + created.cart.itemIds.size)
         assertEquals(0, created.customStatuses.statuses.size)
         assertEquals(0, created.revision)
+        assertEquals(account, created.accountId)
     }
 
     @Test

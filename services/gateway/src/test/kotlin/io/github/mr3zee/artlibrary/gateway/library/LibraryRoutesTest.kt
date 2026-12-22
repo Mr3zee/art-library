@@ -578,6 +578,7 @@ class LibraryRoutesTest {
             items = listOf(fullItem, cartItem)
             customStatuses = CustomStatuses { statuses = listOf(customStatus) }
             revision = 4
+            accountId = "owner"
         }
         assertEquals(
             Library(
@@ -588,6 +589,7 @@ class LibraryRoutesTest {
                 // The catalog doesn't have the edition of the item on the cart.
                 editions = listOf(edition("e")),
                 revision = 4,
+                accountId = "owner",
             ),
             client.send("GET ").read(),
         )

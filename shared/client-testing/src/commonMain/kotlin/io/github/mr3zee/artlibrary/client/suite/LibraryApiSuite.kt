@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 /** The rules of the library. */
@@ -472,6 +473,21 @@ abstract class LibraryApiSuite : GatewaySuite() {
     }
 
     // Accounts.
+
+    @Test
+    fun libraryHasTheIdOfItsAccount() = test {
+        val ann = gateway.auth.me().id
+        assertEquals(ann, client.accountId)
+        add()
+        assertEquals(ann, client.accountId)
+
+        val bob = gateway.auth.register(RegisterRequest("bob", "correct horse", "Bob")).id
+        assertNotEquals(ann, bob)
+        assertEquals(bob, library.getLibrary().accountId)
+
+        gateway.auth.login(LoginRequest("ann", "correct horse"))
+        assertEquals(ann, library.getLibrary().accountId)
+    }
 
     @Test
     fun entitiesOfAnotherAccountDoNotExist() = test {

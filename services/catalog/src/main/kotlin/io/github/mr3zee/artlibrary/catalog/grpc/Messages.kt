@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.Cover
 import io.github.mr3zee.artlibrary.catalog.core.Edition
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
+import io.github.mr3zee.artlibrary.catalog.cover.CoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
@@ -11,6 +12,7 @@ import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.catalog.v1.Cover as ProtoCover
+import io.github.mr3zee.artlibrary.catalog.v1.CoverSize as ProtoCoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.Edition as ProtoEdition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource as ProtoSource
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition as ProtoManualEdition
@@ -73,6 +75,12 @@ internal fun ProtoManualEdition.toDomain() = ManualEdition(
 )
 
 internal fun ProtoManualEdition.coverKeyOrNull(): String? = coverKey.takeIf { presence.hasCoverKey }
+
+internal fun ProtoCoverSize.toDomain(): CoverSize = when (this) {
+    ProtoCoverSize.SMALL -> CoverSize.SMALL
+    ProtoCoverSize.MEDIUM -> CoverSize.MEDIUM
+    ProtoCoverSize.LARGE, ProtoCoverSize.UNSPECIFIED, is ProtoCoverSize.UNRECOGNIZED -> CoverSize.LARGE
+}
 
 private fun EditionSource.toProto(): ProtoSource = when (this) {
     EditionSource.OPEN_LIBRARY -> ProtoSource.OPEN_LIBRARY

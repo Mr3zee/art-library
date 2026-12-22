@@ -67,8 +67,8 @@ class HttpConformanceTest {
 
         /** The in-memory gateway has the image in the URL. */
         private fun withoutCoverUrl(result: Any?): Any? = when (result) {
-            is BookCover -> result.copy(coverUrl = "")
-            is BookEdition -> result.copy(cover = result.cover?.copy(coverUrl = ""))
+            is BookCover -> result.copy(coverUrl = "", smallUrl = "", mediumUrl = "")
+            is BookEdition -> result.copy(cover = result.cover?.let { withoutCoverUrl(it) as BookCover })
             is AddItemResponse -> result.copy(
                 change = result.change.copy(editions = result.change.editions.map { withoutCoverUrl(it) as BookEdition }),
             )
