@@ -41,6 +41,7 @@ To change the ports, the passwords, and the other settings, copy [`deploy/.env.e
 |---|---|
 | Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
 | Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
+| Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
 | Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the account `smoke`. |
 
 ## Development

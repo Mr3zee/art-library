@@ -101,8 +101,8 @@ When a request has no time left, the gateway starts no more calls and returns 50
 change after the browser stopped waiting. For the download of a cover, the limit of 10 seconds applies to each
 message of the stream.
 
-When a service isn't available, each call to it tries to connect again. So the gateway works again at once when the
-service is back.
+When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
+service is back can still fail, and the next calls work.
 
 ### Errors
 
@@ -187,6 +187,9 @@ The gateway sends the header `Content-Security-Policy` with each response:
 - A script can still set the styles of an element, as React does.
 - An image from another site doesn't load. The covers come from the gateway. A build with demo data shows no covers when
   a gateway serves it.
+- The policy blocks workers and audio worklets from `blob:` URLs, and `fetch` of a `data:` URL. So a sound or a worklet
+  must be a file of the build. Vite puts small files into the script as `data:` URLs, so set `build.assetsInlineLimit`
+  to keep audio files out of it.
 
 ### Common errors
 
