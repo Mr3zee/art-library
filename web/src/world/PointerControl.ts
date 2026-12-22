@@ -347,6 +347,12 @@ export class PointerControl {
       this.cancel()
       return
     }
+    if (press.state === 'dragging') {
+      // The last move can still wait for its frame. The book lands where the pointer is, not where it was.
+      this.x = event.clientX
+      this.y = event.clientY
+      this.carry()
+    }
     this.end()
     if (press.state === 'dragging') this.actions.drop()
     else if (press.state === 'lever') {
