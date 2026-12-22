@@ -62,6 +62,8 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-051 | 2026-12-23 | Federation requires that the instance has its own domain. A relay carries data only for a domain that the self-hoster owns. | Question |
 | P-052 | 2026-12-23 | An administrator sets federation for the instance to off, open, or a list of allowed instances. The administrator turns federation on or off for each account. The administrator doesn't see the friends of an account. | Question |
 | P-053 | 2026-12-23 | When the key of another instance changes without proof, each user decides for each friend on that instance if the friendship continues. | Question |
+| P-054 | 2026-12-23 | The project has no relay. A self-hoster makes the instance reachable directly, or with an existing tunnel on a rented server. This row replaces P-050 and the relay part of T-019. | Question |
+| P-055 | 2026-12-23 | The stakeholder approved the design of friends and federation: equal instances with a `federation` service, the friendship flows by address and by invite link, visits and copies to the own wishlist, and the states of a friendship. | Question |
 
 ## Technical decisions
 
