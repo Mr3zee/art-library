@@ -189,7 +189,8 @@ export class BookField {
       const actor = new Actor(place, this.floorOf(place))
       this.actors.set(itemId, actor)
       if (isFirst) {
-        first.push(actor)
+        // The books on a hidden board are there already. They would slide in front of the furniture.
+        if (this.isInView(place)) first.push(actor)
         continue
       }
       if (old && isSamePlace(old, place)) continue
@@ -202,12 +203,15 @@ export class BookField {
         actor.pose.z += 220
         actor.pose.y += 40
         actor.fly('arrive')
+        actor.isCut = !this.isInView(place)
         this.wake(actor)
       }
     }
     moved.forEach((actor, order) => {
+      const old = before.get(actor.place.book.itemId)
       const isTidy = tidyRow !== null && actor.place.row === tidyRow
       actor.fly('move', isTidy ? (Math.min(order, MAX_STAGGERED) * tokens['motion.stagger']) / 1000 : 0, order)
+      actor.isCut = !this.isInView(actor.place) || (!!old && !this.isInView(old))
       this.wake(actor)
     })
     // The library arrived: the books slide in, one board after the other, from the left to the right.
@@ -252,6 +256,13 @@ export class BookField {
   private isVisible({ place }: Actor): boolean {
     const [first, last] = this.windows[place.area]
     return place.board >= first && place.board <= last
+  }
+
+  /** A part of the board is visible. The boards near the view aren't. */
+  private isInView({ area, board }: Pick<Place, 'area' | 'board'>): boolean {
+    const { top, bottom } = this.openings[area]
+    const first = this.scrolls[area] / this.row
+    return board > first - 0.99 && board < first + (top - bottom) / this.row - 0.01
   }
 
   private clampBoard({ area, board }: Place): number {
@@ -386,7 +397,7 @@ export class BookField {
   private writeTraits(actor: Actor) {
     const { book, area } = actor.place
     // The furniture cuts only the books on its boards.
-    const number = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20) ? AREAS.indexOf(area) : FREE
+    const number = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && (actor.isCut || actor.pose.z < 20)) ? AREAS.indexOf(area) : FREE
     const variation = book.variation / 10_000
     this.cases[actor.binding].traits.setXYZW(actor.index, variation, wearOf(book), isGilded(book) ? 1 : 0, number + (actor.hasFocus ? FOCUS : 0))
     this.pages.traits.setW(actor.pageIndex, number)
@@ -666,12 +677,13 @@ export class BookField {
   }
 
   /** The books near the view, for the tests. */
-  get visible(): { place: Place; pose: Pose; mode: Actor['mode']; hasCover: boolean; hasText: boolean; hasRibbon: boolean; isAway: boolean; isOut: boolean }[] {
+  get visible(): { place: Place; pose: Pose; mode: Actor['mode']; isLoose: boolean; hasCover: boolean; hasText: boolean; hasRibbon: boolean; isAway: boolean; isOut: boolean }[] {
     return [...this.actors.values()].map((actor) => ({
       place: actor.place,
       pose: actor.pose,
       mode: actor.mode,
       isAway: actor.isAway,
+      isLoose: actor.mode === 'flight' && !actor.isCut && !this.isInView(actor.place),
       isOut: actor.place.book.itemId === this.hoveredId || actor.hasFocus,
       hasRibbon: actor.ribbonIndex >= 0,
       hasCover: this.covers.request(actor.place.book)?.state === 'ready',

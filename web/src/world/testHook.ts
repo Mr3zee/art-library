@@ -32,6 +32,8 @@ export interface BookProbe extends ScreenBox {
   hasCover: boolean
   hasRibbon: boolean
   isAway: boolean
+  /** The book flies to a hidden board, and the furniture doesn't cut it. */
+  isLoose: boolean
 }
 
 /** The measured values of the scene, for the tests with demo data. */

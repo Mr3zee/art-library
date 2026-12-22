@@ -141,6 +141,38 @@ test('all books stand on their boards, at each scroll position', async ({ page }
   expect(labeled.size).toBe(await page.locator('.mirror section').count() - 1)
 })
 
+test('no book of a hidden board is in front of the furniture, also while the books move', async ({ page }) => {
+  // The books move already before the test can ask for them.
+  await page.addInitScript(() => {
+    const seen = { frames: 0, loose: [] as string[] }
+    Object.assign(window, { seen })
+    const look = () => {
+      if ('room' in window) {
+        const flying = window.room.books.filter((book) => book.mode === 'flight')
+        if (flying.length > 0) seen.frames++
+        for (const book of flying) if (book.isLoose) seen.loose.push(`${book.title.slice(0, 30)} ${String(book.board)}`)
+      }
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  await open(page)
+  const seen = () => page.evaluate(() => {
+    const { frames, loose } = Reflect.get(window, 'seen') as { frames: number; loose: string[] }
+    return { hasFlights: frames > 0, loose: loose.slice(0, 5) }
+  })
+  expect(await seen()).toEqual({ hasFlights: true, loose: [] })
+  // The long shelf has more boards than the view.
+  await page.locator('[data-object="duster"]').focus()
+  await page.keyboard.press('Enter')
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menu', { name: 'Sort the shelf The long shelf' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[aria-live]')).toContainText('The long shelf is tidy.')
+  await rest(page)
+  expect(await seen()).toEqual({ hasFlights: true, loose: [] })
+})
+
 test('a new size of the window moves only the camera', async ({ page }) => {
   await open(page)
   const before = await places(page)

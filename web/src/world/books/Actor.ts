@@ -61,6 +61,8 @@ export class Actor {
   readonly ribbon: Spring
   readonly weight: number
   /** The reader has the book in front of them, so its place is empty. */
+  /** The flight starts or ends on a board outside of the view, so the furniture cuts the book on its whole way. */
+  isCut = false
   isAway = false
   hasFocus = false
   /** The book is one of many that arrive together, so it makes no sound. */
@@ -164,6 +166,7 @@ export class Actor {
     const reach = Math.min(place.book.widthMm, 150)
     const seconds = tokens['motion.travel'].duration * (0.85 + this.weight * tokens['motion.weight'] * 0.5)
     this.mode = 'flight'
+    this.isCut = false
     this.flight = {
       kind,
       from: { ...pose },
