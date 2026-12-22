@@ -214,7 +214,11 @@ class BookcaseViewModel(
         val shelves = library.shelves.map { row(ItemPlace.OnShelf(it.id), it.name, it.itemIds, held) }
         val cart = row(ItemPlace.Cart, name = "", library.cart, held)
         if (held != null) minBoards = (shelves + cart).associate { it.place to it.boards }
-        mutableState.value = next.copy(shelves = shelves, cart = cart)
+        mutableState.value = next.copy(
+            shelves = shelves,
+            cart = cart,
+            tallestMm = faces.values.maxOfOrNull { it.look.heightMm } ?: 0,
+        )
     }
 
     private fun row(place: ItemPlace, name: String, ids: List<String>, held: HeldBook?): BookRow {

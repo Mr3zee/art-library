@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
 /**
  * The bookcase, the cart next to it, and the feather duster.
  *
+ * @property tallestMm the height of the tallest book of the library, or 0 without books
  * @property held the book in the hand of the user, or `null`
  * @property lastTidyUp the last use of the duster, or `null`
  */
@@ -14,6 +15,7 @@ data class BookcaseState(
     val loading: Loading = Loading.NotStarted,
     val shelves: List<BookRow> = emptyList(),
     val cart: BookRow = BookRow(ItemPlace.Cart, name = "", books = emptyList(), boards = 1),
+    val tallestMm: Int = 0,
     val held: HeldBook? = null,
     val duster: Duster = Duster.OnHook,
     val lastTidyUp: TidyUp? = null,

@@ -101,6 +101,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
 /**
  * @property isLoaded the room has a library. It can be out of date when [failure] isn't `null`.
  * @property failure the reason why the last load failed, or `null`
+ * @property tallestMm the height of the tallest book of the library, or 0 without books
  * @property heldItemId the book in the hand of the user, or `null`
  * @property isRefused the cart doesn't take the held book, because the book has reads
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
@@ -112,6 +113,7 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val isLoaded: Boolean = state.shelves.isNotEmpty()
     val isLoading: Boolean = state.loading == Loading.Running
     val failure: String? = (state.loading as? Loading.Failed)?.message
+    val tallestMm: Int = state.tallestMm
     val heldItemId: String? = state.held?.face?.itemId
     val isRefused: Boolean = state.held?.isRefused == true
     val hasTarget: Boolean = state.held?.target != null
