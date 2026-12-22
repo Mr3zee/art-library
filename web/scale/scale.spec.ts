@@ -187,6 +187,22 @@ test('a new size of the window moves only the camera', async ({ page }) => {
   expect(await page.evaluate(() => window.room.stats.builds)).toBe(builds)
 })
 
+test('a screen with another pixel density gets a sharp picture, and no book moves', async ({ page, browserName }) => {
+  test.skip(browserName !== 'chromium', 'Only Chromium can change the density of an open page.')
+  test.skip(Boolean(process.env['CI']), 'Without a graphics card, the quality control can choose the low density.')
+  await open(page, 0)
+  const before = await places(page)
+  const session = await page.context().newCDPSession(page)
+  for (const density of [2, 1]) {
+    await session.send('Emulation.setDeviceMetricsOverride', { width: 1150, height: 650, deviceScaleFactor: density, mobile: false })
+    await page.mouse.move(500 + density, 20)
+    await page.waitForFunction((width) => document.querySelector('canvas')?.width === width, 1150 * density)
+    await rest(page)
+    expect(await places(page)).toEqual(before)
+    expect(await findProblems(page)).toEqual([])
+  }
+})
+
 test('a reload and another window keep the place of each book', async ({ page }) => {
   await open(page)
   const before = await places(page)
