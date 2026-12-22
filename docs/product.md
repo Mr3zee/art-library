@@ -18,16 +18,25 @@ A read is one time that the user finished the item (P-018). A read has:
 - A rating: an integer from 1 to 10, optional (P-004).
 - A review: text, optional.
 
-A library item has one status (P-005):
+A library item has one status (P-005, P-020):
 
 | Status | Meaning |
 |---|---|
+| Reading | The user started the item and didn't finish it yet. |
 | Read | The user finished the item at least once. |
 | Postponed | The user stopped and plans to continue. |
 | Dropped | The user stopped and doesn't plan to continue. |
 | Custom | A status that the user defines: a name and a color. |
 
 A book has an optional format tag: paper, e-book, or audiobook (P-019).
+
+## Adding a book
+
+A user adds a book in one of three ways (P-022):
+
+- ISBN: the app looks up the edition.
+- Title or author: the app shows the editions that match, and the user picks one.
+- Manual entry: the user types the metadata and uploads a cover. Use it when the lookup has no result.
 
 ## Shelves
 
@@ -37,9 +46,7 @@ A book has an optional format tag: paper, e-book, or audiobook (P-019).
 
 ## World objects
 
-Status: proposed by the coordinator, not confirmed (Q-002).
-
-Every function of the app is an object in the room (P-006):
+Every function of the app is an object in the room (P-006, P-021):
 
 | Function | Object | Action |
 |---|---|---|
