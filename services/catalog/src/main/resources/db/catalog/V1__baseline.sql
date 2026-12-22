@@ -1,0 +1,1 @@
+-- Empty baseline. The catalog tables start with V2.

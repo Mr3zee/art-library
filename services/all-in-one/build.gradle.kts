@@ -1,0 +1,17 @@
+plugins {
+    id("artlibrary.service")
+}
+
+application {
+    applicationName = "all-in-one"
+    mainClass = "io.github.mr3zee.artlibrary.allinone.MainKt"
+}
+
+dependencies {
+    implementation(projects.services.catalog)
+    implementation(projects.services.library)
+    implementation(projects.services.gateway)
+
+    testImplementation(testFixtures(projects.services.common))
+    testImplementation(projects.shared.client)
+}

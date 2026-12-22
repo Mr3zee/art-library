@@ -1,0 +1,76 @@
+name: art-library
+
+x-healthcheck: &healthcheck
+  interval: 5s
+  timeout: 3s
+  retries: 5
+  start_period: 30s
+  start_interval: 1s
+
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
+      LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+      - ./postgres/init-databases.sh:/docker-entrypoint-initdb.d/init-databases.sh:ro
+    healthcheck:
+      <<: *healthcheck
+      # Without --host, the check passes while the init script still runs.
+      test: ["CMD", "pg_isready", "--host", "127.0.0.1", "--username", "postgres"]
+
+  catalog:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: catalog
+    environment:
+      CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8481"]
+
+  library:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: library
+    environment:
+      LIBRARY_DB_URL: jdbc:postgresql://postgres:5432/library
+      LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8482"]
+
+  gateway:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: gateway
+    environment:
+      CATALOG_ADDRESS: catalog:8481
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8480}:8480"
+    depends_on:
+      catalog:
+        condition: service_healthy
+      library:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8480/api/v1/health"]
+
+volumes:
+  postgres-data:
