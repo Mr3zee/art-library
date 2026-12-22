@@ -4,8 +4,8 @@ package io.github.mr3zee.artlibrary.client.js
 
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
-import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.client.session.SessionStore
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -14,8 +14,9 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 @JsExport
 @JsName("Gateway")
-class JsGateway internal constructor(internal val api: GatewayApi) {
-    internal val library = LibraryStore(api.library)
+class JsGateway internal constructor(api: GatewayApi) {
+    internal val session = SessionStore(api)
+    internal val library get() = session.library
 }
 
 /** Returns the gateway on the origin of the page. Each call returns the same client. */
