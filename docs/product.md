@@ -42,7 +42,8 @@ A user adds a book in one of three ways (P-022):
 ## Shelves
 
 - A user has one bookcase with named shelves (P-016).
-- A wide bookcase has two or more bays. The named shelves fill the bays in turn (P-028).
+- The bookcase has two bays. The named shelves fill the bays in turn (P-028).
+- A book changes its place only when the user moves it. The size of the window never changes the place of a book (P-037).
 - A named shelf is a section of the bookcase with one or more boards. When a board is full, the section gets one more board (P-025).
 - The user drags a book to a shelf and to a position on the shelf. The server saves the arrangement.
 - The tidy-up action sorts one shelf by author, title, date, rating, or color.

@@ -45,6 +45,8 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-034 | 2026-12-22 | The stakeholder approved the first WebGL build as the base. The books are the quality bar: the wood, the walls, the lamp, and the cart get the same level of detail. | Demo |
 | P-035 | 2026-12-22 | The cord of the lamp turns the lamp off and on. When the lamp turns on, the app loads the library again. With the lamp off, the room has a dim night look. | Demo |
 | P-036 | 2026-12-22 | The stakeholder uses Firefox. Each demo is checked in Firefox first, then in Chrome. | Question |
+| P-037 | 2026-12-22 | A book changes its place only when the user moves it: its named shelf, its board, and its position on the board. The size of the window never changes the place of a book. | Demo |
+| P-038 | 2026-12-22 | Nothing in the room appears or disappears abruptly. A resize of the window moves the camera, and the camera move has an animation. | Demo |
 
 ## Technical decisions
 
@@ -130,3 +132,6 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | T-075 | 2026-12-22 | The page has a DOM mirror of the scene for the keyboard and for screen readers: each shelf and each book is a focusable element that isn't visible. Text that the user reads or types, such as the library card, is a DOM layer on top of the 3D page. | A canvas has no accessibility tree. DOM text is sharp, selectable, and editable. |
 | T-076 | 2026-12-22 | A demo for the stakeholder is checked first in a real browser with a GPU, at several window sizes and pixel densities, with the processor load measured while nothing moves. | The demo of the craft pass was checked only in a headless browser at fixed sizes, and it broke on the machine of the stakeholder. |
 None.
+
+| T-077 | 2026-12-22 | The bookcase has a fixed shape in millimeters: two bays and one board width. The layout of the books doesn't use the size of the window. In a narrow window, the camera shows one bay, and the user pans to the next bay. This row replaces the part of P-028 that makes the number of bays depend on the width. | P-037. The same library has the same layout on every screen. |
+| T-078 | 2026-12-22 | The scene creates its textures one time. A resize of the window changes only the camera. | The stakeholder saw new wood textures in each frame of a resize. |
