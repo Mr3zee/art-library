@@ -1,0 +1,97 @@
+package io.github.mr3zee.artlibrary.gateway.books
+
+import io.github.mr3zee.artlibrary.api.books.BookCandidate
+import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.catalog.v1.Cover
+import io.github.mr3zee.artlibrary.catalog.v1.Edition
+import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
+import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.domain.ManualEdition
+import io.github.mr3zee.artlibrary.domain.optionalText
+import io.github.mr3zee.artlibrary.domain.validateManualEdition
+import io.github.mr3zee.artlibrary.gateway.orBadRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition as ProtoManualEdition
+
+// The generated property of an `optional` field is never null: only `presence` shows a missing value.
+internal fun Edition.toApi() = BookEdition(
+    id = id,
+    title = title,
+    subtitle = subtitle.takeIf { presence.hasSubtitle },
+    authors = authors,
+    publisher = publisher.takeIf { presence.hasPublisher },
+    publishDate = publishDate.takeIf { presence.hasPublishDate },
+    pageCount = pageCount.takeIf { presence.hasPageCount },
+    language = language.takeIf { presence.hasLanguage },
+    heightMm = heightMm.takeIf { presence.hasHeightMm },
+    widthMm = widthMm.takeIf { presence.hasWidthMm },
+    thicknessMm = thicknessMm.takeIf { presence.hasThicknessMm },
+    isbn10 = isbn10.takeIf { presence.hasIsbn10 },
+    isbn13 = isbn13.takeIf { presence.hasIsbn13 },
+    cover = if (presence.hasCover) cover.toApi() else null,
+    source = source.toApi(),
+    sourceKey = sourceKey,
+)
+
+internal fun Cover.toApi() = BookCover(
+    key = key,
+    coverUrl = "/api/v1/covers/$key",
+    width = width,
+    height = height,
+    dominantColors = dominantColors,
+)
+
+private fun EditionSource.toApi(): BookSource = when (this) {
+    EditionSource.OPEN_LIBRARY -> BookSource.OPEN_LIBRARY
+    EditionSource.GOOGLE_BOOKS -> BookSource.GOOGLE_BOOKS
+    EditionSource.MANUAL -> BookSource.MANUAL
+    EditionSource.UNSPECIFIED, is EditionSource.UNRECOGNIZED -> error("The catalog returned the source $this.")
+}
+
+internal fun EditionCandidate.toApi() = BookCandidate(
+    source = source.toApi(),
+    sourceKey = sourceKey,
+    title = title,
+    authors = authors,
+    publishYear = publishYear.takeIf { presence.hasPublishYear },
+    isbn13 = isbn13.takeIf { presence.hasIsbn13 },
+    publisher = publisher.takeIf { presence.hasPublisher },
+)
+
+/** Checks and normalizes the values. */
+internal fun ManualBookRequest.toProto(): ProtoManualEdition {
+    val values = validateManualEdition(
+        ManualEdition(
+            title = title,
+            subtitle = subtitle,
+            authors = authors,
+            publisher = publisher,
+            publishDate = publishDate,
+            pageCount = pageCount,
+            language = language,
+            heightMm = heightMm,
+            widthMm = widthMm,
+            thicknessMm = thicknessMm,
+            isbn13 = isbn13,
+        ),
+    ).orBadRequest()
+    val cover = optionalText(coverKey)
+    return ProtoManualEdition {
+        title = values.title
+        values.subtitle?.let { subtitle = it }
+        authors = values.authors
+        values.publisher?.let { publisher = it }
+        values.publishDate?.let { publishDate = it }
+        values.pageCount?.let { pageCount = it }
+        values.language?.let { language = it }
+        values.heightMm?.let { heightMm = it }
+        values.widthMm?.let { widthMm = it }
+        values.thicknessMm?.let { thicknessMm = it }
+        values.isbn13?.let { isbn13 = it }
+        cover?.let { coverKey = it }
+    }
+}

@@ -12,6 +12,8 @@ option java_package = "io.github.mr3zee.artlibrary.catalog.v1";
 //   "not set", and is not an error.
 // - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
 // - The catalog never deletes an edition or a cover.
+// - The sources are Open Library and Google Books. Google Books is a source only when the instance has an API
+//   key for it. "Every source" means every source that the instance has.
 // - All requests to the sources in one call, also the download of the cover, have 8 seconds together. The
 //   gateway waits 10 seconds for the call. After the 8 seconds, a source that didn't answer counts as not
 //   available.
@@ -29,7 +31,7 @@ service CatalogService {
   // Errors:
   // - INVALID_ARGUMENT: the ISBN is not valid.
   // - NOT_FOUND: every source answered, and no source has an edition with this ISBN.
-  // - UNAVAILABLE: no source has the edition, and at least one source didn't answer.
+  // - UNAVAILABLE: no source returned the edition, and at least one source didn't answer.
   rpc LookupByIsbn(LookupByIsbnRequest) returns (LookupByIsbnResponse);
 
   // Searches the sources by title and author. Stores nothing.
@@ -51,7 +53,7 @@ service CatalogService {
   // - INVALID_ARGUMENT: the source is unspecified or MANUAL, or the key doesn't have the format of the
   //   source.
   // - NOT_FOUND: the source has no edition with this key.
-  // - UNAVAILABLE: the source didn't answer.
+  // - UNAVAILABLE: the source didn't answer, or the instance doesn't have this source.
   rpc ImportEdition(ImportEditionRequest) returns (ImportEditionResponse);
 
   // Creates an edition from the metadata that a user typed. Each call creates a new edition and a new work.
@@ -78,17 +80,29 @@ service CatalogService {
 
   // Stores a cover.
   //
-  // - The service encodes the image again without metadata, because EXIF data can have the location of the
-  //   user. It applies the EXIF orientation first.
-  // - The stored image can have another content type than the upload.
-  // - The key is the hash of the stored image. A second upload of the same content returns the same key.
-  // - The service reads the size of the image from its header before it decodes the image. So a small file
-  //   with a very large image can't use all memory.
+  // The stored image:
+  // - It is a JPEG with quality 0.9, also when the upload has another content type.
+  // - It has no metadata, because EXIF data can have the location of the user. The service applies the EXIF
+  //   orientation first, so the image is upright.
+  // - Transparent areas are white.
+  // - The longest side has at most 2,000 pixels. The service makes a larger image smaller.
+  // - The key is the SHA-256 hash of the stored bytes. A second upload of the same content returns the same
+  //   key.
+  //
+  // The same rules apply to a cover from a source.
+  //
+  // The service reads the size of the image from its header before it decodes the image. So a small file with
+  // a very large image can't use all memory.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the content is empty or larger than 2 MiB (2,097,152 bytes), the content type is
-  //   not supported, the content is not an image of this type, or the image has more than 40,000,000
-  //   pixels.
+  // - INVALID_ARGUMENT, for one of these reasons:
+  //   - The content is empty or larger than 2 MiB (2,097,152 bytes).
+  //   - The content type is not supported, or the content is not an image of this type.
+  //   - The image has more than 40,000,000 pixels.
+  //   - One side is more than 20 times as long as the other side.
+  //   - A JPEG has more than 100 scans, or its scans multiplied by its pixels are more than 800,000,000.
+  //   - A WebP is an animation.
+  // - RESOURCE_EXHAUSTED: the conversion didn't finish in 8 seconds. The service converts one image at a time.
   rpc UploadCover(UploadCoverRequest) returns (UploadCoverResponse);
 
   // Returns the content of a cover. The first message is `header`. All other messages are `chunk`.
@@ -233,7 +247,7 @@ message Edition {
 }
 
 message Cover {
-  // Hash of the stored image. Letters, digits, `_`, and `-` only, so it is safe in a URL path.
+  // SHA-256 hash of the stored bytes. Letters, digits, `_`, and `-` only, so it is safe in a URL path.
   string key = 1;
   // The size of the image in pixels.
   int32 width = 2;

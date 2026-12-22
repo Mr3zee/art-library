@@ -1,0 +1,89 @@
+package io.github.mr3zee.artlibrary.catalog.grpc
+
+import io.github.mr3zee.artlibrary.catalog.core.Candidate
+import io.github.mr3zee.artlibrary.catalog.core.Cover
+import io.github.mr3zee.artlibrary.catalog.core.Edition
+import io.github.mr3zee.artlibrary.catalog.core.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.domain.Isbn13
+import io.github.mr3zee.artlibrary.domain.IsbnParseResult
+import io.github.mr3zee.artlibrary.domain.ManualEdition
+import io.github.mr3zee.artlibrary.catalog.v1.Cover as ProtoCover
+import io.github.mr3zee.artlibrary.catalog.v1.Edition as ProtoEdition
+import io.github.mr3zee.artlibrary.catalog.v1.EditionSource as ProtoSource
+import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition as ProtoManualEdition
+
+// An assignment to an `optional` field makes it present, so an absent value has no assignment.
+
+internal fun Edition.toProto() = ProtoEdition {
+    id = this@toProto.id
+    workId = this@toProto.workId
+    source = this@toProto.source.toProto()
+    sourceKey = this@toProto.sourceKey
+    title = data.title
+    authors = data.authors
+    data.subtitle?.let { subtitle = it }
+    data.publisher?.let { publisher = it }
+    data.publishDate?.let { publishDate = it }
+    data.pageCount?.let { pageCount = it }
+    data.language?.let { language = it }
+    data.heightMm?.let { heightMm = it }
+    data.widthMm?.let { widthMm = it }
+    data.thicknessMm?.let { thicknessMm = it }
+    data.isbn13?.let { isbn ->
+        isbn13 = isbn
+        (Isbn13.parse(isbn) as? IsbnParseResult.Valid)?.isbn?.toIsbn10()?.let { isbn10 = it }
+    }
+    this@toProto.cover?.let { cover = it.toProto() }
+}
+
+internal fun Cover.toProto() = ProtoCover {
+    key = this@toProto.key
+    width = this@toProto.width
+    height = this@toProto.height
+    dominantColors = this@toProto.dominantColors
+}
+
+internal fun Candidate.toProto() = EditionCandidate {
+    source = this@toProto.source.toProto()
+    sourceKey = this@toProto.sourceKey
+    title = this@toProto.title
+    authors = this@toProto.authors
+    this@toProto.publishYear?.let { publishYear = it }
+    this@toProto.isbn13?.let { isbn13 = it }
+    this@toProto.publisher?.let { publisher = it }
+}
+
+// The generated property of an absent `optional` field has the default value, not null.
+
+internal fun ProtoManualEdition.toDomain() = ManualEdition(
+    title = title,
+    subtitle = subtitle.takeIf { presence.hasSubtitle },
+    authors = authors,
+    publisher = publisher.takeIf { presence.hasPublisher },
+    publishDate = publishDate.takeIf { presence.hasPublishDate },
+    pageCount = pageCount.takeIf { presence.hasPageCount },
+    language = language.takeIf { presence.hasLanguage },
+    heightMm = heightMm.takeIf { presence.hasHeightMm },
+    widthMm = widthMm.takeIf { presence.hasWidthMm },
+    thicknessMm = thicknessMm.takeIf { presence.hasThicknessMm },
+    isbn13 = isbn13.takeIf { presence.hasIsbn13 },
+)
+
+internal fun ProtoManualEdition.coverKeyOrNull(): String? = coverKey.takeIf { presence.hasCoverKey }
+
+private fun EditionSource.toProto(): ProtoSource = when (this) {
+    EditionSource.OPEN_LIBRARY -> ProtoSource.OPEN_LIBRARY
+    EditionSource.GOOGLE_BOOKS -> ProtoSource.GOOGLE_BOOKS
+    EditionSource.MANUAL -> ProtoSource.MANUAL
+}
+
+/** Returns `null` for a source that this version doesn't know. */
+internal fun ProtoSource.toDomain(): EditionSource? = when (this) {
+    ProtoSource.OPEN_LIBRARY -> EditionSource.OPEN_LIBRARY
+    ProtoSource.GOOGLE_BOOKS -> EditionSource.GOOGLE_BOOKS
+    ProtoSource.MANUAL -> EditionSource.MANUAL
+    ProtoSource.UNSPECIFIED, is ProtoSource.UNRECOGNIZED -> null
+}

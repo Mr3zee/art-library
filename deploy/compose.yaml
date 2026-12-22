@@ -32,6 +32,8 @@ services:
     environment:
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
+      CATALOG_USER_AGENT: ${CATALOG_USER_AGENT:-}
+      CATALOG_GOOGLE_BOOKS_API_KEY: ${CATALOG_GOOGLE_BOOKS_API_KEY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     volumes:
       - catalog-covers:/data/covers
@@ -68,6 +70,7 @@ services:
     environment:
       CATALOG_ADDRESS: catalog:8481
       LIBRARY_ADDRESS: library:8482
+      GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8480}:8480"
@@ -75,6 +78,35 @@ services:
       catalog:
         condition: service_healthy
       library:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8480/api/v1/ready"]
+
+  # The three services in one container. It replaces catalog, library, and gateway, so don't start them together.
+  all-in-one:
+    profiles: [all-in-one]
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: all-in-one
+    environment:
+      CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
+      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
+      CATALOG_USER_AGENT: ${CATALOG_USER_AGENT:-}
+      CATALOG_GOOGLE_BOOKS_API_KEY: ${CATALOG_GOOGLE_BOOKS_API_KEY:-}
+      LIBRARY_DB_URL: jdbc:postgresql://postgres:5432/library
+      LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
+      INSTANCE_NAME: ${INSTANCE_NAME:-}
+      REGISTRATION_MODE: ${REGISTRATION_MODE:-}
+      GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    volumes:
+      - catalog-covers:/data/covers
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8480}:8480"
+    depends_on:
+      postgres:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck

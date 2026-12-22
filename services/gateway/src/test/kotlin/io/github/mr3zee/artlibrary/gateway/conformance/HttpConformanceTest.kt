@@ -1,0 +1,304 @@
+package io.github.mr3zee.artlibrary.gateway.conformance
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.AddItemResponse
+import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.client.memory.MemorySeed
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import kotlinx.coroutines.runBlocking
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.test.fail
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+/**
+ * Sends the same calls to [InMemoryGateway] and to the HTTP client. The HTTP client talks to the real gateway, whose
+ * services have a second [InMemoryGateway]. Each call must have the same result or the same error in both.
+ *
+ * So the tests check the client, the gateway, and the conversions between them. The rules of the library have
+ * their tests in `shared/client` and in the services.
+ */
+class HttpConformanceTest {
+    private object FixedClock : Clock {
+        override fun now() = Instant.parse("2026-12-22T10:00:00.123456789Z")
+    }
+
+    private class Both(private val memory: GatewayApi, private val http: GatewayApi) {
+        /** Returns the result. Both calls must succeed. */
+        suspend fun <T> same(call: suspend GatewayApi.() -> T): T {
+            val expected = memory.call()
+            val actual = http.call()
+            assertEquals(withoutCoverUrl(expected), withoutCoverUrl(actual))
+            return actual
+        }
+
+        suspend fun sameError(status: Int, code: ApiErrorCode, call: suspend GatewayApi.() -> Any?) {
+            assertEquals(status to code, memory.error(call), "in memory")
+            assertEquals(status to code, http.error(call), "over HTTP")
+        }
+
+        private suspend fun GatewayApi.error(call: suspend GatewayApi.() -> Any?): Pair<Int?, ApiErrorCode?> = try {
+            val result = call()
+            fail("The call returned $result")
+        } catch (e: GatewayException) {
+            e.status to e.error?.code
+        }
+
+        /** The in-memory gateway has the image in the URL. */
+        private fun withoutCoverUrl(result: Any?): Any? = when (result) {
+            is BookCover -> result.copy(coverUrl = "")
+            is BookEdition -> result.copy(cover = result.cover?.copy(coverUrl = ""))
+            is AddItemResponse -> result.copy(
+                change = result.change.copy(editions = result.change.editions.map { withoutCoverUrl(it) as BookEdition }),
+            )
+
+            is Library -> result.copy(editions = result.editions.map { withoutCoverUrl(it) as BookEdition })
+            else -> result
+        }
+    }
+
+    private fun conformance(
+        seed: MemorySeed = MemorySeed.DEMO,
+        mode: RegistrationMode = RegistrationMode.OPEN,
+        test: suspend Both.() -> Unit,
+    ) {
+        fun memory() = InMemoryGateway(seed, signedIn = false, mode, clock = FixedClock)
+        val services = MemoryServices(memory())
+        RunningGateway(services.catalog, services.library, services.accounts).use { gateway ->
+            GatewayClient(gateway.url).use { client ->
+                runBlocking {
+                    val both = Both(memory(), client)
+                    if (seed == MemorySeed.DEMO) both.same { auth.login(demoLogin) }
+                    both.test()
+                }
+            }
+        }
+    }
+
+    private val demoLogin = LoginRequest(InMemoryGateway.DEMO_USER_NAME, InMemoryGateway.DEMO_PASSWORD)
+    private val dune = "9780441172719"
+
+    @Test
+    fun accounts() = conformance(MemorySeed.EMPTY, RegistrationMode.INVITE) {
+        val password = "0123456789"
+        assertEquals(false, same { auth.instance() }.hasAccounts)
+        sameError(401, ApiErrorCode.UNAUTHENTICATED) { auth.me() }
+        same { auth.register(RegisterRequest("first", password, " First ")) }
+        same { auth.me() }
+        same { auth.updateProfile("New name ✓") }
+        assertEquals("New name ✓", same { auth.me() }.displayName)
+        sameError(403, ApiErrorCode.WRONG_PASSWORD) { auth.changePassword(ChangePasswordRequest("wrong", password)) }
+        same { auth.changePassword(ChangePasswordRequest(password, "new-password")) }
+        val invite = same { auth.createInvite() }
+        same { auth.logout() }
+        same { auth.logout() }
+        sameError(401, ApiErrorCode.UNAUTHENTICATED) { auth.me() }
+
+        sameError(401, ApiErrorCode.INVALID_CREDENTIALS) { auth.login(LoginRequest("first", password)) }
+        same { auth.login(LoginRequest("first", "new-password")) }
+        sameError(404, ApiErrorCode.INVALID_INVITE) { auth.register(RegisterRequest("second", password, "Second")) }
+        // A failed registration doesn't end the session.
+        same { auth.me() }
+        val second = RegisterRequest("second", password, "Second", invite.code)
+        sameError(409, ApiErrorCode.USER_NAME_TAKEN) { auth.register(second.copy(userName = "first")) }
+        same { auth.register(second) }
+        sameError(403, ApiErrorCode.FORBIDDEN) { auth.createInvite() }
+        assertEquals(true, same { auth.instance() }.hasAccounts)
+    }
+
+    @Test
+    fun closedRegistration() = conformance(mode = RegistrationMode.CLOSED) {
+        sameError(403, ApiErrorCode.REGISTRATION_CLOSED) {
+            auth.register(RegisterRequest("second", "0123456789", "Second"))
+        }
+    }
+
+    @Test
+    fun items() = conformance {
+        val library = same { library.getLibrary() }
+        assertTrue(library.items.any { it.reads.isNotEmpty() } && library.editions.isNotEmpty())
+        val shelf = library.shelves[0].id
+        val withReads = library.items.first { it.reads.isNotEmpty() }.id
+
+        val owned = library.editions.mapNotNull { it.isbn13 }
+        val isbn = same { books.search("a", limit = 50) }.firstNotNullOf { it.isbn13?.takeIf { new -> new !in owned } }
+        val edition = same { books.lookup(isbn) }
+        val added = same { this.library.addItem(edition.id, ItemTarget(ItemPlace.Cart, 0)) }
+        assertEquals(listOf(edition), added.change.editions)
+        sameError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { this.library.addItem(edition.id, ItemTarget(ItemPlace.Cart, 0)) }
+        sameError(404, ApiErrorCode.EDITION_NOT_FOUND) { this.library.addItem("no", ItemTarget(ItemPlace.Cart, 0)) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.addItem(edition.id, ItemTarget(ItemPlace.OnShelf("no"), 0)) }
+        sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) {
+            this.library.setStatus(added.itemId, StatusRef.BuiltIn(BuiltInStatus.READ))
+        }
+        sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.addRead(added.itemId, ReadRequest("2015")) }
+        same { this.library.moveItem(added.itemId, ItemTarget(ItemPlace.OnShelf(shelf), 1)) }
+        sameError(409, ApiErrorCode.ITEM_HAS_READS) { this.library.moveItem(withReads, ItemTarget(ItemPlace.Cart, 0)) }
+        for (status in BuiltInStatus.entries) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
+        for (format in BookFormat.entries + null) same { this.library.setFormat(added.itemId, format) }
+
+        val read = same { this.library.addRead(added.itemId, ReadRequest("2015-03", 7, " Line 1\nLine 2 ✓ ")) }
+        same { this.library.addRead(added.itemId, ReadRequest("2016")) }
+        same { this.library.updateRead(read.readId, ReadRequest("2017-01-31", review = " ")) }
+        same { this.library.deleteRead(read.readId) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.deleteRead(read.readId) }
+        same { this.library.removeItem(added.itemId) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.removeItem("a/b?c#d ü") }
+        same { this.library.getLibrary() }
+    }
+
+    @Test
+    fun shelvesAndStatuses() = conformance {
+        val before = same { library.getLibrary() }
+        val shelf = before.shelves[0]
+        val created = same { library.createShelf(" Poems & more ", 1) }
+        same { library.renameShelf(created.shelfId, "Poems") }
+        same { library.moveShelf(created.shelfId, Int.MAX_VALUE) }
+        same { library.reorderShelf(shelf.id, shelf.itemIds.reversed()) }
+        sameError(409, ApiErrorCode.SHELF_CHANGED) { library.reorderShelf(shelf.id, shelf.itemIds.drop(1)) }
+        sameError(409, ApiErrorCode.SHELF_NOT_DELETABLE) { library.deleteShelf(shelf.id) }
+        sameError(400, ApiErrorCode.BAD_REQUEST) { library.deleteShelf(shelf.id, shelf.id) }
+        same { library.deleteShelf(shelf.id, created.shelfId) }
+        val empty = same { library.createShelf("Empty", 0) }
+        same { library.deleteShelf(empty.shelfId) }
+
+        val status = same { library.createCustomStatus(CustomStatusRequest("Lent", "#AABBCC")) }
+        same { library.setStatus(shelf.itemIds[0], StatusRef.Custom(status.statusId)) }
+        same { library.updateCustomStatus(status.statusId, CustomStatusRequest("Lent out", "#000000")) }
+        same { library.deleteCustomStatus(status.statusId, BuiltInStatus.DROPPED) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { library.deleteCustomStatus(status.statusId, BuiltInStatus.DROPPED) }
+        repeat(20 - before.customStatuses.size) {
+            same { library.createCustomStatus(CustomStatusRequest("Status $it", "#112233")) }
+        }
+        sameError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) {
+            library.createCustomStatus(CustomStatusRequest("One more", "#112233"))
+        }
+        same { library.getLibrary() }
+    }
+
+    @Test
+    fun books() = conformance {
+        same { books.lookup("0-441-17271-7") }
+        sameError(404, ApiErrorCode.EDITION_NOT_FOUND) { books.lookup("9780000000002") }
+        val found = same { books.search("dune") }
+        assertEquals(1, same { books.search("a", limit = 1) }.size)
+        assertEquals(emptyList(), same { books.search("no & such = book?") })
+        same { books.importBook(ImportBookRequest(found.first().source, found.first().sourceKey)) }
+        sameError(404, ApiErrorCode.EDITION_NOT_FOUND) {
+            books.importBook(ImportBookRequest(BookSource.OPEN_LIBRARY, "OL999999999M"))
+        }
+
+        val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) + ByteArray(100_000)
+        val cover = same { books.uploadCover(png, "image/png") }
+        assertEquals("/api/v1/covers/${cover.key}", cover.coverUrl)
+        val request = ManualBookRequest(
+            title = "T",
+            subtitle = "S",
+            authors = listOf("A", "Б"),
+            publisher = "P",
+            publishDate = "2015-03",
+            pageCount = 9,
+            language = "en",
+            heightMm = 1,
+            widthMm = 2,
+            thicknessMm = 3,
+            coverKey = cover.key,
+            isbn13 = dune,
+        )
+        val manual = same { books.createManual(request) }
+        assertEquals(cover, manual.cover)
+        sameError(409, ApiErrorCode.COVER_NOT_FOUND) { books.updateManual(manual.id, request.copy(coverKey = "no")) }
+        same { books.updateManual(manual.id, ManualBookRequest("Only a title")) }
+        sameError(404, ApiErrorCode.EDITION_NOT_FOUND) { books.updateManual("no", request) }
+        sameError(403, ApiErrorCode.FORBIDDEN) {
+            books.updateManual(library.getLibrary().editions.first().id, request)
+        }
+    }
+
+    // The in-memory gateway uses up an ID for a wrong value, so these calls are in their own test.
+    @Test
+    fun wrongValues() = conformance {
+        suspend fun wrong(call: suspend GatewayApi.() -> Any?) = sameError(400, ApiErrorCode.BAD_REQUEST, call)
+
+        wrong { auth.updateProfile(" ") }
+        wrong { auth.changePassword(ChangePasswordRequest("", "short")) }
+        wrong { auth.register(RegisterRequest("X", "0123456789", "X")) }
+        wrong { library.addItem("no", ItemTarget(ItemPlace.Cart, -1)) }
+        wrong { library.moveItem("no", ItemTarget(ItemPlace.Cart, -1)) }
+        wrong { library.addRead("no", ReadRequest("2015-02-30")) }
+        wrong { library.updateRead("no", ReadRequest("2015", rating = 0)) }
+        wrong { library.createShelf("", 0) }
+        wrong { library.renameShelf("no", "a\nb") }
+        wrong { library.moveShelf("no", -1) }
+        wrong { library.createCustomStatus(CustomStatusRequest("a", "red")) }
+        wrong { library.updateCustomStatus("no", CustomStatusRequest("", "#112233")) }
+        wrong { books.search(" ") }
+        wrong { books.search("a", limit = 51) }
+        wrong { books.importBook(ImportBookRequest(BookSource.MANUAL, "a")) }
+        wrong { books.createManual(ManualBookRequest("")) }
+        wrong { books.updateManual("no", ManualBookRequest("T", isbn13 = "1")) }
+        sameError(400, ApiErrorCode.INVALID_ISBN) { books.lookup("123") }
+        sameError(400, ApiErrorCode.INVALID_COVER) { books.uploadCover(byteArrayOf(1), "image/png") }
+        for (type in listOf("image/gif", "", "?")) {
+            sameError(415, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE) { books.uploadCover(byteArrayOf(1), type) }
+        }
+        sameError(413, ApiErrorCode.PAYLOAD_TOO_LARGE) { books.uploadCover(ByteArray(2 * 1024 * 1024 + 1), "image/png") }
+    }
+
+    @Test
+    fun everyCallNeedsSession() = conformance {
+        same { auth.logout() }
+        val target = ItemTarget(ItemPlace.Cart, 0)
+        val calls = listOf<suspend GatewayApi.() -> Any?>(
+            { auth.me() },
+            { auth.updateProfile("") },
+            { auth.changePassword(ChangePasswordRequest("", "")) },
+            { auth.createInvite() },
+            { library.getLibrary() },
+            { library.addItem("no", target) },
+            { library.moveItem("no", target) },
+            { library.removeItem("no") },
+            { library.setStatus("no", StatusRef.Custom("no")) },
+            { library.setFormat("no", null) },
+            { library.addRead("no", ReadRequest("")) },
+            { library.updateRead("no", ReadRequest("")) },
+            { library.deleteRead("no") },
+            { library.createShelf("", 0) },
+            { library.renameShelf("no", "") },
+            { library.moveShelf("no", 0) },
+            { library.reorderShelf("no", emptyList()) },
+            { library.deleteShelf("no") },
+            { library.createCustomStatus(CustomStatusRequest("", "")) },
+            { library.updateCustomStatus("no", CustomStatusRequest("", "")) },
+            { library.deleteCustomStatus("no", BuiltInStatus.READ) },
+            { books.lookup("") },
+            { books.search("") },
+            { books.importBook(ImportBookRequest(BookSource.MANUAL, "")) },
+            { books.createManual(ManualBookRequest("")) },
+            { books.updateManual("no", ManualBookRequest("")) },
+            { books.uploadCover(byteArrayOf(), "image/png") },
+        )
+        for (call in calls) sameError(401, ApiErrorCode.UNAUTHENTICATED, call)
+    }
+}

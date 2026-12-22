@@ -18,12 +18,15 @@
 |---|---|---|---|
 | WP1 | Build skeleton: Gradle modules, one gRPC call through kotlinx-rpc, Kotlin to TypeScript export, Compose file, CI | | Done |
 | WPC | Contracts: `.proto` files, gateway HTTP types, client API interfaces, in-memory implementation of the client API, domain types | WP1 | Done |
-| WP2 | `catalog` service: ISBN and title lookup, edition cache, cover storage | WPC | In progress |
-| WP3 | `library` service: accounts, sessions, items, reads, statuses, shelves, positions | WPC | In progress |
-| WP4 | `gateway` service and the HTTP client in `shared/client`: HTTP API, sign-in, covers | WPC | In progress |
-| WP5a | View models and web scene on the in-memory client API: design tokens, room, bookcase, books, cart, open book with library card, drag, tidy-up. First visual demo | WPC | In progress |
-| WP5c | Scale and craft pass on the scene: a test with 2,000 books (P-030), then material detail, light, motion with weight, textures at the resolution of the screen (P-029) | WP5a | Planned |
-| WP5b | Web scene, editing: reads, status, shelves, card catalog, sign-in, settings | WP5a, stakeholder feedback | Planned |
-| WP6 | Integration: web scene on the real API, web app in the image, end-to-end tests | WP2, WP3, WP4, WP5b | Planned |
+| WP2 | `catalog` service: ISBN and title lookup, edition cache, cover storage | WPC | Done |
+| WP3 | `library` service: accounts, sessions, items, reads, statuses, shelves, positions | WPC | Done |
+| WP4 | `gateway` service and the HTTP client in `shared/client`: HTTP API, sign-in, covers | WPC | Done |
+| WP5a | View models and web scene on the in-memory client API: design tokens, room, bookcase, books, cart, open book with library card, drag, tidy-up. First visual demo | WPC | Done |
+| WP5c | Scale and craft pass on the DOM scene: demo data with 2,000 books, sounds, settings store. The DOM renderer of this pass isn't merged (P-033) | WP5a | Stopped |
+| WP5d | WebGL renderer for the scene on the existing view models: materials, lamp light and shadows, 2,000 books, DOM mirror for accessibility (P-033, T-074, T-075) | WP5c | In progress |
+| WP5b-1 | View models for editing: reads, status, format, shelves, card catalog, sign-in and registration, settings | WP5d | In progress |
+| WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects | WP5b-1, WP5d | Planned |
+| WP6a | Integration of the services: end-to-end tests on the real services through the HTTP client, the web app in the image, the page security policy | WP2, WP3, WP4 | Done |
+| WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b-2, WP6a | Planned |
 
 Each work package ends with a review by a separate agent and a green CI run.

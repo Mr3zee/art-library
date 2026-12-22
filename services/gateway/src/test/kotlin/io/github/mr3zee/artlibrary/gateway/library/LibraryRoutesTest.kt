@@ -1,0 +1,710 @@
+package io.github.mr3zee.artlibrary.gateway.library
+
+import com.google.protobuf.kotlin.toTimestamp
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.library.AddItemResponse
+import io.github.mr3zee.artlibrary.api.library.AddReadResponse
+import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.Edition
+import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
+import io.github.mr3zee.artlibrary.gateway.FakeSessions
+import io.github.mr3zee.artlibrary.gateway.TimeLimits
+import io.github.mr3zee.artlibrary.gateway.assertError
+import io.github.mr3zee.artlibrary.gateway.assertErrors
+import io.github.mr3zee.artlibrary.gateway.json
+import io.github.mr3zee.artlibrary.gateway.read
+import io.github.mr3zee.artlibrary.gateway.signedIn
+import io.github.mr3zee.artlibrary.gateway.testGateway
+import io.github.mr3zee.artlibrary.gateway.unused
+import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
+import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
+import io.github.mr3zee.artlibrary.library.v1.BookFormat
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.Cart
+import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.CustomStatus
+import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
+import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteReadResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
+import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.LibraryChange
+import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
+import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.Read
+import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.RemoveItemResponse
+import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
+import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
+import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.Shelf
+import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
+import io.github.mr3zee.artlibrary.library.v1.Target
+import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateReadResponse
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.ktor.client.HttpClient
+import io.ktor.client.request.put
+import io.ktor.client.request.request
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.delay
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.Instant
+import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
+import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
+import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
+import io.github.mr3zee.artlibrary.domain.BookFormat as ApiBookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus as ApiBuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.AddItemResponse as ProtoAddItemResponse
+import io.github.mr3zee.artlibrary.library.v1.AddReadResponse as ProtoAddReadResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse as ProtoCreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse as ProtoCreateShelfResponse
+
+private val smallChange = LibraryChange { revision = 5 }
+
+/** Records each request and returns [result]. */
+private class FakeLibrary(private val result: LibraryChange = smallChange) : LibraryService by unused() {
+    val requests = mutableListOf<Any>()
+    var failure: GrpcStatusCode? = null
+    var library = GetLibraryResponse {
+        cart = Cart {}
+        customStatuses = CustomStatuses {}
+    }
+
+    private fun record(request: Any): LibraryChange {
+        requests += request
+        failure?.let { throw it.asException("text") }
+        return result
+    }
+
+    override suspend fun getLibrary(message: GetLibraryRequest) = record(message).let { library }
+
+    override suspend fun addItem(message: AddItemRequest) = record(message).let {
+        ProtoAddItemResponse {
+            itemId = "new"
+            change = it
+        }
+    }
+
+    override suspend fun addRead(message: AddReadRequest) = record(message).let {
+        ProtoAddReadResponse {
+            readId = "new"
+            change = it
+        }
+    }
+
+    override suspend fun createShelf(message: CreateShelfRequest) = record(message).let {
+        ProtoCreateShelfResponse {
+            shelfId = "new"
+            change = it
+        }
+    }
+
+    override suspend fun createCustomStatus(message: CreateCustomStatusRequest) = record(message).let {
+        ProtoCreateCustomStatusResponse {
+            statusId = "new"
+            change = it
+        }
+    }
+
+    override suspend fun moveItem(message: MoveItemRequest) = record(message).let { MoveItemResponse { change = it } }
+    override suspend fun removeItem(message: RemoveItemRequest) = record(message).let { RemoveItemResponse { change = it } }
+    override suspend fun setStatus(message: SetStatusRequest) = record(message).let { SetStatusResponse { change = it } }
+    override suspend fun setFormat(message: SetFormatRequest) = record(message).let { SetFormatResponse { change = it } }
+    override suspend fun updateRead(message: UpdateReadRequest) = record(message).let { UpdateReadResponse { change = it } }
+    override suspend fun deleteRead(message: DeleteReadRequest) = record(message).let { DeleteReadResponse { change = it } }
+    override suspend fun renameShelf(message: RenameShelfRequest) = record(message).let { RenameShelfResponse { change = it } }
+    override suspend fun moveShelf(message: MoveShelfRequest) = record(message).let { MoveShelfResponse { change = it } }
+    override suspend fun reorderShelf(message: ReorderShelfRequest) =
+        record(message).let { ReorderShelfResponse { change = it } }
+
+    override suspend fun deleteShelf(message: DeleteShelfRequest) = record(message).let { DeleteShelfResponse { change = it } }
+    override suspend fun updateCustomStatus(message: UpdateCustomStatusRequest) =
+        record(message).let { UpdateCustomStatusResponse { change = it } }
+
+    override suspend fun deleteCustomStatus(message: DeleteCustomStatusRequest) =
+        record(message).let { DeleteCustomStatusResponse { change = it } }
+}
+
+/** Has each edition whose ID doesn't start with `missing`. */
+private class FakeCatalog : CatalogService by unused() {
+    val requests = CopyOnWriteArrayList<List<String>>()
+    var failure: GrpcStatusCode? = null
+
+    override suspend fun getEditions(message: GetEditionsRequest): GetEditionsResponse {
+        requests += message.ids
+        failure?.let { throw it.asException() }
+        val (missing, found) = message.ids.partition { it.startsWith("missing") }
+        return GetEditionsResponse {
+            editions = found.map { protoEdition(it) }
+            missingIds = missing
+        }
+    }
+}
+
+private fun protoEdition(editionId: String) = Edition {
+    id = editionId
+    title = "T"
+    source = EditionSource.MANUAL
+    sourceKey = editionId
+}
+
+private fun edition(id: String) = BookEdition(id, "T", source = BookSource.MANUAL, sourceKey = id)
+
+/** @property request `METHOD path`, with the path after `/api/v1/library` */
+private class Change(
+    val request: String,
+    val body: String?,
+    val expected: Any,
+    val errors: Map<GrpcStatusCode, Pair<Int, ApiErrorCode>>,
+    val created: Boolean = false,
+)
+
+private const val ADD_ITEM = """{"editionId":"e","target":{"place":{"type":"SHELF","shelfId":"s"},"index":2}}"""
+
+private val notFound = GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND)
+
+private fun conflict(code: ApiErrorCode) = GrpcStatusCode.FAILED_PRECONDITION to (409 to code)
+
+class LibraryRoutesTest {
+    private val library = FakeLibrary()
+    private val catalog = FakeCatalog()
+
+    private suspend fun HttpClient.send(request: String, body: String? = null): HttpResponse {
+        val (method, path) = request.split(' ')
+        return request("/api/v1/library$path") {
+            this.method = HttpMethod(method)
+            signedIn()
+            body?.let { json(it) }
+        }
+    }
+
+    private val changes = listOf(
+        Change(
+            "POST /items",
+            ADD_ITEM,
+            AddItemRequest {
+                accountId = ACCOUNT_ID
+                editionId = "e"
+                target = Target {
+                    place = Place { kind = Place.Kind.ShelfId("s") }
+                    index = 2
+                }
+            },
+            mapOf(notFound, GrpcStatusCode.ALREADY_EXISTS to (409 to ApiErrorCode.ALREADY_IN_LIBRARY)),
+            created = true,
+        ),
+        Change(
+            "PUT /items/i%2F1/place",
+            """{"target":{"place":{"type":"CART"},"index":0}}""",
+            MoveItemRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i/1"
+                target = Target {
+                    place = Place { kind = Place.Kind.Cart(OnCart {}) }
+                    index = 0
+                }
+            },
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_HAS_READS)),
+        ),
+        Change(
+            "DELETE /items/i",
+            null,
+            RemoveItemRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "PUT /items/i/status",
+            """{"status":{"type":"BUILT_IN","status":"POSTPONED"}}""",
+            SetStatusRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                status = ItemStatus { kind = ItemStatus.Kind.BuiltIn(BuiltInStatus.POSTPONED) }
+            },
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+        ),
+        Change(
+            "PUT /items/i/status",
+            """{"status":{"type":"CUSTOM","statusId":"c"}}""",
+            SetStatusRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                status = ItemStatus { kind = ItemStatus.Kind.CustomStatusId("c") }
+            },
+            emptyMap(),
+        ),
+        Change(
+            "PUT /items/i/format",
+            """{"format":"EBOOK"}""",
+            SetFormatRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                format = BookFormat.EBOOK
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "PUT /items/i/format",
+            """{"format":null}""",
+            SetFormatRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+            },
+            emptyMap(),
+        ),
+        Change(
+            "POST /items/i/reads",
+            """{"date":"2015-03","rating":7,"review":" Good.\n"}""",
+            AddReadRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                content = ReadContent {
+                    date = "2015-03"
+                    rating = 7
+                    review = "Good."
+                }
+            },
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+            created = true,
+        ),
+        Change(
+            "PUT /reads/r",
+            """{"date":"2015","review":" "}""",
+            UpdateReadRequest {
+                accountId = ACCOUNT_ID
+                readId = "r"
+                content = ReadContent { date = "2015" }
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "DELETE /reads/r",
+            null,
+            DeleteReadRequest {
+                accountId = ACCOUNT_ID
+                readId = "r"
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "POST /shelves",
+            """{"name":" Poems ","index":1}""",
+            CreateShelfRequest {
+                accountId = ACCOUNT_ID
+                name = "Poems"
+                index = 1
+            },
+            emptyMap(),
+            created = true,
+        ),
+        Change(
+            "PUT /shelves/s/name",
+            """{"name":" Poems "}""",
+            RenameShelfRequest {
+                accountId = ACCOUNT_ID
+                shelfId = "s"
+                name = "Poems"
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "PUT /shelves/s/index",
+            """{"index":2147483647}""",
+            MoveShelfRequest {
+                accountId = ACCOUNT_ID
+                shelfId = "s"
+                index = Int.MAX_VALUE
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "PUT /shelves/s/items",
+            """{"itemIds":["b","a"]}""",
+            ReorderShelfRequest {
+                accountId = ACCOUNT_ID
+                shelfId = "s"
+                itemIds = listOf("b", "a")
+            },
+            mapOf(notFound, conflict(ApiErrorCode.SHELF_CHANGED)),
+        ),
+        Change(
+            "DELETE /shelves/s?moveItemsTo=t",
+            null,
+            DeleteShelfRequest {
+                accountId = ACCOUNT_ID
+                shelfId = "s"
+                moveItemsToShelfId = "t"
+            },
+            mapOf(notFound, conflict(ApiErrorCode.SHELF_NOT_DELETABLE)),
+        ),
+        Change(
+            "DELETE /shelves/s?moveItemsTo=%20",
+            null,
+            DeleteShelfRequest {
+                accountId = ACCOUNT_ID
+                shelfId = "s"
+            },
+            emptyMap(),
+        ),
+        Change(
+            "POST /statuses",
+            """{"name":" Lent ","color":"#AABBCC"}""",
+            CreateCustomStatusRequest {
+                accountId = ACCOUNT_ID
+                name = "Lent"
+                color = "#aabbcc"
+            },
+            mapOf(GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.CUSTOM_STATUS_LIMIT)),
+            created = true,
+        ),
+        Change(
+            "PUT /statuses/c",
+            """{"name":"Lent","color":"#aabbcc"}""",
+            UpdateCustomStatusRequest {
+                accountId = ACCOUNT_ID
+                statusId = "c"
+                name = "Lent"
+                color = "#aabbcc"
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "DELETE /statuses/c?replacement=DROPPED",
+            null,
+            DeleteCustomStatusRequest {
+                accountId = ACCOUNT_ID
+                statusId = "c"
+                replacement = BuiltInStatus.DROPPED
+            },
+            mapOf(notFound),
+        ),
+    )
+
+    @Test
+    fun sendsChangesToLibrary() = testGateway(catalog, library) {
+        for (change in changes) {
+            library.requests.clear()
+            val response = client.send(change.request, change.body)
+            assertEquals(if (change.created) HttpStatusCode.Created else HttpStatusCode.OK, response.status, change.request)
+            assertEquals(listOf(change.expected), library.requests, change.request)
+            if (!change.created) assertEquals(ApiLibraryChange(revision = 5), response.read(), change.request)
+        }
+        // Only the new item needs the catalog.
+        assertEquals(listOf(listOf("e")), catalog.requests)
+    }
+
+    @Test
+    fun returnsIdsOfNewEntities() = testGateway(catalog, library) {
+        val change = ApiLibraryChange(revision = 5)
+        suspend fun post(path: String) = changes.first { it.request == "POST $path" }.let { client.send(it.request, it.body) }
+
+        assertEquals(AddItemResponse("new", change.copy(editions = listOf(edition("e")))), post("/items").read())
+        assertEquals(AddReadResponse("new", change), post("/items/i/reads").read())
+        assertEquals(CreateShelfResponse("new", change), post("/shelves").read())
+        assertEquals(CreateCustomStatusResponse("new", change), post("/statuses").read())
+    }
+
+    @Test
+    fun reportsErrorsOfChanges() = testGateway(catalog, library) {
+        for (change in changes) {
+            assertErrors(change.errors, { library.failure = it }) { client.send(change.request, change.body) }
+        }
+    }
+
+    @Test
+    fun checksValues() = testGateway {
+        val requests = listOf(
+            "POST /items" to ADD_ITEM.replace("2}", "-1}"),
+            "POST /items" to """{"editionId":"e"}""",
+            "POST /items" to ADD_ITEM.replace("SHELF", "BOX"),
+            "PUT /items/i/place" to """{"target":{"place":{"type":"CART"},"index":-1}}""",
+            "PUT /items/i/status" to """{"status":{"type":"BUILT_IN","status":"NEW"}}""",
+            "PUT /items/i/status" to """{"status":null}""",
+            "PUT /items/i/format" to "{}",
+            "PUT /items/i/format" to """{"format":"SCROLL"}""",
+            "POST /items/i/reads" to """{"date":"2015-13"}""",
+            "POST /items/i/reads" to """{"date":"2015","rating":11}""",
+            "PUT /reads/r" to """{"date":"2015","review":"${"a".repeat(10_001)}"}""",
+            "POST /shelves" to """{"name":" ","index":0}""",
+            "POST /shelves" to """{"name":"a","index":-1}""",
+            "PUT /shelves/s/name" to """{"name":"${"a".repeat(61)}"}""",
+            "PUT /shelves/s/index" to """{"index":-1}""",
+            "PUT /shelves/s/items" to """{"itemIds":[null]}""",
+            "POST /statuses" to """{"name":"a","color":"red"}""",
+            "PUT /statuses/c" to """{"name":"","color":"#aabbcc"}""",
+            "DELETE /statuses/c" to null,
+            "DELETE /statuses/c?replacement=read" to null,
+        )
+        for ((request, body) in requests) {
+            client.send(request, body).assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        }
+    }
+
+    @Test
+    fun checksEditionBeforeLibrary() = testGateway(catalog) {
+        client.send("POST /items", ADD_ITEM.replace("\"e\"", "\"missing\""))
+            .assertError(HttpStatusCode.NotFound, ApiErrorCode.EDITION_NOT_FOUND)
+
+        catalog.failure = GrpcStatusCode.UNAVAILABLE
+        client.send("POST /items", ADD_ITEM)
+            .assertError(HttpStatusCode.ServiceUnavailable, ApiErrorCode.SERVICE_UNAVAILABLE)
+    }
+
+    // The browser stops waiting after 15 seconds and loads the library. After that, nothing may change.
+    @Test
+    fun addsNoItemAfterTheLimitOfTheRequest() {
+        val limits = TimeLimits(request = 300.milliseconds)
+        val slowSessions = object : FakeSessions() {
+            override suspend fun resolveSession(message: ResolveSessionRequest) =
+                delay(1.seconds).let { super.resolveSession(message) }
+        }
+        testGateway(catalog, library, slowSessions, limits = limits) {
+            client.send("POST /items", ADD_ITEM)
+                .assertError(HttpStatusCode.GatewayTimeout, ApiErrorCode.SERVICE_UNAVAILABLE)
+        }
+        assertEquals(emptyList(), catalog.requests)
+
+        // Each call is shorter than the limit, but the sum isn't.
+        val sessions = object : FakeSessions() {
+            override suspend fun resolveSession(message: ResolveSessionRequest) =
+                delay(200.milliseconds).let { super.resolveSession(message) }
+        }
+        val slowCatalog = object : CatalogService by catalog {
+            override suspend fun getEditions(message: GetEditionsRequest) =
+                delay(200.milliseconds).let { catalog.getEditions(message) }
+        }
+        testGateway(slowCatalog, library, sessions, limits = limits) {
+            client.send("POST /items", ADD_ITEM)
+                .assertError(HttpStatusCode.GatewayTimeout, ApiErrorCode.SERVICE_UNAVAILABLE)
+        }
+        assertEquals(emptyList(), library.requests)
+    }
+
+    @Test
+    fun convertsAllPartsOfChange() {
+        val full = LibraryChange {
+            revision = 9
+            items = listOf(fullItem, cartItem)
+            removedItemIds = listOf("old")
+            shelves = listOf(
+                Shelf {
+                    id = "s"
+                    name = "S"
+                    itemIds = listOf("i")
+                },
+            )
+            shelfOrder = ShelfOrder { shelfIds = listOf("s") }
+            cart = Cart {}
+            customStatuses = CustomStatuses { statuses = listOf(customStatus) }
+        }
+        testGateway(library = FakeLibrary(full)) {
+            assertEquals(
+                ApiLibraryChange(
+                    revision = 9,
+                    items = listOf(apiFullItem, apiCartItem),
+                    removedItemIds = listOf("old"),
+                    shelves = listOf(ApiShelf("s", "S", listOf("i"))),
+                    shelfOrder = listOf("s"),
+                    // An empty cart is a change, an absent cart is not.
+                    cart = emptyList(),
+                    customStatuses = listOf(ApiCustomStatus("c", "Lent", "#aabbcc")),
+                ),
+                client.send("DELETE /items/old").read(),
+            )
+        }
+    }
+
+    @Test
+    fun returnsLibraryWithEditions() = testGateway(catalog, library) {
+        library.library = GetLibraryResponse {
+            shelves = listOf(
+                Shelf {
+                    id = "s"
+                    name = "S"
+                    itemIds = listOf("i")
+                },
+            )
+            cart = Cart { itemIds = listOf("j") }
+            items = listOf(fullItem, cartItem)
+            customStatuses = CustomStatuses { statuses = listOf(customStatus) }
+            revision = 4
+        }
+        assertEquals(
+            Library(
+                shelves = listOf(ApiShelf("s", "S", listOf("i"))),
+                cart = listOf("j"),
+                items = listOf(apiFullItem, apiCartItem),
+                customStatuses = listOf(ApiCustomStatus("c", "Lent", "#aabbcc")),
+                // The catalog doesn't have the edition of the item on the cart.
+                editions = listOf(edition("e")),
+                revision = 4,
+            ),
+            client.send("GET ").read(),
+        )
+        assertEquals(ACCOUNT_ID, (library.requests.single() as GetLibraryRequest).accountId)
+    }
+
+    @Test
+    fun getsEditionsInChunks() = testGateway(catalog, library) {
+        library.library = GetLibraryResponse {
+            cart = Cart {}
+            customStatuses = CustomStatuses {}
+            items = List(1_101) { number ->
+                Item {
+                    id = "$number"
+                    // Two items have the same edition.
+                    editionId = "${number % 1_100}"
+                    place = Place { kind = Place.Kind.Cart(OnCart {}) }
+                    addedAt = Instant.fromEpochSeconds(0).toTimestamp()
+                }
+            }
+        }
+        val editions = client.send("GET ").read<Library>().editions
+        assertEquals(List(1_100) { "$it" }, editions.map { it.id })
+        assertEquals(listOf(100, 500, 500), catalog.requests.map { it.size }.sorted())
+    }
+
+    @Test
+    fun reportsErrorsOfLibrary() = testGateway(catalog, library) {
+        assertErrors(emptyMap(), { library.failure = it }) { client.send("GET ") }
+
+        library.failure = null
+        library.library = GetLibraryResponse {
+            cart = Cart {}
+            customStatuses = CustomStatuses {}
+            items = listOf(cartItem)
+        }
+        catalog.failure = GrpcStatusCode.UNAVAILABLE
+        client.send("GET ").assertError(HttpStatusCode.ServiceUnavailable, ApiErrorCode.SERVICE_UNAVAILABLE)
+    }
+
+    @Test
+    fun getsNoEditionsForEmptyLibrary() = testGateway(library = library) {
+        assertEquals(HttpStatusCode.OK, client.send("GET ").status)
+    }
+
+    @Test
+    fun limitsSizeOfBody() = testGateway(library = library) {
+        fun body(size: Int) = """{"itemIds":["${"a".repeat(size)}"]}"""
+        client.send("PUT /shelves/s/items", body(1024 * 1024))
+            .assertError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
+        assertEquals(HttpStatusCode.OK, client.send("PUT /shelves/s/items", body(1024 * 1024 - 100)).status)
+
+        val withoutLength = object : OutgoingContent.WriteChannelContent() {
+            override val contentType = ContentType.Application.Json
+            override suspend fun writeTo(channel: ByteWriteChannel) = channel.writeStringUtf8(body(1024 * 1024))
+        }
+        client.put("/api/v1/library/shelves/s/items") {
+            signedIn()
+            setBody(withoutLength)
+        }.assertError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
+    }
+
+    private val addedAt = Instant.parse("2026-12-22T10:00:00.123456Z")
+
+    private val fullItem = Item {
+        id = "i"
+        editionId = "e"
+        place = Place { kind = Place.Kind.ShelfId("s") }
+        status = ItemStatus { kind = ItemStatus.Kind.CustomStatusId("c") }
+        format = BookFormat.AUDIOBOOK
+        reads = listOf(
+            Read {
+                id = "r2"
+                content = ReadContent {
+                    date = "2016"
+                    rating = 10
+                    review = "Good."
+                }
+            },
+            Read {
+                id = "r1"
+                content = ReadContent { date = "2015-03-14" }
+            },
+        )
+        addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
+    }
+    private val apiFullItem = LibraryItem(
+        id = "i",
+        editionId = "e",
+        place = ItemPlace.OnShelf("s"),
+        status = StatusRef.Custom("c"),
+        format = ApiBookFormat.AUDIOBOOK,
+        reads = listOf(BookRead("r2", "2016", 10, "Good."), BookRead("r1", "2015-03-14")),
+        addedAt = addedAt,
+    )
+    private val cartItem = Item {
+        id = "j"
+        editionId = "missing"
+        place = Place { kind = Place.Kind.Cart(OnCart {}) }
+        addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
+    }
+    private val apiCartItem = LibraryItem("j", "missing", ItemPlace.Cart, addedAt = addedAt)
+    private val customStatus = CustomStatus {
+        id = "c"
+        name = "Lent"
+        color = "#aabbcc"
+    }
+
+    @Test
+    fun convertsEachStatus() {
+        for (status in ApiBuiltInStatus.entries) {
+            testGateway(library = library) {
+                library.requests.clear()
+                client.send("DELETE /statuses/c?replacement=$status")
+                assertEquals("$status", (library.requests.single() as DeleteCustomStatusRequest).replacement.toString())
+            }
+        }
+    }
+
+}

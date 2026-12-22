@@ -1,0 +1,214 @@
+package io.github.mr3zee.artlibrary.gateway.covers
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.Cover
+import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
+import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.gateway.assertError
+import io.github.mr3zee.artlibrary.gateway.assertErrors
+import io.github.mr3zee.artlibrary.gateway.read
+import io.github.mr3zee.artlibrary.gateway.signedIn
+import io.github.mr3zee.artlibrary.gateway.testGateway
+import io.github.mr3zee.artlibrary.gateway.unused
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.header
+import io.ktor.client.request.post
+import io.ktor.client.request.setBody
+import io.ktor.client.statement.HttpResponse
+import io.ktor.client.statement.bodyAsBytes
+import io.ktor.http.ContentType
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.OutgoingContent
+import io.ktor.http.contentLength
+import io.ktor.http.contentType
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.io.bytestring.ByteString
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+private const val LIMIT = 2 * 1024 * 1024
+
+internal fun coverHeader(size: Long, type: String = "image/png") = ReadCoverResponse {
+    part = ReadCoverResponse.Part.Header(
+        CoverHeader {
+            contentType = type
+            totalBytes = size
+        },
+    )
+}
+
+internal fun coverChunk(bytes: ByteArray) = ReadCoverResponse { part = ReadCoverResponse.Part.Chunk(ByteString(bytes)) }
+
+class CoverRoutesTest {
+    private class FakeCatalog(private val cover: Flow<ReadCoverResponse> = flow {}) : CatalogService by unused() {
+        val keys = mutableListOf<String>()
+        val uploads = mutableListOf<UploadCoverRequest>()
+        var failure: GrpcStatusCode? = null
+
+        override fun readCover(message: ReadCoverRequest): Flow<ReadCoverResponse> {
+            keys += message.coverKey
+            return cover
+        }
+
+        override suspend fun uploadCover(message: UploadCoverRequest): UploadCoverResponse {
+            uploads += message
+            failure?.let { throw it.asException("text") }
+            return UploadCoverResponse {
+                cover = Cover {
+                    key = "k"
+                    width = 2
+                    height = 3
+                    dominantColors = listOf("#112233")
+                }
+            }
+        }
+    }
+
+    private suspend fun HttpClient.cover(key: String, tag: String? = null) = get("/api/v1/covers/$key") {
+        signedIn()
+        tag?.let { header(HttpHeaders.IfNoneMatch, it) }
+    }
+
+    private suspend fun HttpClient.upload(content: Any, type: ContentType? = ContentType.Image.PNG): HttpResponse =
+        post("/api/v1/covers") {
+            signedIn()
+            type?.let { contentType(it) }
+            setBody(content)
+        }
+
+    @Test
+    fun streamsCover() {
+        val content = ByteArray(150_000) { it.toByte() }
+        val catalog = FakeCatalog(
+            flow {
+                emit(coverHeader(content.size.toLong()))
+                content.asList().chunked(65_536).forEach { emit(coverChunk(it.toByteArray())) }
+            },
+        )
+        testGateway(catalog) {
+            val response = client.cover("Ab_-1")
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertContentEquals(content, response.bodyAsBytes())
+            assertEquals(ContentType.Image.PNG, response.contentType())
+            assertEquals(content.size.toLong(), response.contentLength())
+            assertEquals(
+                listOf("private, max-age=31536000, immutable"),
+                response.headers.getAll(HttpHeaders.CacheControl),
+            )
+            assertEquals("\"Ab_-1\"", response.headers[HttpHeaders.ETag])
+            assertEquals(listOf("nosniff"), response.headers.getAll("X-Content-Type-Options"))
+            assertEquals(listOf("Ab_-1"), catalog.keys)
+        }
+    }
+
+    @Test
+    fun hasNoBodyWhenClientHasTheCover() = testGateway {
+        for (tag in listOf("\"k\"", "W/\"k\"", "\"other\", \"k\"")) {
+            val response = client.cover("k", tag)
+            assertEquals(HttpStatusCode.NotModified, response.status)
+            assertEquals("\"k\"", response.headers[HttpHeaders.ETag])
+            assertEquals("private, max-age=31536000, immutable", response.headers[HttpHeaders.CacheControl])
+            assertEquals(0, response.bodyAsBytes().size)
+        }
+    }
+
+    @Test
+    fun sendsCoverForOtherTags() = testGateway(FakeCatalog(flow { emit(coverHeader(0)) })) {
+        for (tag in listOf("\"other\"", "*", "k")) assertEquals(HttpStatusCode.OK, client.cover("k", tag).status, tag)
+    }
+
+    @Test
+    fun reportsErrorsBeforeTheFirstByte() {
+        var failure: GrpcStatusCode? = null
+        testGateway(FakeCatalog(flow { throw checkNotNull(failure).asException("text") })) {
+            val errors = mapOf(GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND))
+            assertErrors(errors, { failure = it }) {
+                client.cover("k").also {
+                    assertEquals("no-store", it.headers[HttpHeaders.CacheControl])
+                    assertNull(it.headers[HttpHeaders.ETag])
+                }
+            }
+        }
+    }
+
+    @Test
+    fun reportsWrongStreams() {
+        val streams = listOf<Flow<ReadCoverResponse>>(
+            flow {},
+            flow { emit(coverChunk(byteArrayOf(1))) },
+            flow { emit(coverHeader(1, type = "wrong")) },
+        )
+        for (stream in streams) testGateway(FakeCatalog(stream)) {
+            val response = client.cover("k")
+            response.assertError(HttpStatusCode.InternalServerError, ApiErrorCode.INTERNAL)
+            assertEquals("no-store", response.headers[HttpHeaders.CacheControl])
+        }
+    }
+
+    @Test
+    fun rejectsMalformedKey() = testGateway {
+        for (key in listOf("a.b", "a%22b", "a%0Ab", "%2e%2e%2fa")) {
+            client.cover(key).assertError(HttpStatusCode.NotFound, ApiErrorCode.NOT_FOUND)
+        }
+    }
+
+    @Test
+    fun uploads() {
+        val catalog = FakeCatalog()
+        testGateway(catalog) {
+            val content = ByteArray(LIMIT) { it.toByte() }
+            val response = client.upload(content)
+            assertEquals(HttpStatusCode.Created, response.status)
+            assertEquals(BookCover("k", "/api/v1/covers/k", 2, 3, listOf("#112233")), response.read())
+            assertEquals("image/png", catalog.uploads.single().contentType)
+            assertContentEquals(content, catalog.uploads.single().content.toByteArray())
+
+            client.upload(byteArrayOf(1), ContentType.Image.JPEG.withParameter("a", "b"))
+            assertEquals("image/jpeg", catalog.uploads.last().contentType)
+        }
+    }
+
+    @Test
+    fun reportsErrorsOfUpload() {
+        val catalog = FakeCatalog()
+        testGateway(catalog) {
+            val errors = mapOf(GrpcStatusCode.INVALID_ARGUMENT to (400 to ApiErrorCode.INVALID_COVER))
+            assertErrors(errors, { catalog.failure = it }) { client.upload(byteArrayOf(1)) }
+        }
+    }
+
+    @Test
+    fun rejectsOtherContentTypes() = testGateway {
+        for (type in listOf(ContentType.Image.GIF, ContentType.Image.SVG, ContentType.Application.Json, null)) {
+            client.upload(byteArrayOf(1), type)
+                .assertError(HttpStatusCode.UnsupportedMediaType, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE)
+        }
+    }
+
+    @Test
+    fun rejectsLargeUploads() = testGateway {
+        client.upload(ByteArray(LIMIT + 1)).assertError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
+
+        val withoutLength = object : OutgoingContent.WriteChannelContent() {
+            override val contentType = ContentType.Image.PNG
+            override suspend fun writeTo(channel: ByteWriteChannel) = channel.writeFully(ByteArray(LIMIT + 1))
+        }
+        client.upload(withoutLength, type = null)
+            .assertError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
+    }
+}

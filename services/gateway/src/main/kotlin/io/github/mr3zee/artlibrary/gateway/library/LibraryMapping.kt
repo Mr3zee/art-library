@@ -1,0 +1,142 @@
+package io.github.mr3zee.artlibrary.gateway.library
+
+import com.google.protobuf.kotlin.toInstant
+import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.Shelf
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.PartialDate
+import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.validateIndex
+import io.github.mr3zee.artlibrary.domain.validateReview
+import io.github.mr3zee.artlibrary.gateway.orBadRequest
+import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.Read
+import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.Target
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.presence
+import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
+import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
+import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
+
+internal fun ProtoLibraryChange.toApi() = LibraryChange(
+    revision = revision,
+    items = items.map { it.toApi() },
+    removedItemIds = removedItemIds,
+    shelves = shelves.map { it.toApi() },
+    shelfOrder = if (presence.hasShelfOrder) shelfOrder.shelfIds else null,
+    cart = if (presence.hasCart) cart.itemIds else null,
+    customStatuses = if (presence.hasCustomStatuses) customStatuses.statuses.map { it.toApi() } else null,
+)
+
+internal fun ProtoShelf.toApi() = Shelf(id, name, itemIds)
+
+internal fun ProtoCustomStatus.toApi() = CustomStatus(id, name, color)
+
+internal fun Item.toApi() = LibraryItem(
+    id = id,
+    editionId = editionId,
+    place = place.toApi(),
+    status = if (presence.hasStatus) status.toApi() else null,
+    format = if (presence.hasFormat) format.toApi() else null,
+    reads = reads.map { it.toApi() },
+    addedAt = addedAt.toInstant(),
+)
+
+private fun Read.toApi() = BookRead(
+    id = id,
+    date = content.date,
+    rating = content.rating.takeIf { content.presence.hasRating },
+    review = content.review.takeIf { content.presence.hasReview },
+)
+
+private fun Place.toApi(): ItemPlace = when (val kind = kind) {
+    is Place.Kind.Cart -> ItemPlace.Cart
+    is Place.Kind.ShelfId -> ItemPlace.OnShelf(kind.value)
+    null -> error("The library returned an item without a place.")
+}
+
+private fun ItemStatus.toApi(): StatusRef = when (val kind = kind) {
+    is ItemStatus.Kind.BuiltIn -> StatusRef.BuiltIn(kind.value.toApi())
+    is ItemStatus.Kind.CustomStatusId -> StatusRef.Custom(kind.value)
+    null -> error("The library returned an item with an empty status.")
+}
+
+private fun ProtoBuiltInStatus.toApi(): BuiltInStatus = when (this) {
+    ProtoBuiltInStatus.UNREAD -> BuiltInStatus.UNREAD
+    ProtoBuiltInStatus.READING -> BuiltInStatus.READING
+    ProtoBuiltInStatus.READ -> BuiltInStatus.READ
+    ProtoBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
+    ProtoBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
+    ProtoBuiltInStatus.UNSPECIFIED, is ProtoBuiltInStatus.UNRECOGNIZED -> error("The library returned the status $this.")
+}
+
+private fun ProtoBookFormat.toApi(): BookFormat = when (this) {
+    ProtoBookFormat.PAPER -> BookFormat.PAPER
+    ProtoBookFormat.EBOOK -> BookFormat.EBOOK
+    ProtoBookFormat.AUDIOBOOK -> BookFormat.AUDIOBOOK
+    ProtoBookFormat.UNSPECIFIED, is ProtoBookFormat.UNRECOGNIZED -> error("The library returned the format $this.")
+}
+
+internal fun BuiltInStatus.toProto(): ProtoBuiltInStatus = when (this) {
+    BuiltInStatus.UNREAD -> ProtoBuiltInStatus.UNREAD
+    BuiltInStatus.READING -> ProtoBuiltInStatus.READING
+    BuiltInStatus.READ -> ProtoBuiltInStatus.READ
+    BuiltInStatus.POSTPONED -> ProtoBuiltInStatus.POSTPONED
+    BuiltInStatus.DROPPED -> ProtoBuiltInStatus.DROPPED
+}
+
+internal fun BookFormat.toProto(): ProtoBookFormat = when (this) {
+    BookFormat.PAPER -> ProtoBookFormat.PAPER
+    BookFormat.EBOOK -> ProtoBookFormat.EBOOK
+    BookFormat.AUDIOBOOK -> ProtoBookFormat.AUDIOBOOK
+}
+
+internal fun StatusRef.toProto(): ItemStatus {
+    val protoKind = when (this) {
+        is StatusRef.BuiltIn -> ItemStatus.Kind.BuiltIn(status.toProto())
+        is StatusRef.Custom -> ItemStatus.Kind.CustomStatusId(statusId)
+    }
+    return ItemStatus { kind = protoKind }
+}
+
+/** Checks the index. */
+internal fun ItemTarget.toProto(): Target {
+    val validIndex = validPosition(index)
+    val protoKind = when (val place = place) {
+        ItemPlace.Cart -> Place.Kind.Cart(OnCart {})
+        is ItemPlace.OnShelf -> Place.Kind.ShelfId(place.shelfId)
+    }
+    return Target {
+        place = Place { kind = protoKind }
+        index = validIndex
+    }
+}
+
+/** Checks only that [index] isn't negative, because the gateway doesn't have the size of the list. */
+internal fun validPosition(index: Int): Int = validateIndex(index, size = Int.MAX_VALUE).orBadRequest()
+
+/** Checks and normalizes the values. */
+internal fun ReadRequest.toProto(): ReadContent {
+    val validDate = PartialDate.parse(date).orBadRequest().toString()
+    val validRating = rating?.let { Rating.of(it).orBadRequest().value }
+    val validReview = validateReview(review).orBadRequest()
+    return ReadContent {
+        date = validDate
+        validRating?.let { rating = it }
+        if (validReview.isNotEmpty()) review = validReview
+    }
+}

@@ -29,26 +29,56 @@ ports.
 
 The library owns the accounts and the sessions, and it checks each session token (T-010). The
 gateway owns only the cookie: it takes the token from the cookie and calls the library to get the
-account. Status: planned (WP3, WP4).
+account. The gateway has no cache of sessions, so the end of a session takes effect at once (T-064).
+
+A session ends 30 days after its last use (T-040). The library stores the new end only when it is more than
+5 minutes after the stored end (T-062). So a session can end up to 5 minutes earlier.
+
+### Book sources
+
+| Source | Condition | Limit for the requests |
+|---|---|---|
+| Open Library | Always | 1 request per second, or 3 when `CATALOG_USER_AGENT` has a contact (T-070) |
+| Google Books | `CATALOG_GOOGLE_BOOKS_API_KEY` has a value (T-057) | None in the catalog |
+
+- A lookup asks Open Library first, then Google Books. With both sources, Open Library gets at most 5 of the
+  8 seconds, without the time that the lookup waits for its turn (T-059).
+- The limit is for `openlibrary.org`. After a pause, the catalog can send 3 requests at once.
+- One lookup or import uses Open Library at a time. A lookup that waits for the full 8 seconds returns
+  `UNAVAILABLE` and doesn't ask Google Books.
+- Equal lookups at the same time share one request to the source.
 
 ### Cover files
 
-The catalog owns the cover files (T-032). The key of a cover is the hash of its content. The gateway
-reads a cover from the catalog with a server-streaming gRPC call, in chunks of at most 64 KiB. The
-gateway serves the cover over HTTP with an immutable cache header. The upload of a cover goes from
-the gateway to the catalog in one unary call of at most 2 MiB. Status: planned (WP2, WP4).
+The catalog owns the cover files (T-032). The gateway reads a cover from the catalog with a server-streaming
+gRPC call, in chunks of at most 64 KiB. The gateway serves the cover over HTTP with an immutable cache header.
+The upload of a cover goes from the gateway to the catalog in one unary call of at most 2 MiB.
 
-Rules for an uploaded cover:
+A stored cover has these properties, for an upload and for a download from a source (T-058, T-068):
 
-- The catalog reads the size of the image from its header before it decodes the image. An image with
-  more than 40 megapixels is an error (`COVER_MAX_PIXELS`).
-- The catalog applies the EXIF orientation, then encodes the image again without metadata. EXIF data can
-  have the location of the user.
-- The key is the hash of the stored image. The stored image can have another content type than the upload.
-- JDK 21 has no decoder and no encoder for WebP, so the catalog needs a library for it.
+- It is a JPEG with quality 0.9 and without metadata. EXIF data can have the location of the user.
+- It is upright, because the catalog applies the EXIF orientation. Transparent areas are white.
+- Its longest side has at most 2,000 pixels.
+- Its key is the SHA-256 hash of the stored bytes.
 
-When the download of a cover from a source fails, the edition has no cover. The next lookup or import of
-the edition tries the download again.
+The catalog rejects these images:
+
+- An image with more than 2 MiB or more than 40 megapixels. The catalog reads the size in pixels from the header
+  before it decodes the image.
+- An image with a side ratio above 20:1.
+- A JPEG with more than 100 scans. A large JPEG has a lower limit: the scans multiplied by the pixels are at
+  most 800 million.
+- An animated WebP.
+
+The catalog converts one image at a time. When the conversion of an upload doesn't finish in 8 seconds, the
+answer is `RESOURCE_EXHAUSTED` (T-071).
+
+Rules for the download of a cover from a source (T-069):
+
+- The catalog uses only HTTPS, and only the hosts `covers.openlibrary.org`, `archive.org`,
+  `*.us.archive.org`, and `books.google.com`. It checks the address of each redirect too.
+- When the download fails, the edition has no cover. The next lookup or import of the edition tries the
+  download again.
 
 ### Message size
 
@@ -59,16 +89,28 @@ account is one message. The default of grpc-java is 4 MiB.
 
 | Call | Limit |
 |---|---|
-| Browser to gateway | 15 seconds |
-| Gateway to a service | 10 seconds |
+| Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
+| All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
+| Gateway to a service, one call | 10 seconds, or the time that the request has left |
+| Gateway to a service, to connect | 3 seconds |
+| Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
+| Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
+
+When a request has no time left, the gateway starts no more calls and returns 504. So the gateway starts no
+change after the browser stopped waiting. For the download of a cover, the limit of 10 seconds applies to each
+message of the stream.
+
+When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
+service is back can still fail, and the next calls work.
 
 ### Errors
 
 A service reports an expected error with a gRPC status. It writes the description of a client error
 for the user, because the browser shows it. A `withTimeout` that expires in a service becomes
-`DEADLINE_EXCEEDED`. Any other exception in a service is a bug: the service
-logs it and returns `INTERNAL` without details.
+`DEADLINE_EXCEEDED`. When the database isn't available, or the connection to it breaks, the service logs a
+warning and returns `UNAVAILABLE`. Any other exception in a service is a bug: the service logs it and returns
+`INTERNAL` without details.
 
 The gateway turns the gRPC status into an HTTP status and an `ApiErrorCode`. Each call can replace
 the `ApiErrorCode`, for example `EDITION_NOT_FOUND` for `NOT_FOUND`.
@@ -82,7 +124,7 @@ the `ApiErrorCode`, for example `EDITION_NOT_FOUND` for `NOT_FOUND`.
 | `ALREADY_EXISTS`, `FAILED_PRECONDITION`, `ABORTED` | 409 | `CONFLICT` | The request conflicts with the current data |
 | `RESOURCE_EXHAUSTED` | 429 | `TOO_MANY_REQUESTS` | A limit is reached |
 | `UNAVAILABLE`, `CANCELLED` | 503 | `SERVICE_UNAVAILABLE` | A dependency isn't available. Don't use `CANCELLED`: gRPC sets it. |
-| `DEADLINE_EXCEEDED`, or no answer in 10 seconds | 504 | `SERVICE_UNAVAILABLE` | A dependency is too slow |
+| `DEADLINE_EXCEEDED`, or no answer within the time limit | 504 | `SERVICE_UNAVAILABLE` | A dependency is too slow |
 | Other | 500 | `INTERNAL` | Don't use |
 
 ### Health
@@ -95,7 +137,7 @@ the `ApiErrorCode`, for example `EDITION_NOT_FOUND` for `NOT_FOUND`.
 ## HTTP API
 
 The browser and the mobile apps call the gateway under `/api/v1`. The request and response types are in
-`shared/api`. Status: planned (WP4), except the lookup and the health routes.
+`shared/api`.
 
 ### Rules
 
@@ -111,9 +153,11 @@ The browser and the mobile apps call the gateway under `/api/v1`. The request an
 - The cookie `art_library_session` holds the session token. It has the attributes `HttpOnly`,
   `SameSite=Strict`, `Path=/api`, and `Max-Age` of 30 days. When `GATEWAY_PUBLIC_URL` starts with
   `https`, it also has `Secure`.
-- Register and login set the cookie. `GET /auth/me` sets it again, because each use of a session
+- Register and login set the cookie. `GET /auth/me` sets it again, because the use of a session
   extends the session (T-040).
-- Logout deletes the cookie. A response with the code `UNAUTHENTICATED` also deletes it, but only when the
+- Logout ends the session and deletes the cookie when the request has the cookie. When the library service
+  isn't available, logout returns 503 or 504 and keeps the cookie, so that the user can try again.
+- A response with the code `UNAUTHENTICATED` also deletes the cookie, but only when the
   request had the cookie. A request from another site doesn't have the cookie because of
   `SameSite=Strict`, and it must not sign the user out.
 - In the tables, "Yes" in the column "Session" means that a request without a valid session returns 401
@@ -131,6 +175,22 @@ The gateway protects the user against requests from other sites (CSRF):
   415.
 - The gateway sends no CORS headers.
 
+### Content Security Policy
+
+The gateway sends the header `Content-Security-Policy` with each response:
+
+| Response | Policy |
+|---|---|
+| API | Loads nothing |
+| Web app | Scripts, fonts, and requests only from the gateway. Images also from `data:` and `blob:`, because the app draws its textures. Styles also from a `<style>` element, because the app creates one with the variables of the design. No `style` attributes in HTML. |
+
+- A script can still set the styles of an element, as React does.
+- An image from another site doesn't load. The covers come from the gateway. A build with demo data shows no covers when
+  a gateway serves it.
+- The policy blocks workers and audio worklets from `blob:` URLs, and `fetch` of a `data:` URL. So a sound or a worklet
+  must be a file of the build. Vite puts small files into the script as `data:` URLs, so set `build.assetsInlineLimit`
+  to keep audio files out of it.
+
 ### Common errors
 
 The tables don't repeat these errors:
@@ -140,6 +200,8 @@ The tables don't repeat these errors:
 | 400 | `BAD_REQUEST` | All routes with a body or a query |
 | 401 | `UNAUTHENTICATED` | All routes with a session |
 | 403 | `FORBIDDEN` | All routes that change data, for a request from another site |
+| 408 | `BAD_REQUEST` | All routes with a body, when the body doesn't arrive in time |
+| 413 | `PAYLOAD_TOO_LARGE` | All routes with a body. The limit is 16 KiB for `/auth`, 2 MiB for `POST /covers`, and 1 MiB for all other routes. |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | All routes with a body |
 | 500 | `INTERNAL` | All |
 | 503, 504 | `SERVICE_UNAVAILABLE` | All |
@@ -195,9 +257,10 @@ All these routes need a session.
 | `POST /books/import` | `ImportBookRequest` | `BookResponse` | 404 `EDITION_NOT_FOUND` |
 | `POST /books/manual` | `ManualBookRequest` | 201 `BookResponse` | 409 `COVER_NOT_FOUND` |
 | `PUT /books/manual/{editionId}` | `ManualBookRequest` | `BookResponse` | 403 `FORBIDDEN`, 404 `EDITION_NOT_FOUND`, 409 `COVER_NOT_FOUND` |
-| `POST /covers` | The bytes of the image, with its content type | 201 `BookCover` | 400 `INVALID_COVER`, 413 `PAYLOAD_TOO_LARGE` |
+| `POST /covers` | The bytes of the image, with its content type | 201 `BookCover` | 400 `INVALID_COVER`, 429 `TOO_MANY_REQUESTS` |
 | `GET /covers/{key}` | | The bytes of the image | 404 `NOT_FOUND` |
 
+- For `POST /covers`, `TOO_MANY_REQUESTS` means that the catalog didn't convert the image in 8 seconds.
 - The cover of an edition has a `coverUrl`. The gateway returns the path `/api/v1/covers/{key}`. A
   client that isn't a page of the gateway adds the origin of the gateway.
 - `GET /covers/{key}` returns the headers `Cache-Control: private, max-age=31536000, immutable` and
@@ -209,9 +272,9 @@ All these routes need a session.
 
 ## Contract rules
 
-The `.proto` files have the rules and the errors of each call. The tests of the in-memory gateway in
-`shared/client` (`client/memory`) check the same rules. The tests of `library` and `catalog` must check
-them too.
+The `.proto` files have the rules and the errors of each call. The suites in `shared/client/src/gatewayTest` check
+the same rules through the client API. They run on the in-memory gateway in `shared/client`, and on the real services
+in `services/all-in-one`. The tests of `library` and `catalog` must check the rules too.
 
 ### Who checks what
 
@@ -229,10 +292,9 @@ them too.
 
 ### Failed calls
 
-- Each call to a service is one transaction. A response with a status of 400 to 499 means that the call
-  changed nothing.
-- After a status of 500 or higher, or without a response, the result of a change is unknown: the service
-  can have stored it. The client loads the library again.
+- Only a status of 400 to 499 means that nothing changed.
+- After any other failure, the result of a change is unknown: no complete response, a status of 500 or higher,
+  or a successful response that the client can't read. The client loads the library again.
 - The client never sends a `POST` again automatically.
 
 ### Index
@@ -291,15 +353,7 @@ list. The client applies it with `Library.with`.
 
 ## Configuration
 
-[README](../README.md#configuration) has the variables that the services read today. These variables are
-planned:
-
-| Variable | Default | Used by | Meaning |
-|---|---|---|---|
-| `INSTANCE_NAME` | `Art Library` | library, all-in-one | The name on the sign-in screen |
-| `REGISTRATION_MODE` | `invite` | library, all-in-one | `open`, `invite`, or `closed` (T-011). The first account can always register. |
-| `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one | The directory of the cover files. The Docker images set `/data/covers`. |
-| `GATEWAY_PUBLIC_URL` | `http://localhost:8480` | gateway, all-in-one | The address that the browser uses. With `https`, the session cookie is `Secure`. |
+[README](../README.md#configuration) has the environment variables that the services read, with their defaults.
 
 Each new configuration value has a default, also in the constructor of the configuration class. The
 exception is a secret. So a new value of one service doesn't break the launcher or the tests of another
@@ -307,7 +361,7 @@ package.
 
 ## Parallel work
 
-WP2 to WP5 run at the same time. Each package changes only its own paths:
+Each work package changes only its own paths:
 
 | Package | Paths |
 |---|---|
@@ -323,8 +377,8 @@ WP2 to WP5 run at the same time. Each package changes only its own paths:
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.
-- The end-to-end tests of the features belong to WP6. Until then, `AllInOneTest` and the CI check of the
-  images use only `/health` and `/ready`.
+- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the three real services
+  with fake book sources. The CI check of the images runs `deploy/smoke-test.sh`.
 
 ## Modules
 
@@ -332,7 +386,7 @@ WP2 to WP5 run at the same time. Each package changes only its own paths:
 |---|---|---|
 | `shared/domain` | Kotlin Multiplatform (JVM, JS) | Domain types and rules: ISBN check, limits of values, partial dates, status rules, sort orders, book look generation |
 | `shared/api` | Kotlin Multiplatform (JVM, JS) | Request and response types of the gateway HTTP API |
-| `shared/client` | Kotlin Multiplatform (JVM, JS) | The client API (`GatewayApi`) with an HTTP and an in-memory implementation, and the view models. Exported to TypeScript (T-004) |
+| `shared/client` | Kotlin Multiplatform (JVM, JS) | The client API (`GatewayApi`) with an HTTP and an in-memory implementation, the library store, the layout of the bookcase, and the view models (T-065). Exported to TypeScript (T-004) |
 | `proto` | Protobuf | The `.proto` contracts of all services (T-002) |
 | `services/common` | Kotlin JVM | Code that all services share: configuration, database, gRPC server and client, health, telemetry (T-025) |
 | `services/gateway` | Kotlin JVM, Ktor | The `gateway` service |
@@ -340,7 +394,9 @@ WP2 to WP5 run at the same time. Each package changes only its own paths:
 | `services/catalog` | Kotlin JVM | The `catalog` service |
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
-| `deploy` | Docker Compose | Local deployment (T-022) |
+| `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |
+| `build-logic` | Gradle | The convention plugins of the Kotlin modules |
+| `build-settings` | Gradle | The repositories for the main build and for `build-logic` |
 
 Rules for the modules:
 
@@ -359,8 +415,11 @@ Rules for the modules:
   `shared/client`, and `services/gateway`.
 - `shared/*` has no JavaScript-only dependency in the common source set (T-021).
 - `shared/api` uses the enums of `shared/domain`, so the names of their values are part of the HTTP API.
-- A service reads and writes only its own database (T-009). All queries go through
-  `ServiceDatabase.query`, which keeps the blocking JDBC calls off the threads of the server.
+- A service reads and writes only its own database (T-009). All reads go through
+  `ServiceDatabase.query`, and all changes go through `ServiceDatabase.write`. Both keep the blocking JDBC calls
+  off the threads of the server.
+- `write` runs a transaction one time. Exposed repeats a failed transaction by default, and a repeat can store a
+  change twice (T-063).
 - The migrations of a service are in `db/<service>` in its resources.
 - `shared/*` and the domain code of a service don't import kotlinx-rpc (T-024).
 
@@ -370,22 +429,28 @@ Rules for the modules:
 
 | Table | Holds |
 |---|---|
-| `account` | User name, display name, password hash, role, revision of the library |
+| `account` | User name, display name, password hash, role, revision of the library, time of creation |
 | `session` | Session token hash, account, expiry |
-| `invite` | Invite code hash, expiry |
-| `item` | Account, art form, catalog edition ID, wishlist or library, status, format |
+| `invite` | Invite code hash, expiry. A registration deletes the invite that it uses. |
+| `shelf` | Account, name, position in the bookcase |
+| `custom_status` | Account, name, color, order of creation |
+| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation |
 | `read` | Item, date, rating, review, order of creation |
-| `custom_status` | Account, name, color |
-| `shelf` | Account, name, order in the bookcase |
-| `placement` | Item, shelf, position on the shelf |
+
+- An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
+- An item on a shelf has one status, built-in or custom. An item on the cart has no status.
+- An account has at most one item for each edition.
+- The tables have no column for the art form. It comes with the second art form.
 
 `catalog` database:
 
 | Table | Holds |
 |---|---|
-| `work` | Title, authors, key at the source |
-| `edition` | Work, ISBN-10, ISBN-13, title, publisher, date, page count, size, language, cover, source, account that created a manual edition |
-| `cover` | File reference, dominant colors |
+| `work` | Source, key at the source, title, authors |
+| `edition` | Work, source, key at the source, ISBN-13, title, subtitle, authors, publisher, date, page count, size, language, cover, address of the cover at the source, account that created a manual edition |
+| `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
+| `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
+| `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. |
 
 ## Designs
 
@@ -451,6 +516,20 @@ The files are in `web/src/design`:
 | Local | Docker Compose: Postgres and the services (T-022) | Milestone 1 |
 | Self-hosted | One all-in-one image and Postgres (T-007) | Planned |
 | Cloud | k3s on Hetzner, the same images, the relay (T-019) | Planned |
+
+A public instance needs a reverse proxy in front of the gateway. The proxy must have:
+
+- TLS, because the gateway serves only HTTP. Set `GATEWAY_PUBLIC_URL` to the `https` address, so that the session
+  cookie is `Secure`.
+- The header `Strict-Transport-Security` (HSTS), because the gateway doesn't send it.
+- A time limit for the headers of a request. The gateway closes a connection after 75 seconds without traffic. A
+  client that sends its headers slowly has traffic, and only the size limit of the headers stops it.
+
+- The Docker images store the cover files in `/data/covers`.
+- The images `gateway` and `all-in-one` have the built web app in `/web`. The build of the web app uses the gateway on
+  the origin of the page.
+- The Compose file publishes the gateway, and Postgres for the development. Both listen only on `127.0.0.1` of the host.
+  The catalog and the library have no published port.
 
 ## Observability
 

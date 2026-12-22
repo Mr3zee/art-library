@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.common
 
+import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
@@ -29,6 +30,9 @@ import kotlinx.rpc.registerService
 import kotlinx.rpc.withService
 import org.slf4j.LoggerFactory
 import java.net.InetSocketAddress
+import java.sql.SQLException
+import java.sql.SQLNonTransientConnectionException
+import java.sql.SQLTransientConnectionException
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -89,6 +93,39 @@ class GrpcTest {
             errors.map { it.argumentArray.first() },
         )
         assertEquals("secret", errors.first().throwableProxy.message)
+    }
+
+    @Test
+    fun reportsDatabaseOutageAsUnavailable() {
+        val outages = listOf(
+            SQLTransientConnectionException("The pool has no connection"),
+            SQLNonTransientConnectionException("The connection is closed"),
+            SQLException("The connection broke", "08006"),
+            SQLException("The server stops", "57P01"),
+            IllegalStateException("wrapped", SQLException("wrapped", SQLException("The connection broke", "08003"))),
+        )
+        for (outage in outages) {
+            val event = loggedEvents {
+                withServer(ThrowingHealth(outage)) { health ->
+                    assertFails(GrpcStatusCode.UNAVAILABLE, null) { health.check(HealthCheckRequest {}) }
+                }
+            }.single()
+            assertEquals(Level.WARN, event.level)
+            assertEquals("grpc.health.v1.Health/Check", event.argumentArray.first())
+            assertEquals(outage.message, event.throwableProxy.message)
+        }
+    }
+
+    @Test
+    fun hidesOtherDatabaseErrors() {
+        for (error in listOf(SQLException("duplicate", "23505"), SQLException("canceled", "57014"), SQLException("none"))) {
+            val event = loggedEvents {
+                withServer(ThrowingHealth(error)) { health ->
+                    assertFails(GrpcStatusCode.INTERNAL, null) { health.check(HealthCheckRequest {}) }
+                }
+            }.single()
+            assertEquals(Level.ERROR, event.level)
+        }
     }
 
     @Test
