@@ -10,13 +10,13 @@ A maintenance round takes items from this list. See [Roadmap](roadmap.md#mainten
 | D-003 | The build prints three Gradle 10 deprecation warnings for dependencies in multi-string notation. All three come from the kotlinx-rpc plugin, and none from the scripts of this project. | Build | WP1 | Watch. Report the warnings upstream. |
 | D-004 | The repository has no automatic dependency updates. | Build | Coordinator | Done. `.github/dependabot.yml` has weekly updates. kotlinx-rpc and grpc-java stay pinned (T-024). |
 | D-005 | The `kotlin` script in `web/package.json` ends in `rm -rf node_modules/.vite`. Agents can't run the script under the safety rules. Replace the command with a script that deletes this one fixed directory. | Web | WP4 | Open, after WP5d |
-| D-006 | Each library load sends one more `GET /auth/me` to detect another account. Put the account ID in the library response. | Contract | WP5b-1 | Open, after WP5b-1 merges |
+| D-006 | Each library load sends one more `GET /auth/me` to detect another account. Put the account ID in the library response. | Contract | WP5b-1 | Open. The server sends the account ID; the client doesn't use it yet. |
 | D-007 | The web bundle is larger than 1 MB. Measure the parts (Kotlin, Ktor client, three.js) and split the code. | Web | WP1, WP5a | Open, after WP5d |
 | D-008 | kotlinx-rpc is a development build (T-024). Upstream changed the server lifecycle and a package name after this build. Plan the upgrade when a release supports the Kotlin version of the project. | Build | WP1 review | Watch |
 | D-009 | The catalog has no test data from the real Google Books service, because no API key exists. Record real answers when a key exists. | Catalog | WP2 | Open, needs a key |
 | D-010 | A session cookie renewal and each cover request call `ResolveSession`. Measure the load of a page with many covers on the real stack. | Gateway | WP3 review | Open |
 | D-011 | The attempt limits of the library service are in memory. Two processes don't share them, and a restart clears them. | Library | WP3 | Open, before the cloud cluster |
-| D-012 | Stored covers aren't served in smaller sizes. A page with many covers downloads images of up to 2,000 pixels. | Catalog | WP2 | Open |
+| D-012 | Stored covers aren't served in smaller sizes. A page with many covers downloads images of up to 2,000 pixels. | Catalog | WP2 | Done. The catalog serves each cover in three sizes. |
 | D-013 | Merged branches and their local worktrees are still present. Remove them after the stakeholder agrees. | Repository | Coordinator | Done. The stakeholder agreed, and the merged branches and worktrees are removed. |
 | D-014 | A gateway on a public address needs a reverse proxy with TLS and a header timeout. No deployment file has it. | Deployment | WP4 review | Open, before the cloud cluster |
 | D-015 | A cover upload without `Content-Length` that breaks in the middle still reaches the catalog. | Gateway | WP4 | Done. The gateway checks that the last chunk arrived. |
