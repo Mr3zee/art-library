@@ -64,4 +64,36 @@ class SettingsViewModelTest {
     fun anUnknownValueMeansTheDefault() {
         assertTrue(SettingsStore(MapStorage(mutableMapOf("sound" to "loud"))).state.value.isSoundOn)
     }
+
+    @Test
+    fun theCordTurnsTheLampOffAndOn() = runTest {
+        val storage = MapStorage()
+        model(SettingsStore(storage)).use {
+            assertTrue(it.state.value.isLampOn)
+            assertFalse(it.pullLampCord())
+            assertFalse(it.state.value.isLampOn)
+        }
+        model(SettingsStore(storage)).use {
+            assertFalse(it.state.value.isLampOn)
+            assertTrue(it.pullLampCord())
+        }
+        assertEquals(Settings(), SettingsStore(storage).state.value)
+    }
+
+    @Test
+    fun overridesTheMotionOfTheSystem() = runTest {
+        val storage = MapStorage()
+        model(SettingsStore(storage)).use {
+            assertEquals(MotionSetting.SYSTEM, it.state.value.motion)
+            it.setMotion(MotionSetting.REDUCED)
+            assertEquals(MotionSetting.REDUCED, it.state.value.motion)
+        }
+        assertEquals(MotionSetting.REDUCED, SettingsStore(storage).state.value.motion)
+        for (system in listOf(true, false)) {
+            assertEquals(system, MotionSetting.SYSTEM.isReduced(system))
+            assertTrue(MotionSetting.REDUCED.isReduced(system))
+            assertFalse(MotionSetting.FULL.isReduced(system))
+        }
+        assertEquals(MotionSetting.SYSTEM, SettingsStore(MapStorage(mutableMapOf("motion" to "slow"))).state.value.motion)
+    }
 }

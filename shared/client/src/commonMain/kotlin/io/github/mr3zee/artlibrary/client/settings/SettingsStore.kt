@@ -4,8 +4,30 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
-/** The settings of this device. The server doesn't know them. */
-data class Settings(val isSoundOn: Boolean = true)
+/**
+ * The settings of this device. The server doesn't know them.
+ *
+ * @property isLampOn false gives the room its night look
+ */
+data class Settings(
+    val isSoundOn: Boolean = true,
+    val isLampOn: Boolean = true,
+    val motion: MotionSetting = MotionSetting.SYSTEM,
+)
+
+enum class MotionSetting {
+    /** The app follows the setting of the operating system. */
+    SYSTEM,
+    REDUCED,
+    FULL;
+
+    /** @param isReducedBySystem the setting of the operating system */
+    fun isReduced(isReducedBySystem: Boolean): Boolean = when (this) {
+        SYSTEM -> isReducedBySystem
+        REDUCED -> true
+        FULL -> false
+    }
+}
 
 /**
  * The place where a platform keeps small values between two starts of the app. A failure isn't an error: the
@@ -27,10 +49,29 @@ class SettingsStore(private val storage: SettingsStorage) {
         mutableState.value = mutableState.value.copy(isSoundOn = isOn)
     }
 
+    fun setLampOn(isOn: Boolean) {
+        storage.write(LAMP_KEY, isOn.toString())
+        mutableState.value = mutableState.value.copy(isLampOn = isOn)
+    }
+
+    fun setMotion(motion: MotionSetting) {
+        storage.write(MOTION_KEY, motion.name)
+        mutableState.value = mutableState.value.copy(motion = motion)
+    }
+
     // An unknown text is a value of a newer version, so it means the default.
-    private fun load() = Settings(isSoundOn = storage.read(SOUND_KEY)?.toBooleanStrictOrNull() ?: Settings().isSoundOn)
+    private fun load(): Settings {
+        val default = Settings()
+        return Settings(
+            isSoundOn = storage.read(SOUND_KEY)?.toBooleanStrictOrNull() ?: default.isSoundOn,
+            isLampOn = storage.read(LAMP_KEY)?.toBooleanStrictOrNull() ?: default.isLampOn,
+            motion = storage.read(MOTION_KEY).let { text -> MotionSetting.entries.find { it.name == text } } ?: default.motion,
+        )
+    }
 
     private companion object {
         const val SOUND_KEY = "sound"
+        const val LAMP_KEY = "lamp"
+        const val MOTION_KEY = "motion"
     }
 }
