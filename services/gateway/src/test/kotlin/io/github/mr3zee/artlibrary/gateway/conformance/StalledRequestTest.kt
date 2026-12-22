@@ -1,13 +1,19 @@
 package io.github.mr3zee.artlibrary.gateway.conformance
 
+import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TOKEN
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.ktor.http.encodeURLParameter
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
 import java.io.IOException
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -98,5 +104,31 @@ class StalledRequestTest {
     fun limitsTimeOfUnusedBody() {
         val answer = answer(post("library/shelves", "application/json", cookie = false), trickle = true)
         assertContains(answer, "HTTP/1.1 401 ")
+    }
+
+    @Test
+    fun storesNoCoverOfBrokenUpload() {
+        val uploads = CopyOnWriteArrayList<Int>()
+        val catalog = object : CatalogService by unused() {
+            override suspend fun uploadCover(message: UploadCoverRequest): UploadCoverResponse {
+                uploads += message.content.size
+                throw GrpcStatusCode.INVALID_ARGUMENT.asException()
+            }
+        }
+        RunningGateway(catalog, unused(), FakeSessions()).use { gateway ->
+            fun upload(sent: Int) = Socket("127.0.0.1", gateway.port).use { socket ->
+                val request = post("covers", "image/png").removeSuffix("{").replace("1000000", "300000")
+                socket.getOutputStream().run {
+                    write(request.toByteArray() + ByteArray(sent))
+                    flush()
+                }
+                // The gateway must start to read the body before the connection breaks.
+                Thread.sleep(500)
+            }
+            upload(sent = 3)
+            Thread.sleep(500)
+            upload(sent = 300_000)
+        }
+        assertEquals(listOf(300_000), uploads)
     }
 }

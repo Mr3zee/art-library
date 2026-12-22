@@ -1,8 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway
 
 import ch.qos.logback.classic.Level
-import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.HealthResponse
@@ -18,8 +16,6 @@ import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -82,10 +78,7 @@ class ApiErrorsTest {
 
     @Test
     fun logsServerErrorsWithCause() {
-        val logger = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger
-        val appender = ListAppender<ILoggingEvent>().apply { start() }
-        logger.addAppender(appender)
-        try {
+        val events = loggedEvents {
             testGateway(
                 extraRoutes = {
                     get("/fail/{status}") {
@@ -96,10 +89,8 @@ class ApiErrorsTest {
             ) {
                 for (status in listOf(499, 503, 504)) client.get("/fail/$status?secret=1")
             }
-        } finally {
-            logger.detachAppender(appender)
         }
-        val warnings = appender.list.filter { it.level == Level.WARN && "failed" in it.formattedMessage }
+        val warnings = events.filter { it.level == Level.WARN && "failed" in it.formattedMessage }
         assertEquals(
             listOf("GET /fail/503 failed: 503 Service Unavailable", "GET /fail/504 failed: 504 Gateway Timeout"),
             warnings.map { it.formattedMessage },

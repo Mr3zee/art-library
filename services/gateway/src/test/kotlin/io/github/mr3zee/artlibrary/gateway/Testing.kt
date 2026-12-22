@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway
 
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
@@ -31,6 +33,8 @@ import io.opentelemetry.api.OpenTelemetry
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import kotlinx.serialization.json.Json
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
 
@@ -123,6 +127,19 @@ internal suspend fun assertErrors(
         val error = response.read<ApiError>()
         assertEquals(expected, response.status.value to error.code, "$grpc")
     }
+}
+
+/** Returns the log events of all loggers during [block]. */
+internal fun loggedEvents(block: () -> Unit): List<ILoggingEvent> {
+    val logger = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as ch.qos.logback.classic.Logger
+    val appender = ListAppender<ILoggingEvent>().apply { start() }
+    logger.addAppender(appender)
+    try {
+        block()
+    } finally {
+        logger.detachAppender(appender)
+    }
+    return appender.list
 }
 
 internal suspend fun HttpResponse.assertError(status: HttpStatusCode, code: ApiErrorCode, message: String? = null) {

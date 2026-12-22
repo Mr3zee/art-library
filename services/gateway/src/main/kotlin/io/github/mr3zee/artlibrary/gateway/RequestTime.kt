@@ -30,7 +30,8 @@ import kotlin.time.TimeSource
  * @property body for the body of a request
  * @property uploadBody for the image in the upload of a cover
  * @property rest for the rest of a body that the gateway doesn't need, for example after an error
- * @property silence a connection closes after this time without traffic
+ * @property silence a connection closes after this time without traffic. It is longer than the 60 seconds after which
+ * nginx and AWS load balancers close a connection, so that they don't use a connection that the gateway closes.
  */
 internal class TimeLimits(
     val request: Duration = 13.seconds,
@@ -38,7 +39,7 @@ internal class TimeLimits(
     val body: Duration = 10.seconds,
     val uploadBody: Duration = 40.seconds,
     val rest: Duration = 10.seconds,
-    val silence: Duration = 60.seconds,
+    val silence: Duration = 75.seconds,
 )
 
 /** The end of the time that a request has for its calls to the services. */

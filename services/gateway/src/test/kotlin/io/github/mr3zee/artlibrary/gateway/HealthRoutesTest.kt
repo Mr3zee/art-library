@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway
 
+import ch.qos.logback.classic.Level
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.grpc.health.v1.Health
 import io.grpc.health.v1.HealthCheckRequest
@@ -13,6 +14,7 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class HealthRoutesTest {
     private class FakeHealth(private val result: () -> ServingStatus) : Health by unused() {
@@ -44,4 +46,14 @@ class HealthRoutesTest {
                 "These services aren't ready: b, c.",
             )
         }
+
+    @Test
+    fun logsFailedCheckInOneLine() {
+        val events = loggedEvents {
+            testGateway(health = mapOf("a" to unreachable)) { client.get("/api/v1/ready") }
+        }
+        val warning = events.single { it.level == Level.WARN }
+        assertEquals("These services aren't ready: a.", warning.formattedMessage)
+        assertNull(warning.throwableProxy)
+    }
 }
