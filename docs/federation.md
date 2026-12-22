@@ -1,8 +1,8 @@
 # Friends and federation
 
-This document is the design of milestone 2. The stakeholder approved it (P-055), and it isn't implemented. The IDs in
-parentheses point to the [decision log](DECISIONS.md). The product decisions for this design are P-009, P-010, P-012,
-and P-042 to P-055.
+This document is the design of milestone 2. The stakeholder approved it (P-055). The contract and the signed transport in
+`services/common` exist, and no service uses them yet. The IDs in parentheses point to the
+[decision log](DECISIONS.md). The product decisions for this design are P-009, P-010, P-012, and P-042 to P-055.
 
 The contract is in [proto/src/main/proto/artlibrary/federation/v1](../proto/src/main/proto/artlibrary/federation/v1).
 
@@ -565,7 +565,7 @@ shows the text of the document and waits for it.
 | Proof of the caller | The signature of the request |
 | Proof of the receiver | The TLS certificate of the endpoint, and the signature of the answer |
 | gRPC-Web | No. It exists for browsers, and only servers use this interface. |
-| Compression | Off for requests, because the digest covers the exact bytes. Gzip for the messages of `ReadSharedLibrary`, when the caller accepts it. Off for covers, because a JPEG doesn't get smaller. The size limits apply after the decompression. |
+| Compression | Off for requests, because the digest covers the exact bytes. The receiver rejects a compressed request with `UNIMPLEMENTED` before any check. Gzip for the messages of `ReadSharedLibrary`, when the caller accepts it. Off for covers, because a JPEG doesn't get smaller. The size limits apply after the decompression. |
 
 The service has two ports:
 
@@ -650,7 +650,8 @@ What the caller learns:
 
 | Failure in | Answer |
 |---|---|
-| 1 | `RESOURCE_EXHAUSTED` from the transport |
+| 1, message | `RESOURCE_EXHAUSTED` from the transport |
+| 1, headers | An error of the HTTP/2 connection. The gRPC status isn't fixed: a client of grpc-java stops the call itself with `INTERNAL`. |
 | 2, destination | `UNAUTHENTICATED` with `WRONG_DESTINATION` |
 | 3 | `UNAUTHENTICATED` with `CLOCK_SKEW`, and the time of the receiver in the trailer `art-library-time` |
 | 2 (all others) and 4 | One `UNAUTHENTICATED` without a reason |
@@ -708,6 +709,8 @@ Rules for the caller:
 - An answer without a valid signature counts as `UNAVAILABLE`. It changes no record. An unknown key ID starts a load
   of the document, and the caller tries again.
 - `UNAUTHENTICATED` and the errors of a proxy have no signature. They never change a record.
+- `UNIMPLEMENTED` has a signature for each path in the package `artlibrary.federation.v1`. So the caller can tell an older
+  release from a failure. A path outside the package gets it without a signature.
 - The trailer `art-library-retry-after` and the text of a gRPC status aren't signed. The caller waits at most 1 hour because
   of the trailer. It never shows the text to a user or an administrator. It shows its own text for the status and the
   reason.
@@ -726,7 +729,7 @@ How others do it:
 | [Mastodon][mastodon-security] | An old draft of HTTP signatures, now RFC 9421. A signed date is valid for 12 hours. | Servers must still support the old draft next to the RFC. So this project starts with the final RFC and one profile. |
 | ActivityPub in general | The receiver fetches the key and the actor during the call | One post makes [thousands of servers fetch one address][mastodon-stampede]. Here a queue with limits loads keys, one visit causes one read, and nothing is sent to all peers. |
 
-[Notes for implementation](#notes-for-implementation) has the known facts about the raw bytes in kotlinx-rpc.
+[Notes for implementation](#notes-for-implementation) says how kotlinx-rpc carries these rules.
 
 ### Authorization
 
@@ -748,8 +751,8 @@ and is responsible for the user name.
 | Headers of a request | 8 KiB |
 | Message of a request | 64 KiB |
 | Message of a response | 1 MiB |
-| Shared library, complete stream | 64 MiB |
-| Cover | 8 MiB |
+| Shared library, complete stream | 64 MiB, and 4,096 messages |
+| Cover | 8 MiB, and 1,024 messages |
 | Calls at the same time in one connection | 32 |
 | Calls from one instance | 600 in 1 minute |
 | Library reads with a complete answer, for one friendship | 30 in 10 minutes |
@@ -778,6 +781,8 @@ and is responsible for the user name.
 - With this setting, the total limit for failed signatures remains. A flood can delay the first contact of new
   instances. Friends with a known key keep working, as long as the server has the power for the checks.
 - The number of connections of one client is a limit of the reverse proxy. The service sees only the proxy.
+- The number of messages has a limit, because the caller holds the complete answer. Otherwise 8 MiB of image can be 8
+  million messages of one byte, and each one needs memory.
 - The 64 MiB limit of `services/common` stays for the internal interface only.
 - The limits of the messages are a part of v1, see [Rules for the contract](#rules-for-the-contract). The other limits
   can change with a release.
@@ -1404,7 +1409,7 @@ identity.
 | `library` | A counter for changes of the sharing. `AccountService.FindAccount` by user name, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedLibrary`, `GetSharedItem`, `GetSharingSettings`, `UpdateSharingSettings`. `LibraryService.SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
 | `catalog` | None. `GetEditions` and `ReadCover` are enough. |
 | `gateway` | The routes below, the document, and the administrator routes. `federation` isn't part of its readiness. |
-| `services/common` | The signer and the verifier for requests and answers. Limits for each server in place of one constant. TLS for clients, with the check of the address. |
+| `services/common` | The server and the client for other instances, with signatures, limits, and TLS. The policy of the verifier, and the check of the address. |
 | `services/all-in-one` | It starts four services. |
 | `shared/api`, `shared/client` | The types for friends and the visited library, view models for friends and for a visit |
 | `web` | The room of a friend, the object for friends, the switches |
@@ -1518,30 +1523,48 @@ What can run in parallel:
 
 ## Notes for implementation
 
-These notes come from the review of this design. Facts about the byte code are from an inspection of build 191 of
-kotlinx-rpc and not from a prototype.
+These notes come from the review of this design and from the trial of the transport in F1.
 
-### F1: what the trial must prove
+### F1: the transport
 
-| Topic | Known | To prove |
+Build 191 of kotlinx-rpc carries the complete design. No fallback is necessary. The code is in the package
+`common.federation` of `services/common`, and its tests are the proof. It uses the grpc-java builder that kotlinx-rpc
+gets from the provider of T-033.
+
+| Topic | How it works | Test |
 |---|---|---|
-| Bytes at the server | An interceptor on the builder sees parsed messages. kotlinx-rpc gives a normal `ServerServiceDefinition` to `ServerBuilder.addService`. The provider of T-033 can return a forwarding builder that wraps it with `ServerInterceptors.useInputStreamMessages`. | The verifier sees the unchanged bytes. |
-| Bytes at the client | | The interceptor serializes one time, delays `start()` until the message exists, signs, and sends the same bytes. |
-| TLS | The public builder has only `trustManager` and `keyManager`. The provider owns the `NettyChannelBuilder`. | A connection to a checked IP address with the host name as the authority. The certificate check and SNI use this name. |
-| Answers | | The interceptor sees each message of an answer, and adds the signature to the trailers, also for an error. The client reads the trailers before it gives the result to the code. |
-| Calls | | A rejection before the handler runs, reasons in trailers, a deadline at the server, a cancellation during a stream, and backpressure |
+| Bytes at the server | The builder wraps each service with a marshaller for byte arrays (`ServerInterceptors.useMarshalledMessages`). `CallGuard` gets the complete request before a handler starts. | `FederationServerTest`: a request that no serializer makes arrives unchanged |
+| Rejection | The guard ends the call with a status and trailers. The handler doesn't run, also for a stream. | `rejectsBeforeTheHandlerRuns`, `rejectsChangedRequests`, `rejectsWrongNumberOfMessages` |
+| Bytes at the client | An interceptor delays `start()` until the message exists, serializes it one time, signs, and sends these bytes. | `sendsTheBytesThatItSigned`, with a serializer that makes other bytes each time |
+| Signature of each call | The signer is an element of the coroutine context. So one connection serves friendships with different keys. A call without a signer fails before it is sent. | `usesTheSignerOfEachCall`, `needsASigner` |
+| Signed answers | The server hashes each message and adds the signature to the trailers, also for an error of a handler, a message that isn't valid, and a time limit. The client holds the answer until the check. | `rejectsChangedAnswers`: a cut connection, no trailers, and a changed, moved, removed, or added message |
+| Trailers in the code of the caller | A signed error is a `GrpcStatusException` with `trailers`. An answer without a valid signature is `UNAVAILABLE`, and its cause `UnverifiedAnswerException` has the status and the trailers that arrived. | `givesSignedErrorsWithTheirTrailers`, `givesUnsignedErrorsAsUnverified` |
+| TLS | The client connects to the checked IP address. `overrideAuthority` sets the name for SNI, for the certificate, and for `:authority`. It asks no DNS and uses no proxy of the system properties. | `FederationTlsTest`, with a name that never resolves |
+| HTTP/2 only, no redirects | The client ends the connection without ALPN `h2`. A redirect is an answer without a signature. | `needsHttp2`, `followsNoRedirect` |
+| Time limits | The server ends the call and cancels the handler, also when the caller never completes the request. | `endsCallsAtTheTimeLimitOfTheServer` |
+| Cancellation | It reaches the handler of the other instance, also through a proxy. | `cancelsTheHandlerOfTheOtherInstance` |
+| Slow reader | The handler waits when the windows of the connection are full. | `stopsTheHandlerForASlowReader` |
+| Limits | The server has its own limits. The internal servers in the same process keep 64 MiB. | `limitsTheSizeOfRequests`, `limitsTheSizeOfHeaders`, `keepsTheLimitOfInternalServers`, `limitsTheCallsOfAConnection` |
+| Services of the port | The server accepts only services of `artlibrary.federation.v1` and has no health service. | `servesOnlyTheContract` |
+| Traces | Another instance doesn't get the trace IDs, and can't set them. | `sendsNoTraceToOtherInstances` |
 
-Fallbacks, in this order:
+Known limits:
 
-1. Plain grpc-java with byte marshallers, only for port 8484 and the calls to other instances. The contract on the
-   wire stays the same.
-2. A signed envelope message. It changes the contract, so this decision must come before F1 ends.
+- The proxy in the tests is a program of grpc-java. F13 tests Caddy, nginx, and Traefik.
+- The client doesn't measure the time between two messages. The limit of the complete call applies. F2 adds the limit of 10
+  seconds.
+- The two memory limits for all answers together are in F2 and F10. The limits in F1 are for one call.
 
 ### F2: cryptography
 
-- The signer and the verifier use the JDK. The tests use the vector B.2.6 of RFC 9421.
-- In a test, JDK 21 accepted a public key at the identity point with `S = 0` for three different messages. It rejected
-  `S + L`. So reject keys of small order and keys in a non-canonical form when a document is loaded.
+- The keys, the signature base, and the texts of both signatures exist in `services/common`. The tests have the vector B.2.6
+  of RFC 9421 and own vectors from OpenSSL, and compute each one a second time with Bouncy Castle.
+- The code names the provider `SunEC`, so another library can't replace it.
+- JDK 21 accepts a public key at the identity point with `S = 0` for each message. It rejects `S + L`. So
+  `InstancePublicKey.parse` accepts only the canonical form of a point in the group of prime order. This rejects the
+  eight keys of small order, and also keys with a part of small order.
+- F2 adds the policy: the clock, the nonces, the general answer, the rules, and the limits. It implements `CallGuard` and
+  `CallSigner`.
 - Reject a request with two signature headers, and a caller with the own domain except in the self-test.
 - Don't use the HTTP header `date`. A proxy can set it. The time is in the trailer `art-library-time`.
 - The nonce store has a limit for all callers and one for each domain.
@@ -1575,66 +1598,10 @@ activation by a read.
 |---|---|
 | F6 | The browser gets no hash of a friend's cover, also for two friends on one instance. `GET /covers/{key}` would skip the check of the friendship and has a cache time of one year. |
 | F7 | Compare the titles also after an import with a source key. |
-| F8 | Port 8484 has only the services of `artlibrary.federation.v1`. `GrpcService.start` adds the health service, so it needs an option. |
+| F8 | Port 8484 uses `federationServer` and not `GrpcService.start`, which adds the health service. |
 | F8 | `software_version` is only for instances with an active friendship. |
 | F11 | The self-test has its own result for split DNS. |
 | F12 | A restored database can bring back an ended friendship. The guide says it. |
-
-## Proposed changes in other documents
-
-This work changes no other document. The coordinator can add these rows and sections.
-
-New rows in the decision log:
-
-| Decision | Reason |
-|---|---|
-| Friends on one instance and on two instances use the `federation` service. | One set of rules for all friendships. |
-| `federation` has separate ports for the gateway and for other instances. This row adds to T-039. | A wrong proxy rule must not open the internal interface. |
-| An instance publishes `/.well-known/art-library`. Peers pin the key, and accept a new key only with a signature of the old key or a confirmation of the user. | The domain or the key alone isn't a safe proof. |
-| Requests have a signature with a fixed profile of RFC 9421. Answers have a signature over the nonce of the request and all messages. This row adds to T-017. | A standard with test vectors. It works behind a reverse proxy. A false certificate can't change data or end a friendship. |
-| Each failure before a valid signature gets the same answer. A document is never loaded inside a call. | A stranger must not learn which instances know each other. |
-| Only a signed `EndFriendship` or a signed `NOT_FOUND` to `ConfirmFriendship` ends a friendship. The signature must have the key that is stored for this friendship. | A lost message, a pause, or a forged answer must not delete a friendship. |
-| The limits of v1 are in the contract and separate from `shared/domain`. | A higher limit in one release must not break older instances. |
-| The document and the federation calls are the only public paths by default. The web app is an opt-in. | A self-hoster can have friends without a public sign-in page. |
-| `federation` doesn't start when the key file is missing or different. | A lost volume must not make a new identity. |
-| The cloud cluster runs k3s on Hetzner with the same service images as a self-hosted instance. The project has no relay. A self-hoster exposes the instance directly or uses a tunnel on a rented server. This row replaces T-019. | P-050, P-054. One code path for cloud and self-hosted. WireGuard and frp already solve the case of a home behind NAT. |
-| A copy to the own wishlist uses the public source or the typed text, never the cover of a manual edition. | A private photo must not stay with a friend after the end of the friendship. |
-| The reader's instance stores no data of a friend's library. This row adds to T-018. | The end of a friendship takes effect at once. |
-| A cover of a friend always comes from the instance of the owner, through the instance of the reader. The contract has no hash of a cover. | The friend's instance doesn't see the browser, and can't find out which books the reader's instance has. |
-| The owner's `library` service removes hidden data. The answer has no positions, no revision, and no number of hidden items. | P-044. Hidden data never leaves the owner's instance. |
-| Two releases that are at most 12 months apart are compatible. | The written form of a stable communication layer. |
-
-Sections in the other documents:
-
-| Document | Change |
-|---|---|
-| `architecture.md` | "Federation (milestone 2)" and the table in "Deployment": the text is below. "Services", "Time limits", "HTTP API", "Modules", and "Data" change with the work packages. |
-| `product.md` | "Friends", and the door, the mail slot, and the address book in "World objects" |
-| `roadmap.md` | A table with the work packages F1 to F16. The content of milestone 2 becomes "Friends, federation between instances". |
-| `tech-debt.md` | D-014 is due in F13. |
-
-The new text of "Federation (milestone 2)" in `architecture.md`:
-
-> [Friends and federation](federation.md) has the design.
->
-> - An instance has its own domain and an Ed25519 key (P-051, T-017). It signs each request to another instance.
-> - The `federation` service owns the key and the friendships. It is the only service that other instances call.
-> - Each instance stores its side of a friendship.
-> - When a user visits a friend, the instance of the user calls the instance of the friend (T-018). The instance of
->   the friend checks the friendship, removes the hidden data, and returns the library. The reader's instance doesn't
->   store it.
-> - The contract is the protobuf package `artlibrary.federation.v1`. A change to a published version must be backward
->   compatible. A change that isn't backward compatible gets a new package version.
-> - Other instances must reach the instance on port 443, directly or through a tunnel of the self-hoster. The project
->   has no relay (P-054).
-
-The new table in "Deployment":
-
-| Target | Form | Status |
-|---|---|---|
-| Local | Docker Compose: Postgres and the services (T-022) | Milestone 1 |
-| Self-hosted | One all-in-one image and Postgres (T-007). For federation also an own domain and a reverse proxy, reached directly or through a tunnel on a rented server (P-054). | Planned |
-| Cloud | k3s on Hetzner, the same images | Planned |
 
 ## References
 

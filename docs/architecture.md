@@ -100,7 +100,8 @@ Rules for the download of a cover from a source (T-069):
 ### Message size
 
 A gRPC client and a gRPC server accept a message of at most 64 MiB (`services/common`). The library of an
-account is one message. The default of grpc-java is 4 MiB.
+account is one message. The default of grpc-java is 4 MiB. The interface for other instances has its own, smaller
+[limits](federation.md#limits).
 
 ### Time limits
 
@@ -415,8 +416,8 @@ Each work package changes only its own paths:
 | `shared/api` | Kotlin Multiplatform (JVM, JS) | Request and response types of the gateway HTTP API |
 | `shared/client` | Kotlin Multiplatform (JVM, JS) | The client API (`GatewayApi`) with an HTTP and an in-memory implementation, the library store, the layout of the bookcase, and the view models (T-065). Exported to TypeScript (T-004) |
 | `shared/client-testing` | Kotlin Multiplatform (JVM, JS) | The test suites that each implementation of the client API must pass. Only tests depend on it. |
-| `proto` | Protobuf | The `.proto` contracts of all services (T-002) |
-| `services/common` | Kotlin JVM | Code that all services share: configuration, database, gRPC server and client, health, telemetry (T-025) |
+| `proto` | Protobuf | The `.proto` contracts of all services (T-002), and the contract between instances (`artlibrary.federation.v1`) |
+| `services/common` | Kotlin JVM | Code that all services share: configuration, database, gRPC server and client, health, telemetry (T-025), and the signed transport between instances (T-081) |
 | `services/gateway` | Kotlin JVM, Ktor | The `gateway` service |
 | `services/library` | Kotlin JVM | The `library` service |
 | `services/catalog` | Kotlin JVM | The `catalog` service |
@@ -450,6 +451,8 @@ Rules for the modules:
   change twice (T-063).
 - The migrations of a service are in `db/<service>` in its resources.
 - `shared/*` and the domain code of a service don't import kotlinx-rpc (T-024).
+- A test in `proto` compares `artlibrary.federation.v1` with a table of all calls, fields, and numbers. A new line in the
+  table is a compatible change. Don't change or remove a line.
 
 ## Data
 
@@ -519,23 +522,26 @@ The files are in `web/src/design`:
 
 ## Federation (milestone 2)
 
-- An instance has a domain and an Ed25519 key (T-017). An instance signs each request to another
-  instance.
-- A friendship is a request from one user and an accept from the other user. Each instance stores
-  its side.
-- When a user opens the library of a friend, the instance of the user calls the instance of the
-  friend (T-018). The instance of the friend checks the friendship, then returns the library.
-- The contract is the protobuf package `artlibrary.federation.v1`. A change to a published version
-  must be backward compatible. A change that isn't backward compatible gets a new package version.
-- An instance without a public address connects out to the relay in the cloud cluster (T-019).
+[Friends and federation](federation.md) has the design.
+
+- An instance has its own domain and an Ed25519 key (P-051, T-017). It signs each request to another instance.
+- The `federation` service owns the key and the friendships. It is the only service that other instances call.
+- Each instance stores its side of a friendship.
+- When a user visits a friend, the instance of the user calls the instance of the friend (T-018). The instance of
+  the friend checks the friendship, removes the hidden data, and returns the library. The reader's instance doesn't
+  store it.
+- The contract is the protobuf package `artlibrary.federation.v1`. A change to a published version must be backward
+  compatible. A change that isn't backward compatible gets a new package version.
+- Other instances must reach the instance on port 443, directly or through a tunnel of the self-hoster. The project
+  has no relay (P-054).
 
 ## Deployment
 
 | Target | Form | Status |
 |---|---|---|
 | Local | Docker Compose: Postgres and the services (T-022) | Milestone 1 |
-| Self-hosted | One all-in-one image and Postgres (T-007) | Planned |
-| Cloud | k3s on Hetzner, the same images, the relay (T-019) | Planned |
+| Self-hosted | One all-in-one image and Postgres (T-007). For federation also an own domain and a reverse proxy, reached directly or through a tunnel on a rented server (P-054). | Planned |
+| Cloud | k3s on Hetzner, the same images | Planned |
 
 A public instance needs a reverse proxy in front of the gateway. The proxy must have:
 
