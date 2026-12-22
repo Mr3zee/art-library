@@ -403,7 +403,7 @@ The files are in `web/src/design`:
 | `schema.ts` | The type and the range of each token. The TypeScript type of a design comes from it. |
 | `validate.ts` | `findDesignProblems` for a design from a user, and `parseDesign`, which throws |
 | `css.ts` | The only code that turns tokens into CSS variables: `size.plank` becomes `--size-plank` |
-| `textures.ts` | The wood, cloth, leather, paper, and plaster textures. The app draws them from the tokens at the start, so there are no image files. |
+| `textures.ts` | Draws the textures at the start, at the resolution of the screen. There are no image files. `surfaces.ts` computes cloth, leather, paper, brass, and page edges pixel by pixel. `wood.ts` has the oak and the plaster as SVG noise. |
 | `motion.ts` | The only code that turns motion tokens into Motion transitions. It also applies reduced motion. |
 | `fonts.ts` | The self-hosted fonts that a design can use |
 
@@ -422,6 +422,11 @@ The files are in `web/src/design`:
   durations, or easings. `pnpm test` in `web` checks it. The code can have proportions, and small lengths in
   `mm` that give an object its shape.
 - All texts of a spine have a contrast of at least 4.5 (`web/src/book/spineColors.ts`).
+- The lamp is the only key light, at the upper right. Each highlight is on the upper right side of an object,
+  and each shadow falls to the lower left. The layer `light-lamp` multiplies the colors of the room.
+- `spring` in `motion.ts` takes the weight of a book, so a heavy book moves slowly and swings less.
+- The bookcase and the cart have only the boards near the view in the DOM. `pnpm test:scale` checks the scene with
+  2,000 books.
 - To add a token, add it to `schema.ts` and to each design file.
 
 ## Federation (milestone 2)

@@ -1,5 +1,6 @@
 import { motion } from 'motion/react'
 import { tokens } from '../design/design.ts'
+import { useRoomMotion } from './roomMotion.ts'
 import { spring } from '../design/motion.ts'
 
 interface LampProps {
@@ -14,9 +15,11 @@ interface LampProps {
 
 /** The hanging lamp. Its light shows that the library is loaded. */
 export function Lamp({ x, scale, isLit, failure, onPull }: LampProps) {
+  const { swing } = useRoomMotion()
   return (
-    <div className="lamp" style={{ left: x }} data-lit={isLit}>
+    <motion.div className="lamp" style={{ left: x, rotate: swing }} data-lit={isLit}>
       <div className="lamp-cable" />
+      <div className="lamp-inside" />
       <div className="lamp-shade" />
       <div className="lamp-bulb" />
       <motion.button
@@ -27,7 +30,7 @@ export function Lamp({ x, scale, isLit, failure, onPull }: LampProps) {
         transition={spring('motion.swing')}
         onClick={onPull}
       />
-    </div>
+    </motion.div>
   )
 }
 

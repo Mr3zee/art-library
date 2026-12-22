@@ -1,6 +1,7 @@
 import type { PlacedBookView, RowView } from 'art-library-client'
 import { memo, useEffect, useState } from 'react'
 import type { Sides } from '../book/BookBody.tsx'
+import { depthOf, weightOf } from '../book/style.ts'
 import { tokens } from '../design/design.ts'
 import { prefersReducedMotion } from '../design/motion.ts'
 import { Board } from './Board.tsx'
@@ -38,6 +39,8 @@ interface BookRowProps {
   scale: number
   /** The horizontal position of the camera from the left edge of the row. */
   cameraX: number
+  /** The horizontal position of the lamp from the left edge of the row. */
+  lampX: number
   awayIds: readonly string[]
   openId: string | null
   tabStop: string | null
@@ -114,10 +117,12 @@ export const BookRow = memo(function BookRow(props: BookRowProps) {
             scale={scale}
             rowHeight={rowHeight}
             sides={moving ? 'both' : visibleSides(row, index, scale, props.cameraX, props.awayIds)}
+            lampSide={lampSideOf(props.lampX - placed.offsetMm * scale, scale)}
+            occlusion={occlusionOf(row, index)}
             isAway={props.awayIds.includes(placed.book.itemId)}
             isTabStop={tabStop?.placed === placed}
             relax={openIndex >= 0 ? relaxAngle(row, index, openIndex) : 0}
-            push={landedIndex >= 0 && landing ? pushFrom(index - landedIndex, landing.number) : null}
+            push={landedIndex >= 0 && landing ? pushFrom(index - landedIndex, landing.number, row.books[landedIndex]) : null}
             tidyUp={props.tidyUp}
             order={order}
             position={index + 1}
@@ -185,12 +190,27 @@ function visibleSides(row: RowView, index: number, scale: number, cameraX: numbe
     neighbor.book.heightMm >= placed.book.heightMm &&
     neighbor.leanDegrees === 0 &&
     placed.leanDegrees === 0 &&
+    depthOf(neighbor.book) <= depthOf(placed.book) + 0.4 &&
     !awayIds.includes(neighbor.book.itemId)
   const left = placed.offsetMm * scale
   const right = left + placed.book.thicknessMm * scale
   if (right < cameraX) return isHidden(row.books[index + 1]) ? 'none' : 'front'
   if (left > cameraX) return isHidden(row.books[index - 1]) ? 'none' : 'back'
   return 'none'
+}
+
+/** From this distance in millimeters, the light comes only from the side. */
+const LAMP_REACH_MM = 950
+
+function lampSideOf(distance: number, scale: number): number {
+  return Math.round(clamp(distance / (LAMP_REACH_MM * scale), -1, 1) * 20) / 20
+}
+
+function occlusionOf(row: RowView, index: number): number {
+  const book = row.books[index]
+  const next = row.books[index + 1]
+  if (!book || next?.board !== book.board) return 0
+  return Math.max(0, depthOf(book.book) - depthOf(next.book)) + (next.leanDegrees > 0 ? 5 : 1.2)
 }
 
 /** The neighbors of a book that is away lean a little into its place. */
@@ -204,7 +224,9 @@ function relaxAngle(row: RowView, index: number, openIndex: number): number {
   return 0
 }
 
-function pushFrom(distance: number, number: number): Push | null {
-  if (distance === 0 || Math.abs(distance) > 4) return null
-  return { number, degrees: Math.sign(distance) * (tokens['motion.push'] / Math.abs(distance)) }
+/** A heavy book pushes its neighbors more. */
+function pushFrom(distance: number, number: number, landed: PlacedBookView | undefined): Push | null {
+  if (!landed || distance === 0 || Math.abs(distance) > 4) return null
+  const strength = tokens['motion.push'] * (0.5 + 1.4 * weightOf(landed.book))
+  return { number, degrees: Math.sign(distance) * (strength / Math.abs(distance)) }
 }

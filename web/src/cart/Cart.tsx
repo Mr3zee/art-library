@@ -4,6 +4,7 @@ import { motion } from 'motion/react'
 import { tokens } from '../design/design.ts'
 import { spring } from '../design/motion.ts'
 import { MAX_CART_BOARDS, type Geometry } from '../scene/geometry.ts'
+import { useCamera, useRoomMotion } from '../scene/roomMotion.ts'
 import { cartBoardsTop, cartUndercarriage } from '../scene/rows.ts'
 import './cart.css'
 
@@ -21,12 +22,15 @@ interface CartProps {
 export function Cart({ row, geometry, refusal, scroller, onScroll, children }: CartProps) {
   const { cart, camera, mm, rowHeight } = geometry
   const top = cartBoardsTop(geometry, row.boards, tokens)
+  useCamera(scroller, geometry, cart.boardLeft, top)
+  const { shadow } = useRoomMotion()
   const boardsHeight = Math.min(MAX_CART_BOARDS, row.boards) * rowHeight
   const under = cartUndercarriage(row.boards, tokens) * mm
   const post = tokens['size.cart-post'] * mm
   return (
     <div className="cart" style={{ left: cart.left, top, width: cart.width, height: boardsHeight + under }}>
-      <div className="cart-ground" />
+      <motion.div className="cart-ground" style={{ x: shadow }} />
+      <motion.div className="cart-wall-shadow" style={{ x: shadow }} />
       <div className="cart-caster" data-side="left" />
       <div className="cart-caster" data-side="right" />
       {row.boards === 1 && <div className="cart-deck" />}
@@ -40,7 +44,6 @@ export function Cart({ row, geometry, refusal, scroller, onScroll, children }: C
           height: boardsHeight,
           overflowY: row.boards > MAX_CART_BOARDS ? 'auto' : 'hidden',
           perspective: camera.distance,
-          perspectiveOrigin: `${String(camera.x - cart.boardLeft)}px ${String(camera.y - top)}px`,
         }}
       >
         {children}

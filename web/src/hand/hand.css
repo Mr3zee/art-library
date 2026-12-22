@@ -11,7 +11,8 @@
   top: 0;
   left: 0;
   transform-style: preserve-3d;
-  transform-origin: 0 calc(var(--mm) * -120) !important;
+  /* A hand holds the book at its upper end. */
+  transform-origin: 0 calc(var(--grip, 0px) * 0.92) !important;
   will-change: transform;
 }
 
@@ -21,5 +22,10 @@
   left: 0;
   background: var(--color-shadow);
   border-radius: var(--shadow-contact);
-  filter: blur(calc(var(--shadow-lifted) * 0.4));
+  filter: blur(calc(var(--shadow-contact) * 0.8));
+}
+
+.hand-shadow[data-soft] {
+  transform-origin: 0 0 !important;
+  filter: blur(calc(var(--shadow-lifted) * 0.5));
 }

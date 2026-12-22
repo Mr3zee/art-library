@@ -1,7 +1,9 @@
+import { motion } from 'motion/react'
 import type { CSSProperties, ReactNode, RefObject } from 'react'
 import { tokens } from '../design/design.ts'
 import type { BoardWindow } from '../bookcase/BookRow.tsx'
 import type { Geometry } from './geometry.ts'
+import { useCamera, useRoomMotion } from './roomMotion.ts'
 import { ScrollSlider } from './ScrollSlider.tsx'
 
 interface BookcaseProps {
@@ -24,10 +26,13 @@ const DRAWERS_PER_BAY = 4
 /** The wooden frame, and the boards that scroll in it. */
 export function Bookcase({ geometry, ends, rows, hasDoors, scroll, window, scroller, onScroll, children }: BookcaseProps) {
   const { bookcase, opening, camera, rowHeight, bayWidth, visibleRows } = geometry
+  useCamera(scroller, geometry, opening.left, opening.top)
+  const { shadow } = useRoomMotion()
   const stile = tokens['size.stile'] * geometry.mm
+  const rowHeightStyle = { '--row-height': `${String(rowHeight)}px` } as CSSProperties
   return (
     <>
-      <div className="bookcase-shadow" style={bookcase} />
+      <motion.div className="bookcase-shadow" style={{ ...bookcase, x: shadow }} />
       <div className="bookcase-inside" style={opening} />
       <div className="bookcase-frame" style={bookcase}>
         <div className="cornice" />
@@ -44,7 +49,6 @@ export function Bookcase({ geometry, ends, rows, hasDoors, scroll, window, scrol
         style={{
           ...opening,
           perspective: camera.distance,
-          perspectiveOrigin: `${String(camera.x - opening.left)}px ${String(camera.y - opening.top)}px`,
         }}
       >
         <div className="bookcase-content" style={{ height: rows * rowHeight }}>
@@ -57,7 +61,8 @@ export function Bookcase({ geometry, ends, rows, hasDoors, scroll, window, scrol
                 left: index * (bayWidth + stile),
                 top: window.first * rowHeight,
                 height: (window.last - window.first + 1) * rowHeight,
-                backgroundPosition: `0 0, ${String(index * 61)}px ${String(-window.first * rowHeight)}px`,
+                backgroundPosition: `0 0, 0 0, ${String(index * 71)}px ${String(-window.first * rowHeight)}px`,
+                ...rowHeightStyle,
               }}
             />
           ))}

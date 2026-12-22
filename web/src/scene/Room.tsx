@@ -1,5 +1,5 @@
 import { createBookcaseViewModel, createOpenBookViewModel, type BookView, type RowView } from 'art-library-client'
-import { AnimatePresence, motion } from 'motion/react'
+import { AnimatePresence, motion, useTransform } from 'motion/react'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { BookRow, type BoardWindow } from '../bookcase/BookRow.tsx'
 import { Cart } from '../cart/Cart.tsx'
@@ -15,12 +15,14 @@ import { findTabStop, useStableIds } from './books.ts'
 import { computeGeometry, MAX_CART_BOARDS } from './geometry.ts'
 import { Lamp, PinnedNote } from './Lamp.tsx'
 import { CART, findSpot, placeSections, toScreen, type Scene, type Spot } from './rows.ts'
+import { RoomMotionContext } from './roomMotion.ts'
 import { useAnnouncements } from './useAnnouncements.ts'
 import { useBookActions } from './useBookActions.ts'
 import { useCarried } from './useCarried.ts'
 import { useDrag } from './useDrag.ts'
 import { useDusterControl } from './useDusterControl.ts'
 import { useRoomKeys } from './useRoomKeys.ts'
+import { useRoomMotionSource } from './useRoomMotion.ts'
 import { useViewport } from './useViewport.ts'
 import './room.css'
 
@@ -48,6 +50,9 @@ export function Room() {
   useEffect(() => {
     model.resize(geometry.bayWidth / geometry.mm, tokens['size.cart-board'])
   }, [model, geometry])
+
+  const { motion: roomMotion, swingLamp } = useRoomMotionSource(geometry)
+  const lightX = useTransform(() => roomMotion.shadow.get() * -2.2 + roomMotion.cameraX.get() * 0.8)
 
   const bookcaseScroller = useRef<HTMLDivElement>(null)
   const cartScroller = useRef<HTMLDivElement>(null)
@@ -175,6 +180,7 @@ export function Room() {
     pinnedId: focusedId !== null && has(row, focusedId) ? focusedId : null,
     labelEvery: geometry.visibleRows,
     cameraX: geometry.camera.x - left,
+    lampX: geometry.lampX - left,
     rowHeight: geometry.rowHeight,
     scale: mm,
     awayIds,
@@ -186,6 +192,7 @@ export function Room() {
 
   const isLit = view.isLoaded && !view.failure
   return (
+    <RoomMotionContext value={roomMotion}>
     <main
       ref={room}
       className="room"
@@ -253,6 +260,7 @@ export function Room() {
           isLit={isLit}
           failure={view.failure ?? null}
           onPull={() => {
+            swingLamp()
             model.reload()
           }}
         />
@@ -319,7 +327,8 @@ export function Room() {
         />
       )}
 
-      <div className="light light-lamp" />
+      <motion.div className="light light-lamp" style={{ x: lightX }} />
+      <motion.div className="light light-glow" style={{ x: lightX }} />
       <motion.div
         className="light light-off"
         initial={{ opacity: 1 }}
@@ -327,6 +336,7 @@ export function Room() {
         transition={{ duration: seconds('motion.light'), times: isLit ? [0, 0.22, 0.4, 1] : [0] }}
       />
     </main>
+    </RoomMotionContext>
   )
 }
 

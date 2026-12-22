@@ -1,14 +1,22 @@
 import type { BookView, ReadView } from 'art-library-client'
+import { motion, type MotionValue } from 'motion/react'
 import type { Ref } from 'react'
 import { surnames, dateText } from '../book/text.ts'
 
 const RATINGS = Array.from({ length: 10 }, (_, index) => index + 1)
 
 /** The library card in the pocket inside the front cover. Each read is an entry on the ruled lines. */
-export function LibraryCard({ book, ref }: { book: BookView; ref: Ref<HTMLDivElement> }) {
+interface LibraryCardProps {
+  book: BookView
+  ref: Ref<HTMLDivElement>
+  /** The shift down into the pocket. */
+  y: MotionValue<string>
+}
+
+export function LibraryCard({ book, ref, y }: LibraryCardProps) {
   return (
     <>
-      <div className="library-card" ref={ref} tabIndex={0} role="group" aria-label="Library card">
+      <motion.div className="library-card" style={{ y }} ref={ref} tabIndex={0} role="group" aria-label="Library card">
         <div className="library-card-head">
           <span className="library-card-author">{surnames(book.authors)}</span>
           <span className="library-card-title">{book.title}</span>
@@ -23,7 +31,7 @@ export function LibraryCard({ book, ref }: { book: BookView; ref: Ref<HTMLDivEle
           ))}
           {book.reads.length === 0 && <li className="visually-hidden">No reads yet</li>}
         </ol>
-      </div>
+      </motion.div>
       <div className="card-pocket" aria-hidden>
         <span>Art Library</span>
       </div>

@@ -5,7 +5,7 @@ import { tokens } from '../design/design.ts'
 import { fontFamilies } from '../design/fonts.ts'
 import { useFontVersion } from '../design/useFontVersion.ts'
 import { layOutSpine } from './spineLayout.ts'
-import { bookStyle, cssVariable, mm, ribbonColor } from './style.ts'
+import { bookStyle, cssVariable, isGilded, mm, ribbonColor } from './style.ts'
 import { surnames } from './text.ts'
 import './book.css'
 
@@ -26,7 +26,7 @@ export const BookBody = memo(function BookBody({ book, showsCover = false, depth
   const full = useMotionValue(1)
   const transform = useMotionTemplate`scaleZ(${depth ?? full})`
   return (
-    <motion.div className="book" data-binding={book.binding} style={{ ...bookStyle(book), transform }}>
+    <motion.div className="book" data-binding={book.binding} data-foil={isGilded(book)} style={{ ...bookStyle(book), transform }}>
       {sides !== 'none' && sides !== 'front' && <div className="book-side book-side-back" />}
       {sides !== 'none' && sides !== 'back' && (
         <div className="book-side book-side-front">
@@ -84,6 +84,7 @@ export const Spine = memo(function Spine({ book }: { book: BookView }) {
           <b>{rating}</b>
         </div>
       )}
+      <div className="spine-wear" />
       <div className="spine-shade" />
     </div>
   )

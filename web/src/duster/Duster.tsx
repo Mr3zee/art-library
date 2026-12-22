@@ -1,10 +1,10 @@
-import { animate, motion, useMotionValue, AnimatePresence } from 'motion/react'
+import { animate, AnimatePresence, motion, useMotionValue, useMotionValueEvent, useVelocity } from 'motion/react'
 import { useEffect, useEffectEvent, useRef, type PointerEvent, type RefObject } from 'react'
 import { cssVariable, mm } from '../book/style.ts'
 import { tokens } from '../design/design.ts'
 import { easing, prefersReducedMotion, seconds, spring } from '../design/motion.ts'
 import type { Geometry, Rect } from '../scene/geometry.ts'
-import { Feathers } from './Feathers.tsx'
+import { DusterHandle, Feathers } from './Feathers.tsx'
 import './duster.css'
 
 const SORTS = [
@@ -37,6 +37,15 @@ export function Duster(props: DusterProps) {
   const y = useMotionValue(hook.y)
   const rotate = useMotionValue(0)
   const size = useMotionValue(1)
+  // The feathers are soft, so they stay behind the handle and swing after a stop.
+  const trail = useMotionValue(0)
+  const speed = useVelocity(x)
+  useMotionValueEvent(speed, 'change', (value) => {
+    if (prefersReducedMotion()) return
+    const limit = tokens['motion.sway'] * 1.8
+    const angle = Math.max(-limit, Math.min(limit, value * 0.012)) * Math.cos((rotate.get() * Math.PI) / 180)
+    animate(trail, angle, spring('motion.swing'))
+  })
   /** The number of the running sweep, or 0. A sweep that another motion stopped never ends. */
   const activeSweep = useRef(0)
   const tags = useRef<HTMLDivElement>(null)
@@ -120,7 +129,10 @@ export function Duster(props: DusterProps) {
             props.onTake(null)
           }}
         >
-          <Feathers />
+          <motion.div className="duster-feathers" style={{ rotate: trail }}>
+            <Feathers />
+          </motion.div>
+          <DusterHandle />
         </button>
       </motion.div>
       <AnimatePresence>

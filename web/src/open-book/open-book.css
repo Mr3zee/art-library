@@ -5,6 +5,9 @@
 }
 
 .reader-book {
+  /* The same materials with more pixels. */
+  --texture-cloth: var(--texture-cloth-large);
+  --texture-leather: var(--texture-leather-large);
   position: absolute;
   top: 0;
   left: 0;
@@ -37,6 +40,39 @@
   left: 100%;
 }
 
+/* The thickness of the cover. It is visible while the cover swings. */
+.front-board-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: calc(var(--mm) * 2);
+  height: 100%;
+  transform-origin: right;
+  transform: rotateY(90deg);
+  background:
+    linear-gradient(to right, color-mix(in srgb, var(--color-shadow) 50%, transparent), transparent),
+    var(--book-cloth);
+}
+
+.loose-sheet {
+  position: absolute;
+  top: calc(var(--mm) * 2.6);
+  width: calc(var(--book-width) - var(--mm) * 6);
+  height: calc(100% - var(--mm) * 6.4);
+  transform-origin: left !important;
+  background:
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-shadow) 46%, transparent),
+      transparent 22% 70%,
+      color-mix(in srgb, var(--color-shadow) 14%, transparent)
+    ),
+    var(--texture-paper) 0 0 / calc(var(--mm) * 90),
+    var(--color-paper-light);
+  background-blend-mode: normal, soft-light;
+  pointer-events: none;
+}
+
 .front-board-outside,
 .front-board-inside {
   position: absolute;
@@ -46,7 +82,9 @@
 
 .front-board-inside {
   transform: rotateY(180deg);
-  background: var(--texture-cloth) var(--book-cloth);
+  background:
+    var(--surface) var(--tile-x) var(--tile-y) / var(--surface-size),
+    var(--book-cloth);
   background-blend-mode: soft-light;
   border-radius: calc(var(--mm) * 1) 0 0 calc(var(--mm) * 1);
 }
@@ -63,7 +101,8 @@
       color-mix(in srgb, var(--color-light) 10%, transparent) 30%,
       transparent
     ),
-    var(--texture-paper) color-mix(in oklab, var(--color-paper-dark) 72%, var(--book-cloth));
+    var(--texture-paper) 0 0 / calc(var(--mm) * 90),
+    color-mix(in oklab, var(--color-paper-dark) 72%, var(--book-cloth));
   background-blend-mode: normal, soft-light;
 }
 
@@ -78,11 +117,10 @@
 .page-block-edges {
   position: absolute;
   inset: calc(var(--mm) * 2.4) calc(var(--mm) * 2) calc(var(--mm) * 2) 0;
-  background: repeating-linear-gradient(
-    to right,
-    var(--color-pages-base) 0 calc(var(--mm) * 0.5),
-    var(--color-pages-line) calc(var(--mm) * 0.6) calc(var(--mm) * 0.8)
-  );
+  background:
+    var(--texture-pages) 0 0 / calc(var(--mm) * 46),
+    var(--color-pages-base);
+  background-blend-mode: overlay;
   border-radius: 0 calc(var(--mm) * 0.6) calc(var(--mm) * 0.6) 0;
 }
 
@@ -110,7 +148,8 @@
       transparent 86%,
       color-mix(in srgb, var(--color-shadow) 9%, transparent)
     ),
-    var(--texture-paper) var(--color-paper-light);
+    var(--texture-paper) 0 0 / calc(var(--mm) * 90),
+    var(--color-paper-light);
   background-blend-mode: normal, soft-light;
 }
 
@@ -190,7 +229,8 @@
   font-family: var(--font-label);
   font-size: var(--size-print-text);
   color: var(--color-ink-print);
-  background: var(--texture-paper) var(--color-paper-base);
+  background: var(--texture-paper) 0 0 / calc(var(--mm) * 90),
+    var(--color-paper-base);
   background-blend-mode: soft-light;
   border-radius: 0 var(--radius-paper) var(--radius-paper) 0;
   box-shadow: 0 0 calc(var(--mm) * 5) var(--color-focus);
@@ -219,7 +259,8 @@
   font-family: var(--font-stamp);
   color: var(--color-ink-print);
   border-radius: var(--radius-paper);
-  background: var(--texture-paper) var(--color-paper-base);
+  background: var(--texture-paper) 0 0 / calc(var(--mm) * 90),
+    color-mix(in oklab, var(--color-paper-light) 60%, var(--color-paper-base));
   background-blend-mode: soft-light;
   box-shadow:
     0 calc(var(--mm) * 0.4) calc(var(--mm) * 0.8) color-mix(in srgb, var(--color-shadow) 50%, transparent),
@@ -345,7 +386,8 @@
       transparent 80%,
       color-mix(in srgb, var(--color-shadow) 14%, transparent)
     ),
-    var(--texture-paper) color-mix(in oklab, var(--color-paper-dark) 70%, var(--color-paper-base));
+    var(--texture-paper) 0 0 / calc(var(--mm) * 90),
+    color-mix(in oklab, var(--color-paper-dark) 70%, var(--color-paper-base));
   background-blend-mode: normal, soft-light;
   clip-path: polygon(0 0, 36% 0, 41% 9%, 50% 13%, 59% 9%, 64% 0, 100% 0, 100% 100%, 0 100%);
 }
@@ -392,7 +434,8 @@
   font-size: var(--size-print-text);
   white-space: nowrap;
   color: var(--color-ink-print);
-  background: var(--texture-paper) var(--color-paper-base);
+  background: var(--texture-paper) 0 0 / calc(var(--mm) * 90),
+    var(--color-paper-base);
   background-blend-mode: soft-light;
   border-radius: var(--radius-paper);
   box-shadow: 0 calc(var(--mm) * 1) calc(var(--mm) * 2) color-mix(in srgb, var(--color-shadow) 60%, transparent);

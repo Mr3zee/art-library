@@ -16,6 +16,8 @@ data class BookLook(
     val typeface: SpineTypeface,
     /** The author is above the title. */
     val authorFirst: Boolean,
+    /** A number from 0 to 9999 for the small differences between two copies: the wear, the place on the board. */
+    val variation: Int,
 ) {
     companion object {
         val THICKNESS_MM = 6..80
@@ -56,6 +58,7 @@ data class BookLook(
                 ornament = ornaments(binding).pick(seed, "ornament"),
                 typeface = SpineTypeface.entries.pick(seed, "typeface"),
                 authorFirst = listOf(true, false).pick(seed, "author"),
+                variation = stableHash("variation:$seed").mod(VARIATIONS),
             )
         }
     }
@@ -112,6 +115,7 @@ private val TYPICAL_HEIGHT_MM = listOf(178, 190, 198, 203, 210, 216, 229, 234)
 private fun softHeight(heightMm: Int): Int =
     if (heightMm <= TALL_HEIGHT_MM) heightMm else TALL_HEIGHT_MM + (heightMm - TALL_HEIGHT_MM) / 4
 
+private const val VARIATIONS = 10_000
 private const val TALL_HEIGHT_MM = 250
 private const val TYPICAL_WIDTH_RATIO = 0.655
 

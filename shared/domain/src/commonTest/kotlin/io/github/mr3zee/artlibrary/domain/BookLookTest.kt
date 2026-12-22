@@ -62,6 +62,8 @@ class BookLookTest {
         assertEquals(SpineOrnament.entries.toSet(), looks.map { it.ornament }.toSet())
         assertEquals(SpineTypeface.entries.toSet(), looks.map { it.typeface }.toSet())
         assertEquals(setOf(true, false), looks.map { it.authorFirst }.toSet())
+        assertTrue(looks.map { it.variation }.distinct().size > 450)
+        assertTrue(looks.all { it.variation in 0..9999 })
         for (look in looks) {
             assertEquals(look.binding == BookBinding.LEATHER, look.ornament == SpineOrnament.RAISED_BANDS)
         }

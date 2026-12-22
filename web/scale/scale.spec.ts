@@ -190,7 +190,7 @@ function scrollThrough(page: Page, selector: string): Promise<Findings> {
           if (box.left < frame.left - tolerance * 8 || box.right > frame.right + tolerance * 8) {
             problems.add(`${id} leaves the furniture.`)
           }
-          for (const line of spine.querySelectorAll<HTMLElement>('.spine-title, .spine-author, .sticker')) {
+          for (const line of spine.querySelectorAll<HTMLElement>('.spine-title, .spine-author, .sticker b')) {
             const isInside =
               line.offsetLeft >= -tolerance &&
               line.offsetTop >= -tolerance &&

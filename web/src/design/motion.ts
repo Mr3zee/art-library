@@ -9,11 +9,25 @@ export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches
 }
 
-/** The Motion transition of a spring token. With reduced motion, the object is at its place at once. */
-export function spring(name: SpringName, delay = 0) {
+/**
+ * The Motion transition of a spring token. With reduced motion, the object is at its place at once.
+ *
+ * @param weight from 0 for a thin paperback to 1 for a thick folio
+ */
+export function spring(name: SpringName, delay = 0, weight = MEAN_WEIGHT) {
   if (prefersReducedMotion()) return { duration: 0 } as const
   const { duration, bounce } = tokens[name]
-  return { type: 'spring', visualDuration: duration, bounce, delay } as const
+  // A heavy object starts and stops slowly, and it swings less.
+  const slower = 1 + (weight - MEAN_WEIGHT) * tokens['motion.weight']
+  return { type: 'spring', visualDuration: duration * slower, bounce: bounce / slower ** 1.5, delay } as const
+}
+
+const MEAN_WEIGHT = 0.35
+
+/** Waits until a spring looks settled. A spring moves by invisible amounts for much longer. */
+export function settled(name: SpringName, weight = MEAN_WEIGHT): Promise<void> {
+  const { visualDuration = 0 } = spring(name, 0, weight) as { visualDuration?: number }
+  return new Promise((resolve) => setTimeout(resolve, visualDuration * 1000))
 }
 
 type DurationName = {
