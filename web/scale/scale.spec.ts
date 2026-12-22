@@ -191,14 +191,26 @@ function scrollThrough(page: Page, selector: string): Promise<Findings> {
             problems.add(`${id} leaves the furniture.`)
           }
           for (const line of spine.querySelectorAll<HTMLElement>('.spine-title, .spine-author, .sticker b')) {
+            const { left: x, top: y } = offsetIn(line, spine)
             const isInside =
-              line.offsetLeft >= -tolerance &&
-              line.offsetTop >= -tolerance &&
-              line.offsetLeft + line.offsetWidth <= (line.offsetParent as HTMLElement).offsetWidth + tolerance &&
-              line.offsetTop + line.offsetHeight <= (line.offsetParent as HTMLElement).offsetHeight + tolerance
+              x >= -tolerance &&
+              y >= -tolerance &&
+              x + line.offsetWidth <= spine.offsetWidth + tolerance &&
+              y + line.offsetHeight <= spine.offsetHeight + tolerance
             if (!isInside) problems.add(`${id}: the text ${line.className} leaves the spine.`)
           }
         }
+      }
+
+      /** The place of a text in its spine, without the perspective. */
+      const offsetIn = (line: HTMLElement, spine: HTMLElement) => {
+        let left = 0
+        let top = 0
+        for (let part: Element | null = line; part instanceof HTMLElement && part !== spine; part = part.offsetParent) {
+          left += part.offsetLeft
+          top += part.offsetTop
+        }
+        return { left, top }
       }
 
       const placeOf = (book: HTMLElement, boardHeight: number) => {

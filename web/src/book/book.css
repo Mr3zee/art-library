@@ -365,17 +365,19 @@
   background-blend-mode: soft-light;
   background-clip: text;
   /* The background ends at the box of the text, so the box needs space for accents. */
-  padding-block: 0.2em;
-  margin-block: -0.2em;
+  padding-block: var(--accent-space);
+  margin-block: calc(var(--accent-space) * -1);
   text-shadow: none;
   filter: drop-shadow(calc(var(--mm) * 0.15) calc(var(--mm) * -0.28) 0 color-mix(in srgb, var(--color-shadow) 62%, transparent));
 }
 
 .spine-text[data-direction='down'] {
+  --accent-space: 0.08em;
   writing-mode: vertical-rl;
 }
 
 .spine-text[data-direction='across'] {
+  --accent-space: 0.2em;
   flex-direction: column;
   text-align: center;
 }
