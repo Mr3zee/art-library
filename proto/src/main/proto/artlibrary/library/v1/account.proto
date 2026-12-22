@@ -1,0 +1,180 @@
+syntax = "proto3";
+
+package artlibrary.library.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.library.v1";
+
+import "google/protobuf/timestamp.proto";
+
+// Accounts, sessions, and invites.
+//
+// Rules for all calls:
+// - The service checks the values with the rules in `shared/domain`. A wrong value is INVALID_ARGUMENT.
+// - A blank text in an `optional` field means "not set".
+// - An `account_id` that no account has is NOT_FOUND.
+// - When several errors apply, the first one in the list of the call wins.
+service AccountService {
+  // Returns the facts that the sign-in screen needs.
+  rpc GetInstanceInfo(GetInstanceInfoRequest) returns (GetInstanceInfoResponse);
+
+  // Creates an account with one shelf and starts a session.
+  //
+  // The first account becomes the administrator. For it, the service ignores the registration mode and
+  // the invite code. When two calls create the first account at the same time, only one account becomes
+  // the administrator.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: a value is not valid.
+  // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name and for
+  //   the instance.
+  // - PERMISSION_DENIED: the registration mode is CLOSED.
+  // - NOT_FOUND: the registration mode is INVITE, and the invite code is missing, unknown, used, or expired.
+  // - ALREADY_EXISTS: another account has the user name. The invite code stays valid.
+  rpc Register(RegisterRequest) returns (RegisterResponse);
+
+  // Creates an invite code for one registration. It works in every registration mode, but only the mode
+  // INVITE needs the code.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  // - PERMISSION_DENIED: the account is not an administrator.
+  rpc CreateInvite(CreateInviteRequest) returns (CreateInviteResponse);
+
+  // Checks the password and starts a session.
+  //
+  // Errors:
+  // - RESOURCE_EXHAUSTED: too many attempts, also for an unknown user name. The limits are for one user name and for
+  //   the instance.
+  // - UNAUTHENTICATED: the user name is unknown or the password is wrong. The description and the
+  //   response time are the same in both cases. A value that breaks the limits also gets this error.
+  rpc Authenticate(AuthenticateRequest) returns (AuthenticateResponse);
+
+  // Returns the account of a session and extends the session: it ends 30 days after its last use.
+  //
+  // Errors:
+  // - UNAUTHENTICATED: no session has the token, or the session ended.
+  rpc ResolveSession(ResolveSessionRequest) returns (ResolveSessionResponse);
+
+  // Ends a session. An unknown token is not an error.
+  rpc EndSession(EndSessionRequest) returns (EndSessionResponse);
+
+  // Errors:
+  // - INVALID_ARGUMENT: the display name is not valid.
+  // - NOT_FOUND: no account has the ID.
+  rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
+
+  // Changes the password and ends all sessions of the account except `session_token`.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the new password is not valid.
+  // - NOT_FOUND: no account has the ID.
+  // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name and for
+  //   the instance.
+  // - UNAUTHENTICATED: `session_token` is not a session of the account.
+  // - PERMISSION_DENIED: the current password is wrong.
+  rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
+}
+
+message Account {
+  // UUID.
+  string id = 1;
+  string user_name = 2;
+  string display_name = 3;
+  AccountRole role = 4;
+}
+
+enum AccountRole {
+  ACCOUNT_ROLE_UNSPECIFIED = 0;
+  ACCOUNT_ROLE_MEMBER = 1;
+  ACCOUNT_ROLE_ADMINISTRATOR = 2;
+}
+
+enum RegistrationMode {
+  REGISTRATION_MODE_UNSPECIFIED = 0;
+  REGISTRATION_MODE_OPEN = 1;
+  REGISTRATION_MODE_INVITE = 2;
+  REGISTRATION_MODE_CLOSED = 3;
+}
+
+message GetInstanceInfoRequest {}
+
+message GetInstanceInfoResponse {
+  string name = 1;
+  RegistrationMode registration_mode = 2;
+  // False: the next registration creates the administrator.
+  bool has_accounts = 3;
+}
+
+message RegisterRequest {
+  // 3 to 30 characters: `a` to `z`, digits, `_`, `-`. The service doesn't change uppercase letters: they
+  // are not valid.
+  string user_name = 1;
+  // 10 to 200 characters. The service doesn't trim it.
+  string password = 2;
+  // 1 to 60 characters after the trim.
+  string display_name = 3;
+  optional string invite_code = 4;
+}
+
+message RegisterResponse {
+  Account account = 1;
+  // Secret. The service stores only its hash.
+  string session_token = 2;
+}
+
+message CreateInviteRequest {
+  string account_id = 1;
+}
+
+message CreateInviteResponse {
+  // Secret. Letters and digits only.
+  string code = 1;
+  // 7 days after the call.
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message AuthenticateRequest {
+  string user_name = 1;
+  string password = 2;
+}
+
+message AuthenticateResponse {
+  Account account = 1;
+  // Secret. The service stores only its hash.
+  string session_token = 2;
+}
+
+message ResolveSessionRequest {
+  string session_token = 1;
+}
+
+message ResolveSessionResponse {
+  Account account = 1;
+}
+
+message EndSessionRequest {
+  string session_token = 1;
+}
+
+message EndSessionResponse {}
+
+message UpdateProfileRequest {
+  string account_id = 1;
+  // 1 to 60 characters after the trim.
+  string display_name = 2;
+}
+
+message UpdateProfileResponse {
+  Account account = 1;
+}
+
+message ChangePasswordRequest {
+  string account_id = 1;
+  // The session that stays valid.
+  string session_token = 2;
+  string current_password = 3;
+  // 10 to 200 characters. The service doesn't trim it.
+  string new_password = 4;
+}
+
+message ChangePasswordResponse {}

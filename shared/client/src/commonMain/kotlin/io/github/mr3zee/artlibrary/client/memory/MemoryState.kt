@@ -1,0 +1,81 @@
+package io.github.mr3zee.artlibrary.client.memory
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.library.ApplyResult
+import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.Shelf
+import io.github.mr3zee.artlibrary.api.library.with
+import io.github.mr3zee.artlibrary.domain.FIRST_SHELF_NAME
+import kotlin.time.Clock
+import kotlin.time.Instant
+
+internal class MemoryAccount(var account: Account, var password: String, library: Library) {
+    /** Has no current editions, because an edition can change without a change of the library. */
+    var library: Library = library
+        private set
+
+    /** The number of each read ID. A larger number means that the read was added later. */
+    val readNumbers = mutableMapOf<String, Int>()
+
+    /** Stores [change] and returns it with its revision. */
+    fun apply(change: LibraryChange): LibraryChange {
+        val next = change.copy(revision = library.revision + 1)
+        library = (library.with(next) as ApplyResult.Applied).library
+        return next
+    }
+}
+
+/** An edition in the catalog. [createdBy] is the account ID for a manual edition. */
+internal class StoredEdition(val edition: BookEdition, val createdBy: String? = null)
+
+internal class MemoryState(val registrationMode: RegistrationMode, val clock: Clock) {
+    /** The accounts by user name. */
+    val accounts = mutableMapOf<String, MemoryAccount>()
+    val invites = mutableMapOf<String, Instant>()
+
+    /** The account of the session, or `null` without a session. */
+    var signedIn: MemoryAccount? = null
+
+    /** The editions that the lookup and the search find. */
+    val sourceEditions: List<BookEdition> = (seedLibraryBooks + seedOtherBooks).map { it.toEdition() }
+
+    /** The stored editions by edition ID. */
+    val editions = mutableMapOf<String, StoredEdition>()
+    val covers = mutableMapOf<String, BookCover>()
+
+    private var lastNumber = 0
+
+    fun nextNumber(): Int = ++lastNumber
+
+    fun nextId(kind: String): String = "$kind-${nextNumber()}"
+
+    fun session(): MemoryAccount = signedIn ?: fail(401, ApiErrorCode.UNAUTHENTICATED, "Sign in first.")
+
+    fun createAccount(userName: String, password: String, displayName: String): MemoryAccount {
+        val account = Account(
+            id = nextId("account"),
+            userName = userName,
+            displayName = displayName,
+            role = if (accounts.isEmpty()) AccountRole.ADMINISTRATOR else AccountRole.MEMBER,
+        )
+        val shelf = Shelf(nextId("shelf"), FIRST_SHELF_NAME, itemIds = emptyList())
+        val library = Library(
+            shelves = listOf(shelf),
+            cart = emptyList(),
+            items = emptyList(),
+            customStatuses = emptyList(),
+            editions = emptyList(),
+            revision = 0,
+        )
+        return MemoryAccount(account, password, library).also { accounts[userName] = it }
+    }
+
+    fun store(edition: BookEdition): BookEdition =
+        editions.getOrPut(edition.id) { StoredEdition(edition) }.edition
+}

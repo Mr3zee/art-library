@@ -47,4 +47,4 @@ class LookupView internal constructor(state: LookupState) {
 }
 
 @JsExport
-class BookView internal constructor(val title: String, val authors: Array<String>, val isbn13: String)
+class BookView internal constructor(val title: String, val authors: Array<String>, val isbn13: String?)

@@ -13,6 +13,5 @@ dependencies {
     implementation(projects.services.gateway)
 
     testImplementation(testFixtures(projects.services.common))
-    testImplementation(projects.shared.client)
     testImplementation(libs.opentelemetry.sdk.testing)
 }

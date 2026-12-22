@@ -1,0 +1,88 @@
+package io.github.mr3zee.artlibrary.api.library
+
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import kotlinx.serialization.Serializable
+
+/**
+ * The place of an item after a request.
+ *
+ * @property index the position in the list after the request, from 0. For a move inside one list, it
+ * refers to the list without the item. An index after the end of the list means the end of the list.
+ */
+@Serializable
+data class ItemTarget(val place: ItemPlace, val index: Int)
+
+/** The body of `POST /api/v1/library/items`. */
+@Serializable
+data class AddItemRequest(val editionId: String, val target: ItemTarget)
+
+@Serializable
+data class AddItemResponse(val itemId: String, val change: LibraryChange)
+
+/** The body of `PUT /api/v1/library/items/{itemId}/place`. */
+@Serializable
+data class MoveItemRequest(val target: ItemTarget)
+
+/** The body of `PUT /api/v1/library/items/{itemId}/status`. */
+@Serializable
+data class SetStatusRequest(val status: StatusRef)
+
+/**
+ * The body of `PUT /api/v1/library/items/{itemId}/format`.
+ *
+ * @property format `null` deletes the format. The property has no default, so a body without it is an error.
+ */
+@Serializable
+data class SetFormatRequest(val format: BookFormat?)
+
+/** The body of `POST /api/v1/library/items/{itemId}/reads` and `PUT /api/v1/library/reads/{readId}`. */
+@Serializable
+data class ReadRequest(
+    /** `2015`, `2015-03`, or `2015-03-14`. */
+    val date: String,
+    /** 1 to 10. */
+    val rating: Int? = null,
+    /** At most 10,000 characters. A blank review becomes `null`. */
+    val review: String? = null,
+)
+
+@Serializable
+data class AddReadResponse(val readId: String, val change: LibraryChange)
+
+/**
+ * The body of `POST /api/v1/library/shelves`.
+ *
+ * @property index the position in the bookcase, with the rules of [ItemTarget.index]
+ */
+@Serializable
+data class CreateShelfRequest(val name: String, val index: Int)
+
+@Serializable
+data class CreateShelfResponse(val shelfId: String, val change: LibraryChange)
+
+/** The body of `PUT /api/v1/library/shelves/{shelfId}/name`. */
+@Serializable
+data class RenameShelfRequest(val name: String)
+
+/**
+ * The body of `PUT /api/v1/library/shelves/{shelfId}/index`.
+ *
+ * @property index the position in the bookcase, with the rules of [ItemTarget.index]
+ */
+@Serializable
+data class MoveShelfRequest(val index: Int)
+
+/** The body of `PUT /api/v1/library/shelves/{shelfId}/items`: all items of the shelf in the new order. */
+@Serializable
+data class ReorderShelfRequest(val itemIds: List<String>)
+
+/** The body of `POST /api/v1/library/statuses` and `PUT /api/v1/library/statuses/{statusId}`. */
+@Serializable
+data class CustomStatusRequest(
+    val name: String,
+    /** `#rrggbb`. */
+    val color: String,
+)
+
+@Serializable
+data class CreateCustomStatusResponse(val statusId: String, val change: LibraryChange)

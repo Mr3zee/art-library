@@ -7,6 +7,13 @@ import kotlin.jvm.JvmInline
 value class Isbn13 private constructor(val value: String) {
     override fun toString(): String = value
 
+    /** Returns the ISBN-10 of the same book, or `null`: an ISBN-13 with the prefix 979 has no ISBN-10. */
+    fun toIsbn10(): String? {
+        if (!value.startsWith("978")) return null
+        val body = value.substring(3, 12)
+        return body + isbn10CheckDigit(body)
+    }
+
     companion object {
         /**
          * Reads an ISBN-10 or an ISBN-13 from [text] and ignores hyphens and spaces.

@@ -32,6 +32,15 @@ class IsbnTest {
     }
 
     @Test
+    fun derivesIsbn10() {
+        fun isbn10(text: String) = assertIs<IsbnParseResult.Valid>(Isbn13.parse(text)).isbn.toIsbn10()
+
+        assertEquals("0140328726", isbn10("9780140328721"))
+        assertEquals("080442957X", isbn10("9780804429573"))
+        assertEquals(null, isbn10("9791034731213"))
+    }
+
+    @Test
     fun acceptsIsbn10WithCheckDigitX() {
         assertValid("9780804429573", "080442957X")
         assertValid("9780804429573", "080442957x")

@@ -14,7 +14,9 @@ RUN --mount=type=cache,target=/root/.gradle \
       :services:all-in-one:installDist
 
 FROM eclipse-temurin:21-jre AS runtime
-RUN useradd --system --no-create-home app
+RUN useradd --system --no-create-home app \
+    # A new volume on this directory gets its owner.
+    && install --directory --owner=app /data/covers
 USER app
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
 
@@ -24,6 +26,7 @@ COPY --from=ghcr.io/grpc-ecosystem/grpc-health-probe:v0.4.65 /ko-app/grpc-health
 
 FROM grpc-runtime AS catalog
 ENV CATALOG_GRPC_HOST=0.0.0.0
+ENV CATALOG_COVER_DIR=/data/covers
 COPY --from=build /src/services/catalog/build/install/catalog /app
 EXPOSE 8481
 ENTRYPOINT ["/app/bin/catalog"]
@@ -42,6 +45,7 @@ ENTRYPOINT ["/app/bin/gateway"]
 
 FROM runtime AS all-in-one
 ENV GATEWAY_HTTP_HOST=0.0.0.0
+ENV CATALOG_COVER_DIR=/data/covers
 COPY --from=build /src/services/all-in-one/build/install/all-in-one /app
 EXPOSE 8480
 ENTRYPOINT ["/app/bin/all-in-one"]

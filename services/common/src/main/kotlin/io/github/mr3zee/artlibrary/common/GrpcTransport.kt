@@ -50,6 +50,12 @@ internal class ServerOptions(val host: String, val telemetry: OpenTelemetry)
 
 private const val HIGHEST_PRIORITY = 10
 
+/**
+ * The largest message that a client or a server accepts: 64 MiB. The library of an account is one message,
+ * and the default of grpc-java is 4 MiB.
+ */
+private const val MAX_MESSAGE_BYTES = 64 * 1024 * 1024
+
 /** Holds the options for the builder that kotlinx-rpc creates inside [with], on the same thread. */
 private class PendingOptions<O : Any> {
     private val current = ThreadLocal<O?>()
@@ -87,6 +93,7 @@ internal object ServerTransport : ServerProvider() {
         // The default of grpc-java listens on all network interfaces.
         val options = checkNotNull(pending.get()) { "Create the server with grpcServer(), which sets the bind address." }
         return NettyServerBuilder.forAddress(InetSocketAddress(options.host, port), credentials)
+            .maxInboundMessageSize(MAX_MESSAGE_BYTES)
             .intercept(GrpcTelemetry.create(options.telemetry).createServerInterceptor())
     }
 }
@@ -116,6 +123,7 @@ private object ClientTransport : ManagedChannelProvider() {
 
     private fun instrumented(builder: NettyChannelBuilder): NettyChannelBuilder {
         val telemetry = pending.get() ?: return builder
+        builder.maxInboundMessageSize(MAX_MESSAGE_BYTES)
         return builder.intercept(GrpcTelemetry.create(telemetry).createClientInterceptor())
     }
 }
