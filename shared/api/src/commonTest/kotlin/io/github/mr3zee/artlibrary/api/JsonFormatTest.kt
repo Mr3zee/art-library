@@ -45,17 +45,22 @@ class JsonFormatTest {
     fun acceptsAbsentValues() {
         val item = LibraryItem(
             id = "i",
-            edition = BookEdition("e", "T", source = BookSource.MANUAL, sourceKey = "e"),
+            editionId = "e",
             place = ItemPlace.Cart,
             format = BookFormat.EBOOK,
             reads = listOf(BookRead("r", "2015-03")),
             addedAt = Instant.parse("2026-12-22T10:00:00Z"),
         )
         assertJson(
-            """{"items":[{"id":"i","edition":{"id":"e","title":"T","source":"MANUAL","sourceKey":"e"},""" +
+            """{"revision":7,"items":[{"id":"i","editionId":"e",""" +
                 """"place":{"type":"CART"},"format":"EBOOK","reads":[{"id":"r","date":"2015-03"}],""" +
-                """"addedAt":"2026-12-22T10:00:00Z"}]}""",
-            LibraryChange(items = listOf(item)),
+                """"addedAt":"2026-12-22T10:00:00Z"}],""" +
+                """"editions":[{"id":"e","title":"T","source":"MANUAL","sourceKey":"e"}]}""",
+            LibraryChange(
+                revision = 7,
+                items = listOf(item),
+                editions = listOf(BookEdition("e", "T", source = BookSource.MANUAL, sourceKey = "e")),
+            ),
         )
     }
 

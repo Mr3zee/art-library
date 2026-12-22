@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
+import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
@@ -12,6 +13,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.with
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.notImplementedInWpc
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -21,7 +23,13 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
  * The library of the signed-in account.
  *
  * Each function that changes the library returns a [LibraryChange]. Apply it to the last state with
- * [Library.with]. A reload isn't necessary.
+ * [Library.with].
+ *
+ * Rules for a view model:
+ * - Send the changes one at a time.
+ * - Load the library again when [Library.with] returns [ApplyResult.ReloadNeeded].
+ * - After a [GatewayException] with a status from 500 or without a status, the result is unknown: the change can be
+ *   stored. Load the library again. Don't send the change again automatically.
  */
 interface LibraryApi {
     suspend fun getLibrary(): Library

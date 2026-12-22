@@ -10,6 +10,7 @@ import "google/protobuf/timestamp.proto";
 //
 // Rules for all calls:
 // - The service checks the values with the rules in `shared/domain`. A wrong value is INVALID_ARGUMENT.
+// - A blank text in an `optional` field means "not set".
 // - An `account_id` that no account has is NOT_FOUND.
 // - When several errors apply, the first one in the list of the call wins.
 service AccountService {
@@ -24,6 +25,8 @@ service AccountService {
   //
   // Errors:
   // - INVALID_ARGUMENT: a value is not valid.
+  // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name and for
+  //   the instance.
   // - PERMISSION_DENIED: the registration mode is CLOSED.
   // - NOT_FOUND: the registration mode is INVITE, and the invite code is missing, unknown, used, or expired.
   // - ALREADY_EXISTS: another account has the user name. The invite code stays valid.
@@ -40,6 +43,8 @@ service AccountService {
   // Checks the password and starts a session.
   //
   // Errors:
+  // - RESOURCE_EXHAUSTED: too many attempts, also for an unknown user name. The limits are for one user name and for
+  //   the instance.
   // - UNAUTHENTICATED: the user name is unknown or the password is wrong. The description and the
   //   response time are the same in both cases. A value that breaks the limits also gets this error.
   rpc Authenticate(AuthenticateRequest) returns (AuthenticateResponse);
@@ -63,6 +68,8 @@ service AccountService {
   // Errors:
   // - INVALID_ARGUMENT: the new password is not valid.
   // - NOT_FOUND: no account has the ID.
+  // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name and for
+  //   the instance.
   // - UNAUTHENTICATED: `session_token` is not a session of the account.
   // - PERMISSION_DENIED: the current password is wrong.
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);

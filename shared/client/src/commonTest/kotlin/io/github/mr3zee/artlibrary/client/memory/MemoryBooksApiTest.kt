@@ -73,7 +73,10 @@ class MemoryBooksApiTest {
     @Test
     fun rejectsWrongImport() = runTest {
         assertError(400, ApiErrorCode.BAD_REQUEST) { books.importBook(ImportBookRequest(BookSource.MANUAL, "1")) }
-        assertError(400, ApiErrorCode.BAD_REQUEST) { books.importBook(ImportBookRequest(BookSource.OPEN_LIBRARY, "")) }
+        for (key in listOf("", "OL1W")) {
+            assertError(400, ApiErrorCode.BAD_REQUEST) { books.importBook(ImportBookRequest(BookSource.OPEN_LIBRARY, key)) }
+        }
+        assertError(400, ApiErrorCode.BAD_REQUEST) { books.importBook(ImportBookRequest(BookSource.GOOGLE_BOOKS, "a b")) }
         assertError(404, ApiErrorCode.EDITION_NOT_FOUND) {
             books.importBook(ImportBookRequest(BookSource.GOOGLE_BOOKS, "OL32765147M"))
         }
@@ -95,13 +98,36 @@ class MemoryBooksApiTest {
     }
 
     @Test
+    fun manualEditionHasBothFormsOfIsbn() = runTest {
+        // Another edition of the sources has this ISBN. The lookup never returns the manual edition.
+        val edition = books.createManual(ManualBookRequest("My fox", isbn13 = "0-14-032872-6"))
+        assertEquals("9780140328721" to "0140328726", edition.isbn13 to edition.isbn10)
+        assertEquals("Fantastic Mr. Fox", books.lookup("9780140328721").title)
+        assertError(400, ApiErrorCode.BAD_REQUEST) { books.createManual(ManualBookRequest("T", isbn13 = "123")) }
+    }
+
+    @Test
+    fun blankOptionalTextMeansNotSet() = runTest {
+        val blank = ManualBookRequest(
+            "T", subtitle = " ", publisher = "", publishDate = " ", language = "", coverKey = "", isbn13 = " ",
+        )
+        val edition = books.createManual(blank)
+        assertEquals(books.createManual(ManualBookRequest("T")).copy(id = edition.id, sourceKey = edition.id), edition)
+    }
+
+    @Test
     fun updatesManualEditionInTheLibrary() = runTest {
         val edition = books.createManual(ManualBookRequest("Old", publisher = "P"))
         val itemId = gateway.library.addItem(edition.id, ItemTarget(ItemPlace.Cart, index = 0)).itemId
 
+        val before = gateway.library.getLibrary().revision
         val changed = books.updateManual(edition.id, ManualBookRequest("New"))
         assertEquals(edition.copy(title = "New", publisher = null), changed)
-        assertEquals(changed, gateway.library.getLibrary().items.single { it.id == itemId }.edition)
+        val after = gateway.library.getLibrary()
+        assertEquals(edition.id, after.items.single { it.id == itemId }.editionId)
+        assertEquals(changed, after.editions.single { it.id == edition.id })
+        // The edition isn't a part of the library data.
+        assertEquals(before, after.revision)
     }
 
     @Test

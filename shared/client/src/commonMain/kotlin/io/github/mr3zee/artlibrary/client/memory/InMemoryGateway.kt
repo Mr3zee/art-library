@@ -18,7 +18,9 @@ import kotlin.time.Duration
  * Differences from the server:
  * - One object is one browser: it has one session.
  * - The IDs aren't UUIDs. The seed always has the same IDs.
- * - An uploaded cover always has the size 400 x 600 and one generated color.
+ * - An uploaded cover always has the size 400 x 600 and one generated color. The gateway checks only the
+ *   first bytes of the image, and not the number of pixels.
+ * - The number of attempts to sign in has no limit.
  *
  * @param seed the data at the start
  * @param signedIn signs in the account of [MemorySeed.DEMO]. [MemorySeed.EMPTY] ignores it.

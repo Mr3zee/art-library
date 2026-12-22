@@ -64,14 +64,17 @@ private val NAME_SUFFIXES = setOf("jr", "sr", "ii", "iii", "iv")
 private val ARTICLES = setOf("the", "a", "an")
 
 private fun authorSortKey(name: String): String {
-    val words = words(name.replace(",", " "))
-    if (words.isEmpty()) return ""
-    // The form "Austen, Jane" already starts with the last name.
-    if (',' in name && words.last().trimEnd('.') !in NAME_SUFFIXES) return words.joinToString(" ")
-    val last = words.indexOfLast { it.trimEnd('.') !in NAME_SUFFIXES }
+    val parts = name.split(',').map(::words).filter { it.isNotEmpty() }
+    val (suffixes, names) = parts.partition { part -> part.all(::isNameSuffix) }
+    // The form "King, Martin Luther, Jr." already starts with the last name. "Martin Luther King, Jr." doesn't.
+    if (names.size > 1) return (names + suffixes).flatten().joinToString(" ")
+    val words = names.flatten() + suffixes.flatten()
+    val last = words.indexOfLast { !isNameSuffix(it) }
     if (last < 0) return words.joinToString(" ")
     return (listOf(words[last]) + words.subList(0, last) + words.drop(last + 1)).joinToString(" ")
 }
+
+private fun isNameSuffix(word: String): Boolean = word.trimEnd('.') in NAME_SUFFIXES
 
 private fun titleSortKey(title: String): String {
     val words = words(title)
@@ -79,7 +82,15 @@ private fun titleSortKey(title: String): String {
 }
 
 private fun words(text: String): List<String> =
-    text.lowercase().map(::withoutAccent).joinToString("").split(' ', '\t', '\u00a0').filter { it.isNotEmpty() }
+    text.lowercase()
+        .filterNot { it in COMBINING_MARKS }
+        .map(::withoutAccent)
+        .joinToString("")
+        .split(' ', '\t', '\u00a0')
+        .filter { it.isNotEmpty() }
+
+// The accents of a decomposed text, where a letter and its accent are two characters.
+private val COMBINING_MARKS = '\u0300'..'\u036f'
 
 private val ACCENTS: Map<Char, String> = buildMap {
     for ((base, letters) in listOf(

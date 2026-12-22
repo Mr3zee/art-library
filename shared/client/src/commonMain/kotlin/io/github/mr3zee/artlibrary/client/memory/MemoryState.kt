@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.Shelf
@@ -15,15 +16,18 @@ import kotlin.time.Clock
 import kotlin.time.Instant
 
 internal class MemoryAccount(var account: Account, var password: String, library: Library) {
+    /** Has no current editions, because an edition can change without a change of the library. */
     var library: Library = library
         private set
 
     /** The number of each read ID. A larger number means that the read was added later. */
     val readNumbers = mutableMapOf<String, Int>()
 
+    /** Stores [change] and returns it with its revision. */
     fun apply(change: LibraryChange): LibraryChange {
-        library = library.with(change)
-        return change
+        val next = change.copy(revision = library.revision + 1)
+        library = (library.with(next) as ApplyResult.Applied).library
+        return next
     }
 }
 
@@ -61,7 +65,14 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
             role = if (accounts.isEmpty()) AccountRole.ADMINISTRATOR else AccountRole.MEMBER,
         )
         val shelf = Shelf(nextId("shelf"), FIRST_SHELF_NAME, itemIds = emptyList())
-        val library = Library(listOf(shelf), cart = emptyList(), items = emptyList(), customStatuses = emptyList())
+        val library = Library(
+            shelves = listOf(shelf),
+            cart = emptyList(),
+            items = emptyList(),
+            customStatuses = emptyList(),
+            editions = emptyList(),
+            revision = 0,
+        )
         return MemoryAccount(account, password, library).also { accounts[userName] = it }
     }
 

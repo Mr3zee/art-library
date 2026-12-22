@@ -89,6 +89,8 @@ internal fun MemoryState.addDemoAccount(signIn: Boolean) {
     val cart = buildList { while (books.hasNext()) add(addItem(ItemPlace.Cart)) }
     account.apply(
         LibraryChange(
+            // The account sets the revision.
+            revision = 0,
             items = items,
             shelves = seedShelves,
             shelfOrder = seedShelves.map { it.id },
@@ -110,7 +112,7 @@ private fun MemoryState.seedItem(account: MemoryAccount, book: SeedBook, place: 
     }
     return LibraryItem(
         id = nextId("item"),
-        edition = store(book.toEdition()),
+        editionId = store(book.toEdition()).id,
         place = place,
         status = status,
         format = formats[book.isbn13],

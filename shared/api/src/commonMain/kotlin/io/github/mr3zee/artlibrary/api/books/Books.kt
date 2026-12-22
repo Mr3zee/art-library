@@ -78,7 +78,8 @@ data class ImportBookRequest(val source: BookSource, val sourceKey: String)
 
 /**
  * The body of `POST /api/v1/books/manual` and `PUT /api/v1/books/manual/{editionId}`. The limits are in
- * `ManualEditionLimits`. A change replaces all values, so a `null` deletes the old value.
+ * `ManualEditionLimits`. A change replaces all values, so a `null` or a blank text
+ * deletes the old value.
  */
 @Serializable
 data class ManualBookRequest(
@@ -96,4 +97,6 @@ data class ManualBookRequest(
     val thicknessMm: Int? = null,
     /** [BookCover.key] of an uploaded cover. */
     val coverKey: String? = null,
+    /** An ISBN-10 or an ISBN-13, with or without separators. The edition has both forms without separators. */
+    val isbn13: String? = null,
 )

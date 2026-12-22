@@ -89,10 +89,16 @@ class RulesTest {
                     subtitle = " ",
                     authors = listOf(" A", "", "B "),
                     publisher = "",
-                    publishDate = "2015-03",
-                    language = "en",
+                    publishDate = " 2015-03",
+                    language = "en ",
+                    isbn13 = "",
                 ),
             ),
+        )
+        assertValid(ManualEdition("T"), validateManualEdition(ManualEdition("T", publishDate = " ", language = "")))
+        assertValid(
+            ManualEdition("T", isbn13 = "9780140328721"),
+            validateManualEdition(ManualEdition("T", isbn13 = "0-14-032872-6")),
         )
     }
 
@@ -111,7 +117,20 @@ class RulesTest {
             valid.copy(heightMm = 0) to ValidationError.OUT_OF_RANGE,
             valid.copy(widthMm = 2001) to ValidationError.OUT_OF_RANGE,
             valid.copy(thicknessMm = -1) to ValidationError.OUT_OF_RANGE,
+            valid.copy(isbn13 = "9780140328722") to ValidationError.WRONG_FORMAT,
         )
         for ((edition, error) in expected) assertInvalid(error, validateManualEdition(edition))
+    }
+
+    @Test
+    fun checksSourceKeys() {
+        assertValid("OL7353617M", validateOpenLibraryKey("OL7353617M"))
+        for (key in listOf("", "OL7353617W", "OL0M", "ol1M", "/books/OL1M", "OL1M\n")) {
+            assertInvalid(ValidationError.WRONG_FORMAT, validateOpenLibraryKey(key))
+        }
+        assertValid("zyTCAlFPjgYC", validateGoogleBooksKey("zyTCAlFPjgYC"))
+        for (key in listOf("", "a/b", "a b", "a".repeat(41))) {
+            assertInvalid(ValidationError.WRONG_FORMAT, validateGoogleBooksKey(key))
+        }
     }
 }

@@ -18,9 +18,9 @@ fun validateShelfName(text: String): Validation<String> =
 fun validateCustomStatusName(text: String): Validation<String> =
     validateLine("The status name", text, LibraryLimits.CUSTOM_STATUS_NAME_MAX_LENGTH)
 
-/** Trims the review and keeps its line breaks. The result is empty when there is no review. */
+/** Trims the review and keeps its line breaks. The result is empty for a blank review, which means "not set". */
 fun validateReview(text: String?): Validation<String> {
-    val trimmed = text.orEmpty().trim()
+    val trimmed = optionalText(text).orEmpty()
     return when {
         trimmed.length > LibraryLimits.REVIEW_MAX_LENGTH -> tooLong("The review", LibraryLimits.REVIEW_MAX_LENGTH)
         // Postgres doesn't store the character U+0000.

@@ -19,6 +19,9 @@ enum class ValidationError {
 
 fun <T : Any> Validation<T>.valueOrNull(): T? = (this as? Validation.Valid)?.value
 
+/** Trims an optional text. A blank text means "not set" and becomes `null`. */
+fun optionalText(text: String?): String? = text?.trim()?.ifEmpty { null }
+
 /**
  * Trims [text] and checks its length. The length counts UTF-16 code units, as [String.length] does.
  *

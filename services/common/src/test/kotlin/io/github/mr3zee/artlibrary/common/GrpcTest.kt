@@ -137,6 +137,23 @@ class GrpcTest {
     }
 
     @Test
+    fun acceptsMessagesAboveTheDefaultLimit() {
+        val name = "a".repeat(5 * 1024 * 1024)
+        val service = object : Health by ThrowingHealth(AssertionError()) {
+            override suspend fun list(message: HealthListRequest) =
+                HealthListResponse { statuses = mapOf(name to HealthCheckResponse {}) }
+
+            override suspend fun check(message: HealthCheckRequest) = HealthCheckResponse {
+                status = if (message.service == name) ServingStatus.SERVING else ServingStatus.NOT_SERVING
+            }
+        }
+        withServer(service) { health ->
+            assertEquals(ServingStatus.SERVING, health.check(HealthCheckRequest { this.service = name }).status)
+            assertEquals(setOf(name), health.list(HealthListRequest {}).statuses.keys)
+        }
+    }
+
+    @Test
     fun listensOnlyOnTheConfiguredHost() {
         val server = ServerTransport.with(ServerOptions(LOOPBACK, OpenTelemetry.noop())) {
             // The function that kotlinx-rpc calls.

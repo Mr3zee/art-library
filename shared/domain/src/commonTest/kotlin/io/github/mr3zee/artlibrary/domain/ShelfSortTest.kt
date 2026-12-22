@@ -41,6 +41,26 @@ class ShelfSortTest {
     )
 
     @Test
+    fun findsLastNameWithSuffix() = assertOrder(
+        ShelfSort.AUTHOR,
+        book("1", author = "James Joyce"),
+        book("2", author = "King, Martin Luther, Jr.", title = "A"),
+        book("3", author = "Martin Luther King, Jr.", title = "B"),
+        book("4", author = "Martin Luther King Jr.", title = "C"),
+        book("5", author = "King, Stephen"),
+        book("6", author = "Stanisław Lem"),
+    )
+
+    @Test
+    fun sortsDecomposedAccentsLikeComposedAccents() = assertOrder(
+        ShelfSort.TITLE,
+        book("1", title = "\u00c9mile", author = "A"),
+        book("2", title = "E\u0301mile", author = "B"),
+        book("3", title = "Emile", author = "C"),
+        book("4", title = "Emma"),
+    )
+
+    @Test
     fun sortsByTitleWithoutArticle() = assertOrder(
         ShelfSort.TITLE,
         book("1", title = "A"),

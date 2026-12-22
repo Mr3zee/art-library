@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
+import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
 import io.github.mr3zee.artlibrary.domain.validatePassword
 import io.github.mr3zee.artlibrary.domain.validateUserName
@@ -24,6 +25,7 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
         val userName = validateUserName(request.userName).orBadRequest()
         val password = validatePassword(request.password).orBadRequest()
         val displayName = validateDisplayName(request.displayName).orBadRequest()
+        val inviteCode = optionalText(request.inviteCode)
 
         // The first account needs no permission.
         val mode = if (state.accounts.isEmpty()) RegistrationMode.OPEN else state.registrationMode
@@ -31,7 +33,7 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
             fail(403, ApiErrorCode.REGISTRATION_CLOSED, "This instance doesn't accept new accounts.")
         }
         if (mode == RegistrationMode.INVITE) {
-            val expiresAt = request.inviteCode?.let(state.invites::get)
+            val expiresAt = inviteCode?.let(state.invites::get)
             if (expiresAt == null || expiresAt <= state.clock.now()) {
                 fail(404, ApiErrorCode.INVALID_INVITE, "The invite code isn't valid. Ask for a new code.")
             }
@@ -40,7 +42,7 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
             conflict(ApiErrorCode.USER_NAME_TAKEN, "Another account has the user name $userName.")
         }
 
-        if (mode == RegistrationMode.INVITE) state.invites.remove(request.inviteCode)
+        if (mode == RegistrationMode.INVITE) state.invites.remove(inviteCode)
         state.createAccount(userName, password, displayName).also { state.signedIn = it }.account
     }
 

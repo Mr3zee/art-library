@@ -7,14 +7,16 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
-import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.domain.clothPalette
+import io.github.mr3zee.artlibrary.domain.optionalText
+import io.github.mr3zee.artlibrary.domain.validateGoogleBooksKey
 import io.github.mr3zee.artlibrary.domain.validateManualEdition
+import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
 import io.github.mr3zee.artlibrary.domain.validateSearchLimit
 import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import kotlin.io.encoding.Base64
@@ -47,11 +49,12 @@ internal class MemoryBooksApi(private val state: MemoryState, private val call: 
 
     override suspend fun importBook(request: ImportBookRequest): BookEdition = call {
         state.session()
-        if (request.source == BookSource.UNKNOWN || request.source == BookSource.MANUAL) {
-            badRequest("The source ${request.source} has no import.")
+        val key = when (request.source) {
+            BookSource.OPEN_LIBRARY -> validateOpenLibraryKey(request.sourceKey).orBadRequest()
+            BookSource.GOOGLE_BOOKS -> validateGoogleBooksKey(request.sourceKey).orBadRequest()
+            BookSource.MANUAL, BookSource.UNKNOWN -> badRequest("The source ${request.source} has no import.")
         }
-        if (request.sourceKey.length !in 1..BookLimits.SOURCE_KEY_MAX_LENGTH) badRequest("The source key isn't valid.")
-        val edition = state.sourceEditions.find { it.source == request.source && it.sourceKey == request.sourceKey }
+        val edition = state.sourceEditions.find { it.source == request.source && it.sourceKey == key }
             ?: fail(404, ApiErrorCode.EDITION_NOT_FOUND, "The source doesn't have this edition.")
         state.store(edition)
     }
@@ -73,10 +76,6 @@ internal class MemoryBooksApi(private val state: MemoryState, private val call: 
         }
         val edition = values.toEdition(editionId, cover(request.coverKey))
         state.editions[editionId] = StoredEdition(edition, stored.createdBy)
-        for (account in state.accounts.values) {
-            val items = account.library.items.filter { it.edition.id == editionId }
-            account.apply(LibraryChange(items = items.map { it.copy(edition = edition) }))
-        }
         edition
     }
 
@@ -107,7 +106,7 @@ internal class MemoryBooksApi(private val state: MemoryState, private val call: 
     private fun manualEdition(id: String, request: ManualBookRequest): BookEdition =
         validateManualEdition(request.toDomain()).orBadRequest().toEdition(id, cover(request.coverKey))
 
-    private fun cover(key: String?): BookCover? = key?.let {
+    private fun cover(key: String?): BookCover? = optionalText(key)?.let {
         state.covers[it] ?: conflict(ApiErrorCode.COVER_NOT_FOUND, "The cover doesn't exist. Upload it again.")
     }
 }
@@ -133,6 +132,7 @@ private fun ManualBookRequest.toDomain() = ManualEdition(
     heightMm = heightMm,
     widthMm = widthMm,
     thicknessMm = thicknessMm,
+    isbn13 = isbn13,
 )
 
 private fun ManualEdition.toEdition(id: String, cover: BookCover?) = BookEdition(
@@ -147,6 +147,8 @@ private fun ManualEdition.toEdition(id: String, cover: BookCover?) = BookEdition
     heightMm = heightMm,
     widthMm = widthMm,
     thicknessMm = thicknessMm,
+    isbn10 = (isbn13?.let(Isbn13::parse) as? IsbnParseResult.Valid)?.isbn?.toIsbn10(),
+    isbn13 = isbn13,
     cover = cover,
     source = BookSource.MANUAL,
     sourceKey = id,

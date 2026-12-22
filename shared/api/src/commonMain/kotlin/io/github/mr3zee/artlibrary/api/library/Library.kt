@@ -19,6 +19,13 @@ data class Library(
     val items: List<LibraryItem>,
     /** The oldest is first. */
     val customStatuses: List<CustomStatus>,
+    /**
+     * The editions of the items, in no order. An edition that the catalog doesn't have is absent: show a
+     * placeholder for its items.
+     */
+    val editions: List<BookEdition>,
+    /** The number of the last change of the library. */
+    val revision: Long,
 )
 
 @Serializable
@@ -40,7 +47,8 @@ data class CustomStatus(
 @Serializable
 data class LibraryItem(
     val id: String,
-    val edition: BookEdition,
+    /** The ID of an edition in [Library.editions]. */
+    val editionId: String,
     val place: ItemPlace,
     /** `null` for each item on the cart, and only for these items. */
     val status: StatusRef? = null,

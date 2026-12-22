@@ -34,7 +34,7 @@ interface BooksApi {
 
     /**
      * Replaces all values of a manual edition. Only the account that created the edition can change it.
-     * The items with this edition in an older library state don't change.
+     * The call doesn't change the revision of the library. Replace the edition in `Library.editions`.
      */
     suspend fun updateManual(editionId: String, request: ManualBookRequest): BookEdition
 

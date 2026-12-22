@@ -8,14 +8,23 @@ option java_package = "io.github.mr3zee.artlibrary.catalog.v1";
 //
 // Rules for all calls:
 // - The service checks the values with the rules in `shared/domain`. A wrong value is INVALID_ARGUMENT.
-// - An `optional` field without a value means "not known". An empty text is not a value.
+// - An `optional` field without a value means "not set". A blank text in an `optional` field also means
+//   "not set", and is not an error.
 // - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
 // - The catalog never deletes an edition or a cover.
+// - All requests to the sources in one call, also the download of the cover, have 8 seconds together. The
+//   gateway waits 10 seconds for the call. After the 8 seconds, a source that didn't answer counts as not
+//   available.
 service CatalogService {
   // Finds the edition with the given ISBN. When the catalog doesn't have it, the call gets it from the
   // sources, and stores the edition and its cover.
   //
-  // The result never is a manual edition. When the download of the cover fails, the edition has no cover.
+  // When several stored editions have the ISBN, the call returns the one from OPEN_LIBRARY, then the one
+  // from GOOGLE_BOOKS. For the same source, it returns the oldest one. It never returns a manual edition,
+  // because another account can have typed it.
+  //
+  // When the download of the cover fails, the edition has no cover. The next LookupByIsbn or ImportEdition
+  // of the stored edition tries the download again. A failure of this download is not an error.
   //
   // Errors:
   // - INVALID_ARGUMENT: the ISBN is not valid.
@@ -33,13 +42,14 @@ service CatalogService {
   // - UNAVAILABLE: no source answered.
   rpc SearchEditions(SearchEditionsRequest) returns (SearchEditionsResponse);
 
-  // Stores an edition of a source and its cover. When the catalog has the edition, the call returns
-  // the stored edition and changes nothing.
+  // Stores an edition of a source and its cover. When the catalog has the edition, the call returns the
+  // stored edition with the same ID.
   //
-  // When the download of the cover fails, the edition has no cover.
+  // The rule for a missing cover is the same as for LookupByIsbn.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the source is unspecified or MANUAL, or the key is empty or too long.
+  // - INVALID_ARGUMENT: the source is unspecified or MANUAL, or the key doesn't have the format of the
+  //   source.
   // - NOT_FOUND: the source has no edition with this key.
   // - UNAVAILABLE: the source didn't answer.
   rpc ImportEdition(ImportEditionRequest) returns (ImportEditionResponse);
@@ -66,11 +76,19 @@ service CatalogService {
   // - INVALID_ARGUMENT: the request has more than 500 IDs.
   rpc GetEditions(GetEditionsRequest) returns (GetEditionsResponse);
 
-  // Stores a cover. The same content always gets the same key, so a second upload changes nothing.
+  // Stores a cover.
+  //
+  // - The service encodes the image again without metadata, because EXIF data can have the location of the
+  //   user. It applies the EXIF orientation first.
+  // - The stored image can have another content type than the upload.
+  // - The key is the hash of the stored image. A second upload of the same content returns the same key.
+  // - The service reads the size of the image from its header before it decodes the image. So a small file
+  //   with a very large image can't use all memory.
   //
   // Errors:
   // - INVALID_ARGUMENT: the content is empty or larger than 2 MiB (2,097,152 bytes), the content type is
-  //   not supported, or the content is not an image of this type.
+  //   not supported, the content is not an image of this type, or the image has more than 40,000,000
+  //   pixels.
   rpc UploadCover(UploadCoverRequest) returns (UploadCoverResponse);
 
   // Returns the content of a cover. The first message is `header`. All other messages are `chunk`.
@@ -116,7 +134,7 @@ message EditionCandidate {
 
 message ImportEditionRequest {
   EditionSource source = 1;
-  // The `source_key` of a candidate. 1 to 200 characters.
+  // The `source_key` of a candidate. See Edition for the format.
   string source_key = 2;
 }
 
@@ -165,6 +183,9 @@ message ManualEdition {
   optional int32 thickness_mm = 10;
   // The key from UploadCover.
   optional string cover_key = 11;
+  // ISBN-10 or ISBN-13. Hyphens and spaces are allowed. The service stores the ISBN-13, and derives
+  // `Edition.isbn10` from it. Several manual editions can have the same ISBN.
+  optional string isbn13 = 12;
 }
 
 message GetEditionsRequest {
@@ -204,12 +225,15 @@ message Edition {
   optional string language = 14;
   optional Cover cover = 15;
   EditionSource source = 16;
-  // The key of the edition at the source. For a manual edition, the edition ID.
+  // The key of the edition at the source:
+  // - OPEN_LIBRARY: the edition key, `OL`, digits, `M`. For example `OL7353617M`.
+  // - GOOGLE_BOOKS: the volume ID, 1 to 40 characters: letters, digits, `_`, `-`.
+  // - MANUAL: the edition ID.
   string source_key = 17;
 }
 
 message Cover {
-  // Hash of the content. Letters, digits, `_`, and `-` only, so it is safe in a URL path.
+  // Hash of the stored image. Letters, digits, `_`, and `-` only, so it is safe in a URL path.
   string key = 1;
   // The size of the image in pixels.
   int32 width = 2;

@@ -11,11 +11,20 @@ import "google/protobuf/timestamp.proto";
 // Rules for all calls:
 // - Each request has the `account_id` of the account that makes the call. An unknown account is NOT_FOUND.
 // - An entity of another account is NOT_FOUND, with the same description as an unknown ID.
-// - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
+// - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT. One exception:
+//   `AddItemRequest.edition_id` is INVALID_ARGUMENT, because the service can't look for the edition.
+// - A blank text in an `optional` field means "not set".
 // - The service checks the values with the rules in `shared/domain`. A wrong value is INVALID_ARGUMENT.
 // - The service checks the values first, then the IDs, then the state. So when several errors apply,
 //   INVALID_ARGUMENT wins over NOT_FOUND, and NOT_FOUND wins over all others.
-// - Each call is one transaction. A failed call changes nothing.
+// - Each call is one transaction. A call that returns one of its listed errors changed nothing. After
+//   UNAVAILABLE, DEADLINE_EXCEEDED, or a lost connection, the result is unknown: the change can be stored.
+//
+// Rules for the revision:
+// - The revision of a new account is 0. Each successful call that returns a LibraryChange increases it by
+//   1, also when the new value equals the old value.
+// - The changes of one account run one after the other. Two changes never have the same revision.
+// - GetLibrary returns the revision and the data of the same moment.
 //
 // Rules for an index:
 // - An index is the position in the list after the call. The first position is 0.
@@ -190,6 +199,9 @@ service LibraryService {
 //
 // Each entity and each list is complete, so a client replaces its old copy. A field without a value
 // didn't change.
+//
+// The change is the difference between the revision before it and `revision`. A client with another revision
+// must load the library again.
 message LibraryChange {
   // New items and changed items.
   repeated Item items = 1;
@@ -200,6 +212,8 @@ message LibraryChange {
   optional ShelfOrder shelf_order = 4;
   optional Cart cart = 5;
   optional CustomStatuses custom_statuses = 6;
+  // The revision of the library after the change.
+  int64 revision = 7;
 }
 
 message Item {
@@ -317,6 +331,7 @@ message GetLibraryResponse {
   // All items of the shelves and the cart, in no specific order.
   repeated Item items = 3;
   CustomStatuses custom_statuses = 4;
+  int64 revision = 5;
 }
 
 message AddItemRequest {

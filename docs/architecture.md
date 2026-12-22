@@ -38,6 +38,31 @@ reads a cover from the catalog with a server-streaming gRPC call, in chunks of a
 gateway serves the cover over HTTP with an immutable cache header. The upload of a cover goes from
 the gateway to the catalog in one unary call of at most 2 MiB. Status: planned (WP2, WP4).
 
+Rules for an uploaded cover:
+
+- The catalog reads the size of the image from its header before it decodes the image. An image with
+  more than 40 megapixels is an error (`COVER_MAX_PIXELS`).
+- The catalog applies the EXIF orientation, then encodes the image again without metadata. EXIF data can
+  have the location of the user.
+- The key is the hash of the stored image. The stored image can have another content type than the upload.
+- JDK 21 has no decoder and no encoder for WebP, so the catalog needs a library for it.
+
+When the download of a cover from a source fails, the edition has no cover. The next lookup or import of
+the edition tries the download again.
+
+### Message size
+
+A gRPC client and a gRPC server accept a message of at most 64 MiB (`services/common`). The library of an
+account is one message. The default of grpc-java is 4 MiB.
+
+### Time limits
+
+| Call | Limit |
+|---|---|
+| Browser to gateway | 15 seconds |
+| Gateway to a service | 10 seconds |
+| Catalog to the sources, all requests of one call together | 8 seconds |
+
 ### Errors
 
 A service reports an expected error with a gRPC status. It writes the description of a client error
@@ -84,12 +109,27 @@ The browser and the mobile apps call the gateway under `/api/v1`. The request an
 ### Session
 
 - The cookie `art_library_session` holds the session token. It has the attributes `HttpOnly`,
-  `SameSite=Strict`, `Path=/api`, and `Max-Age` of 30 days. With HTTPS, it also has `Secure`.
+  `SameSite=Strict`, `Path=/api`, and `Max-Age` of 30 days. When `GATEWAY_PUBLIC_URL` starts with
+  `https`, it also has `Secure`.
 - Register and login set the cookie. `GET /auth/me` sets it again, because each use of a session
   extends the session (T-040).
-- Logout deletes the cookie. A response with the code `UNAUTHENTICATED` also deletes it.
+- Logout deletes the cookie. A response with the code `UNAUTHENTICATED` also deletes it, but only when the
+  request had the cookie. A request from another site doesn't have the cookie because of
+  `SameSite=Strict`, and it must not sign the user out.
 - In the tables, "Yes" in the column "Session" means that a request without a valid session returns 401
   `UNAUTHENTICATED`.
+
+### Requests from other sites
+
+The gateway protects the user against requests from other sites (CSRF):
+
+- For each method except `GET` and `HEAD`, the gateway rejects a request with the header `Sec-Fetch-Site`
+  and a value other than `same-origin` or `none`. The answer is 403 `FORBIDDEN`. This rule also protects
+  the routes without a body, for example logout and invites.
+- A request without `Sec-Fetch-Site` is valid. Mobile apps and old browsers don't send it.
+- A route with a JSON body accepts only the content type `application/json`. The answer to another one is
+  415.
+- The gateway sends no CORS headers.
 
 ### Common errors
 
@@ -99,6 +139,7 @@ The tables don't repeat these errors:
 |---|---|---|
 | 400 | `BAD_REQUEST` | All routes with a body or a query |
 | 401 | `UNAUTHENTICATED` | All routes with a session |
+| 403 | `FORBIDDEN` | All routes that change data, for a request from another site |
 | 415 | `UNSUPPORTED_MEDIA_TYPE` | All routes with a body |
 | 500 | `INTERNAL` | All |
 | 503, 504 | `SERVICE_UNAVAILABLE` | All |
@@ -108,13 +149,16 @@ The tables don't repeat these errors:
 | Method and path | Session | Request | Response | Errors |
 |---|---|---|---|---|
 | `GET /instance` | No | | `InstanceInfo` | |
-| `POST /auth/register` | No | `RegisterRequest` | 201 `Account` | 403 `REGISTRATION_CLOSED`, 404 `INVALID_INVITE`, 409 `USER_NAME_TAKEN` |
-| `POST /auth/login` | No | `LoginRequest` | `Account` | 401 `INVALID_CREDENTIALS` |
+| `POST /auth/register` | No | `RegisterRequest` | 201 `Account` | 403 `REGISTRATION_CLOSED`, 404 `INVALID_INVITE`, 409 `USER_NAME_TAKEN`, 429 `TOO_MANY_REQUESTS` |
+| `POST /auth/login` | No | `LoginRequest` | `Account` | 401 `INVALID_CREDENTIALS`, 429 `TOO_MANY_REQUESTS` |
 | `POST /auth/logout` | No | | 204 | |
 | `GET /auth/me` | Yes | | `Account` | |
 | `PUT /auth/profile` | Yes | `UpdateProfileRequest` | `Account` | |
-| `PUT /auth/password` | Yes | `ChangePasswordRequest` | 204 | 403 `WRONG_PASSWORD` |
+| `PUT /auth/password` | Yes | `ChangePasswordRequest` | 204 | 403 `WRONG_PASSWORD`, 429 `TOO_MANY_REQUESTS` |
 | `POST /auth/invites` | Yes | | 201 `Invite` | 403 `FORBIDDEN` |
+
+`TOO_MANY_REQUESTS` means too many attempts for one user name or for the instance. The library service
+counts the attempts.
 
 ### Library
 
@@ -180,7 +224,16 @@ them too.
 - When several errors apply, the order is: session, values, IDs, state.
 - A login doesn't check the limits of the values. A value out of the limits returns
   `INVALID_CREDENTIALS`.
-- Each call is one transaction. A failed call changes nothing.
+- A blank optional text means "not set" and isn't an error: subtitle, publisher, date, language, ISBN,
+  cover key, invite code, review.
+
+### Failed calls
+
+- Each call to a service is one transaction. A response with a status of 400 to 499 means that the call
+  changed nothing.
+- After a status of 500 or higher, or without a response, the result of a change is unknown: the service
+  can have stored it. The client loads the library again.
+- The client never sends a `POST` again automatically.
 
 ### Index
 
@@ -211,11 +264,23 @@ The format stays in all these actions.
 ### Changes
 
 Each call that changes the library returns a `LibraryChange` with each changed entity and each changed
-list. The client applies it with `Library.with` and doesn't load the library again.
+list. The client applies it with `Library.with`.
 
-The gateway adds the edition to each item. It gets the editions with `GetEditions`, at most 500 in one
-call. When the catalog doesn't have an edition, the gateway logs an error and returns a placeholder: the
-edition ID as `id` and `sourceKey`, the title "Unknown book", and the source `MANUAL`.
+- The library of an account has a revision. It starts at 0, and each successful change increases it by 1.
+- `Library.with` applies only the change with the next revision. For all other changes it returns
+  `ReloadNeeded`, for example when another device changed the library.
+- A view model sends the changes one at a time. It loads the library again after `ReloadNeeded`.
+- A change of a manual edition doesn't change the revision, because the edition is in the catalog.
+
+### Editions
+
+- An item has only the ID of its edition. `Library` has the editions in a separate list.
+- For `GET /library`, the gateway gets the editions with `GetEditions`, at most 500 in one call. When the
+  catalog isn't available, the answer is 503.
+- An edition that the catalog doesn't have is absent from the list. The gateway logs an error, and the
+  client shows a placeholder for the item.
+- For a new item, the gateway gets the edition before it calls `AddItem`. The `LibraryChange` has this
+  edition. All other changes have no editions, so the gateway doesn't call the catalog after a change.
 
 ### Order
 
@@ -223,6 +288,40 @@ edition ID as `id` and `sourceKey`, the title "Unknown book", and the source `MA
 - Dates: a date without a month or a day is before the dates in the same year or month. The texts have
   the same order in Postgres with `COLLATE "C"`.
 - Custom statuses: the oldest is first.
+
+## Configuration
+
+[README](../README.md#configuration) has the variables that the services read today. These variables are
+planned:
+
+| Variable | Default | Used by | Meaning |
+|---|---|---|---|
+| `INSTANCE_NAME` | `Art Library` | library, all-in-one | The name on the sign-in screen |
+| `REGISTRATION_MODE` | `invite` | library, all-in-one | `open`, `invite`, or `closed` (T-011). The first account can always register. |
+| `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one | The directory of the cover files |
+| `GATEWAY_PUBLIC_URL` | `http://localhost:8480` | gateway, all-in-one | The address that the browser uses. With `https`, the session cookie is `Secure`. |
+
+Each new configuration value has a default, also in the constructor of the configuration class. The
+exception is a secret. So a new value of one service doesn't break the launcher or the tests of another
+package.
+
+## Parallel work
+
+WP2 to WP5 run at the same time. Each package changes only its own paths:
+
+| Package | Paths |
+|---|---|
+| WP2 | `services/catalog/**` |
+| WP3 | `services/library/**` |
+| WP4 | `services/gateway/**`, `shared/api/**` (a change needs the approval of the coordinator). In `shared/client`: `Http*Api`, `GatewayHttp`, `GatewayClient`. |
+| WP5 | `web/**`. In `shared/client`: the view models and the `js` source set. In `shared/domain`: `BookLook`, `ShelfSort`. |
+| Coordinator | All other paths, for example `proto/**`, `services/common/**`, `build-logic/**`, `settings.gradle.kts`, `.github/**`, `docs/DECISIONS.md`, and the status lines in the docs |
+
+- When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
+- Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
+  `deploy/compose.yaml`, and `deploy/.env.example`.
+- The end-to-end tests of the features belong to WP6. Until then, `AllInOneTest` and the CI check of the
+  images use only `/health` and `/ready`.
 
 ## Modules
 
@@ -268,7 +367,7 @@ Rules for the modules:
 
 | Table | Holds |
 |---|---|
-| `account` | User name, display name, password hash, role |
+| `account` | User name, display name, password hash, role, revision of the library |
 | `session` | Session token hash, account, expiry |
 | `invite` | Invite code hash, expiry |
 | `item` | Account, art form, catalog edition ID, wishlist or library, status, format |

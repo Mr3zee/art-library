@@ -33,7 +33,6 @@ Check a running gateway:
 
 ```sh
 curl http://localhost:8480/api/v1/ready
-curl "http://localhost:8480/api/v1/books/lookup?isbn=0-14-032872-6"
 ```
 
 ### Web app

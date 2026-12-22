@@ -20,12 +20,20 @@ data class BookLook(
          * A missing value gets a typical value that the [seed] selects. The spine has the first color of
          * [dominantColors]. Without a color, the seed selects one of the [clothPalette].
          *
+         * @param thicknessMm the measured thickness. Without it, the page count gives the thickness.
          * @param dominantColors the colors of the cover, most dominant first
          * @param seed the ID of the edition
          */
-        fun of(pageCount: Int?, heightMm: Int?, dominantColors: List<RgbColor>, seed: String): BookLook {
-            val thickness = if (pageCount == null) TYPICAL_THICKNESS_MM.pick(seed, "thickness")
-            else (COVER_BOARDS_MM + pageCount * PAGE_MM).roundToInt()
+        fun of(
+            thicknessMm: Int?,
+            pageCount: Int?,
+            heightMm: Int?,
+            dominantColors: List<RgbColor>,
+            seed: String,
+        ): BookLook {
+            val thickness = thicknessMm
+                ?: pageCount?.let { (COVER_BOARDS_MM + it * PAGE_MM).roundToInt() }
+                ?: TYPICAL_THICKNESS_MM.pick(seed, "thickness")
             val height = heightMm ?: TYPICAL_HEIGHT_MM.pick(seed, "height")
             val spine = dominantColors.firstOrNull() ?: clothPalette.pick(seed, "color")
             return BookLook(

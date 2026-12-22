@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -20,6 +21,7 @@ import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -42,10 +44,16 @@ class MemoryLibraryApiTest {
         assertSameLibrary(library.getLibrary(), client)
     }
 
-    private fun assertSameLibrary(expected: Library, actual: Library) =
-        assertEquals(expected.copy(items = expected.items.sortedBy { it.id }), actual.copy(items = actual.items.sortedBy { it.id }))
+    private fun assertSameLibrary(expected: Library, actual: Library) {
+        // The items and the editions have no order.
+        fun Library.sorted() = copy(items = items.sortedBy { it.id }, editions = editions.sortedBy { it.id })
+        assertEquals(expected.sorted(), actual.sorted())
+    }
 
-    private fun LibraryChange.applied(): LibraryChange = also { client = client.with(it) }
+    private fun Library.after(change: LibraryChange): Library =
+        assertIs<ApplyResult.Applied>(with(change), "$revision, ${change.revision}").library
+
+    private fun LibraryChange.applied(): LibraryChange = also { client = client.after(it) }
 
     private fun firstShelf() = client.shelves.first().id
     private fun shelf(id: String = firstShelf()) = ItemPlace.OnShelf(id)
@@ -332,6 +340,13 @@ class MemoryLibraryApiTest {
     }
 
     @Test
+    fun blankShelfForItemsMeansNotSet() = test {
+        addShelf()
+        add()
+        assertError(409, ApiErrorCode.SHELF_NOT_DELETABLE) { library.deleteShelf(firstShelf(), " ") }
+    }
+
+    @Test
     fun deletesEmptyShelfButNotTheOnlyShelf() = test {
         val b = addShelf()
         library.deleteShelf(b).applied()
@@ -377,6 +392,87 @@ class MemoryLibraryApiTest {
         assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) { library.createCustomStatus(request) }
     }
 
+    // Revisions. Two clients of one account start from the same state.
+
+    @Test
+    fun revisionIncreasesByOneForEachStoredChange() = test {
+        assertEquals(0, client.revision)
+        val item = add()
+        assertEquals(1, client.revision)
+        // The same status again also counts.
+        assertEquals(2, library.setStatus(item, unread).applied().revision)
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.setStatus("x", unread) }
+        assertEquals(2, library.getLibrary().revision)
+    }
+
+    @Test
+    fun secondClientReloadsAfterAddOfFirstClient() = test {
+        val other = client
+        val first = add()
+
+        // The second client doesn't have the first item. Without the revision, its shelf would have an unknown ID.
+        val edition = gateway.books.createManual(ManualBookRequest("T"))
+        val second = library.addItem(edition.id, ItemTarget(shelf(), index = 1))
+        assertEquals(ApplyResult.ReloadNeeded, other.with(second.change))
+        second.change.applied()
+        assertEquals(listOf(first, second.itemId), itemsOf(firstShelf()))
+    }
+
+    @Test
+    fun secondClientReloadsAfterMoveOfUnknownShelf() = test {
+        val other = client
+        val old = firstShelf()
+        addShelf()
+        val change = library.moveShelf(old, index = 1).applied()
+        assertEquals(ApplyResult.ReloadNeeded, other.with(change))
+        assertSameLibrary(client, library.getLibrary())
+    }
+
+    @Test
+    fun reversedResponsesNeedReload() = test {
+        val start = client
+        val first = library.createShelf("A", index = 0).change
+        val second = library.createShelf("B", index = 0).change
+        assertEquals(ApplyResult.ReloadNeeded, start.with(second))
+        first.applied()
+        second.applied()
+        // The change is already in the library.
+        assertEquals(ApplyResult.ReloadNeeded, client.with(first))
+    }
+
+    @Test
+    fun changeHasEditionOfNewItemOnly() = test {
+        val edition = gateway.books.createManual(ManualBookRequest("T"))
+        val added = library.addItem(edition.id, ItemTarget(cart, index = 0))
+        assertEquals(listOf(edition), added.change.applied().editions)
+        assertEquals(edition.id, item(added.itemId).editionId)
+
+        assertEquals(emptyList(), move(added.itemId, shelf(), index = 0).editions)
+        assertEquals(listOf(edition), client.editions)
+        library.removeItem(added.itemId).applied()
+        assertEquals(emptyList(), client.editions)
+    }
+
+    // Order of the checks: session, values, IDs, state.
+
+    @Test
+    fun reportsFirstErrorInDocumentedOrder() = test {
+        val wish = add(cart)
+        // A wrong value and an unknown ID.
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.addRead("x", ReadRequest("2020", rating = 11)) }
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.moveItem("x", ItemTarget(cart, index = -1)) }
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.renameShelf("x", " ") }
+        // A wrong value and a wrong state.
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.addRead(wish, ReadRequest("tomorrow")) }
+        // An unknown ID and a wrong state.
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.setStatus(wish, StatusRef.Custom("x")) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.deleteShelf(firstShelf(), moveItemsToShelfId = "x") }
+        // No session and a wrong value.
+        gateway.auth.logout()
+        assertError(401, ApiErrorCode.UNAUTHENTICATED) { library.renameShelf("x", " ") }
+        gateway.auth.login(LoginRequest("ann", "correct horse"))
+    }
+
     // Accounts.
 
     @Test
@@ -405,7 +501,7 @@ class MemoryLibraryApiTest {
         for (call in calls) assertError(404, ApiErrorCode.NOT_FOUND) { call() }
 
         // Two accounts can have the same edition.
-        library.addItem(client.items.single().edition.id, ItemTarget(cart, 0))
+        library.addItem(client.items.single().editionId, ItemTarget(cart, 0))
         gateway.auth.login(LoginRequest("ann", "correct horse"))
     }
 
@@ -429,6 +525,7 @@ class MemoryLibraryApiTest {
             assertEquals(item.reads.sortedByDescending { it.date }, item.reads)
         }
         assertTrue(demo.items.any { it.status is StatusRef.Custom })
+        assertEquals(demo.items.map { it.editionId }.toSet(), demo.editions.map { it.id }.toSet())
         assertEquals(demo, InMemoryGateway().library.getLibrary())
     }
 }

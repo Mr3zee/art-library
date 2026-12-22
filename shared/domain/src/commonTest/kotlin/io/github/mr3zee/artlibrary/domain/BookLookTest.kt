@@ -8,8 +8,13 @@ import kotlin.test.assertTrue
 class BookLookTest {
     private fun color(text: String) = checkNotNull(RgbColor.parse(text).valueOrNull()) { text }
 
-    private fun look(pages: Int? = null, height: Int? = null, colors: List<String> = emptyList(), seed: String = "s") =
-        BookLook.of(pages, height, colors.map(::color), seed)
+    private fun look(
+        thickness: Int? = null,
+        pages: Int? = null,
+        height: Int? = null,
+        colors: List<String> = emptyList(),
+        seed: String = "s",
+    ) = BookLook.of(thickness, pages, height, colors.map(::color), seed)
 
     @Test
     fun usesFactsOfTheEdition() {
@@ -17,6 +22,12 @@ class BookLookTest {
         assertEquals(20, look.thicknessMm)
         assertEquals(210, look.heightMm)
         assertEquals(color("#123456"), look.spineColor)
+    }
+
+    @Test
+    fun measuredThicknessWinsOverPageCount() {
+        assertEquals(35, look(thickness = 35, pages = 300).thicknessMm)
+        assertEquals(80, look(thickness = 500, pages = 300).thicknessMm)
     }
 
     @Test

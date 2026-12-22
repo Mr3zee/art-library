@@ -27,6 +27,7 @@ import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
 import io.github.mr3zee.artlibrary.domain.afterNewRead
+import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
 import io.github.mr3zee.artlibrary.domain.validateIndex
 import io.github.mr3zee.artlibrary.domain.validateReview
@@ -37,7 +38,10 @@ import io.github.mr3zee.artlibrary.domain.validateShelfName
  * it applies one [LibraryChange]. So a call that fails changes nothing.
  */
 internal class MemoryLibraryApi(private val state: MemoryState, private val call: MemoryCalls) : LibraryApi {
-    override suspend fun getLibrary(): Library = call { state.session().library }
+    override suspend fun getLibrary(): Library = call {
+        val library = state.session().library
+        library.copy(editions = library.items.mapNotNull { state.editions[it.editionId]?.edition })
+    }
 
     override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse = call {
         val session = state.session()
@@ -46,19 +50,20 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val edition = state.editions[editionId]?.edition
             ?: fail(404, ApiErrorCode.EDITION_NOT_FOUND, "This edition doesn't exist.")
         library.checkPlace(target.place)
-        if (library.items.any { it.edition.id == editionId }) {
+        if (library.items.any { it.editionId == editionId }) {
             conflict(ApiErrorCode.ALREADY_IN_LIBRARY, "You have this book already.")
         }
 
         val item = LibraryItem(
             id = state.nextId("item"),
-            edition = edition,
+            editionId = editionId,
             place = target.place,
             status = initialStatus(target.place),
             addedAt = state.clock.now(),
         )
         val list = library.itemIds(target.place).inserted(item.id, target.index)
-        AddItemResponse(item.id, session.apply(library.changeLists(mapOf(target.place to list), listOf(item))))
+        val change = library.changeLists(mapOf(target.place to list), listOf(item))
+        AddItemResponse(item.id, session.apply(change.copy(editions = listOf(edition))))
     }
 
     override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange = call {
@@ -94,13 +99,13 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val item = library.item(itemId)
         if (status is StatusRef.Custom) library.customStatus(status.statusId)
         item.checkInLibrary()
-        session.apply(LibraryChange(items = listOf(item.copy(status = status))))
+        session.apply(change(items = listOf(item.copy(status = status))))
     }
 
     override suspend fun setFormat(itemId: String, format: BookFormat?): LibraryChange = call {
         val session = state.session()
         val item = session.library.item(itemId)
-        session.apply(LibraryChange(items = listOf(item.copy(format = format))))
+        session.apply(change(items = listOf(item.copy(format = format))))
     }
 
     override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse = call {
@@ -114,7 +119,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
             reads = session.sortedReads(item.reads + read),
             status = item.status?.toDomain()?.afterNewRead()?.toApi(),
         )
-        AddReadResponse(read.id, session.apply(LibraryChange(items = listOf(changed))))
+        AddReadResponse(read.id, session.apply(change(items = listOf(changed))))
     }
 
     override suspend fun updateRead(readId: String, request: ReadRequest): LibraryChange = call {
@@ -122,13 +127,13 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val read = request.toRead(readId)
         val item = session.library.itemWithRead(readId)
         val reads = session.sortedReads(item.reads.map { if (it.id == readId) read else it })
-        session.apply(LibraryChange(items = listOf(item.copy(reads = reads))))
+        session.apply(change(items = listOf(item.copy(reads = reads))))
     }
 
     override suspend fun deleteRead(readId: String): LibraryChange = call {
         val session = state.session()
         val item = session.library.itemWithRead(readId)
-        session.apply(LibraryChange(items = listOf(item.copy(reads = item.reads.filter { it.id != readId }))))
+        session.apply(change(items = listOf(item.copy(reads = item.reads.filter { it.id != readId }))))
     }
 
     override suspend fun createShelf(name: String, index: Int): CreateShelfResponse = call {
@@ -136,14 +141,14 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         checkIndex(index)
         val shelf = Shelf(state.nextId("shelf"), validateShelfName(name).orBadRequest(), itemIds = emptyList())
         val order = session.library.shelves.map { it.id }.inserted(shelf.id, index)
-        CreateShelfResponse(shelf.id, session.apply(LibraryChange(shelves = listOf(shelf), shelfOrder = order)))
+        CreateShelfResponse(shelf.id, session.apply(change(shelves = listOf(shelf), shelfOrder = order)))
     }
 
     override suspend fun renameShelf(shelfId: String, name: String): LibraryChange = call {
         val session = state.session()
         val newName = validateShelfName(name).orBadRequest()
         val shelf = session.library.shelf(shelfId)
-        session.apply(LibraryChange(shelves = listOf(shelf.copy(name = newName))))
+        session.apply(change(shelves = listOf(shelf.copy(name = newName))))
     }
 
     override suspend fun moveShelf(shelfId: String, index: Int): LibraryChange = call {
@@ -151,7 +156,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         checkIndex(index)
         val shelf = session.library.shelf(shelfId)
         val order = (session.library.shelves.map { it.id } - shelf.id).inserted(shelf.id, index)
-        session.apply(LibraryChange(shelfOrder = order))
+        session.apply(change(shelfOrder = order))
     }
 
     override suspend fun reorderShelf(shelfId: String, itemIds: List<String>): LibraryChange = call {
@@ -161,15 +166,16 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         if (itemIds.sorted() != shelf.itemIds.sorted()) {
             conflict(ApiErrorCode.SHELF_CHANGED, "The books on the shelf changed. Try again.")
         }
-        session.apply(LibraryChange(shelves = listOf(shelf.copy(itemIds = itemIds.toList()))))
+        session.apply(change(shelves = listOf(shelf.copy(itemIds = itemIds.toList()))))
     }
 
     override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?): LibraryChange = call {
         val session = state.session()
         val library = session.library
-        if (moveItemsToShelfId == shelfId) badRequest("The books can't move to the shelf that you delete.")
+        val targetId = optionalText(moveItemsToShelfId)
+        if (targetId == shelfId) badRequest("The books can't move to the shelf that you delete.")
         val shelf = library.shelf(shelfId)
-        val target = moveItemsToShelfId?.let(library::shelf)
+        val target = targetId?.let(library::shelf)
         if (library.shelves.size == 1) {
             conflict(ApiErrorCode.SHELF_NOT_DELETABLE, "The bookcase needs at least one shelf.")
         }
@@ -178,10 +184,10 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         }
 
         val order = library.shelves.map { it.id } - shelfId
-        if (target == null || shelf.itemIds.isEmpty()) return@call session.apply(LibraryChange(shelfOrder = order))
+        if (target == null || shelf.itemIds.isEmpty()) return@call session.apply(change(shelfOrder = order))
         val items = shelf.itemIds.map { library.item(it).copy(place = ItemPlace.OnShelf(target.id)) }
         val changedTarget = target.copy(itemIds = target.itemIds + shelf.itemIds)
-        session.apply(LibraryChange(items = items, shelves = listOf(changedTarget), shelfOrder = order))
+        session.apply(change(items = items, shelves = listOf(changedTarget), shelfOrder = order))
     }
 
     override suspend fun createCustomStatus(request: CustomStatusRequest): CreateCustomStatusResponse = call {
@@ -195,7 +201,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
                 "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first.",
             )
         }
-        CreateCustomStatusResponse(status.id, session.apply(LibraryChange(customStatuses = statuses + status)))
+        CreateCustomStatusResponse(status.id, session.apply(change(customStatuses = statuses + status)))
     }
 
     override suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest): LibraryChange = call {
@@ -203,7 +209,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val status = request.toStatus(statusId)
         session.library.customStatus(statusId)
         val statuses = session.library.customStatuses.map { if (it.id == statusId) status else it }
-        session.apply(LibraryChange(customStatuses = statuses))
+        session.apply(change(customStatuses = statuses))
     }
 
     override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus): LibraryChange = call {
@@ -213,9 +219,25 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val items = library.items
             .filter { it.status == StatusRef.Custom(statusId) }
             .map { it.copy(status = StatusRef.BuiltIn(replacement)) }
-        session.apply(LibraryChange(items = items, customStatuses = library.customStatuses - status))
+        session.apply(change(items = items, customStatuses = library.customStatuses - status))
     }
 }
+
+/** [MemoryAccount.apply] sets the revision. */
+private fun change(
+    items: List<LibraryItem> = emptyList(),
+    shelves: List<Shelf> = emptyList(),
+    shelfOrder: List<String>? = null,
+    cart: List<String>? = null,
+    customStatuses: List<CustomStatus>? = null,
+) = LibraryChange(
+    revision = 0,
+    items = items,
+    shelves = shelves,
+    shelfOrder = shelfOrder,
+    cart = cart,
+    customStatuses = customStatuses,
+)
 
 private fun initialStatus(place: ItemPlace): StatusRef? = when (place) {
     ItemPlace.Cart -> null
@@ -250,7 +272,7 @@ private fun Library.itemIds(place: ItemPlace): List<String> = when (place) {
 }
 
 private fun Library.changeLists(lists: Map<ItemPlace, List<String>>, items: List<LibraryItem> = emptyList()) =
-    LibraryChange(
+    change(
         items = items,
         shelves = lists.mapNotNull { (place, ids) ->
             (place as? ItemPlace.OnShelf)?.let { shelf(it.shelfId).copy(itemIds = ids) }
