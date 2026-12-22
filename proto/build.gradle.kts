@@ -7,6 +7,8 @@ plugins {
 
 dependencies {
     api(libs.bundles.grpc.api)
+    testImplementation(projects.shared.domain)
+    testImplementation(libs.protobuf.java)
 }
 
 // A code generator sends the generated code to buf on its standard output, and by default the JVM writes its own
@@ -26,4 +28,30 @@ rpc {
             }
         }
     }
+}
+
+val protoSources = layout.projectDirectory.dir("src/main/proto")
+val federationDescriptor = layout.buildDirectory.file("federation/descriptor.binpb")
+
+/** Compiles the federation contract into a descriptor for the contract test. */
+val describeFederationContract = tasks.register<Exec>("describeFederationContract") {
+    val buf = configurations.named("bufExecutable")
+    inputs.files(buf).withPropertyName("buf").withNormalizer(ClasspathNormalizer::class)
+    inputs.dir(protoSources).withPropertyName("protoSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(federationDescriptor)
+    val output = federationDescriptor.get().asFile
+    val sources = protoSources.asFile
+    workingDir = sources
+    doFirst {
+        val file = buf.get().singleFile
+        file.setExecutable(true)
+        commandLine(file.path, "build", sources.path, "--path", "$sources/artlibrary/federation", "-o", output.path)
+    }
+}
+
+tasks.test {
+    inputs.file(describeFederationContract.map { federationDescriptor.get() }).withPropertyName("federationDescriptor")
+    inputs.dir(protoSources.dir("artlibrary/federation")).withPropertyName("federationSources")
+    systemProperty("federation.descriptor", federationDescriptor.get().asFile.path)
+    systemProperty("federation.sources", protoSources.dir("artlibrary/federation/v1").asFile.path)
 }

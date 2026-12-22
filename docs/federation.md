@@ -4,7 +4,7 @@ This document is the design of milestone 2. The stakeholder approved it (P-055),
 parentheses point to the [decision log](DECISIONS.md). The product decisions for this design are P-009, P-010, P-012,
 and P-042 to P-055.
 
-The draft contract is in [drafts/federation/v1](drafts/federation/v1).
+The contract is in [proto/src/main/proto/artlibrary/federation/v1](../proto/src/main/proto/artlibrary/federation/v1).
 
 ## Overview
 

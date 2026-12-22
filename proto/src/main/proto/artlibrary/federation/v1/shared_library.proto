@@ -1,6 +1,5 @@
 syntax = "proto3";
 
-// DRAFT for milestone 2. The build doesn't compile this file. See docs/federation.md.
 package artlibrary.federation.v1;
 
 option java_package = "io.github.mr3zee.artlibrary.federation.v1";
@@ -31,8 +30,8 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 service SharedLibraryService {
   // Returns the room of the owner. The first message is `header`. All other messages are `batch`.
   //
-  // All messages are from the same moment. A message has at most 1 MiB. The stream has at most 64 MiB, after the
-  // decompression. The stream is complete only when it ends with a signed OK. The caller discards any other stream.
+  // All messages are from the same moment. The stream has at most 4,096 messages and at most 64 MiB (67,108,864 bytes),
+  // after the decompression. The stream is complete only when it ends with a signed OK. The caller discards any other stream.
   //
   // Errors:
   // - NOT_FOUND, `NOT_FRIENDS`: see the rules at the service. It can also end a stream that started.
@@ -43,7 +42,8 @@ service SharedLibraryService {
   // - RESOURCE_EXHAUSTED, `RATE_LIMITED`: see the common errors.
   rpc ReadSharedLibrary(ReadSharedLibraryRequest) returns (stream ReadSharedLibraryResponse);
 
-  // Returns the cover of one visible item. The first message is `header`. All other messages are `chunk`.
+  // Returns the cover of one visible item. The first message is `header`. All other messages are `chunk`. The stream has
+  // at most 1,024 messages.
   //
   // The request has the item and not the key of the cover. So a friend can't ask for the covers of other
   // users of the receiver.
@@ -62,10 +62,10 @@ message ReadSharedLibraryRequest {
   // The user of the calling instance who opens the library.
   string reader_user_name = 2;
   // The `version` of the answer that the caller still shows. When the visible data is the same, the answer has
-  // only a header with `unchanged`.
+  // only a header with `unchanged`. 16 bytes.
   optional bytes known_version = 3;
   // The features of the caller, as in GetCapabilitiesResponse. The receiver uses a higher limit or a new form of
-  // the answer only when its feature is in the list.
+  // the answer only when its feature is in the list. The same limits as there.
   repeated string features = 4;
 }
 
@@ -75,6 +75,7 @@ message ReadSharedLibraryRequest {
 // - Two shelves, items, or statuses have the same ID, or an item is in two lists or two times in one list.
 // - An ID in a list has no item, an item is in no list, or a status ID or an item ID in `more_reads` is unknown.
 // - The number of items isn't `item_count`.
+// - `unchanged` is true, and the request has no `known_version`, the `version` is another one, or a batch follows.
 //
 // For a wrong single value, the caller uses a fallback and keeps the rest:
 // - A text that is too long: cut at the limit. An empty title or name: a placeholder.
