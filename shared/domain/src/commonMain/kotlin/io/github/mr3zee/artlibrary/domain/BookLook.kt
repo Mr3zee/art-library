@@ -19,7 +19,7 @@ data class BookLook(
 ) {
     companion object {
         val THICKNESS_MM = 6..80
-        val HEIGHT_MM = 120..340
+        val HEIGHT_MM = 120..280
         val WIDTH_MM = 80..300
 
         /**
@@ -43,7 +43,7 @@ data class BookLook(
             val thickness = thicknessMm
                 ?: pageCount?.let { (COVER_BOARDS_MM + it * PAGE_MM).roundToInt() }
                 ?: TYPICAL_THICKNESS_MM.pick(seed, "thickness")
-            val height = (heightMm ?: TYPICAL_HEIGHT_MM.pick(seed, "height")).coerceIn(HEIGHT_MM)
+            val height = (heightMm ?: TYPICAL_HEIGHT_MM.pick(seed, "height")).let(::softHeight).coerceIn(HEIGHT_MM)
             val binding = if (height <= MASS_MARKET_HEIGHT_MM) BookBinding.PAPER else BINDINGS.pick(seed, "binding")
             val spine = dominantColors.firstOrNull() ?: clothPalette.pick(seed, "color")
             return BookLook(
@@ -105,6 +105,14 @@ private val TYPICAL_THICKNESS_MM = (14..30).toList()
 // The heights of common paperback and hardcover formats.
 private val TYPICAL_HEIGHT_MM = listOf(178, 190, 198, 203, 210, 216, 229, 234)
 
+/**
+ * All boards of a bookcase have the height of the tallest book. So a very tall book is only a little taller
+ * than the others, and one atlas doesn't make all other books small.
+ */
+private fun softHeight(heightMm: Int): Int =
+    if (heightMm <= TALL_HEIGHT_MM) heightMm else TALL_HEIGHT_MM + (heightMm - TALL_HEIGHT_MM) / 4
+
+private const val TALL_HEIGHT_MM = 250
 private const val TYPICAL_WIDTH_RATIO = 0.655
 
 // Books of this height and below are mass-market paperbacks.

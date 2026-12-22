@@ -13,11 +13,12 @@ interface CartProps {
   /** The text on the back of the sign, or `null`. The sign turns when there is a text. */
   refusal: string | null
   scroller: RefObject<HTMLDivElement | null>
+  onScroll: () => void
   children: ReactNode
 }
 
 /** The library cart with the wishlist. It gets a second board when the first one is full. */
-export function Cart({ row, geometry, refusal, scroller, children }: CartProps) {
+export function Cart({ row, geometry, refusal, scroller, onScroll, children }: CartProps) {
   const { cart, camera, mm, rowHeight } = geometry
   const top = cartBoardsTop(geometry, row.boards, tokens)
   const boardsHeight = Math.min(MAX_CART_BOARDS, row.boards) * rowHeight
@@ -32,6 +33,7 @@ export function Cart({ row, geometry, refusal, scroller, children }: CartProps) 
       <div
         ref={scroller}
         className="cart-boards"
+        onScroll={onScroll}
         style={{
           left: post,
           right: post,

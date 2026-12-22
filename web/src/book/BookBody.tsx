@@ -15,18 +15,24 @@ interface BookBodyProps {
   showsCover?: boolean
   /** The visible part of the sides, from 0 to 1. The neighbors hide the sides of a book on a shelf. */
   depth?: MotionValue<number>
+  /** The covers that are visible. The neighbors on a board hide most of them, and each one costs a layer. */
+  sides?: Sides
 }
 
+export type Sides = 'none' | 'front' | 'back' | 'both'
+
 /** The box of a closed book. Its origin is the lower left corner of the spine. */
-export const BookBody = memo(function BookBody({ book, showsCover = false, depth }: BookBodyProps) {
+export const BookBody = memo(function BookBody({ book, showsCover = false, depth, sides = 'both' }: BookBodyProps) {
   const full = useMotionValue(1)
   const transform = useMotionTemplate`scaleZ(${depth ?? full})`
   return (
     <motion.div className="book" data-binding={book.binding} style={{ ...bookStyle(book), transform }}>
-      <div className="book-side book-side-back" />
-      <div className="book-side book-side-front">
-        <Cover book={book} showsImage={showsCover} />
-      </div>
+      {sides !== 'none' && sides !== 'front' && <div className="book-side book-side-back" />}
+      {sides !== 'none' && sides !== 'back' && (
+        <div className="book-side book-side-front">
+          <Cover book={book} showsImage={showsCover} />
+        </div>
+      )}
       <div className="book-top" />
       <Spine book={book} />
       <RibbonBookmark book={book} />
@@ -42,6 +48,7 @@ export const Spine = memo(function Spine({ book }: { book: BookView }) {
   const title = (
     <span
       className="spine-title"
+      dir="auto"
       style={{
         fontSize: mm(layout.title.size),
         WebkitLineClamp: layout.isHorizontal ? 'none' : layout.title.lines,
@@ -52,7 +59,7 @@ export const Spine = memo(function Spine({ book }: { book: BookView }) {
     </span>
   )
   const author = layout.author && (
-    <span className="spine-author" style={{ fontSize: mm(layout.author.size) }}>
+    <span className="spine-author" dir="auto" style={{ fontSize: mm(layout.author.size) }}>
       {layout.author.text}
     </span>
   )

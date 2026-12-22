@@ -273,7 +273,7 @@
 
 .sticker b {
   padding-top: 0.12em;
-  font-size: var(--size-sticker-text);
+  font-size: min(var(--size-sticker-text), calc(var(--book-thickness) * 0.6));
   font-weight: 400;
   color: var(--color-ink-stamp);
 }

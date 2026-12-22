@@ -1,7 +1,7 @@
 import { createBookcaseViewModel, createOpenBookViewModel, type BookView, type RowView } from 'art-library-client'
 import { AnimatePresence, motion } from 'motion/react'
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type CSSProperties } from 'react'
-import { BookRow } from '../bookcase/BookRow.tsx'
+import { BookRow, type BoardWindow } from '../bookcase/BookRow.tsx'
 import { Cart } from '../cart/Cart.tsx'
 import { tokens } from '../design/design.ts'
 import { seconds } from '../design/motion.ts'
@@ -12,7 +12,7 @@ import { OpenBook } from '../open-book/OpenBook.tsx'
 import { useViewModel } from '../useViewModel.ts'
 import { Bookcase } from './Bookcase.tsx'
 import { findTabStop, useStableIds } from './books.ts'
-import { computeGeometry } from './geometry.ts'
+import { computeGeometry, MAX_CART_BOARDS } from './geometry.ts'
 import { Lamp, PinnedNote } from './Lamp.tsx'
 import { CART, findSpot, placeSections, toScreen, type Scene, type Spot } from './rows.ts'
 import { useAnnouncements } from './useAnnouncements.ts'
@@ -42,6 +42,7 @@ export function Room() {
   )
   const { mm } = geometry
   const { sections, ends } = useMemo(() => placeSections(view.shelves, geometry.bays), [view.shelves, geometry.bays])
+  const rows = Math.max(geometry.visibleRows, ...ends)
   const scene: Scene = { geometry, tokens, sections, view }
 
   useEffect(() => {
@@ -53,9 +54,13 @@ export function Room() {
   const room = useRef<HTMLDivElement>(null)
   const dusterHandle = useRef<HTMLButtonElement>(null)
   const [scroll, setScroll] = useState(0)
+  const [cartScroll, setCartScroll] = useState(0)
   const onScroll = useCallback(() => {
     setScroll(bookcaseScroller.current?.scrollTop ?? 0)
+    setCartScroll(cartScroller.current?.scrollTop ?? 0)
   }, [])
+  const window = windowAt(scroll, geometry.opening.height, geometry.rowHeight)
+  const cartWindow = windowAt(cartScroll, MAX_CART_BOARDS * geometry.rowHeight, geometry.rowHeight)
   const getScrolls = () => ({
     bookcase: bookcaseScroller.current?.scrollTop ?? 0,
     cart: cartScroller.current?.scrollTop ?? 0,
@@ -69,6 +74,8 @@ export function Room() {
     else if (bottom > scroller.scrollTop + scroller.clientHeight) {
       scroller.scrollTo({ top: bottom - scroller.clientHeight })
     }
+    // The boards at the new position must be in the DOM with the next render, not after the scroll event.
+    onScroll()
   }
 
   const { carried, landing, land, takeInHand, finish } = useCarried(scene)
@@ -93,7 +100,7 @@ export function Room() {
     onLift: takeInHand,
   })
 
-  const { actions, focusedIds, requestFocus } = useBookActions({
+  const { actions, focusedIds, focusedId, requestFocus } = useBookActions({
     scene,
     room,
     isBusy,
@@ -161,8 +168,13 @@ export function Room() {
 
   const awayIds = useStableIds([...carried.map((each) => each.book.itemId), ...(shown ? [shown.itemId] : [])])
   const has = (row: RowView, itemId: string | undefined) => row.books.some(({ book }) => book.itemId === itemId)
-  const rowProps = (row: RowView) => ({
+  const rowProps = (row: RowView, start: number, near: BoardWindow, left: number) => ({
     row,
+    start,
+    ...clip(near, start, row.boards),
+    pinnedId: focusedId !== null && has(row, focusedId) ? focusedId : null,
+    labelEvery: geometry.visibleRows,
+    cameraX: geometry.camera.x - left,
     rowHeight: geometry.rowHeight,
     scale: mm,
     awayIds,
@@ -198,19 +210,19 @@ export function Room() {
         <Bookcase
           geometry={geometry}
           ends={ends}
-          rows={Math.max(geometry.visibleRows, ...ends)}
+          rows={rows}
           hasDoors={view.isLoaded}
           scroll={scroll}
+          window={{ first: window.first, last: Math.min(rows - 1, window.last) }}
           scroller={bookcaseScroller}
           onScroll={onScroll}
         >
           {sections.map(({ row, bay, start }, index) => (
             <BookRow
               key={row.id}
-              {...rowProps(row)}
+              {...rowProps(row, start, window, geometry.opening.left + geometry.bayLeft(bay))}
               label={`${row.name}, ${String(row.books.length)} books`}
               left={geometry.bayLeft(bay)}
-              start={start}
               seed={index * 5 + 1}
               width={geometry.bayWidth}
               tidyUp={view.lastTidyUp?.shelfId === row.id ? view.lastTidyUp.number : 0}
@@ -220,14 +232,13 @@ export function Room() {
           ))}
         </Bookcase>
 
-        <Cart row={view.cart} geometry={geometry} refusal={refusal} scroller={cartScroller}>
+        <Cart row={view.cart} geometry={geometry} refusal={refusal} scroller={cartScroller} onScroll={onScroll}>
           <div className="bookcase-content" style={{ height: view.cart.boards * geometry.rowHeight }}>
             <BookRow
               key={CART}
-              {...rowProps(view.cart)}
+              {...rowProps(view.cart, 0, cartWindow, geometry.cart.boardLeft)}
               label={`Wishlist cart, ${String(view.cart.books.length)} books`}
               left={0}
-              start={0}
               seed={17}
               width={geometry.cart.width - 2 * tokens['size.cart-post'] * mm}
               tidyUp={0}
@@ -317,4 +328,19 @@ export function Room() {
       />
     </main>
   )
+}
+
+/** The boards in the view, and one more at each end for a fast scroll. */
+function windowAt(scroll: number, height: number, rowHeight: number): BoardWindow {
+  return {
+    first: Math.max(0, Math.floor(scroll / rowHeight) - 1),
+    last: Math.ceil((scroll + height) / rowHeight),
+  }
+}
+
+/** The part of the window in one row. It is the same value for all rows outside, so they don't render again. */
+function clip(window: BoardWindow, start: number, boards: number): { firstBoard: number; lastBoard: number } {
+  const firstBoard = Math.max(0, window.first - start)
+  const lastBoard = Math.min(boards - 1, window.last - start)
+  return firstBoard <= lastBoard ? { firstBoard, lastBoard } : { firstBoard: 0, lastBoard: -1 }
 }

@@ -25,6 +25,8 @@ import kotlin.time.Duration
  * @param seed the data at the start
  * @param signedIn signs in the account of [MemorySeed.DEMO]. [MemorySeed.EMPTY] ignores it.
  * @param delay the duration of each call
+ * @param generatedBooks more than 0 gives the account of [MemorySeed.DEMO] this number of generated books on
+ * its shelves in place of the 40 books, and more books on the cart. For tests of the visuals.
  */
 class InMemoryGateway(
     seed: MemorySeed = MemorySeed.DEMO,
@@ -32,6 +34,7 @@ class InMemoryGateway(
     registrationMode: RegistrationMode = RegistrationMode.OPEN,
     delay: Duration = Duration.ZERO,
     clock: Clock = Clock.System,
+    generatedBooks: Int = 0,
 ) : GatewayApi {
     private val state = MemoryState(registrationMode, clock)
     private val calls = MemoryCalls(delay)
@@ -41,7 +44,9 @@ class InMemoryGateway(
     override val books: BooksApi = MemoryBooksApi(state, calls)
 
     init {
-        if (seed == MemorySeed.DEMO) state.addDemoAccount(signedIn)
+        if (seed == MemorySeed.DEMO) {
+            if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)
+        }
     }
 
     companion object {

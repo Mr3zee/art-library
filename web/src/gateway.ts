@@ -8,4 +8,10 @@ const DEMO_DELAY_MS = 120
  */
 const selected: unknown = import.meta.env['VITE_GATEWAY'] ?? (import.meta.env.DEV ? 'demo' : 'http')
 
-export const gateway: Gateway = selected === 'demo' ? createInMemoryGateway(DEMO_DELAY_MS) : getHttpGateway()
+/** With demo data, `?books=2000` in the address creates a large library with difficult books. */
+function createDemoGateway(): Gateway {
+  const books = Number(new URLSearchParams(window.location.search).get('books'))
+  return createInMemoryGateway(DEMO_DELAY_MS, true, Number.isInteger(books) && books > 0 ? Math.min(books, 10_000) : 0)
+}
+
+export const gateway: Gateway = selected === 'demo' ? createDemoGateway() : getHttpGateway()

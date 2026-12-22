@@ -29,10 +29,11 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  *
  * @param delayMillis the duration of each call in milliseconds
  * @param signedIn `false` starts without a session. Sign in with [getDemoUserName] and [getDemoPassword].
+ * @param generatedBooks more than 0 creates a large library with this number of difficult books on the shelves
  */
 @JsExport
-fun createInMemoryGateway(delayMillis: Int = 0, signedIn: Boolean = true): JsGateway =
-    JsGateway(InMemoryGateway(signedIn = signedIn, delay = delayMillis.milliseconds))
+fun createInMemoryGateway(delayMillis: Int = 0, signedIn: Boolean = true, generatedBooks: Int = 0): JsGateway =
+    JsGateway(InMemoryGateway(signedIn = signedIn, delay = delayMillis.milliseconds, generatedBooks = generatedBooks))
 
 @JsExport
 fun getDemoUserName(): String = InMemoryGateway.DEMO_USER_NAME

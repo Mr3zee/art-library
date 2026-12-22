@@ -21,7 +21,8 @@ class BookcaseViewModel(
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
 ) : ViewModel<BookcaseState>(BookcaseState(), dispatcher) {
     private var library: Library? = null
-    private var faces: Map<String, BookFace> = emptyMap()
+    private var faces = BookFaces()
+    private var rows: Map<ItemPlace, ComputedRow> = emptyMap()
     private var boardMm = DEFAULT_BOARD_MM
     private var cartBoardMm = DEFAULT_BOARD_MM
 
@@ -196,19 +197,19 @@ class BookcaseViewModel(
     }
 
     private fun Library.order(place: ItemPlace, sort: ShelfSort): List<String> {
-        val faces = bookFaces()
+        val faces = faces.update(this)
         return sort.order(itemIds(place).orEmpty().mapNotNull { faces[it]?.toShelfBook() })
     }
 
     /** Drops the held book when another device deleted it. */
     private fun HeldBook.refreshed(): HeldBook? = faces[face.itemId]?.let { copy(face = it) }
 
-    /** Changes the state, takes the current library from the store, and computes the boards again. */
+    /** Changes the state, takes the current library from the store, and computes the changed rows again. */
     private fun update(change: (BookcaseState) -> BookcaseState) {
         val stored = store.state.value
         if (stored.library !== library) {
             library = stored.library
-            faces = stored.library?.bookFaces().orEmpty()
+            faces = faces.update(stored.library)
         }
         val next = change(state.value).let { it.copy(loading = stored.loading, held = it.held?.refreshed()) }
         val held = next.held
@@ -224,33 +225,54 @@ class BookcaseViewModel(
             return
         }
         if (held == null) minBoards = emptyMap()
-        val shelves = library.shelves.map { row(ItemPlace.OnShelf(it.id), it.name, it.itemIds, held) }
-        val cart = row(ItemPlace.Cart, name = "", library.cart, held)
-        if (held != null) minBoards = (shelves + cart).associate { it.place to it.boards }
+        val oldRows = rows
+        val shelves = library.shelves.map { row(oldRows, ItemPlace.OnShelf(it.id), it.name, it.itemIds, held) }
+        val cart = row(oldRows, ItemPlace.Cart, name = "", library.cart, held)
+        rows = (shelves + cart).associateBy { it.row.place }
+        if (held != null) minBoards = rows.mapValues { it.value.row.boards }
         mutableState.value = next.copy(
-            shelves = shelves,
-            cart = cart,
-            tallestMm = faces.values.maxOfOrNull { it.look.heightMm } ?: 0,
+            shelves = shelves.map { it.row },
+            cart = cart.row,
+            tallestMm = faces.tallestMm,
         )
     }
 
-    private fun row(place: ItemPlace, name: String, ids: List<String>, held: HeldBook?): BookRow {
-        val slots = arrange(place, ids, held)
+    /** A row with the values that it was computed from. */
+    private class ComputedRow(val row: BookRow, val ids: List<String>, val faces: BookFaces, val key: List<Any?>)
+
+    /** Returns the old row when nothing in it changed. A large library has only one or two changed rows. */
+    private fun row(
+        oldRows: Map<ItemPlace, ComputedRow>,
+        place: ItemPlace,
+        name: String,
+        ids: List<String>,
+        held: HeldBook?,
+    ): ComputedRow {
+        val heldHere = held?.face?.itemId?.takeIf { held.target?.place == place }
+        val key = listOf(name, widthOf(place), minBoards[place], heldHere)
+        val old = oldRows[place]
+        if (old != null && old.key == key && old.ids == ids && (old.faces === faces || ids.all { old.faces[it] === faces[it] })) {
+            return if (old.faces === faces) old else ComputedRow(old.row, ids, faces, key)
+        }
+        val slots = arrange(place, ids, heldHere)
         val boards = maxOf((slots.lastOrNull()?.board ?: 0) + 1, minBoards[place] ?: 1)
-        return BookRow(place, name, slots.map { PlacedBook(faces.getValue(it.itemId), it) }, boards)
+        val books = slots.map { PlacedBook(checkNotNull(faces[it.itemId]), it) }
+        return ComputedRow(BookRow(place, name, books, boards), ids, faces, key)
     }
 
-    private fun arrange(place: ItemPlace, ids: List<String>, held: HeldBook? = null): List<BookSlot> {
-        val books = ids.mapNotNull(faces::get).map {
-            StandingBook(it.itemId, it.look.thicknessMm, it.look.heightMm, canLean = it.itemId != held?.face?.itemId)
+    private fun widthOf(place: ItemPlace): Double = if (place == ItemPlace.Cart) cartBoardMm else boardMm
+
+    private fun arrange(place: ItemPlace, ids: List<String>, heldId: String? = null): List<BookSlot> {
+        val books = ids.mapNotNull { faces[it] }.map {
+            StandingBook(it.itemId, it.look.thicknessMm, it.look.heightMm, canLean = it.itemId != heldId)
         }
-        return arrangeOnBoards(books, if (place == ItemPlace.Cart) cartBoardMm else boardMm)
+        return arrangeOnBoards(books, widthOf(place))
     }
 
     private fun List<BookSlot>.indexAt(board: Int, offsetMm: Double): Int {
         val onBoard = filter { it.board == board }
         if (onBoard.isEmpty()) return size
-        val before = onBoard.count { it.offsetMm + faces.getValue(it.itemId).look.thicknessMm / 2.0 < offsetMm }
+        val before = onBoard.count { it.offsetMm + (faces[it.itemId]?.look?.thicknessMm ?: 0) / 2.0 < offsetMm }
         return onBoard.first().index + before
     }
 

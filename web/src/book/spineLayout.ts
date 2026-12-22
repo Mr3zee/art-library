@@ -42,9 +42,10 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
   const family = tokens[FONT_TOKENS[book.typeface] ?? 'font.spine.old-style']
   const font = isFontFamily(family) ? family : 'EB Garamond Variable'
   const isUppercase = book.typeface === 'CONDENSED' || book.typeface === 'GEOMETRIC'
-  const min = tokens['size.spine-text.min']
-  const max = tokens['size.spine-text.max']
   const thickness = book.thicknessMm
+  // On the thinnest spines, the text is smaller than the token. Otherwise it is wider than the spine.
+  const min = Math.min(tokens['size.spine-text.min'], thickness * 0.68)
+  const max = tokens['size.spine-text.max']
   const widthOf = (text: string) => measure(isUppercase ? text.toUpperCase() : text, font, isUppercase)
 
   const ornament = ORNAMENT_MM[book.ornament] ?? 6
@@ -91,9 +92,11 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
   const titleLength = length - Math.min(length * 0.4, (widthOf(authorText) * authorSize) / FIT) - GAP_MM
 
   const oneLine = fit(titleLength, thickness * 0.54)
-  // The lines aren't equally long, so two lines need more than half of the length.
-  const twoLines = Math.min(thickness * 0.38, max, (titleLength * 1.6) / widthOf(book.title))
-  const hasTwoLines = words.length > 2 && twoLines > oneLine * 1.1
+  const splits = words.slice(1).map((_, index) =>
+    Math.max(widthOf(words.slice(0, index + 1).join(' ')), widthOf(words.slice(index + 1).join(' '))),
+  )
+  const twoLines = Math.min(thickness * 0.38, max, (titleLength * FIT) / Math.min(...splits))
+  const hasTwoLines = words.length > 2 && twoLines >= min * 0.9 && twoLines > oneLine * 1.1
   return {
     ...common,
     isHorizontal: false,

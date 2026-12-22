@@ -40,10 +40,30 @@ sealed interface Ribbon {
     data class Custom(val name: String, val color: RgbColor) : Ribbon
 }
 
-internal fun Library.bookFaces(): Map<String, BookFace> {
-    val editions = editions.associateBy { it.id }
-    val statuses = customStatuses.associateBy { it.id }
-    return items.associate { it.id to it.toFace(editions[it.editionId], statuses) }
+/** The faces of one library. It computes only the faces of the items that changed since the last library. */
+internal class BookFaces private constructor(
+    private val library: Library?,
+    private val items: Map<String, LibraryItem>,
+    private val faces: Map<String, BookFace>,
+) {
+    constructor() : this(null, emptyMap(), emptyMap())
+
+    val tallestMm: Int by lazy { faces.values.maxOfOrNull { it.look.heightMm } ?: 0 }
+
+    operator fun get(itemId: String): BookFace? = faces[itemId]
+
+    fun update(next: Library?): BookFaces {
+        if (next == null) return BookFaces()
+        val editions = next.editions.associateBy { it.id }
+        val statuses = next.customStatuses.associateBy { it.id }
+        val isSameContext = next.customStatuses == library?.customStatuses
+        val nextFaces = next.items.associate { item ->
+            val edition = editions[item.editionId]
+            val face = faces[item.id]?.takeIf { isSameContext && items[item.id] === item && it.edition == edition }
+            item.id to (face ?: item.toFace(edition, statuses))
+        }
+        return BookFaces(next, next.items.associateBy { it.id }, nextFaces)
+    }
 }
 
 internal fun Library.bookFace(itemId: String): BookFace? = item(itemId)?.let { item ->

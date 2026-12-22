@@ -55,9 +55,21 @@ jobs:
         working-directory: web
         run: pnpm typecheck
 
+      - name: Test web
+        working-directory: web
+        run: pnpm test
+
       - name: Build web
         working-directory: web
         run: pnpm build
+
+      - name: Install Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test the visuals with 2,000 books
+        working-directory: web
+        run: pnpm test:scale
 
       - name: Upload test reports
         if: failure()

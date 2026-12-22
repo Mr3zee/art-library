@@ -14,12 +14,16 @@ The shelf scene of Art Library. [Development](../README.md#web-app) has the firs
 
 To build the app with demo data, run `VITE_GATEWAY=demo pnpm build`.
 
+With demo data, the parameter `books` of the address creates a large library with difficult books, for example
+`http://localhost:5173/?books=2000`.
+
 ## Checks
 
 | Command | Checks |
 |---|---|
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
+| `pnpm test:scale` | The visuals and the frame times with 2,000 difficult books, in Chromium. Run `pnpm exec playwright install chromium` one time first, and stop `pnpm preview`. |
 | `pnpm test` | The default design, the bounds of the tokens, the contrast of the spines, and that the code has no visual values outside of the tokens |
 
 ## Fonts

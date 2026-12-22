@@ -6,7 +6,6 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
 import io.github.mr3zee.artlibrary.client.js.toViewSource
-import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.BookRow
 import io.github.mr3zee.artlibrary.client.library.BookcaseState
 import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
@@ -166,24 +165,33 @@ private const val CART_ROW_ID = "cart"
 
 /** Returns the same objects for the rows and the books that didn't change, so React renders only the others. */
 private class BookcaseViews {
-    private var books = emptyMap<String, BookView>()
-    private var rows = emptyMap<ItemPlace, Pair<BookRow, RowView>>()
+    private class CachedRow(val row: BookRow, val view: RowView, val books: Map<String, CachedBook>)
+    private class CachedBook(val placed: PlacedBook, val view: PlacedBookView)
+
+    private var rows = emptyMap<ItemPlace, CachedRow>()
 
     fun view(state: BookcaseState): BookcaseView {
-        val all = state.shelves + state.cart
-        // The held book can be in no row. Its view must survive.
-        books = books + all.flatMap { row -> row.books.map { it.face.itemId to bookView(it.face) } }
-        rows = all.associate { row -> row.place to (row to rowView(row)) }
+        val old = rows
+        rows = (state.shelves + state.cart).associate { row ->
+            row.place to (old[row.place]?.takeIf { it.row === row } ?: cachedRow(row, old))
+        }
         return BookcaseView(
             state,
-            state.shelves.map { rows.getValue(it.place).second }.toTypedArray(),
-            rows.getValue(ItemPlace.Cart).second,
+            state.shelves.map { rows.getValue(it.place).view }.toTypedArray(),
+            rows.getValue(ItemPlace.Cart).view,
         )
     }
 
-    private fun bookView(face: BookFace): BookView = books[face.itemId]?.takeIf { it.face == face } ?: BookView(face)
-
-    private fun rowView(row: BookRow): RowView =
-        rows[row.place]?.takeIf { it.first == row }?.second
-            ?: RowView(row, row.books.map { PlacedBookView(it, books.getValue(it.face.itemId)) }.toTypedArray())
+    private fun cachedRow(row: BookRow, old: Map<ItemPlace, CachedRow>): CachedRow {
+        val before = old[row.place]?.books.orEmpty()
+        val books = row.books.map { placed ->
+            val cached = before[placed.face.itemId]
+            if (cached != null && cached.placed == placed) cached
+            else {
+                val book = cached?.takeIf { it.placed.face === placed.face }?.view?.book ?: BookView(placed.face)
+                CachedBook(placed, PlacedBookView(placed, book))
+            }
+        }
+        return CachedRow(row, RowView(row, books.map { it.view }.toTypedArray()), books.associateBy { it.placed.face.itemId })
+    }
 }

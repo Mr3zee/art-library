@@ -1,6 +1,6 @@
-import { useEffect, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type RefObject } from 'react'
 import { useLatest } from '../useLatest.ts'
-import { findNeighbor, type Step } from './books.ts'
+import { findNeighbor, findTabStop, type Step } from './books.ts'
 import { findSpot, type Scene, type Spot } from './rows.ts'
 
 const STEPS: Record<string, Step> = {
@@ -29,20 +29,28 @@ export function useBookActions({ scene, room, isBusy, revealBoard, onOpen, onLif
   const [focusedIds, setFocusedIds] = useState<Record<string, string>>({})
   const [request, setRequest] = useState<{ itemId: string; isForced: boolean } | null>(null)
 
-  const focusBook = (itemId: string) => {
-    room.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(itemId)}"]`)?.focus({ preventScroll: true })
-  }
+  const [focusedId, setFocusedId] = useState<string | null>(null)
 
-  // The book is on the board again only after the render that sets the request.
+  // The book is in the DOM only after the render that sets the request, or after the scroll to its board.
+  const openRequest = useRef<typeof request>(null)
   useEffect(() => {
-    if (!request) return
+    openRequest.current = request
+  }, [request])
+  useEffect(() => {
+    const current = openRequest.current
+    const book = current && room.current?.querySelector<HTMLElement>(`[data-item="${CSS.escape(current.itemId)}"]`)
+    if (!book) return
+    openRequest.current = null
     const isElsewhere = document.activeElement !== document.body && document.activeElement !== room.current
-    if (request.isForced || !isElsewhere) {
-      room.current
-        ?.querySelector<HTMLElement>(`[data-item="${CSS.escape(request.itemId)}"]`)
-        ?.focus({ preventScroll: true })
-    }
-  }, [request, room])
+    if (current.isForced || !isElsewhere) book.focus({ preventScroll: true })
+  })
+
+  const goTo = (itemId: string | null | undefined) => {
+    const spot = itemId && findSpot(scene, itemId)
+    if (!spot) return
+    revealBoard(spot)
+    setRequest({ itemId, isForced: true })
+  }
 
   const actions = useLatest({
     onPress: (event: PointerEvent<HTMLElement>, itemId: string) => {
@@ -51,7 +59,15 @@ export function useBookActions({ scene, room, isBusy, revealBoard, onOpen, onLif
     onActivate: (itemId: string) => {
       if (!isBusy) onOpen(itemId)
     },
+    onBlur: () => {
+      setFocusedId(null)
+    },
+    onEnter: (rowId: string) => {
+      const row = [...scene.view.shelves, scene.view.cart].find((each) => each.id === rowId)
+      goTo(row && (findTabStop(row.books, focusedIds[rowId]) ?? row.books[0]?.book.itemId))
+    },
     onFocus: (itemId: string) => {
+      setFocusedId(itemId)
       const row = findSpot(scene, itemId)?.row
       if (row && focusedIds[row.id] !== itemId) setFocusedIds({ ...focusedIds, [row.id]: itemId })
     },
@@ -63,12 +79,7 @@ export function useBookActions({ scene, room, isBusy, revealBoard, onOpen, onLif
         onLift(itemId)
         room.current?.focus({ preventScroll: true })
       } else if (step) {
-        const next = findNeighbor(scene, itemId, step)
-        const spot = next && findSpot(scene, next)
-        if (spot) {
-          revealBoard(spot)
-          focusBook(next)
-        }
+        goTo(findNeighbor(scene, itemId, step))
       } else return
       event.preventDefault()
       // The same key press must not reach the listener for the book in the hand.
@@ -79,6 +90,8 @@ export function useBookActions({ scene, room, isBusy, revealBoard, onOpen, onLif
   return {
     actions,
     focusedIds,
+    /** The book that has the focus now, or `null`. */
+    focusedId,
     /** A book that landed takes the focus only when no other object has it. */
     requestFocus: (itemId: string, when: 'always' | 'unless-elsewhere') => {
       setRequest({ itemId, isForced: when === 'always' })

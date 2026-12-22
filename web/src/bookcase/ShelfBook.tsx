@@ -1,7 +1,7 @@
 import type { BookView, PlacedBookView } from 'art-library-client'
 import { animate, motion, useMotionValue } from 'motion/react'
 import { memo, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react'
-import { BookBody } from '../book/BookBody.tsx'
+import { BookBody, type Sides } from '../book/BookBody.tsx'
 import { mm } from '../book/style.ts'
 import { describeBook } from '../book/text.ts'
 import { tokens } from '../design/design.ts'
@@ -11,6 +11,9 @@ export interface BookActions {
   onPress: (event: PointerEvent<HTMLElement>, itemId: string) => void
   onKey: (event: KeyboardEvent<HTMLElement>, itemId: string) => void
   onFocus: (itemId: string) => void
+  onBlur: () => void
+  /** The focus came to a row that has no book in the DOM. */
+  onEnter: (rowId: string) => void
   /** Opens the book without a pointer or a key, for example from a screen reader. */
   onActivate: (itemId: string) => void
 }
@@ -23,6 +26,10 @@ export interface Push {
 
 interface ShelfBookProps {
   placed: PlacedBookView
+  board: number
+  /** The old place of a book that comes from outside of the window during a tidy-up. */
+  enterFrom: PlacedBookView | null
+  enterBoard: number
   /** The size of one millimeter in pixels. */
   scale: number
   rowHeight: number
@@ -33,9 +40,20 @@ interface ShelfBookProps {
   relax: number
   push: Push | null
   tidyUp: number
-  index: number
+  sides: Sides
+  /** The position between the books in the DOM, for the order of the motion. */
+  order: number
+  /** The position on the shelf, from 1. */
+  position: number
+  count: number
   actions: BookActions
 }
+
+const MAX_STAGGERED = 24
+
+/** The time until the last book of a tidy-up is at its place. */
+export const TIDY_SECONDS =
+  tokens['motion.travel'].duration * 2.4 + (MAX_STAGGERED * tokens['motion.stagger']) / 1000
 
 /** The start speed of a swing that goes about one degree far. */
 const SPEED_FOR_ANGLE = 18
@@ -46,17 +64,17 @@ function preloadCover(book: BookView) {
 }
 
 export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
-  const { placed, scale, rowHeight, isAway, isTabStop, relax, push, tidyUp, index, actions } = props
+  const { placed, scale, rowHeight, isAway, isTabStop, relax, push, tidyUp, order, enterFrom, actions } = props
   const { book } = placed
   const targetX = placed.offsetMm * scale
-  const targetY = placed.board * rowHeight
+  const targetY = props.board * rowHeight
   const targetAngle = -placed.leanDegrees + relax
 
-  const x = useMotionValue(targetX)
-  const y = useMotionValue(targetY)
+  const x = useMotionValue(enterFrom ? enterFrom.offsetMm * scale : targetX)
+  const y = useMotionValue(enterFrom ? props.enterBoard * rowHeight : targetY)
   const z = useMotionValue(0)
   const rotate = useMotionValue(targetAngle)
-  const last = useRef({ scale, tidyUp, isAway })
+  const last = useRef({ scale, tidyUp: enterFrom ? -1 : tidyUp, isAway })
   const [isTipped, setIsTipped] = useState(false)
 
   useEffect(() => {
@@ -76,15 +94,17 @@ export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
       return
     }
     // The books come out of the shelf in front of each other, pass, and slide back in.
-    const delay = index * seconds('motion.stagger')
+    const delay = Math.min(order, MAX_STAGGERED) * seconds('motion.stagger')
     const travel = tokens['motion.travel'].duration
-    const out = (book.widthMm + (index % 3) * 16) * scale
+    const out = (book.widthMm + (order % 3) * 16) * scale
     animate(z, [0, out, out, 0], { duration: travel * 2, times: [0, 0.27, 0.68, 1], ease: [easing('easing.rise'), 'linear', easing('easing.drop')], delay })
     animate(rotate, [null, 0, 0, targetAngle], { duration: travel * 2.2, times: [0, 0.2, 0.85, 1], delay })
     const move = spring('motion.travel', delay + travel * 0.45)
     animate(x, targetX, move)
     animate(y, targetY, move)
-  }, [targetX, targetY, targetAngle, scale, tidyUp, isAway, index, book, x, y, z, rotate])
+    // The order only spreads the start of a tidy-up.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [targetX, targetY, targetAngle, scale, tidyUp, isAway])
 
   const pushNumber = push?.number
   const pushDegrees = push?.degrees ?? 0
@@ -97,7 +117,12 @@ export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
 
   const tip = isTipped && !isAway
   return (
-    <motion.li className="shelf-book" style={{ x, y, z, rotate, width: mm(book.thicknessMm), height: mm(book.heightMm) }}>
+    <motion.li
+      className="shelf-book"
+      aria-posinset={props.position}
+      aria-setsize={props.count}
+      style={{ x, y, z, rotate, width: mm(book.thicknessMm), height: mm(book.heightMm) }}
+    >
       <motion.button
         type="button"
         className="shelf-book-handle"
@@ -125,6 +150,7 @@ export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
         }}
         onBlur={() => {
           setIsTipped(false)
+          actions.onBlur()
         }}
         onPointerDown={(event) => {
           actions.onPress(event, book.itemId)
@@ -137,7 +163,7 @@ export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
           actions.onKey(event, book.itemId)
         }}
       >
-        <BookBody book={book} />
+        <BookBody book={book} sides={isTipped || relax !== 0 ? 'both' : props.sides} />
       </motion.button>
     </motion.li>
   )

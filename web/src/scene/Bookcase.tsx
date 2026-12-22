@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode, RefObject } from 'react'
 import { tokens } from '../design/design.ts'
+import type { BoardWindow } from '../bookcase/BookRow.tsx'
 import type { Geometry } from './geometry.ts'
 import { ScrollSlider } from './ScrollSlider.tsx'
 
@@ -11,6 +12,8 @@ interface BookcaseProps {
   rows: number
   hasDoors: boolean
   scroll: number
+  /** The boards near the view. The wood outside of it isn't in the DOM. */
+  window: BoardWindow
   scroller: RefObject<HTMLDivElement | null>
   onScroll: () => void
   children: ReactNode
@@ -19,7 +22,7 @@ interface BookcaseProps {
 const DRAWERS_PER_BAY = 4
 
 /** The wooden frame, and the boards that scroll in it. */
-export function Bookcase({ geometry, ends, rows, hasDoors, scroll, scroller, onScroll, children }: BookcaseProps) {
+export function Bookcase({ geometry, ends, rows, hasDoors, scroll, window, scroller, onScroll, children }: BookcaseProps) {
   const { bookcase, opening, camera, rowHeight, bayWidth, visibleRows } = geometry
   const stile = tokens['size.stile'] * geometry.mm
   return (
@@ -50,27 +53,33 @@ export function Bookcase({ geometry, ends, rows, hasDoors, scroll, scroller, onS
             <div
               key={index}
               className="stile"
-              style={{ left: index * (bayWidth + stile), backgroundPosition: `0 0, ${String(index * 61)}px 0` }}
+              style={{
+                left: index * (bayWidth + stile),
+                top: window.first * rowHeight,
+                height: (window.last - window.first + 1) * rowHeight,
+                backgroundPosition: `0 0, ${String(index * 61)}px ${String(-window.first * rowHeight)}px`,
+              }}
             />
           ))}
           {hasDoors &&
-            ends.map(
-              (end, bay) =>
-                end < rows && (
+            ends.flatMap((end, bay) =>
+              cabinetsIn(end, rows)
+                .filter(({ top, height }) => top <= window.last && top + height > window.first)
+                .map(({ top, height }) => (
                   <div
-                    key={bay}
+                    key={`${String(bay)}-${String(top)}`}
                     className="cabinet"
                     style={{
                       left: geometry.bayLeft(bay),
-                      top: end * rowHeight,
+                      top: top * rowHeight,
                       width: bayWidth,
-                      height: (rows - end) * rowHeight,
+                      height: height * rowHeight,
                     }}
                   >
-                    <div className="cabinet-door" style={grain(-40)} />
-                    <div className="cabinet-door" style={grain(-130)} />
+                    <div className="cabinet-door" style={grain(-40 - top * 90)} />
+                    <div className="cabinet-door" style={grain(-130 - top * 90)} />
                   </div>
-                ),
+                )),
             )}
         </div>
       </div>
@@ -86,6 +95,15 @@ export function Bookcase({ geometry, ends, rows, hasDoors, scroll, scroller, onS
       )}
     </>
   )
+}
+
+/** A pair of doors closes at most two boards. */
+function cabinetsIn(end: number, rows: number): { top: number; height: number }[] {
+  const count = Math.ceil((rows - end) / 2)
+  return Array.from({ length: count }, (_, index) => ({
+    top: end + index * 2,
+    height: Math.min(2, rows - end - index * 2),
+  }))
 }
 
 /** The part of the wood texture, so two pieces don't look the same. */

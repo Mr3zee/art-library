@@ -1,4 +1,4 @@
-import type { BookView, PlacedBookView } from 'art-library-client'
+import type { BookView, PlacedBookView, RowView } from 'art-library-client'
 import { useMemo } from 'react'
 import { findSpot, type Scene, type Spot } from './rows.ts'
 
@@ -44,11 +44,14 @@ export function findTabStop(books: PlacedBookView[], focused: string | undefined
 
 /** Returns the books that are in another row than before. */
 export function findMoved(before: Scene, after: Scene): { book: BookView; from: Spot }[] {
+  // A row that is the same object has the same books. A step of a drag changes only one or two rows.
+  const oldRows = new Set<RowView>([...before.view.shelves, before.view.cart])
+  const newRows = new Set<RowView>([...after.view.shelves, after.view.cart])
   const rowOf = new Map<string, string>()
-  for (const row of [...before.view.shelves, before.view.cart]) {
-    for (const { book } of row.books) rowOf.set(book.itemId, row.id)
+  for (const row of oldRows) {
+    if (!newRows.has(row)) for (const { book } of row.books) rowOf.set(book.itemId, row.id)
   }
-  return [...after.view.shelves, after.view.cart].flatMap((row) =>
+  return [...newRows].filter((row) => !oldRows.has(row)).flatMap((row) =>
     row.books.flatMap(({ book }) => {
       const old = rowOf.get(book.itemId)
       const from = old !== undefined && old !== row.id ? findSpot(before, book.itemId) : null
