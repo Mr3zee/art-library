@@ -47,6 +47,9 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-036 | 2026-12-22 | The stakeholder uses Firefox. Each demo is checked in Firefox first, then in Chrome. | Question |
 | P-037 | 2026-12-22 | A book changes its place only when the user moves it: its named shelf, its board, and its position on the board. The size of the window never changes the place of a book. | Demo |
 | P-038 | 2026-12-22 | Nothing in the room appears or disappears abruptly. A resize of the window moves the camera, and the camera move has an animation. | Demo |
+| P-039 | 2026-12-22 | The shelves of the bookcase travel inside the fixed case. A brass lever on the side of the bookcase moves them. The mouse wheel, the trackpad, a swipe, and the keyboard operate the lever. The travel stops on whole shelves. The room has no free scrolling. | Question |
+| P-040 | 2026-12-22 | The stakeholder uses Firefox and Safari. Each demo is checked in Firefox, Safari, and Chrome. This row replaces P-036. | Demo |
+| P-041 | 2026-12-22 | While the library loads, the room is visible and shows the load with an object of the room. The page is never blank. | Demo |
 
 ## Technical decisions
 

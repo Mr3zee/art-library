@@ -64,6 +64,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
 | Put a book back | Paper "Put back" tab on the open book | Press the tab. The book closes and returns to its place. The tab is visible when it has the keyboard focus. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
+| Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
 | Tidy up | Feather duster on a hook | Hold the duster over a shelf. Pick one of its five paper tags: author, title, date read, rating, or color. The books move to their new positions. |
 | Load the library | Hanging lamp | The lamp is lit when the library is loaded. Pull the cord to load the library again. When the loading fails, the lamp is out and a pinned note shows the reason. |
 | Sign in | Reader card at the front desk | Type the user name and the password on the card. |
