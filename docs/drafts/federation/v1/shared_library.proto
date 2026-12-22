@@ -13,8 +13,13 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 // - NOT_FOUND has the same description for an unknown ID, a waiting request, an ended friendship, and a wrong
 //   reader. The reason is `NOT_FRIENDS`.
 // - The caller doesn't store an answer. See "Caching" in docs/federation.md.
-// - The receiver removes everything that the owner hides before it creates the answer. The answer doesn't say
-//   that a book is hidden, and it doesn't say how many.
+// - The instance of the owner removes everything that the owner hides before it creates the answer (P-042,
+//   P-043, P-044). For a hidden item, the answer is the same as when the item doesn't exist:
+//   - The lists have only visible items. The position of an item is its index in the list, so the visible items
+//     have the positions 0, 1, 2, and so on, without a gap.
+//   - No field has a stored position, a board, a number of hidden items, or the revision of the library.
+//   - A shelf with only hidden items is an empty shelf.
+//   - The cover of a hidden item is NOT_FOUND, with the same reason and description as an unknown item.
 service SharedLibraryService {
   // Returns the room of the owner. The first message is `header`. All other messages are `batch`.
   //
@@ -63,7 +68,7 @@ message SharedLibraryHeader {
   optional SharedCart cart = 3;
   // Only the statuses that a visible item has.
   repeated SharedCustomStatus custom_statuses = 4;
-  // The number of items in all batches.
+  // The number of visible items: the sum of the items in all batches.
   int32 item_count = 5;
   // 16 bytes. A hash of the visible data of this answer. A change of a hidden book doesn't change it.
   bytes version = 6;
@@ -106,7 +111,8 @@ message SharedItem {
   // Present for each item on a shelf. Absent for each item on the cart.
   optional SharedStatus status = 3;
   optional SharedBookFormat format = 4;
-  // Newest date first, as the owner sees them. Fields that the owner hides are absent.
+  // Newest date first, as the owner sees them. A field that the owner hides is absent. The number of reads is
+  // visible also when all fields are hidden.
   repeated SharedRead reads = 5;
 }
 
@@ -144,7 +150,8 @@ message SharedRead {
 
 // The metadata that the room draws. It has no account ID and no ID of the catalog of the owner.
 message SharedEdition {
-  // Absent for a manual edition.
+  // The edition at the public source. A visitor who copies the book imports it from this source. Absent for a
+  // manual edition. When the caller doesn't know the source, it handles the edition as one without a key.
   optional SharedEditionKey source_key = 1;
   string title = 2;
   optional string subtitle = 3;
@@ -177,9 +184,9 @@ enum SharedEditionSource {
 }
 
 message SharedCover {
-  // SHA-256 hash of the bytes of the image. 32 bytes. The caller checks it after the download.
+  // SHA-256 hash of the bytes of the LARGE image. 32 bytes.
   bytes sha256 = 1;
-  // The size of the image in pixels. At most 2,000 each.
+  // The size of the LARGE image in pixels. At most 2,000 each.
   int32 width = 2;
   int32 height = 3;
   // 1 to 5 colors as `#rrggbb` in lowercase, most dominant first.
@@ -191,6 +198,19 @@ message ReadSharedCoverRequest {
   bytes friendship_id = 1;
   string reader_user_name = 2;
   string item_id = 3;
+  // Absent, unspecified, or unknown: LARGE.
+  optional SharedCoverSize size = 4;
+}
+
+// The same sizes as `CoverSize` in the catalog.
+enum SharedCoverSize {
+  SHARED_COVER_SIZE_UNSPECIFIED = 0;
+  // The longest side has at most 256 pixels.
+  SHARED_COVER_SIZE_SMALL = 1;
+  // The longest side has at most 768 pixels.
+  SHARED_COVER_SIZE_MEDIUM = 2;
+  // The stored image. The longest side has at most 2,000 pixels.
+  SHARED_COVER_SIZE_LARGE = 3;
 }
 
 message ReadSharedCoverResponse {
@@ -204,7 +224,11 @@ message ReadSharedCoverResponse {
 message SharedCoverHeader {
   // Always a JPEG. At most 8 MiB (8,388,608 bytes).
   int64 total_bytes = 1;
-  // SHA-256 hash of the bytes of the image. 32 bytes. It differs from the hash in the library when the owner
-  // changed the cover after the caller read the library.
+  // SHA-256 hash of the bytes in the chunks. 32 bytes. The caller checks it.
   bytes sha256 = 2;
+  // The size of the returned image in pixels.
+  int32 width = 3;
+  int32 height = 4;
+  // The image is larger than the requested size. See `CoverHeader.fallback` in the catalog.
+  bool fallback = 5;
 }
