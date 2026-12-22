@@ -3,17 +3,24 @@ package io.github.mr3zee.artlibrary.client
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
+import io.ktor.client.call.NoTransformationFoundException
 import io.ktor.client.call.body
 import io.ktor.client.engine.HttpClientEngine
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.request
+import io.ktor.client.request.setBody
 import io.ktor.client.statement.HttpResponse
+import io.ktor.http.ContentType
 import io.ktor.http.HttpMethod
+import io.ktor.http.contentType
+import io.ktor.http.encodeURLPathPart
 import io.ktor.http.isSuccess
+import io.ktor.serialization.ContentConvertException
 import io.ktor.serialization.kotlinx.json.json
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.serialization.json.Json
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
@@ -37,11 +44,21 @@ internal class GatewayHttp(
     private fun HttpClientConfig<*>.configure() {
         install(ContentNegotiation) { json(gatewayJson) }
         install(HttpTimeout) { requestTimeoutMillis = timeout.inWholeMilliseconds }
+        storeCookies()
     }
 
-    /** @param path the path after `/api/v1/` */
+    /** @param path the path after `/api/v1/`. An ID in it needs [pathPart]. */
     suspend inline fun <reified T> get(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
         send(HttpMethod.Get, path, configure) { it.body<T>() }
+
+    suspend inline fun <reified T> post(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
+        send(HttpMethod.Post, path, configure) { it.body<T>() }
+
+    suspend inline fun <reified T> put(path: String, noinline configure: HttpRequestBuilder.() -> Unit): T =
+        send(HttpMethod.Put, path, configure) { it.body<T>() }
+
+    suspend inline fun <reified T> delete(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
+        send(HttpMethod.Delete, path, configure) { it.body<T>() }
 
     suspend fun <T> send(
         method: HttpMethod,
@@ -60,10 +77,14 @@ internal class GatewayHttp(
             throw response.toException()
         } catch (e: Throwable) {
             // On JavaScript, a network failure is an Error and not an Exception.
-            if (e is CancellationException || e is GatewayException) throw e
-            val message = if (status == null) "The server doesn't answer. Check the connection."
-            else "The answer of the server isn't readable."
-            throw GatewayException(message, status, cause = e)
+            if (e is GatewayException) throw e
+            // A timeout while the client reads the body is a CancellationException too, but the caller is active.
+            currentCoroutineContext().ensureActive()
+            if (e is ContentConvertException || e is NoTransformationFoundException) {
+                throw GatewayException("The answer of the server isn't readable.", status, cause = e)
+            }
+            // Without the complete body, the client has no response, so there is no status.
+            throw GatewayException("The server doesn't answer. Check the connection.", cause = e)
         }
     }
 
@@ -72,12 +93,22 @@ internal class GatewayHttp(
     }
 }
 
+/** Keeps the session cookie between the requests. A browser does it itself, and hides the cookie from the client. */
+internal expect fun HttpClientConfig<*>.storeCookies()
+
+internal inline fun <reified T> HttpRequestBuilder.jsonBody(body: T) {
+    contentType(ContentType.Application.Json)
+    setBody(body)
+}
+
+/** Encodes an ID for a path. */
+internal fun pathPart(id: String): String = id.encodeURLPathPart()
+
 private suspend fun HttpResponse.toException(): GatewayException {
     val error = try {
         body<ApiError>()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
+    } catch (_: Throwable) {
+        currentCoroutineContext().ensureActive()
         // A proxy in front of the gateway can return a body that isn't JSON.
         null
     }

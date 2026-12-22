@@ -6,15 +6,26 @@ import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
-import io.github.mr3zee.artlibrary.client.notImplementedInWpc
+import io.github.mr3zee.artlibrary.api.auth.UpdateProfileRequest
+import io.github.mr3zee.artlibrary.client.GatewayHttp
+import io.github.mr3zee.artlibrary.client.jsonBody
 
-internal class HttpAuthApi : AuthApi {
-    override suspend fun instance(): InstanceInfo = notImplementedInWpc()
-    override suspend fun register(request: RegisterRequest): Account = notImplementedInWpc()
-    override suspend fun login(request: LoginRequest): Account = notImplementedInWpc()
-    override suspend fun logout(): Unit = notImplementedInWpc()
-    override suspend fun me(): Account = notImplementedInWpc()
-    override suspend fun updateProfile(displayName: String): Account = notImplementedInWpc()
-    override suspend fun changePassword(request: ChangePasswordRequest): Unit = notImplementedInWpc()
-    override suspend fun createInvite(): Invite = notImplementedInWpc()
+internal class HttpAuthApi(private val http: GatewayHttp) : AuthApi {
+    override suspend fun instance(): InstanceInfo = http.get("instance")
+
+    override suspend fun register(request: RegisterRequest): Account = http.post("auth/register") { jsonBody(request) }
+
+    override suspend fun login(request: LoginRequest): Account = http.post("auth/login") { jsonBody(request) }
+
+    override suspend fun logout(): Unit = http.post("auth/logout")
+
+    override suspend fun me(): Account = http.get("auth/me")
+
+    override suspend fun updateProfile(displayName: String): Account =
+        http.put("auth/profile") { jsonBody(UpdateProfileRequest(displayName)) }
+
+    override suspend fun changePassword(request: ChangePasswordRequest): Unit =
+        http.put("auth/password") { jsonBody(request) }
+
+    override suspend fun createInvite(): Invite = http.post("auth/invites")
 }
