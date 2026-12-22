@@ -60,7 +60,12 @@ export function playSound(name: SoundName, { weight = 0.35, delay = 0 } = {}) {
   const near = (lastStarts.get(name) ?? []).filter((time) => Math.abs(time - start) < SAME_MOMENT_SECONDS)
   if (near.length >= MAX_AT_ONCE) return
   lastStarts.set(name, [...near, start])
-  recipes[name]({ context, output, noise, start, tokens, weight })
+  try {
+    recipes[name]({ context, output, noise, start, tokens, weight })
+  } catch (error) {
+    // The action of the user goes on without its sound.
+    console.error(error)
+  }
 }
 
 /** Starts the audio with the first press. Returns the function that ends it. */

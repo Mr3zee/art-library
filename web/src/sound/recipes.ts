@@ -14,6 +14,8 @@ export type SoundName =
   | 'duster'
   | 'cord'
   | 'refusal'
+  | 'ratchet'
+  | 'stop'
 
 /** Where a sound goes, and when it starts. */
 interface Stage {
@@ -96,6 +98,16 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
       knock(stage, { at, frequency: around(330, 20), release: 0.028, gain: gain * 0.35 })
     }
   },
+  /** A tooth of the gear passes: a very short and quiet click. */
+  ratchet: (stage) => {
+    rub(stage, { from: around(1150, 120), sharpness: 4, attack: 0.001, release: 0.012, gain: 0.2 })
+    knock(stage, { frequency: around(210, 14), release: 0.02, gain: 0.08 })
+  },
+  /** The shelves settle on their stop: soft felt under heavy wood. */
+  stop: (stage) => {
+    knock(stage, { frequency: 78, release: 0.12, gain: 0.34 })
+    rub(stage, { from: 210, sharpness: 1.6, attack: 0.004, release: 0.07, gain: 0.2 })
+  },
   /** Two dull pushes against the post of the cart. */
   refusal: (stage) => {
     knock(stage, { frequency: 112, release: 0.08, gain: 0.45 })
@@ -107,7 +119,8 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
 /** Noise in a band of frequencies. */
 function rub(stage: Stage, { at = 0, from, to = from, sharpness = 0.9, attack, release, gain }: Rub) {
   const { context, tokens } = stage
-  const start = stage.start + at
+  // A part can start a little earlier than its sound, but not before the start of the audio.
+  const start = Math.max(context.currentTime, stage.start + at)
   const end = start + attack + release
   const source = context.createBufferSource()
   source.buffer = stage.noise
@@ -126,7 +139,8 @@ function rub(stage: Stage, { at = 0, from, to = from, sharpness = 0.9, attack, r
 /** A low tone that falls, as from a struck board. */
 function knock(stage: Stage, { at = 0, frequency, release, gain }: Knock) {
   const { context, tokens } = stage
-  const start = stage.start + at
+  // A part can start a little earlier than its sound, but not before the start of the audio.
+  const start = Math.max(context.currentTime, stage.start + at)
   const tone = context.createOscillator()
   const shifted = frequency * vary(tokens)
   tone.frequency.setValueAtTime(shifted * 1.35, start)
