@@ -1,13 +1,35 @@
 package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.common.GrpcService
+import io.github.mr3zee.artlibrary.library.account.Accounts
+import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
+import io.github.mr3zee.artlibrary.library.account.InMemoryAttemptLimiter
+import io.github.mr3zee.artlibrary.library.account.PasswordHasher
+import io.github.mr3zee.artlibrary.library.collection.Libraries
+import io.github.mr3zee.artlibrary.library.grpc.AccountServiceImpl
+import io.github.mr3zee.artlibrary.library.grpc.LibraryServiceImpl
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.opentelemetry.api.OpenTelemetry
+import kotlin.time.Clock
 import kotlinx.rpc.registerService
 
-fun startLibrary(config: LibraryConfig, telemetry: OpenTelemetry): GrpcService =
-    GrpcService.start("library", config.grpc, telemetry) {
-        registerService<AccountService> { AccountServiceImpl() }
-        registerService<LibraryService> { LibraryServiceImpl() }
-    }
+fun startLibrary(
+    config: LibraryConfig,
+    telemetry: OpenTelemetry,
+    clock: Clock = Clock.System,
+    passwords: PasswordHasher = Argon2PasswordHasher(),
+): GrpcService = GrpcService.start("library", config.grpc, telemetry) { database ->
+    val accounts = Accounts(
+        database = database,
+        instanceName = config.instanceName,
+        registrationMode = config.registrationMode,
+        passwords = passwords,
+        signInLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
+        registrationLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
+        clock = clock,
+    )
+    val libraries = Libraries(database, clock)
+    registerService<AccountService> { AccountServiceImpl(accounts) }
+    registerService<LibraryService> { LibraryServiceImpl(libraries) }
+}

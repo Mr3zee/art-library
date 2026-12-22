@@ -1,0 +1,205 @@
+package io.github.mr3zee.artlibrary.library.grpc
+
+import com.google.protobuf.kotlin.Timestamp
+import com.google.protobuf.kotlin.invoke
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.library.ErrorKind
+import io.github.mr3zee.artlibrary.library.RequestException
+import io.github.mr3zee.artlibrary.library.account.Account
+import io.github.mr3zee.artlibrary.library.account.AccountRole
+import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.collection.CustomStatus
+import io.github.mr3zee.artlibrary.library.collection.Item
+import io.github.mr3zee.artlibrary.library.collection.LibraryChange
+import io.github.mr3zee.artlibrary.library.collection.Place
+import io.github.mr3zee.artlibrary.library.collection.Read
+import io.github.mr3zee.artlibrary.library.collection.ReadValues
+import io.github.mr3zee.artlibrary.library.collection.Shelf
+import io.github.mr3zee.artlibrary.library.collection.Target
+import io.github.mr3zee.artlibrary.library.collection.TargetPlace
+import io.github.mr3zee.artlibrary.library.invalid
+import io.github.mr3zee.artlibrary.library.v1.Cart
+import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
+import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.presence
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
+import io.github.mr3zee.artlibrary.library.v1.Account as ProtoAccount
+import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
+import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
+import io.github.mr3zee.artlibrary.library.v1.Item as ProtoItem
+import io.github.mr3zee.artlibrary.library.v1.ItemStatus as ProtoItemStatus
+import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
+import io.github.mr3zee.artlibrary.library.v1.Place as ProtoPlace
+import io.github.mr3zee.artlibrary.library.v1.Read as ProtoRead
+import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
+import io.github.mr3zee.artlibrary.library.v1.Target as ProtoTarget
+
+/** Runs one call. A [RequestException] becomes its gRPC status. */
+internal suspend fun <T> answer(call: suspend () -> T): T = try {
+    call()
+} catch (e: RequestException) {
+    throw e.kind.toStatusCode().asException(e.message)
+}
+
+private fun ErrorKind.toStatusCode(): GrpcStatusCode = when (this) {
+    ErrorKind.INVALID_VALUE -> GrpcStatusCode.INVALID_ARGUMENT
+    ErrorKind.UNAUTHENTICATED -> GrpcStatusCode.UNAUTHENTICATED
+    ErrorKind.FORBIDDEN -> GrpcStatusCode.PERMISSION_DENIED
+    ErrorKind.NOT_FOUND -> GrpcStatusCode.NOT_FOUND
+    ErrorKind.ALREADY_EXISTS -> GrpcStatusCode.ALREADY_EXISTS
+    ErrorKind.WRONG_STATE -> GrpcStatusCode.FAILED_PRECONDITION
+    ErrorKind.LIMIT_REACHED -> GrpcStatusCode.RESOURCE_EXHAUSTED
+}
+
+// Requests. A message without a required part is INVALID_ARGUMENT.
+
+internal fun ProtoTarget.toCore() = Target(
+    place = when (val kind = place.kind) {
+        is ProtoPlace.Kind.Cart -> TargetPlace.Cart
+        is ProtoPlace.Kind.ShelfId -> TargetPlace.OnShelf(kind.value)
+        null -> invalid("The target has no place.")
+    },
+    index = index,
+)
+
+internal fun ProtoItemStatus.toCore(): ItemStatus = when (val kind = kind) {
+    is ProtoItemStatus.Kind.BuiltIn -> ItemStatus.BuiltIn(kind.value.toCore())
+    is ProtoItemStatus.Kind.CustomStatusId -> ItemStatus.Custom(kind.value)
+    null -> invalid("The status is missing.")
+}
+
+internal fun ProtoBuiltInStatus.toCore(): BuiltInStatus = when (this) {
+    ProtoBuiltInStatus.UNREAD -> BuiltInStatus.UNREAD
+    ProtoBuiltInStatus.READING -> BuiltInStatus.READING
+    ProtoBuiltInStatus.READ -> BuiltInStatus.READ
+    ProtoBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
+    ProtoBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
+    ProtoBuiltInStatus.UNSPECIFIED, is ProtoBuiltInStatus.UNRECOGNIZED -> invalid("The status is unknown.")
+}
+
+internal fun ProtoBookFormat.toCore(): BookFormat = when (this) {
+    ProtoBookFormat.PAPER -> BookFormat.PAPER
+    ProtoBookFormat.EBOOK -> BookFormat.EBOOK
+    ProtoBookFormat.AUDIOBOOK -> BookFormat.AUDIOBOOK
+    ProtoBookFormat.UNSPECIFIED, is ProtoBookFormat.UNRECOGNIZED -> invalid("The format is unknown.")
+}
+
+internal fun ReadContent.toCore() = ReadValues(
+    date = date,
+    rating = if (presence.hasRating) rating else null,
+    review = if (presence.hasReview) review else null,
+)
+
+// Responses.
+
+internal fun Account.toProto() = ProtoAccount {
+    id = this@toProto.id.toString()
+    userName = this@toProto.userName
+    displayName = this@toProto.displayName
+    role = when (this@toProto.role) {
+        AccountRole.MEMBER -> ProtoAccountRole.MEMBER
+        AccountRole.ADMINISTRATOR -> ProtoAccountRole.ADMINISTRATOR
+    }
+}
+
+internal fun RegistrationMode.toProto(): ProtoRegistrationMode = when (this) {
+    RegistrationMode.OPEN -> ProtoRegistrationMode.OPEN
+    RegistrationMode.INVITE -> ProtoRegistrationMode.INVITE
+    RegistrationMode.CLOSED -> ProtoRegistrationMode.CLOSED
+}
+
+internal fun LibraryChange.toProto() = ProtoLibraryChange {
+    val change = this@toProto
+    items = change.items.map { it.toProto() }
+    removedItemIds = change.removedItemIds.toTexts()
+    shelves = change.shelves.map { it.toProto() }
+    change.shelfOrder?.let { shelfOrder = ShelfOrder { shelfIds = it.toTexts() } }
+    change.cart?.let { cart = it.toCart() }
+    change.customStatuses?.let { customStatuses = it.toProto() }
+    revision = change.revision
+}
+
+internal fun Item.toProto() = ProtoItem {
+    val item = this@toProto
+    id = item.id.toString()
+    editionId = item.editionId.toString()
+    place = item.place.toProto()
+    item.status?.let { status = it.toProto() }
+    item.format?.let { format = it.toProto() }
+    reads = item.reads.map { it.toProto() }
+    addedAt = item.addedAt.toProto()
+}
+
+private fun Place.toProto() = ProtoPlace {
+    kind = when (val place = this@toProto) {
+        Place.Cart -> ProtoPlace.Kind.Cart(OnCart {})
+        is Place.OnShelf -> ProtoPlace.Kind.ShelfId(place.shelfId.toString())
+    }
+}
+
+private fun ItemStatus.toProto() = ProtoItemStatus {
+    kind = when (val status = this@toProto) {
+        is ItemStatus.BuiltIn -> ProtoItemStatus.Kind.BuiltIn(status.status.toProto())
+        is ItemStatus.Custom -> ProtoItemStatus.Kind.CustomStatusId(status.id)
+    }
+}
+
+private fun BuiltInStatus.toProto(): ProtoBuiltInStatus = when (this) {
+    BuiltInStatus.UNREAD -> ProtoBuiltInStatus.UNREAD
+    BuiltInStatus.READING -> ProtoBuiltInStatus.READING
+    BuiltInStatus.READ -> ProtoBuiltInStatus.READ
+    BuiltInStatus.POSTPONED -> ProtoBuiltInStatus.POSTPONED
+    BuiltInStatus.DROPPED -> ProtoBuiltInStatus.DROPPED
+}
+
+private fun BookFormat.toProto(): ProtoBookFormat = when (this) {
+    BookFormat.PAPER -> ProtoBookFormat.PAPER
+    BookFormat.EBOOK -> ProtoBookFormat.EBOOK
+    BookFormat.AUDIOBOOK -> ProtoBookFormat.AUDIOBOOK
+}
+
+private fun Read.toProto() = ProtoRead {
+    val read = this@toProto
+    id = read.id.toString()
+    content = ReadContent {
+        date = read.date
+        read.rating?.let { rating = it }
+        read.review?.let { review = it }
+    }
+}
+
+internal fun Shelf.toProto() = ProtoShelf {
+    id = this@toProto.id.toString()
+    name = this@toProto.name
+    itemIds = this@toProto.itemIds.toTexts()
+}
+
+internal fun List<Uuid>.toCart() = Cart { itemIds = this@toCart.toTexts() }
+
+internal fun List<CustomStatus>.toProto() = CustomStatuses {
+    statuses = this@toProto.map { status ->
+        ProtoCustomStatus {
+            id = status.id.toString()
+            name = status.name
+            color = status.color
+        }
+    }
+}
+
+internal fun Instant.toProto() = Timestamp {
+    seconds = epochSeconds
+    nanos = nanosecondsOfSecond
+}
+
+private fun List<Uuid>.toTexts(): List<String> = map { it.toString() }

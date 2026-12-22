@@ -1,0 +1,108 @@
+package io.github.mr3zee.artlibrary.library
+
+import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
+import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
+import io.github.mr3zee.artlibrary.library.account.AttemptLimit
+import io.github.mr3zee.artlibrary.library.account.AttemptLimits
+import io.github.mr3zee.artlibrary.library.account.PasswordHasher
+import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
+import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
+import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
+import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.opentelemetry.api.OpenTelemetry
+import java.sql.DriverManager
+import java.sql.ResultSet
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.GrpcStatusException
+import kotlinx.rpc.grpc.status
+import kotlinx.rpc.grpc.statusCode
+import kotlinx.rpc.withService
+
+const val PASSWORD = "correct horse"
+
+private val NO_LIMITS = AttemptLimit(Int.MAX_VALUE, 1.minutes)
+
+/** A library service with an empty database, and a gRPC client for it. */
+class TestServer(
+    mode: RegistrationMode = RegistrationMode.OPEN,
+    limits: AttemptLimits = AttemptLimits(userName = NO_LIMITS, instance = NO_LIMITS),
+    clock: Clock = Clock.System,
+    passwords: PasswordHasher = Argon2PasswordHasher(),
+) : AutoCloseable {
+    private val database = TestPostgres.createDatabase()
+    private val server = startLibrary(
+        LibraryConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), registrationMode = mode, attemptLimits = limits),
+        OpenTelemetry.noop(),
+        clock,
+        passwords,
+    )
+    val client = grpcClient("$LOOPBACK:${server.port}", OpenTelemetry.noop())
+    val accounts = client.withService<AccountService>()
+    val library = client.withService<LibraryService>()
+
+    suspend fun register(name: String, code: String? = null, password: String = PASSWORD): RegisterResponse =
+        accounts.register(RegisterRequest {
+            userName = name
+            this.password = password
+            displayName = " Name "
+            code?.let { inviteCode = it }
+        })
+
+    suspend fun signIn(name: String, password: String = PASSWORD): AuthenticateResponse =
+        accounts.authenticate(AuthenticateRequest {
+            userName = name
+            this.password = password
+        })
+
+    suspend fun resolve(token: String) = accounts.resolveSession(ResolveSessionRequest { sessionToken = token }).account
+
+    fun execute(sql: String) {
+        connect { it.createStatement().use { statement -> statement.execute(sql) } }
+    }
+
+    fun <T> select(sql: String, read: (ResultSet) -> T): List<T> = connect { connection ->
+        connection.createStatement().use { statement ->
+            statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(read(rows)) } }
+        }
+    }
+
+    fun count(table: String): Int = select("SELECT count(*) FROM $table") { it.getInt(1) }.single()
+
+    private fun <T> connect(block: (java.sql.Connection) -> T): T =
+        DriverManager.getConnection(database.jdbcUrl, database.user, database.password).use(block)
+
+    override fun close() {
+        client.shutdownNow()
+        server.close()
+    }
+}
+
+suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String? {
+    val status = assertFailsWith<GrpcStatusException> { call() }.status
+    assertEquals(code, status.statusCode, status.getDescription())
+    return status.getDescription()
+}
+
+class TestClock(private var now: Instant = Instant.parse("2026-12-22T10:00:00Z")) : Clock {
+    @Synchronized
+    override fun now(): Instant = now
+
+    @Synchronized
+    fun advance(duration: Duration) {
+        now += duration
+    }
+}
