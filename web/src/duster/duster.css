@@ -1,0 +1,129 @@
+.duster-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.duster-hook {
+  position: absolute;
+  width: calc(var(--mm) * 9);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: radial-gradient(
+    circle at 38% 30%,
+    var(--color-brass-light),
+    var(--color-brass-base) 45%,
+    var(--color-brass-dark)
+  );
+  box-shadow: 0 calc(var(--mm) * 2) calc(var(--mm) * 3) color-mix(in srgb, var(--color-shadow) 70%, transparent);
+}
+
+.duster {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  transform-origin: 0 0 !important;
+}
+
+.duster-handle {
+  position: absolute;
+  top: calc(var(--mm) * -3);
+  left: 0;
+  translate: -50%;
+  padding: 0;
+  border: 0;
+  background: none;
+  outline: none;
+  cursor: grab;
+  pointer-events: auto;
+  touch-action: none;
+  transform-origin: top;
+  transition: rotate var(--motion-turn) cubic-bezier(0.3, 1.9, 0.5, 1);
+}
+
+.duster-handle[data-in-hand='true'] {
+  pointer-events: none;
+}
+
+.duster-handle:hover:not([data-in-hand='true']),
+.duster-handle:focus-visible {
+  rotate: -7deg;
+}
+
+.duster-handle:focus-visible .feathers {
+  filter: drop-shadow(0 0 calc(var(--mm) * 5) var(--color-focus));
+}
+
+.feathers {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  filter: drop-shadow(
+    calc(var(--mm) * 4) calc(var(--mm) * 5) calc(var(--mm) * 4) color-mix(in srgb, var(--color-shadow) 65%, transparent)
+  );
+}
+
+.duster-tags {
+  position: absolute;
+  translate: -50%;
+  display: flex;
+  gap: calc(var(--mm) * 1.5);
+  pointer-events: auto;
+}
+
+.duster-tag {
+  width: var(--size-tag-width);
+  padding: var(--string) 0 0;
+  border: 0;
+  background: linear-gradient(var(--color-paper-dark) 0 0) 50% 0 / calc(var(--mm) * 1) calc(var(--string) + var(--mm) * 6)
+    no-repeat;
+  cursor: pointer;
+  outline: none;
+  transform-origin: top !important;
+}
+
+.duster-tag-paper {
+  display: grid;
+  place-items: center;
+  height: calc(var(--mm) * 52);
+  padding: calc(var(--mm) * 12) calc(var(--mm) * 3) calc(var(--mm) * 4);
+  box-sizing: border-box;
+  font-family: var(--font-label);
+  font-size: calc(var(--mm) * 11.4);
+  font-weight: 600;
+  line-height: 1.05;
+  color: var(--color-ink-print);
+  background:
+    radial-gradient(
+      circle at 50% calc(var(--mm) * 8),
+      var(--color-shadow) calc(var(--mm) * 1.8),
+      var(--color-brass-base) calc(var(--mm) * 2) calc(var(--mm) * 3.6),
+      transparent calc(var(--mm) * 3.8)
+    ),
+    var(--texture-paper) var(--color-paper-base);
+  background-blend-mode: normal, soft-light;
+  clip-path: polygon(24% 0, 76% 0, 100% 16%, 100% 100%, 0 100%, 0 16%);
+}
+
+.duster-tag:hover .duster-tag-paper,
+.duster-tag:focus-visible .duster-tag-paper {
+  color: var(--color-ink-stamp);
+  background-color: var(--color-paper-light);
+}
+
+.duster-tag:focus-visible {
+  filter: drop-shadow(0 0 calc(var(--mm) * 5) var(--color-focus));
+}
+
+.dust {
+  position: absolute;
+  width: calc(var(--mm) * 5);
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: radial-gradient(var(--color-light), transparent 70%);
+}

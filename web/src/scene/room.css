@@ -1,0 +1,287 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
+  background: var(--color-shadow);
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.room {
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+.room[data-busy='true'],
+.room[data-busy='true'] * {
+  cursor: grabbing !important;
+}
+
+.room-objects {
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+}
+
+/* The books under the hand don't react. */
+.room[data-busy='true'] .shelf-book-handle {
+  pointer-events: none;
+}
+
+.wall {
+  position: absolute;
+  inset: 0;
+  background: var(--texture-plaster), linear-gradient(to bottom, var(--color-wall-base), var(--color-wall-dark));
+  background-blend-mode: soft-light;
+}
+
+.floor {
+  position: absolute;
+  inset: auto 0 0;
+  height: calc(var(--size-floor) * 1.5);
+  background:
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-shadow) 60%, transparent),
+      transparent 70%
+    ),
+    repeating-linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-shadow) 80%, transparent) 0 calc(var(--mm) * 1),
+      transparent calc(var(--mm) * 2) calc(var(--mm) * 210)
+    ),
+    var(--texture-oak) var(--color-floor-base);
+  background-blend-mode: normal, normal, multiply;
+}
+
+/* The skirting board */
+.floor::before {
+  content: '';
+  position: absolute;
+  bottom: 100%;
+  inset-inline: 0;
+  height: calc(var(--mm) * 26);
+  background:
+    linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--color-light) 34%, transparent),
+      transparent 10%,
+      color-mix(in srgb, var(--color-shadow) 30%, transparent) 22%,
+      transparent 30%,
+      color-mix(in srgb, var(--color-shadow) 50%, transparent)
+    ),
+    var(--texture-oak);
+}
+
+.bookcase-shadow {
+  position: absolute;
+  box-shadow:
+    calc(var(--mm) * 14) calc(var(--mm) * 6) calc(var(--mm) * 34) color-mix(in srgb, var(--color-shadow) 85%, transparent),
+    0 0 calc(var(--mm) * 10) color-mix(in srgb, var(--color-shadow) 80%, transparent);
+}
+
+.bookcase-inside {
+  position: absolute;
+  background: var(--color-shadow);
+}
+
+.bookcase-scroller {
+  position: absolute;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+
+.bookcase-content {
+  position: relative;
+  pointer-events: none;
+  transform-style: preserve-3d;
+}
+
+/* The brass slider on the right side of the bookcase shows that there are more boards. */
+.scroll-slider {
+  position: absolute;
+  width: calc(var(--mm) * 5);
+  translate: -50%;
+  border-radius: calc(var(--mm) * 3);
+  background: color-mix(in srgb, var(--color-shadow) 78%, transparent);
+  box-shadow: 0 0 0 calc(var(--mm) * 0.6) color-mix(in srgb, var(--color-light) 24%, transparent);
+}
+
+.scroll-slider-grip {
+  position: absolute;
+  left: calc(var(--mm) * -3);
+  right: calc(var(--mm) * -3);
+  border-radius: calc(var(--mm) * 4);
+  cursor: grab;
+  touch-action: none;
+  background: linear-gradient(
+    to right,
+    var(--color-brass-dark),
+    var(--color-brass-light) 32%,
+    var(--color-brass-base) 60%,
+    var(--color-brass-dark)
+  );
+  box-shadow: 0 calc(var(--mm) * 2) calc(var(--mm) * 3) color-mix(in srgb, var(--color-shadow) 75%, transparent);
+}
+
+/* The lamp is the last object for the keyboard, and it hangs behind the cart. */
+.cart,
+.duster-layer,
+.pinned-note {
+  z-index: 1;
+}
+
+/* Lamp */
+
+.lamp {
+  position: absolute;
+  top: 0;
+  width: 0;
+}
+
+.lamp > * {
+  position: absolute;
+  translate: -50%;
+}
+
+.lamp-cable {
+  top: 0;
+  width: calc(var(--mm) * 2);
+  height: calc(var(--mm) * 34);
+  background: var(--color-rubber);
+}
+
+.lamp-shade {
+  top: calc(var(--mm) * 30);
+  width: calc(var(--mm) * 124);
+  height: calc(var(--mm) * 52);
+  clip-path: polygon(41% 0, 59% 0, 63% 13%, 84% 42%, 100% 92%, 100% 100%, 0 100%, 0 92%, 16% 42%, 37% 13%);
+  background:
+    linear-gradient(to bottom, transparent 90%, var(--color-brass-base) 90% 95%, var(--color-brass-dark)),
+    linear-gradient(var(--color-brass-base) 12%, transparent 12%),
+    linear-gradient(
+      to right,
+      color-mix(in srgb, var(--color-shadow) 60%, transparent),
+      transparent 24%,
+      color-mix(in srgb, var(--color-light) 40%, transparent) 34%,
+      transparent 46%,
+      color-mix(in srgb, var(--color-shadow) 55%, transparent)
+    ),
+    linear-gradient(to bottom, var(--color-shade-base), var(--color-shade-light));
+}
+
+.lamp-bulb {
+  top: calc(var(--mm) * 77);
+  width: calc(var(--mm) * 108);
+  height: calc(var(--mm) * 9);
+  border-radius: 50%;
+  background: radial-gradient(var(--color-paper-light), var(--color-light) 60%, transparent 72%);
+  opacity: 0;
+  transition: opacity var(--motion-light);
+}
+
+.lamp[data-lit='true'] .lamp-bulb {
+  opacity: 1;
+}
+
+.lamp-cord {
+  top: calc(var(--mm) * 76);
+  left: calc(var(--mm) * 34);
+  width: calc(var(--mm) * 20);
+  height: calc(var(--mm) * 48);
+  padding: 0;
+  border: 0;
+  outline: none;
+  cursor: pointer;
+  background:
+    radial-gradient(
+      circle at 46% calc(100% - var(--mm) * 5),
+      var(--color-brass-light),
+      var(--color-brass-base) calc(var(--mm) * 2),
+      var(--color-brass-dark) calc(var(--mm) * 3.6),
+      transparent calc(var(--mm) * 3.8)
+    ),
+    linear-gradient(var(--color-brass-base) 0 0) 50% 0 / calc(var(--mm) * 0.8) calc(100% - var(--mm) * 7) no-repeat;
+}
+
+.lamp-cord:focus-visible {
+  filter: drop-shadow(0 0 calc(var(--mm) * 4) var(--color-focus)) drop-shadow(0 0 calc(var(--mm) * 2) var(--color-focus));
+}
+
+.pinned-note {
+  position: absolute;
+  top: calc(var(--mm) * 134);
+  width: calc(var(--mm) * 148);
+  margin-left: calc(var(--mm) * -74);
+  padding: calc(var(--mm) * 15) calc(var(--mm) * 10) calc(var(--mm) * 10);
+  box-sizing: border-box;
+  transform-origin: top !important;
+  font-family: var(--font-handwriting);
+  font-size: var(--size-handwriting);
+  line-height: 1.15;
+  text-align: center;
+  color: var(--color-ink-pen);
+  border-radius: var(--radius-paper);
+  background:
+    radial-gradient(
+      circle at 50% calc(var(--mm) * 8),
+      var(--color-brass-light),
+      var(--color-brass-base) calc(var(--mm) * 2.4),
+      var(--color-brass-dark) calc(var(--mm) * 3.8),
+      transparent calc(var(--mm) * 4)
+    ),
+    var(--texture-paper) var(--color-paper-base);
+  background-blend-mode: normal, soft-light;
+  box-shadow: 0 calc(var(--mm) * 5) calc(var(--mm) * 9) color-mix(in srgb, var(--color-shadow) 65%, transparent);
+}
+
+/* Light. The layers only change their opacity. */
+
+.light {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+
+.light-lamp {
+  background:
+    radial-gradient(
+      ellipse 46% 74% at var(--lamp-x) 9%,
+      color-mix(in srgb, var(--color-light) calc(var(--light-glow) * 100%), transparent),
+      color-mix(in srgb, var(--color-light) calc(var(--light-glow) * 38%), transparent) 45%,
+      transparent
+    ),
+    radial-gradient(
+      ellipse 92% 112% at 62% 34%,
+      transparent 38%,
+      color-mix(in srgb, var(--color-shadow) calc(var(--light-vignette) * 55%), transparent) 76%,
+      color-mix(in srgb, var(--color-shadow) calc(var(--light-vignette) * 100%), transparent)
+    );
+}
+
+.light-off {
+  background: color-mix(in srgb, var(--color-shadow) 74%, transparent);
+}
+
+/* While the user reads, the lamp lights only the book. */
+.light-reading {
+  background: radial-gradient(
+    ellipse 58% 62% at 50% 50%,
+    color-mix(in srgb, var(--color-shadow) calc(var(--light-reading-dim) * 72%), transparent),
+    color-mix(in srgb, var(--color-shadow) calc(var(--light-reading-dim) * 100%), transparent) 70%,
+    color-mix(in srgb, var(--color-shadow) calc(var(--light-reading-dim) * 116%), transparent)
+  );
+}
