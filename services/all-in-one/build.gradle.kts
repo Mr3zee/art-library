@@ -13,5 +13,8 @@ dependencies {
     implementation(projects.services.gateway)
 
     testImplementation(testFixtures(projects.services.common))
+    testImplementation(testFixtures(projects.services.catalog))
+    testImplementation(projects.shared.clientTesting)
+    testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.opentelemetry.sdk.testing)
 }

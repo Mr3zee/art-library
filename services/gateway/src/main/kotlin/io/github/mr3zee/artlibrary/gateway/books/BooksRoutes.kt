@@ -1,27 +1,47 @@
 package io.github.mr3zee.artlibrary.gateway.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookCover
-import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookResponse
+import io.github.mr3zee.artlibrary.api.books.BookSearchResponse
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
-import io.github.mr3zee.artlibrary.catalog.v1.Cover
-import io.github.mr3zee.artlibrary.catalog.v1.Edition
+import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
+import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
-import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
+import io.github.mr3zee.artlibrary.domain.validateGoogleBooksKey
+import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
+import io.github.mr3zee.artlibrary.domain.validateSearchLimit
+import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import io.github.mr3zee.artlibrary.gateway.ApiException
+import io.github.mr3zee.artlibrary.gateway.auth.accountId
+import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.orBadRequest
+import io.github.mr3zee.artlibrary.gateway.receiveJson
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.Parameters
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
 import io.ktor.server.routing.route
+import io.ktor.server.util.getOrFail
 import kotlinx.rpc.grpc.GrpcStatusCode
+
+private val editionCodes = mapOf(
+    GrpcStatusCode.NOT_FOUND to ApiErrorCode.EDITION_NOT_FOUND,
+    GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.COVER_NOT_FOUND,
+)
 
 internal fun Route.booksRoutes(catalog: CatalogService) {
     route("/books") {
@@ -31,45 +51,70 @@ internal fun Route.booksRoutes(catalog: CatalogService) {
                 is IsbnParseResult.Invalid ->
                     throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ISBN, result.error.message)
             }
-            val response = grpcCall(codes = mapOf(GrpcStatusCode.NOT_FOUND to ApiErrorCode.EDITION_NOT_FOUND)) {
+            val response = grpcCall(editionCodes) {
                 catalog.lookupByIsbn(LookupByIsbnRequest { isbn = parsed.value })
+            }
+            call.respond(BookResponse(response.edition.toApi()))
+        }
+        get("/search") {
+            val message = searchRequest(call.request.queryParameters)
+            val response = grpcCall { catalog.searchEditions(message) }
+            call.respond(BookSearchResponse(response.candidates.map { it.toApi() }))
+        }
+        post("/import") {
+            val message = call.receiveJson<ImportBookRequest>().toProto()
+            val response = grpcCall(editionCodes) { catalog.importEdition(message) }
+            call.respond(BookResponse(response.edition.toApi()))
+        }
+        post("/manual") {
+            val values = call.receiveJson<ManualBookRequest>().toProto()
+            val response = grpcCall(editionCodes) {
+                catalog.createManualEdition(
+                    CreateManualEditionRequest {
+                        createdByAccountId = call.accountId
+                        edition = values
+                    },
+                )
+            }
+            call.respond(HttpStatusCode.Created, BookResponse(response.edition.toApi()))
+        }
+        put("/manual/{editionId}") {
+            val values = call.receiveJson<ManualBookRequest>().toProto()
+            val response = grpcCall(editionCodes) {
+                catalog.updateManualEdition(
+                    UpdateManualEditionRequest {
+                        editionId = call.parameters.getOrFail("editionId")
+                        accountId = call.accountId
+                        edition = values
+                    },
+                )
             }
             call.respond(BookResponse(response.edition.toApi()))
         }
     }
 }
 
-// The generated property of an `optional` field is never null: only `presence` shows a missing value.
-private fun Edition.toApi() = BookEdition(
-    id = id,
-    title = title,
-    subtitle = subtitle.takeIf { presence.hasSubtitle },
-    authors = authors,
-    publisher = publisher.takeIf { presence.hasPublisher },
-    publishDate = publishDate.takeIf { presence.hasPublishDate },
-    pageCount = pageCount.takeIf { presence.hasPageCount },
-    language = language.takeIf { presence.hasLanguage },
-    heightMm = heightMm.takeIf { presence.hasHeightMm },
-    widthMm = widthMm.takeIf { presence.hasWidthMm },
-    thicknessMm = thicknessMm.takeIf { presence.hasThicknessMm },
-    isbn10 = isbn10.takeIf { presence.hasIsbn10 },
-    isbn13 = isbn13.takeIf { presence.hasIsbn13 },
-    cover = if (presence.hasCover) cover.toApi() else null,
-    source = source.toApi(),
-    sourceKey = sourceKey,
-)
+private fun searchRequest(parameters: Parameters): SearchEditionsRequest {
+    val words = validateSearchQuery(parameters["query"].orEmpty()).orBadRequest()
+    val size = when (val text = parameters["limit"]) {
+        null -> BookLimits.SEARCH_DEFAULT_RESULTS
+        else -> validateSearchLimit(text.toIntOrNull() ?: badRequest("The number of results isn't a number."))
+            .orBadRequest()
+    }
+    return SearchEditionsRequest {
+        query = words
+        limit = size
+    }
+}
 
-private fun Cover.toApi() = BookCover(
-    key = key,
-    coverUrl = "/api/v1/covers/$key",
-    width = width,
-    height = height,
-    dominantColors = dominantColors,
-)
-
-private fun EditionSource.toApi(): BookSource = when (this) {
-    EditionSource.OPEN_LIBRARY -> BookSource.OPEN_LIBRARY
-    EditionSource.GOOGLE_BOOKS -> BookSource.GOOGLE_BOOKS
-    EditionSource.MANUAL -> BookSource.MANUAL
-    EditionSource.UNSPECIFIED, is EditionSource.UNRECOGNIZED -> error("The catalog returned the source $this.")
+private fun ImportBookRequest.toProto(): ImportEditionRequest {
+    val (protoSource, key) = when (source) {
+        BookSource.OPEN_LIBRARY -> EditionSource.OPEN_LIBRARY to validateOpenLibraryKey(sourceKey).orBadRequest()
+        BookSource.GOOGLE_BOOKS -> EditionSource.GOOGLE_BOOKS to validateGoogleBooksKey(sourceKey).orBadRequest()
+        BookSource.MANUAL, BookSource.UNKNOWN -> badRequest("The source $source has no import.")
+    }
+    return ImportEditionRequest {
+        source = protoSource
+        sourceKey = key
+    }
 }

@@ -4,22 +4,47 @@ import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookResponse
+import io.github.mr3zee.artlibrary.api.books.BookSearchResponse
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.client.GatewayHttp
-import io.github.mr3zee.artlibrary.client.notImplementedInWpc
+import io.github.mr3zee.artlibrary.client.jsonBody
+import io.github.mr3zee.artlibrary.client.pathPart
 import io.ktor.client.request.parameter
+import io.ktor.http.BadContentTypeFormatException
+import io.ktor.http.ContentType
+import io.ktor.http.content.ByteArrayContent
 
 internal class HttpBooksApi(private val http: GatewayHttp) : BooksApi {
     override suspend fun lookup(isbn: String): BookEdition =
         http.get<BookResponse>("books/lookup") { parameter("isbn", isbn) }.edition
 
-    override suspend fun search(query: String, limit: Int): List<BookCandidate> = notImplementedInWpc()
-    override suspend fun importBook(request: ImportBookRequest): BookEdition = notImplementedInWpc()
-    override suspend fun createManual(request: ManualBookRequest): BookEdition = notImplementedInWpc()
+    override suspend fun search(query: String, limit: Int): List<BookCandidate> =
+        http.get<BookSearchResponse>("books/search") {
+            parameter("query", query)
+            parameter("limit", limit)
+        }.candidates
+
+    override suspend fun importBook(request: ImportBookRequest): BookEdition =
+        http.post<BookResponse>("books/import") { jsonBody(request) }.edition
+
+    override suspend fun createManual(request: ManualBookRequest): BookEdition =
+        http.post<BookResponse>("books/manual") { jsonBody(request) }.edition
 
     override suspend fun updateManual(editionId: String, request: ManualBookRequest): BookEdition =
-        notImplementedInWpc()
+        http.put<BookResponse>("books/manual/${pathPart(editionId)}") { jsonBody(request) }.edition
 
-    override suspend fun uploadCover(content: ByteArray, contentType: String): BookCover = notImplementedInWpc()
+    override suspend fun uploadCover(content: ByteArray, contentType: String): BookCover =
+        http.upload("covers", ByteArrayContent(content, parseContentType(contentType)))
+}
+
+/** A browser gives a file of an unknown type the type "". The gateway rejects the type that this function returns for it. */
+private fun parseContentType(text: String): ContentType {
+    val type = try {
+        ContentType.parse(text)
+    } catch (_: BadContentTypeFormatException) {
+        null
+    }
+    // `parse` returns `Any` for an empty text.
+    return type?.takeIf { it != ContentType.Any } ?: ContentType.Application.OctetStream
 }

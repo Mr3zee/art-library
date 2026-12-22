@@ -4,8 +4,8 @@ A personal digital library for books, movies and series, music, and video games.
 shelves and every control is an object in the room. You host your own instance, and instances
 connect to each other, and friends visit each other's libraries.
 
-Status: early development. Milestone 1 (books on one local instance) is in progress. The services
-start and the contracts are final, but the app has no features yet.
+Status: early development. Milestone 1 (books on one local instance) is in progress. The three
+services and the shelf scene work together, but the scene has no sign-in yet.
 
 ## Documentation
 
@@ -13,6 +13,37 @@ start and the contracts are final, but the app has no features yet.
 - [Architecture](docs/architecture.md): services, modules, data, federation.
 - [Roadmap](docs/roadmap.md): milestones and work packages.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
+- [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
+
+## Run
+
+You need Docker. In the root of the repository, run:
+
+```sh
+docker compose -f deploy/compose.yaml up --build --detach --wait
+```
+
+First steps:
+
+1. Open `http://localhost:8480`. The gateway serves the web app and the API on this port.
+2. Register the first account. It can register in every registration mode, and it becomes the administrator. The web app
+   has no page for it yet, so use the API:
+
+   ```sh
+   curl --json '{"userName":"ann","password":"a long password","displayName":"Ann"}' \
+     http://localhost:8480/api/v1/auth/register
+   ```
+3. All other accounts need an invite from the administrator, unless you change `REGISTRATION_MODE`.
+
+To change the ports, the passwords, and the other settings, copy [`deploy/.env.example`](deploy/.env.example) to
+`deploy/.env`.
+
+| Task | Command |
+|---|---|
+| Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
+| Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
+| Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
+| Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the account `smoke`. |
 
 ## Development
 
@@ -24,10 +55,8 @@ You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Do
 | Start Postgres | `docker compose -f deploy/compose.yaml up -d --wait postgres` |
 | Run all services in one process | `./gradlew :services:all-in-one:run` |
 | Run one service | `./gradlew :services:catalog:run` (or `library`, `gateway`) |
-| Build and start everything in Docker | `docker compose -f deploy/compose.yaml up --build` |
 | Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
-| Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
-| Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
+| Run only the end-to-end tests of the services | `./gradlew :services:all-in-one:test` |
 
 Check a running gateway:
 
@@ -43,10 +72,13 @@ Run these commands in `web`:
 |---|---|
 | Build the Kotlin code for the web app and install all packages | `pnpm kotlin` |
 | Start the dev server on `http://localhost:5173` | `pnpm dev` |
-| Lint, check types, build | `pnpm lint`, `pnpm typecheck`, `pnpm build` |
+| Lint, check types, test, build | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
 
 Run `pnpm kotlin` first, and again after each change in `shared/*`. Then restart `pnpm dev`. The dev
 server sends `/api` to the gateway on port 8480. Set `GATEWAY_URL` to use another gateway.
+
+`pnpm dev` uses demo data in memory, and `pnpm build` uses the gateway on the origin of the page. Set
+`VITE_GATEWAY` to `demo` or `http` to select another one, see [web/README.md](web/README.md).
 
 `shared/client` compiles to an npm package with TypeScript definitions in
 `shared/client/build/dist/js/productionLibrary`. `web/package.json` has this directory as the `file:`
@@ -61,6 +93,8 @@ The services read environment variables:
 |---|---|---|
 | `GATEWAY_HTTP_HOST` | `127.0.0.1` | gateway, all-in-one |
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
+| `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. | gateway, all-in-one |
+| `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway |
 | `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway |
 | `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST` | `127.0.0.1` | catalog, library |
@@ -72,6 +106,9 @@ The services read environment variables:
 | `LIBRARY_DB_USER` | `library` | library, all-in-one |
 | `CATALOG_DB_PASSWORD` | None, required | catalog, all-in-one |
 | `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
+| `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
+| `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
+| `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
@@ -79,8 +116,13 @@ The services read environment variables:
 The Gradle `run` tasks and the Compose file set the passwords of the development database. All other
 [`OTEL_*` variables](https://opentelemetry.io/docs/languages/java/configuration/) work too.
 
-To change the ports and the passwords of the Compose file, copy
-[`deploy/.env.example`](deploy/.env.example) to `deploy/.env`.
+The book data comes from Open Library and Google Books:
+
+- Google Books rejects requests without an API key. To use it, create a key for the
+  [Books API](https://developers.google.com/books/docs/v1/using#APIKey). Without a key, the catalog asks
+  only Open Library.
+- [Open Library](https://openlibrary.org/developers/api) accepts 1 request per second. It accepts 3 when
+  `CATALOG_USER_AGENT` has an email address or a URL, for example `MyLibrary (me@example.org)`.
 
 ## License
 

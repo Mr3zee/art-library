@@ -42,7 +42,8 @@ A user adds a book in one of three ways (P-022):
 ## Shelves
 
 - A user has one bookcase with named shelves (P-016).
-- A wide bookcase has two or more bays. The named shelves fill the bays in turn (P-028).
+- The bookcase has two bays. The named shelves fill the bays in turn (P-028).
+- A book changes its place only when the user moves it. The size of the window never changes the place of a book (P-037).
 - A named shelf is a section of the bookcase with one or more boards. When a board is full, the section gets one more board (P-025).
 - The user drags a book to a shelf and to a position on the shelf. The server saves the arrangement.
 - The tidy-up action sorts one shelf by author, title, date, rating, or color.
@@ -61,7 +62,11 @@ Every function of the app is an object in the room (P-006, P-021):
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
 | Add a book | Card catalog drawer | Type an ISBN or a title on an index card. The book comes out of the drawer. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
-| Tidy up | Feather duster on a hook | Pick a sort order. The books move to their new positions. |
+| Put a book back | Paper "Put back" tab on the open book | Press the tab. The book closes and returns to its place. The tab is visible when it has the keyboard focus. |
+| Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
+| Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
+| Tidy up | Feather duster on a hook | Hold the duster over a shelf. Pick one of its five paper tags: author, title, date read, rating, or color. The books move to their new positions. |
+| Load the library | Hanging lamp | The lamp is lit when the library is loaded. Pull the cord to load the library again. When the loading fails, the lamp is out and a pinned note shows the reason. |
 | Sign in | Reader card at the front desk | Type the user name and the password on the card. |
 | Settings | Desk drawer | Open the drawer. |
 

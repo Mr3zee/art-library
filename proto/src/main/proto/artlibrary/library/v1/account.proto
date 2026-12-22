@@ -13,6 +13,8 @@ import "google/protobuf/timestamp.proto";
 // - A blank text in an `optional` field means "not set".
 // - An `account_id` that no account has is NOT_FOUND.
 // - When several errors apply, the first one in the list of the call wins.
+// - Authenticate, Register, and ChangePassword have separate counts of attempts. So the attempts of one call
+//   don't block the other calls.
 service AccountService {
   // Returns the facts that the sign-in screen needs.
   rpc GetInstanceInfo(GetInstanceInfoRequest) returns (GetInstanceInfoResponse);
@@ -49,7 +51,10 @@ service AccountService {
   //   response time are the same in both cases. A value that breaks the limits also gets this error.
   rpc Authenticate(AuthenticateRequest) returns (AuthenticateResponse);
 
-  // Returns the account of a session and extends the session: it ends 30 days after its last use.
+  // Returns the account of a session and extends the session to 30 days after this call.
+  //
+  // The service stores the new end only when it is more than 5 minutes after the stored end. So a session can
+  // end up to 5 minutes earlier than 30 days after its last use.
   //
   // Errors:
   // - UNAUTHENTICATED: no session has the token, or the session ended.

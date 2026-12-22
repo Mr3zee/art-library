@@ -5,18 +5,30 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.content.ByteArrayContent
 import io.ktor.http.headersOf
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.close
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlinx.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 class GatewayHttpTest {
+    private val jsonHeaders = headersOf(HttpHeaders.ContentType, "application/json")
+
     private fun engine(status: HttpStatusCode, contentType: String, body: String) =
         MockEngine { respond(body, status, headersOf(HttpHeaders.ContentType, contentType)) }
 
@@ -88,5 +100,84 @@ class GatewayHttpTest {
     fun limitsTime() = runTest {
         val http = GatewayHttp("http://gateway", MockEngine { awaitCancellation() }, timeout = 20.milliseconds)
         assertNull(assertFailsWith<GatewayException> { http.get<BookEdition>("books/lookup") }.status)
+    }
+
+    @Test
+    fun givesUploadMoreTime() = runTest {
+        val engine = MockEngine { request ->
+            if (request.body.contentLength != 1L) awaitCancellation()
+            delay(100.milliseconds)
+            respond("", HttpStatusCode.NoContent)
+        }
+        val http = GatewayHttp("http://gateway", engine, timeout = 20.milliseconds, uploadTimeout = 60.seconds)
+        http.upload<Unit>("covers", ByteArrayContent(byteArrayOf(1)))
+        assertFailsWith<GatewayException> { http.post<Unit>("covers") }
+    }
+
+    @Test
+    fun knowsWhenResultIsUnknown() = runTest {
+        val results = listOf(200, 302, 400, 404, 409, 499, 500, 503).associateWith { status ->
+            lookupFailure(engine(HttpStatusCode.fromValue(status), "text/html", "<html>")).isResultUnknown
+        }
+        assertEquals(listOf(400, 404, 409, 499), results.filterValues { !it }.keys.toList())
+        assertEquals(true, lookupFailure(MockEngine { throw Error("Fail to fetch") }).isResultUnknown)
+    }
+
+    @Test
+    fun hasNoStatusWhenConnectionBreaksInBody() = runTest {
+        val engine = MockEngine {
+            val body = ByteChannel().apply { close(IOException("reset")) }
+            respond(body, HttpStatusCode.OK, jsonHeaders)
+        }
+        // The result of a change is unknown for the caller, as without a response.
+        assertNull(lookupFailure(engine).status)
+    }
+
+    @Test
+    fun passesCancellationOfCaller() = runTest {
+        val http = GatewayHttp("http://gateway", MockEngine { awaitCancellation() })
+        assertNull(withTimeoutOrNull(10.milliseconds) { http.get<BookEdition>("books/lookup") })
+    }
+
+    @Test
+    fun encodesIdsAndLeavesOutAbsentParameters() = runTest {
+        val engine = engine(HttpStatusCode.OK, "application/json", """{"revision":1}""")
+        GatewayClient("http://gateway", engine).library.run {
+            deleteShelf("a/b?c", "d&e")
+            deleteShelf("s")
+        }
+        assertEquals(
+            listOf(
+                "http://gateway/api/v1/library/shelves/a%2Fb%3Fc?moveItemsTo=d%26e",
+                "http://gateway/api/v1/library/shelves/s",
+            ),
+            engine.requestHistory.map { it.url.toString() },
+        )
+    }
+
+    @Test
+    fun sendsJsonBody() = runTest {
+        val engine = engine(HttpStatusCode.OK, "application/json", """{"revision":1}""")
+        GatewayClient("http://gateway", engine).library.setFormat("i", null)
+
+        val request = engine.requestHistory.single()
+        assertEquals(HttpMethod.Put, request.method)
+        assertEquals(ContentType.Application.Json, request.body.contentType?.withoutParameters())
+        assertEquals("""{"format":null}""", request.body.toByteArray().decodeToString())
+    }
+
+    @Test
+    fun acceptsEmptyResponse() = runTest {
+        val engine = MockEngine { respond("", HttpStatusCode.NoContent) }
+        GatewayClient("http://gateway", engine).auth.logout()
+        assertEquals("http://gateway/api/v1/auth/logout", engine.requestHistory.single().url.toString())
+    }
+
+    @Test
+    fun sendsFileWithoutTypeAsUnknownBytes() = runTest {
+        val engine = engine(HttpStatusCode.UnsupportedMediaType, "text/plain", "")
+        val books = GatewayClient("http://gateway", engine).books
+        assertFailsWith<GatewayException> { books.uploadCover(byteArrayOf(1), contentType = "") }
+        assertEquals(ContentType.Application.OctetStream, engine.requestHistory.single().body.contentType)
     }
 }

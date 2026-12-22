@@ -1,44 +1,81 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.api.library.CreateShelfRequest
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.MoveItemRequest
+import io.github.mr3zee.artlibrary.api.library.MoveShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
+import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
+import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
-import io.github.mr3zee.artlibrary.client.notImplementedInWpc
+import io.github.mr3zee.artlibrary.client.GatewayHttp
+import io.github.mr3zee.artlibrary.client.jsonBody
+import io.github.mr3zee.artlibrary.client.pathPart
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.ktor.client.request.parameter
 
-internal class HttpLibraryApi : LibraryApi {
-    override suspend fun getLibrary(): Library = notImplementedInWpc()
-    override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse = notImplementedInWpc()
-    override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange = notImplementedInWpc()
-    override suspend fun removeItem(itemId: String): LibraryChange = notImplementedInWpc()
-    override suspend fun setStatus(itemId: String, status: StatusRef): LibraryChange = notImplementedInWpc()
-    override suspend fun setFormat(itemId: String, format: BookFormat?): LibraryChange = notImplementedInWpc()
-    override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse = notImplementedInWpc()
-    override suspend fun updateRead(readId: String, request: ReadRequest): LibraryChange = notImplementedInWpc()
-    override suspend fun deleteRead(readId: String): LibraryChange = notImplementedInWpc()
-    override suspend fun createShelf(name: String, index: Int): CreateShelfResponse = notImplementedInWpc()
-    override suspend fun renameShelf(shelfId: String, name: String): LibraryChange = notImplementedInWpc()
-    override suspend fun moveShelf(shelfId: String, index: Int): LibraryChange = notImplementedInWpc()
+internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
+    override suspend fun getLibrary(): Library = http.get("library")
 
-    override suspend fun reorderShelf(shelfId: String, itemIds: List<String>): LibraryChange = notImplementedInWpc()
+    override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse =
+        http.post("library/items") { jsonBody(AddItemRequest(editionId, target)) }
+
+    override suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange =
+        http.put("${item(itemId)}/place") { jsonBody(MoveItemRequest(target)) }
+
+    override suspend fun removeItem(itemId: String): LibraryChange = http.delete(item(itemId))
+
+    override suspend fun setStatus(itemId: String, status: StatusRef): LibraryChange =
+        http.put("${item(itemId)}/status") { jsonBody(SetStatusRequest(status)) }
+
+    override suspend fun setFormat(itemId: String, format: BookFormat?): LibraryChange =
+        http.put("${item(itemId)}/format") { jsonBody(SetFormatRequest(format)) }
+
+    override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse =
+        http.post("${item(itemId)}/reads") { jsonBody(request) }
+
+    override suspend fun updateRead(readId: String, request: ReadRequest): LibraryChange =
+        http.put(read(readId)) { jsonBody(request) }
+
+    override suspend fun deleteRead(readId: String): LibraryChange = http.delete(read(readId))
+
+    override suspend fun createShelf(name: String, index: Int): CreateShelfResponse =
+        http.post("library/shelves") { jsonBody(CreateShelfRequest(name, index)) }
+
+    override suspend fun renameShelf(shelfId: String, name: String): LibraryChange =
+        http.put("${shelf(shelfId)}/name") { jsonBody(RenameShelfRequest(name)) }
+
+    override suspend fun moveShelf(shelfId: String, index: Int): LibraryChange =
+        http.put("${shelf(shelfId)}/index") { jsonBody(MoveShelfRequest(index)) }
+
+    override suspend fun reorderShelf(shelfId: String, itemIds: List<String>): LibraryChange =
+        http.put("${shelf(shelfId)}/items") { jsonBody(ReorderShelfRequest(itemIds)) }
 
     override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?): LibraryChange =
-        notImplementedInWpc()
+        http.delete(shelf(shelfId)) { parameter("moveItemsTo", moveItemsToShelfId) }
 
     override suspend fun createCustomStatus(request: CustomStatusRequest): CreateCustomStatusResponse =
-        notImplementedInWpc()
+        http.post("library/statuses") { jsonBody(request) }
 
     override suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest): LibraryChange =
-        notImplementedInWpc()
+        http.put(status(statusId)) { jsonBody(request) }
 
     override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus): LibraryChange =
-        notImplementedInWpc()
+        http.delete(status(statusId)) { parameter("replacement", replacement.name) }
+
+    private fun item(id: String) = "library/items/${pathPart(id)}"
+    private fun read(id: String) = "library/reads/${pathPart(id)}"
+    private fun shelf(id: String) = "library/shelves/${pathPart(id)}"
+    private fun status(id: String) = "library/statuses/${pathPart(id)}"
 }

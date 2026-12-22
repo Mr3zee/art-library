@@ -19,7 +19,7 @@ import kotlin.test.fail
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
-/** The start of all services in one process. The end-to-end tests of the features belong to WP6. */
+/** The start of all services in one process. */
 class AllInOneTest {
     companion object {
         @RegisterExtension
@@ -78,7 +78,7 @@ class AllInOneTest {
     }
 
     private fun <T : Any> waitFor(find: () -> T?): T {
-        val deadline = TimeSource.Monotonic.markNow() + 5.seconds
+        val deadline = TimeSource.Monotonic.markNow() + 60.seconds
         while (deadline.hasNotPassedNow()) {
             find()?.let { return it }
             Thread.sleep(10)

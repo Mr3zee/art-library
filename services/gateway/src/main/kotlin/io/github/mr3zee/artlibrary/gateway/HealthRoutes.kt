@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway
 
+import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.HealthResponse
 import io.github.mr3zee.artlibrary.common.READINESS
@@ -8,6 +9,7 @@ import io.grpc.health.v1.HealthCheckRequest
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus
 import io.grpc.health.v1.invoke
 import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.log
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -31,11 +33,11 @@ internal fun Route.healthRoutes(backends: Backends) {
                 .filterNotNull()
         }
         if (unavailable.isNotEmpty()) {
-            throw ApiException(
-                HttpStatusCode.ServiceUnavailable,
-                ApiErrorCode.SERVICE_UNAVAILABLE,
-                "These services aren't ready: ${unavailable.joinToString()}.",
-            )
+            val message = "These services aren't ready: ${unavailable.joinToString()}."
+            // An ApiException logs its stack trace, and an orchestrator calls this route every few seconds.
+            call.application.log.warn(message)
+            call.respond(HttpStatusCode.ServiceUnavailable, ApiError(ApiErrorCode.SERVICE_UNAVAILABLE, message))
+            return@get
         }
         call.respond(HealthResponse(status = "ready"))
     }

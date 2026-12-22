@@ -1,0 +1,558 @@
+package io.github.mr3zee.artlibrary.gateway.conformance
+
+import com.google.protobuf.kotlin.toTimestamp
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.books.BookCandidate
+import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.Cover
+import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
+import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionResponse
+import io.github.mr3zee.artlibrary.catalog.v1.Edition
+import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
+import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionResponse
+import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
+import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
+import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition
+import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
+import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
+import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionResponse
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.gateway.covers.coverChunk
+import io.github.mr3zee.artlibrary.gateway.covers.coverHeader
+import io.github.mr3zee.artlibrary.library.v1.Account
+import io.github.mr3zee.artlibrary.library.v1.AccountRole
+import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
+import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
+import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
+import io.github.mr3zee.artlibrary.library.v1.AddReadResponse
+import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
+import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
+import io.github.mr3zee.artlibrary.library.v1.BookFormat
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.Cart
+import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
+import io.github.mr3zee.artlibrary.library.v1.ChangePasswordResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateInviteResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.CustomStatus
+import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
+import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteReadResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.EndSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
+import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
+import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.LibraryChange
+import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
+import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.Read
+import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
+import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
+import io.github.mr3zee.artlibrary.library.v1.RegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.RemoveItemResponse
+import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
+import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
+import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.Shelf
+import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
+import io.github.mr3zee.artlibrary.library.v1.Target
+import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateProfileResponse
+import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateReadResponse
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.presence
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
+import kotlin.test.assertEquals
+import io.github.mr3zee.artlibrary.api.auth.Account as ApiAccount
+import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest as ApiChangePasswordRequest
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest as ApiRegisterRequest
+import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
+import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
+import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
+import io.github.mr3zee.artlibrary.domain.BookFormat as DomainBookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus as DomainBuiltInStatus
+
+/**
+ * The gRPC services on top of [memory], which has the rules. The services only convert messages, and they have
+ * their own conversion, so that an error in the gateway doesn't cancel itself out.
+ *
+ * [memory] has one session, so the services accept only the last token.
+ */
+internal class MemoryServices(private val memory: InMemoryGateway) {
+    private var tokenCount = 0
+    private var token: String? = null
+    private val editions = mutableMapOf<String, BookEdition>()
+    private val coverContents = mutableMapOf<String, Pair<String, ByteArray>>()
+
+    private fun newToken(): String = "secret/$tokenCount+=".also {
+        tokenCount++
+        token = it
+    }
+
+    private suspend fun checkAccount(id: String) = assertEquals(memory.auth.me().id, id)
+
+    val accounts: AccountService = object : AccountService {
+        override suspend fun getInstanceInfo(message: GetInstanceInfoRequest) = call {
+            val info = memory.auth.instance()
+            GetInstanceInfoResponse {
+                name = info.name
+                registrationMode = RegistrationMode.entries.single { it.toString() == info.registrationMode.name }
+                hasAccounts = info.hasAccounts
+            }
+        }
+
+        override suspend fun register(message: RegisterRequest) = call {
+            val result = memory.auth.register(
+                ApiRegisterRequest(
+                    message.userName,
+                    message.password,
+                    message.displayName,
+                    message.inviteCode.takeIf { message.presence.hasInviteCode },
+                ),
+            )
+            RegisterResponse {
+                account = result.toProto()
+                sessionToken = newToken()
+            }
+        }
+
+        override suspend fun authenticate(message: AuthenticateRequest) = call {
+            val result = memory.auth.login(LoginRequest(message.userName, message.password))
+            AuthenticateResponse {
+                account = result.toProto()
+                sessionToken = newToken()
+            }
+        }
+
+        override suspend fun resolveSession(message: ResolveSessionRequest) = call {
+            checkToken(message.sessionToken)
+            val result = memory.auth.me()
+            ResolveSessionResponse { account = result.toProto() }
+        }
+
+        override suspend fun endSession(message: EndSessionRequest) = call {
+            if (message.sessionToken == token) {
+                token = null
+                memory.auth.logout()
+            }
+            EndSessionResponse {}
+        }
+
+        override suspend fun updateProfile(message: UpdateProfileRequest) = call {
+            checkAccount(message.accountId)
+            val result = memory.auth.updateProfile(message.displayName)
+            UpdateProfileResponse { account = result.toProto() }
+        }
+
+        override suspend fun changePassword(message: ChangePasswordRequest) = call {
+            checkAccount(message.accountId)
+            checkToken(message.sessionToken)
+            memory.auth.changePassword(ApiChangePasswordRequest(message.currentPassword, message.newPassword))
+            ChangePasswordResponse {}
+        }
+
+        override suspend fun createInvite(message: CreateInviteRequest) = call {
+            checkAccount(message.accountId)
+            val invite = memory.auth.createInvite()
+            CreateInviteResponse {
+                code = invite.code
+                expiresAt = invite.expiresAt.toTimestamp()
+            }
+        }
+
+        private fun checkToken(sessionToken: String) {
+            if (sessionToken != token) throw GrpcStatusCode.UNAUTHENTICATED.asException("The session ended.")
+        }
+    }
+
+    val library: LibraryService = object : LibraryService {
+        private val api = memory.library
+
+        override suspend fun getLibrary(message: GetLibraryRequest) = call {
+            checkAccount(message.accountId)
+            val library = api.getLibrary()
+            library.editions.forEach { editions[it.id] = it }
+            GetLibraryResponse {
+                shelves = library.shelves.map { it.toProto() }
+                cart = Cart { itemIds = library.cart }
+                items = library.items.map { it.toProto() }
+                customStatuses = CustomStatuses { statuses = library.customStatuses.map { it.toProto() } }
+                revision = library.revision
+            }
+        }
+
+        override suspend fun addItem(message: AddItemRequest) = call {
+            checkAccount(message.accountId)
+            val result = api.addItem(message.editionId, message.target.toApi())
+            AddItemResponse {
+                itemId = result.itemId
+                change = result.change.toProto()
+            }
+        }
+
+        override suspend fun moveItem(message: MoveItemRequest) =
+            change(message.accountId) { api.moveItem(message.itemId, message.target.toApi()) }
+                .let { MoveItemResponse { change = it } }
+
+        override suspend fun reorderShelf(message: ReorderShelfRequest) =
+            change(message.accountId) { api.reorderShelf(message.shelfId, message.itemIds) }
+                .let { ReorderShelfResponse { change = it } }
+
+        override suspend fun removeItem(message: RemoveItemRequest) =
+            change(message.accountId) { api.removeItem(message.itemId) }.let { RemoveItemResponse { change = it } }
+
+        override suspend fun setStatus(message: SetStatusRequest) =
+            change(message.accountId) { api.setStatus(message.itemId, message.status.toApi()) }
+                .let { SetStatusResponse { change = it } }
+
+        override suspend fun setFormat(message: SetFormatRequest) = change(message.accountId) {
+            val format = if (message.presence.hasFormat) DomainBookFormat.valueOf(message.format.toString()) else null
+            api.setFormat(message.itemId, format)
+        }.let { SetFormatResponse { change = it } }
+
+        override suspend fun addRead(message: AddReadRequest) = call {
+            checkAccount(message.accountId)
+            val result = api.addRead(message.itemId, message.content.toApi())
+            AddReadResponse {
+                readId = result.readId
+                change = result.change.toProto()
+            }
+        }
+
+        override suspend fun updateRead(message: UpdateReadRequest) =
+            change(message.accountId) { api.updateRead(message.readId, message.content.toApi()) }
+                .let { UpdateReadResponse { change = it } }
+
+        override suspend fun deleteRead(message: DeleteReadRequest) =
+            change(message.accountId) { api.deleteRead(message.readId) }.let { DeleteReadResponse { change = it } }
+
+        override suspend fun createShelf(message: CreateShelfRequest) = call {
+            checkAccount(message.accountId)
+            val result = api.createShelf(message.name, message.index)
+            CreateShelfResponse {
+                shelfId = result.shelfId
+                change = result.change.toProto()
+            }
+        }
+
+        override suspend fun renameShelf(message: RenameShelfRequest) =
+            change(message.accountId) { api.renameShelf(message.shelfId, message.name) }
+                .let { RenameShelfResponse { change = it } }
+
+        override suspend fun moveShelf(message: MoveShelfRequest) =
+            change(message.accountId) { api.moveShelf(message.shelfId, message.index) }
+                .let { MoveShelfResponse { change = it } }
+
+        override suspend fun deleteShelf(message: DeleteShelfRequest) = change(message.accountId) {
+            val target = message.moveItemsToShelfId.takeIf { message.presence.hasMoveItemsToShelfId }
+            api.deleteShelf(message.shelfId, target)
+        }.let { DeleteShelfResponse { change = it } }
+
+        override suspend fun createCustomStatus(message: CreateCustomStatusRequest) = call {
+            checkAccount(message.accountId)
+            val result = api.createCustomStatus(CustomStatusRequest(message.name, message.color))
+            CreateCustomStatusResponse {
+                statusId = result.statusId
+                change = result.change.toProto()
+            }
+        }
+
+        override suspend fun updateCustomStatus(message: UpdateCustomStatusRequest) = change(message.accountId) {
+            api.updateCustomStatus(message.statusId, CustomStatusRequest(message.name, message.color))
+        }.let { UpdateCustomStatusResponse { change = it } }
+
+        override suspend fun deleteCustomStatus(message: DeleteCustomStatusRequest) = change(message.accountId) {
+            api.deleteCustomStatus(message.statusId, DomainBuiltInStatus.valueOf(message.replacement.toString()))
+        }.let { DeleteCustomStatusResponse { change = it } }
+
+        private suspend fun change(accountId: String, change: suspend () -> ApiLibraryChange): LibraryChange = call {
+            checkAccount(accountId)
+            change().toProto()
+        }
+    }
+
+    val catalog: CatalogService = object : CatalogService {
+        private val api = memory.books
+
+        private suspend fun edition(result: suspend () -> BookEdition): Edition = call {
+            result().also { editions[it.id] = it }.toProto()
+        }
+
+        override suspend fun lookupByIsbn(message: LookupByIsbnRequest) =
+            edition { api.lookup(message.isbn) }.let { LookupByIsbnResponse { edition = it } }
+
+        override suspend fun searchEditions(message: SearchEditionsRequest) = call {
+            val result = api.search(message.query, message.limit)
+            SearchEditionsResponse { candidates = result.map { it.toProto() } }
+        }
+
+        override suspend fun importEdition(message: ImportEditionRequest) = edition {
+            api.importBook(ImportBookRequest(BookSource.valueOf(message.source.toString()), message.sourceKey))
+        }.let { ImportEditionResponse { edition = it } }
+
+        override suspend fun createManualEdition(message: CreateManualEditionRequest) = edition {
+            checkAccount(message.createdByAccountId)
+            api.createManual(message.edition.toApi())
+        }.let { CreateManualEditionResponse { edition = it } }
+
+        override suspend fun updateManualEdition(message: UpdateManualEditionRequest) = edition {
+            checkAccount(message.accountId)
+            api.updateManual(message.editionId, message.edition.toApi())
+        }.let { UpdateManualEditionResponse { edition = it } }
+
+        override suspend fun getEditions(message: GetEditionsRequest) = GetEditionsResponse {
+            editions = message.ids.mapNotNull { this@MemoryServices.editions[it]?.toProto() }
+            missingIds = message.ids.filter { it !in this@MemoryServices.editions }
+        }
+
+        override suspend fun uploadCover(message: UploadCoverRequest) = call {
+            val content = message.content.toByteArray()
+            val result = api.uploadCover(content, message.contentType)
+            coverContents[result.key] = message.contentType to content
+            UploadCoverResponse { cover = result.toProto() }
+        }
+
+        override fun readCover(message: ReadCoverRequest): Flow<ReadCoverResponse> = flow {
+            val (type, content) = coverContents[message.coverKey]
+                ?: throw GrpcStatusCode.NOT_FOUND.asException("No cover has this key.")
+            emit(coverHeader(content.size.toLong(), type))
+            for (start in content.indices step 65_536) {
+                emit(coverChunk(content.copyOfRange(start, minOf(start + 65_536, content.size))))
+            }
+        }
+    }
+}
+
+private suspend fun <T> call(block: suspend () -> T): T = try {
+    block()
+} catch (e: GatewayException) {
+    val code = when (e.status) {
+        400 -> GrpcStatusCode.INVALID_ARGUMENT
+        401 -> GrpcStatusCode.UNAUTHENTICATED
+        403 -> GrpcStatusCode.PERMISSION_DENIED
+        404 -> GrpcStatusCode.NOT_FOUND
+        409 -> when (e.error?.code) {
+            ApiErrorCode.ALREADY_IN_LIBRARY, ApiErrorCode.USER_NAME_TAKEN -> GrpcStatusCode.ALREADY_EXISTS
+            else -> GrpcStatusCode.FAILED_PRECONDITION
+        }
+
+        429 -> GrpcStatusCode.RESOURCE_EXHAUSTED
+        else -> throw e
+    }
+    throw code.asException(e.message)
+}
+
+private fun ApiAccount.toProto(): Account {
+    val api = this
+    return Account {
+        id = api.id
+        userName = api.userName
+        displayName = api.displayName
+        role = AccountRole.entries.single { it.toString() == api.role.name }
+    }
+}
+
+private fun ApiLibraryChange.toProto(): LibraryChange {
+    val api = this
+    return LibraryChange {
+        revision = api.revision
+        items = api.items.map { it.toProto() }
+        removedItemIds = api.removedItemIds
+        shelves = api.shelves.map { it.toProto() }
+        api.shelfOrder?.let { shelfOrder = ShelfOrder { shelfIds = it } }
+        api.cart?.let { cart = Cart { itemIds = it } }
+        api.customStatuses?.let { all -> customStatuses = CustomStatuses { statuses = all.map { it.toProto() } } }
+    }
+}
+
+private fun ApiShelf.toProto(): Shelf {
+    val api = this
+    return Shelf {
+        id = api.id
+        name = api.name
+        itemIds = api.itemIds
+    }
+}
+
+private fun ApiCustomStatus.toProto(): CustomStatus {
+    val api = this
+    return CustomStatus {
+        id = api.id
+        name = api.name
+        color = api.color
+    }
+}
+
+private fun LibraryItem.toProto(): Item {
+    val api = this
+    return Item {
+        id = api.id
+        editionId = api.editionId
+        place = Place {
+            kind = when (val place = api.place) {
+                ItemPlace.Cart -> Place.Kind.Cart(OnCart {})
+                is ItemPlace.OnShelf -> Place.Kind.ShelfId(place.shelfId)
+            }
+        }
+        api.status?.let { ref ->
+            status = ItemStatus {
+                kind = when (ref) {
+                    is StatusRef.BuiltIn ->
+                        ItemStatus.Kind.BuiltIn(BuiltInStatus.entries.single { it.toString() == ref.status.name })
+
+                    is StatusRef.Custom -> ItemStatus.Kind.CustomStatusId(ref.statusId)
+                }
+            }
+        }
+        api.format?.let { value -> format = BookFormat.entries.single { it.toString() == value.name } }
+        reads = api.reads.map { read ->
+            Read {
+                id = read.id
+                content = ReadContent {
+                    date = read.date
+                    read.rating?.let { rating = it }
+                    read.review?.let { review = it }
+                }
+            }
+        }
+        addedAt = api.addedAt.toTimestamp()
+    }
+}
+
+private fun Target.toApi() = ItemTarget(
+    place = when (val kind = place.kind) {
+        is Place.Kind.ShelfId -> ItemPlace.OnShelf(kind.value)
+        is Place.Kind.Cart -> ItemPlace.Cart
+        null -> throw GrpcStatusCode.INVALID_ARGUMENT.asException("The target has no place.")
+    },
+    index = index,
+)
+
+private fun ItemStatus.toApi(): StatusRef = when (val kind = kind) {
+    is ItemStatus.Kind.BuiltIn -> StatusRef.BuiltIn(DomainBuiltInStatus.valueOf(kind.value.toString()))
+    is ItemStatus.Kind.CustomStatusId -> StatusRef.Custom(kind.value)
+    null -> throw GrpcStatusCode.INVALID_ARGUMENT.asException("The status is missing.")
+}
+
+private fun ReadContent.toApi() =
+    ReadRequest(date, rating.takeIf { presence.hasRating }, review.takeIf { presence.hasReview })
+
+private fun BookEdition.toProto(): Edition {
+    val api = this
+    return Edition {
+        id = api.id
+        workId = "work-of-${api.id}"
+        title = api.title
+        api.subtitle?.let { subtitle = it }
+        authors = api.authors
+        api.publisher?.let { publisher = it }
+        api.publishDate?.let { publishDate = it }
+        api.pageCount?.let { pageCount = it }
+        api.language?.let { language = it }
+        api.heightMm?.let { heightMm = it }
+        api.widthMm?.let { widthMm = it }
+        api.thicknessMm?.let { thicknessMm = it }
+        api.isbn10?.let { isbn10 = it }
+        api.isbn13?.let { isbn13 = it }
+        api.cover?.let { cover = it.toProto() }
+        source = api.source.toProto()
+        sourceKey = api.sourceKey
+    }
+}
+
+private fun BookCover.toProto(): Cover {
+    val api = this
+    return Cover {
+        key = api.key
+        width = api.width
+        height = api.height
+        dominantColors = api.dominantColors
+    }
+}
+
+private fun BookSource.toProto() = EditionSource.entries.single { it.toString() == name }
+
+private fun BookCandidate.toProto(): EditionCandidate {
+    val api = this
+    return EditionCandidate {
+        source = api.source.toProto()
+        sourceKey = api.sourceKey
+        title = api.title
+        authors = api.authors
+        api.publishYear?.let { publishYear = it }
+        api.isbn13?.let { isbn13 = it }
+        api.publisher?.let { publisher = it }
+    }
+}
+
+private fun ManualEdition.toApi() = ManualBookRequest(
+    title = title,
+    subtitle = subtitle.takeIf { presence.hasSubtitle },
+    authors = authors,
+    publisher = publisher.takeIf { presence.hasPublisher },
+    publishDate = publishDate.takeIf { presence.hasPublishDate },
+    pageCount = pageCount.takeIf { presence.hasPageCount },
+    language = language.takeIf { presence.hasLanguage },
+    heightMm = heightMm.takeIf { presence.hasHeightMm },
+    widthMm = widthMm.takeIf { presence.hasWidthMm },
+    thicknessMm = thicknessMm.takeIf { presence.hasThicknessMm },
+    coverKey = coverKey.takeIf { presence.hasCoverKey },
+    isbn13 = isbn13.takeIf { presence.hasIsbn13 },
+)

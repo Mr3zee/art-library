@@ -1,0 +1,73 @@
+# Options: https://docs.github.com/en/code-security/reference/supply-chain-security/dependabot-options-reference
+version: 2
+
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      # All artifacts of the Kotlin compiler must have one version.
+      kotlin:
+        patterns: ["org.jetbrains.kotlin:*"]
+      gradle:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # A pinned development build (T-024), with the versions that must match it.
+      - dependency-name: "org.jetbrains.kotlinx:kotlinx-rpc*"
+      - dependency-name: "org.jetbrains.kotlinx:protoc-gen-*"
+      - dependency-name: "org.jetbrains.kotlinx.rpc*"
+      - dependency-name: "io.grpc:*"
+      # The pinned kotlinx-rpc build supports one Kotlin version (D-008).
+      - dependency-name: "org.jetbrains.kotlin:*"
+        update-types: ["version-update:semver-major", "version-update:semver-minor"]
+
+  - package-ecosystem: npm
+    directory: /web
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
+        update-types: [minor, patch]
+    ignore:
+      # The Gradle build creates this package, so it isn't in the repository.
+      - dependency-name: art-library-client
+      # typescript-eslint doesn't support TypeScript 7 (T-029).
+      - dependency-name: typescript
+        update-types: ["version-update:semver-major"]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      github-actions:
+        patterns: ["*"]
+
+  # The base images in `deploy/Dockerfile`. A new major version of Java or Node.js also needs a change of the build.
+  - package-ecosystem: docker
+    directory: /deploy
+    schedule:
+      interval: weekly
+    groups:
+      docker:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: eclipse-temurin
+        update-types: ["version-update:semver-major"]
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
+
+  # The images in `deploy/compose.yaml`. A new major version of Postgres can't read the old data volume.
+  - package-ecosystem: docker-compose
+    directory: /deploy
+    schedule:
+      interval: weekly
+    groups:
+      docker-compose:
+        patterns: ["*"]
+    ignore:
+      - dependency-name: postgres
+        update-types: ["version-update:semver-major"]

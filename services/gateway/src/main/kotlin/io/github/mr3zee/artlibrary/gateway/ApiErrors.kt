@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
@@ -10,12 +11,16 @@ import io.ktor.server.application.install
 import io.ktor.server.application.log
 import io.ktor.server.http.content.HttpStatusCodeContent
 import io.ktor.server.plugins.BadRequestException
+import io.ktor.server.plugins.PayloadTooLargeException
 import io.ktor.server.plugins.UnsupportedMediaTypeException
 import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.ContentTransformationException
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.path
 import io.ktor.server.response.respond
 import kotlinx.coroutines.CancellationException
+import kotlinx.serialization.json.Json
 
 /** Ends the request with an error response. */
 internal class ApiException(
@@ -27,18 +32,39 @@ internal class ApiException(
     override val message: String = message
 }
 
-/** Makes every error response a JSON [ApiError]. */
-internal fun Application.installApiErrors() {
-    install(ContentNegotiation) { json() }
+private val apiJson = Json {
+    encodeDefaults = true
+    // `null` for a property with a default value is the same as an absent property.
+    coerceInputValues = true
+}
+
+/** Makes every error response a JSON [ApiError]. An error that ends the session also deletes [cookie]. */
+internal fun Application.installApiErrors(cookie: SessionCookie) {
+    install(ContentNegotiation) { json(apiJson) }
     install(StatusPages) {
-        exception<ApiException> { call, e -> call.respond(e.status, ApiError(e.code, e.message)) }
-        exception<BadRequestException> { call, _ ->
-            call.respondError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        exception<ApiException> { call, e ->
+            // The response already started. Ktor logs the exception and closes the connection.
+            if (call.response.isCommitted) throw e
+            if (e.status.value >= 500) {
+                val request = call.request
+                call.application.log.warn("{} {} failed: {}", request.httpMethod.value, request.path(), e.status, e)
+            }
+            if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
+            call.respond(e.status, ApiError(e.code, e.message))
         }
+        exception<BadRequestException> { call, e ->
+            // The JSON reader wraps the exception of a body that is too large.
+            if (generateSequence<Throwable>(e) { it.cause }.any { it is PayloadTooLargeException }) {
+                call.respondPayloadTooLarge()
+            } else {
+                call.respondError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+            }
+        }
+        exception<PayloadTooLargeException> { call, _ -> call.respondPayloadTooLarge() }
         exception<ContentTransformationException> { call, _ -> call.respondUnsupportedMediaType() }
         exception<UnsupportedMediaTypeException> { call, _ -> call.respondUnsupportedMediaType() }
         exception<Throwable> { call, e ->
-            if (e is CancellationException) throw e
+            if (e is CancellationException || call.response.isCommitted) throw e
             call.application.log.error("Unexpected error", e)
             call.respondError(HttpStatusCode.InternalServerError, ApiErrorCode.INTERNAL)
         }
@@ -59,6 +85,9 @@ internal fun Application.installApiErrors() {
 
 private suspend fun ApplicationCall.respondUnsupportedMediaType() =
     respondError(HttpStatusCode.UnsupportedMediaType, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE)
+
+private suspend fun ApplicationCall.respondPayloadTooLarge() =
+    respondError(HttpStatusCode.PayloadTooLarge, ApiErrorCode.PAYLOAD_TOO_LARGE)
 
 private suspend fun ApplicationCall.respondError(status: HttpStatusCode, code: ApiErrorCode) =
     respond(status, ApiError(code, defaultMessage(code)))

@@ -2,19 +2,31 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
+import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
+import io.github.mr3zee.artlibrary.gateway.auth.withSession
 import io.github.mr3zee.artlibrary.gateway.books.booksRoutes
+import io.github.mr3zee.artlibrary.gateway.covers.coverRoutes
+import io.github.mr3zee.artlibrary.gateway.library.libraryRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
+import io.netty.channel.ChannelHandlerContext
+import io.netty.handler.timeout.IdleStateEvent
+import io.netty.handler.timeout.IdleStateHandler
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.instrumentation.ktor.v3_0.KtorServerTelemetry
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
 import java.net.BindException
+import java.util.concurrent.TimeUnit.MILLISECONDS
+import kotlin.time.Duration
 
 class Gateway private constructor(
     private val server: EmbeddedServer<*, *>,
@@ -30,11 +42,25 @@ class Gateway private constructor(
         private val log = LoggerFactory.getLogger(Gateway::class.java)
 
         /** @throws StartupException when the port is in use */
-        fun start(config: GatewayConfig, telemetry: OpenTelemetry): Gateway {
+        fun start(config: GatewayConfig, telemetry: OpenTelemetry): Gateway = start(config, telemetry, TimeLimits())
+
+        internal fun start(config: GatewayConfig, telemetry: OpenTelemetry, limits: TimeLimits): Gateway {
             val connections = BackendConnections(config, telemetry)
             try {
-                val server = embeddedServer(Netty, port = config.port, host = config.host) {
-                    gatewayModule(connections.backends, telemetry)
+                val server = embeddedServer(
+                    Netty,
+                    configure = {
+                        connector {
+                            host = config.host
+                            port = config.port
+                        }
+                        channelPipelineConfig = {
+                            addFirst(SilentConnections(limits.silence))
+                            addLast(BodyWatcher())
+                        }
+                    },
+                ) {
+                    gatewayModule(connections.backends, config, telemetry, limits)
                 }
                 server.start(wait = false)
                 return Gateway(server, connections).also {
@@ -49,14 +75,44 @@ class Gateway private constructor(
     }
 }
 
-internal fun Application.gatewayModule(backends: Backends, telemetry: OpenTelemetry) {
+/** @param config only [GatewayConfig.publicUrl] and [GatewayConfig.webDir] have an effect */
+internal fun Application.gatewayModule(
+    backends: Backends,
+    config: GatewayConfig,
+    telemetry: OpenTelemetry,
+    limits: TimeLimits = TimeLimits(),
+) {
+    val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
+    timeLimits = limits
+    limitRequestTime(limits)
     // The first plugin, so that the logs of the other plugins have the trace ID.
     install(KtorServerTelemetry) { setOpenTelemetry(telemetry) }
-    installApiErrors()
+    install(SecurityHeaders)
+    installApiErrors(cookie)
+    install(CrossSiteProtection)
     routing {
         route("/api/v1") {
+            install(RequestBodyLimit) { bodyLimit { MAX_JSON_BYTES } }
             healthRoutes(backends)
-            booksRoutes(backends.catalog)
+            authRoutes(backends.accounts, cookie)
+            withSession(backends.accounts, cookie) {
+                libraryRoutes(backends.library, backends.catalog)
+                booksRoutes(backends.catalog)
+                coverRoutes(backends.catalog)
+            }
         }
+        config.webDir?.let(::webApp)
+    }
+}
+
+/**
+ * Closes a connection without traffic in both directions.
+ *
+ * `requestReadTimeoutSeconds` of Ktor isn't enough: it keeps a connection that has no complete request, and it stops
+ * a slow download, because the client sends nothing during a download.
+ */
+internal class SilentConnections(limit: Duration) : IdleStateHandler(0, 0, limit.inWholeMilliseconds, MILLISECONDS) {
+    override fun channelIdle(context: ChannelHandlerContext, event: IdleStateEvent) {
+        context.close()
     }
 }

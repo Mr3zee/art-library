@@ -1,0 +1,29 @@
+# Technical debt
+
+The coordinator adds an item when a review or a work package reports a problem that doesn't block the merge.
+A maintenance round takes items from this list. See [Roadmap](roadmap.md#maintenance-rounds).
+
+| ID | Item | Area | Found in | Status |
+|---|---|---|---|---|
+| D-001 | A CI run failed in the code generators of kotlinx-rpc with "signal: killed". The cause most likely wasn't a lack of memory: the log has a parse error first. Most likely, two JVMs that started at the same time locked the same performance data file, and one JVM wrote a warning into the generated code. | CI | WP6a | Done. The generators have no performance data file and write warnings to the error output. The heaps of the CI build have a limit of 8 GB in total. |
+| D-002 | `services/all-in-one` compiles the test suites of `shared/client` through a shared source directory. An IDE assigns the directory to one module only. | Build | WP6a review | Done. The suites are in `shared/client-testing`. |
+| D-003 | The build prints three Gradle 10 deprecation warnings for dependencies in multi-string notation. All three come from the kotlinx-rpc plugin, and none from the scripts of this project. | Build | WP1 | Watch. Report the warnings upstream. |
+| D-004 | The repository has no automatic dependency updates. | Build | Coordinator | Done. `.github/dependabot.yml` has weekly updates. kotlinx-rpc and grpc-java stay pinned (T-024). |
+| D-005 | The `kotlin` script in `web/package.json` ends in `rm -rf node_modules/.vite`. Agents can't run the script under the safety rules. Replace the command with a script that deletes this one fixed directory. | Web | WP4 | Open, after WP5d |
+| D-006 | Each library load sends one more `GET /auth/me` to detect another account. Put the account ID in the library response. | Contract | WP5b-1 | Open, after WP5b-1 merges |
+| D-007 | The web bundle is larger than 1 MB. Measure the parts (Kotlin, Ktor client, three.js) and split the code. | Web | WP1, WP5a | Open, after WP5d |
+| D-008 | kotlinx-rpc is a development build (T-024). Upstream changed the server lifecycle and a package name after this build. Plan the upgrade when a release supports the Kotlin version of the project. | Build | WP1 review | Watch |
+| D-009 | The catalog has no test data from the real Google Books service, because no API key exists. Record real answers when a key exists. | Catalog | WP2 | Open, needs a key |
+| D-010 | A session cookie renewal and each cover request call `ResolveSession`. Measure the load of a page with many covers on the real stack. | Gateway | WP3 review | Open |
+| D-011 | The attempt limits of the library service are in memory. Two processes don't share them, and a restart clears them. | Library | WP3 | Open, before the cloud cluster |
+| D-012 | Stored covers aren't served in smaller sizes. A page with many covers downloads images of up to 2,000 pixels. | Catalog | WP2 | Open |
+| D-013 | Merged branches and their local worktrees are still present. Remove them after the stakeholder agrees. | Repository | Coordinator | Needs the stakeholder |
+| D-014 | A gateway on a public address needs a reverse proxy with TLS and a header timeout. No deployment file has it. | Deployment | WP4 review | Open, before the cloud cluster |
+| D-015 | A cover upload without `Content-Length` that breaks in the middle still reaches the catalog. | Gateway | WP4 | Done. The gateway checks that the last chunk arrived. |
+| D-016 | The page policy allows inline `<style>` elements because the design tokens use one. Use a constructable stylesheet and remove `'unsafe-inline'`. | Web, gateway | WP6a | Open, after WP5d |
+| D-017 | The CI job `images` downloads all Gradle dependencies in each run, because the Gradle cache of the Docker build isn't kept. The two Gradle steps take about 4 of the 5 minutes. One run failed because Maven Central answered 429. | CI | M1 | Open |
+| D-018 | `ktor-client-js` brings the npm package `ws` 8.20.1, which has two known vulnerabilities (GHSA-96hv-2xvq-fx4p, GHSA-37g9-w4hg-h9qr). 8.23.0 has the fixes. The browser doesn't use this package. | Web | M1 | Open |
+| D-019 | These tests depend on real time: `StalledRequestTest` (43 seconds in total), `ReconnectingChannelTest.clientWorksSoonAfterLongOutage`, `DatabaseProbeTest.givesUpWhenTheDatabaseDoesNotAnswer`, `CatalogServiceTest.slowFirstSourceLeavesTimeForTheSecond`, `CatalogServiceTest.slowCoverDoesNotFailTheLookup`, and `LargeLibraryTest.loadsLargeLibraryInOneMessage`. They make the build slower, and they can fail on a slow runner. | Tests | M1 | Open |
+| D-020 | Dependabot alerts are off, and GitHub has no list of the Gradle dependencies. So nobody gets a message about a new vulnerability. Turn on the alerts, and submit the dependencies from CI. | Repository | M1 | Needs the stakeholder |
+| D-021 | The npm updates of Dependabot can fail, because `web/package.json` has a dependency on the output of the Gradle build. A Gradle update can also need a manual update of `kotlin-js-store/yarn.lock`. Check the first run after the merge. | Build | M1 | Open |
+| D-022 | When several commits reach `main` during one CI run, GitHub cancels the waiting runs except for the newest one. So a commit on `main` can have no CI result. | CI | M1 | Open |

@@ -30,8 +30,10 @@ jobs:
           cache-provider: basic
 
       # The web build below uses the Kotlin/JS package that this step creates.
+      # The runner has 4 processors and 16 GB. The limits are for Gradle, for its two Kotlin daemons, which get the
+      # same heap, and for the tests, with 512 MB for each worker. The heaps together have at most 8 GB.
       - name: Build and test Kotlin
-        run: ./gradlew build
+        run: ./gradlew build --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -94,13 +96,19 @@ jobs:
           curl --fail --silent --show-error http://127.0.0.1:8480/api/v1/health
           curl --fail --silent --show-error http://127.0.0.1:8480/api/v1/ready
 
-      - name: Build the all-in-one image
-        run: docker build --file deploy/Dockerfile --target all-in-one .
+      - name: Register, add a book, and load the web app
+        run: deploy/smoke-test.sh
+
+      - name: Check the all-in-one image with new data
+        run: |
+          docker compose down --volumes
+          docker compose up --build --detach --wait --wait-timeout 180 all-in-one
+          deploy/smoke-test.sh
 
       - name: Show the logs
         if: failure()
-        run: docker compose logs
+        run: docker compose --profile all-in-one logs
 
       - name: Remove the containers
         if: always()
-        run: docker compose down --volumes
+        run: docker compose --profile all-in-one down --volumes

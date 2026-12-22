@@ -1,0 +1,159 @@
+package io.github.mr3zee.artlibrary.gateway.auth
+
+import com.google.protobuf.kotlin.toInstant
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
+import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
+import io.github.mr3zee.artlibrary.api.auth.Invite
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.auth.UpdateProfileRequest
+import io.github.mr3zee.artlibrary.domain.optionalText
+import io.github.mr3zee.artlibrary.domain.validateDisplayName
+import io.github.mr3zee.artlibrary.domain.validatePassword
+import io.github.mr3zee.artlibrary.domain.validateUserName
+import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.orBadRequest
+import io.github.mr3zee.artlibrary.gateway.receiveJson
+import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
+import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.ktor.http.HttpStatusCode
+import io.ktor.server.application.install
+import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.ktor.server.response.respond
+import io.ktor.server.routing.Route
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+import io.ktor.server.routing.put
+import io.ktor.server.routing.route
+import kotlinx.rpc.grpc.GrpcStatusCode
+import io.github.mr3zee.artlibrary.library.v1.Account as ProtoAccount
+import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
+import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest as ProtoChangePasswordRequest
+import io.github.mr3zee.artlibrary.library.v1.RegisterRequest as ProtoRegisterRequest
+import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest as ProtoUpdateProfileRequest
+
+/** Everyone can send a body to these routes, so the limit is small. */
+private const val MAX_AUTH_BYTES = 16L * 1024
+
+internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
+    get("/instance") {
+        val info = grpcCall { accounts.getInstanceInfo(GetInstanceInfoRequest {}) }
+        call.respond(InstanceInfo(info.name, info.registrationMode.toApi(), info.hasAccounts))
+    }
+    route("/auth") {
+        install(RequestBodyLimit) { bodyLimit { MAX_AUTH_BYTES } }
+
+        post("/register") {
+            val message = call.receiveJson<RegisterRequest>().toProto()
+            val codes = mapOf(
+                GrpcStatusCode.PERMISSION_DENIED to ApiErrorCode.REGISTRATION_CLOSED,
+                GrpcStatusCode.NOT_FOUND to ApiErrorCode.INVALID_INVITE,
+                GrpcStatusCode.ALREADY_EXISTS to ApiErrorCode.USER_NAME_TAKEN,
+            )
+            val response = grpcCall(codes) { accounts.register(message) }
+            cookie.set(call, response.sessionToken)
+            call.respond(HttpStatusCode.Created, response.account.toApi())
+        }
+        post("/login") {
+            val request = call.receiveJson<LoginRequest>()
+            val codes = mapOf(GrpcStatusCode.UNAUTHENTICATED to ApiErrorCode.INVALID_CREDENTIALS)
+            val response = grpcCall(codes) {
+                accounts.authenticate(
+                    AuthenticateRequest {
+                        userName = request.userName
+                        password = request.password
+                    },
+                )
+            }
+            cookie.set(call, response.sessionToken)
+            call.respond(response.account.toApi())
+        }
+        post("/logout") {
+            cookie.read(call)?.let { token ->
+                grpcCall { accounts.endSession(EndSessionRequest { sessionToken = token }) }
+            }
+            if (cookie.isIn(call)) cookie.delete(call)
+            call.respond(HttpStatusCode.NoContent)
+        }
+        withSession(accounts, cookie) { accountRoutes(accounts, cookie) }
+    }
+}
+
+private fun Route.accountRoutes(accounts: AccountService, cookie: SessionCookie) {
+    get("/me") {
+        cookie.set(call, call.session.token)
+        call.respond(call.session.account)
+    }
+    put("/profile") {
+        val name = validateDisplayName(call.receiveJson<UpdateProfileRequest>().displayName).orBadRequest()
+        val response = grpcCall {
+            accounts.updateProfile(
+                ProtoUpdateProfileRequest {
+                    accountId = call.accountId
+                    displayName = name
+                },
+            )
+        }
+        call.respond(response.account.toApi())
+    }
+    put("/password") {
+        val request = call.receiveJson<ChangePasswordRequest>()
+        val validPassword = validatePassword(request.newPassword).orBadRequest()
+        grpcCall(mapOf(GrpcStatusCode.PERMISSION_DENIED to ApiErrorCode.WRONG_PASSWORD)) {
+            accounts.changePassword(
+                ProtoChangePasswordRequest {
+                    accountId = call.accountId
+                    sessionToken = call.session.token
+                    currentPassword = request.currentPassword
+                    newPassword = validPassword
+                },
+            )
+        }
+        call.respond(HttpStatusCode.NoContent)
+    }
+    post("/invites") {
+        val response = grpcCall { accounts.createInvite(CreateInviteRequest { accountId = call.accountId }) }
+        call.respond(HttpStatusCode.Created, Invite(response.code, response.expiresAt.toInstant()))
+    }
+}
+
+private fun RegisterRequest.toProto(): ProtoRegisterRequest {
+    val validUserName = validateUserName(userName).orBadRequest()
+    val validPassword = validatePassword(password).orBadRequest()
+    val validDisplayName = validateDisplayName(displayName).orBadRequest()
+    val invite = optionalText(inviteCode)
+    return ProtoRegisterRequest {
+        userName = validUserName
+        password = validPassword
+        displayName = validDisplayName
+        invite?.let { inviteCode = it }
+    }
+}
+
+internal fun ProtoAccount.toApi() = Account(
+    id = id,
+    userName = userName,
+    displayName = displayName,
+    role = when (val role = role) {
+        ProtoAccountRole.MEMBER -> AccountRole.MEMBER
+        ProtoAccountRole.ADMINISTRATOR -> AccountRole.ADMINISTRATOR
+        ProtoAccountRole.UNSPECIFIED, is ProtoAccountRole.UNRECOGNIZED -> error("The library returned the role $role.")
+    },
+)
+
+private fun ProtoRegistrationMode.toApi(): RegistrationMode = when (this) {
+    ProtoRegistrationMode.OPEN -> RegistrationMode.OPEN
+    ProtoRegistrationMode.INVITE -> RegistrationMode.INVITE
+    ProtoRegistrationMode.CLOSED -> RegistrationMode.CLOSED
+    ProtoRegistrationMode.UNSPECIFIED, is ProtoRegistrationMode.UNRECOGNIZED ->
+        error("The library returned the registration mode $this.")
+}
