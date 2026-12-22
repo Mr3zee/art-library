@@ -68,19 +68,23 @@ class StalledRequestTest {
         fun stop() = gateway.close()
 
         /** Sends a complete upload. Returns the first line of the answer. */
-        private fun upload(size: Int): String = connect().use { socket ->
-            socket.getOutputStream().write(post("covers", "image/png", length = size) + ByteArray(size))
+        private fun upload(size: Int): String = send(post("covers", "image/png", length = size) + ByteArray(size))
+
+        private fun send(request: ByteArray): String = connect().use { socket ->
+            socket.getOutputStream().write(request)
             socket.getInputStream().bufferedReader().readLine()
         }
 
         /** The timeout only ends a test that hangs. */
         private fun connect() = Socket("127.0.0.1", gateway.port).apply { soTimeout = 60_000 }
 
-        private fun post(path: String, contentType: String, length: Int = 1_000_000, cookie: Boolean = true) =
+        /** @param length `null` for a body in chunks */
+        private fun post(path: String, contentType: String, length: Int? = 1_000_000, cookie: Boolean = true) =
             buildString {
                 append("POST /api/v1/$path HTTP/1.1\r\nHost: localhost\r\nContent-Type: $contentType\r\n")
                 if (cookie) append("Cookie: art_library_session=${TOKEN.encodeURLParameter()}\r\n")
-                append("Content-Length: $length\r\n\r\n")
+                append(if (length == null) "Transfer-Encoding: chunked" else "Content-Length: $length")
+                append("\r\n\r\n")
             }.toByteArray()
     }
 
@@ -144,16 +148,26 @@ class StalledRequestTest {
 
     @Test
     fun storesNoCoverOfBrokenUpload() {
+        val inChunks = post("covers", "image/png", length = null)
+        val broken = listOf(
+            post("covers", "image/png", length = 300_000) + ByteArray(3),
+            // In the middle of a chunk, and before the last chunk.
+            inChunks + chunk(300_000).copyOf(1_000),
+            inChunks + chunk(300_000),
+        )
         sessionChecks.clear()
         uploads.clear()
-        connect().use { socket ->
-            socket.getOutputStream().write(post("covers", "image/png", length = 300_000) + ByteArray(3))
+        for (request in broken) connect().use { socket ->
+            socket.getOutputStream().write(request)
             // The gateway reads the body after it has the session.
             assertEquals(TOKEN, sessionChecks.poll(60, SECONDS))
         }
-        // Without the check, the gateway sends the 3 bytes at once.
+        // Without the check, the gateway sends the incomplete images at once.
         assertEquals(null, uploads.poll(1, SECONDS))
         assertContains(upload(size = 300_000), " 400 ")
-        assertEquals(listOf(300_000), uploads.toList())
+        assertContains(send(inChunks + chunk(200_000) + chunk(100_000) + chunk(0)), " 400 ")
+        assertEquals(listOf(300_000, 300_000), uploads.toList())
     }
+
+    private fun chunk(size: Int) = "${size.toString(16)}\r\n".toByteArray() + ByteArray(size) + "\r\n".toByteArray()
 }
