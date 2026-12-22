@@ -1,0 +1,660 @@
+package io.github.mr3zee.artlibrary.library
+
+import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
+import io.github.mr3zee.artlibrary.library.v1.BookFormat
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CustomStatus
+import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.LibraryChange
+import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.presence
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.GrpcStatusException
+import kotlinx.rpc.grpc.status
+import kotlinx.rpc.grpc.statusCode
+import org.junit.jupiter.api.AfterAll
+
+/** The rules of `MemoryLibraryApiTest` in `shared/client`, and the rules that only the service has. */
+class LibraryServiceTest {
+    companion object {
+        private val server = TestServer()
+        private val accounts = AtomicInteger()
+
+        @AfterAll
+        @JvmStatic
+        fun stop() = server.close()
+    }
+
+    private val unread = builtIn(BuiltInStatus.UNREAD)
+    private val read = builtIn(BuiltInStatus.READ)
+    private val unknown = Uuid.random().toString()
+
+    private lateinit var calls: AccountCalls
+    private lateinit var client: ClientLibrary
+
+    private suspend fun newAccount() =
+        AccountCalls(server.library, server.register("user${accounts.incrementAndGet()}").account.id)
+
+    /** At the end, the state from the changes is the stored state. So a call that failed changed nothing. */
+    private fun test(block: suspend () -> Unit) = runBlocking {
+        calls = newAccount()
+        client = ClientLibrary(calls.get())
+        block()
+        assertEquals(ClientLibrary(calls.get()), client)
+    }
+
+    private fun LibraryChange.applied(): LibraryChange = also { client = client.with(it) }
+
+    /** Checks the parts of the change. */
+    private fun LibraryChange.assertParts(
+        items: Collection<String> = emptyList(),
+        removed: Collection<String> = emptyList(),
+        shelves: Collection<String> = emptyList(),
+        order: Boolean = false,
+        cart: Boolean = false,
+        statuses: Boolean = false,
+    ) {
+        assertEquals(items.toSet(), this.items.map { it.id }.toSet())
+        assertEquals(removed.toList(), removedItemIds)
+        assertEquals(shelves.toSet(), this.shelves.map { it.id }.toSet())
+        assertEquals(shelves.size, this.shelves.size)
+        assertEquals(order, presence.hasShelfOrder)
+        assertEquals(cart, presence.hasCart)
+        assertEquals(statuses, presence.hasCustomStatuses)
+    }
+
+    private fun firstShelf() = client.shelves.first().id
+    private fun onShelf(id: String = firstShelf()) = shelf(id)
+    private fun item(id: String): Item = client.items.getValue(id)
+    private fun itemsOf(shelfId: String) = client.shelves.single { it.id == shelfId }.itemIds
+    private fun Item.statusOrNull() = if (presence.hasStatus) status else null
+
+    private suspend fun add(place: Place = onShelf(), index: Int = Int.MAX_VALUE): String =
+        calls.addItem(place, index).also { it.change.applied() }.itemId
+
+    private suspend fun addShelf(index: Int = Int.MAX_VALUE): String =
+        calls.createShelf("S", index).also { it.change.applied() }.shelfId
+
+    private suspend fun move(itemId: String, place: Place, index: Int) = calls.moveItem(itemId, place, index).applied()
+
+    private suspend fun addRead(itemId: String, date: String, rating: Int? = null, review: String? = null): String =
+        calls.addRead(itemId, content(date, rating, review)).also { it.change.applied() }.readId
+
+    private suspend fun addStatus(name: String = "Lent", color: String = "#aabbcc"): String =
+        calls.createStatus(name, color).also { it.change.applied() }.statusId
+
+    private suspend fun invalid(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.INVALID_ARGUMENT, call)
+    private suspend fun notFound(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.NOT_FOUND, call)
+    private suspend fun conflict(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.FAILED_PRECONDITION, call)
+
+    // Items.
+
+    @Test
+    fun addsItemAtIndex() = test {
+        val first = add()
+        val second = add(index = 0)
+        val third = add(index = 1)
+        assertEquals(listOf(second, third, first), itemsOf(firstShelf()))
+        assertEquals(unread, item(first).status)
+        assertFalse(item(first).presence.hasFormat)
+
+        val added = calls.addItem(CART, 0)
+        added.change.applied().assertParts(items = listOf(added.itemId), cart = true)
+        assertEquals(listOf(added.itemId), client.cart)
+        assertEquals(null, item(added.itemId).statusOrNull())
+        assertEquals(CART, item(added.itemId).place)
+        calls.addItem(onShelf(), 0).let {
+            it.change.applied().assertParts(items = listOf(it.itemId), shelves = listOf(firstShelf()))
+        }
+    }
+
+    @Test
+    fun rejectsSecondItemWithSameEdition() = test {
+        val edition = Uuid.random().toString()
+        calls.addItem(CART, 0, edition).change.applied()
+        for (place in listOf(CART, onShelf())) for (id in listOf(edition, edition.uppercase())) {
+            assertStatus(GrpcStatusCode.ALREADY_EXISTS) { calls.addItem(place, 0, id) }
+        }
+        notFound { calls.addItem(shelf(unknown), 0, edition) }
+    }
+
+    @Test
+    fun rejectsWrongTarget() = test {
+        val item = add()
+        invalid { calls.addItem(CART, -1) }
+        invalid { calls.addItem(shelf("x"), -1) }
+        invalid { calls.addItem(shelf("x"), 0, edition = "x") }
+        invalid { calls.addItem(Place {}, 0) }
+        invalid { calls.moveItem(item, CART, -1) }
+        invalid { calls.moveItem("x", Place {}, 0) }
+        invalid { server.library.addItem(AddItemRequest { editionId = unknown }) }
+        invalid { server.library.moveItem(MoveItemRequest { itemId = item }) }
+        for (id in listOf("x", "", unknown)) {
+            notFound { calls.addItem(shelf(id), 0) }
+            notFound { calls.moveItem(item, shelf(id), 0) }
+            notFound { calls.moveItem(id, CART, 0) }
+        }
+    }
+
+    @Test
+    fun indexRefersToListWithoutMovedItem() = test {
+        val (a, b, c) = List(3) { add() }
+        for ((index, expected) in listOf(
+            1 to listOf(b, a, c),
+            2 to listOf(b, c, a),
+            0 to listOf(a, b, c),
+            100 to listOf(b, c, a),
+            2 to listOf(b, c, a),
+        )) {
+            move(a, onShelf(), index).assertParts(items = listOf(a), shelves = listOf(firstShelf()))
+            assertEquals(expected, itemsOf(firstShelf()))
+        }
+    }
+
+    @Test
+    fun movesInsideCart() = test {
+        val (a, b) = List(2) { add(CART) }
+        move(b, CART, index = 0).assertParts(items = listOf(b), cart = true)
+        assertEquals(listOf(b, a), client.cart)
+        assertEquals(null, item(b).statusOrNull())
+    }
+
+    @Test
+    fun keepsStatusBetweenShelves() = test {
+        val other = addShelf()
+        val (first, item, last) = List(3) { add() }
+        val dropped = builtIn(BuiltInStatus.DROPPED)
+        calls.setStatus(item, dropped).applied().assertParts(items = listOf(item))
+        move(item, onShelf(other), index = 0).assertParts(items = listOf(item), shelves = listOf(firstShelf(), other))
+        assertEquals(dropped, item(item).status)
+        assertEquals(onShelf(other), item(item).place)
+        assertEquals(listOf(first, last), itemsOf(firstShelf()))
+    }
+
+    @Test
+    fun changesStatusBetweenCartAndShelf() = test {
+        val item = add(CART)
+        val addedAt = item(item).addedAt
+        calls.setFormat(item, BookFormat.PAPER).applied()
+        move(item, onShelf(), index = 0).assertParts(listOf(item), shelves = listOf(firstShelf()), cart = true)
+        assertEquals(unread, item(item).status)
+
+        calls.setStatus(item, custom(addStatus())).applied()
+        move(item, CART, index = 0)
+        assertEquals(null, item(item).statusOrNull())
+        assertEquals(BookFormat.PAPER, item(item).format)
+        move(item, onShelf(), index = 0)
+        assertEquals(unread, item(item).status)
+        assertEquals(addedAt, item(item).addedAt)
+    }
+
+    @Test
+    fun rejectsMoveToCartWithReads() = test {
+        val item = add()
+        val readId = addRead(item, "2020")
+        conflict { calls.moveItem(item, CART, 0) }
+        calls.deleteRead(readId).applied()
+        move(item, CART, index = 0)
+        assertEquals(listOf(item), client.cart)
+    }
+
+    @Test
+    fun removesItem() = test {
+        val (first, item, last) = List(3) { add() }
+        val wish = add(CART)
+        addRead(item, "2020")
+        calls.removeItem(item).applied().assertParts(removed = listOf(item), shelves = listOf(firstShelf()))
+        assertEquals(listOf(first, last), itemsOf(firstShelf()))
+        calls.removeItem(wish).applied().assertParts(removed = listOf(wish), cart = true)
+        for (id in listOf(item, "x")) notFound { calls.removeItem(id) }
+    }
+
+    // Status and format.
+
+    @Test
+    fun setsEveryStatus() = test {
+        val item = add()
+        for (status in BuiltInStatus.entries - BuiltInStatus.UNSPECIFIED) {
+            calls.setStatus(item, builtIn(status)).applied()
+            assertEquals(builtIn(status), item(item).status)
+        }
+        val status = addStatus()
+        calls.setStatus(item, custom(status.uppercase())).applied()
+        assertEquals(custom(status), item(item).status)
+
+        val unspecified = builtIn(BuiltInStatus.UNSPECIFIED)
+        for (wrong in listOf(ItemStatus {}, unspecified, builtIn(BuiltInStatus.UNRECOGNIZED(9)))) {
+            invalid { calls.setStatus("x", wrong) }
+        }
+        for (id in listOf("x", "", unknown)) notFound { calls.setStatus(item, custom(id)) }
+        notFound { calls.setStatus("x", read) }
+    }
+
+    @Test
+    fun itemOnCartHasNoStatusAndNoReads() = test {
+        val wish = add(CART)
+        conflict { calls.setStatus(wish, read) }
+        conflict { calls.addRead(wish, content("2020")) }
+    }
+
+    @Test
+    fun setsAndDeletesFormat() = test {
+        for (item in listOf(add(), add(CART))) {
+            for (format in listOf(BookFormat.PAPER, BookFormat.EBOOK, BookFormat.AUDIOBOOK)) {
+                calls.setFormat(item, format).applied().assertParts(items = listOf(item))
+                assertEquals(format, item(item).format)
+            }
+            calls.setFormat(item, null).applied()
+            assertFalse(item(item).presence.hasFormat)
+        }
+        for (wrong in listOf(BookFormat.UNSPECIFIED, BookFormat.UNRECOGNIZED(9))) {
+            invalid { calls.setFormat("x", wrong) }
+        }
+        notFound { calls.setFormat("x", null) }
+    }
+
+    // Reads.
+
+    @Test
+    fun newReadFinishesUnreadAndReadingBooks() = test {
+        val custom = custom(addStatus())
+        val postponed = builtIn(BuiltInStatus.POSTPONED)
+        val dropped = builtIn(BuiltInStatus.DROPPED)
+        val expected = listOf(
+            unread to read,
+            builtIn(BuiltInStatus.READING) to read,
+            read to read,
+            postponed to postponed,
+            dropped to dropped,
+            custom to custom,
+        )
+        for ((before, after) in expected) {
+            val item = add()
+            calls.setStatus(item, before).applied()
+            val added = calls.addRead(item, content("2020"))
+            added.change.applied().assertParts(items = listOf(item))
+            assertEquals(after, item(item).status)
+        }
+    }
+
+    @Test
+    fun returnsNewestReadFirst() = test {
+        val item = add()
+        val march = addRead(item, "2020-03")
+        val year = addRead(item, "2020")
+        val day = addRead(item, "2020-03-01")
+        val old = addRead(item, "2019-12-31")
+        val secondMarch = addRead(item, "2020-03")
+        assertEquals(listOf(day, secondMarch, march, year, old), item(item).reads.map { it.id })
+
+        calls.updateRead(old, content("2020-03")).applied()
+        assertEquals(listOf(day, secondMarch, old, march, year), item(item).reads.map { it.id })
+    }
+
+    @Test
+    fun updateAndDeleteOfReadKeepStatus() = test {
+        val item = add()
+        val readId = addRead(item, "2020", rating = 8, review = " Good.\nVery. ")
+        assertEquals(content("2020", 8, "Good.\nVery."), item(item).reads.single().content)
+        calls.setStatus(item, unread).applied()
+
+        calls.updateRead(readId, content("2021", review = " ")).applied().assertParts(items = listOf(item))
+        assertEquals(content("2021"), item(item).reads.single().content)
+        assertEquals(unread, item(item).status)
+
+        calls.setStatus(item, read).applied()
+        calls.deleteRead(readId).applied().assertParts(items = listOf(item))
+        assertEquals(emptyList(), item(item).reads)
+        assertEquals(read, item(item).status)
+        for (id in listOf(readId, "x")) {
+            notFound { calls.deleteRead(id) }
+            notFound { calls.updateRead(id, content("2021")) }
+        }
+    }
+
+    @Test
+    fun rejectsWrongRead() = test {
+        val item = add()
+        val readId = addRead(item, "9999-12-31", rating = 10, review = "ж".repeat(LibraryLimits.REVIEW_MAX_LENGTH))
+        val wrong = listOf(
+            content(""),
+            content("2020-02-30"),
+            content("0000"),
+            content("2020", rating = 0),
+            content("2020", rating = 11),
+            content("2020", review = "a".repeat(LibraryLimits.REVIEW_MAX_LENGTH + 1)),
+            content("2020", review = "a\u0000"),
+        )
+        for (read in wrong) {
+            invalid { calls.addRead(item, read) }
+            invalid { calls.updateRead(readId, read) }
+        }
+    }
+
+    // Shelves.
+
+    @Test
+    fun createsAndMovesShelves() = test {
+        val a = firstShelf()
+        val b = addShelf()
+        val created = calls.createShelf(" S ", 0)
+        val c = created.shelfId
+        created.change.applied().assertParts(shelves = listOf(c), order = true)
+        assertEquals("S", client.shelves.first().name)
+        assertEquals(listOf(c, a, b), client.shelves.map { it.id })
+        calls.moveShelf(c, 1).applied().assertParts(order = true)
+        assertEquals(listOf(a, c, b), client.shelves.map { it.id })
+        calls.moveShelf(a, 100).applied()
+        assertEquals(listOf(c, b, a), client.shelves.map { it.id })
+
+        invalid { calls.createShelf("S", -1) }
+        invalid { calls.createShelf(" ", 0) }
+        invalid { calls.moveShelf("x", -1) }
+        notFound { calls.moveShelf("x", 0) }
+    }
+
+    @Test
+    fun renamesShelf() = test {
+        val item = add()
+        calls.renameShelf(firstShelf(), " Poetry ").applied().assertParts(shelves = listOf(firstShelf()))
+        assertEquals("Poetry", client.shelves.single().name)
+        assertEquals(listOf(item), client.shelves.single().itemIds)
+        invalid { calls.renameShelf("x", " ") }
+        invalid { calls.renameShelf(firstShelf(), "a".repeat(LibraryLimits.SHELF_NAME_MAX_LENGTH + 1)) }
+        notFound { calls.renameShelf("x", "Poetry") }
+    }
+
+    @Test
+    fun reordersShelfWithAllItemsOnly() = test {
+        val (a, b, c) = List(3) { add() }
+        val wish = add(CART)
+        calls.reorderShelf(firstShelf(), listOf(c, a, b)).applied().assertParts(shelves = listOf(firstShelf()))
+        assertEquals(listOf(c, a, b), itemsOf(firstShelf()))
+        val wrong = listOf(listOf(a, b), listOf(a, b, b), listOf(a, b, c, c), listOf(a, b, "x"), listOf(a, b, wish))
+        for (order in wrong + listOf(emptyList())) conflict { calls.reorderShelf(firstShelf(), order) }
+        notFound { calls.reorderShelf("x", emptyList()) }
+    }
+
+    @Test
+    fun deletesShelfAndMovesItems() = test {
+        val a = firstShelf()
+        val b = addShelf()
+        val onB = add(shelf(b))
+        val (first, second) = List(2) { add(shelf(a)) }
+        addRead(first, "2020")
+
+        conflict { calls.deleteShelf(a) }
+        conflict { calls.deleteShelf(a, " ") }
+        for (same in listOf(a, a.uppercase(), " $a ")) invalid { calls.deleteShelf(a, same) }
+        invalid { calls.deleteShelf("x", "x") }
+        notFound { calls.deleteShelf(a, "x") }
+        notFound { calls.deleteShelf("x", b) }
+        calls.deleteShelf(a, b).applied()
+            .assertParts(items = listOf(first, second), shelves = listOf(b), order = true)
+        assertEquals(listOf(b), client.shelves.map { it.id })
+        assertEquals(listOf(onB, first, second), itemsOf(b))
+        assertEquals(shelf(b), item(first).place)
+    }
+
+    @Test
+    fun deletesEmptyShelfButNotTheOnlyShelf() = test {
+        val a = firstShelf()
+        val b = addShelf(0)
+        val c = addShelf()
+        calls.deleteShelf(b).applied().assertParts(order = true)
+        calls.deleteShelf(c, a).applied().assertParts(order = true)
+        assertEquals(listOf(a), client.shelves.map { it.id })
+        conflict { calls.deleteShelf(a) }
+        notFound { calls.deleteShelf(a, b) }
+        notFound { calls.deleteShelf(b) }
+    }
+
+    // Custom statuses.
+
+    @Test
+    fun managesCustomStatuses() = test {
+        val created = calls.createStatus(" Lent ", "#AABBCC")
+        created.change.applied().assertParts(statuses = true)
+        val first = created.statusId
+        val second = addStatus("Lent", "#000000")
+        calls.updateStatus(first, "Gift", "#FFFFFF").applied().assertParts(statuses = true)
+        assertEquals(listOf(first to "Gift", second to "Lent"), client.statuses.map { it.id to it.name })
+        assertEquals(CustomStatus {
+            id = first
+            name = "Gift"
+            color = "#ffffff"
+        }, client.statuses.first())
+        invalid { calls.createStatus("", "#000000") }
+        invalid { calls.createStatus("A", "red") }
+        invalid { calls.updateStatus("x", "A", "red") }
+        notFound { calls.updateStatus("x", "A", "#000000") }
+    }
+
+    @Test
+    fun replacesDeletedCustomStatus() = test {
+        val status = addStatus()
+        val (lent, other) = List(2) { add() }
+        calls.setStatus(lent, custom(status)).applied()
+        addRead(lent, "2020")
+
+        invalid { calls.deleteStatus("x", BuiltInStatus.UNSPECIFIED) }
+        calls.deleteStatus(status, BuiltInStatus.DROPPED).applied().assertParts(items = listOf(lent), statuses = true)
+        assertEquals(builtIn(BuiltInStatus.DROPPED), item(lent).status)
+        assertEquals(unread, item(other).status)
+        assertEquals(emptyList(), client.statuses)
+        notFound { calls.deleteStatus(status, BuiltInStatus.READ) }
+        calls.deleteStatus(addStatus(), BuiltInStatus.READ).applied().assertParts(statuses = true)
+    }
+
+    @Test
+    fun limitsCustomStatuses() = test {
+        repeat(LibraryLimits.MAX_CUSTOM_STATUSES) { addStatus() }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { calls.createStatus("A", "#aabbcc") }
+        invalid { calls.createStatus("", "#aabbcc") }
+    }
+
+    // Revisions and the order of the checks.
+
+    @Test
+    fun revisionIncreasesByOneForEachStoredChange() = test {
+        assertEquals(0, client.revision)
+        val item = add()
+        assertEquals(1, client.revision)
+        // The same value again also counts.
+        assertEquals(2, calls.setStatus(item, unread).applied().revision)
+        assertEquals(3, move(item, onShelf(), 0).revision)
+        notFound { calls.setStatus("x", unread) }
+        assertEquals(3, calls.get().revision)
+    }
+
+    @Test
+    fun reportsFirstErrorInDocumentedOrder() = test {
+        val wish = add(CART)
+        // A wrong value and an unknown ID.
+        invalid { calls.addRead("x", content("2020", rating = 11)) }
+        invalid { calls.updateRead("x", content("2020", rating = 11)) }
+        invalid { calls.moveItem("x", CART, -1) }
+        // A wrong value and a wrong state.
+        invalid { calls.addRead(wish, content("tomorrow")) }
+        // An unknown ID and a wrong state.
+        notFound { calls.setStatus(wish, custom("x")) }
+        notFound { calls.deleteShelf(firstShelf(), "x") }
+    }
+
+    // Accounts.
+
+    @Test
+    fun rejectsUnknownAccountInEveryCall() = test {
+        for (account in listOf(unknown, "x", "")) with(AccountCalls(server.library, account)) {
+            val item = "x"
+            val calls = listOf<suspend () -> Unit>(
+                { get() },
+                { addItem(CART, 0) },
+                { createShelf("S", 0) },
+                { createStatus("A", "#aabbcc") },
+            ) + entityCalls(item, item, item, item)
+            assertEquals(1, calls.map { notFound(it) }.distinct().size)
+            invalid { createShelf("", 0) }
+        }
+    }
+
+    @Test
+    fun entitiesOfAnotherAccountDoNotExist() = test {
+        val item = add()
+        val readId = addRead(item, "2020")
+        val status = addStatus()
+        val bob = newAccount()
+        val before = ClientLibrary(bob.get())
+        val own = bob.entityCalls(item, readId, firstShelf(), status).map { notFound(it) }
+        val none = bob.entityCalls(unknown, unknown, unknown, unknown).map { notFound(it) }
+        assertEquals(none, own)
+        notFound { bob.addItem(onShelf(), 0) }
+        assertEquals(before, ClientLibrary(bob.get()))
+
+        // The second ID of a call.
+        val bobsItem = bob.addItem(CART, 0, item(item).editionId).itemId
+        notFound { bob.moveItem(bobsItem, onShelf(), 0) }
+        bob.moveItem(bobsItem, shelf(before.shelves.single().id), 0)
+        notFound { bob.setStatus(bobsItem, custom(status)) }
+        val second = bob.createShelf("S", 0).shelfId
+        notFound { bob.deleteShelf(second, firstShelf()) }
+        conflict { bob.reorderShelf(before.shelves.single().id, listOf(item)) }
+    }
+
+    private fun AccountCalls.entityCalls(item: String, read: String, shelf: String, status: String) =
+        listOf<suspend () -> Unit>(
+            { moveItem(item, CART, 0) },
+            { removeItem(item) },
+            { setStatus(item, unread) },
+            { setFormat(item, null) },
+            { addRead(item, content("2020")) },
+            { updateRead(read, content("2020")) },
+            { deleteRead(read) },
+            { renameShelf(shelf, "S") },
+            { moveShelf(shelf, 0) },
+            { reorderShelf(shelf, listOf(item)) },
+            { deleteShelf(shelf) },
+            { updateStatus(status, "A", "#aabbcc") },
+            { deleteStatus(status, BuiltInStatus.READ) },
+        )
+
+    // Changes at the same time.
+
+    @Test
+    fun parallelChangesKeepRevisionAndPositions() = test {
+        val other = addShelf()
+        val items = List(12) { add() }
+        val start = client.revision
+
+        val changes = inParallel(60) { index ->
+            val item = items[index % items.size]
+            when (index % 5) {
+                0 -> calls.addItem(if (index % 2 == 0) onShelf() else CART, index % 7).change
+                1 -> calls.moveItem(item, onShelf(other), index % 4)
+                2 -> calls.moveItem(item, onShelf(), index % 4)
+                3 -> calls.setStatus(item, read)
+                else -> calls.createShelf("S", index % 3).change
+            }
+        }.sortedBy { it.revision }
+        assertEquals((1..60L).map { start + it }, changes.map { it.revision })
+        // In the order of the revisions, the changes give the stored library.
+        for (change in changes) change.applied()
+
+        val account = client.items.keys.first()
+        val positions = server.select(
+            "SELECT shelf_id, position FROM item " +
+                "WHERE account_id = (SELECT account_id FROM item WHERE id = '$account') ORDER BY position",
+        ) { it.getString(1) to it.getInt(2) }.groupBy({ it.first }, { it.second })
+        for ((_, list) in positions) assertEquals(list.indices.toList(), list)
+    }
+
+    @Test
+    fun parallelAddOfOneEditionCreatesOneItem() = test {
+        val edition = Uuid.random().toString()
+        val results = inParallel(10) { runCatching { calls.addItem(if (it % 2 == 0) CART else onShelf(), 0, edition) } }
+        results.mapNotNull { it.getOrNull() }.single().change.applied()
+        val codes = results.mapNotNull { (it.exceptionOrNull() as GrpcStatusException?)?.status?.statusCode }
+        assertEquals(List(9) { GrpcStatusCode.ALREADY_EXISTS }, codes)
+        assertEquals(1, client.items.size)
+    }
+
+    @Test
+    fun libraryAndRevisionAreFromTheSameMoment() = test {
+        // The revision is the number of items, because each change adds one item.
+        coroutineScope {
+            val writes = async { repeat(60) { add(index = 0) } }
+            while (writes.isActive) {
+                val library = calls.get()
+                assertEquals(library.revision, library.items.size.toLong())
+                assertEquals(library.items.map { it.id }.toSet(), library.shelves.single().itemIds.toSet())
+            }
+            writes.await()
+        }
+    }
+
+    @Test
+    fun changeThatFailsAtCommitRunsOnce() = TestServer().use { server ->
+        runBlocking {
+            val calls = AccountCalls(server.library, server.register("ann").account.id)
+            // A rollback doesn't reset a sequence, so it counts the attempts.
+            server.execute("CREATE SEQUENCE attempts")
+            server.execute(
+                "CREATE FUNCTION fail_commit() RETURNS trigger LANGUAGE plpgsql AS " +
+                    "'BEGIN PERFORM nextval(''attempts''); RAISE EXCEPTION ''No commit''; END'",
+            )
+            server.execute(
+                "CREATE CONSTRAINT TRIGGER fail_commit AFTER INSERT ON item " +
+                    "DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION fail_commit()",
+            )
+            assertStatus(GrpcStatusCode.INTERNAL) { calls.addItem(CART, 0) }
+            val attempts = server.select("SELECT last_value, is_called FROM attempts") {
+                it.getInt(1) to it.getBoolean(2)
+            }
+            assertEquals(listOf(1 to true), attempts)
+            assertEquals(0, calls.get().revision)
+            assertEquals(0, calls.get().items.size)
+        }
+    }
+
+    // The constraints of the database.
+
+    @Test
+    fun databaseRejectsBrokenInvariants() = test {
+        val item = add()
+        val second = add()
+        val readId = addRead(item, "2020")
+        val status = addStatus()
+        val bob = newAccount()
+        val bobsShelf = bob.get().shelves.single().id
+        val statements = listOf(
+            "UPDATE item SET edition_id = (SELECT edition_id FROM item WHERE id = '$second') WHERE id = '$item'",
+            "UPDATE item SET position = 1 WHERE id = '$item'",
+            "UPDATE item SET position = -1 WHERE id = '$item'",
+            "UPDATE item SET shelf_id = NULL WHERE id = '$item'",
+            "UPDATE item SET shelf_id = '$bobsShelf' WHERE id = '$item'",
+            "UPDATE item SET built_in_status = NULL WHERE id = '$item'",
+            "UPDATE item SET custom_status_id = '$status' WHERE id = '$item'",
+            "UPDATE read SET rating = 11 WHERE id = '$readId'",
+            "UPDATE read SET date = '2020-3' WHERE id = '$readId'",
+            "DELETE FROM shelf WHERE id = '${firstShelf()}'",
+        )
+        for (sql in statements) {
+            val failure = runCatching { server.execute(sql) }.exceptionOrNull()
+            // The class 23 is a violation of a constraint.
+            assertTrue((failure as? java.sql.SQLException)?.sqlState?.startsWith("23") == true, "$sql: $failure")
+        }
+    }
+}

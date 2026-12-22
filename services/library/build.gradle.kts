@@ -9,6 +9,8 @@ application {
 
 dependencies {
     implementation(projects.shared.domain)
+    implementation(libs.exposed.java.time)
+    implementation(libs.bouncycastle.provider)
 
     testImplementation(testFixtures(projects.services.common))
 }

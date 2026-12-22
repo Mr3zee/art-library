@@ -72,6 +72,8 @@ The services read environment variables:
 | `LIBRARY_DB_USER` | `library` | library, all-in-one |
 | `CATALOG_DB_PASSWORD` | None, required | catalog, all-in-one |
 | `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
+| `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
+| `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
 
 The Gradle `run` tasks and the Compose file set the passwords of the development database. All other

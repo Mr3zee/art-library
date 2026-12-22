@@ -1,0 +1,201 @@
+package io.github.mr3zee.artlibrary.library
+
+import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
+import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
+import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
+import io.github.mr3zee.artlibrary.library.v1.AddReadResponse
+import io.github.mr3zee.artlibrary.library.v1.BookFormat
+import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
+import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.CustomStatus
+import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
+import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.LibraryChange
+import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
+import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.Shelf
+import io.github.mr3zee.artlibrary.library.v1.Target
+import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.presence
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
+
+val CART = Place { kind = Place.Kind.Cart(OnCart {}) }
+
+fun shelf(id: String) = Place { kind = Place.Kind.ShelfId(id) }
+
+fun builtIn(status: BuiltInStatus) = ItemStatus { kind = ItemStatus.Kind.BuiltIn(status) }
+
+fun custom(id: String) = ItemStatus { kind = ItemStatus.Kind.CustomStatusId(id) }
+
+fun content(date: String, rating: Int? = null, review: String? = null) = ReadContent {
+    this.date = date
+    rating?.let { this.rating = it }
+    review?.let { this.review = it }
+}
+
+fun target(place: Place, index: Int) = Target {
+    this.place = place
+    this.index = index
+}
+
+/** The calls of one account. */
+class AccountCalls(private val service: LibraryService, private val account: String) {
+    suspend fun get(): GetLibraryResponse = service.getLibrary(GetLibraryRequest { accountId = account })
+
+    suspend fun addItem(place: Place, index: Int, edition: String = Uuid.random().toString()): AddItemResponse =
+        service.addItem(AddItemRequest {
+            accountId = account
+            editionId = edition
+            target = target(place, index)
+        })
+
+    suspend fun moveItem(item: String, place: Place, index: Int): LibraryChange =
+        service.moveItem(MoveItemRequest {
+            accountId = account
+            itemId = item
+            target = target(place, index)
+        }).change
+
+    suspend fun removeItem(item: String): LibraryChange = service.removeItem(RemoveItemRequest {
+        accountId = account
+        itemId = item
+    }).change
+
+    suspend fun setStatus(item: String, value: ItemStatus): LibraryChange = service.setStatus(SetStatusRequest {
+        accountId = account
+        itemId = item
+        status = value
+    }).change
+
+    suspend fun setFormat(item: String, value: BookFormat?): LibraryChange = service.setFormat(SetFormatRequest {
+        accountId = account
+        itemId = item
+        value?.let { format = it }
+    }).change
+
+    suspend fun addRead(item: String, read: ReadContent): AddReadResponse = service.addRead(AddReadRequest {
+        accountId = account
+        itemId = item
+        content = read
+    })
+
+    suspend fun updateRead(read: String, value: ReadContent): LibraryChange = service.updateRead(UpdateReadRequest {
+        accountId = account
+        readId = read
+        content = value
+    }).change
+
+    suspend fun deleteRead(read: String): LibraryChange = service.deleteRead(DeleteReadRequest {
+        accountId = account
+        readId = read
+    }).change
+
+    suspend fun createShelf(shelfName: String, position: Int): CreateShelfResponse =
+        service.createShelf(CreateShelfRequest {
+            accountId = account
+            name = shelfName
+            index = position
+        })
+
+    suspend fun renameShelf(shelf: String, newName: String): LibraryChange = service.renameShelf(RenameShelfRequest {
+        accountId = account
+        shelfId = shelf
+        name = newName
+    }).change
+
+    suspend fun moveShelf(shelf: String, position: Int): LibraryChange = service.moveShelf(MoveShelfRequest {
+        accountId = account
+        shelfId = shelf
+        index = position
+    }).change
+
+    suspend fun reorderShelf(shelf: String, items: List<String>): LibraryChange =
+        service.reorderShelf(ReorderShelfRequest {
+            accountId = account
+            shelfId = shelf
+            itemIds = items
+        }).change
+
+    suspend fun deleteShelf(shelf: String, moveItemsTo: String? = null): LibraryChange =
+        service.deleteShelf(DeleteShelfRequest {
+            accountId = account
+            shelfId = shelf
+            moveItemsTo?.let { moveItemsToShelfId = it }
+        }).change
+
+    suspend fun createStatus(statusName: String, statusColor: String): CreateCustomStatusResponse =
+        service.createCustomStatus(CreateCustomStatusRequest {
+            accountId = account
+            name = statusName
+            color = statusColor
+        })
+
+    suspend fun updateStatus(status: String, newName: String, newColor: String): LibraryChange =
+        service.updateCustomStatus(UpdateCustomStatusRequest {
+            accountId = account
+            statusId = status
+            name = newName
+            color = newColor
+        }).change
+
+    suspend fun deleteStatus(status: String, value: BuiltInStatus): LibraryChange =
+        service.deleteCustomStatus(DeleteCustomStatusRequest {
+            accountId = account
+            statusId = status
+            replacement = value
+        }).change
+}
+
+/** The library that a client computes from the changes only. */
+data class ClientLibrary(
+    val shelves: List<Shelf>,
+    val cart: List<String>,
+    val items: Map<String, Item>,
+    val statuses: List<CustomStatus>,
+    val revision: Long,
+) {
+    constructor(library: GetLibraryResponse) : this(
+        shelves = library.shelves,
+        cart = library.cart.itemIds,
+        items = library.items.associateBy { it.id },
+        statuses = library.customStatuses.statuses,
+        revision = library.revision,
+    ) {
+        assertEquals(items.size, library.items.size)
+    }
+
+    fun with(change: LibraryChange): ClientLibrary {
+        assertEquals(revision + 1, change.revision)
+        val byId = (shelves + change.shelves).associateBy { it.id }
+        val order = if (change.presence.hasShelfOrder) change.shelfOrder.shelfIds else shelves.map { it.id }
+        assertTrue(change.shelves.all { it.id in order })
+        return ClientLibrary(
+            shelves = order.map(byId::getValue),
+            cart = if (change.presence.hasCart) change.cart.itemIds else cart,
+            items = items - change.removedItemIds.toSet() + change.items.associateBy { it.id },
+            statuses = if (change.presence.hasCustomStatuses) change.customStatuses.statuses else statuses,
+            revision = change.revision,
+        )
+    }
+}

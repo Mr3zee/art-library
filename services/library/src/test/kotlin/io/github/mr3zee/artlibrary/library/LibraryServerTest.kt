@@ -1,0 +1,40 @@
+package io.github.mr3zee.artlibrary.library
+
+import io.github.mr3zee.artlibrary.common.Environment
+import io.github.mr3zee.artlibrary.common.READINESS
+import io.github.mr3zee.artlibrary.common.StartupException
+import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.grpc.health.v1.Health
+import io.grpc.health.v1.HealthCheckRequest
+import io.grpc.health.v1.HealthCheckResponse.ServingStatus
+import io.grpc.health.v1.invoke
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.withService
+
+class LibraryServerTest {
+    @Test
+    fun isReadyAfterMigration() {
+        TestServer().use { server ->
+            val readiness = runBlocking {
+                server.client.withService<Health>().check(HealthCheckRequest { service = READINESS })
+            }
+            assertEquals(ServingStatus.SERVING, readiness.status)
+        }
+    }
+
+    @Test
+    fun readsConfiguration() {
+        fun config(vararg variables: Pair<String, String>) =
+            LibraryConfig.fromEnvironment(Environment(mapOf("LIBRARY_DB_PASSWORD" to "x", *variables)))
+
+        assertEquals("Art Library", config().instanceName)
+        assertEquals(RegistrationMode.INVITE, config("REGISTRATION_MODE" to "").registrationMode)
+        val custom = config("INSTANCE_NAME" to "Home", "REGISTRATION_MODE" to "closed")
+        assertEquals("Home", custom.instanceName)
+        assertEquals(RegistrationMode.CLOSED, custom.registrationMode)
+        assertFailsWith<StartupException> { config("REGISTRATION_MODE" to "friends") }
+    }
+}
