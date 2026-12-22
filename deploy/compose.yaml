@@ -66,6 +66,7 @@ services:
     environment:
       CATALOG_ADDRESS: catalog:8481
       LIBRARY_ADDRESS: library:8482
+      GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8480}:8480"
