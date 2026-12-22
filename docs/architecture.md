@@ -423,6 +423,26 @@ Rules for the modules:
 - The migrations of a service are in `db/<service>` in its resources.
 - `shared/*` and the domain code of a service don't import kotlinx-rpc (T-024).
 
+### View models
+
+| View model | World object | Holds |
+|---|---|---|
+| `BookcaseViewModel` | Bookcase, cart, feather duster | The layout, the book in the hand, tidy-up |
+| `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
+| `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
+| `UndoViewModel` | Slip of paper after a removal | The last removal, and the removal of a book |
+| `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
+| `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
+| `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
+
+- `SessionStore` owns the library store, the last removal, and the drafts of one client. The view models use its `api`, so
+  a 401 from any call ends the session: the library is empty, and the drafts stay for the same account.
+- `UndoStore` shows a removal at once and sends it after 8 seconds. The next change of the library sends it earlier,
+  because the positions in that change don't count the removed object.
+- After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
+  again.
+- `Messages.kt` has all texts for the user, except for the texts of the checks in `shared/domain`.
+
 ## Data
 
 `library` database:
