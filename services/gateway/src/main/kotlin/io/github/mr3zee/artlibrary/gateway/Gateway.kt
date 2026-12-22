@@ -2,12 +2,18 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
+import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
+import io.github.mr3zee.artlibrary.gateway.auth.withSession
 import io.github.mr3zee.artlibrary.gateway.books.booksRoutes
+import io.github.mr3zee.artlibrary.gateway.covers.coverRoutes
+import io.github.mr3zee.artlibrary.gateway.library.libraryRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
+import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.opentelemetry.api.OpenTelemetry
@@ -34,7 +40,7 @@ class Gateway private constructor(
             val connections = BackendConnections(config, telemetry)
             try {
                 val server = embeddedServer(Netty, port = config.port, host = config.host) {
-                    gatewayModule(connections.backends, telemetry)
+                    gatewayModule(connections.backends, config, telemetry)
                 }
                 server.start(wait = false)
                 return Gateway(server, connections).also {
@@ -49,14 +55,25 @@ class Gateway private constructor(
     }
 }
 
-internal fun Application.gatewayModule(backends: Backends, telemetry: OpenTelemetry) {
+/** @param config only [GatewayConfig.publicUrl] and [GatewayConfig.webDir] have an effect */
+internal fun Application.gatewayModule(backends: Backends, config: GatewayConfig, telemetry: OpenTelemetry) {
+    val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
     // The first plugin, so that the logs of the other plugins have the trace ID.
     install(KtorServerTelemetry) { setOpenTelemetry(telemetry) }
-    installApiErrors()
+    install(SecurityHeaders)
+    installApiErrors(cookie)
+    install(CrossSiteProtection)
     routing {
         route("/api/v1") {
+            install(RequestBodyLimit) { bodyLimit { MAX_JSON_BYTES } }
             healthRoutes(backends)
-            booksRoutes(backends.catalog)
+            authRoutes(backends.accounts, cookie)
+            withSession(backends.accounts, cookie) {
+                libraryRoutes(backends.library, backends.catalog)
+                booksRoutes(backends.catalog)
+                coverRoutes(backends.catalog)
+            }
         }
+        config.webDir?.let(::webApp)
     }
 }

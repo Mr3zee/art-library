@@ -2,6 +2,11 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.buffer
+import kotlinx.coroutines.flow.produceIn
+import kotlinx.coroutines.supervisorScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
@@ -27,6 +32,30 @@ internal suspend fun <T : Any> grpcCall(
     withTimeoutOrNull(timeout) { call() } ?: throw timeoutException()
 } catch (e: GrpcStatusException) {
     throw e.toApiException(codes)
+}
+
+/**
+ * Reads a server stream with the error mapping of [grpcCall].
+ *
+ * @param timeout the limit for each message, not for the stream: a slow browser slows down the stream
+ * @param read gets a function that returns the next message, or `null` after the last message
+ */
+internal suspend fun <T : Any, R> grpcStream(
+    messages: Flow<T>,
+    codes: Map<GrpcStatusCode, ApiErrorCode> = emptyMap(),
+    timeout: Duration = 10.seconds,
+    read: suspend (next: suspend () -> T?) -> R,
+): R = supervisorScope {
+    val channel = messages.buffer(Channel.RENDEZVOUS).produceIn(this)
+    try {
+        read {
+            grpcCall(codes, timeout) {
+                channel.receiveCatching().also { result -> result.exceptionOrNull()?.let { throw it } }
+            }.getOrNull()
+        }
+    } finally {
+        channel.cancel()
+    }
 }
 
 private fun GrpcStatusException.toApiException(codes: Map<GrpcStatusCode, ApiErrorCode>): Exception {
