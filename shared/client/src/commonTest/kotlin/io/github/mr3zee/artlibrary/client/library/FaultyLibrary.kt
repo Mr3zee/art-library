@@ -24,8 +24,12 @@ internal class FaultyLibrary(private val api: LibraryApi) : LibraryApi by api {
         gate = CompletableDeferred()
     }
 
+    /** Each load waits for it. */
+    var loadGate = CompletableDeferred(Unit)
+
     override suspend fun getLibrary(): Library {
         loads++
+        loadGate.await()
         loadError?.let {
             loadError = null
             throw it

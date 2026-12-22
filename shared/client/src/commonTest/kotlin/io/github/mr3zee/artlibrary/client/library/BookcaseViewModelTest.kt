@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ShelfSort
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -478,5 +479,155 @@ class BookcaseViewModelTest {
         val moved = gateway.library.getLibrary().withMovedItem(item, ItemTarget(shelf(0), 3))
         assertEquals(StatusRef.BuiltIn(BuiltInStatus.UNREAD), moved.item(item)?.status)
         assertEquals(3, moved.itemIds(shelf(0))?.indexOf(item))
+    }
+
+    private fun BookcaseViewModel.moveRight(itemId: String) {
+        pickUp(itemId)
+        carry(CarryDirection.RIGHT)
+        drop()
+    }
+
+    @Test
+    fun anUnreadableSuccessIsAnUnknownResult() = runTest {
+        model().start().use { model ->
+            val ids = saved(shelf(0))
+            api.lostResponse = GatewayException("The answer isn't readable.", status = 200)
+            model.moveRight(ids[0])
+            assertEquals(listOf("move ${ids[0]}"), api.changes)
+            assertEquals(2, api.loads)
+            assertEquals(ids[0], model.ids(shelf(0))[1])
+            assertEquals(Notice.NotSaved("The answer isn't readable."), model.state.value.notice)
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    @Test
+    fun aChangeAfterAFailedChangeIsStillSent() = runTest {
+        model().start().use { model ->
+            val target = shelf(1)
+            val ids = saved(shelf(0))
+            // Another device deletes the first book, so its move fails.
+            gateway.library.removeItem(ids[0])
+            api.closeGate()
+            for (id in ids.take(2)) {
+                model.pickUp(id)
+                model.carryOver(target, board = 0, offsetMm = 0.0)
+                model.drop()
+            }
+            assertEquals(ids.take(2).reversed(), model.ids(target).take(2))
+            api.gate.complete(Unit)
+            assertEquals(ids.take(2).map { "move $it" }, api.changes)
+            assertEquals(2, api.loads)
+            assertEquals(ids[1], model.ids(target).first())
+            assertIs<Notice.NotSaved>(model.state.value.notice)
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    @Test
+    fun aDropDuringAReloadWaitsForTheNewLibrary() = runTest {
+        model().start().use { model ->
+            val shelf = shelf(0)
+            val ids = saved(shelf)
+            gateway.library.moveItem(ids[5], ItemTarget(shelf(2), 0))
+            api.loadGate = CompletableDeferred()
+            model.reload()
+            model.moveRight(ids[0])
+            assertEquals(ids[0], model.ids(shelf)[1])
+            assertEquals(emptyList(), api.changes)
+
+            api.loadGate.complete(Unit)
+            assertEquals(1, api.changes.size)
+            // The change has the next revision after the reload, so there is no second reload.
+            assertEquals(2, api.loads)
+            assertEquals(ids[5], model.ids(shelf(2)).first())
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    @Test
+    fun aMoveDuringATidyUpKeepsBothChanges() = runTest {
+        model().start().use { model ->
+            val shelf = shelf(1)
+            api.closeGate()
+            model.takeDuster()
+            model.aimDuster(shelf.shelfId)
+            model.tidyUp(ShelfSort.TITLE)
+            val sorted = model.ids(shelf)
+            model.moveRight(sorted[0])
+            val expected = listOf(sorted[1], sorted[0]) + sorted.drop(2)
+            assertEquals(expected, model.ids(shelf))
+            assertEquals(1, api.changes.size)
+            api.gate.complete(Unit)
+            assertEquals(2, api.changes.size)
+            assertEquals(expected, saved(shelf))
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    @Test
+    fun aTidyUpSortsTheBookOfAnEarlierMove() = runTest {
+        model().start().use { model ->
+            val shelf = shelf(1)
+            val item = saved(shelf(0))[0]
+            api.closeGate()
+            model.pickUp(item)
+            model.carryOver(shelf, board = 0, offsetMm = 0.0)
+            model.drop()
+            model.takeDuster()
+            model.aimDuster(shelf.shelfId)
+            model.tidyUp(ShelfSort.TITLE)
+            api.gate.complete(Unit)
+            val faces = model.state.value.row(shelf)!!.books.map { it.face.toShelfBook() }
+            assertTrue(item in faces.map { it.itemId })
+            assertEquals(ShelfSort.TITLE.order(faces), saved(shelf))
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    @Test
+    fun theLampCordLoadsTheChangesOfAnotherDevice() = runTest {
+        model().start().use { model ->
+            val ids = saved(shelf(0))
+            gateway.library.moveItem(ids[0], ItemTarget(shelf(2), 0))
+            model.reload()
+            assertEquals(2, api.loads)
+            assertEquals(ids[0], model.ids(shelf(2)).first())
+
+            api.loadError = GatewayException("No connection.")
+            model.reload()
+            assertEquals(Loading.Failed("No connection."), model.state.value.loading)
+            assertShowsSavedLibrary(model)
+        }
+    }
+
+    @Test
+    fun theKeyboardSkipsABoardThatTheHeldBookLeftEmpty() = runTest {
+        model().start().use { model ->
+            val shelf = shelf(0)
+            val ids = saved(shelf)
+            val widths = model.state.value.row(shelf)!!.books.map { it.face.look.thicknessMm + 1.0 }
+            // Only the last book of the first shelf is on the second board.
+            model.resize(boardMm = widths.dropLast(1).sum(), cartBoardMm = 200.0)
+            assertEquals(2, model.state.value.row(shelf)!!.boards)
+            assertEquals(1, model.state.value.row(shelf)!!.books.count { it.slot.board == 1 })
+            model.pickUp(ids.last())
+            model.carry(CarryDirection.UP)
+            assertEquals(0, model.state.value.row(shelf)!!.books.first { it.face.itemId == ids.last() }.slot.board)
+            assertEquals(2, model.state.value.row(shelf)!!.boards)
+            model.carry(CarryDirection.DOWN)
+            assertEquals(shelf(1), model.state.value.held!!.target?.place)
+        }
+    }
+
+    @Test
+    fun aRepeatedCarryAwayDoesNotChangeTheState() = runTest {
+        model().start().use { model ->
+            model.pickUp(saved(shelf(0))[0])
+            model.carryAway()
+            val state = model.state.value
+            model.carryAway()
+            assertTrue(state === model.state.value)
+        }
     }
 }

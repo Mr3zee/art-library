@@ -30,13 +30,13 @@ class BookcaseViewModel(
 
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { update { it } } }
-        reload()
+        scope.launch { store.load() }
     }
 
-    /** Loads the library, for example after a failure. */
+    /** Loads the library again, for example after a failure or to get the changes from another device. */
     fun reload() {
         update { it.copy(notice = null) }
-        scope.launch { store.load() }
+        scope.launch { store.refresh() }
     }
 
     /** Sets the inner width of a board of the bookcase and of the cart. The books move to fit. */
@@ -70,7 +70,9 @@ class BookcaseViewModel(
 
     /** The held book isn't over a board. When the user drops it, it goes back. */
     fun carryAway() {
-        update { state -> state.copy(held = state.held?.copy(target = null, isRefused = false)) }
+        val held = state.value.held ?: return
+        if (held.target == null && !held.isRefused) return
+        update { it.copy(held = held.copy(target = null, isRefused = false)) }
     }
 
     /** Moves the held book one step: to the next position, or to the nearest position on the next board. */
@@ -94,12 +96,23 @@ class BookcaseViewModel(
 
     private fun carryToBoard(from: ItemTarget, step: Int) {
         val state = state.value
-        val boards = (state.shelves + state.cart).flatMap { row -> List(row.boards) { row.place to it } }
+        val held = state.held ?: return
         val slot = state.row(from.place)?.books?.getOrNull(from.index)?.slot
-        val current = boards.indexOf(from.place to (slot?.board ?: 0))
-        val (place, board) = boards.getOrNull(current + step) ?: return
-        val center = (slot?.offsetMm ?: 0.0) + (state.held?.face?.look?.thicknessMm ?: 0) / 2.0
-        carryOver(place, board, center)
+        val current = from.place to (slot?.board ?: 0)
+        // The boards that have a book without the held one. An empty row has one board to land on.
+        val boards = (state.shelves + state.cart).flatMap { row ->
+            val used = arrange(row.place, library?.itemIds(row.place).orEmpty() - held.face.itemId).map { row.place to it.board }
+            (used.ifEmpty { listOf(row.place to 0) } + listOfNotNull(current.takeIf { it.first == row.place }))
+                .distinct().sortedBy { it.second }
+        }
+        val center = (slot?.offsetMm ?: 0.0) + held.face.look.thicknessMm / 2.0
+        var next = boards.indexOf(current) + step
+        while (next in boards.indices) {
+            val (place, board) = boards[next]
+            carryOver(place, board, center)
+            if (this.state.value.held != held) return
+            next += step
+        }
     }
 
     private fun aim(target: ItemTarget) {

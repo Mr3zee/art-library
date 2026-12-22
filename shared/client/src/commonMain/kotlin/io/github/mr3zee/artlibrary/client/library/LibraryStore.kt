@@ -59,7 +59,19 @@ class LibraryStore(private val api: LibraryApi) {
 
     /** Loads the library, unless the store has the current one. */
     suspend fun load() {
-        turn.withLock { if (isOutdated) reload() }
+        turn.withLock {
+            if (isOutdated) reload()
+            publish()
+        }
+    }
+
+    /** Loads the library again to get the changes from other devices. */
+    suspend fun refresh() {
+        turn.withLock {
+            isOutdated = true
+            reload()
+            publish()
+        }
     }
 
     /**
@@ -95,7 +107,8 @@ class LibraryStore(private val api: LibraryApi) {
             throw e
         } catch (e: GatewayException) {
             val status = e.status
-            val isUnknown = status == null || status >= 500
+            // Only a client error means that nothing changed. A 2xx status comes here when the body isn't readable.
+            val isUnknown = status == null || status !in 400..499
             // The store checks a change against its library first. So a conflict comes from another device.
             if (isUnknown || status == 404 || status == 409) {
                 isOutdated = true
@@ -113,15 +126,16 @@ class LibraryStore(private val api: LibraryApi) {
         return ChangeResult.Saved(change)
     }
 
-    /** Returns the error message, or `null` after a successful load. */
+    /**
+     * Returns the error message, or `null` after a successful load. The caller publishes the library, because
+     * a change publishes it together with the end of its preview.
+     */
     private suspend fun reload(): String? {
         mutableState.value = state.value.copy(loading = Loading.Running)
         try {
             saved = api.getLibrary()
             isOutdated = false
-            // A running change publishes the library when it ends, together with the end of its preview.
             mutableState.value = state.value.copy(loading = Loading.Done)
-            if (pending.isEmpty()) publish()
             return null
         } catch (e: GatewayException) {
             mutableState.value = state.value.copy(loading = Loading.Failed(e.message))
