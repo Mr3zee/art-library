@@ -17,4 +17,9 @@ class SettingsViewModel(
     fun toggleSound() {
         store.setSoundOn(!store.state.value.isSoundOn)
     }
+
+    /** Sets the lamp of the room. The room is dark without it, but all books stay readable. */
+    fun setLampOn(isOn: Boolean) {
+        store.setLampOn(isOn)
+    }
 }

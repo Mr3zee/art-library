@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.domain.BookLook
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 import kotlinx.coroutines.CompletableDeferred
@@ -29,8 +30,15 @@ class BookcaseViewModelTest {
     /** The calls of the model. A test that calls [gateway] directly is another device. */
     private val api = FaultyLibrary(gateway.library)
 
-    private fun TestScope.model(store: LibraryStore = LibraryStore(api)) =
-        BookcaseViewModel(store, UnconfinedTestDispatcher(testScheduler))
+    private fun TestScope.model(
+        store: LibraryStore = LibraryStore(api),
+        boardMm: Double = 1000.0,
+        cartBoardMm: Double = 200.0,
+    ) = BookcaseViewModel(
+        store,
+        UnconfinedTestDispatcher(testScheduler),
+        BookcaseShape(boardMm = boardMm, cartBoardMm = cartBoardMm),
+    )
 
     private fun BookcaseViewModel.start() = apply { subscribe {} }
 
@@ -86,10 +94,10 @@ class BookcaseViewModelTest {
 
     @Test
     fun wrapsBooksToTheWidthOfTheBoards() = runTest {
-        model().start().use { model ->
-            model.resize(boardMm = 1000.0, cartBoardMm = 1000.0)
+        model(boardMm = 1000.0).start().use { model ->
             assertEquals(listOf(1, 1, 1), model.state.value.shelves.map { it.boards })
-            model.resize(boardMm = 200.0, cartBoardMm = 100.0)
+        }
+        model(boardMm = 200.0, cartBoardMm = 100.0).start().use { model ->
             assertTrue(model.state.value.shelves.first().boards > 1)
             assertTrue(model.state.value.cart.boards > 1)
             for (row in model.state.value.shelves) for (book in row.books) {
@@ -99,11 +107,34 @@ class BookcaseViewModelTest {
     }
 
     @Test
+    fun aReloadKeepsThePlaceOfEachBook() = runTest {
+        fun BookcaseViewModel.places() = (state.value.shelves + state.value.cart).map { row -> row.books.map { it.slot } }
+        val places = model().start().use { model ->
+            val places = model.places()
+            model.reload()
+            assertEquals(2, api.loads)
+            assertEquals(places, model.places())
+            places
+        }
+        // Another device has the same furniture.
+        model().start().use { assertEquals(places, it.places()) }
+    }
+
+    @Test
+    fun noBookIsHigherThanItsBoard() = runTest {
+        model().start().use { model ->
+            val books = (model.state.value.shelves + model.state.value.cart).flatMap { it.books }
+            assertTrue(books.all { it.face.look.heightMm < model.state.value.shape.spaceMm })
+        }
+        val face = BookLook.of(thicknessMm = null, pageCount = 100, heightMm = 2_000, dominantColors = emptyList(), seed = "a")
+        assertTrue(face.onABoard().heightMm < BookcaseShape().spaceMm)
+    }
+
+    @Test
     fun movesABookAlongItsShelf() = runTest {
         model().start().use { model ->
             val shelf = shelf(0)
             val ids = saved(shelf)
-            model.resize(boardMm = 1000.0, cartBoardMm = 200.0)
             model.pickUp(ids[0])
             model.carryOver(shelf, board = 0, offsetMm = 0.0)
             assertEquals(ids, model.ids(shelf))
@@ -124,7 +155,6 @@ class BookcaseViewModelTest {
     fun opensTheGapUnderTheHand() = runTest {
         model().start().use { model ->
             val target = shelf(1)
-            model.resize(boardMm = 1000.0, cartBoardMm = 200.0)
             val item = saved(shelf(0))[0]
             val third = model.state.value.row(target)!!.books[2].slot
             model.pickUp(item)
@@ -198,8 +228,7 @@ class BookcaseViewModelTest {
 
     @Test
     fun theKeyboardReachesEachRowAndTheCart() = runTest {
-        model().start().use { model ->
-            model.resize(boardMm = 1000.0, cartBoardMm = 1000.0)
+        model(cartBoardMm = 1000.0).start().use { model ->
             val item = gateway.library.getLibrary().unreadItem(shelf(0))
             model.pickUp(item)
             fun place() = model.state.value.held!!.target?.place
@@ -220,8 +249,7 @@ class BookcaseViewModelTest {
 
     @Test
     fun theKeyboardLeavesTheCartAfterARefusal() = runTest {
-        model().start().use { model ->
-            model.resize(boardMm = 1000.0, cartBoardMm = 1000.0)
+        model(cartBoardMm = 1000.0).start().use { model ->
             model.pickUp(saved(shelf(0))[0])
             repeat(3) { model.carry(CarryDirection.DOWN) }
             assertTrue(model.state.value.held!!.isRefused)
@@ -232,9 +260,8 @@ class BookcaseViewModelTest {
 
     @Test
     fun keepsTheBoardsWhileABookIsHeld() = runTest {
-        model().start().use { model ->
+        model(boardMm = 300.0).start().use { model ->
             val shelf = shelf(0)
-            model.resize(boardMm = 300.0, cartBoardMm = 200.0)
             val boards = model.state.value.row(shelf)!!.boards
             model.pickUp(saved(shelf)[0])
             model.carryAway()
@@ -373,7 +400,7 @@ class BookcaseViewModelTest {
                 model.aimDuster(shelf.shelfId)
                 model.tidyUp(sort)
                 assertEquals(Duster.OnHook, model.state.value.duster)
-                assertEquals(TidyUp(shelf.shelfId, sort, number + 1), model.state.value.lastTidyUp)
+                assertEquals(TidyUp(shelf.shelfId, sort, number + 1, isSaved = true), model.state.value.lastTidyUp)
                 val faces = model.state.value.row(shelf)!!.books.map { it.face.toShelfBook() }
                 assertEquals(sort.order(faces), faces.map { it.itemId })
                 assertShowsSavedLibrary(model)
@@ -603,12 +630,11 @@ class BookcaseViewModelTest {
 
     @Test
     fun theKeyboardSkipsABoardThatTheHeldBookLeftEmpty() = runTest {
-        model().start().use { model ->
-            val shelf = shelf(0)
-            val ids = saved(shelf)
-            val widths = model.state.value.row(shelf)!!.books.map { it.face.look.thicknessMm + 1.0 }
-            // Only the last book of the first shelf is on the second board.
-            model.resize(boardMm = widths.dropLast(1).sum(), cartBoardMm = 200.0)
+        val shelf = shelf(0)
+        val ids = saved(shelf)
+        val widths = model().start().use { wide -> wide.state.value.row(shelf)!!.books.map { it.face.look.thicknessMm + 1.0 } }
+        // Only the last book of the first shelf is on the second board.
+        model(boardMm = widths.dropLast(1).sum()).start().use { model ->
             assertEquals(2, model.state.value.row(shelf)!!.boards)
             assertEquals(1, model.state.value.row(shelf)!!.books.count { it.slot.board == 1 })
             model.pickUp(ids.last())

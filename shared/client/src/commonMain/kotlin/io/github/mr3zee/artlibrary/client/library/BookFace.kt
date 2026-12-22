@@ -48,8 +48,6 @@ internal class BookFaces private constructor(
 ) {
     constructor() : this(null, emptyMap(), emptyMap())
 
-    val tallestMm: Int by lazy { faces.values.maxOfOrNull { it.look.heightMm } ?: 0 }
-
     operator fun get(itemId: String): BookFace? = faces[itemId]
 
     fun update(next: Library?): BookFaces {
@@ -80,7 +78,7 @@ private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, Cust
         dominantColors = edition?.cover?.dominantColors.orEmpty().mapNotNull { RgbColor.parse(it).valueOrNull() },
         seed = editionId,
         widthMm = edition?.widthMm,
-    ),
+    ).onABoard(),
     ribbon = when (val status = status) {
         null -> null
         is StatusRef.BuiltIn -> Ribbon.BuiltIn(status.status)
@@ -91,6 +89,11 @@ private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, Cust
     format = format,
     reads = reads,
 )
+
+/** A very tall book is a little lower than it is, so it fits on the boards of [BookcaseShape]. */
+internal fun BookLook.onABoard(): BookLook = copy(heightMm = heightMm.coerceAtMost(MAX_HEIGHT_MM))
+
+private const val MAX_HEIGHT_MM = 262
 
 internal fun BookFace.toShelfBook() = ShelfBook(
     itemId = itemId,

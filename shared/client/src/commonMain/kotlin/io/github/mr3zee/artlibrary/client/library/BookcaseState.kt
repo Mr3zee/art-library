@@ -7,7 +7,7 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
 /**
  * The bookcase, the cart next to it, and the feather duster.
  *
- * @property tallestMm the height of the tallest book of the library, or 0 without books
+ * @property shape the size of the furniture
  * @property held the book in the hand of the user, or `null`
  * @property lastTidyUp the last use of the duster, or `null`
  */
@@ -15,7 +15,7 @@ data class BookcaseState(
     val loading: Loading = Loading.NotStarted,
     val shelves: List<BookRow> = emptyList(),
     val cart: BookRow = BookRow(ItemPlace.Cart, name = "", books = emptyList(), boards = 1),
-    val tallestMm: Int = 0,
+    val shape: BookcaseShape = BookcaseShape(),
     val held: HeldBook? = null,
     val duster: Duster = Duster.OnHook,
     val lastTidyUp: TidyUp? = null,
@@ -23,6 +23,23 @@ data class BookcaseState(
 ) {
     fun row(place: ItemPlace): BookRow? = if (place == ItemPlace.Cart) cart else shelves.find { it.place == place }
 }
+
+/**
+ * The size of the bookcase and of the cart in millimeters. The furniture is a physical object: its shape doesn't depend
+ * on a screen, so a book has the same place on each device. Only the user changes the place of a book (P-037).
+ *
+ * @property bays the named shelves fill the bays in turn
+ * @property boardMm the inner width of a board
+ * @property visibleBoards the boards between the cornice and the base
+ * @property spaceMm the height between two boards
+ */
+data class BookcaseShape(
+    val bays: Int = 2,
+    val boardMm: Double = 440.0,
+    val visibleBoards: Int = 2,
+    val spaceMm: Int = 268,
+    val cartBoardMm: Double = 186.0,
+)
 
 /**
  * The books of a named shelf or of the cart, on one or more boards.
@@ -54,8 +71,11 @@ sealed interface Duster {
     data class OverShelf(val shelfId: String) : Duster
 }
 
-/** @property number is different for each tidy-up */
-data class TidyUp(val shelfId: String, val sort: ShelfSort, val number: Int)
+/**
+ * @property number is different for each tidy-up
+ * @property isSaved the server has the new order
+ */
+data class TidyUp(val shelfId: String, val sort: ShelfSort, val number: Int, val isSaved: Boolean = false)
 
 /** A message that stays in the room until [BookcaseViewModel.dismissNotice] or the next action. */
 sealed interface Notice {

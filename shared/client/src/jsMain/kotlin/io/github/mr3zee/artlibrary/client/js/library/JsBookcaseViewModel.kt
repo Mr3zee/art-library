@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.client.library.BookRow
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.BookcaseState
 import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
 import io.github.mr3zee.artlibrary.client.library.CarryDirection
@@ -33,10 +34,6 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
     JsViewModel<BookcaseView>(model.toViewSource(BookcaseViews()::view)) {
     fun reload() {
         model.reload()
-    }
-
-    fun resize(boardMm: Double, cartBoardMm: Double) {
-        model.resize(boardMm, cartBoardMm)
     }
 
     fun pickUp(itemId: String) {
@@ -100,7 +97,6 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
 /**
  * @property isLoaded the room has a library. It can be out of date when [failure] isn't `null`.
  * @property failure the reason why the last load failed, or `null`
- * @property tallestMm the height of the tallest book of the library, or 0 without books
  * @property heldItemId the book in the hand of the user, or `null`
  * @property isRefused the cart doesn't take the held book, because the book has reads
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
@@ -112,7 +108,7 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val isLoaded: Boolean = state.shelves.isNotEmpty()
     val isLoading: Boolean = state.loading == Loading.Running
     val failure: String? = (state.loading as? Loading.Failed)?.message
-    val tallestMm: Int = state.tallestMm
+    val shape: ShapeView = ShapeView(state.shape)
     val heldItemId: String? = state.held?.face?.itemId
     val isRefused: Boolean = state.held?.isRefused == true
     val hasTarget: Boolean = state.held?.target != null
@@ -120,6 +116,16 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val dustedShelfId: String? = (state.duster as? Duster.OverShelf)?.shelfId
     val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
     val notice: NoticeView? = state.notice?.let(::NoticeView)
+}
+
+/** The size of the furniture in millimeters. See `BookcaseShape` in `shared/client`. */
+@JsExport
+class ShapeView internal constructor(shape: BookcaseShape) {
+    val bays: Int = shape.bays
+    val boardMm: Double = shape.boardMm
+    val visibleBoards: Int = shape.visibleBoards
+    val spaceMm: Int = shape.spaceMm
+    val cartBoardMm: Double = shape.cartBoardMm
 }
 
 /**
@@ -147,11 +153,15 @@ class PlacedBookView internal constructor(placed: PlacedBook, val book: BookView
     val leanDegrees: Double = placed.slot.leanDegrees
 }
 
-/** @property number is different for each tidy-up */
+/**
+ * @property number is different for each tidy-up
+ * @property isSaved the server has the new order
+ */
 @JsExport
 class TidyUpView internal constructor(tidyUp: TidyUp) {
     val shelfId: String = tidyUp.shelfId
     val number: Int = tidyUp.number
+    val isSaved: Boolean = tidyUp.isSaved
 }
 
 /** @property isFromCart the cart shows the text. The other texts are about the whole library. */

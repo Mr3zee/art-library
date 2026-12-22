@@ -21,11 +21,16 @@ class JsSettingsViewModel internal constructor(private val model: SettingsViewMo
     fun toggleSound() {
         model.toggleSound()
     }
+
+    fun setLampOn(isOn: Boolean) {
+        model.setLampOn(isOn)
+    }
 }
 
 @JsExport
 class SettingsView internal constructor(settings: Settings) {
     val isSoundOn: Boolean = settings.isSoundOn
+    val isLampOn: Boolean = settings.isLampOn
 }
 
 private val browserSettings by lazy { SettingsStore(LocalStorage) }

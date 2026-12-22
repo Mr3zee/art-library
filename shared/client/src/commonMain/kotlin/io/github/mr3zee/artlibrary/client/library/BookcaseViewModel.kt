@@ -19,12 +19,11 @@ import kotlinx.coroutines.launch
 class BookcaseViewModel(
     private val store: LibraryStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
-) : ViewModel<BookcaseState>(BookcaseState(), dispatcher) {
+    private val shape: BookcaseShape = BookcaseShape(),
+) : ViewModel<BookcaseState>(BookcaseState(shape = shape), dispatcher) {
     private var library: Library? = null
     private var faces = BookFaces()
     private var rows: Map<ItemPlace, ComputedRow> = emptyMap()
-    private var boardMm = DEFAULT_BOARD_MM
-    private var cartBoardMm = DEFAULT_BOARD_MM
 
     /** The boards don't disappear while the user holds a book. Otherwise the shelves move under the hand. */
     private var minBoards: Map<ItemPlace, Int> = emptyMap()
@@ -38,14 +37,6 @@ class BookcaseViewModel(
     fun reload() {
         update { it.copy(notice = null) }
         scope.launch { store.refresh() }
-    }
-
-    /** Sets the inner width of a board of the bookcase and of the cart. The books move to fit. */
-    fun resize(boardMm: Double, cartBoardMm: Double) {
-        if (boardMm == this.boardMm && cartBoardMm == this.cartBoardMm) return
-        this.boardMm = boardMm
-        this.cartBoardMm = cartBoardMm
-        update { it }
     }
 
     fun pickUp(itemId: String) {
@@ -169,8 +160,15 @@ class BookcaseViewModel(
         val place = ItemPlace.OnShelf(shelfId)
         update { it.copy(duster = Duster.OnHook, lastTidyUp = TidyUp(shelfId, sort, (it.lastTidyUp?.number ?: 0) + 1)) }
         val current = library?.itemIds(place) ?: return
-        if (library?.order(place, sort) == current) return
-        change({ it.withItemIds(place, it.order(place, sort)) }) { reorderShelf(shelfId, it.order(place, sort)) }
+        if (library?.order(place, sort) == current) {
+            confirmTidyUp()
+            return
+        }
+        change({ it.withItemIds(place, it.order(place, sort)) }, ::confirmTidyUp) { reorderShelf(shelfId, it.order(place, sort)) }
+    }
+
+    private fun confirmTidyUp() {
+        update { it.copy(lastTidyUp = it.lastTidyUp?.copy(isSaved = true)) }
     }
 
     fun dismissNotice() {
@@ -179,11 +177,16 @@ class BookcaseViewModel(
 
     private fun change(
         preview: (Library) -> Library,
+        onSaved: () -> Unit = {},
         send: suspend LibraryApi.(Library) -> LibraryChange,
     ) {
         scope.launch {
             val text = when (val result = store.change(preview, send)) {
-                is ChangeResult.Saved -> return@launch
+                is ChangeResult.Saved -> {
+                    onSaved()
+                    return@launch
+                }
+
                 is ChangeResult.Unknown -> result.message
                 is ChangeResult.Rejected -> when (result.code) {
                     ApiErrorCode.ITEM_HAS_READS, ApiErrorCode.SHELF_CHANGED, ApiErrorCode.NOT_FOUND ->
@@ -233,7 +236,6 @@ class BookcaseViewModel(
         mutableState.value = next.copy(
             shelves = shelves.map { it.row },
             cart = cart.row,
-            tallestMm = faces.tallestMm,
         )
     }
 
@@ -260,7 +262,7 @@ class BookcaseViewModel(
         return ComputedRow(BookRow(place, name, books, boards), ids, faces, key)
     }
 
-    private fun widthOf(place: ItemPlace): Double = if (place == ItemPlace.Cart) cartBoardMm else boardMm
+    private fun widthOf(place: ItemPlace): Double = if (place == ItemPlace.Cart) shape.cartBoardMm else shape.boardMm
 
     private fun arrange(place: ItemPlace, ids: List<String>, heldId: String? = null): List<BookSlot> {
         val books = ids.mapNotNull { faces[it] }.map {
@@ -274,11 +276,6 @@ class BookcaseViewModel(
         if (onBoard.isEmpty()) return size
         val before = onBoard.count { it.offsetMm + (faces[it.itemId]?.look?.thicknessMm ?: 0) / 2.0 < offsetMm }
         return onBoard.first().index + before
-    }
-
-    private companion object {
-        /** Until the first [resize]. */
-        const val DEFAULT_BOARD_MM = 600.0
     }
 }
 

@@ -50,6 +50,19 @@ class SettingsViewModelTest {
     }
 
     @Test
+    fun keepsTheLampForTheNextStart() = runTest {
+        val storage = MapStorage()
+        model(SettingsStore(storage)).use {
+            assertTrue(it.state.value.isLampOn)
+            it.setLampOn(false)
+        }
+        model(SettingsStore(storage)).use {
+            assertFalse(it.state.value.isLampOn)
+            assertTrue(it.state.value.isSoundOn)
+        }
+    }
+
+    @Test
     fun allViewModelsOfAStoreShowTheSameSettings() = runTest {
         val store = SettingsStore(MapStorage())
         model(store).use { first ->
