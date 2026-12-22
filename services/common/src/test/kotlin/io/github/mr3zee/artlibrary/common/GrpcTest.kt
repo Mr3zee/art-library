@@ -1,0 +1,151 @@
+package io.github.mr3zee.artlibrary.common
+
+import ch.qos.logback.classic.Logger
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
+import io.grpc.health.v1.Health
+import io.grpc.health.v1.HealthCheckRequest
+import io.grpc.health.v1.HealthCheckResponse
+import io.grpc.health.v1.HealthCheckResponse.ServingStatus
+import io.grpc.health.v1.HealthListRequest
+import io.grpc.health.v1.HealthListResponse
+import io.grpc.health.v1.invoke
+import io.opentelemetry.api.OpenTelemetry
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.GrpcStatusException
+import kotlinx.rpc.grpc.asException
+import kotlinx.rpc.grpc.description
+import kotlinx.rpc.grpc.status
+import kotlinx.rpc.grpc.statusCode
+import kotlinx.rpc.registerService
+import kotlinx.rpc.withService
+import org.junit.jupiter.api.Assumptions.assumeTrue
+import org.slf4j.LoggerFactory
+import java.net.ConnectException
+import java.net.Inet4Address
+import java.net.NetworkInterface
+import java.net.Socket
+import kotlin.coroutines.cancellation.CancellationException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+
+/** Tests the server and client setup with the health service, because `services/common` has no other service. */
+class GrpcTest {
+    private class ThrowingHealth(private val failure: Throwable) : Health {
+        override suspend fun check(message: HealthCheckRequest): HealthCheckResponse = throw failure
+        override suspend fun list(message: HealthListRequest): HealthListResponse = throw failure
+        override fun watch(message: HealthCheckRequest): Flow<HealthCheckResponse> = flow { throw failure }
+    }
+
+    private fun withServer(service: Health, block: suspend (Health, port: Int) -> Unit) {
+        val telemetry = OpenTelemetry.noop()
+        val server = grpcServer(LOOPBACK, 0, telemetry) {
+            intercept(GrpcErrorInterceptor)
+            services { registerService<Health> { service } }
+        }.start()
+        val client = grpcClient("$LOOPBACK:${server.port}", telemetry)
+        try {
+            runBlocking { block(client.withService<Health>(), server.port) }
+        } finally {
+            client.shutdownNow()
+            server.shutdownNow()
+        }
+    }
+
+    private suspend fun assertFails(code: GrpcStatusCode, description: String?, call: suspend () -> Unit) {
+        val status = assertFailsWith<GrpcStatusException> { call() }.status
+        assertEquals(code, status.statusCode)
+        assertEquals(description, status.description)
+    }
+
+    private fun loggedErrors(block: () -> Unit): List<ILoggingEvent> {
+        val logger = LoggerFactory.getLogger(GrpcErrorInterceptor::class.java) as Logger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        logger.addAppender(appender)
+        try {
+            block()
+        } finally {
+            logger.detachAppender(appender)
+        }
+        return appender.list
+    }
+
+    @Test
+    fun hidesUnexpectedExceptions() {
+        val errors = loggedErrors {
+            withServer(ThrowingHealth(IllegalStateException("secret"))) { health, _ ->
+                assertFails(GrpcStatusCode.INTERNAL, null) { health.check(HealthCheckRequest {}) }
+                assertFails(GrpcStatusCode.INTERNAL, null) { health.watch(HealthCheckRequest {}).first() }
+            }
+        }
+        assertEquals(
+            listOf("grpc.health.v1.Health/Check", "grpc.health.v1.Health/Watch"),
+            errors.map { it.argumentArray.first() },
+        )
+        assertEquals("secret", errors.first().throwableProxy.message)
+    }
+
+    @Test
+    fun passesStatusExceptions() {
+        val errors = loggedErrors {
+            withServer(ThrowingHealth(GrpcStatusCode.ALREADY_EXISTS.asException("taken"))) { health, _ ->
+                assertFails(GrpcStatusCode.ALREADY_EXISTS, "taken") { health.check(HealthCheckRequest {}) }
+            }
+        }
+        assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun passesCancellation() {
+        val errors = loggedErrors {
+            withServer(ThrowingHealth(CancellationException("stop"))) { health, _ ->
+                assertEquals(
+                    GrpcStatusCode.CANCELLED,
+                    assertFailsWith<GrpcStatusException> { health.check(HealthCheckRequest {}) }.status.statusCode,
+                )
+            }
+        }
+        assertEquals(emptyList(), errors)
+    }
+
+    @Test
+    fun reportsLivenessAndReadiness() {
+        var ready = true
+        withServer(HealthService(isReady = { ready })) { health, _ ->
+            suspend fun status(name: String) = health.check(HealthCheckRequest { service = name }).status
+
+            assertEquals(ServingStatus.SERVING, status(READINESS))
+            ready = false
+            assertEquals(ServingStatus.NOT_SERVING, status(READINESS))
+            assertEquals(ServingStatus.SERVING, status(""))
+            assertEquals(
+                mapOf("" to ServingStatus.SERVING, READINESS to ServingStatus.NOT_SERVING),
+                health.list(HealthListRequest {}).statuses.mapValues { it.value.status },
+            )
+            assertFails(GrpcStatusCode.NOT_FOUND, "Unknown service: other") { status("other") }
+            assertEquals(
+                ServingStatus.SERVICE_UNKNOWN,
+                health.watch(HealthCheckRequest { service = "other" }).first().status,
+            )
+        }
+    }
+
+    @Test
+    fun listensOnlyOnTheConfiguredHost() {
+        val otherAddress = NetworkInterface.networkInterfaces()
+            .filter { it.isUp && !it.isLoopback }
+            .flatMap { it.inetAddresses() }
+            .filter { it is Inet4Address }
+            .findFirst()
+        assumeTrue(otherAddress.isPresent)
+
+        withServer(HealthService(isReady = { true })) { _, port ->
+            assertFailsWith<ConnectException> { Socket(otherAddress.get(), port).close() }
+        }
+    }
+}

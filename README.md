@@ -25,13 +25,14 @@ You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Do
 | Run all services in one process | `./gradlew :services:all-in-one:run` |
 | Run one service | `./gradlew :services:catalog:run` (or `library`, `gateway`) |
 | Build and start everything in Docker | `docker compose -f deploy/compose.yaml up --build` |
+| Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
 | Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
 | Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
 
 Check a running gateway:
 
 ```sh
-curl http://localhost:8480/api/v1/health
+curl http://localhost:8480/api/v1/ready
 curl "http://localhost:8480/api/v1/books/lookup?isbn=0-14-032872-6"
 ```
 
@@ -51,6 +52,7 @@ server sends `/api` to the gateway on port 8480. Set `GATEWAY_URL` to use anothe
 `shared/client` compiles to an npm package with TypeScript definitions in
 `shared/client/build/dist/js/productionLibrary`. `web/package.json` has this directory as the `file:`
 dependency `art-library-client`. Each `pnpm install` copies the current build of the package.
+`pnpm kotlin` also deletes the cache of the dev server, which has the old build.
 
 ### Configuration
 
@@ -58,14 +60,23 @@ The services read environment variables:
 
 | Variable | Default | Used by |
 |---|---|---|
+| `GATEWAY_HTTP_HOST` | `127.0.0.1` | gateway, all-in-one |
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
-| `CATALOG_ADDRESS` | `localhost:8481` | gateway |
+| `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway |
+| `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway |
+| `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST` | `127.0.0.1` | catalog, library |
 | `CATALOG_GRPC_PORT` | `8481` | catalog |
 | `LIBRARY_GRPC_PORT` | `8482` | library |
 | `CATALOG_DB_URL` | `jdbc:postgresql://localhost:15432/catalog` | catalog, all-in-one |
-| `CATALOG_DB_USER`, `CATALOG_DB_PASSWORD` | `catalog` | catalog, all-in-one |
 | `LIBRARY_DB_URL` | `jdbc:postgresql://localhost:15432/library` | library, all-in-one |
-| `LIBRARY_DB_USER`, `LIBRARY_DB_PASSWORD` | `library` | library, all-in-one |
+| `CATALOG_DB_USER` | `catalog` | catalog, all-in-one |
+| `LIBRARY_DB_USER` | `library` | library, all-in-one |
+| `CATALOG_DB_PASSWORD` | None, required | catalog, all-in-one |
+| `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
+| `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
+
+The Gradle `run` tasks and the Compose file set the passwords of the development database. All other
+[`OTEL_*` variables](https://opentelemetry.io/docs/languages/java/configuration/) work too.
 
 To change the ports and the passwords of the Compose file, copy
 [`deploy/.env.example`](deploy/.env.example) to `deploy/.env`.

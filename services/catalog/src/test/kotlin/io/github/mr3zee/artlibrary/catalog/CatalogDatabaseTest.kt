@@ -4,25 +4,27 @@ import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.TestPostgres
-import org.jetbrains.exposed.v1.jdbc.transactions.transaction
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class CatalogDatabaseTest {
-    private fun ServiceDatabase.appliedVersions(): List<String> = transaction(exposed) {
-        exec("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank") { rows ->
-            buildList { while (rows.next()) add(rows.getString(1)) }
-        }.orEmpty()
-    }
-
     @Test
-    fun runsMigrationsOnce() {
-        val config = TestPostgres.createDatabase("migrations")
+    fun runsMigrationsOnce() = runBlocking {
+        val config = TestPostgres.createDatabase()
 
         repeat(2) {
-            ServiceDatabase.open("catalog", config).use { assertEquals("1", it.appliedVersions().first()) }
+            ServiceDatabase.open("catalog", config).use { database ->
+                val versions = database.query {
+                    exec("SELECT version FROM flyway_schema_history WHERE success ORDER BY installed_rank") { rows ->
+                        buildList { while (rows.next()) add(rows.getString(1)) }
+                    }.orEmpty()
+                }
+                assertEquals(versions.distinct(), versions)
+                assertEquals("1", versions.first())
+            }
         }
     }
 
@@ -37,7 +39,7 @@ class CatalogDatabaseTest {
 
     @Test
     fun reportsWrongPassword() {
-        val config = TestPostgres.createDatabase("wrong_password").copy(password = "wrong")
+        val config = TestPostgres.createDatabase().copy(password = "wrong")
 
         val exception = assertFailsWith<StartupException> { ServiceDatabase.open("catalog", config) }
         assertContains(exception.message.orEmpty(), "password authentication failed")

@@ -21,6 +21,14 @@ class EnvironmentTest {
     }
 
     @Test
+    fun requiresDatabasePassword() {
+        val exception = assertFailsWith<StartupException> {
+            DatabaseConfig.fromEnvironment("catalog", Environment(mapOf("CATALOG_DB_PASSWORD" to "")))
+        }
+        assertEquals("The environment variable CATALOG_DB_PASSWORD isn't set.", exception.message)
+    }
+
+    @Test
     fun databaseConfigHidesPassword() {
         val config = DatabaseConfig.fromEnvironment("catalog", Environment(mapOf("CATALOG_DB_PASSWORD" to "hunter2")))
         assertEquals("hunter2", config.password)

@@ -1,0 +1,15 @@
+syntax = "proto3";
+
+package artlibrary.library.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.library.v1";
+
+// Accounts and their items, reads, statuses, and shelves.
+service LibraryService {
+  // Checks the connection to the service.
+  rpc Ping(PingRequest) returns (PingResponse);
+}
+
+message PingRequest {}
+
+message PingResponse {}

@@ -32,12 +32,13 @@ services:
     environment:
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8481"]
+      test: ["CMD", "grpc-health-probe", "-addr=127.0.0.1:8481", "-service=readiness"]
 
   library:
     build:
@@ -47,12 +48,13 @@ services:
     environment:
       LIBRARY_DB_URL: jdbc:postgresql://postgres:5432/library
       LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     depends_on:
       postgres:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
-      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8482"]
+      test: ["CMD", "grpc-health-probe", "-addr=127.0.0.1:8482", "-service=readiness"]
 
   gateway:
     build:
@@ -61,6 +63,8 @@ services:
       target: gateway
     environment:
       CATALOG_ADDRESS: catalog:8481
+      LIBRARY_ADDRESS: library:8482
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8480}:8480"
     depends_on:
@@ -70,7 +74,14 @@ services:
         condition: service_healthy
     healthcheck:
       <<: *healthcheck
-      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8480/api/v1/health"]
+      test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8480/api/v1/ready"]
+
+  # Grafana, Loki, Tempo, and Prometheus in one container, for development only.
+  observability:
+    image: grafana/otel-lgtm:0.44.0
+    profiles: [observability]
+    ports:
+      - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
 
 volumes:
   postgres-data:

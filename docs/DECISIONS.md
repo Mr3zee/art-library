@@ -59,7 +59,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | T-021 | 2026-12-22 | The shared Kotlin Multiplatform modules have no JavaScript-only dependency in the common source set. | The mobile apps (planned) reuse the modules with native UIs. |
 | T-022 | 2026-12-22 | Local deployment is Docker Compose. | Stakeholder requirement: local only for now. |
 | T-023 | 2026-12-22 | Opus agents implement each work package. A separate Opus agent reviews the change before the merge to `main`. GitHub Actions runs the build and the tests. | Stakeholder requirement. |
-| T-024 | 2026-12-22 | The build uses the kotlinx-rpc dev build `0.11.0-grpc-191` from the kotlinx-rpc gRPC repository, with Kotlin 2.5.0. | The gRPC artifacts aren't on Maven Central. This is the first build that supports Kotlin 2.5.0. |
+| T-024 | 2026-12-22 | The build uses the kotlinx-rpc dev build `0.11.0-grpc-191` from the kotlinx-rpc gRPC repository, with Kotlin 2.5.0. | The gRPC artifacts aren't on Maven Central. This is the first build that supports Kotlin 2.5.0. Build 191 has no release tag. After it, upstream merged breaking changes: a new `GrpcServer` API with a coroutine-scoped lifecycle, and the move of `kotlinx.rpc.protobuf` to `kotlinx.protobuf`. For a small upgrade, `shared/*` and the domain code of the services don't import kotlinx-rpc. |
 | T-025 | 2026-12-22 | The module `services/common` holds the code that every service needs: configuration, the database connection with migrations, the gRPC server, and the health service. | Without it, each service has a copy of this code. |
 | T-026 | 2026-12-22 | gRPC uses `grpc-netty-shaded` in place of `grpc-netty`. | Ktor uses Netty 4.2 and grpc-java uses Netty 4.1. The all-in-one launcher has both on one classpath. |
 | T-027 | 2026-12-22 | In the all-in-one launcher, the services call each other with gRPC on localhost and on free ports. | kotlinx-rpc has no in-process transport. The code path is the same as with separate services. |
@@ -67,6 +67,9 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | T-029 | 2026-12-22 | The web app uses TypeScript 6.0. | typescript-eslint doesn't support TypeScript 7 yet. |
 | T-030 | 2026-12-22 | The JavaScript tests of the shared modules run on Node.js, not in a browser. | The build needs no installed browser. |
 | T-031 | 2026-12-22 | Each service has its own Postgres role, and the role can connect only to the database of the service. | Postgres enforces T-009. |
+| T-032 | 2026-12-22 | The catalog owns the cover files. The gateway reads a cover with a server-streaming gRPC call (chunks of at most 64 KiB) and serves it with an immutable cache header. The key of a cover is the hash of its content. An upload is one unary call of at most 2 MiB. | The services need no shared volume. |
+| T-033 | 2026-12-22 | `services/common` registers its own grpc-java transport providers. They set the bind address and add the OpenTelemetry interceptors. | kotlinx-rpc build 191 listens on all network interfaces and accepts no grpc-java interceptor. Upstream has builder factories after build 191, which can replace the providers. |
+| T-034 | 2026-12-22 | The OpenTelemetry SDK runs in the service with library instrumentation, not with the Java agent. | The all-in-one image and the service images need no extra file or JVM flag. |
 
 ## Open questions
 

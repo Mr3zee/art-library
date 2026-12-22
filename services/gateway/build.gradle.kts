@@ -15,6 +15,7 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.server.status.pages)
     implementation(libs.ktor.serialization.kotlinx.json)
+    implementation(libs.opentelemetry.ktor)
 
     testImplementation(libs.ktor.server.test.host)
 }

@@ -10,11 +10,20 @@ dependencies {
     api(libs.kotlinx.rpc.grpc.client)
     api(libs.kotlinx.rpc.grpc.server)
     api(libs.exposed.jdbc)
-    api(libs.hikari)
+    api(platform(libs.opentelemetry.bom))
+    api(libs.opentelemetry.api)
+    implementation(libs.hikari)
     implementation(libs.bundles.flyway)
+    implementation(libs.grpc.netty.shaded)
+    implementation(libs.opentelemetry.autoconfigure)
+    implementation(libs.opentelemetry.exporter.otlp)
+    implementation(libs.opentelemetry.grpc)
+    implementation(libs.opentelemetry.logback.appender)
+    runtimeOnly(libs.opentelemetry.logback.mdc)
     runtimeOnly(libs.postgresql)
-    runtimeOnly(libs.grpc.netty.shaded)
-    runtimeOnly(libs.logback.classic)
+    implementation(libs.logback.classic)
 
     testFixturesApi(libs.testcontainers.postgresql)
+
+    testImplementation(libs.kotlinx.coroutines.test)
 }

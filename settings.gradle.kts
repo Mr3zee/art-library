@@ -1,27 +1,11 @@
 pluginManagement {
+    includeBuild("build-settings")
     includeBuild("build-logic")
-    repositories {
-        gradlePluginPortal()
-        mavenCentral()
-        maven("https://redirector.kotlinlang.org/maven/kxrpc-grpc") {
-            name = "kotlinxRpcGrpc"
-            content { includeGroup("org.jetbrains.kotlinx") }
-        }
-    }
 }
 
 plugins {
+    id("artlibrary.repositories")
     id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
-}
-
-dependencyResolutionManagement {
-    repositories {
-        mavenCentral()
-        maven("https://redirector.kotlinlang.org/maven/kxrpc-grpc") {
-            name = "kotlinxRpcGrpc"
-            content { includeGroup("org.jetbrains.kotlinx") }
-        }
-    }
 }
 
 enableFeaturePreview("TYPESAFE_PROJECT_ACCESSORS")

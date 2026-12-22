@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.common
 
 import io.grpc.health.v1.Health
+import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.RpcServer
 import kotlinx.rpc.grpc.server.GrpcServer
@@ -9,8 +10,27 @@ import org.slf4j.LoggerFactory
 import java.io.IOException
 import kotlin.time.Duration.Companion.seconds
 
-/** @property port the port to listen on, or 0 for a free port */
-data class GrpcServiceConfig(val port: Int, val database: DatabaseConfig)
+/**
+ * The part of the configuration that all gRPC services have.
+ *
+ * @property host the address to listen on: `127.0.0.1` for this computer only, `0.0.0.0` for all networks
+ * @property port the port to listen on, or 0 for a free port
+ */
+data class GrpcServiceConfig(val host: String, val port: Int, val database: DatabaseConfig) {
+    companion object {
+        /** Reads `<SERVICE>_GRPC_HOST`, `<SERVICE>_GRPC_PORT`, and the variables of [DatabaseConfig]. */
+        fun fromEnvironment(service: String, defaultPort: Int, environment: Environment): GrpcServiceConfig {
+            val prefix = "${service.uppercase()}_GRPC"
+            return GrpcServiceConfig(
+                host = environment.string("${prefix}_HOST", LOOPBACK),
+                port = environment.port("${prefix}_PORT", defaultPort),
+                database = DatabaseConfig.fromEnvironment(service, environment),
+            )
+        }
+    }
+}
+
+const val LOOPBACK = "127.0.0.1"
 
 /** A running gRPC service with its database. It also serves `grpc.health.v1.Health`. */
 class GrpcService private constructor(
@@ -20,12 +40,13 @@ class GrpcService private constructor(
     val port: Int get() = server.port
 
     override fun close() {
-        runBlocking {
-            server.shutdown()
-            server.awaitTermination(5.seconds)
-            server.shutdownNow()
-        }
-        database.close()
+        closeAll(listOf(database, AutoCloseable { stopServer() }))
+    }
+
+    private fun stopServer() = runBlocking {
+        server.shutdown()
+        server.awaitTermination(5.seconds)
+        server.shutdownNow()
     }
 
     companion object {
@@ -35,23 +56,28 @@ class GrpcService private constructor(
         fun start(
             name: String,
             config: GrpcServiceConfig,
-            services: RpcServer.(ServiceDatabase) -> Unit = {},
+            telemetry: OpenTelemetry,
+            services: RpcServer.(ServiceDatabase) -> Unit,
         ): GrpcService {
             val database = ServiceDatabase.open(name, config.database)
             try {
-                val server = GrpcServer(config.port) {
+                val server = grpcServer(config.host, config.port, telemetry) {
+                    intercept(GrpcErrorInterceptor)
                     services {
-                        registerService<Health> { HealthService() }
+                        registerService<Health> { HealthService(isReady = database::isAvailable) }
                         services(database)
                     }
                 }
                 server.start()
-                log.info("The service {} listens for gRPC on port {}", name, server.port)
+                log.info("The service {} listens for gRPC on {}:{}", name, config.host, server.port)
                 return GrpcService(server, database)
             } catch (e: Throwable) {
                 database.close()
                 if (e !is IOException) throw e
-                throw StartupException("Can't listen on port ${config.port}: ${e.cause?.message ?: e.message}", e)
+                throw StartupException(
+                    "Can't listen on ${config.host}:${config.port}: ${e.cause?.message ?: e.message}",
+                    e,
+                )
             }
         }
     }

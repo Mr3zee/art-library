@@ -1,11 +1,15 @@
+pluginManagement {
+    includeBuild("../build-settings")
+}
+
+plugins {
+    id("artlibrary.repositories")
+}
+
 dependencyResolutionManagement {
+    // Gradle plugins such as `kotlin-dsl` have dependencies in the plugin portal.
     repositories {
         gradlePluginPortal()
-        mavenCentral()
-        maven("https://redirector.kotlinlang.org/maven/kxrpc-grpc") {
-            name = "kotlinxRpcGrpc"
-            content { includeGroup("org.jetbrains.kotlinx") }
-        }
     }
     versionCatalogs {
         create("libs") {
