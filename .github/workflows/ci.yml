@@ -80,6 +80,9 @@ jobs:
       - name: Look up a book
         run: curl --fail --silent --show-error "http://127.0.0.1:8480/api/v1/books/lookup?isbn=9780140328721"
 
+      - name: Build the all-in-one image
+        run: docker build --file deploy/Dockerfile --target all-in-one .
+
       - name: Show the logs
         if: failure()
         run: docker compose logs

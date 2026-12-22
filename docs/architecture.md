@@ -14,8 +14,8 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
 
 | Service | Owns | Interface |
 |---|---|---|
-| `gateway` | Sessions, static files of the web app | HTTP and JSON for the browser (T-008) |
-| `library` | Accounts, items, reads, statuses, shelves, positions | gRPC (T-001) |
+| `gateway` | The session cookie, static files of the web app | HTTP and JSON for the browser (T-008) |
+| `library` | Accounts, sessions, items, reads, statuses, shelves, positions | gRPC (T-001) |
 | `catalog` | Editions, works, cover files, lookup providers | gRPC (T-001) |
 
 Milestone 2 adds a `federation` service. It is the only service that other instances call (T-017).
@@ -24,6 +24,12 @@ The all-in-one launcher starts the three services in one process (T-007).
 
 A service listens only on `127.0.0.1` by default. The Docker images set `0.0.0.0` for their public
 ports.
+
+### Sessions
+
+The library owns the accounts and the sessions, and it checks each session token (T-010). The
+gateway owns only the cookie: it takes the token from the cookie and calls the library to get the
+account. Status: planned (WP3, WP4).
 
 ### Cover files
 
@@ -35,7 +41,8 @@ the gateway to the catalog in one unary call of at most 2 MiB. Status: planned (
 ### Errors
 
 A service reports an expected error with a gRPC status. It writes the description of a client error
-for the user, because the browser shows it. Any other exception in a service is a bug: the service
+for the user, because the browser shows it. A `withTimeout` that expires in a service becomes
+`DEADLINE_EXCEEDED`. Any other exception in a service is a bug: the service
 logs it and returns `INTERNAL` without details.
 
 The gateway turns the gRPC status into an HTTP status and an `ApiErrorCode`. Each call can replace
@@ -49,7 +56,7 @@ the `ApiErrorCode`, for example `EDITION_NOT_FOUND` for `NOT_FOUND`.
 | `NOT_FOUND` | 404 | `NOT_FOUND` | The object doesn't exist |
 | `ALREADY_EXISTS`, `FAILED_PRECONDITION`, `ABORTED` | 409 | `CONFLICT` | The request conflicts with the current data |
 | `RESOURCE_EXHAUSTED` | 429 | `TOO_MANY_REQUESTS` | A limit is reached |
-| `UNAVAILABLE` | 503 | `SERVICE_UNAVAILABLE` | A dependency isn't available |
+| `UNAVAILABLE`, `CANCELLED` | 503 | `SERVICE_UNAVAILABLE` | A dependency isn't available. Don't use `CANCELLED`: gRPC sets it. |
 | `DEADLINE_EXCEEDED`, or no answer in 10 seconds | 504 | `SERVICE_UNAVAILABLE` | A dependency is too slow |
 | Other | 500 | `INTERNAL` | Don't use |
 
@@ -82,6 +89,10 @@ Rules for the modules:
   component renders the state and calls the actions. The component holds animation state only.
 - A view model extends `ViewModel` and has an immutable state in a `StateFlow`. It starts work only
   in its own scope, and `close()` cancels the work. Its tests are in `commonTest` with a fake API.
+- The constructor of a view model starts no work, because React can create a view model and never use
+  it. The first load is in `onFirstSubscribe` or in an action.
+- Don't put a component with a view model into React `<Activity>`. A hidden `<Activity>` closes the
+  view model, and the state is lost. ESLint rejects the import.
 - TypeScript gets a view model through a subclass of `JsViewModel` in the `js` source set. The subclass
   has the actions and converts the state to an exported class. A React component calls
   `useViewModel(createXViewModel)`, which returns the state and the view model.

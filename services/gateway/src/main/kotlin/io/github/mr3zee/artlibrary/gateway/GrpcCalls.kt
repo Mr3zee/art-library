@@ -41,13 +41,15 @@ private fun GrpcStatusException.toApiException(codes: Map<GrpcStatusCode, ApiErr
             HttpStatusCode.Conflict to ApiErrorCode.CONFLICT
 
         GrpcStatusCode.RESOURCE_EXHAUSTED -> HttpStatusCode.TooManyRequests to ApiErrorCode.TOO_MANY_REQUESTS
-        GrpcStatusCode.UNAVAILABLE -> HttpStatusCode.ServiceUnavailable to ApiErrorCode.SERVICE_UNAVAILABLE
+        // The gateway didn't cancel the call, so the backend did, for example because it stops.
+        GrpcStatusCode.UNAVAILABLE, GrpcStatusCode.CANCELLED ->
+            HttpStatusCode.ServiceUnavailable to ApiErrorCode.SERVICE_UNAVAILABLE
         GrpcStatusCode.DEADLINE_EXCEEDED -> return timeoutException(this)
         // The other codes are bugs. The caller logs the exception and returns the HTTP status 500.
         else -> return this
     }
     val code = codes[status.statusCode] ?: defaultCode
-    // The description of UNAVAILABLE comes from the gRPC library and has network addresses.
+    // The description comes from the gRPC library and can have network addresses.
     val description = status.description.takeUnless { http == HttpStatusCode.ServiceUnavailable }
     return ApiException(http, code, description ?: defaultMessage(code), cause = this)
 }

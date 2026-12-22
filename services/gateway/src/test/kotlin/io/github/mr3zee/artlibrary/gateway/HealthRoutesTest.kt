@@ -5,23 +5,18 @@ import io.grpc.health.v1.Health
 import io.grpc.health.v1.HealthCheckRequest
 import io.grpc.health.v1.HealthCheckResponse
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus
-import io.grpc.health.v1.HealthListRequest
-import io.grpc.health.v1.HealthListResponse
 import io.grpc.health.v1.invoke
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
-import kotlinx.coroutines.flow.Flow
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class HealthRoutesTest {
-    private class FakeHealth(private val result: () -> ServingStatus) : Health {
+    private class FakeHealth(private val result: () -> ServingStatus) : Health by unused() {
         override suspend fun check(message: HealthCheckRequest) = HealthCheckResponse { status = result() }
-        override suspend fun list(message: HealthListRequest): HealthListResponse = error("Not expected")
-        override fun watch(message: HealthCheckRequest): Flow<HealthCheckResponse> = error("Not expected")
     }
 
     private val serving = FakeHealth { ServingStatus.SERVING }

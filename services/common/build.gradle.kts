@@ -26,4 +26,5 @@ dependencies {
     testFixturesApi(libs.testcontainers.postgresql)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.opentelemetry.logback.mdc)
 }

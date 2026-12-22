@@ -46,7 +46,7 @@ fun grpcClient(
     }
 }
 
-private class ServerOptions(val host: String, val telemetry: OpenTelemetry)
+internal class ServerOptions(val host: String, val telemetry: OpenTelemetry)
 
 private const val HIGHEST_PRIORITY = 10
 
@@ -66,7 +66,7 @@ private class PendingOptions<O : Any> {
     }
 }
 
-private object ServerTransport : ServerProvider() {
+internal object ServerTransport : ServerProvider() {
     private val pending = PendingOptions<ServerOptions>()
 
     init {
@@ -84,7 +84,8 @@ private object ServerTransport : ServerProvider() {
         NewServerBuilderResult.serverBuilder(builder(port, credentials))
 
     private fun builder(port: Int, credentials: ServerCredentials): ServerBuilder<*> {
-        val options = pending.get() ?: return NettyServerBuilder.forPort(port, credentials)
+        // The default of grpc-java listens on all network interfaces.
+        val options = checkNotNull(pending.get()) { "Create the server with grpcServer(), which sets the bind address." }
         return NettyServerBuilder.forAddress(InetSocketAddress(options.host, port), credentials)
             .intercept(GrpcTelemetry.create(options.telemetry).createServerInterceptor())
     }

@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.testGateway
+import io.github.mr3zee.artlibrary.gateway.unused
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpStatusCode
@@ -17,7 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class BooksRoutesTest {
-    private class FakeCatalog(private val result: (String) -> Edition) : CatalogService {
+    private class FakeCatalog(private val result: (String) -> Edition) : CatalogService by unused() {
         override suspend fun lookupByIsbn(message: LookupByIsbnRequest) =
             LookupByIsbnResponse { edition = result(message.isbn) }
     }

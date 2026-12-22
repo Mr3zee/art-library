@@ -10,16 +10,20 @@ class StartupException(message: String, cause: Throwable? = null) : Exception(me
 /** Starts a service, then blocks until the process gets a stop signal. Exits with the code 1 when the start fails. */
 fun runService(name: String, start: (OpenTelemetry) -> AutoCloseable) {
     val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.$name")
-    val telemetry = startTelemetry(name, Environment())
-    val service = try {
-        start(telemetry)
+    val started = mutableListOf<AutoCloseable>()
+    try {
+        val telemetry = startTelemetry(name, Environment()).also { started += it }
+        started += start(telemetry)
     } catch (e: Exception) {
         if (e is StartupException) log.error("The service {} can't start: {}", name, e.message)
         else log.error("The service {} can't start", name, e)
-        // Exports the log records that are still in the buffer.
-        telemetry.close()
-        exitProcess(1)
+        try {
+            // Exports the log records that are still in the buffer.
+            closeAll(started)
+        } finally {
+            exitProcess(1)
+        }
     }
-    Runtime.getRuntime().addShutdownHook(Thread { closeAll(listOf(telemetry, service)) })
+    Runtime.getRuntime().addShutdownHook(Thread { closeAll(started) })
     Thread.currentThread().join()
 }

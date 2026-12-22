@@ -4,11 +4,17 @@ import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 class CatalogDatabaseTest {
     @Test
@@ -25,6 +31,18 @@ class CatalogDatabaseTest {
                 assertEquals(versions.distinct(), versions)
                 assertEquals("1", versions.first())
             }
+        }
+    }
+
+    @Test
+    fun isAvailableWhenAllConnectionsAreBusy() = runBlocking {
+        ServiceDatabase.open("catalog", TestPostgres.createDatabase()).use { database ->
+            val busy = List(20) { launch { database.query { exec("SELECT pg_sleep(2)") } } }
+            delay(500)
+            val time = measureTime { assertTrue(database.isAvailable()) }
+            assertTrue(time < 1.seconds, "$time")
+            assertTrue(busy.none { it.isCompleted })
+            busy.forEach { it.cancelAndJoin() }
         }
     }
 

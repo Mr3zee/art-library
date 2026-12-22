@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.common
 import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
+import io.grpc.ServerBuilder
 import io.grpc.health.v1.Health
 import io.grpc.health.v1.HealthCheckRequest
 import io.grpc.health.v1.HealthCheckResponse
@@ -11,28 +12,28 @@ import io.grpc.health.v1.HealthListRequest
 import io.grpc.health.v1.HealthListResponse
 import io.grpc.health.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.asException
 import kotlinx.rpc.grpc.description
+import kotlinx.rpc.grpc.server.GrpcServer
 import kotlinx.rpc.grpc.status
 import kotlinx.rpc.grpc.statusCode
 import kotlinx.rpc.registerService
 import kotlinx.rpc.withService
-import org.junit.jupiter.api.Assumptions.assumeTrue
 import org.slf4j.LoggerFactory
-import java.net.ConnectException
-import java.net.Inet4Address
-import java.net.NetworkInterface
-import java.net.Socket
+import java.net.InetSocketAddress
 import kotlin.coroutines.cancellation.CancellationException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Tests the server and client setup with the health service, because `services/common` has no other service. */
 class GrpcTest {
@@ -42,7 +43,7 @@ class GrpcTest {
         override fun watch(message: HealthCheckRequest): Flow<HealthCheckResponse> = flow { throw failure }
     }
 
-    private fun withServer(service: Health, block: suspend (Health, port: Int) -> Unit) {
+    private fun withServer(service: Health, block: suspend (Health) -> Unit) {
         val telemetry = OpenTelemetry.noop()
         val server = grpcServer(LOOPBACK, 0, telemetry) {
             intercept(GrpcErrorInterceptor)
@@ -50,7 +51,7 @@ class GrpcTest {
         }.start()
         val client = grpcClient("$LOOPBACK:${server.port}", telemetry)
         try {
-            runBlocking { block(client.withService<Health>(), server.port) }
+            runBlocking { block(client.withService<Health>()) }
         } finally {
             client.shutdownNow()
             server.shutdownNow()
@@ -63,7 +64,7 @@ class GrpcTest {
         assertEquals(description, status.description)
     }
 
-    private fun loggedErrors(block: () -> Unit): List<ILoggingEvent> {
+    private fun loggedEvents(block: () -> Unit): List<ILoggingEvent> {
         val logger = LoggerFactory.getLogger(GrpcErrorInterceptor::class.java) as Logger
         val appender = ListAppender<ILoggingEvent>().apply { start() }
         logger.addAppender(appender)
@@ -77,8 +78,8 @@ class GrpcTest {
 
     @Test
     fun hidesUnexpectedExceptions() {
-        val errors = loggedErrors {
-            withServer(ThrowingHealth(IllegalStateException("secret"))) { health, _ ->
+        val errors = loggedEvents {
+            withServer(ThrowingHealth(IllegalStateException("secret"))) { health ->
                 assertFails(GrpcStatusCode.INTERNAL, null) { health.check(HealthCheckRequest {}) }
                 assertFails(GrpcStatusCode.INTERNAL, null) { health.watch(HealthCheckRequest {}).first() }
             }
@@ -92,8 +93,8 @@ class GrpcTest {
 
     @Test
     fun passesStatusExceptions() {
-        val errors = loggedErrors {
-            withServer(ThrowingHealth(GrpcStatusCode.ALREADY_EXISTS.asException("taken"))) { health, _ ->
+        val errors = loggedEvents {
+            withServer(ThrowingHealth(GrpcStatusCode.ALREADY_EXISTS.asException("taken"))) { health ->
                 assertFails(GrpcStatusCode.ALREADY_EXISTS, "taken") { health.check(HealthCheckRequest {}) }
             }
         }
@@ -102,8 +103,8 @@ class GrpcTest {
 
     @Test
     fun passesCancellation() {
-        val errors = loggedErrors {
-            withServer(ThrowingHealth(CancellationException("stop"))) { health, _ ->
+        val errors = loggedEvents {
+            withServer(ThrowingHealth(CancellationException("stop"))) { health ->
                 assertEquals(
                     GrpcStatusCode.CANCELLED,
                     assertFailsWith<GrpcStatusException> { health.check(HealthCheckRequest {}) }.status.statusCode,
@@ -116,7 +117,7 @@ class GrpcTest {
     @Test
     fun reportsLivenessAndReadiness() {
         var ready = true
-        withServer(HealthService(isReady = { ready })) { health, _ ->
+        withServer(HealthService(isReady = { ready })) { health ->
             suspend fun status(name: String) = health.check(HealthCheckRequest { service = name }).status
 
             assertEquals(ServingStatus.SERVING, status(READINESS))
@@ -137,15 +138,37 @@ class GrpcTest {
 
     @Test
     fun listensOnlyOnTheConfiguredHost() {
-        val otherAddress = NetworkInterface.networkInterfaces()
-            .filter { it.isUp && !it.isLoopback }
-            .flatMap { it.inetAddresses() }
-            .filter { it is Inet4Address }
-            .findFirst()
-        assumeTrue(otherAddress.isPresent)
-
-        withServer(HealthService(isReady = { true })) { _, port ->
-            assertFailsWith<ConnectException> { Socket(otherAddress.get(), port).close() }
+        val server = ServerTransport.with(ServerOptions(LOOPBACK, OpenTelemetry.noop())) {
+            // The function that kotlinx-rpc calls.
+            ServerBuilder.forPort(0).build().start()
         }
+        try {
+            val addresses = server.listenSockets.map { (it as InetSocketAddress).address.hostAddress }
+            assertEquals(listOf(LOOPBACK), addresses)
+        } finally {
+            server.shutdownNow()
+        }
+    }
+
+    @Test
+    fun rejectsServerWithoutBindAddress() {
+        // Registers the provider, as the first server of the process does.
+        ServerTransport.with(ServerOptions(LOOPBACK, OpenTelemetry.noop())) {}
+        assertFailsWith<IllegalStateException> { ServerBuilder.forPort(0) }
+        assertFailsWith<IllegalStateException> { GrpcServer(0) { services {} } }
+    }
+
+    @Test
+    fun turnsTimeoutOfServiceIntoDeadlineExceeded() {
+        val service = object : Health by ThrowingHealth(AssertionError()) {
+            override suspend fun check(message: HealthCheckRequest): HealthCheckResponse =
+                withTimeout(1.milliseconds) { awaitCancellation() }
+        }
+        val events = loggedEvents {
+            withServer(service) { health ->
+                assertFails(GrpcStatusCode.DEADLINE_EXCEEDED, null) { health.check(HealthCheckRequest {}) }
+            }
+        }
+        assertEquals(listOf("The call grpc.health.v1.Health/Check timed out"), events.map { it.formattedMessage })
     }
 }

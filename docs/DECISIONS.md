@@ -31,6 +31,9 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-020 | 2026-12-22 | Reading is a built-in status. The built-in statuses are reading, read, postponed, and dropped. This row adds to P-005. | Question |
 | P-021 | 2026-12-22 | The world objects in [Product](product.md#world-objects) are the direction for milestone 1. The stakeholder reviews the objects at the first visual demo. | Question |
 | P-022 | 2026-12-22 | A user adds a book by ISBN, by a search for title or author, or by manual entry with a cover upload. | Question |
+| P-023 | 2026-12-22 | Unread is a built-in status for a library book that the user didn't start. Every library book has a status. The built-in statuses are unread, reading, read, postponed, and dropped. This row replaces the list in P-020. | Question |
+| P-024 | 2026-12-22 | The date of a read is a day, a month, or a year. | Question |
+| P-025 | 2026-12-22 | A named shelf is a section of the bookcase. When a board of the section is full, the section gets one more board. A named shelf has no limit on books. | Question |
 
 ## Technical decisions
 

@@ -3,7 +3,6 @@ package io.github.mr3zee.artlibrary.common
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import com.zaxxer.hikari.pool.HikariPool.PoolInitializationException
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.flywaydb.core.Flyway
@@ -11,7 +10,6 @@ import org.flywaydb.core.api.FlywayException
 import org.jetbrains.exposed.v1.jdbc.Database
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.transactions.transaction
-import org.slf4j.LoggerFactory
 
 data class DatabaseConfig(val jdbcUrl: String, val user: String, val password: String) {
     override fun toString(): String = "DatabaseConfig(jdbcUrl=$jdbcUrl, user=$user)"
@@ -30,7 +28,10 @@ data class DatabaseConfig(val jdbcUrl: String, val user: String, val password: S
 }
 
 /** The connection pool of the one database that a service owns. */
-class ServiceDatabase private constructor(private val dataSource: HikariDataSource) : AutoCloseable {
+class ServiceDatabase private constructor(
+    private val dataSource: HikariDataSource,
+    private val probe: DatabaseProbe,
+) : AutoCloseable {
     private val exposed = Database.connect(dataSource)
 
     // JDBC blocks the thread. More threads than connections would only wait for a connection.
@@ -40,23 +41,13 @@ class ServiceDatabase private constructor(private val dataSource: HikariDataSour
     suspend fun <T> query(block: JdbcTransaction.() -> T): T =
         withContext(dispatcher) { transaction(exposed) { block() } }
 
-    suspend fun isAvailable(): Boolean = try {
-        query { exec("SELECT 1") }
-        true
-    } catch (e: CancellationException) {
-        throw e
-    } catch (e: Exception) {
-        log.warn("The database isn't available: {}", e.message)
-        false
-    }
+    suspend fun isAvailable(): Boolean = probe.isAvailable()
 
     override fun close() {
         dataSource.close()
     }
 
     companion object {
-        private val log = LoggerFactory.getLogger(ServiceDatabase::class.java)
-
         /**
          * Connects to the database of [service] and runs the migrations from `db/<service>` on the classpath.
          * Each service has its own directory because the all-in-one launcher has all services on one classpath.
@@ -72,7 +63,7 @@ class ServiceDatabase private constructor(private val dataSource: HikariDataSour
                     .failOnMissingLocations(true)
                     .load()
                     .migrate()
-                return ServiceDatabase(dataSource)
+                return ServiceDatabase(dataSource, DatabaseProbe(config))
             } catch (e: Throwable) {
                 dataSource.close()
                 if (e !is FlywayException) throw e

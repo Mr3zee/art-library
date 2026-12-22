@@ -15,6 +15,20 @@ export default defineConfig([
       reactHooks.configs.flat.recommended,
       reactRefresh.configs.vite,
     ],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: 'react',
+              importNames: ['Activity'],
+              message: 'A hidden <Activity> closes the view models of its components.',
+            },
+          ],
+        },
+      ],
+    },
     languageOptions: {
       globals: globals.browser,
       parserOptions: {

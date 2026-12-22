@@ -3,11 +3,7 @@ package io.github.mr3zee.artlibrary.gateway
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
-import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
-import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
-import io.github.mr3zee.artlibrary.library.v1.PingRequest
-import io.github.mr3zee.artlibrary.library.v1.PingResponse
 import io.grpc.health.v1.Health
 import io.ktor.client.statement.HttpResponse
 import io.ktor.client.statement.bodyAsText
@@ -18,20 +14,27 @@ import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.serialization.json.Json
+import java.lang.reflect.Proxy
 import kotlin.test.assertEquals
 
-internal object UnusedCatalog : CatalogService {
-    override suspend fun lookupByIsbn(message: LookupByIsbnRequest): LookupByIsbnResponse = error("Not expected")
-}
+/**
+ * Implements the interface [T]. Every call fails.
+ *
+ * A fake overrides only the functions that its test needs: `class FakeCatalog : CatalogService by unused()`.
+ * Then a new RPC in the `.proto` file doesn't break the fake.
+ */
+internal inline fun <reified T : Any> unused(): T = unused(T::class.java)
 
-internal object UnusedLibrary : LibraryService {
-    override suspend fun ping(message: PingRequest): PingResponse = error("Not expected")
-}
+internal fun <T : Any> unused(type: Class<T>): T = type.cast(
+    Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ ->
+        error("The test doesn't expect a call of ${type.simpleName}.${method.name}")
+    },
+)
 
 /** Runs the gateway with fake backends. [extraRoutes] adds routes that exist only in the test. */
 internal fun testGateway(
-    catalog: CatalogService = UnusedCatalog,
-    library: LibraryService = UnusedLibrary,
+    catalog: CatalogService = unused(),
+    library: LibraryService = unused(),
     health: Map<String, Health> = emptyMap(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,

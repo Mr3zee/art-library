@@ -33,6 +33,7 @@ class GrpcCallsTest {
             GrpcStatusCode.ABORTED to (409 to ApiErrorCode.CONFLICT),
             GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.TOO_MANY_REQUESTS),
             GrpcStatusCode.UNAVAILABLE to (503 to ApiErrorCode.SERVICE_UNAVAILABLE),
+            GrpcStatusCode.CANCELLED to (503 to ApiErrorCode.SERVICE_UNAVAILABLE),
             GrpcStatusCode.DEADLINE_EXCEEDED to (504 to ApiErrorCode.SERVICE_UNAVAILABLE),
         )
         assertEquals(expected, expected.mapValues { (code, _) -> failure(code).let { it.status.value to it.code } })

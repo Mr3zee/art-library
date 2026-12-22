@@ -14,14 +14,15 @@ An item is one piece of art in the collection of one user (P-003):
 
 A read is one time that the user finished the item (P-018). A read has:
 
-- A date.
+- A date: a day, a month, or a year (P-024).
 - A rating: an integer from 1 to 10, optional (P-004).
 - A review: text, optional.
 
-A library item has one status (P-005, P-020):
+A library item has one status (P-005, P-023):
 
 | Status | Meaning |
 |---|---|
+| Unread | The user has the item and didn't start it. |
 | Reading | The user started the item and didn't finish it yet. |
 | Read | The user finished the item at least once. |
 | Postponed | The user stopped and plans to continue. |
@@ -41,6 +42,7 @@ A user adds a book in one of three ways (P-022):
 ## Shelves
 
 - A user has one bookcase with named shelves (P-016).
+- A named shelf is a section of the bookcase with one or more boards. When a board is full, the section gets one more board (P-025).
 - The user drags a book to a shelf and to a position on the shelf. The server saves the arrangement.
 - The tidy-up action sorts one shelf by author, title, date, rating, or color.
 

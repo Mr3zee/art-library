@@ -3,7 +3,6 @@
 package io.github.mr3zee.artlibrary.client.js
 
 import io.github.mr3zee.artlibrary.client.ViewModel
-import kotlinx.coroutines.launch
 
 /**
  * A view model for TypeScript. The functions fit `useSyncExternalStore` of React.
@@ -17,14 +16,14 @@ import kotlinx.coroutines.launch
 abstract class JsViewModel<out View> internal constructor(private val source: ViewSource<View>) {
     /** Calls [onChange] after each change of the state. Returns the function that ends the subscription. */
     fun subscribe(onChange: () -> Unit): () -> Unit {
-        val job = source.model.scope.launch { source.model.state.collect { onChange() } }
+        val job = source.model.subscribe(onChange)
         return { job.cancel() }
     }
 
     /** Returns the same object until the state changes. */
     fun getSnapshot(): View = source.snapshot()
 
-    /** Cancels all work of the view model. */
+    /** Cancels all work of the view model. A closed view model can't start again. */
     fun close() {
         source.model.close()
     }
