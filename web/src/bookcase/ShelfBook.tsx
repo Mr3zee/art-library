@@ -85,7 +85,7 @@ export const ShelfBook = memo(function ShelfBook(props: ShelfBookProps) {
   const pushDegrees = push?.degrees ?? 0
   useEffect(() => {
     if (pushNumber === undefined || prefersReducedMotion()) return
-    animate(rotate, targetAngle, { ...spring('motion.swing'), velocity: pushDegrees * 60 })
+    animate(rotate, targetAngle, { ...spring('motion.swing'), velocity: pushDegrees * 18 })
     // Only a new push moves the book. The other effect follows the target angle.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [pushNumber])
