@@ -66,7 +66,7 @@ export class LampObject {
   private readonly drop: number
   onLight: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, motor: Motor, shadowSize: number) {
+  constructor(materials: Materials, room: Room, motor: Motor) {
     this.materials = materials
     this.motor = motor
     const top = room.lamp.top
@@ -75,7 +75,6 @@ export class LampObject {
 
     this.key = new SpotLight(tokens['color.light'], 0, 0, 0.8, 0.55, 2)
     this.key.castShadow = true
-    this.key.shadow.mapSize.set(shadowSize, shadowSize)
     this.key.shadow.bias = -0.0008
     this.key.shadow.normalBias = 2.6
     this.key.shadow.radius = tokens['light.shadow-softness']
@@ -141,6 +140,16 @@ export class LampObject {
     this.string.add(new Mesh(chain.build(), materials.brass))
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)
+  }
+
+  /** A weak graphics card gets a smaller picture of the shadows. */
+  setShadowSize(size: number) {
+    const { shadow } = this.key
+    if (shadow.mapSize.x === size) return
+    shadow.mapSize.set(size, size)
+    shadow.map?.dispose()
+    shadow.map = null
+    this.onLight()
   }
 
   attach(scene: Scene) {

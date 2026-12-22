@@ -68,6 +68,10 @@ export default function World() {
   }, [])
   /** The 3D room is on the screen, over the picture of the dark room from `index.html`. */
   const [isShown, setIsShown] = useState(false)
+  const { shadowSize } = quality
+  useLayoutEffect(() => {
+    engine?.lamp.setShadowSize(shadowSize)
+  }, [engine, shadowSize])
   const isReady = hasFonts && isShown && view.isLoaded
   useLayoutEffect(() => {
     if (hasFonts) engine?.setPixelRatio(settledRatio)
@@ -388,7 +392,7 @@ export default function World() {
           shadows={{ type: PCFShadowMap, autoUpdate: false }}
           gl={{ antialias: true, alpha: false, stencil: false, powerPreference: 'default', toneMapping: NeutralToneMapping, toneMappingExposure: tokens['light.exposure'] }}
         >
-          <EngineOwner room={room} shadowSize={quality.shadowSize} onEngine={setEngine} onLost={setIsLost} />
+          <EngineOwner room={room} onEngine={setEngine} onLost={setIsLost} />
           {engine && <Stage engine={engine} room={room} />}
         </Canvas>
       )}
@@ -447,18 +451,17 @@ export default function World() {
 
 interface EngineOwnerProps {
   room: Room
-  shadowSize: number
   onEngine: (engine: Engine | null) => void
   onLost: (isLost: boolean) => void
 }
 
 /** Creates the engine for the renderer, and a new one after the graphics card lost its data. */
-function EngineOwner({ room, shadowSize, onEngine, onLost }: EngineOwnerProps) {
+function EngineOwner({ room, onEngine, onLost }: EngineOwnerProps) {
   const renderer = useThree((state) => state.gl)
   const [hasContext, setHasContext] = useState(true)
   useLayoutEffect(() => {
     if (!hasContext) return
-    const engine = new Engine(renderer, room, { shadowSize, textures: 1 })
+    const engine = new Engine(renderer, room)
     exposeForTests(engine)
     onEngine(engine)
     const onFonts = () => {
@@ -470,7 +473,7 @@ function EngineOwner({ room, shadowSize, onEngine, onLost }: EngineOwnerProps) {
       onEngine(null)
       engine.dispose()
     }
-  }, [renderer, hasContext, room, shadowSize, onEngine])
+  }, [renderer, hasContext, room, onEngine])
   useEffect(() => {
     const canvas = renderer.domElement
     const change = (event: Event) => {

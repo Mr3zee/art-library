@@ -98,17 +98,17 @@ export class Engine {
   /** The number of the geometries and pictures that the engine made, for the tests. */
   builds = 0
 
-  constructor(renderer: WebGLRenderer, room: Room, quality: { shadowSize: number; textures: number }) {
+  constructor(renderer: WebGLRenderer, room: Room) {
     this.renderer = renderer
     this.room = room
-    const materials = createMaterials(renderer, tokens, quality.textures)
+    const materials = createMaterials(renderer, tokens)
     this.materials = materials
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
     this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row)
     this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
     this.cart = planCart(1, room, tokens)
-    this.lamp = new LampObject(materials, room, this.motor, quality.shadowSize)
+    this.lamp = new LampObject(materials, room, this.motor)
     this.bell = new BellObject(materials, room, this.motor)
     this.duster = new DusterObject(materials, room, this.motor)
     this.drawers = new CatalogDrawers(materials, room, this.motor)

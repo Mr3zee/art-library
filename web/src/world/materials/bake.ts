@@ -38,18 +38,15 @@ export class Baker {
   private readonly quad = new Mesh(new PlaneGeometry(2, 2))
   private readonly targets: WebGLRenderTarget[] = []
   private readonly renderer: WebGLRenderer
-  private readonly quality: number
 
-  /** @param quality from 0 to 1, the size of the textures for a weak graphics card */
-  constructor(renderer: WebGLRenderer, quality: number) {
+  constructor(renderer: WebGLRenderer) {
     this.renderer = renderer
-    this.quality = quality
     this.scene.add(this.quad)
   }
 
   /** Draws the look of a surface and its normal map. One shader draws both, because a browser compiles it slowly. */
   draw({ width, height, source, uniforms = {}, relief }: Bake): { look: Texture; normal: Texture } {
-    const size = [Math.round(width * this.quality), Math.round(height * this.quality)] as const
+    const size = [width, height] as const
     const material = new ShaderMaterial({
       glslVersion: GLSL3,
       blending: NoBlending,

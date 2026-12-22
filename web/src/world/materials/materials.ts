@@ -14,8 +14,8 @@ const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as con
 export type Materials = ReturnType<typeof createMaterials>
 
 /** Creates all materials of the room and draws their textures. */
-export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, textureQuality: number) {
-  const baker = new Baker(renderer, textureQuality)
+export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
+  const baker = new Baker(renderer)
   const surfaces = bakeSurfaces(baker, tokens)
   const environment = createEnvironment(renderer, tokens)
   const shelves: Record<'bookcase' | 'cart', ShelfUniforms> = {
