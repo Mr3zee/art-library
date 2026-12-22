@@ -4,7 +4,7 @@ private val LINE = Regex("[;\\n\\r]")
 
 /** The words that a last name of more than one word can start with. */
 private val PARTICLES = setOf(
-    "al", "ben", "bin", "da", "de", "del", "della", "den", "der", "di", "dos", "du", "el", "ibn", "la", "le", "mac", "san",
+    "bin", "da", "de", "del", "della", "den", "der", "di", "dos", "du", "el", "ibn", "la", "le", "san",
     "st", "ten", "ter", "van", "von",
 )
 

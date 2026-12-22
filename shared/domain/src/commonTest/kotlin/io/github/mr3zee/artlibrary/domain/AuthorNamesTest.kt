@@ -28,6 +28,9 @@ class AuthorNamesTest {
         assertAuthors("Ursula K. Le Guin, J. R. R. Tolkien", "Ursula K. Le Guin", "J. R. R. Tolkien")
         assertAuthors("Terry Pratchett, Neil Gaiman", "Terry Pratchett", "Neil Gaiman")
         assertAuthors("Ursula K. Le Guin, Plato", "Ursula K. Le Guin", "Plato")
+        assertAuthors("Mac Barnett, Jon Klassen", "Mac Barnett", "Jon Klassen")
+        assertAuthors("Ben Fry, Casey Reas", "Ben Fry", "Casey Reas")
+        assertAuthors("Al Ries, Jack Trout", "Al Ries", "Jack Trout")
         assertAuthors("Homer, Virgil, Ovid,", "Homer", "Virgil", "Ovid")
         assertAuthors("Martin Luther King, Jr., Neil Gaiman", "Martin Luther King, Jr.", "Neil Gaiman")
     }
