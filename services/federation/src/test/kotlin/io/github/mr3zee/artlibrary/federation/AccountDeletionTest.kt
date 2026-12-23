@@ -87,25 +87,23 @@ class AccountDeletionTest {
 
     /** Everything that each other user sees after the end, and after the next steps that show a difference. */
     private suspend fun answersAfter(end: suspend TestFederation.(zed: Person) -> Unit): Map<String, List<String>> {
-        val answers = mutableMapOf<String, List<String>>()
         TestFederation(hasJobs = false).use { app ->
             val (zed, others) = app.personWithEverything()
             val friendIds = others.mapValues { (_, person) -> person.view().friends.singleOrNull()?.id }
             app.end(zed)
-            for ((name, person) in others) answers[name] = buildList {
-                add(person.view().toString())
+            val answers = others.mapValues { (_, person) -> mutableListOf(person.view().toString()) }
+            for ((name, person) in others) answers.getValue(name) += buildList {
                 friendIds[name]?.let { id ->
                     add(person.visit(id).closed().toString())
                     add(assertStatus(GrpcStatusCode.NOT_FOUND) { person.remove(id) }.toString())
                 }
                 if (name != "blocking") add(person.send("canary").toString())
-                app.clock.advance(31.days)
-                app.server.friends.cleanUp()
-                add(person.view().toString())
-                app.clock.advance(-31.days)
-            }.withoutRandomValues()
+            }
+            app.clock.advance(31.days)
+            app.server.friends.cleanUp()
+            for ((name, person) in others) answers.getValue(name) += person.view().toString()
+            return answers.mapValues { it.value.withoutRandomValues() }
         }
-        return answers
     }
 
     /** The IDs keep their order, and the end of an invite code is random. */
@@ -113,7 +111,7 @@ class AccountDeletionTest {
         val ids = mutableMapOf<String, String>()
         return map { text ->
             text.replace(Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) { ids.getOrPut(it.value) { "id${ids.size}" } }
-                .replace(Regex("codeHint[^\\n,)]*|hint[^\\n,)]*"), "hint")
+                .replace(Regex("hint=[^,]*"), "hint")
         }
     }
 
