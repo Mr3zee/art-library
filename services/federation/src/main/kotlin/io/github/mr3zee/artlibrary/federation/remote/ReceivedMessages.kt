@@ -278,7 +278,7 @@ internal class ReceivedMessages(
         )
         val name = checkNotNull(message.displayName)
         val currentKey = PeerStore.get(message.pair.domain)?.keys?.current
-        val request = FriendRequest(message.friendshipId, from, name, senderId = null, key, now, hasOldKey = key != currentKey)
+        val request = FriendRequest(message.friendshipId, from, name, senderId = null, key, now, hasOldKey = currentKey != null && key != currentKey)
         val received = recipient.receive(request)
         FriendStore.save(records, received.rows)
         FriendStore.addSeen(accountId, from, message.friendshipId, now)

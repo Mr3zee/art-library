@@ -547,7 +547,7 @@ All these routes need the session of an administrator. Another account gets 403 
 | `DELETE /admin/federation/rules/{ruleId}` | | `FederationSettings` | 404 `NOT_FOUND` |
 | `GET /admin/federation/accounts` | | `AccountFederationList` | |
 | `PUT /admin/federation/accounts/{accountId}` | `SetAccountFederationRequest` | `AccountFederationList` | 404 `NOT_FOUND` |
-| `POST /admin/federation/key/rotation` | | `FederationSettings` | 409 `CONFLICT` (no domain) |
+| `POST /admin/federation/key/rotation` | | `FederationSettings` | 409 `CONFLICT` (no domain, the mode `OFF`, or the published document doesn't have the current key) |
 | `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
 | `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` |
 
@@ -796,25 +796,27 @@ Rules for the modules:
 |---|---|
 | `instance` | One row: the own domain and the mode for other instances |
 | `instance_key` | The public keys of this instance in their order: signature by the key before, state (`OLD`, `CURRENT`, `NEXT`), backup confirmed or not. The private key is only in the key file. |
-| `peer` | Another instance that a live record or a message needs: pinned key and its older keys, new key without a proof, key in the recheck, endpoints, features, times of the loads and the calls, reachable or not, last error and its day |
+| `peer` | Another instance that an own user has contact with, or that sent a message in the last 31 days: pinned key and its older keys, new key without a proof, key in the recheck, endpoints, number of loads with endpoints without a proof, features, times of the loads and the calls, reachable or not, last error and its day, time of its last message |
 | `peer_rule` | The block list and the allowlist of the administrator |
 | `account_rule` | The accounts with federation turned off |
 | `friendship` | The record of one account for one address: ID for the account, ID of the friendship, superseded ID, address and account ID of the friend, key of the other instance, display name, state, own request or not, canceled or not, waiting next to another record or not, answer to the last visit, times |
-| `seen_request` | The IDs of the requests from other instances. A second request with one ID has no effect. A row stays for 31 days. |
+| `seen_request` | The IDs of the requests and the ends from other instances. A second request with one ID has no effect. A row stays for 31 days. |
 | `letter` | The letters that aren't a friend request: a used invite |
 | `user_block` | Account, user name and domain. A block without a user name is for the complete domain. |
 | `friend_invite` | The hash of the code with the address of its maker, account, expiry |
 | `inbox` | The requests and ends from other instances that the service answered and didn't handle yet |
+| `stranger_message` | The number of messages from domains without a friendship, for one registrable domain and one day. A row stays for 31 days. |
 | `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite, next try, failures, expiry |
 
 - Two friends on this instance have two rows in `friendship` with the same friendship ID. One transaction changes both.
 - An account has at most one row for one address that isn't `ENDED`, and one more row for a request that waits next to it.
 - A row stays for 30 days after its end. A request without effect also makes such a row for the recipient, and for a
-  name without an account, so each request does the same work (P-046).
+  name without an account, so each request does the same work (P-046). For a request from another instance, this row leaves in the next
+  cleanup, because `seen_request` has the ID. A name without an account has an account ID from a hash of the name.
 - A change takes one advisory lock for each user name of this instance that it changes, in a fixed order. Then it takes a shared lock for
   each domain of another instance. A change of a key takes the exclusive lock of the domain.
-- A row counts as ended when its expiry is over. A job stores the end and deletes old rows each hour. It also deletes each `peer` that
-  nothing needs.
+- A row counts as ended when its expiry is over. A job stores the end and deletes old rows each hour. It also deletes each `peer` that no
+  own user needs, 31 days after its last message.
 - A message is in the transaction of the change that it tells. So a stop of the service loses none.
 - The service keeps a copy of the keys and the rules in memory, because each call of another instance needs them. So one database has one
   `federation` process.
