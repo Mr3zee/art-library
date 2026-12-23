@@ -28,6 +28,9 @@ private const val WRITE_BYTES = 64 * 1024
  *
  * All answers of one account together get at most half of the memory. An answer that is larger counts as this half.
  *
+ * An answer that waits for the memory of its final size holds no memory here, but its JSON is already complete. So the
+ * number of answers without their final memory has its own limit.
+ *
  * @param memoryMib the memory in MiB for all answers together
  * @param answersPerAccount the answers of one account at the same time, for example in several tabs
  */
@@ -37,12 +40,19 @@ internal class AnswerLimits(
     private val maxWait: Duration = 5.seconds,
 ) {
     private val memory = Budget(memoryMib)
+
+    /** The answers without the memory for their final size. */
+    private val maxStarts = (memoryMib / START_UNITS).coerceAtLeast(1)
+    private val starts = Budget(maxStarts)
     private val unitsPerAccount = (memoryMib / 2).coerceAtLeast(1)
     private val accounts = mutableMapOf<String, Account>()
 
-    private inner class Account {
+    internal inner class Account {
         val places = Semaphore(answersPerAccount)
         val memory = Budget(unitsPerAccount)
+
+        /** Half, so the waiting answers of one account don't stop the other accounts. */
+        val starts = Budget((maxStarts / 2).coerceAtLeast(1))
 
         /** The answers that run or wait. The entry disappears with the last one. */
         var users = 0
@@ -51,7 +61,7 @@ internal class AnswerLimits(
     /** The memory is free after [use]. */
     suspend fun <T> withAnswerOf(accountId: String, use: suspend (Reservation) -> T): T {
         val account = synchronized(accounts) { accounts.getOrPut(accountId, ::Account).also { it.users++ } }
-        val reservation = Reservation(account.memory)
+        val reservation = Reservation(account)
         var hasPlace = false
         try {
             waitForTurn {
@@ -59,25 +69,50 @@ internal class AnswerLimits(
                 hasPlace = true
             }
             if (!hasPlace) busy()
-            reservation.resizeTo(START_UNITS)
+            reservation.start()
             return use(reservation)
         } finally {
-            reservation.shrinkTo(0)
+            reservation.free()
             if (hasPlace) account.places.release()
             synchronized(accounts) { if (--account.users == 0) accounts -= accountId }
         }
     }
 
-    inner class Reservation internal constructor(accountMemory: Budget) {
-        private val ofAccount = accountMemory.Part()
+    inner class Reservation internal constructor(account: Account) {
+        private val ofAccount = account.memory.Part()
         private val ofAll = memory.Part()
+        private val startOfAccount = account.starts.Part()
+        private val startOfAll = starts.Part()
 
-        suspend fun resizeToBytes(bytes: Int) = resizeTo((bytes + UNIT_BYTES - 1) / UNIT_BYTES)
+        internal suspend fun start() {
+            waitForTurn {
+                startOfAccount.growTo(1)
+                startOfAll.growTo(1)
+            }
+            if (startOfAll.units == 0) busy()
+            resizeTo(START_UNITS)
+        }
 
-        internal suspend fun resizeTo(units: Int) {
+        /** Call it one time, with the final size of the answer. */
+        suspend fun resizeToBytes(bytes: Int) {
+            resizeTo((bytes + UNIT_BYTES - 1) / UNIT_BYTES)
+            endStart()
+        }
+
+        private fun endStart() {
+            startOfAll.shrinkTo(0)
+            startOfAccount.shrinkTo(0)
+        }
+
+        internal fun free() {
+            shrinkTo(0)
+            endStart()
+        }
+
+        private suspend fun resizeTo(units: Int) {
             val needed = units.coerceAtMost(unitsPerAccount)
             if (needed > ofAll.units) {
-                // An answer that waits must hold nothing. Otherwise two answers can wait for the memory of each other.
+                // An answer that waits must hold no memory. Otherwise two answers can wait for the memory of each other.
                 shrinkTo(0)
                 waitForTurn {
                     // The account comes first, so an account without free memory doesn't stop the queue of all accounts.
@@ -89,7 +124,7 @@ internal class AnswerLimits(
             shrinkTo(needed)
         }
 
-        internal fun shrinkTo(units: Int) {
+        private fun shrinkTo(units: Int) {
             ofAll.shrinkTo(units)
             ofAccount.shrinkTo(units)
         }

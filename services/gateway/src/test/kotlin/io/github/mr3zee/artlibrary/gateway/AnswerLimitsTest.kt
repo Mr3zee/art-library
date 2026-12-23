@@ -17,6 +17,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private const val MIB = 1024 * 1024
@@ -105,6 +107,50 @@ class AnswerLimitsTest {
             answers.awaitAll()
             assertEquals(3_000, currentTime - start)
         }
+    }
+
+    @Test
+    fun limitsCompleteAnswersThatWaitForMemory() = runTest {
+        for ((memoryMib, starts, granted) in listOf(Triple(64, 4, 2), Triple(256, 16, 8))) {
+            val limits = AnswerLimits(memoryMib, maxWait = 5.seconds)
+            var complete = 0
+            var most = 0
+            val answers = List(40) { index ->
+                async {
+                    try {
+                        limits.withAnswerOf("account$index") {
+                            delay(500.milliseconds)
+                            most = maxOf(most, ++complete)
+                            try {
+                                it.resizeToBytes(30 * MIB)
+                                // The browser is slow.
+                                delay(10.seconds)
+                            } finally {
+                                complete--
+                            }
+                        }
+                        1
+                    } catch (_: ApiException) {
+                        0
+                    }
+                }
+            }
+            val served = answers.awaitAll().sum()
+            assertTrue(most <= starts + granted, "$most complete answers with $memoryMib MiB")
+            assertTrue(served >= granted, "$served answers with $memoryMib MiB")
+            assertEquals(0, complete)
+        }
+    }
+
+    @Test
+    fun waitingAnswersOfOneAccountDoNotStopOthers() = runTest {
+        val limits = AnswerLimits(memoryMib = 64, maxWait = 5.seconds)
+        // The services need long for the first two answers. The other two wait for the memory of the account.
+        val waiting = List(4) { async { runCatching { limits.withAnswerOf("ann") { awaitCancellation() } } } }
+        runCurrent()
+        limits.withAnswerOf("bob") { it.resizeToBytes(32 * MIB) }
+        assertEquals(0, currentTime)
+        waiting.forEach { it.cancel() }
     }
 
     @Test

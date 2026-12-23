@@ -199,6 +199,7 @@ separately to the libraries of friends:
 | Answers of one account at the same time | 4 | The next one waits for at most 5 seconds, then 503 `SERVICE_UNAVAILABLE` |
 | Memory of all answers | A quarter of the heap, from 64 MiB to 1 GiB | The same |
 | Memory of all answers of one account | Half of the memory of all answers | The same |
+| Answers that wait for the memory of their final size, or whose size isn't known yet | One for each 16 MiB of the memory, and half of them for one account | The same |
 | Time for the browser to read the answer | 30 seconds | The gateway closes the connection |
 
 An answer reserves 16 MiB before its size is known. A larger answer gives this part back and then waits for all of its
