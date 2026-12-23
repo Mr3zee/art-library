@@ -41,3 +41,12 @@ A maintenance round takes items from this list. See [Roadmap](roadmap.md#mainten
 | D-034 | Each poll of a batch job returns all editions. Covers can arrive about 17 minutes after the job is finished, and no field shows when the last cover is there. | Catalog | S2 review | Open |
 | D-035 | A batch job doesn't store a record that lacks the requested ISBN, but a single lookup does. So a batch job can report "not found" for a book that a single lookup finds. | Catalog | S2 review | Open |
 | D-036 | When only the work search of Open Library is down, batch jobs fail. Single lookups continue without the search. | Catalog | S2 review | Open |
+| D-037 | Traces contain the search text, ISBNs, and item IDs of requests. Only the paths under `/friends/` are cleaned. Don't export telemetry outside the own network before this is fixed. | Telemetry | Cloud design | Open |
+| D-038 | Error messages of the database in logs can contain user names. | Telemetry | Cloud design | Open |
+| D-039 | The sign-in limit of 100 attempts each minute is for the whole instance, and the gateway doesn't read the source address. One stranger can block the sign-in of all users. Fix this before a web app is public. | Gateway, library | Cloud design | Open, before a public instance |
+| D-040 | An account can't be deleted, exported, or turned off. A forgotten password loses the account. | Library | Cloud design | Open, before a public instance |
+| D-041 | The catalog never deletes a cover and doesn't store the account that uploaded it. A library has no limit for the number of books or uploads. | Catalog, library | Cloud design | Open, before a public instance |
+| D-042 | The Compose file has no memory limits and no size limit for container logs. Each JVM can take 75% of the memory of the server. | Deployment | Cloud design | Open |
+| D-043 | The gateway stops after 5 seconds and cuts running visits and uploads. | Gateway | Cloud design | Open |
+| D-044 | `deploy/smoke-test.sh` registers the first administrator, so it can't run on a live instance. | Deployment | Cloud design | Open |
+| D-045 | A second process of a service doesn't work today: nonces and limits of `federation`, the rate limiter and the queues of `catalog`, cover files on the local disk, one gRPC connection to one address, and the attempt limits of `library` assume one process. See the packages N1 to N7 in [Hosted instance](cloud.md). | All services | Cloud design | Open, before k3s |
