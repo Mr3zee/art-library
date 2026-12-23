@@ -148,7 +148,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.INVALID_COVER -> "The file isn't a valid image."
     ApiErrorCode.COVER_NOT_FOUND -> "The cover doesn't exist. Upload it again."
     ApiErrorCode.ALREADY_IN_LIBRARY -> "You have this book already."
-    ApiErrorCode.ITEM_HAS_READS -> "This book has reads, so it can't move to the cart."
+    ApiErrorCode.ITEM_HAS_READS -> "This book has a read, a rating, or a review, so it can't move to the cart."
     ApiErrorCode.ITEM_NOT_IN_LIBRARY -> "This book is on the cart. Move it to a shelf first."
     ApiErrorCode.SHELF_CHANGED -> "The books on the shelf changed. Try again."
     ApiErrorCode.SHELF_NOT_DELETABLE -> "This shelf can't be deleted."

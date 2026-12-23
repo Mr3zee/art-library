@@ -54,7 +54,7 @@ internal fun VisitedLibrary.page(version: String, place: MemoryPlace, toText: (M
     val shown = mutableListOf<VisitedItem>()
     while (next.reads == 0 && next.item < items.size && shown.size < MAX_ITEMS) {
         val item = items[next.item]
-        val size = ENTRY_BYTES + item.edition.toString().encodeToByteArray().size
+        val size = ENTRY_BYTES + item.edition.toString().encodeToByteArray().size + (item.opinion?.review?.encodeToByteArray()?.size ?: 0)
         val isFirst = shown.isEmpty() && continued.isEmpty()
         if (!isFirst && bytes + size > MAX_BYTES) break
         val some = take(item.reads)

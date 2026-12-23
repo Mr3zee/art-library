@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
@@ -255,6 +256,18 @@ private fun SharedItem.cleaned(isOnCart: Boolean, allReads: List<SharedRead>) = 
         format = item.format
     }
     reads = allReads.map { it.cleaned() }
+    if (item.presence.hasOpinion && !isOnCart) item.opinion.cleaned()?.let { opinion = it }
+}
+
+/** Returns `null` when no valid value is left. */
+private fun SharedOpinion.cleaned(): SharedOpinion? {
+    val validRating = ratingQuarters.takeIf { presence.hasRatingQuarters && it in RATING_QUARTERS }
+    val validReview = if (presence.hasReview) cut(cleanLines(review), MAX_REVIEW) else null
+    if (validRating == null && validReview == null) return null
+    return SharedOpinion {
+        validRating?.let { ratingQuarters = it }
+        validReview?.let { review = it }
+    }
 }
 
 private fun SharedStatus.isKnown(): Boolean = when (val kind = kind) {

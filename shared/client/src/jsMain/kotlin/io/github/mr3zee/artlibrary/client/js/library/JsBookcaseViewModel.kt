@@ -99,7 +99,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
  * @property isLoaded the room has a library. It can be out of date when [failure] isn't `null`.
  * @property failure the reason why the last load failed, or `null`
  * @property heldItemId the book in the hand of the user, or `null`
- * @property isRefused the cart doesn't take the held book, because the book has reads
+ * @property isRefused the cart doesn't take the held book, because the book has a line on its card: a read or an opinion
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
  * @property isDusterInHand the user took the duster from the hook
  * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`

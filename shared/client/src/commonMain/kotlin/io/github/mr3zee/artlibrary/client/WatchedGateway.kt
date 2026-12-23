@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
@@ -108,6 +109,7 @@ internal class WatchedGateway(
         override suspend fun removeItem(itemId: String) = watch { api.removeItem(itemId) }
         override suspend fun setStatus(itemId: String, status: StatusRef) = watch { api.setStatus(itemId, status) }
         override suspend fun setFormat(itemId: String, format: BookFormat?) = watch { api.setFormat(itemId, format) }
+        override suspend fun setOpinion(itemId: String, request: OpinionRequest) = watch { api.setOpinion(itemId, request) }
         override suspend fun addRead(itemId: String, request: ReadRequest) = watch { api.addRead(itemId, request) }
         override suspend fun updateRead(readId: String, request: ReadRequest) = watch { api.updateRead(readId, request) }
         override suspend fun deleteRead(readId: String) = watch { api.deleteRead(readId) }

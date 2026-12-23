@@ -197,7 +197,12 @@ private fun ResultRow.toItem(reads: List<Read>) = Item(
     reads = reads,
     addedAt = this[ItemTable.addedAt].toKotlin(),
     hidden = this[ItemTable.hidden],
+    opinion = opinionOf(this[ItemTable.opinionRatingQuarters]?.toInt(), this[ItemTable.opinionReview]),
 )
+
+/** Returns `null` without a value. */
+internal fun opinionOf(ratingQuarters: Int?, review: String?): Opinion? =
+    if (ratingQuarters == null && review == null) null else Opinion(ratingQuarters, review)
 
 private fun ResultRow.toRead() = Read(
     id = this[ReadTable.id],

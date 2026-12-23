@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.toApi
@@ -74,6 +75,13 @@ internal fun Library.withoutRead(readId: String): Library {
     val item = itemWithRead(readId) ?: return this
     return withItem(item.id) { it.copy(reads = it.reads.filter { read -> read.id != readId }) }
 }
+
+internal fun Library.withOpinion(itemId: String, opinion: Opinion?): Library =
+    withItem(itemId) { if (it.place == ItemPlace.Cart) it else it.copy(opinion = opinion) }
+
+/** Returns `null` for a line without a rating and a review. */
+internal fun ReadRequest.toOpinion(): Opinion? =
+    if (ratingQuarters == null && review == null) null else Opinion(ratingQuarters, review)
 
 private fun ReadRequest.toRead(id: String) = BookRead(id, date, ratingQuarters, review)
 
