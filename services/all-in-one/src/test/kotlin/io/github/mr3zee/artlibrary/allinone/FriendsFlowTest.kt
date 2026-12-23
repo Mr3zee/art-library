@@ -134,10 +134,12 @@ class FriendsFlowTest {
             assertEquals("no-store", answer.header("Cache-Control"))
             for (hidden in listOf(secret, "Secret", "Review", "Wish", "hidden")) assertFalse(hidden in answer.text, hidden)
             assertEquals(VisitedOpinion(17), room.room().items.single().opinion)
-            // With no visible value, nothing shows that the opinion exists.
+            // With no visible value, the answer is the same as without an opinion.
             ann.sharing.setSwitches(switches.copy(showRatings = false, showReviews = false))
             assertNull(refresh().items.first().opinion)
-            assertFalse("opinion" in browser.get("/api/v1/friends/$friend/library").text)
+            val withOpinion = browser.get("/api/v1/friends/$friend/library").text
+            ann.library.setOpinion(shown, OpinionRequest())
+            assertEquals(withOpinion, browser.get("/api/v1/friends/$friend/library").text)
         }
         // The owner still sees everything.
         assertEquals(3, ann.library.getLibrary().items.size)
