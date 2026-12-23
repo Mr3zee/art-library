@@ -27,7 +27,7 @@
 | WP5c | Scale and craft pass on the DOM scene: demo data with 2,000 books, sounds, settings store. The DOM renderer of this pass isn't merged (P-033) | WP5a | Stopped |
 | WP5d | WebGL renderer for the scene on the existing view models: materials, lamp light and shadows, 2,000 books, DOM mirror for accessibility (P-033, T-074, T-075) | WP5c | Done. The check by the stakeholder in Firefox and Safari is open (Q-006). |
 | WP5b-1 | View models for editing: reads, status, format, shelves, card catalog, sign-in and registration, settings | WP5d | Done |
-| WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects. Stage 1 (reads, ribbons, format, labels, crate, slip) and stage 2 (card catalog) are done. Stage 3 (reader's card, desk drawer) is in review fixes. | WP5b-1, WP5d | In progress |
+| WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects. Stage 1 (reads, ribbons, format, labels, crate, slip), stage 2 (card catalog), and stage 3 (reader's card, desk drawer) | WP5b-1, WP5d | Done |
 | WP6a | Integration of the services: end-to-end tests on the real services through the HTTP client, the web app in the image, the page security policy | WP2, WP3, WP4 | Done |
 | WP7 | Cover size classes for the scene, and the account ID in the library response | WP6a | Done |
 | WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b-2, WP6a | Planned |

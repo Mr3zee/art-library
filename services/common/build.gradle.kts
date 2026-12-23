@@ -2,6 +2,7 @@ plugins {
     id("artlibrary.kotlin-jvm")
     id("artlibrary.grpc")
     id("artlibrary.timing-tests")
+    id("artlibrary.docker-tests")
     `java-test-fixtures`
 }
 
@@ -32,6 +33,7 @@ dependencies {
     }
 
     testFixturesApi(libs.testcontainers.postgresql)
+    testFixturesImplementation(libs.junit.jupiter)
     testFixturesImplementation(libs.opentelemetry.autoconfigure)
 
     testImplementation(libs.kotlinx.coroutines.test)

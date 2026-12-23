@@ -73,8 +73,12 @@ Every function of the app is an object in the room (P-006, P-021):
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
 | Tidy up | Feather duster on a hook | Hold the duster over a shelf. Pick one of its five paper tags: author, title, date read, rating, or color. The books move to their new positions. |
 | Load the library | Hanging lamp | The lamp is lit when the library is loaded. Pull the cord to load the library again. When the loading fails, the lamp is out and a pinned note shows the reason. |
-| Sign in | Reader card at the front desk | Type the user name and the password on the card. |
-| Settings | Desk drawer | Open the drawer. |
+| Front desk | Bell on the bookcase with the card "Front desk" | Ring the bell. The front desk comes into view. The bell, a click into the room, or the Escape key sends it away. |
+| Sign in, account | Reader's card in the slot of the front desk | Write on the lines and push the card down into the slot. Pull the card up out of the slot to leave the library. |
+| Registration | Blank card "New reader" behind the reader's card | Pull it forward, write on the lines, and push it into the slot. It is there only when the library takes new readers. |
+| Sounds | Bell with a felt cap in the desk drawer | Put the cap on the bell for silence. |
+| Motion | Brass slide in the desk drawer | Move the knob to one of three notches: calm, as this device, lively. |
+| Version | Printed card in the desk drawer | Read the version, or follow the link to the releases. |
 
 ## Designs
 

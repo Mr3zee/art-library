@@ -79,6 +79,8 @@ internal fun Library.withoutRead(readId: String): Library {
 internal fun Library.withOpinion(itemId: String, opinion: Opinion?): Library =
     withItem(itemId) { if (it.place == ItemPlace.Cart) it else it.copy(opinion = opinion) }
 
+internal fun Library.withPrivateNotes(itemId: String, notes: String?): Library = withItem(itemId) { it.copy(privateNotes = notes) }
+
 /** Returns `null` for a line without a rating and a review. */
 internal fun ReadRequest.toOpinion(): Opinion? =
     if (ratingQuarters == null && review == null) null else Opinion(ratingQuarters, review)

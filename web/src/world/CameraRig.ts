@@ -23,6 +23,16 @@ export class CameraRig {
   private readonly y = new Spring(0, 0.1, tokens['motion.camera'])
   /** The height of the view in millimeters. */
   private readonly size = new Spring(0, 0.1, tokens['motion.camera'])
+  /** How far the camera is above its place in front of the bookcase, for a look at the desk. */
+  private readonly rise = new Spring(0, 0.1, tokens['motion.camera'])
+  /** The shift of the lens down, in halves of the window. It shows a lower part of the room without a turn of the camera. */
+  private readonly shift = new Spring(0, 0.0004, tokens['motion.camera'])
+  /** How far the reader leans back from the desk, in millimeters. The desk goes away, and the library stays. */
+  private readonly back = new Spring(0, 0.1, tokens['motion.camera'])
+  /** How far the desk comes up from its place below the window. */
+  private readonly lift = new Spring(0, 0.1, tokens['motion.camera'])
+  /** The reader looks at the desk, so the camera doesn't move to the side. */
+  private isHeld = false
   private readonly motor: Motor
   private framing: Framing | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -50,12 +60,25 @@ export class CameraRig {
     return this.x.target
   }
 
+  get stops(): readonly number[] {
+    return this.framing?.stops ?? []
+  }
+
   get isStill(): boolean {
-    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest
+    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest && this.back.isAtRest && this.lift.isAtRest
+  }
+
+  /** How far the desk is behind its usual place in front of the camera. */
+  get leanedBack(): number {
+    return this.back.value
+  }
+
+  get deskLift(): number {
+    return this.lift.value
   }
 
   get canPan(): boolean {
-    return (this.framing?.stops.length ?? 0) > 1
+    return !this.isHeld && (this.framing?.stops.length ?? 0) > 1
   }
 
   frame(framing: Framing) {
@@ -79,6 +102,24 @@ export class CameraRig {
       this.motor.start(this.step)
     }
     this.apply()
+  }
+
+  /**
+   * Looks at the desk, or at the library again. The desk is in front of the camera at each place of the room.
+   *
+   * @param isInstant the room isn't visible yet, or the window has a new size
+   */
+  look({ isDesk, rise, lift, shift, back }: { isDesk: boolean; rise: number; lift: number; shift: number; back: number }, isInstant: boolean) {
+    clearTimeout(this.timer)
+    this.isHeld = isDesk
+    const x = this.framing ? nearestStop(this.framing, this.x.target) : this.x.target
+    for (const [spring, value] of [[this.x, x], [this.rise, rise], [this.lift, lift], [this.shift, shift], [this.back, back]] as const) {
+      // A new size moves the camera to the side as it does without the desk.
+      if (isInstant && spring !== this.x) spring.jump(value)
+      else spring.aim(value)
+    }
+    if (isInstant) this.apply()
+    this.motor.start(this.step)
   }
 
   panBy(distance: number) {
@@ -143,18 +184,26 @@ export class CameraRig {
     const isPanning = this.x.step(seconds)
     const isRising = this.y.step(seconds)
     const isZooming = this.size.step(seconds)
+    const isRisen = this.rise.step(seconds)
+    const isShifting = this.shift.step(seconds)
+    const isLeaning = [this.back.step(seconds), this.lift.step(seconds)].includes(true)
     this.apply()
-    const isMoving = isPanning || isRising || isZooming
+    const isMoving = isPanning || isRising || isZooming || isRisen || isShifting || isLeaning
     if (!isMoving) this.onStill()
     return isMoving
   }
 
   private apply() {
     const { x, y, distance } = this.view
-    this.camera.near = distance * 0.35
+    // The open drawer of the desk is the nearest thing.
+    this.camera.near = distance * 0.12
     this.camera.far = distance + 900
-    this.camera.position.set(x, y, distance)
+    this.camera.position.set(x, y + this.rise.value, distance)
     this.camera.updateProjectionMatrix()
+    if (this.shift.value !== 0) {
+      this.camera.projectionMatrix.elements[9] = this.shift.value
+      this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert()
+    }
     this.camera.updateMatrixWorld()
     this.onMove()
   }

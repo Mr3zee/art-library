@@ -51,6 +51,21 @@ class LargeLibraryTest {
         }
     }
 
+    /** Reviews and private notes together have 60 MB, and the largest message has 64 MiB. */
+    @Test
+    @Tag("timing")
+    fun loadsLargeLibraryWithPrivateNotesInOneMessage() = TestServer().use { server ->
+        runBlocking {
+            val account = server.register("ann").account.id
+            server.execute(insertItems(account, count = 1_500, "repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})"))
+            server.execute("INSERT INTO private_notes SELECT id, repeat('ж', ${LibraryLimits.PRIVATE_NOTES_MAX_LENGTH}) FROM item")
+            val (library, duration) = measureTimedValue { AccountCalls(server.library, account).get() }
+            println("GetLibrary with 1,500 items, 30 MB of reviews, and 30 MB of private notes: $duration")
+            assertEquals(1_500, library.items.count { it.privateNotes.length == LibraryLimits.PRIVATE_NOTES_MAX_LENGTH })
+            assertTrue(duration < 10.seconds, "$duration")
+        }
+    }
+
     @Test
     fun numberOfQueriesDoesNotDependOnNumberOfItems() = runBlocking {
         val counts = listOf(1, 3_000).map { count ->
@@ -73,6 +88,8 @@ class LargeLibraryTest {
                 }
                 assertEquals(count, library.items.sumOf { it.reads.size })
                 val ownQueries = queries.size
+                fun usesNotes(query: String) = "private_notes" in query
+                assertEquals(1, queries.count(::usesNotes))
                 val visible = VisibleItems(account, SharingSwitches(true, true, true, true))
                 val outline = database.query {
                     addLogger(logger)
@@ -84,12 +101,13 @@ class LargeLibraryTest {
                     addLogger(logger)
                     visible.items(after = null, readsOfItem = null)
                 }
+                assertEquals(0, queries.drop(ownQueries).count(::usesNotes))
                 assertEquals(minOf(count, 500), part?.items?.sumOf { it.reads.size })
                 Triple(ownQueries, outlineQueries, queries.size - ownQueries - outlineQueries)
             }
         }
         // The outline has one more query for each 1,000 items.
-        assertEquals(listOf(Triple(4, 5, 5), Triple(4, 7, 4)), counts)
+        assertEquals(listOf(Triple(5, 5, 5), Triple(5, 7, 4)), counts)
     }
 
     @Test

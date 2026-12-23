@@ -17,6 +17,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchRequest
@@ -143,6 +144,8 @@ import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.Shelf
@@ -373,6 +376,10 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun setOpinion(message: SetOpinionRequest) =
             change(message.accountId) { api.setOpinion(message.itemId, message.opinion.toApi()) }.let { SetOpinionResponse { change = it } }
+
+        override suspend fun setPrivateNotes(message: SetPrivateNotesRequest) = change(message.accountId) {
+            api.setPrivateNotes(message.itemId, PrivateNotesRequest(if (message.presence.hasPrivateNotes) message.privateNotes else null))
+        }.let { SetPrivateNotesResponse { change = it } }
 
         override suspend fun addRead(message: AddReadRequest) = call {
             checkAccount(message.accountId)
@@ -655,6 +662,7 @@ private fun LibraryItem.toProto(): Item {
             }
         }
         addedAt = api.addedAt.toTimestamp()
+        api.privateNotes?.let { privateNotes = it }
         api.opinion?.let { value ->
             opinion = Opinion {
                 value.ratingQuarters?.let { ratingQuarters = it }

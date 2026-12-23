@@ -1,0 +1,25 @@
+import org.gradle.process.ExecOperations
+import java.io.ByteArrayOutputStream
+import javax.inject.Inject
+
+// For the modules with tests that start containers. Without space on the disk of Docker, a test task fails before its first test and names
+// the cause. The data of Postgres is in memory, so the tests need the space only for an image and for one test with a restart.
+interface Commands {
+    @get:Inject
+    val operations: ExecOperations
+}
+
+tasks.withType<Test>().configureEach {
+    val operations = objects.newInstance<Commands>().operations
+    val script = rootProject.layout.projectDirectory.file("tools/docker-space.sh").asFile.path
+    doFirst {
+        val output = ByteArrayOutputStream()
+        val result = operations.exec {
+            commandLine(script, "--check", "--min", "2")
+            standardOutput = output
+            errorOutput = output
+            isIgnoreExitValue = true
+        }
+        if (result.exitValue != 0) throw GradleException(output.toString().trim())
+    }
+}

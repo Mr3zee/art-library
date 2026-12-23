@@ -57,6 +57,9 @@ class WebAppTest {
             assertEquals("'none'", directives["default-src"], path)
             assertEquals("'self'", directives["script-src"], path)
             assertEquals("'self' data: blob:", directives["img-src"], path)
+            // The first picture of the page is HTML with a style sheet, see the test of web/firstPicture.ts.
+            assertEquals("'self' 'unsafe-inline'", directives["style-src"], path)
+            assertEquals("'none'", directives["style-src-attr"], path)
             assertEquals("'none'", directives["frame-ancestors"], path)
         }
     }

@@ -28,8 +28,8 @@ export async function findPaleWords(page: Page, name: string) {
     })
     const hidden = document.createElement('style')
     hidden.id = 'no-words'
-    // The papers are on the canvas.
-    hidden.textContent = '.page, .paper { visibility: hidden }'
+    // The papers are on the canvas. `visibility` would take the focus from a field, and an empty label closes without the focus.
+    hidden.textContent = '.page, .paper { opacity: 0 !important; transition: none !important }'
     document.head.append(hidden)
     return words
   }, PAPER_TEXT)

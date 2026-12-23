@@ -1,7 +1,10 @@
 package io.github.mr3zee.artlibrary.client.memory
 
+import io.github.mr3zee.artlibrary.api.ApiError
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
@@ -65,6 +68,16 @@ class InMemoryGateway(
     /** The next change of the library of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
     fun failNextChange() {
         state.session().failsNextChange = true
+    }
+
+    /** The next sign-in or registration fails with this answer. A `null` [status] is a server that doesn't answer. For tests of the UI. */
+    fun failNextEntry(status: Int?, code: ApiErrorCode? = null) {
+        state.nextEntryFailure = GatewayException("The server refused.", status, code?.let { ApiError(it, "The server refused.") })
+    }
+
+    /** The session ends without a sign-out, as after 30 days without a use. The next call finds it. For tests of the UI. */
+    fun endSession() {
+        state.signedIn = null
     }
 
     /** The next lookup, search, or start of a batch fails, because the book sources don't answer. For tests of the UI. */

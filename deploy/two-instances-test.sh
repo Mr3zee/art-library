@@ -49,6 +49,8 @@ for name in "$project-a" "$project-b" "$project-net"; do
   fi
 done
 
+"$root/tools/docker-space.sh" --check
+
 free_port() {
   node -e 'const s = require("net").createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close() })'
 }

@@ -104,6 +104,12 @@ internal object ItemTable : Table("item") {
     val opinionReview = text("opinion_review").nullable()
 }
 
+/** An own table, so that no query for friends can select the notes by accident. The package `library.sharing` must not use it. */
+internal object PrivateNotesTable : Table("private_notes") {
+    val itemId = uuid("item_id")
+    val text = text("text")
+}
+
 internal object ReadTable : Table("read") {
     val id = uuid("id")
     val itemId = uuid("item_id")

@@ -65,15 +65,25 @@ export class Papers {
   readonly group = new Group()
   readonly stage: PaperStage
   private readonly papers = new Set<Paper>()
+  /** The back edge of the front desk on the window, or `null` when the desk isn't in the view. */
+  private edge: number | null = null
 
   constructor(stage: PaperStage) {
     this.stage = stage
+  }
+
+  /** The desk is in front of the papers of the room, so it hides their words too. */
+  cutBelow(edge: number | null) {
+    if (this.edge === edge) return
+    this.edge = edge
+    for (const paper of this.papers) paper.cutBelow(edge)
   }
 
   add(spec: PaperSpec): Paper {
     const paper = new Paper(spec, this.stage)
     this.papers.add(paper)
     this.group.add(paper.group)
+    paper.cutBelow(this.edge)
     return paper
   }
 
@@ -116,6 +126,7 @@ export class Paper {
   /** The distance to a new place in the same window, for example when the book beside the slip closes. */
   private readonly shiftX = new Spring(0, 0.1, tokens['motion.paper'])
   private readonly shiftY = new Spring(0, 0.1, tokens['motion.paper'])
+  private edge: number | null = null
   private window = { width: window.innerWidth, height: window.innerHeight }
 
   private at: Placement = { x: 0, y: 0, angle: 0, scaleX: 1, scaleY: 1 }
@@ -129,6 +140,12 @@ export class Paper {
 
   get element(): HTMLElement {
     return this.spec.element
+  }
+
+  cutBelow(edge: number | null) {
+    if (this.edge !== null && edge === null) this.element.style.clipPath = ''
+    this.edge = edge
+    this.place()
   }
 
   open() {
@@ -225,6 +242,8 @@ export class Paper {
     const path = cutOut(rect, this.at, outlines)
     // The paper itself has no hole, so a click on the book in front of a card doesn't go through to the room.
     const text = element.querySelector<HTMLElement>('.catalog-text') ?? element
+    // The desk cuts the paper already.
+    if (text === element && this.edge !== null) return
     if (text.style.clipPath !== path) text.style.clipPath = path
   }
 
@@ -254,6 +273,7 @@ export class Paper {
       isStill
         ? tilt === 0 ? 'none' : `rotate(${tilt.toFixed(4)}rad)`
         : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * Math.cos(turn)).toFixed(4)})`
+    if (this.edge !== null) element.style.clipPath = cutAt((this.edge - y) / scale, rect, angle)
     element.dataset['still'] = String(isStill)
     this.at = { x, y, angle, scaleX: scale, scaleY: Math.max(0.001, scale * Math.cos(turn)) }
     element.style.setProperty('--way', value.toFixed(3))
@@ -265,6 +285,15 @@ export class Paper {
     this.stage.motor.stop(this.step)
     this.spec.dispose()
   }
+}
+
+const FAR = 5000
+
+/** The part of a turned paper above a level line of the window. @param below from the middle of the paper to the line */
+function cutAt(below: number, { width, height }: Rect, angle: number): string {
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)]
+  const corners = [[-FAR, below], [FAR, below], [FAR, below - 2 * FAR], [-FAR, below - 2 * FAR]] as const
+  return `polygon(${corners.map(([x, y]) => `${(x * cos + y * sin + width / 2).toFixed(1)}px ${(y * cos - x * sin + height / 2).toFixed(1)}px`).join(', ')})`
 }
 
 /** Puts an object at a depth under a point of the window. @param unit CSS pixels for one unit of the object */

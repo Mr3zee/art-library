@@ -490,7 +490,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-motion='reduced'] {
   [data-landing='true'],
   .page-card li[data-state='new'] {
     animation: none;

@@ -466,6 +466,14 @@ hide this, and that is out of scope.
 A friend never gets these data: hidden books and their number, the time when a book was added, the revision of the
 library, account IDs, sessions, the account that made a manual edition, and other friends.
 
+A friend also never gets the private notes of an item (P-075), and no switch shows them:
+
+- No message for friends or for other instances has a field for them. `PrivateNotesContractTest` checks each message.
+- The filter doesn't read their table.
+- A change of the notes doesn't end a visit and changes no byte of an answer. So a friend can't tell that notes exist.
+- The copy of a book for the wishlist has no notes.
+- `PrivateNotesTest` and `TwoInstancesTest` compare the complete answers with and without notes, on one instance and between two.
+
 - The `library` service of the owner applies the switches before the data leaves it. The instance of the reader
   gets no hidden data.
 - The switches and the hidden books exist only on the instance of the owner. For the design of the filter, see

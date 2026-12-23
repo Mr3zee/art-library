@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -198,7 +199,11 @@ class HttpConformanceTest {
         }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.addRead(added.itemId, ReadRequest("2015")) }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.setOpinion(added.itemId, OpinionRequest(16)) }
+        same { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest(" Line 1\nLine 2 ✓ ")) }
         same { this.library.moveItem(added.itemId, ItemTarget(ItemPlace.OnShelf(shelf), 1)) }
+        for (text in listOf("Text", " ", null)) same { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest(text)) }
+        sameError(400, ApiErrorCode.BAD_REQUEST) { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest("a".repeat(10_001))) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.setPrivateNotes("a/b", PrivateNotesRequest("Text")) }
         sameError(409, ApiErrorCode.ITEM_HAS_READS) { this.library.moveItem(withReads, ItemTarget(ItemPlace.Cart, 0)) }
         for (status in BuiltInStatus.entries) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
         for (format in BookFormat.entries + null) same { this.library.setFormat(added.itemId, format) }

@@ -79,16 +79,16 @@ class SettingsViewModelTest {
     }
 
     @Test
-    fun theCordTurnsTheLampOffAndOn() = runTest {
+    fun theLampStaysOffForTheNextStart() = runTest {
         val storage = MapStorage()
         model(SettingsStore(storage)).use {
             assertTrue(it.state.value.isLampOn)
-            assertFalse(it.pullLampCord())
+            it.setLampOn(false)
             assertFalse(it.state.value.isLampOn)
         }
         model(SettingsStore(storage)).use {
             assertFalse(it.state.value.isLampOn)
-            assertTrue(it.pullLampCord())
+            it.setLampOn(true)
         }
         assertEquals(Settings(), SettingsStore(storage).state.value)
     }

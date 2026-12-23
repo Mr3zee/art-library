@@ -37,13 +37,13 @@ export async function open(page: Page, books = BOOKS) {
   await rest(page)
 }
 
-/** Waits until the canvas has the size of the window and draws no frames anymore, also on a slow machine. */
+/** Waits until the shutter is gone, and the canvas has the size of the window and draws no frames anymore, also on a slow machine. */
 export async function rest(page: Page) {
   await page.waitForTimeout(100)
   await page.evaluate(async () => {
     const isStill = () => {
       const canvas = document.querySelector('canvas')
-      return canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && !window.room.isMoving
+      return !document.getElementById('first') && 'room' in window && canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && !window.room.isMoving
     }
     const start = performance.now()
     let frames = -1
@@ -51,7 +51,7 @@ export async function rest(page: Page) {
       if (performance.now() - start > 90_000) throw new Error('The room never comes to rest.')
       await new Promise((resolve) => requestAnimationFrame(resolve))
       still = isStill() && window.room.frames === frames ? still + 1 : 0
-      frames = window.room.frames
+      frames = 'room' in window ? window.room.frames : -1
     }
   })
 }

@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.with
@@ -47,7 +48,7 @@ interface LibraryApi {
      */
     suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange
 
-    /** Deletes an item with its reads. */
+    /** Deletes an item with its reads and its private notes. */
     suspend fun removeItem(itemId: String): LibraryChange
 
     /** Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart. */
@@ -61,6 +62,9 @@ interface LibraryApi {
      * the status stay. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
      */
     suspend fun setOpinion(itemId: String, request: OpinionRequest): LibraryChange
+
+    /** Sets the notes that only the owner gets, also for an item on the cart. A blank text or `null` deletes them. */
+    suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest): LibraryChange
 
     /**
      * Adds a read. The status [BuiltInStatus.UNREAD] or [BuiltInStatus.READING] becomes

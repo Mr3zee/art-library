@@ -289,7 +289,7 @@ The gateway sends the header `Content-Security-Policy` with each response:
 | Response | Policy |
 |---|---|
 | API | Loads nothing |
-| Web app | Scripts, fonts, and requests only from the gateway. Images also from `data:` and `blob:`, because the app draws its textures. Styles also from a `<style>` element, because the app creates one with the variables of the design. No `style` attributes in HTML. |
+| Web app | Scripts, fonts, and requests only from the gateway. Images also from `data:` and `blob:`, because the app draws its textures and the first picture of the page has its wood in the page. Styles also from a `<style>` element, because the page has one for its first picture, and the app creates one with the variables of the design. No `style` attributes in HTML. |
 
 - A script can still set the styles of an element, as React does.
 - An image from another site doesn't load. The covers come from the gateway. A build with demo data shows no covers when
@@ -481,6 +481,7 @@ All these routes need a session.
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/items/{itemId}/opinion` | `OpinionRequest`: the rating and the review of a book without a finished read (P-086). A request without a value deletes the opinion. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
+| `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text deletes the notes. | `LibraryChange` | 404 `NOT_FOUND` |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND` |
@@ -690,7 +691,7 @@ for shelves:
 | Add a read when the status is unread or reading | Read |
 | Add a read when the status is another one | No change |
 | Change or delete a read | No change |
-| Set, change, or delete the opinion | No change |
+| Set, change, or delete the opinion or the private notes | No change |
 | Delete a custom status | The built-in status that the user selects |
 
 The format stays in all these actions.
@@ -853,9 +854,13 @@ Rules for the modules:
 | `custom_status` | Account, name, color, order of creation |
 | `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends, rating and review of the opinion |
 | `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
+| `private_notes` | Item, text. The row goes away with its item. |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
+- An item on a shelf or on the cart can have private notes. Only the calls of the owner read `private_notes`. The filter for friends doesn't use
+  this table, and a change of the notes doesn't change the version of a visit. See
+  [What a friend can read](federation.md#what-a-friend-can-read).
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
   the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
@@ -957,7 +962,7 @@ Validation:
 - Each ink has a contrast of at least 4.5 on its papers. The inks of the night have it on a page with the brightness
   `light.night-page`, also without other light.
 - All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
-- `nightRoom.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
+- `web/firstPicture.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
 
 How the tokens become a room:
 
@@ -989,7 +994,9 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
-| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, and the slip |
+| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
+| `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
+| `first/` | The shutter in front of the room during the first load |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
 | `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
 | `PointerControl.ts` | Turns the mouse and the finger into actions |
@@ -1012,6 +1019,19 @@ Frames:
   the large one.
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
   The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
+
+First picture (P-102):
+
+- `web/firstPicture.ts` puts a wooden shutter into `index.html`: HTML and a `<style>` element, without a script and without
+  `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
+- `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
+  only when one of them ends. It never goes back.
+- Behind the shutter, `Motor` runs each motion to its end in a few frames. The shutter rolls up when the room is ready and
+  draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
+- A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
+  without WebGL, the shutter fades. After that, it isn't in the page anymore.
+- When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
+  sheet shows the paper after 20 seconds.
 
 Ways of the books (P-089):
 
@@ -1082,11 +1102,44 @@ Papers in front of the reader:
 - `Travel` moves before all other motions of a frame (`Motor.lead`), so a book never is one frame behind its board.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
+Front desk:
+
+- The desk belongs to the place of the reader, not to the room: it stays at the same distance from the camera in each
+  window. `planDesk` gives this distance, so the reader card always has a size for reading and typing.
+- The reader has three views: the library, the desk, and the open drawer. `CameraRig.look` moves the camera up or down
+  and shifts the lens. The camera never turns, so the DOM text fits on its paper without distortion. In a narrow
+  window, the reader leans back from the open drawer.
+- In the library view, the desk is completely below the window. The bell on the bookcase (`DeskBell`) calls it. The
+  camera goes down only so far that this bell stays in the view, and the desk comes up for the rest. The desk follows
+  the camera to each side, so the card is in the middle at each stop.
+- The floor of the room ends at the desk (`Engine.floorEnd`). The desk is lower than the floor on the window, and the
+  floor would cover its front.
+- `World` mounts `ReaderCardViewModel` in `useDesk`. It asks for the session again each time that the page becomes
+  visible.
+- `DeskPaper` puts DOM text on a paper that is a part of the desk. `DeskObject` reports the place, the axes, and the
+  hidden parts of the paper in each frame.
+- `DeskCards` moves the two cards in the slot: the card of the reader and the blank card of a new reader. To change
+  their places, the front card sinks, the other one rises over it, and both change their planes. A change on the way
+  goes the same way back. The words of a session change only while the cards are out of the view (`renewCard`).
+- The hand pushes a card into the slot or pulls it out (`useHand` in `ReaderCard.tsx`). Enter and the invisible buttons
+  do the same. Without a session, the desk holds the card.
+- `DeskObject.free` decides which parts can move now. The drawer waits for the felt cap.
+- While the reader is at the desk or signed out, the slip and the labels that the user types on go away. The time of
+  the slip goes on. The text of a label stays in its view model for the same reader.
+- Without a session, `Engine.setAway` moves the shelves of the reader up and out of the furniture, and empty boards
+  take their place. Then the engine forgets the books. An open book, a label, and the duster go back first, a book on
+  its way finishes it, and the books in the crate sink.
+- The choice of the motion in the drawer is stronger than the setting of the device. `design/reducedMotion.ts` has the
+  result, and the style sheets read it from `data-motion` of the root element.
+- The text of a password is only in its field and in the view model. The test hook and the mirror never have it.
+
 Test hook:
 
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
   pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail, and
   `failNextLookup` makes the next lookup or search fail.
+- `window.desk` has the moving parts of the front desk. `failNextEntry` makes the next sign-in or registration fail, and
+  `endSession` ends the session.
 - `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
   returns its report. The volumes are oriented boxes around the drawn parts. The check has 120 samples for one second of
   motion and a tolerance of 0.5 mm. It ignores feathers, cords, and ribbons, the parts that the furniture hides, and the

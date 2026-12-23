@@ -73,6 +73,7 @@ test('the lamp turns off, and the next visit remembers it', { tag: NIGHTLY }, as
   expect(await page.evaluate(() => window.room.isLampOn)).toBe(false)
   await page.reload()
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await rest(page)
   await expect(lamp).not.toBeChecked()
   await lamp.press('Enter')
   await expect(lamp).toBeChecked()

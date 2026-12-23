@@ -31,6 +31,7 @@ import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.Shelf
 import io.github.mr3zee.artlibrary.library.v1.Target
@@ -105,6 +106,12 @@ class AccountCalls(private val service: LibraryService, private val account: Str
         accountId = account
         itemId = item
         value?.let { opinion = it }
+    }).change
+
+    suspend fun setPrivateNotes(item: String, value: String?): LibraryChange = service.setPrivateNotes(SetPrivateNotesRequest {
+        accountId = account
+        itemId = item
+        value?.let { privateNotes = it }
     }).change
 
     suspend fun addRead(item: String, read: ReadContent): AddReadResponse = service.addRead(AddReadRequest {

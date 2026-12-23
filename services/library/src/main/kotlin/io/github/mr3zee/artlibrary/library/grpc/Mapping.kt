@@ -156,6 +156,7 @@ internal fun Item.toProto() = ProtoItem {
     addedAt = item.addedAt.toProto()
     hidden = item.hidden
     item.opinion?.let { opinion = it.toProto() }
+    item.privateNotes?.let { privateNotes = it }
 }
 
 private fun Opinion.toProto() = ProtoOpinion {

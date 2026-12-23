@@ -19,6 +19,8 @@ tasks.withType<AbstractArchiveTask>().configureEach {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // The label of the containers that the tests start. `tools/docker-space.sh` reads it.
+    pathProperty("docker.run", File(rootDir.name + path))
 }
 
 // CI runs this task in one job before all others, so that only that job downloads from the repositories. Compilation

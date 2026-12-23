@@ -6,6 +6,7 @@ import type { Area } from './books/Actor.ts'
 import { placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
 import { CollisionCheck, type CollisionReport } from './collisions.ts'
+import { createDeskProbe } from './deskHook.ts'
 import type { Engine } from './Engine.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
@@ -43,7 +44,7 @@ export interface BookProbe extends ScreenBox {
 /** The measured values of the scene, for the tests with demo data. */
 export function exposeForTests(engine: Engine) {
   if (import.meta.env['VITE_GATEWAY'] !== 'demo' && !import.meta.env.DEV) return
-  Object.assign(window, { room: createProbe(engine) })
+  Object.assign(window, { room: createProbe(engine), desk: createDeskProbe(engine) })
 }
 
 export type RoomProbe = ReturnType<typeof createProbe>
@@ -276,6 +277,10 @@ function createProbe(engine: Engine) {
     /** The book in the crate, or `null`. */
     get given() {
       return engine.field.given?.title ?? null
+    },
+    /** The line of light around the object with the focus of the keyboard, on the screen, or `null`. */
+    get focusMark() {
+      return engine.focusMark && boxOf(engine.focusMark.left, engine.focusMark.bottom, engine.focusMark.z, engine.focusMark.width, engine.focusMark.height)
     },
     /** The middle of an object on the screen. */
     object(name: string) {

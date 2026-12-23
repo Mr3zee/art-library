@@ -21,7 +21,7 @@ const LANDED_MS = 34
 /** What the room can ask from the open book. */
 export interface PageHandle {
   /**
-   * Closes the innermost thing in the book: the ribbon card, the stamps, or the line that the user writes.
+   * Closes the innermost thing in the book: the ribbon card, the stamps, or the line or the private note that the user writes.
    *
    * @param isKey the Escape key. A press beside the book keeps the line for the next time.
    * @returns `false` when there was nothing to close
@@ -78,8 +78,9 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const canChoose = isChoosing && (isReading || !hasScene)
   if (canChoose && !isCardThere) setIsCardThere(true)
   const isCovered = hasScene && (isCardThere || isStampBusy)
-  const { entry, statusDraft, shelfOnlyReason } = view
+  const { entry, notesDraft, statusDraft, shelfOnlyReason } = view
   const isWriting = !!entry && !entry.isSaving
+  const isWritingNote = !!notesDraft && !notesDraft.isSaving
 
   const paint = () => {
     if (!ink.current || !engine) return
@@ -102,6 +103,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         if (statusDraft && isKey) model.cancelStatus()
         else closeCard()
       } else if (isStamping) setIsStamping(false)
+      else if (isWritingNote && isKey && (!isWriting || document.activeElement?.closest('[data-note]'))) model.cancelNotes()
       else if (isWriting && isKey) model.cancelEntry()
       else return false
       return true

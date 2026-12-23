@@ -3,7 +3,7 @@ import { useLatest } from '../useLatest.ts'
 import type { Engine } from './Engine.ts'
 import { PointerControl, type PointerActions } from './PointerControl.ts'
 
-type State = Record<'isReading' | 'isDusterInHand' | 'isHeld', boolean>
+type State = Record<'isReading' | 'isDusterInHand' | 'isHeld' | 'isAtDesk', boolean>
 type Actions = Omit<PointerActions, keyof State>
 
 /** Connects the pointer to the room. The control stays the same between two renders, also in the middle of a drag. */
@@ -21,6 +21,7 @@ export function usePointer(engine: Engine | null, world: RefObject<HTMLElement |
       isReading: () => state.current.isReading,
       isDusterInHand: () => state.current.isDusterInHand,
       isHeld: () => state.current.isHeld,
+      isAtDesk: () => state.current.isAtDesk,
     })
     setPointer(control)
     return control.attach(world.current)
