@@ -24,6 +24,7 @@ import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.runBlocking
 import org.flywaydb.core.Flyway
+import io.github.mr3zee.artlibrary.federation.instance.FederationMode as FirstMode
 
 /** An instance of milestone 1, with accounts and books, gets the version with friends. */
 class UpgradeTest {
@@ -54,12 +55,14 @@ class UpgradeTest {
     private fun DatabaseConfig.rows(columns: Map<String, String>): Map<String, List<String>> =
         columns.mapValues { (table, names) -> read("SELECT (x.*)::text FROM (SELECT $names FROM $table) x").sorted() }
 
-    private fun <T> run(domain: String?, federationDatabase: DatabaseConfig = federation, libraryDatabase: DatabaseConfig = library, mode: String? = null, test: suspend (GatewayClient) -> T): T {
+    private fun <T> run(
+        domain: String?, federationDatabase: DatabaseConfig = federation, libraryDatabase: DatabaseConfig = library,
+        firstMode: FirstMode = FirstMode.OPEN, test: suspend (GatewayClient) -> T,
+    ): T {
         fun grpc(database: DatabaseConfig) = GrpcServiceConfig(LOOPBACK, port = 0, database)
-        val default = FederationConfig(grpc(federationDatabase), domain = domain, keyFile = keyFile, externalPort = 0)
         val config = AllInOneConfig(
             CatalogConfig(grpc(catalog), directory.resolve("covers")), LibraryConfig(grpc(libraryDatabase)),
-            if (mode == null) default else default.copy(firstMode = io.github.mr3zee.artlibrary.federation.instance.FederationMode.valueOf(mode)),
+            FederationConfig(grpc(federationDatabase), domain = domain, firstMode = firstMode, keyFile = keyFile, externalPort = 0),
             GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
         )
         return AllInOne.start(config, OpenTelemetry.noop()).use { app ->
@@ -114,7 +117,7 @@ class UpgradeTest {
         assertEquals(listOf("0"), federation.read("SELECT count(*) FROM instance_key"))
 
         // The administrator sets the domain, and the mode for the first start with it.
-        val key = run(domain = "a.invalid", mode = "OFF") { client ->
+        val key = run(domain = "a.invalid", firstMode = FirstMode.OFF) { client ->
             client.auth.login(LoginRequest("ann", password))
             assertFalse(client.sharing.getSharing().friendsLetter)
             val settings = client.federation.getSettings()
@@ -123,7 +126,7 @@ class UpgradeTest {
         }
         assertTrue(keyFile.exists())
         // The mode is in the database now.
-        run(domain = "a.invalid", mode = "OPEN") { client ->
+        run(domain = "a.invalid", firstMode = FirstMode.OPEN) { client ->
             client.auth.login(LoginRequest("bob", password))
             assertTrue(client.sharing.getSharing().friendsLetter)
             client.auth.login(LoginRequest("ann", password))

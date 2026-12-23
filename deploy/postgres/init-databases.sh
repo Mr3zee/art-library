@@ -1,12 +1,26 @@
 #!/bin/sh
-# Postgres runs this script once, when the data volume is empty.
+# Creates the databases that are missing. Postgres runs this script when the data volume is empty. For an upgrade, the administrator
+# runs it again, see docs/backup.md.
 # Each service gets its own role, so it can't read the database of another service.
 set -eu
 
+# Postgres sets the user and the database only for the first run.
+run() {
+  psql -v ON_ERROR_STOP=1 --username "${POSTGRES_USER:-postgres}" --dbname "${POSTGRES_DB:-${POSTGRES_USER:-postgres}}" "$@"
+}
+
 create_database() {
-  psql -v ON_ERROR_STOP=1 -v name="$1" -v password="$2" \
-    --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" <<'SQL'
+  if [ "$(run --tuples-only --no-align --command "SELECT count(*) FROM pg_database WHERE datname = '$1'")" = 1 ]; then
+    echo "The database $1 exists already."
+    return
+  fi
+  # A stop between the two statements can leave the role without the database.
+  if [ "$(run --tuples-only --no-align --command "SELECT count(*) FROM pg_roles WHERE rolname = '$1'")" = 0 ]; then
+    run -v name="$1" -v password="$2" <<'SQL'
 CREATE ROLE :"name" LOGIN PASSWORD :'password';
+SQL
+  fi
+  run -v name="$1" <<'SQL'
 CREATE DATABASE :"name" OWNER :"name";
 REVOKE CONNECT ON DATABASE :"name" FROM PUBLIC;
 SQL

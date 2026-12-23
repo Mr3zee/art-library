@@ -28,7 +28,7 @@ private const val USAGE = """Commands for the instance key. Without a command, t
   backup-keys <directory>
       Writes the key files to an empty directory. The service can run.
   new-identity <domain> [--confirm <ID of the current key>]
-      Makes a new key when the old one is lost or stolen. Each friend on another instance must confirm it.
+      Makes a new key when the old one is lost. Each friend on another instance must confirm it.
   accept-key <domain> [--confirm <ID of the key in the file>]
       Stores the key of the key file in a database that is older than the file.
 

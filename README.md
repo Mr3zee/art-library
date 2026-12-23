@@ -16,6 +16,7 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 - [Library model 2](docs/library-model-2.md): the design of ratings in quarters, reads without a date, opinions, and private notes.
 - [Import and sync](docs/import-sync.md): the design of imports from other book services.
 - [Hosted instance](docs/cloud.md) and [Observability](docs/observability.md): the plan for a hosted instance and for telemetry.
+- [Backup, restore, and upgrade](docs/backup.md): the guide for administrators.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
 - [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
 - [Questions for the stakeholder](docs/questions.md): open product questions and the defaults in use.
@@ -48,16 +49,14 @@ To change the ports, the passwords, and the other settings, copy [`deploy/.env.e
 | Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
 | Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
 | Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
+| Save an instance to a new directory, and restore it | `deploy/backup.sh DIRECTORY`, `deploy/restore.sh DIRECTORY`. [Backup, restore, and upgrade](docs/backup.md) has the steps. |
 | Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the accounts `smoke` and `smoke-friend`. |
 
 Postgres creates the databases only for a new data volume. When the volume has no database for `federation`, create it:
 
 ```sh
 docker compose -f deploy/compose.yaml up --detach --wait postgres
-docker compose -f deploy/compose.yaml exec postgres psql --username postgres \
-  --command "CREATE ROLE federation LOGIN PASSWORD 'federation'" \
-  --command "CREATE DATABASE federation OWNER federation" \
-  --command "REVOKE CONNECT ON DATABASE federation FROM PUBLIC"
+docker compose -f deploy/compose.yaml exec postgres sh /docker-entrypoint-initdb.d/init-databases.sh
 ```
 
 ### Upgrade
@@ -67,6 +66,9 @@ Before you start a new version, read the changes that need a step:
 - **The gateway needs the address of your reverse proxy.** Set `GATEWAY_TRUSTED_PROXIES`, see [Reverse proxy](#reverse-proxy).
   Sign-in now has a limit for each source address. Without the variable, the proxy is the only source, and one stranger can
   block the sign-in of all users. An instance without a proxy needs no change.
+
+- **An instance without friends needs one more database.** [Upgrade an instance without
+  friends](docs/backup.md#upgrade-an-instance-without-friends) has the steps.
 
 ## Development
 
