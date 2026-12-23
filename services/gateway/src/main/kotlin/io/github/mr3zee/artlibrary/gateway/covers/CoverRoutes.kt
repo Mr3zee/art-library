@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.books.toApi
 import io.github.mr3zee.artlibrary.gateway.checkContentType
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
+import io.github.mr3zee.artlibrary.gateway.failBrokenAnswer
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.grpcStream
 import io.github.mr3zee.artlibrary.gateway.isBodyIncomplete
@@ -35,6 +36,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.util.getOrFail
 import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
 
@@ -141,13 +143,20 @@ internal suspend fun ApplicationCall.respondImage(
     name: String,
     nextChunk: suspend () -> ByteString?,
 ) = respondBytesWriter(type, contentLength = totalBytes) {
-    var sent = 0L
-    while (true) {
-        val chunk = nextChunk() ?: break
-        sent += chunk.size
-        check(sent <= totalBytes) { "The cover $name is larger than $totalBytes bytes." }
-        writeFully(chunk.toByteArray())
-        flush()
+    try {
+        var sent = 0L
+        while (true) {
+            val chunk = nextChunk() ?: break
+            sent += chunk.size
+            check(sent <= totalBytes) { "The cover $name is larger than $totalBytes bytes." }
+            writeFully(chunk.toByteArray())
+            flush()
+        }
+        check(sent == totalBytes) { "The cover $name has $sent of $totalBytes bytes." }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // The end of the connection cancels the call, so the log needs the reason before that.
+        failBrokenAnswer(e)
     }
-    check(sent == totalBytes) { "The cover $name has $sent of $totalBytes bytes." }
 }

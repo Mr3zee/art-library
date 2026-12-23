@@ -7,13 +7,6 @@ import io.ktor.client.request.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.routing.HttpMethodRouteSelector
-import io.ktor.server.routing.RoutingNode
-import io.ktor.server.routing.getAllRoutes
-import io.ktor.server.routing.path
-import io.ktor.server.routing.routing
-import io.ktor.server.testing.testApplication
-import io.opentelemetry.api.OpenTelemetry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -25,24 +18,8 @@ class BrowserProtectionTest {
         "POST /api/v1/auth/register", "POST /api/v1/auth/login", "POST /api/v1/auth/logout",
     )
 
-    private val unusedBackends =
-        Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
-
-    /** Each route of the gateway as `METHOD path`. A path parameter has the value `x`. */
-    private val routes: List<String> by lazy {
-        lateinit var nodes: List<RoutingNode>
-        testApplication {
-            application {
-                gatewayModule(unusedBackends, testConfig, OpenTelemetry.noop())
-                nodes = routing {}.getAllRoutes()
-            }
-            startApplication()
-        }
-        nodes.map { node ->
-            val method = generateSequence(node) { it.parent }.firstNotNullOf { it.selector as? HttpMethodRouteSelector }.method
-            "${method.value} ${node.path.replace(Regex("\\{[^}]*}"), "x")}"
-        }
-    }
+    /** A path parameter has the value `x`. */
+    private val routes: List<String> by lazy { gatewayRoutes("x") }
 
     @Test
     fun findsAllRoutes() {

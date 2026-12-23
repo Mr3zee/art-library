@@ -131,6 +131,7 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
+| Gateway, until the browser read a complete library, the own one or one of a friend | 30 seconds after the last call to a service |
 | Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
 
@@ -142,6 +143,20 @@ change after the browser stopped waiting. These calls return a stream:
 | Own cover | Each message: 10 seconds |
 | Cover of a friend | The first message: 17 seconds after the start of the request. Each other message: 17 seconds. |
 | Library of a friend | The complete stream, with the second read after a change: 32 seconds after the start of the request |
+
+### Memory for libraries
+
+The gateway holds the JSON of a complete library until the browser read it. These limits apply to `GET /library`, and
+separately to the libraries of friends:
+
+| Limit | Value | Then |
+|---|---|---|
+| Answers of one account at the same time | 4 | The next one waits for at most 5 seconds, then 503 `SERVICE_UNAVAILABLE` |
+| Memory of all answers | A quarter of the heap, from 64 MiB to 1 GiB | The same |
+| Time for the browser to read the answer | 30 seconds | The gateway closes the connection |
+
+An answer reserves 16 MiB before its size is known. A larger answer waits for the rest of its memory. An answer that is
+larger than the limit gets all the memory.
 
 When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
 service is back can still fail, and the next calls work.
@@ -199,6 +214,9 @@ The browser and the mobile apps call the gateway under `/api/v1`. The request an
   extends the session (T-040).
 - Logout ends the session and deletes the cookie when the request has the cookie. When the library service
   isn't available, logout returns 503 or 504 and keeps the cookie, so that the user can try again.
+- A logout with success and with the cookie also sends `Clear-Site-Data: "cache"`. So the covers of the friends don't stay
+  in a browser that several persons use. The browser loads the files of the web app again. A browser obeys the header only
+  for `https` and for `localhost`.
 - A response with the code `UNAUTHENTICATED` also deletes the cookie, but only when the
   request had the cookie. A request from another site doesn't have the cookie because of
   `SameSite=Strict`, and it must not sign the user out.
@@ -376,10 +394,12 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `SendRequest`, `AcceptLetter`, `ConfirmNewLock`: `ABORTED` | 409 `LOCK_CHANGED` |
 | `ReadFriendCover`: `FAILED_PRECONDITION` | 409 `FRIEND_PAUSED` |
 | `ReadFriendCover`: `UNAVAILABLE`, also when `federation` itself isn't available | 503 `FRIEND_OFFLINE` |
-| `ReadFriendCover`: `ABORTED` after the header | The gateway breaks the answer, so the browser keeps no incomplete image. |
+| `ReadFriendCover`: `ABORTED` or another failure after the header | The gateway breaks the answer, so the browser keeps no incomplete image. |
 
-The logs and the traces of the gateway have no path with the ID of a friend. The path of each route under `/friends/` is
-`/api/v1/friends/...` there (P-049).
+The logs, the traces, and the metrics of the gateway have no ID of a friend or of an item of a friend (P-049). In each
+request under `/friends/`, the path is `/api/v1/friends/...` there, and the query is empty, because the version of a room
+shows whose room it is. This applies to the log level `INFO` and higher. `FriendPrivacyTest` checks all routes. Ktor logs
+the complete path of a failure after the start of an answer, so the gateway logs such a failure itself.
 
 ### Federation settings
 

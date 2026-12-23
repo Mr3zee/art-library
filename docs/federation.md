@@ -1244,7 +1244,7 @@ The end of a friendship has this exact meaning:
 5. The room closes when the answer is `NOT_FRIENDS` or `FRIENDSHIP_PAUSED`. It also closes when the app can't get a
    valid answer: after a failure it asks again after 30 seconds, and after the second failure the visitor returns
    home. So a room is never open for more than 6 minutes without a confirmation, also when one instance is offline.
-6. A cover in the cache of the browser stays for at most 15 minutes.
+6. A cover in the cache of the browser stays for at most 15 minutes, or until the user signs out.
 
 The same rules apply when the owner hides a book or changes a switch. A running stream then ends before its next
 message, because the owner's instance checks the switches again. A message on its way can still have the old data.

@@ -71,10 +71,12 @@ private fun isDataPath(path: String): Boolean = isApiPath(path) || path == INSTA
 
 internal fun isApiPath(path: String): Boolean = firstSegment(path) == "api"
 
-/** Returns the first segment as the routing reads it: without empty segments, and decoded. */
-internal fun firstSegment(path: String): String? {
-    val segment = path.split('/').firstOrNull { it.isNotEmpty() } ?: return null
-    return try {
+/** Returns the first segment as the routing reads it. */
+internal fun firstSegment(path: String): String? = pathSegments(path).firstOrNull()
+
+/** Returns the segments as the routing reads them: without empty segments, and decoded. */
+internal fun pathSegments(path: String): List<String> = path.split('/').filter { it.isNotEmpty() }.map { segment ->
+    try {
         segment.decodeURLPart()
     } catch (_: URLDecodeException) {
         // The routing rejects it.

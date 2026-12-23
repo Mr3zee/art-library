@@ -29,7 +29,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
+import io.ktor.server.routing.HttpMethodRouteSelector
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingNode
+import io.ktor.server.routing.getAllRoutes
+import io.ktor.server.routing.path
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
@@ -102,6 +106,23 @@ internal fun testGateway(
         routing { extraRoutes() }
     }
     test()
+}
+
+/** Returns each route of the gateway as `METHOD path`. [parameter] is the value of each path parameter. */
+internal fun gatewayRoutes(parameter: String): List<String> {
+    lateinit var nodes: List<RoutingNode>
+    val backends = Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
+    testApplication {
+        application {
+            gatewayModule(backends, testConfig, OpenTelemetry.noop())
+            nodes = routing {}.getAllRoutes()
+        }
+        startApplication()
+    }
+    return nodes.map { node ->
+        val method = generateSequence(node) { it.parent }.firstNotNullOf { it.selector as? HttpMethodRouteSelector }.method
+        "${method.value} ${node.path.replace(Regex("\\{[^}]*}"), parameter)}"
+    }
 }
 
 /** Adds the cookie of the session [TOKEN]. */

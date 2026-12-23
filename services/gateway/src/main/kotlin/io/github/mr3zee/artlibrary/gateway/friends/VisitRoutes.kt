@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.gateway.AnswerLimits
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.covers.coverSizeName
@@ -19,6 +20,7 @@ import io.github.mr3zee.artlibrary.gateway.covers.respondImage
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.grpcStream
+import io.github.mr3zee.artlibrary.gateway.respondLibrary
 import io.github.mr3zee.artlibrary.gateway.setRequestLimit
 import io.github.mr3zee.artlibrary.gateway.timeLimits
 import io.ktor.http.ContentType
@@ -28,7 +30,6 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.response.header
-import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
@@ -50,7 +51,7 @@ private val COVER_ERRORS = mapOf(
 )
 
 /** The room of a friend. No message of an exception here has an ID, because a log line must not show who visits whom (P-049). */
-internal fun Route.visitRoutes(visits: VisitService) {
+internal fun Route.visitRoutes(visits: VisitService, answers: AnswerLimits) {
     route("/friends/{friendId}/library") {
         stopWhenBrowserLeaves()
         get {
@@ -62,7 +63,7 @@ internal fun Route.visitRoutes(visits: VisitService) {
                 friendId = friend
                 version?.let { knownVersion = it }
             }
-            call.respond(visits.readRoom(friend, request))
+            call.respondLibrary(answers) { visits.readRoom(friend, request) }
         }
     }
     route("/friends/{friendId}/items/{itemId}/cover") {

@@ -82,6 +82,7 @@ class Gateway private constructor(
 }
 
 private val urlPath = AttributeKey.stringKey("url.path")
+private val urlQuery = AttributeKey.stringKey("url.query")
 
 /** @param config only [GatewayConfig.publicUrl] and [GatewayConfig.webDir] have an effect */
 internal fun Application.gatewayModule(
@@ -89,6 +90,9 @@ internal fun Application.gatewayModule(
     config: GatewayConfig,
     telemetry: OpenTelemetry,
     limits: TimeLimits = TimeLimits(),
+    // Two limits, because a slow friend must not block the own library.
+    libraryAnswers: AnswerLimits = AnswerLimits(),
+    visitAnswers: AnswerLimits = AnswerLimits(),
 ) {
     val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
     timeLimits = limits
@@ -96,7 +100,14 @@ internal fun Application.gatewayModule(
     // The first plugin, so that the logs of the other plugins have the trace ID.
     install(KtorServerTelemetry) {
         setOpenTelemetry(telemetry)
-        attributesExtractor { onStart { attributes.put(urlPath, loggedPath(request.path())) } }
+        attributesExtractor {
+            onStart {
+                val path = request.path()
+                attributes.put(urlPath, loggedPath(path))
+                // The version of a room is the same for all visitors, so it shows whose room it is.
+                if (isPathOfFriend(path)) attributes.put(urlQuery, "")
+            }
+        }
     }
     install(SecurityHeaders)
     installApiErrors(cookie)
@@ -107,12 +118,12 @@ internal fun Application.gatewayModule(
             healthRoutes(backends)
             authRoutes(backends.accounts, cookie)
             withSession(backends.accounts, cookie) {
-                libraryRoutes(backends.library, backends.catalog)
+                libraryRoutes(backends.library, backends.catalog, libraryAnswers)
                 booksRoutes(backends.catalog)
                 coverRoutes(backends.catalog)
                 sharingRoutes(backends.sharing)
                 friendsRoutes(backends.friends, config.publicUrl)
-                visitRoutes(backends.visits)
+                visitRoutes(backends.visits, visitAnswers)
             }
         }
         instanceDocumentRoute(backends.instanceSettings, backends.accounts)

@@ -199,6 +199,43 @@ class GatewayHttpTest {
         assertEquals("""{"format":null}""", request.body.toByteArray().decodeToString())
     }
 
+    @Test
+    fun knowsWhenResultOfFriendsAndSharingIsUnknown() = runTest {
+        val calls = mapOf<String, suspend (GatewayClient) -> Any>(
+            "sendRequest" to { it.friends.sendRequest("kim") },
+            "cancelRequest" to { it.friends.cancelRequest("i") },
+            "acceptLetter" to { it.friends.acceptLetter("i") },
+            "declineLetter" to { it.friends.declineLetter("i") },
+            "removeFriend" to { it.friends.removeFriend("i") },
+            "confirmNewLock" to { it.friends.confirmNewLock("i", "k") },
+            "createInvite" to { it.friends.createInvite() },
+            "addBlock" to { it.friends.addBlock(BlockTarget.Domain("b.example")) },
+            "removeBlock" to { it.friends.removeBlock("i") },
+            "setSwitches" to { it.sharing.setSwitches(SharingSwitches.DEFAULT) },
+            "setHidden" to { it.sharing.setHidden("i", true) },
+        )
+        suspend fun failure(engine: MockEngine, call: suspend (GatewayClient) -> Any) =
+            assertFailsWith<GatewayException> { call(GatewayClient("http://gateway", engine)) }
+                .also { assertEquals(1, engine.requestHistory.size, "The client never sends a change again.") }
+
+        for ((name, call) in calls) {
+            for ((status, code) in listOf(400 to "INVALID_ADDRESS", 409 to "LOCK_CHANGED", 429 to "TOO_MANY_REQUESTS")) {
+                val exception = failure(
+                    engine(HttpStatusCode.fromValue(status), "application/json", """{"code":"$code","message":"m"}"""), call,
+                )
+                assertEquals(false to code, exception.isResultUnknown to exception.error?.code?.name, name)
+            }
+            for (status in listOf(503, 504)) {
+                val error = """{"code":"SERVICE_UNAVAILABLE","message":"m"}"""
+                assertEquals(true, failure(engine(HttpStatusCode.fromValue(status), "application/json", error), call).isResultUnknown, name)
+            }
+            // The change is stored, and the client can't read the new state.
+            assertEquals(true, failure(engine(HttpStatusCode.OK, "application/json", "{}"), call).isResultUnknown, name)
+            val brokenBody = MockEngine { respond(ByteChannel().apply { close(IOException("reset")) }, HttpStatusCode.OK, jsonHeaders) }
+            assertEquals(true, failure(brokenBody, call).isResultUnknown, name)
+        }
+    }
+
     /** The routes of "Friends and visits" in `docs/architecture.md`. */
     @Test
     fun sendsRequestsForFriendsAndVisits() = runTest {

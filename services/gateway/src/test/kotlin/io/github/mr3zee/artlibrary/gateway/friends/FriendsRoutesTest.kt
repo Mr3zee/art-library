@@ -137,77 +137,77 @@ private val everythingAsJson = """{"ownAddress":"ann","otherInstancesAllowed":tr
     } + """],"blocks":[{"id":"b","target":{"type":"ADDRESS","address":"kim@b.example"}},""" +
     """{"id":"b","target":{"type":"DOMAIN","domain":"c.example"}}]}"""
 
-class FriendsRoutesTest {
-    /** Writes each call as a text. */
-    private class FakeFriends : FriendsService {
-        val calls = mutableListOf<String>()
-        var failure: GrpcStatusCode? = null
+/** Writes each call as a text. */
+internal class FakeFriends : FriendsService {
+    val calls = mutableListOf<String>()
+    var failure: GrpcStatusCode? = null
 
-        private fun answer(accountId: String, call: String): Friends {
-            assertEquals(ACCOUNT_ID, accountId)
-            calls += call
-            failure?.let { throw it.asException("text") }
-            return everything
-        }
-
-        private fun text(address: Address) =
-            address.userName + if (address.presence.hasDomain) "@${address.domain}" else ""
-
-        override suspend fun getFriends(message: GetFriendsRequest) =
-            answer(message.accountId, "get").let { GetFriendsResponse { friends = it } }
-
-        override suspend fun sendRequest(message: SendRequestRequest): SendRequestResponse {
-            val invite = if (!message.presence.hasInvite) "" else message.invite.run {
-                " with $code" + if (presence.hasKeyId) " of $keyId" else ""
-            }
-            return answer(message.accountId, "send to ${text(message.to)}$invite").let { SendRequestResponse { friends = it } }
-        }
-
-        override suspend fun cancelRequest(message: CancelRequestRequest) =
-            answer(message.accountId, "cancel ${message.requestId}").let { CancelRequestResponse { friends = it } }
-
-        override suspend fun acceptLetter(message: AcceptLetterRequest): AcceptLetterResponse {
-            val key = if (message.presence.hasConfirmedKeyId) " with ${message.confirmedKeyId}" else ""
-            return answer(message.accountId, "accept ${message.letterId}$key").let { AcceptLetterResponse { friends = it } }
-        }
-
-        override suspend fun declineLetter(message: DeclineLetterRequest) =
-            answer(message.accountId, "decline ${message.letterId}").let { DeclineLetterResponse { friends = it } }
-
-        override suspend fun removeFriend(message: RemoveFriendRequest) =
-            answer(message.accountId, "remove ${message.friendId}").let { RemoveFriendResponse { friends = it } }
-
-        override suspend fun confirmNewLock(message: ConfirmNewLockRequest) =
-            answer(message.accountId, "confirm ${message.confirmedKeyId} of ${message.id}").let { ConfirmNewLockResponse { friends = it } }
-
-        var maker = Address { userName = "ann" }
-        var inviteKey: String? = null
-
-        override suspend fun createInvite(message: CreateInviteRequest): CreateInviteResponse {
-            answer(message.accountId, "invite")
-            return CreateInviteResponse {
-                maker = this@FakeFriends.maker
-                ticket = InviteTicket {
-                    code = CODE
-                    inviteKey?.let { keyId = it }
-                }
-                expiresAt = time(5)
-            }
-        }
-
-        override suspend fun addBlock(message: AddBlockRequest): AddBlockResponse {
-            val target = when (val kind = message.target.kind) {
-                is BlockTarget.Kind.Address -> "user ${text(kind.value)}"
-                is BlockTarget.Kind.Domain -> "domain ${kind.value}"
-                null -> "nothing"
-            }
-            return answer(message.accountId, "block $target").let { AddBlockResponse { friends = it } }
-        }
-
-        override suspend fun removeBlock(message: RemoveBlockRequest) =
-            answer(message.accountId, "unblock ${message.blockId}").let { RemoveBlockResponse { friends = it } }
+    private fun answer(accountId: String, call: String): Friends {
+        assertEquals(ACCOUNT_ID, accountId)
+        calls += call
+        failure?.let { throw it.asException("text") }
+        return everything
     }
 
+    private fun text(address: Address) =
+        address.userName + if (address.presence.hasDomain) "@${address.domain}" else ""
+
+    override suspend fun getFriends(message: GetFriendsRequest) =
+        answer(message.accountId, "get").let { GetFriendsResponse { friends = it } }
+
+    override suspend fun sendRequest(message: SendRequestRequest): SendRequestResponse {
+        val invite = if (!message.presence.hasInvite) "" else message.invite.run {
+            " with $code" + if (presence.hasKeyId) " of $keyId" else ""
+        }
+        return answer(message.accountId, "send to ${text(message.to)}$invite").let { SendRequestResponse { friends = it } }
+    }
+
+    override suspend fun cancelRequest(message: CancelRequestRequest) =
+        answer(message.accountId, "cancel ${message.requestId}").let { CancelRequestResponse { friends = it } }
+
+    override suspend fun acceptLetter(message: AcceptLetterRequest): AcceptLetterResponse {
+        val key = if (message.presence.hasConfirmedKeyId) " with ${message.confirmedKeyId}" else ""
+        return answer(message.accountId, "accept ${message.letterId}$key").let { AcceptLetterResponse { friends = it } }
+    }
+
+    override suspend fun declineLetter(message: DeclineLetterRequest) =
+        answer(message.accountId, "decline ${message.letterId}").let { DeclineLetterResponse { friends = it } }
+
+    override suspend fun removeFriend(message: RemoveFriendRequest) =
+        answer(message.accountId, "remove ${message.friendId}").let { RemoveFriendResponse { friends = it } }
+
+    override suspend fun confirmNewLock(message: ConfirmNewLockRequest) =
+        answer(message.accountId, "confirm ${message.confirmedKeyId} of ${message.id}").let { ConfirmNewLockResponse { friends = it } }
+
+    var maker = Address { userName = "ann" }
+    var inviteKey: String? = null
+
+    override suspend fun createInvite(message: CreateInviteRequest): CreateInviteResponse {
+        answer(message.accountId, "invite")
+        return CreateInviteResponse {
+            maker = this@FakeFriends.maker
+            ticket = InviteTicket {
+                code = CODE
+                inviteKey?.let { keyId = it }
+            }
+            expiresAt = time(5)
+        }
+    }
+
+    override suspend fun addBlock(message: AddBlockRequest): AddBlockResponse {
+        val target = when (val kind = message.target.kind) {
+            is BlockTarget.Kind.Address -> "user ${text(kind.value)}"
+            is BlockTarget.Kind.Domain -> "domain ${kind.value}"
+            null -> "nothing"
+        }
+        return answer(message.accountId, "block $target").let { AddBlockResponse { friends = it } }
+    }
+
+    override suspend fun removeBlock(message: RemoveBlockRequest) =
+        answer(message.accountId, "unblock ${message.blockId}").let { RemoveBlockResponse { friends = it } }
+}
+
+class FriendsRoutesTest {
     private suspend fun HttpClient.send(route: String, body: String? = null) = request("/api/v1/${route.substringAfter(' ')}") {
         method = HttpMethod(route.substringBefore(' '))
         signedIn()

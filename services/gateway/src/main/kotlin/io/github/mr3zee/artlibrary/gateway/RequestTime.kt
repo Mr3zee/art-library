@@ -10,6 +10,8 @@ import io.ktor.server.plugins.BadRequestException
 import io.ktor.util.pipeline.PipelinePhase
 import io.ktor.utils.io.cancel
 import io.ktor.utils.io.discard
+import io.opentelemetry.context.Context
+import io.opentelemetry.extension.kotlin.asContextElement
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
@@ -29,6 +31,7 @@ import kotlin.time.TimeSource
  * @property upload the same limit for the upload of a cover
  * @property visit the same limit for the library of a friend. It covers the complete stream.
  * @property friendCover the same limit for the cover of a friend. It is also the limit for each message of the stream.
+ * @property answer for the browser to read a complete library, after the calls to the services
  * @property body for the body of a request
  * @property uploadBody for the image in the upload of a cover
  * @property rest for the rest of a body that the gateway doesn't need, for example after an error
@@ -40,6 +43,7 @@ internal class TimeLimits(
     val upload: Duration = 55.seconds,
     val visit: Duration = 32.seconds,
     val friendCover: Duration = 17.seconds,
+    val answer: Duration = 30.seconds,
     val body: Duration = 10.seconds,
     val uploadBody: Duration = 40.seconds,
     val rest: Duration = 10.seconds,
@@ -76,7 +80,15 @@ internal fun Application.limitRequestTime(limits: TimeLimits) {
     val phase = PipelinePhase("RequestTime")
     insertPhaseBefore(ApplicationCallPipeline.Setup, phase)
     intercept(phase) {
-        withRequestLimit(limits.request) { proceed() }
+        try {
+            // The context of another request can still be on this thread. Without the root context, this request continues
+            // the trace of the other one and gets no own span.
+            withContext(Context.root().asContextElement()) {
+                withRequestLimit(limits.request) { proceed() }
+            }
+        } catch (_: BrokenAnswerException) {
+            // The log has it already.
+        }
 
         // Ktor reads the rest of the body without a limit. A client that sends one byte from time to time could
         // keep the connection forever.

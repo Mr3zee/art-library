@@ -1,6 +1,5 @@
 package io.github.mr3zee.artlibrary.gateway.friends
 
-import ch.qos.logback.classic.Level
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
@@ -40,7 +39,6 @@ import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
 import io.github.mr3zee.artlibrary.gateway.assertError
-import io.github.mr3zee.artlibrary.gateway.loggedEvents
 import io.github.mr3zee.artlibrary.gateway.read
 import io.github.mr3zee.artlibrary.gateway.signedIn
 import io.github.mr3zee.artlibrary.gateway.testGateway
@@ -50,10 +48,6 @@ import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
-import io.opentelemetry.sdk.OpenTelemetrySdk
-import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
-import io.opentelemetry.sdk.trace.SdkTracerProvider
-import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -65,7 +59,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 internal typealias RoomStream = suspend FlowCollector<ReadFriendLibraryResponse>.() -> Unit
@@ -381,28 +374,5 @@ class VisitRoutesTest {
         for (stream in wrong) testGateway(visits = FakeVisits(stream)) {
             client.visit().assertError(HttpStatusCode.InternalServerError, ApiErrorCode.INTERNAL)
         }
-    }
-
-    /** P-049: the time and the friend together show a visit. */
-    @Test
-    fun logsAndTracesHaveNoFriend() {
-        val spans = InMemorySpanExporter.create()
-        val provider = SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build()
-        val telemetry = OpenTelemetrySdk.builder().setTracerProvider(provider).build()
-        val events = loggedEvents {
-            val streams = arrayOf<RoomStream>(
-                { emit(header()) }, { emit(closed(RoomClosedReason.OFFLINE)) }, { throw GrpcStatusCode.UNAVAILABLE.asException() }, {},
-            )
-            testGateway(visits = FakeVisits(*streams), telemetry = telemetry) {
-                repeat(streams.size) { client.visit() }
-                client.get("/api/v1/health")
-            }
-        }
-        val lines = events.filter { it.level.isGreaterOrEqual(Level.INFO) }.map { it.formattedMessage + it.throwableProxy?.message }
-        assertTrue(lines.any { "/api/v1/friends/..." in it }, "$lines")
-        assertEquals(emptyList(), lines.filter { FRIEND in it })
-        assertEquals(5, spans.finishedSpanItems.size)
-        assertEquals(emptyList(), spans.finishedSpanItems.map { "$it" }.filter { FRIEND in it })
-        assertTrue(spans.finishedSpanItems.any { "/api/v1/health" in "${it.attributes}" })
     }
 }
