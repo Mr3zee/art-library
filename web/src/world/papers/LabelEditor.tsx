@@ -261,7 +261,7 @@ function buildParts(materials: Materials, unit: number, height: number, tag: num
   const brass = new Mesh(buildHolder(), materials.brass)
   brass.position.y = middle
   brass.castShadow = brass.receiveShadow = true
-  const paper = createPaperSheet(materials, own.width, own.height, materials.indexCard)
+  const paper = createPaperSheet(materials, own.width, own.height, materials.lowCard)
   const paperGroup = new Group()
   paperGroup.add(paper.parts[1] ?? new Group())
   paperGroup.position.set(0, middle, 0.8)

@@ -10,6 +10,8 @@ import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './
 import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import { bakeSurfaces } from './surfaces.ts'
 
+/** The lamp is weak at the papers near the reader. This makes them as light as the papers at the shelves. */
+const NEAR_LIGHT = 3
 const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
 
 export type Materials = ReturnType<typeof createMaterials>
@@ -89,9 +91,18 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
+    /** The index cards that come in front of the books. `setNear` makes them lighter on their way. */
+    lowCard: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
+    ),
+    lowSlip: createSolidMaterial(
+      { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
+    ),
     /** The slip is far in front of the shelves, where the lamp is weak. It looks as light as the other papers. */
     nearSlip: createSolidMaterial(
-      { color: new Color(tokens['color.paper.slip']).multiplyScalar(3), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { color: new Color(tokens['color.paper.slip']).multiplyScalar(NEAR_LIGHT), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
     crateTag: paper(),
@@ -218,4 +229,11 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       }
     },
   }
+}
+
+/** @param near from 0 for the index cards at the doors to 1 for the cards in front of the books */
+export function setNear({ lowCard, lowSlip }: Materials, tokens: Tokens, near: number) {
+  const light = 1 + (NEAR_LIGHT - 1) * near
+  lowCard.color.set(tokens['color.paper.light']).multiplyScalar(light)
+  lowSlip.color.set(tokens['color.paper.slip']).multiplyScalar(light)
 }

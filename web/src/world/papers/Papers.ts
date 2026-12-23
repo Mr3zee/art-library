@@ -1,6 +1,6 @@
 import { Group, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
-import type { Materials } from '../materials/materials.ts'
+import { setNear, type Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { smooth } from '../books/pose.ts'
 import { cutOut, type Placement, type Point } from './cutOut.ts'
@@ -30,6 +30,8 @@ export interface PaperSpec {
   parts: readonly Object3D[]
   /** The angle in front of the reader, in radians, clockwise. */
   tilt?: number
+  /** The way of the drawer on the window since the paper came, for a paper that lies on a standing one. */
+  drift?: () => number
   /** The paper stands in a drawer: first its lower edge comes up out of it, and then the paper comes to the reader. */
   stands?: {
     /** The drawer is open far enough. */
@@ -124,6 +126,7 @@ export class Papers {
 
   private readonly step = (seconds: number): boolean => {
     const isMoving = this.near.step(seconds)
+    setNear(this.stage.materials, tokens, this.near.value)
     this.place()
     this.stage.onChange()
     return isMoving
@@ -145,7 +148,10 @@ export class Papers {
     if (!this.papers.delete(paper)) return
     this.group.remove(paper.group)
     paper.dispose()
-    if (!this.hasCard) this.near.jump(0)
+    if (!this.hasCard) {
+      this.near.jump(0)
+      setNear(this.stage.materials, tokens, 0)
+    }
     this.stage.onChange()
   }
 
@@ -325,12 +331,12 @@ export class Paper {
   }
 
   readonly place = () => {
-    const { rect, element, z, home, unit, tilt = 0, stands } = this.spec
+    const { rect, element, z, home, unit, tilt = 0, stands, drift: follow = stands?.drift } = this.spec
     const start = home()
     const { value } = this.way
     const share = stands ? smooth(RISEN * 0.9, 1, value) : value
     const mix = (from: number, to: number) => from + (to - from) * share
-    const drift = Math.round(stands?.drift() ?? 0)
+    const drift = Math.round(follow?.() ?? 0)
     const x = mix(start.x, rect.left + rect.width / 2 + this.shiftX.value + drift)
     const scale = Math.max(0.001, mix(start.scale, 1))
     const rise = Math.min(1, value / RISEN)

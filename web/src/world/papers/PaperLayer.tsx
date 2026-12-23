@@ -21,6 +21,7 @@ export interface PaperLayerProps {
   home: (engine: Engine) => ScreenPose
   build: (materials: Materials) => PaperParts
   stands?: PaperSpec['stands']
+  drift?: PaperSpec['drift']
   /** Gets the paper of the 3D scene, for a caller that turns it over. */
   handleRef?: RefObject<Paper | null>
   onGone?: () => void
@@ -47,20 +48,20 @@ export function PaperLayer(props: PaperLayerProps) {
   )
 }
 
-function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, handleRef, onGone, style, children }: PaperLayerProps) {
+function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, drift, handleRef, onGone, style, children }: PaperLayerProps) {
   const element = useRef<HTMLDivElement>(null)
   const paper = useRef<Paper | null>(null)
   const isNight = useNight(engine)
-  const latest = useRef({ rect, unit, home, stands, onGone })
+  const latest = useRef({ rect, unit, home, stands, drift, onGone })
   useLayoutEffect(() => {
-    latest.current = { rect, unit, home, stands, onGone }
+    latest.current = { rect, unit, home, stands, drift, onGone }
   })
   const { left, top, width, height } = rect
   useLayoutEffect(() => {
     const { current } = element
     if (!engine || !current) return
     const { rect, unit, stands } = latest.current
-    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? 0 } } : {}), ...build(engine.materials) })
+    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? 0 } } : {}), ...(latest.current.drift ? { drift: () => latest.current.drift?.() ?? 0 } : {}), ...build(engine.materials) })
     paper.current = added
     if (handleRef) handleRef.current = added
     return () => {
