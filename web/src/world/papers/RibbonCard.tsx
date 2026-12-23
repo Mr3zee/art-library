@@ -217,43 +217,43 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
               setScrolled(event.currentTarget.scrollTop / unit)
             }}
           >
-          {shown.map((option, index) => (
-            <div
-              key={option.statusId ?? option.status}
-              className="ribbon-row"
-              style={{ height: list.row * unit }}
-              onFocus={() => {
-                reveal(index)
-              }}
-            >
-              <button
-                type="button"
-                className="ribbon-pick"
-                aria-pressed={cut ? undefined : option.isSelected}
-                title={option.name}
-                style={{ paddingLeft: (STRIP + GAP) * unit }}
-                onClick={() => {
-                  pick(option)
+            {shown.map((option, index) => (
+              <div
+                key={option.statusId ?? option.status}
+                className="ribbon-row"
+                style={{ height: list.row * unit }}
+                onFocus={() => {
+                  reveal(index)
                 }}
               >
-                {!engine && <i style={{ background: colorOf(option) }} />}
-                <span dir="auto" data-long={option.name.length > LONG_NAME}>{option.name}</span>
-              </button>
-              {option.statusId && !cut && (
                 <button
                   type="button"
-                  className="paper-word"
-                  data-quiet
-                  aria-label={`Change the ribbon ${option.name}`}
+                  className="ribbon-pick"
+                  aria-pressed={cut ? undefined : option.isSelected}
+                  title={option.name}
+                  style={{ paddingLeft: (STRIP + GAP) * unit }}
                   onClick={() => {
-                    model.editStatus(option.statusId ?? '')
+                    pick(option)
                   }}
                 >
-                  Change
+                  {!engine && <i style={{ background: colorOf(option) }} />}
+                  <span dir="auto" data-long={option.name.length > LONG_NAME}>{option.name}</span>
                 </button>
-              )}
-            </div>
-          ))}
+                {option.statusId && !cut && (
+                  <button
+                    type="button"
+                    className="paper-word"
+                    data-quiet
+                    aria-label={`Change the ribbon ${option.name}`}
+                    onClick={() => {
+                      model.editStatus(option.statusId ?? '')
+                    }}
+                  >
+                    Change
+                  </button>
+                )}
+              </div>
+            ))}
           </div>
         )}
         {!hasRolls && list.isLong && (

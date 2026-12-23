@@ -1,7 +1,7 @@
 import type { OpenBookView, OpenBookViewModel, ShelvesView, ShelvesViewModel, UndoView, UndoViewModel } from 'art-library-client'
 import { useEffect } from 'react'
 import { useLatest } from '../useLatest.ts'
-import type { useLabels } from './useLabels.ts'
+import type { ShelfMove, useLabels } from './useLabels.ts'
 import type { SlipNote } from './papers/UndoSlip.tsx'
 
 interface Sources {
@@ -23,13 +23,7 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
   const { lastMove } = labels
   const move = lastMove && !(undo.slip && undo.slip.startedAtMillis > lastMove.startedAtMillis) ? lastMove : null
   const slip = move ? null : undo.slip
-  const note: SlipNote | null = problem
-    ? { kind: 'problem', key: `problem ${problem.text}`, text: problem.text }
-    : move
-      ? { kind: 'move', key: `move ${String(move.number)}`, text: move.text, startedAtMillis: move.startedAtMillis, windowMillis: move.windowMillis }
-      : slip
-      ? { kind: 'removal', key: `removal ${String(slip.number)}`, text: slip.text, startedAtMillis: slip.startedAtMillis, windowMillis: slip.windowMillis }
-      : null
+  const note = noteOf(problem?.text ?? null, move, slip)
 
   const latest = useLatest({
     announce,
@@ -67,4 +61,10 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
     }
   }, [canUndo, latest])
   return { note, undo: latest.undo, leave: latest.leave }
+}
+
+function noteOf(problem: string | null, move: ShelfMove | null, slip: UndoView['slip']): SlipNote | null {
+  if (problem !== null) return { kind: 'problem', key: `problem ${problem}`, text: problem }
+  if (move) return { kind: 'move', key: `move ${String(move.number)}`, text: move.text, startedAtMillis: move.startedAtMillis, windowMillis: move.windowMillis }
+  return slip ? { kind: 'removal', key: `removal ${String(slip.number)}`, text: slip.text, startedAtMillis: slip.startedAtMillis, windowMillis: slip.windowMillis } : null
 }

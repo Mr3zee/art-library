@@ -231,6 +231,39 @@ for (const isOn of [true, false]) {
   })
 }
 
+test('the ink is on the picture of the page when the stamp lifts', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  await book.getByRole('button', { name: 'Write a line' }).click()
+  await rest(page)
+  const seen = await page.evaluate(async () => {
+    const button = [...document.querySelectorAll<HTMLElement>('.entry .page-rating button')][7]
+    const { ink } = window.room.engine.materials
+    if (!button) return []
+    /** How much ink the left edge of the ring has. */
+    const inkOfRing = () => {
+      const canvas = ink.uInk.value?.image as HTMLCanvasElement | undefined
+      const page = document.querySelector('.page-ink')?.getBoundingClientRect()
+      if (!canvas || !page) return 0
+      const box = button.getBoundingClientRect()
+      const scale = canvas.width / page.width
+      const { data } = canvas.getContext('2d')?.getImageData((box.left - page.left - 1) * scale, (box.top + box.height / 2 - page.top) * scale, 4 * scale, 1) ?? { data: [] }
+      return Math.max(0, ...data.filter((_, at) => at % 4 === 3))
+    }
+    const seen: { time: number; alpha: number }[] = []
+    const start = performance.now()
+    button.click()
+    while (performance.now() - start < 620) {
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      seen.push({ time: performance.now() - start, alpha: inkOfRing() })
+    }
+    return seen
+  })
+  // The stamp hits the paper after 260 ms, and it is away from the number after 500 ms.
+  expect(seen.filter(({ time }) => time < 200).every(({ alpha }) => alpha < 60)).toBe(true)
+  expect(seen.filter(({ time }) => time > 500).every(({ alpha }) => alpha > 120)).toBe(true)
+})
+
 test('the names of many own ribbons are complete, and the list scrolls', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')

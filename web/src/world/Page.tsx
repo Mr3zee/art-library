@@ -15,6 +15,8 @@ import './page.css'
 
 /** The picture of the text waits until the reader stops to write. */
 const REPAINT_MS = 220
+/** The ink of the stamp has its color a moment after the start of its animation. */
+const LANDED_MS = 34
 
 /** What the room can ask from the open book. */
 export interface PageHandle {
@@ -120,14 +122,16 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     const { current } = ink
     if (!hasScene || !current) return
     let timer: ReturnType<typeof setTimeout> | undefined
-    const repaint = () => {
+    const repaint = ({ type }: { type?: string } = {}) => {
       clearTimeout(timer)
       timer = setTimeout(() => {
         latestPaint.current()
-      }, isCovered ? 0 : REPAINT_MS)
+      }, !isCovered ? REPAINT_MS : type === 'animationstart' ? LANDED_MS : 0)
     }
     repaint()
-    const observer = new MutationObserver(repaint)
+    const observer = new MutationObserver(() => {
+      repaint()
+    })
     observer.observe(current, { subtree: true, childList: true, characterData: true, attributes: true })
     // A field changes its value without a change of the elements.
     for (const name of ['input', 'scroll', 'animationstart', 'animationend', 'transitionend']) current.addEventListener(name, repaint, true)
