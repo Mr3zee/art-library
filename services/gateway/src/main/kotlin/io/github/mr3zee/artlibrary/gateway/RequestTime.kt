@@ -28,7 +28,7 @@ import kotlin.time.TimeSource
  * @property request from the start of the request to the end of the last call to a service
  * @property upload the same limit for the upload of a cover
  * @property visit the same limit for the library of a friend. It covers the complete stream.
- * @property friendCover the time until the first message of a friend's cover. The other messages have the limit of [grpcStream].
+ * @property friendCover the same limit for the cover of a friend. It is also the limit for each message of the stream.
  * @property body for the body of a request
  * @property uploadBody for the image in the upload of a cover
  * @property rest for the rest of a body that the gateway doesn't need, for example after an error

@@ -45,7 +45,9 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
         exception<ApiException> { call, e ->
             // The response already started. Ktor logs the exception and closes the connection.
             if (call.response.isCommitted) throw e
-            if (e.status.value >= 500) {
+            // A friend who is offline isn't a failure of this instance. With a cause, a service failed.
+            val isFriendOffline = e.code == ApiErrorCode.FRIEND_OFFLINE && e.cause == null
+            if (e.status.value >= 500 && !isFriendOffline) {
                 val request = call.request
                 call.application.log.warn("{} {} failed: {}", request.httpMethod.value, loggedPath(request.path()), e.status, e)
             }

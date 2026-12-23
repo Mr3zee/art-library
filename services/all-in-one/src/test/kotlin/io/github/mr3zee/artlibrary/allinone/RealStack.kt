@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.PostgresServer
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.federation.Federation
 import io.github.mr3zee.artlibrary.federation.FederationConfig
 import io.github.mr3zee.artlibrary.federation.startFederation
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
@@ -21,6 +22,7 @@ import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
 import io.opentelemetry.api.OpenTelemetry
 import java.nio.file.Files
+import java.sql.Connection
 import java.sql.DriverManager
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
@@ -38,10 +40,12 @@ class RealStack(
 ) : AutoCloseable {
     private val coverDir = Files.createTempDirectory("art-library-covers")
     private val catalogDatabase = postgres.createDatabase()
+    private val libraryDatabase = postgres.createDatabase()
+    private val federationDatabase = postgres.createDatabase()
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
-        library = LibraryConfig(grpc(postgres.createDatabase()), registrationMode = LibraryRegistrationMode.valueOf(mode.name)),
-        federation = FederationConfig(grpc(postgres.createDatabase())),
+        library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name)),
+        federation = FederationConfig(grpc(federationDatabase)),
         gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
     )
     private val clients = mutableListOf<GatewayClient>()
@@ -50,6 +54,8 @@ class RealStack(
     private lateinit var catalogConfig: CatalogConfig
     private lateinit var library: GrpcService
     private lateinit var libraryConfig: LibraryConfig
+    private lateinit var federation: Federation
+    private lateinit var federationConfig: FederationConfig
 
     /** The sources of the running catalog. */
     lateinit var web: FakeWeb
@@ -69,7 +75,7 @@ class RealStack(
             OpenTelemetry.noop(),
             { config, _ -> runCatalog(config) },
             { config, _ -> runLibrary(config) },
-            { config, _ -> startFederation(config, OpenTelemetry.noop(), clock) },
+            { config, _ -> runFederation(config) },
         )
     }
 
@@ -84,6 +90,12 @@ class RealStack(
         library = startLibrary(config, OpenTelemetry.noop(), clock)
         libraryConfig = config.copy(grpc = config.grpc.copy(port = library.port))
         return library
+    }
+
+    private fun runFederation(config: FederationConfig): Federation {
+        federation = startFederation(config, OpenTelemetry.noop(), clock)
+        federationConfig = config.copy(grpc = config.grpc.copy(port = federation.port))
+        return federation
     }
 
     fun stop() = app.close()
@@ -104,17 +116,41 @@ class RealStack(
         runLibrary(libraryConfig)
     }
 
+    /** Stops only the federation service. */
+    fun stopFederation() = federation.close()
+
+    /** Starts the federation service again on its old port. */
+    fun startFederation() {
+        runFederation(federationConfig)
+    }
+
     /** Returns the number of stored editions. */
-    fun countEditions(): Int =
-        DriverManager.getConnection(catalogDatabase.jdbcUrl, catalogDatabase.user, catalogDatabase.password).use { connection ->
-            connection.createStatement().executeQuery("SELECT count(*) FROM edition").use { it.next(); it.getInt(1) }
+    fun countEditions(): Int = catalogDatabase.connect { connection ->
+        connection.createStatement().executeQuery("SELECT count(*) FROM edition").use { it.next(); it.getInt(1) }
+    }
+
+    /** Returns all rows of all tables in the three databases. */
+    fun storedData(): Map<String, List<String>> =
+        mapOf("catalog" to catalogDatabase, "library" to libraryDatabase, "federation" to federationDatabase)
+            .flatMap { (name, database) -> database.connect { it.readTables() }.map { (table, rows) -> "$name.$table" to rows } }
+            .toMap()
+
+    private fun Connection.readTables(): Map<String, List<String>> {
+        fun query(sql: String) = createStatement().executeQuery(sql).use { rows ->
+            buildList { while (rows.next()) add(rows.getString(1).orEmpty()) }
         }
+        return query("SELECT tablename FROM pg_tables WHERE schemaname = 'public'")
+            .associateWith { table -> query("SELECT t::text FROM \"$table\" t").sorted() }
+    }
+
+    private fun <T> DatabaseConfig.connect(use: (Connection) -> T): T =
+        DriverManager.getConnection(jdbcUrl, user, password).use(use)
 
     /** Creates a browser: a client with its own session. */
     fun client(): GatewayClient = GatewayClient(url).also { clients += it }
 
     @OptIn(ExperimentalPathApi::class)
     override fun close() {
-        closeAll(listOf(AutoCloseable { coverDir.deleteRecursively() }, catalog, library, app) + clients)
+        closeAll(listOf(AutoCloseable { coverDir.deleteRecursively() }, catalog, library, federation, app) + clients)
     }
 }

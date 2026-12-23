@@ -3,7 +3,13 @@ package io.github.mr3zee.artlibrary.client
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.client.friends.HttpFriendsApi
+import io.github.mr3zee.artlibrary.client.friends.HttpVisitApi
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.toByteArray
@@ -131,6 +137,17 @@ class GatewayHttpTest {
     }
 
     @Test
+    fun givesVisitMoreTime() = runTest {
+        val engine = MockEngine {
+            delay(100.milliseconds)
+            respond("""{"version":"v"}""", HttpStatusCode.OK, jsonHeaders)
+        }
+        val http = GatewayHttp("http://gateway", engine, timeout = 20.milliseconds, visitTimeout = 60.seconds)
+        assertEquals(VisitResponse("v"), HttpVisitApi(http).visit("f"))
+        assertFailsWith<GatewayException> { HttpFriendsApi(http).getFriends() }
+    }
+
+    @Test
     fun knowsWhenResultIsUnknown() = runTest {
         val results = listOf(200, 302, 400, 404, 409, 499, 500, 503).associateWith { status ->
             lookupFailure(engine(HttpStatusCode.fromValue(status), "text/html", "<html>")).isResultUnknown
@@ -180,6 +197,63 @@ class GatewayHttpTest {
         assertEquals(HttpMethod.Put, request.method)
         assertEquals(ContentType.Application.Json, request.body.contentType?.withoutParameters())
         assertEquals("""{"format":null}""", request.body.toByteArray().decodeToString())
+    }
+
+    /** The routes of "Friends and visits" in `docs/architecture.md`. */
+    @Test
+    fun sendsRequestsForFriendsAndVisits() = runTest {
+        val engine = MockEngine { request ->
+            val body = when {
+                request.url.encodedPath.endsWith("/invites") -> """{"link":"l","expiresAt":"2026-12-22T10:00:00Z"}"""
+                request.url.encodedPath.endsWith("/library") -> """{"version":"v"}"""
+                request.url.encodedPath.endsWith("/hidden") -> """{"revision":1}"""
+                request.url.encodedPath.endsWith("/sharing") ->
+                    """{"switches":{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true},"reviewed":true,"reviewCount":0}"""
+
+                else -> """{"ownAddress":"ann","otherInstancesAllowed":false}"""
+            }
+            respond(body, HttpStatusCode.OK, jsonHeaders)
+        }
+        val gateway = GatewayClient("http://gateway", engine)
+        gateway.friends.run {
+            getFriends()
+            sendRequest("kim")
+            sendRequest("kim", InviteTicket("c", "k"))
+            cancelRequest("a/b")
+            acceptLetter("a/b")
+            acceptLetter("l", "k")
+            declineLetter("a/b")
+            removeFriend("a/b")
+            confirmNewLock("a/b", "k")
+            createInvite()
+            addBlock(BlockTarget.Address("kim"))
+            addBlock(BlockTarget.Domain("b.example"))
+            removeBlock("a/b")
+        }
+        gateway.visits.visit("a/b")
+        gateway.visits.visit("f", "v+/=")
+        gateway.sharing.getSharing()
+        gateway.sharing.setSwitches(SharingSwitches.DEFAULT)
+        gateway.sharing.setHidden("a/b", true)
+
+        val start = "http://gateway/api/v1/"
+        assertEquals(
+            listOf(
+                "GET friends ", """POST friends/requests {"address":"kim"}""",
+                """POST friends/requests {"address":"kim","invite":{"code":"c","keyId":"k"}}""", "DELETE friends/requests/a%2Fb ",
+                "POST friends/letters/a%2Fb/accept {}", """POST friends/letters/l/accept {"confirmedKeyId":"k"}""",
+                "POST friends/letters/a%2Fb/decline ", "DELETE friends/a%2Fb ",
+                """PUT friends/a%2Fb/lock {"confirmedKeyId":"k"}""", "POST friends/invites ",
+                """POST friends/blocks {"target":{"type":"ADDRESS","address":"kim"}}""",
+                """POST friends/blocks {"target":{"type":"DOMAIN","domain":"b.example"}}""", "DELETE friends/blocks/a%2Fb ",
+                "GET friends/a%2Fb/library ", "GET friends/f/library?version=v%2B%2F%3D ", "GET library/sharing ",
+                """PUT library/sharing {"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true}""",
+                """PUT library/items/a%2Fb/hidden {"hidden":true}""",
+            ),
+            engine.requestHistory.map {
+                "${it.method.value} ${it.url.toString().removePrefix(start)} ${it.body.toByteArray().decodeToString()}"
+            },
+        )
     }
 
     @Test

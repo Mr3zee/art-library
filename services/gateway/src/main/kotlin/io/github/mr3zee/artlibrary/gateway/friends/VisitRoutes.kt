@@ -25,6 +25,8 @@ import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.install
+import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
@@ -49,8 +51,9 @@ private val COVER_ERRORS = mapOf(
 
 /** The room of a friend. No message of an exception here has an ID, because a log line must not show who visits whom (P-049). */
 internal fun Route.visitRoutes(visits: VisitService) {
-    route("/friends/{friendId}") {
-        get("/library") {
+    route("/friends/{friendId}/library") {
+        stopWhenBrowserLeaves()
+        get {
             setRequestLimit(call.application.timeLimits.visit)
             val friend = call.parameters.getOrFail("friendId")
             val version = call.request.queryParameters["version"]?.let(::parseVersion)
@@ -61,7 +64,10 @@ internal fun Route.visitRoutes(visits: VisitService) {
             }
             call.respond(visits.readRoom(friend, request))
         }
-        get("/items/{itemId}/cover") {
+    }
+    route("/friends/{friendId}/items/{itemId}/cover") {
+        stopWhenBrowserLeaves()
+        get {
             setRequestLimit(call.application.timeLimits.friendCover)
             val request = ReadFriendCoverRequest {
                 accountId = call.accountId
@@ -73,6 +79,9 @@ internal fun Route.visitRoutes(visits: VisitService) {
         }
     }
 }
+
+/** An account has only a few visits at the same time, so a visit without a visitor must end at once. */
+private fun Route.stopWhenBrowserLeaves() = install(HttpRequestLifecycle) { cancelCallOnClose = true }
 
 /** An unreadable version is an unknown version. */
 private fun parseVersion(text: String): ByteString? = try {
@@ -137,7 +146,8 @@ private fun closedRoom(reason: RoomClosedReason): ApiException {
 
 /** The answer has no tag, because a tag with the key is a hash of the image. */
 private suspend fun ApplicationCall.respondCover(visits: VisitService, request: ReadFriendCoverRequest) {
-    grpcStream(visits.readFriendCover(request), COVER_ERRORS) { next ->
+    // The federation service holds the complete image before the first message, so this message needs more time.
+    grpcStream(visits.readFriendCover(request), COVER_ERRORS, application.timeLimits.friendCover) { next ->
         val header = (next()?.part as? ReadFriendCoverResponse.Part.Header)?.value
             ?: error("The first message of a friend's cover isn't the header.")
         response.header(HttpHeaders.CacheControl, if (header.fallback) "private, max-age=60" else "private, max-age=900")
