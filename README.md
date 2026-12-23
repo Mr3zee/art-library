@@ -46,7 +46,7 @@ To change the ports, the passwords, and the other settings, copy [`deploy/.env.e
 | Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
 | Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
 | Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
-| Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the account `smoke`. |
+| Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the accounts `smoke` and `smoke-friend`. |
 
 Postgres creates the databases only for a new data volume. When the volume has no database for `federation`, create it:
 
@@ -106,10 +106,11 @@ The services read environment variables:
 |---|---|---|
 | `GATEWAY_HTTP_HOST` | `127.0.0.1` | gateway, all-in-one |
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
-| `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. | gateway, all-in-one |
+| `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. The invite links for friends start with it. | gateway, all-in-one |
 | `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway, federation |
 | `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation |
+| `FEDERATION_ADDRESS`. Without this service, the own library works, and the friends don't. | `127.0.0.1:8483` | gateway |
 | `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST`, `FEDERATION_GRPC_HOST` | `127.0.0.1` | catalog, library, federation |
 | `CATALOG_GRPC_PORT` | `8481` | catalog |
 | `LIBRARY_GRPC_PORT` | `8482` | library |
