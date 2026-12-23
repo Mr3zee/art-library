@@ -66,6 +66,14 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 - Measure frame times only with `tools/heavy-run.sh --measure -- COMMAND`. It refuses when the load is high.
 - A run can wait for a long time. Start it in the background.
 
+### The disk of Docker
+
+- The tests, `tools/smoke-stack.sh`, `deploy/backup-test.sh`, and `tools/heavy-run.sh` call `tools/docker-space.sh` first. They
+  stop when Docker has little free space. The script removes nothing.
+- When it stops your run, run `tools/docker-space.sh`. Remove your own Compose projects with `tools/compose-remove.sh`, wait for the
+  runs of the other agents, or report it. Don't lower the limit, and never prune.
+- Create a database in a test only with `TestPostgres`: its data is in memory, and each database goes away after its test.
+
 ### Compose projects
 
 Each test instance has a name that starts with `al-`, for example `al-` and the name of your package. After

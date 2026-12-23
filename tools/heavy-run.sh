@@ -4,15 +4,17 @@ set -eu
 
 usage() {
   cat <<'TEXT'
-Usage: tools/heavy-run.sh [--name TEXT] [--measure] [--timeout SECONDS] -- COMMAND [ARGUMENT...]
+Usage: tools/heavy-run.sh [--name TEXT] [--measure] [--no-docker] [--timeout SECONDS] -- COMMAND [ARGUMENT...]
        tools/heavy-run.sh --status
 
 Waits until no other heavy run uses this machine, and then runs the command. The runs start in the order of their requests.
 Use it for a full browser suite, a frame measurement, and a full Gradle build with slow tests.
+It fails with code 1 and starts nothing when Docker has little free space, see tools/docker-space.sh.
 
   --name TEXT        A short text that other runs see while they wait.
   --measure          For a measurement of frame times. It fails with code 75 when the load of the machine is high.
                      HEAVY_RUN_MAX_LOAD changes the limit. The default is a third of the processors.
+  --no-docker        For a command that doesn't use Docker: no check of its free space.
   --timeout SECONDS  Fails with code 75 when the wait is longer.
   --status           Prints the current run.
 
@@ -24,13 +26,14 @@ TEXT
 if [ "$(uname)" = Darwin ]; then temp=$(getconf DARWIN_USER_TEMP_DIR); else temp=/tmp; fi
 lock=${temp%/}/heavy-run-$(id -u).lock
 info=$lock.info
-name= measure= timeout= inside=
+name= measure= docker=1 timeout= inside=
 
 while [ $# -gt 0 ]; do
   case $1 in
     --name) name=${2:?"--name needs a text"}; shift 2 ;;
     --timeout) timeout=${2:?"--timeout needs seconds"}; shift 2 ;;
     --measure) measure=1; shift ;;
+    --no-docker) docker=; shift ;;
     --inside) inside=1; shift ;; # Only this script uses it: the lock is held.
     --help | -h) usage; exit 0 ;;
     --status) set -- --status; break ;;
@@ -76,6 +79,8 @@ check_load() {
 
 if [ -n "$inside" ] || [ -n "${HEAVY_RUN:-}" ]; then
   check_load
+  # After the wait, because the runs before this one use the space too.
+  if [ -n "$docker" ] && docker info > /dev/null 2>&1; then "$(dirname "$0")/docker-space.sh" --check >&2; fi
   if [ -n "$inside" ]; then echo "$name, in $PWD, since $(date +%H:%M:%S), process $$" > "$info"; fi
   HEAVY_RUN=1
   export HEAVY_RUN
@@ -85,6 +90,6 @@ fi
 name=${name:-$1}
 is_free || echo "Waiting for another heavy run: $(holder)" >&2
 code=0
-with_lock "$timeout" "$0" --inside --name "$name" ${measure:+--measure} -- "$@" || code=$?
+with_lock "$timeout" "$0" --inside --name "$name" ${measure:+--measure} $([ -n "$docker" ] || echo --no-docker) -- "$@" || code=$?
 if [ $code = 75 ] && [ -n "$timeout" ]; then echo 'The heavy run did not start or it ended with code 75.' >&2; fi
 exit $code

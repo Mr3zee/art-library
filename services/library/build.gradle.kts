@@ -1,6 +1,7 @@
 plugins {
     id("artlibrary.service")
     id("artlibrary.timing-tests")
+    id("artlibrary.docker-tests")
 }
 
 application {
