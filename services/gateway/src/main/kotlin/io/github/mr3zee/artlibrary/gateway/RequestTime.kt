@@ -25,10 +25,10 @@ import kotlin.time.TimeSource
 
 /**
  * The time limits of a request. Each one is shorter than the limit of the client, which is 15 seconds, 60 seconds for the
- * upload of a cover, or 35 seconds for a visit and for the self-test. So the gateway changes nothing after the client stopped waiting.
+ * upload or the copy of a cover, or 35 seconds for a visit and for the self-test. So the gateway changes nothing after the client stopped waiting.
  *
  * @property request from the start of the request to the end of the last call to a service
- * @property upload the same limit for the upload of a cover
+ * @property upload the same limit for the upload of a cover, and for the copy of a friend's cover
  * @property visit the same limit for the library of a friend. It covers the complete stream.
  * @property friendCover the same limit for the cover of a friend. It is also the limit for each message of the stream.
  * @property selfTest the same limit for the self-test of the instance

@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
@@ -59,6 +60,8 @@ internal class MemoryFriendsApi(
 
     override suspend fun createInvite(): FriendInvite = call { friends.createInvite(state.session().account.id) }
 
+    override suspend fun revokeInvite(inviteId: String): Friends = change { revokeInvite(it, inviteId) }
+
     override suspend fun addBlock(target: BlockTarget): Friends = change { addBlock(it, target) }
 
     override suspend fun removeBlock(blockId: String): Friends = change { removeBlock(it, blockId) }
@@ -81,6 +84,25 @@ internal class MemoryVisitApi(
         val place = MemoryPlace.parse(page, state.session().account.id, friendId, version) ?: changed()
         library.page(friendId, version, place)
     }
+
+    override suspend fun copyCover(friendId: String, itemId: String): BookCover = call {
+        val library = try {
+            read(friendId)
+        } catch (e: GatewayException) {
+            when (e.error?.code) {
+                ApiErrorCode.NOT_FRIENDS -> noCover()
+                ApiErrorCode.FRIEND_INCOMPATIBLE -> offline()
+                else -> throw e
+            }
+        }
+        val cover = library.items.find { it.id == itemId }?.edition?.cover ?: noCover()
+        val key = "cover-copy-${cover.largeUrl.hashCode().toUInt().toString(16)}"
+        state.covers.getOrPut(key) {
+            BookCover(key, cover.largeUrl, cover.width, cover.height, cover.dominantColors, cover.smallUrl, cover.mediumUrl)
+        }
+    }
+
+    private fun noCover(): Nothing = notFound("This cover doesn't exist.")
 
     private fun VisitedLibrary.page(friendId: String, version: String, place: MemoryPlace): VisitPage =
         page(version, place) { it.toText(state.session().account.id, friendId, version) }

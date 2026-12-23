@@ -64,13 +64,13 @@ class RibbonView internal constructor(ribbon: Ribbon) {
 }
 
 /**
- * @property date `2015`, `2015-03`, or `2015-03-14`
+ * @property date `2015`, `2015-03`, or `2015-03-14`, or `null` for a read without a date
  * @property isSaving the server doesn't have the read yet, so the user can't change or remove it
  */
 @JsExport
 class ReadView internal constructor(read: BookRead) {
     val id: String = read.id
-    val date: String = read.date
+    val date: String? = read.date
     val rating: RatingView? = read.rating?.let(::RatingView)
     val review: String? = read.review
     val isSaving: Boolean = read.id == UNSAVED_READ_ID

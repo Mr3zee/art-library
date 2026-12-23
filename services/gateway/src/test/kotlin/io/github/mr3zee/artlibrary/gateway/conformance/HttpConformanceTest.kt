@@ -161,6 +161,10 @@ class HttpConformanceTest {
         val read = same { this.library.addRead(added.itemId, ReadRequest("2015-03", 35, " Line 1\nLine 2 ✓ ")) }
         same { this.library.addRead(added.itemId, ReadRequest("2016")) }
         same { this.library.updateRead(read.readId, ReadRequest("2017-01-31", review = " ")) }
+        val undated = same { this.library.addRead(added.itemId, ReadRequest(review = "Long ago")) }
+        same { this.library.addRead(added.itemId, ReadRequest()) }
+        same { this.library.updateRead(read.readId, ReadRequest()) }
+        same { this.library.updateRead(undated.readId, ReadRequest("2014")) }
         same { this.library.deleteRead(read.readId) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.deleteRead(read.readId) }
         same { this.library.removeItem(added.itemId) }

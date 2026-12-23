@@ -26,7 +26,8 @@ data class Item(
     val hidden: Boolean,
 )
 
-data class Read(val id: Uuid, val date: String, val ratingQuarters: Int?, val review: String?)
+/** @property date `null` when the user doesn't know it */
+data class Read(val id: Uuid, val date: String?, val ratingQuarters: Int?, val review: String?)
 
 data class Shelf(val id: Uuid, val name: String, val itemIds: List<Uuid>)
 
@@ -63,4 +64,4 @@ sealed interface TargetPlace {
 
 data class Target(val place: TargetPlace, val index: Int)
 
-data class ReadValues(val date: String, val ratingQuarters: Int?, val review: String?)
+data class ReadValues(val date: String?, val ratingQuarters: Int?, val review: String?)

@@ -35,6 +35,7 @@ import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.RemoveBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveFriendRequest
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
+import io.github.mr3zee.artlibrary.friends.v1.RevokeInviteRequest
 import io.github.mr3zee.artlibrary.friends.v1.SendRequestRequest
 import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationResponse
@@ -191,6 +192,7 @@ class Person(private val app: TestFederation, val owner: FakeOwner) {
 
     suspend fun createInvite(): CreateInviteResponse = app.friends.createInvite(CreateInviteRequest { accountId = me })
     suspend fun invite(): String = createInvite().ticket.code
+    suspend fun revoke(id: String): Friends = app.friends.revokeInvite(RevokeInviteRequest { accountId = me; inviteId = id }).friends
 
     suspend fun block(to: String): Friends = block(BlockTarget { kind = BlockTarget.Kind.Address(address(to)) })
     suspend fun blockDomain(domain: String): Friends = block(BlockTarget { kind = BlockTarget.Kind.Domain(domain) })

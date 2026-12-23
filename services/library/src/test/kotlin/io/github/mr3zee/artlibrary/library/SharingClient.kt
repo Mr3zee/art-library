@@ -152,7 +152,7 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): Sh
             reads = item.reads.map { read ->
                 val content = read.content
                 SharedRead {
-                    if (switches.showDates) date = content.date
+                    if (switches.showDates && content.presence.hasDate) date = content.date
                     if (switches.showRatings && content.presence.hasRatingQuarters) ratingQuarters = content.ratingQuarters
                     if (switches.showReviews && content.presence.hasReview) review = content.review
                 }

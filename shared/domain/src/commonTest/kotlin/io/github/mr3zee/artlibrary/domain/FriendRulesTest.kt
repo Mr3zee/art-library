@@ -97,4 +97,14 @@ class FriendRulesTest {
         assertFalse(isSameTitle("?!", "..."))
         assertFalse(isSameTitle("?!", "Dune"))
     }
+
+    @Test
+    fun comparesAuthors() {
+        assertTrue(canHaveSameAuthor(listOf("J. R. R. Tolkien"), listOf("Editor", "TOLKIEN, John")))
+        assertFalse(canHaveSameAuthor(listOf("J. K. Rowling"), listOf("J. R. R. Tolkien")))
+        assertTrue(canHaveSameAuthor(listOf("李白"), listOf("李白")))
+        // Nothing to compare.
+        assertTrue(canHaveSameAuthor(emptyList(), listOf("Tolkien")))
+        assertTrue(canHaveSameAuthor(listOf("Tolkien"), listOf("X.")))
+    }
 }

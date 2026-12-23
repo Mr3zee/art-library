@@ -1,6 +1,13 @@
 package io.github.mr3zee.artlibrary.gateway.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.Cover
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.invoke
@@ -15,12 +22,14 @@ import io.github.mr3zee.artlibrary.gateway.TimeLimits
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
 import io.github.mr3zee.artlibrary.gateway.conformance.RunningGateway
+import io.github.mr3zee.artlibrary.gateway.read
 import io.github.mr3zee.artlibrary.gateway.signedIn
 import io.github.mr3zee.artlibrary.gateway.testGateway
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.header
+import io.ktor.client.request.post
 import io.ktor.client.statement.bodyAsBytes
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -128,6 +137,110 @@ class FriendCoverRouteTest {
         testGateway(visits = FakeVisits { awaitCancellation() }, limits = TimeLimits(friendCover = 200.milliseconds)) {
             client.cover().assertError(HttpStatusCode.GatewayTimeout, ApiErrorCode.SERVICE_UNAVAILABLE)
         }
+
+    // The copy of a cover (P-060).
+
+    private val copy = Cover {
+        key = "k"
+        width = 2
+        height = 3
+        dominantColors = listOf("#112233")
+    }
+
+    private inner class FakeCatalog : CatalogService by unused() {
+        val uploads = mutableListOf<UploadCoverRequest>()
+        var failure: GrpcStatusCode? = null
+
+        override suspend fun uploadCover(message: UploadCoverRequest): UploadCoverResponse {
+            uploads += message
+            failure?.let { throw it.asException("text") }
+            return UploadCoverResponse {
+                cover = copy
+            }
+        }
+    }
+
+    private suspend fun HttpClient.copy() = post("/api/v1/friends/f1/items/i1/cover/copy") { signedIn() }
+
+    @Test
+    fun copiesTheCoverToTheOwnCatalog() {
+        val content = ByteArray(100_000) { it.toByte() }
+        val visits = FakeVisits {
+            emit(header(content.size.toLong()))
+            content.asList().chunked(65_536).forEach { emit(chunk(it.toByteArray())) }
+        }
+        val catalog = FakeCatalog()
+        testGateway(visits = visits, catalog = catalog) {
+            val response = client.copy()
+            assertEquals(HttpStatusCode.Created, response.status)
+            val cover = response.read<BookCover>()
+            assertEquals(listOf("k", "/api/v1/covers/k", 2, 3), listOf(cover.key, cover.coverUrl, cover.width, cover.height))
+            val upload = catalog.uploads.single()
+            assertContentEquals(content, upload.content.toByteArray())
+            assertEquals("image/jpeg", upload.contentType)
+            val request = visits.requests.single()
+            assertEquals(listOf(ACCOUNT_ID, "f1", "i1"), listOf(request.accountId, request.friendId, request.itemId))
+            assertEquals(SharedCoverSize.LARGE, request.size)
+        }
+    }
+
+    /** The catalog accepts at most 2 MiB, and the contract between instances allows 8 MiB. */
+    @Test
+    fun copiesTheMediumSizeOfALargeCover() {
+        lateinit var visits: FakeVisits
+        var mediumBytes = 3L
+        visits = FakeVisits {
+            val isLarge = visits.requests.last().size == SharedCoverSize.LARGE
+            emit(header(if (isLarge) BookLimits.COVER_MAX_BYTES + 1L else mediumBytes))
+            if (!isLarge) emit(chunk(ByteArray(3)))
+        }
+        val catalog = FakeCatalog()
+        testGateway(visits = visits, catalog = catalog) {
+            assertEquals(HttpStatusCode.Created, client.copy().status)
+            assertEquals(listOf(SharedCoverSize.LARGE, SharedCoverSize.MEDIUM), visits.requests.map { it.size })
+            assertEquals(3, catalog.uploads.single().content.size)
+            mediumBytes = BookLimits.COVER_MAX_BYTES + 1L
+            client.copy().assertError(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_COVER)
+            assertEquals(1, catalog.uploads.size)
+        }
+    }
+
+    /** The catalog gets nothing when the image isn't complete. */
+    @Test
+    fun copiesOnlyACompleteCover() {
+        val catalog = FakeCatalog()
+        for (size in listOf(1, 3)) {
+            testGateway(visits = FakeVisits { emit(header(2)); emit(chunk(ByteArray(size))) }, catalog = catalog) {
+                client.copy().assertError(HttpStatusCode.InternalServerError, ApiErrorCode.INTERNAL)
+            }
+        }
+        val aborted = FakeVisits { emit(header(2)); emit(chunk(ByteArray(1))); throw GrpcStatusCode.ABORTED.asException() }
+        testGateway(visits = aborted, catalog = catalog) {
+            client.copy().assertError(HttpStatusCode.Conflict, ApiErrorCode.CONFLICT)
+        }
+        assertEquals(0, catalog.uploads.size)
+    }
+
+    @Test
+    fun reportsErrorsOfTheCopy() {
+        var failure: GrpcStatusCode? = null
+        testGateway(visits = FakeVisits { throw checkNotNull(failure).asException("text") }, catalog = FakeCatalog()) {
+            val errors = mapOf(
+                GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND),
+                GrpcStatusCode.FAILED_PRECONDITION to (409 to ApiErrorCode.FRIEND_PAUSED),
+                GrpcStatusCode.UNAVAILABLE to (503 to ApiErrorCode.FRIEND_OFFLINE),
+            )
+            assertErrors(errors, { failure = it }) { client.copy() }
+        }
+        val catalog = FakeCatalog()
+        testGateway(visits = FakeVisits { emit(header(1)); emit(chunk(ByteArray(1))) }, catalog = catalog) {
+            val errors = mapOf(
+                GrpcStatusCode.INVALID_ARGUMENT to (400 to ApiErrorCode.INVALID_COVER),
+                GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.TOO_MANY_REQUESTS),
+            )
+            assertErrors(errors, { catalog.failure = it }) { client.copy() }
+        }
+    }
 
     /** The browser must not keep a part of an image. */
     @Test

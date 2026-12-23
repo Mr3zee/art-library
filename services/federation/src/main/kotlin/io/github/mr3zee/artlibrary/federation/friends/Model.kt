@@ -35,6 +35,7 @@ internal enum class VisitMark { NOT_AVAILABLE, PAUSED }
  * @property key the key of the other instance for this friendship. `null` for a user of this instance, and before the first
  *   document of the other instance arrived.
  * @property isWaiting the request waits next to a live record: the friend asks again, or the request has another key
+ * @property hasInvalidInvite the own request ended, because the key in its invite link isn't in the document of the other instance (P-058)
  */
 internal data class Friendship(
     val id: Uuid,
@@ -53,6 +54,7 @@ internal data class Friendship(
     val key: InstancePublicKey? = null,
     val isWaiting: Boolean = false,
     val mark: VisitMark? = null,
+    val hasInvalidInvite: Boolean = false,
 ) {
     /** The message with this ID belongs to the record. */
     fun matches(id: Uuid): Boolean = id == friendshipId || id == supersededId
@@ -102,6 +104,7 @@ internal enum class FriendCondition { NEW_LOCK, PAUSED, WAITING, NOT_AVAILABLE, 
 
 internal class Friend(val record: Friendship, val condition: FriendCondition, val newLock: NewLock?)
 
+/** @property record is SENT, or ENDED with [Friendship.hasInvalidInvite] */
 internal class SentRequest(val record: Friendship, val newLock: NewLock?)
 
 internal class Letter(
@@ -126,7 +129,15 @@ internal class FriendsView(
     val sentRequests: List<SentRequest>,
     val letters: List<Letter>,
     val blocks: List<Block>,
+    val invites: List<Invite>,
 )
+
+/**
+ * An own invite link. The service can't show the link again, because it has only a hash of the code.
+ *
+ * @property hint the last characters of the code, or `null` for a link from an older release
+ */
+internal class Invite(val id: Uuid, val createdAt: Instant, val expiresAt: Instant, val hint: String?, val isUsed: Boolean)
 
 internal class InviteTicket(val code: String, val keyId: String?) {
     /** Has no code, because the code is a secret. */
@@ -134,4 +145,4 @@ internal class InviteTicket(val code: String, val keyId: String?) {
 }
 
 /** @property keyId the current key of this instance, or `null` without a domain */
-internal class NewInvite(val makerUserName: String, val code: String, val keyId: String?, val expiresAt: Instant)
+internal class NewInvite(val id: Uuid, val makerUserName: String, val code: String, val keyId: String?, val expiresAt: Instant)

@@ -48,8 +48,8 @@ fun builtIn(status: BuiltInStatus) = ItemStatus { kind = ItemStatus.Kind.BuiltIn
 
 fun custom(id: String) = ItemStatus { kind = ItemStatus.Kind.CustomStatusId(id) }
 
-fun content(date: String, ratingQuarters: Int? = null, review: String? = null) = ReadContent {
-    this.date = date
+fun content(date: String?, ratingQuarters: Int? = null, review: String? = null) = ReadContent {
+    date?.let { this.date = it }
     ratingQuarters?.let { this.ratingQuarters = it }
     review?.let { this.review = it }
 }

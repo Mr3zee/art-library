@@ -9,12 +9,15 @@ import io.github.mr3zee.artlibrary.api.friends.FriendBlock
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.FriendInvite
 import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.Letter
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.NewLock
+import io.github.mr3zee.artlibrary.api.friends.OwnInvite
 import io.github.mr3zee.artlibrary.api.friends.SendFriendRequest
 import io.github.mr3zee.artlibrary.api.friends.SentRequest
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
@@ -71,12 +74,12 @@ class JsonFormatTest {
             editionId = "e",
             place = ItemPlace.Cart,
             format = BookFormat.EBOOK,
-            reads = listOf(BookRead("r", "2015-03")),
+            reads = listOf(BookRead("r", "2015-03"), BookRead("s")),
             addedAt = Instant.parse("2026-12-22T10:00:00Z"),
         )
         assertJson(
             """{"revision":7,"items":[{"id":"i","editionId":"e",""" +
-                """"place":{"type":"CART"},"format":"EBOOK","reads":[{"id":"r","date":"2015-03"}],""" +
+                """"place":{"type":"CART"},"format":"EBOOK","reads":[{"id":"r","date":"2015-03"},{"id":"s"}],""" +
                 """"addedAt":"2026-12-22T10:00:00Z"}],""" +
                 """"editions":[{"id":"e","title":"T","source":"MANUAL","sourceKey":"e"}]}""",
             LibraryChange(
@@ -112,26 +115,36 @@ class JsonFormatTest {
             """{"ownAddress":"ann@a.example","otherInstancesAllowed":true,""" +
                 """"friends":[{"id":"f","address":"kim@b.example","displayName":"Kim","condition":"OPEN"}],""" +
                 """"sentRequests":[{"id":"s","address":"lee@b.example","sentAt":"2026-12-23T10:00:00Z",""" +
-                """"expiresAt":"2026-12-23T10:00:00Z"}],""" +
+                """"expiresAt":"2026-12-23T10:00:00Z","state":"SENT"}],""" +
                 """"letters":[{"id":"l","kind":"FRIEND_REQUEST","address":"bob@a.example","displayName":"Bob",""" +
                 """"receivedAt":"2026-12-23T10:00:00Z","newLock":{"knownKeyId":"x","offeredKeyId":"y"}}],""" +
-                """"blocks":[{"id":"b","target":{"type":"DOMAIN","domain":"c.example"}}]}""",
+                """"blocks":[{"id":"b","target":{"type":"DOMAIN","domain":"c.example"}}],""" +
+                """"invites":[{"id":"i","createdAt":"2026-12-23T10:00:00Z","expiresAt":"2026-12-23T10:00:00Z","hint":"wxyz","state":"OPEN"}]}""",
             Friends(
                 ownAddress = "ann@a.example",
                 otherInstancesAllowed = true,
                 friends = listOf(Friend("f", "kim@b.example", "Kim", FriendCondition.OPEN)),
-                sentRequests = listOf(SentRequest("s", "lee@b.example", time, time)),
+                sentRequests = listOf(SentRequest("s", "lee@b.example", time, time, state = SentRequestState.SENT)),
                 letters = listOf(Letter("l", LetterKind.FRIEND_REQUEST, "bob@a.example", "Bob", time, NewLock("x", "y"))),
                 blocks = listOf(FriendBlock("b", BlockTarget.Domain("c.example"))),
+                invites = listOf(OwnInvite("i", time, time, "wxyz", InviteState.OPEN)),
             ),
         )
     }
 
-    /** A new field here can show the reason why a request has no success (P-046). */
+    /** A new field or state here can show the reason why a request has no success (P-046). The key in a link isn't such a reason (P-058). */
     @Test
     fun sentRequestHasOnlyTheKnownFields() {
         val names = SentRequest.serializer().descriptor.elementNames.toSet()
-        assertEquals(setOf("id", "address", "sentAt", "expiresAt", "newLock"), names)
+        assertEquals(setOf("id", "address", "sentAt", "expiresAt", "newLock", "state"), names)
+        assertEquals(listOf("UNKNOWN", "SENT", "INVITE_NOT_VALID"), SentRequestState.entries.map { it.name })
+    }
+
+    /** Only the answer that makes a link has its secret. */
+    @Test
+    fun ownInviteHasOnlyTheKnownFields() {
+        val names = OwnInvite.serializer().descriptor.elementNames.toSet()
+        assertEquals(setOf("id", "createdAt", "expiresAt", "hint", "state"), names)
     }
 
     /** A new field here can show hidden data. "Hidden data" in `docs/federation.md` has the rules. */
@@ -158,11 +171,16 @@ class JsonFormatTest {
         assertEquals(FriendCondition.UNKNOWN, json.decodeFromString<Friend>(friend).condition)
         val letter = """{"id":"l","kind":"LATER","address":"kim","displayName":"Kim","receivedAt":"2026-12-23T10:00:00Z"}"""
         assertEquals(LetterKind.UNKNOWN, json.decodeFromString<Letter>(letter).kind)
+        val times = """"sentAt":"2026-12-23T10:00:00Z","createdAt":"2026-12-23T10:00:00Z","expiresAt":"2026-12-23T10:00:00Z""""
+        for (state in listOf("", ""","state":"LATER"""")) {
+            assertEquals(SentRequestState.UNKNOWN, json.decodeFromString<SentRequest>("""{"id":"s","address":"kim",$times$state}""").state)
+            assertEquals(InviteState.UNKNOWN, json.decodeFromString<OwnInvite>("""{"id":"i",$times$state}""").state)
+        }
     }
 
     @Test
     fun hidesSecretsInText() {
         assertFalse("secret" in SendFriendRequest("kim", InviteTicket("secret")).toString())
-        assertFalse("secret" in FriendInvite("secret", Instant.parse("2026-12-23T10:00:00Z")).toString())
+        assertFalse("secret" in FriendInvite("i", "secret", Instant.parse("2026-12-23T10:00:00Z")).toString())
     }
 }
