@@ -40,6 +40,15 @@ const HAND_Z = 84
 const LAY_Z = 40
 const TAGS_Z = 96
 const DEGREES = Math.PI / 180
+/** In front of this depth, the handle passes the furniture and the books. */
+const CLEAR_Z = 20
+const NEAR_HOOK_MM = 6
+/** The part of the time that the duster needs to go to the left end of the shelf. */
+const THERE = 0.4
+/** A book comes out when the duster is this far away. */
+const BEHIND_MM = 110
+/** The hand holds the duster firmly while it sweeps. */
+const SWEEP = { ...tokens['motion.follow'], bounce: 0 }
 
 type State = 'hook' | 'hand' | 'shelf' | 'sweep'
 
@@ -72,6 +81,10 @@ export class DusterObject implements Body {
   private sweepTime = 0
   private sweepBox: Box | null = null
   onMove: () => void = () => undefined
+  /** The depth in front of the books that fly now. */
+  frontOf: () => number = () => 0
+  /** The depth of the duster in front of a shelf. */
+  private depth = LAY_Z
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
@@ -150,7 +163,8 @@ export class DusterObject implements Body {
   /** The hand takes the duster. It follows the pointer from now on. */
   private take() {
     this.state = 'hand'
-    this.z.aim(HAND_Z)
+    this.depth = Math.max(HAND_Z, this.frontOf())
+    this.z.aim(this.depth)
     this.angle.aim(24 * DEGREES)
     this.showTags(false)
     this.motor.start(this.step)
@@ -173,12 +187,13 @@ export class DusterObject implements Body {
     const width = SORTS.length * (TAG.width + TAG.gap)
     const middle = (box.left + box.right) / 2
     const top = box.top - 34
-    this.z.aim(LAY_Z)
+    this.depth = Math.max(LAY_Z, this.frontOf())
+    this.z.aim(this.depth)
     // The handle is at the right, and the tags hang from it.
     this.x.aim(middle + width / 2 + 34)
     this.y.aim(top + 12)
     this.angle.aim(-90 * DEGREES)
-    this.tags.position.set(middle - width / 2 + (TAG.width + TAG.gap) / 2, top, TAGS_Z)
+    this.tags.position.set(middle - width / 2 + (TAG.width + TAG.gap) / 2, top, Math.max(TAGS_Z, this.depth + TAGS_Z - LAY_Z))
     this.tagHotspots.splice(0)
     this.tags.children.forEach((tag, index) => {
       tag.position.x = index * (TAG.width + TAG.gap)
@@ -216,7 +231,6 @@ export class DusterObject implements Body {
     this.travel()
     this.x.aim(this.hook.x)
     this.y.aim(this.hook.y)
-    this.z.aim(this.hook.z)
     this.angle.aim(0)
     this.showTags(false)
     this.motor.start(this.step)
@@ -227,7 +241,10 @@ export class DusterObject implements Body {
     this.y.configure(tokens['motion.travel'])
   }
 
-  /** The feathers go over the books of a board from the right to the left, and then the duster goes home. */
+  /**
+   * The feathers go over the books of a board to the left and back to the right, and then the duster goes home. The sorted
+   * books come out behind it.
+   */
   sweep(box: Box) {
     playSound('duster')
     this.showTags(false)
@@ -238,6 +255,8 @@ export class DusterObject implements Body {
     this.state = 'sweep'
     this.sweepBox = box
     this.sweepTime = 0
+    this.depth = Math.max(LAY_Z, this.frontOf())
+    this.z.aim(this.depth)
     this.motor.start(this.step)
   }
 
@@ -255,18 +274,42 @@ export class DusterObject implements Body {
       this.goHome()
       return
     }
-    this.travel()
+    this.x.configure(SWEEP)
+    this.y.configure(SWEEP)
     const share = this.sweepTime
     const width = box.right - box.left
-    this.x.aim(box.right - width * share * 0.94)
+    const isBack = share > THERE
+    const along = isBack ? 1 - (share - THERE) / (1 - THERE) : share / THERE
+    this.x.aim(box.right - width * along * 0.94)
     this.y.aim(box.top - 40 + Math.sin(share * Math.PI * 5) * 26)
-    this.angle.aim((-24 + Math.sin(share * Math.PI * 5) * 34) * DEGREES)
+    // The feathers go first in both directions.
+    this.angle.aim(((isBack ? 30 : -24) + Math.sin(share * Math.PI * 5) * 24) * DEGREES)
+  }
+
+  /** The time until the duster is past a place on its way back, in seconds. */
+  readonly passesAt = (x: number, y: number): number => {
+    const box = this.sweepBox
+    if (this.state !== 'sweep' || !box || y > box.top || y < box.bottom - 30) return 0
+    const share = MathUtils.clamp((x + BEHIND_MM - box.left) / (box.right - box.left), 0, 1)
+    return Math.max(0, (THERE + (1 - THERE) * share - this.sweepTime) * (tokens['motion.sweep'] / 1000))
   }
 
   private readonly step = (seconds: number): boolean => {
     this.stepSweep(seconds)
     let isMoving = this.state === 'sweep'
-    for (const spring of [this.x, this.y, this.z, this.angle, this.shown]) isMoving = spring.step(seconds) || isMoving
+    // The duster comes straight off its hook, and it goes back only when it is in front of it.
+    const isAtHook = Math.hypot(this.x.value - this.hook.x, this.y.value - this.hook.y) < NEAR_HOOK_MM
+    if (this.state === 'hook') this.z.aim(isAtHook ? this.hook.z : this.depth)
+    else {
+      // A book can start its way after the duster has its depth.
+      this.depth = Math.max(this.depth, this.frontOf())
+      this.z.aim(this.depth)
+    }
+    const isFree = this.state === 'hook' || this.z.value > CLEAR_Z
+    for (const spring of isFree ? [this.x, this.y, this.z, this.angle, this.shown] : [this.z, this.shown]) isMoving = spring.step(seconds) || isMoving
+    // The hook stops the handle, so it can't swing into the wall.
+    if (this.z.value < this.hook.z) this.z.hold(this.hook.z, 0)
+    isMoving ||= !isFree
     // The feathers are soft, so they stay behind the handle and swing after a stop.
     const sway = tokens['motion.sway'] * 1.8 * DEGREES
     const speed = this.x.velocity * 0.0011 * Math.cos(this.angle.value) - this.angle.velocity * 0.05
