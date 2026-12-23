@@ -52,8 +52,8 @@ The design is [Friends and federation](federation.md).
 | F10 | Library and covers from another instance, in signed pages | F6, F9 | Done |
 | F11 | Administrator routes, web UI, self-test | F5, F8 | The routes and the self-test are done. The web UI waits for F5. |
 | F12 | Key backup and restore, upgrade of existing instances | F5, F8 | The commands, the scripts, and the guide are done. The letter and the hints in the room come with the web packages. |
-| F13 | Deployment, two public paths, draft guides | F10, F11, F12 | The server setup, the test with two instances, the proxies, the metrics, and the guides are done on a branch. Security review 2 runs. |
-| F14 | Security review 2: exposed deployment, and F10 to F12 | F13 | Planned |
+| F13 | Deployment, two public paths, draft guides | F10, F11, F12 | Done. |
+| F14 | Security review 2: exposed deployment, and F10 to F12 | F13 | An audit of the deployment files is done, and its findings are fixed. The adversarial test of two running instances didn't run: see Q-027. |
 | F15 | Internet trial, final guides | F14 | Planned |
 | F16 | End-to-end and compatibility tests | F7, F13 | Planned |
 
