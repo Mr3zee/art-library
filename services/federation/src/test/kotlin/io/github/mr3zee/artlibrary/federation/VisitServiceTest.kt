@@ -339,6 +339,23 @@ class VisitServiceTest {
         assertEquals(3, app.library.outlineReads.get())
     }
 
+    /** The owner hides a book for a moment, and a page has the items of this moment. The version is the same before and after it. */
+    @Test
+    fun aPageNeverHasTheItemsOfAnotherVersion() = test {
+        val books = List(3) { FakeBook() }
+        owner.setBooks { books }
+        var reads = 0
+        app.library.aroundRead = { read ->
+            if (app.library.outlineReads.get() == 1 && reads++ == 1) {
+                owner.hide(books[1])
+                read().also { owner.hide(books[1], isHidden = false) }
+            } else read()
+        }
+        assertEquals(books.map { it.id }, visit().items().map { it.id })
+        assertTrue(reads > 1)
+        assertTrue(app.library.outlineReads.get() > 1)
+    }
+
     /** The catalog has no counter. The last page finds a change of an edition in any page. */
     @Test
     fun aChangeInTheCatalogEndsTheVisit() = test {

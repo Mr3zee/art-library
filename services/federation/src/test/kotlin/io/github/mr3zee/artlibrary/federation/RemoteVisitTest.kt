@@ -28,6 +28,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
@@ -334,16 +335,25 @@ class RemoteVisitTest {
     /** A failed visit loads the document of the friend again. The page of the administrator must not show a new day with an error (P-049). */
     @Test
     fun aFailedVisitShowsNoNewErrorToTheAdministrator() = test {
+        fun error() = a.select("SELECT last_error, last_error_day FROM peer WHERE domain = 'b.example'") { "${it.getString(1)} ${it.getString(2)}" }
         owner.setBooks { listOf(FakeBook()) }
         instances.clock.advance(2.days)
-        val before = a.select("SELECT last_error, last_error_day FROM peer WHERE domain = 'b.example'") { "${it.getString(1)} ${it.getString(2)}" }
+        val before = error()
         network.fate = { Fate.REQUEST_LOST }
-        network.documents["b.example"] = FAILED_LOAD
-        val loads = network.loads.size
-        assertEquals(RoomClosedReason.OFFLINE, reason())
-        assertTrue(network.loads.size > loads)
-        val after = a.select("SELECT last_error, last_error_day FROM peer WHERE domain = 'b.example'") { "${it.getString(1)} ${it.getString(2)}" }
-        assertEquals(before, after)
+        // An endpoint without a proof is an error for the administrator.
+        val unproven = loaded(documentOf("b.example", b.contact.keys.current, host = "attacker.example", isSigned = false))
+        for (document in listOf(FAILED_LOAD, unproven)) {
+            network.documents["b.example"] = document
+            instances.clock.advance(10.minutes)
+            val loads = network.loads.size
+            assertEquals(RoomClosedReason.OFFLINE, reason())
+            assertTrue(network.loads.size > loads)
+            assertEquals(before, error())
+        }
+        // The usual load finds the error.
+        instances.clock.advance(24.hours)
+        instances.settle()
+        assertNotEquals(before, error())
     }
 
     @Test
