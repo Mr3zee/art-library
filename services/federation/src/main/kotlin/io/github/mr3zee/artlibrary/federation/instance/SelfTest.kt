@@ -46,6 +46,7 @@ internal data class CheckResult(val outcome: Outcome, val reason: Reason? = null
  *
  * @param mode the current mode of the instance
  * @param skewDays the last day of each stored error about the clock
+ * @param isWebAppPublic the administrator wants the web app on the public address
  */
 internal class SelfTest(
     private val keys: OwnKeys,
@@ -53,6 +54,7 @@ internal class SelfTest(
     private val clock: Clock,
     private val mode: suspend () -> FederationMode,
     private val skewDays: suspend () -> List<LocalDate>,
+    private val isWebAppPublic: Boolean = false,
 ) {
     private val running = Mutex()
 
@@ -204,11 +206,11 @@ internal class SelfTest(
             CaaState.NOT_KNOWN -> CheckResult(Outcome.NOT_CHECKED, Reason.DNS_NOT_OK)
         }
 
-        /** The service doesn't know if the administrator made the web app public on purpose, so this is only a warning. */
+        /** Without `WEB_APP_PUBLIC`, a public web app can still be on purpose, so this is only a warning. */
         private suspend fun webApp(endpoint: AddressState): CheckResult {
             suspend fun check(target: OwnHost) = when (probes.webApp(target)) {
                 PublicState.CLOSED -> CheckResult(Outcome.OK)
-                PublicState.OPEN -> CheckResult(Outcome.WARNING, Reason.WEB_APP_PUBLIC)
+                PublicState.OPEN -> if (isWebAppPublic) CheckResult(Outcome.OK) else CheckResult(Outcome.WARNING, Reason.WEB_APP_PUBLIC)
                 null -> CheckResult(Outcome.NOT_CHECKED, Reason.NO_CONNECTION)
             }
             return worst(check(OwnHost.DOCUMENT), withAddress(endpoint) { check(OwnHost.ENDPOINT) })

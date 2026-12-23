@@ -114,6 +114,18 @@ class SelfTestTest {
     }
 
     @Test
+    fun aPublicWebAppIsFineOnlyOnPurpose() {
+        test { instance ->
+            instance.hasPublicWebApp = true
+            assertEquals(SelfTestOutcome.WARNING to SelfTestReason.WEB_APP_PUBLIC, instance.service.selfTest().toMap()[WEB_APP_PRIVATE])
+        }
+        test(configure = { it.copy(isWebAppPublic = true) }) { instance ->
+            instance.hasPublicWebApp = true
+            assertEquals(OK, instance.service.selfTest().toMap()[WEB_APP_PRIVATE])
+        }
+    }
+
+    @Test
     fun findsAWrongProxy() {
         val proxy = listOf(checkNotNull(Network.parse("127.0.0.1")))
         test(configure = { it.copy(trustedProxies = proxy) }) {

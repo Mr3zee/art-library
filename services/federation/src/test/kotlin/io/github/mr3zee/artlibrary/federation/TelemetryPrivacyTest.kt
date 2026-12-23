@@ -53,7 +53,13 @@ class TelemetryPrivacyTest {
             for (call in listOf("ReadSharedLibrary", "ReadSharedCover")) {
                 assertContains(recorder.exported("traces"), "artlibrary.federation.v1.SharedLibraryService/$call")
             }
-            assertContains(recorder.exported("metrics"), "artlibrary.federation.rejected_requests")
+            val metrics = recorder.exported("metrics")
+            // Without an entry in the list of `TelemetryRedaction.kt`, a label disappears without an error.
+            for (name in listOf(
+                "rejected_requests", "calls", "document.loads", "outbox.waiting", "outbox.age", "friendships", "paused", "nonces.used",
+            )) assertContains(metrics, "artlibrary.federation.$name")
+            for (label in listOf("step", "direction", "method", "status", "reason", "cause", "result", "state")) assertContains(metrics, label)
+            for (value in listOf("ReadSharedCover", "OUT", "UNAUTHENTICATED", "SIGNATURE", "SUCCESS", "NO_COVER")) assertContains(metrics, value)
         }
     }
 
@@ -119,6 +125,10 @@ class TelemetryPrivacyTest {
         val to = Destination(domain("own.example"), listOf(own.endpoint), app.key)
         val forged = InstanceKey.generate()
         assertFailsWith<CallFailure> { tls.calls(RequestSigner(domain(friendDomain)) { forged }).getCapabilities(to) }
+
+        // The gauges end with the service.
+        app.server.metrics.refresh()
+        recorder.exported("metrics")
 
         // The friend isn't reachable.
         other.service.server.close()

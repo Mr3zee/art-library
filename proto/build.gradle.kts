@@ -49,6 +49,10 @@ val describeFederationContract = tasks.register<Exec>("describeFederationContrac
     }
 }
 
+// The image of `federation` has the descriptor. So a release has it, and the next one can compare its contract with it.
+val federationContract = configurations.consumable("federationContract")
+artifacts.add(federationContract.name, describeFederationContract.map { federationDescriptor.get() })
+
 tasks.test {
     inputs.file(describeFederationContract.map { federationDescriptor.get() }).withPropertyName("federationDescriptor")
         .withPathSensitivity(PathSensitivity.NONE)

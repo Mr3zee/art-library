@@ -36,6 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  * @property trustedProxies only the addresses of the reverse proxy. The header `X-Forwarded-For` of all others doesn't count.
  * @property hasSourceLimits `false` when a tunnel hides the addresses of all callers
  * @property allowsPrivateAddresses for tests and for a private network
+ * @property isWebAppPublic the administrator wants the web app on the public address. It only changes the result of the self-test.
  * @property extraAuthorities certificate authorities in addition to the ones of the JDK
  */
 data class FederationConfig(
@@ -53,6 +54,7 @@ data class FederationConfig(
     val trustedProxies: List<Network> = emptyList(),
     val hasSourceLimits: Boolean = true,
     val allowsPrivateAddresses: Boolean = false,
+    val isWebAppPublic: Boolean = false,
     val extraAuthorities: List<X509Certificate> = emptyList(),
 ) {
     companion object {
@@ -76,6 +78,8 @@ data class FederationConfig(
                     ?.let { parseSwitch("FEDERATION_SOURCE_LIMITS", it, "on", "off") } ?: default.hasSourceLimits,
                 allowsPrivateAddresses = environment.optional("FEDERATION_ALLOW_PRIVATE_ADDRESSES")
                     ?.let { parseSwitch("FEDERATION_ALLOW_PRIVATE_ADDRESSES", it, "true", "false") } ?: default.allowsPrivateAddresses,
+                isWebAppPublic = environment.optional("WEB_APP_PUBLIC")?.let { parseSwitch("WEB_APP_PUBLIC", it, "true", "false") }
+                    ?: default.isWebAppPublic,
                 extraAuthorities = environment.optional("FEDERATION_CA_FILE")?.let(::readCertificates).orEmpty(),
             )
         }

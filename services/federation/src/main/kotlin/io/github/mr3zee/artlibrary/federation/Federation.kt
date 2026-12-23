@@ -2,10 +2,12 @@ package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.common.DatabaseLock
 import io.github.mr3zee.artlibrary.common.GrpcService
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.common.federation.CallMetric
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoadScheduler
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
@@ -44,6 +46,7 @@ import io.github.mr3zee.artlibrary.federation.remote.FriendshipServiceImpl
 import io.github.mr3zee.artlibrary.federation.remote.InstanceConnections
 import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.remote.InstanceServiceImpl
+import io.github.mr3zee.artlibrary.federation.remote.MeasuredInstanceCalls
 import io.github.mr3zee.artlibrary.federation.remote.PublicNetwork
 import io.github.mr3zee.artlibrary.federation.remote.ReceivedMessages
 import io.github.mr3zee.artlibrary.federation.remote.RemoteVisits
@@ -85,6 +88,7 @@ class Federation internal constructor(
     private val resources: List<AutoCloseable>,
     internal val friends: Friends,
     internal val contact: InstanceContact?,
+    internal val metrics: StoredMetrics,
 ) : AutoCloseable {
     val port: Int get() = grpc.port
 
@@ -118,11 +122,14 @@ internal fun startFederation(
     // Each resource uses only the ones before it.
     val resources = mutableListOf<AutoCloseable>()
     try {
+        // First of all, because the migration and the keys in memory need it too.
+        val lock = runBlocking { DatabaseLock.open("federation", config.grpc.database) }.also { resources += it }
         // They connect on the first call, so `library` and `catalog` can start after this service.
         val library = grpcClient(config.libraryAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val catalog = grpcClient(config.catalogAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val firstAccount = FirstAccount(library.withService<AccountService>()).also { resources += it }
         lateinit var friends: Friends
+        lateinit var metrics: StoredMetrics
         var contact: InstanceContact? = null
         val grpc = GrpcService.start("federation", config.grpc, telemetry) { database ->
             val instance = runBlocking { Instance.open(database, config.domain, config.firstMode) }
@@ -131,7 +138,7 @@ internal fun startFederation(
             // One object for all calls, because it limits the reads of all visits together.
             val libraries = OwnLibraries(library.withService<SharingService>(), catalog.withService<CatalogService>())
             contact = config.domain?.let { 
-                InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, libraries, clock, network, options)
+                InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, libraries, clock, network, options, telemetry)
             }
             friends = Friends(
                 database, accounts, instance,
@@ -150,7 +157,9 @@ internal fun startFederation(
             registerService<InstanceSettingsService> {
                 InstanceSettingsServiceImpl(instance, accounts, contact, peers::knownInstances)
             }
+            metrics = StoredMetrics(telemetry, database, instance, clock)
         }.also { resources += it }
+        resources += metrics
         contact?.let {
             firstAccount.start()
             resources += it.start(config, telemetry, isOpen = firstAccount::exists)
@@ -158,9 +167,21 @@ internal fun startFederation(
         if (options.hasJobs) {
             val jobs = Background().also { resources += it }
             jobs.repeat("Cleanup", 1.hours) { friends.cleanUp() }
-            contact?.repeatJobs(jobs)
+            jobs.repeat("Lock of the database", 30.seconds) {
+                if (!lock.renew()) {
+                    LoggerFactory.getLogger(Federation::class.java).error(
+                        "Another process of `federation` uses the database of this one. It started while Postgres or the connection was down. Stop one of them " +
+                            "at once: they don't see the changes of each other.",
+                    )
+                }
+            }
+            contact?.let {
+                it.repeatJobs(jobs)
+                // A total for the metrics doesn't need to be newer, and it reads all friendships.
+                jobs.repeat("Metrics", 5.minutes) { metrics.refresh() }
+            }
         }
-        return Federation(grpc, resources, friends, contact)
+        return Federation(grpc, resources, friends, contact, metrics)
     } catch (e: Throwable) {
         closeAll(resources)
         throw e
@@ -186,10 +207,11 @@ internal class InstanceContact private constructor(
     config: FederationConfig,
     clock: Clock,
     options: FederationOptions,
+    telemetry: OpenTelemetry,
 ) {
     val onNewMessage = Background.Signal()
     private val onReceived = Background.Signal()
-    private val loads = DocumentLoadScheduler(peers, network::createLoader) { domain, load -> peers.update(domain, load) }
+    private val loads = DocumentLoadScheduler(peers, network::createLoader, telemetry) { domain, load -> peers.update(domain, load) }
     val messages = ReceivedMessages(database, accounts, instance, peers, clock, onReceived::send, onNewMessage::send)
     val capabilities = InstanceServiceImpl(database, clock)
     val sharedLibraries = SharedLibraryServiceImpl(
@@ -199,12 +221,13 @@ internal class InstanceContact private constructor(
     )
     private val connections = InstanceConnections()
     private val signer = RequestSigner(domain) { keys.current }
-    private val calls = network.createCalls(signer, connections)
+    private val calls = MeasuredInstanceCalls(network.createCalls(signer, connections), CallMetric(telemetry))
     private val ownCalls = OwnCalls()
     val selfTest = SelfTest(
         keys, network.createProbes(domain, endpoint, signer, ownCalls), clock,
         mode = { instance.state().mode },
         skewDays = { peers.knownInstances().mapNotNull { it.lastError }.filter { it.first == PeerError.CLOCK_SKEW }.map { it.second } },
+        isWebAppPublic = config.isWebAppPublic,
     )
 
     /** A command for a computer in another network. The domain has only letters, digits, dots, and hyphens. */
@@ -327,12 +350,13 @@ internal class InstanceContact private constructor(
             clock: Clock,
             network: InstanceNetwork,
             options: FederationOptions,
+            telemetry: OpenTelemetry,
         ): InstanceContact = runBlocking {
             val endpoint = config.publicEndpoint ?: PublicEndpoint(domain, HTTPS_PORT)
             val keys = OwnKeys.open(database, domain, endpoint, KeyFile(config.keyFile), clock.now())
             peers.open()
             network.refreshOwnAddresses()
-            InstanceContact(domain, keys, peers, endpoint, network, accounts, instance, database, libraries, config, clock, options)
+            InstanceContact(domain, keys, peers, endpoint, network, accounts, instance, database, libraries, config, clock, options, telemetry)
         }
     }
 }
