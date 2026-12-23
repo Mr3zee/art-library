@@ -23,3 +23,22 @@ dependencies {
 tasks.named<JavaExec>("run") {
     environment("FEDERATION_DB_PASSWORD", providers.environmentVariable("FEDERATION_DB_PASSWORD").getOrElse("federation"))
 }
+
+// Tests of the rules of `federation` with many accounts or requests. `services/federation` has the same tests, so `build` runs
+// only those. CI runs `slowTest` for each commit on `main`.
+val slowTests = listOf(
+    "*.RealFriendsApiTest.inviteOfFullMakerMakesNormalRequest",
+    "*.RealFriendsApiTest.senderNeverLearnsWhyNothingHappens",
+)
+
+tasks.test {
+    filter { slowTests.forEach(::excludeTestsMatching) }
+}
+
+tasks.register<Test>("slowTest") {
+    group = "verification"
+    description = "Runs the slow tests, which `test` leaves out."
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    filter { slowTests.forEach(::includeTestsMatching) }
+}

@@ -54,6 +54,7 @@ internal fun Item.toApi() = LibraryItem(
     format = if (presence.hasFormat) format.toApi() else null,
     reads = reads.map { it.toApi() },
     addedAt = addedAt.toInstant(),
+    hidden = hidden,
 )
 
 private fun Read.toApi() = BookRead(

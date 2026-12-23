@@ -68,10 +68,11 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
                     catalogAddress = "$LOOPBACK:${catalog.port}",
                     libraryAddress = "$LOOPBACK:${library.port}",
                 )
-                started += runFederation(federationConfig, telemetry)
+                val federation = runFederation(federationConfig, telemetry).also { started += it }
                 val gatewayConfig = config.gateway.copy(
                     catalogAddress = "$LOOPBACK:${catalog.port}",
                     libraryAddress = "$LOOPBACK:${library.port}",
+                    federationAddress = "$LOOPBACK:${federation.port}",
                 )
                 val gateway = Gateway.start(gatewayConfig, telemetry).also { started += it }
                 return AllInOne(started, gateway.port)

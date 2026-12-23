@@ -21,6 +21,7 @@ import io.ktor.server.request.path
 import io.ktor.server.response.respond
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import java.io.IOException
 
 /** Ends the request with an error response. */
 internal class ApiException(
@@ -32,7 +33,7 @@ internal class ApiException(
     override val message: String = message
 }
 
-private val apiJson = Json {
+internal val apiJson = Json {
     encodeDefaults = true
     // `null` for a property with a default value is the same as an absent property.
     coerceInputValues = true
@@ -43,11 +44,12 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
     install(ContentNegotiation) { json(apiJson) }
     install(StatusPages) {
         exception<ApiException> { call, e ->
-            // The response already started. Ktor logs the exception and closes the connection.
-            if (call.response.isCommitted) throw e
-            if (e.status.value >= 500) {
+            if (call.response.isCommitted) call.failBrokenAnswer(e)
+            // A friend who is offline isn't a failure of this instance. With a cause, a service failed.
+            val isFriendOffline = e.code == ApiErrorCode.FRIEND_OFFLINE && e.cause == null
+            if (e.status.value >= 500 && !isFriendOffline) {
                 val request = call.request
-                call.application.log.warn("{} {} failed: {}", request.httpMethod.value, request.path(), e.status, e)
+                call.application.log.warn("{} {} failed: {}", request.httpMethod.value, loggedPath(request.path()), e.status, e)
             }
             if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
             call.respond(e.status, ApiError(e.code, e.message))
@@ -64,7 +66,8 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
         exception<ContentTransformationException> { call, _ -> call.respondUnsupportedMediaType() }
         exception<UnsupportedMediaTypeException> { call, _ -> call.respondUnsupportedMediaType() }
         exception<Throwable> { call, e ->
-            if (e is CancellationException || call.response.isCommitted) throw e
+            if (e is CancellationException || e is BrokenAnswerException) throw e
+            if (call.response.isCommitted) call.failBrokenAnswer(e)
             call.application.log.error("Unexpected error", e)
             call.respondError(HttpStatusCode.InternalServerError, ApiErrorCode.INTERNAL)
         }
@@ -82,6 +85,38 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
         }
     }
 }
+
+/** The response stopped in the middle, and the log has the reason. `limitRequestTime` ends the exception. */
+internal class BrokenAnswerException(cause: Throwable) : Exception(cause)
+
+/**
+ * Logs a failure after the start of the response. Ktor must not see the exception, because it logs the complete path. It
+ * closes the connection in any case, because the body of the response isn't complete.
+ */
+internal fun ApplicationCall.failBrokenAnswer(e: Throwable): Nothing {
+    // With an IOException, the browser closed the connection.
+    if (e !is IOException) {
+        val method = request.httpMethod.value
+        val path = loggedPath(request.path())
+        if (e is ApiException) application.log.warn("{} {} stopped in the middle of the answer", method, path, e)
+        else application.log.error("{} {} stopped in the middle of the answer", method, path, e)
+    }
+    throw BrokenAnswerException(e)
+}
+
+private val friendsPath = listOf("api", "v1", "friends")
+
+/** True for a path that can have the ID of a friend. It reads the path as the routing does. */
+internal fun isPathOfFriend(path: String): Boolean {
+    val segments = pathSegments(path)
+    return segments.size > friendsPath.size && segments.take(friendsPath.size) == friendsPath
+}
+
+/**
+ * The path for the logs and the traces. A path under `/friends` loses its IDs, because a line with the ID of a friend and the
+ * time shows a visit (P-049).
+ */
+internal fun loggedPath(path: String): String = if (isPathOfFriend(path)) "/api/v1/friends/..." else path
 
 private suspend fun ApplicationCall.respondUnsupportedMediaType() =
     respondError(HttpStatusCode.UnsupportedMediaType, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE)

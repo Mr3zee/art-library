@@ -25,6 +25,7 @@ import io.github.mr3zee.artlibrary.domain.RgbColor
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
 import io.github.mr3zee.artlibrary.domain.validateShelfName
+import io.github.mr3zee.artlibrary.gateway.AnswerLimits
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.badRequest
@@ -33,6 +34,7 @@ import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.gateway.receiveJson
+import io.github.mr3zee.artlibrary.gateway.respondLibrary
 import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
@@ -74,33 +76,35 @@ private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.l
 /** The maximum number of IDs in one call of `GetEditions`. */
 private const val MAX_EDITIONS = 500
 
-internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogService) {
+internal fun Route.libraryRoutes(library: LibraryService, catalog: CatalogService, answers: AnswerLimits) {
     route("/library") {
         get {
-            val response = grpcCall { library.getLibrary(GetLibraryRequest { accountId = call.accountId }) }
-            val editionIds = response.items.map { it.editionId }.distinct()
-            val editions = catalog.editions(editionIds)
-            if (editions.size < editionIds.size) {
-                log.error("The catalog doesn't have the editions {}", editionIds - editions.map { it.id }.toSet())
-            }
-            call.respond(
-                Library(
-                    shelves = response.shelves.map { it.toApi() },
-                    cart = response.cart.itemIds,
-                    items = response.items.map { it.toApi() },
-                    customStatuses = response.customStatuses.statuses.map { it.toApi() },
-                    editions = editions,
-                    revision = response.revision,
-                    // Empty in the response of an older library service.
-                    accountId = response.accountId.ifEmpty { null },
-                ),
-            )
+            call.respondLibrary(answers) { readLibrary(library, catalog, call.accountId) }
         }
         itemRoutes(library, catalog)
         readRoutes(library)
         shelfRoutes(library)
         statusRoutes(library)
     }
+}
+
+private suspend fun readLibrary(library: LibraryService, catalog: CatalogService, account: String): Library {
+    val response = grpcCall { library.getLibrary(GetLibraryRequest { accountId = account }) }
+    val editionIds = response.items.map { it.editionId }.distinct()
+    val editions = catalog.editions(editionIds)
+    if (editions.size < editionIds.size) {
+        log.error("The catalog doesn't have the editions {}", editionIds - editions.map { it.id }.toSet())
+    }
+    return Library(
+        shelves = response.shelves.map { it.toApi() },
+        cart = response.cart.itemIds,
+        items = response.items.map { it.toApi() },
+        customStatuses = response.customStatuses.statuses.map { it.toApi() },
+        editions = editions,
+        revision = response.revision,
+        // Empty in the response of an older library service.
+        accountId = response.accountId.ifEmpty { null },
+    )
 }
 
 private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {

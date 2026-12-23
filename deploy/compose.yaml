@@ -89,6 +89,7 @@ services:
     environment:
       CATALOG_ADDRESS: catalog:8481
       LIBRARY_ADDRESS: library:8482
+      FEDERATION_ADDRESS: federation:8483
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     ports:
@@ -98,6 +99,9 @@ services:
         condition: service_healthy
       library:
         condition: service_healthy
+      # The own library works without this service, so its health doesn't matter for the start.
+      federation:
+        condition: service_started
     healthcheck:
       <<: *healthcheck
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8480/api/v1/ready"]

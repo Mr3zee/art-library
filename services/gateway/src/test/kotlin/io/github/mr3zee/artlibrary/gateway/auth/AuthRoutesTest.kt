@@ -47,6 +47,7 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertFalse
 import kotlin.time.Instant
 import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
@@ -193,6 +194,7 @@ class AuthRoutesTest {
         val response = client.post("/api/v1/auth/logout") { signedIn() }
         assertEquals(HttpStatusCode.NoContent, response.status)
         assertEquals(listOf(DELETED_COOKIE), response.setCookies())
+        assertEquals("\"cache\"", response.headers["Clear-Site-Data"])
         assertEquals(TOKEN, (accounts.requests.single() as EndSessionRequest).sessionToken)
 
         val withoutCookie = client.post("/api/v1/auth/logout")
@@ -202,7 +204,10 @@ class AuthRoutesTest {
 
         // The session still exists, so the user must be able to try again.
         assertErrors(emptyMap(), { accounts.failure = it }) {
-            client.post("/api/v1/auth/logout") { signedIn() }.also { assertEquals(emptyList(), it.setCookies()) }
+            client.post("/api/v1/auth/logout") { signedIn() }.also {
+                assertEquals(emptyList(), it.setCookies())
+                assertNull(it.headers["Clear-Site-Data"])
+            }
         }
     }
 

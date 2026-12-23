@@ -24,7 +24,7 @@ federation ──gRPC──▶ library, catalog
 | `federation` | Friendships, blocks, invite links, the rules for other instances | gRPC (T-001) |
 
 `federation` is the only service that other instances will call (T-017). It has two ports (T-087). Port 8484 doesn't exist until
-F8, and the gateway doesn't call port 8483 until F6:
+F8:
 
 | Port | Contract | Callers |
 |---|---|---|
@@ -131,12 +131,32 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
+| Gateway, until the browser read a complete library, the own one or one of a friend | 30 seconds after the last call to a service |
 | Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
 
 When a request has no time left, the gateway starts no more calls and returns 504. So the gateway starts no
-change after the browser stopped waiting. For the download of a cover, the limit of 10 seconds applies to each
-message of the stream.
+change after the browser stopped waiting. These calls return a stream:
+
+| Stream | The limit applies to |
+|---|---|
+| Own cover | Each message: 10 seconds |
+| Cover of a friend | The first message: 17 seconds after the start of the request. Each other message: 17 seconds. |
+| Library of a friend | The complete stream, with the second read after a change: 32 seconds after the start of the request |
+
+### Memory for libraries
+
+The gateway holds the JSON of a complete library until the browser read it. These limits apply to `GET /library`, and
+separately to the libraries of friends:
+
+| Limit | Value | Then |
+|---|---|---|
+| Answers of one account at the same time | 4 | The next one waits for at most 5 seconds, then 503 `SERVICE_UNAVAILABLE` |
+| Memory of all answers | A quarter of the heap, from 64 MiB to 1 GiB | The same |
+| Time for the browser to read the answer | 30 seconds | The gateway closes the connection |
+
+An answer reserves 16 MiB before its size is known. A larger answer waits for the rest of its memory. An answer that is
+larger than the limit gets all the memory.
 
 When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
 service is back can still fail, and the next calls work.
@@ -194,6 +214,9 @@ The browser and the mobile apps call the gateway under `/api/v1`. The request an
   extends the session (T-040).
 - Logout ends the session and deletes the cookie when the request has the cookie. When the library service
   isn't available, logout returns 503 or 504 and keeps the cookie, so that the user can try again.
+- A logout with success and with the cookie also sends `Clear-Site-Data: "cache"`. So the covers of the friends don't stay
+  in a browser that several persons use. The browser loads the files of the web app again. A browser obeys the header only
+  for `https` and for `localhost`.
 - A response with the code `UNAUTHENTICATED` also deletes the cookie, but only when the
   request had the cookie. A request from another site doesn't have the cookie because of
   `SameSite=Strict`, and it must not sign the user out.
@@ -314,8 +337,7 @@ All these routes need a session.
 
 ### Friends and visits
 
-All these routes need a session. The types are in `api.friends`. [Friends and federation](federation.md) has the rules. The
-routes exist in the contract only, until F6.
+All these routes need a session. The types are in `api.friends`. [Friends and federation](federation.md) has the rules.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
@@ -341,10 +363,12 @@ routes exist in the contract only, until F6.
   request. `SentRequest` has no field for a reason. Each error comes from the data or the rules of the own side.
 - `{id}` in `PUT /friends/{id}/lock` is the ID of a friend or of a sent request.
 - The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
-- `VisitResponse.library` is absent when `version` is the current one. `GET /friends/{friendId}/library` returns
+- `VisitResponse.library` is absent when `version` is the current one. A `version` that the gateway can't read is an unknown
+  version, not an error. `GET /friends/{friendId}/library` returns
   `Cache-Control: no-store`.
 - For a visit, the gateway holds the answer of `federation` until the stream ends with OK. `closed` can come after the header.
   Then the gateway discards everything before it.
+- When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
 - A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
 - An item without an edition in the catalog is absent from a visit. The own library shows a placeholder for it.
 - An accepted request keeps its ID: the ID of a sent request or of a letter becomes the ID of the friend.
@@ -360,13 +384,22 @@ routes exist in the contract only, until F6.
 | `closed` with `INCOMPATIBLE` | 409 `FRIEND_INCOMPATIBLE` |
 | `closed` with `TOO_LARGE` | 409 `FRIEND_LIBRARY_TOO_LARGE` |
 | `closed` with `OFFLINE` or an unknown reason | 503 `FRIEND_OFFLINE` |
-| `closed` with `CHANGED` | One more call. After a second one, or without time for it: 503 `FRIEND_OFFLINE`. |
+| `closed` with `CHANGED` | One more call. After a second one, or when the time ends during the second call: 503 `FRIEND_OFFLINE`. |
 | The status `UNAVAILABLE` for the library | 503 `SERVICE_UNAVAILABLE` |
 | `SendRequest`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS`. The gateway checks the form of the invite before the call: 400 `BAD_REQUEST`. |
+| `AddBlock`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS` |
 | `SendRequest`: `FAILED_PRECONDITION` | 409 `ADDRESS_BLOCKED` |
 | `SendRequest`, `CancelRequest`: `ALREADY_EXISTS` | 409 `ALREADY_FRIENDS` |
 | `SendRequest`, `AcceptLetter`: `PERMISSION_DENIED` | 403 `FEDERATION_NOT_ALLOWED` |
 | `SendRequest`, `AcceptLetter`, `ConfirmNewLock`: `ABORTED` | 409 `LOCK_CHANGED` |
+| `ReadFriendCover`: `FAILED_PRECONDITION` | 409 `FRIEND_PAUSED` |
+| `ReadFriendCover`: `UNAVAILABLE`, also when `federation` itself isn't available | 503 `FRIEND_OFFLINE` |
+| `ReadFriendCover`: `ABORTED` or another failure after the header | The gateway breaks the answer, so the browser keeps no incomplete image. |
+
+The logs, the traces, and the metrics of the gateway have no ID of a friend or of an item of a friend (P-049). In each
+request under `/friends/`, the path is `/api/v1/friends/...` there, and the query is empty, because the version of a room
+shows whose room it is. This applies to the log level `INFO` and higher. `FriendPrivacyTest` checks all routes. Ktor logs
+the complete path of a failure after the start of an answer, so the gateway logs such a failure itself.
 
 ### Federation settings
 
@@ -387,8 +420,9 @@ All these routes need the session of an administrator. Another account gets 403 
 
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 
-`GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON, or 404
-when federation is off or the instance has no account.
+`GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON. When
+federation is off or the instance has no account, it returns 404 without the reason. When `federation` isn't available, it
+returns 503.
 
 ### Health routes
 
