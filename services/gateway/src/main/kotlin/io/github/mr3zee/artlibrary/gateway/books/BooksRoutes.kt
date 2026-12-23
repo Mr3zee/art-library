@@ -6,17 +6,24 @@ import io.github.mr3zee.artlibrary.api.books.BookSearchResponse
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.books.StartBookBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.Isbn13
+import io.github.mr3zee.artlibrary.domain.IsbnError
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
+import io.github.mr3zee.artlibrary.domain.messageFor
+import io.github.mr3zee.artlibrary.domain.validateBatchSize
 import io.github.mr3zee.artlibrary.domain.validateGoogleBooksKey
 import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
 import io.github.mr3zee.artlibrary.domain.validateSearchLimit
@@ -46,11 +53,7 @@ private val editionCodes = mapOf(
 internal fun Route.booksRoutes(catalog: CatalogService) {
     route("/books") {
         get("/lookup") {
-            val parsed = when (val result = Isbn13.parse(call.request.queryParameters["isbn"].orEmpty())) {
-                is IsbnParseResult.Valid -> result.isbn
-                is IsbnParseResult.Invalid ->
-                    throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ISBN, result.error.message)
-            }
+            val parsed = parseIsbn(call.request.queryParameters["isbn"].orEmpty())
             val response = grpcCall(editionCodes) {
                 catalog.lookupByIsbn(LookupByIsbnRequest { isbn = parsed.value })
             }
@@ -91,8 +94,38 @@ internal fun Route.booksRoutes(catalog: CatalogService) {
             }
             call.respond(BookResponse(response.edition.toApi()))
         }
+        post("/batch") {
+            val request = call.receiveJson<StartBookBatchRequest>()
+            validateBatchSize(request.isbns.size).orBadRequest()
+            val parsed = request.isbns.map { text -> parseIsbn(text) { it.messageFor(text) }.value }
+            val response = grpcCall {
+                catalog.startIsbnBatch(StartIsbnBatchRequest { accountId = call.accountId; isbns = parsed })
+            }
+            call.respond(HttpStatusCode.Created, response.batch.toApi())
+        }
+        get("/batch/{batchId}") {
+            val id = call.parameters.getOrFail("batchId")
+            val response = grpcCall {
+                catalog.getIsbnBatch(GetIsbnBatchRequest { batchId = id; accountId = call.accountId })
+            }
+            call.respond(response.batch.toApi())
+        }
+        post("/batch/{batchId}/cancel") {
+            val id = call.parameters.getOrFail("batchId")
+            val response = grpcCall {
+                catalog.cancelIsbnBatch(CancelIsbnBatchRequest { batchId = id; accountId = call.accountId })
+            }
+            call.respond(response.batch.toApi())
+        }
     }
 }
+
+private fun parseIsbn(text: String, message: (IsbnError) -> String = { it.message }): Isbn13 =
+    when (val result = Isbn13.parse(text)) {
+        is IsbnParseResult.Valid -> result.isbn
+        is IsbnParseResult.Invalid ->
+            throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ISBN, message(result.error))
+    }
 
 private fun searchRequest(parameters: Parameters): SearchEditionsRequest {
     val words = validateSearchQuery(parameters["query"].orEmpty()).orBadRequest()

@@ -3,6 +3,9 @@ package io.github.mr3zee.artlibrary.gateway.conformance
 import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
+import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
@@ -15,6 +18,8 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
 import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
@@ -24,8 +29,14 @@ import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionResponse
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatch
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResult
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition
@@ -33,6 +44,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
@@ -380,6 +393,44 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             coverContents[result.key] = message.contentType to content
             UploadCoverResponse { cover = result.toProto() }
         }
+
+        private suspend fun batch(accountId: String, result: suspend () -> BookBatch): IsbnBatch = call {
+            checkAccount(accountId)
+            val batch = result()
+            for (found in batch.results) found.edition?.let { editions[it.id] = it }
+            IsbnBatch {
+                id = batch.id
+                state = when (batch.state) {
+                    BookBatchState.RUNNING -> IsbnBatchState.RUNNING
+                    BookBatchState.FINISHED -> IsbnBatchState.FINISHED
+                    BookBatchState.CANCELED -> IsbnBatchState.CANCELED
+                    BookBatchState.UNKNOWN -> error("Unknown state")
+                }
+                results = batch.results.map { result ->
+                    IsbnBatchResult {
+                        isbn13 = result.isbn13
+                        state = when (result.state) {
+                            BookBatchResultState.PENDING -> IsbnBatchResultState.PENDING
+                            BookBatchResultState.FOUND -> IsbnBatchResultState.FOUND
+                            BookBatchResultState.NOT_FOUND -> IsbnBatchResultState.NOT_FOUND
+                            BookBatchResultState.UNAVAILABLE -> IsbnBatchResultState.UNAVAILABLE
+                            BookBatchResultState.CANCELED -> IsbnBatchResultState.CANCELED
+                            BookBatchResultState.UNKNOWN -> error("Unknown state")
+                        }
+                        result.edition?.let { edition = it.toProto() }
+                    }
+                }
+            }
+        }
+
+        override suspend fun startIsbnBatch(message: StartIsbnBatchRequest) =
+            batch(message.accountId) { api.startBatch(message.isbns) }.let { StartIsbnBatchResponse { batch = it } }
+
+        override suspend fun getIsbnBatch(message: GetIsbnBatchRequest) =
+            batch(message.accountId) { api.getBatch(message.batchId) }.let { GetIsbnBatchResponse { batch = it } }
+
+        override suspend fun cancelIsbnBatch(message: CancelIsbnBatchRequest) =
+            batch(message.accountId) { api.cancelBatch(message.batchId) }.let { CancelIsbnBatchResponse { batch = it } }
 
         override fun readCover(message: ReadCoverRequest): Flow<ReadCoverResponse> = flow {
             val (type, content) = coverContents[message.coverKey]

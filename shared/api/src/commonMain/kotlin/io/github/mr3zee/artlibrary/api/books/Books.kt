@@ -108,3 +108,48 @@ data class ManualBookRequest(
     /** An ISBN-10 or an ISBN-13, with or without separators. The edition has both forms without separators. */
     val isbn13: String? = null,
 )
+
+/** The body of `POST /api/v1/books/batch`: 1 to `BookLimits.BATCH_MAX_ISBNS` ISBNs. */
+@Serializable
+data class StartBookBatchRequest(val isbns: List<String>)
+
+/** A job that finds the editions of many ISBNs. The server deletes it 24 hours after its start. */
+@Serializable
+data class BookBatch(
+    val id: String,
+    val state: BookBatchState = BookBatchState.UNKNOWN,
+    /** One result for each different ISBN, in the order of the request. */
+    val results: List<BookBatchResult>,
+)
+
+@Serializable
+enum class BookBatchState {
+    /** The server never sends this state. A client uses it for a state that a newer server added. */
+    UNKNOWN,
+    /** At least one result is [BookBatchResultState.PENDING]. */
+    RUNNING,
+    FINISHED,
+    CANCELED,
+}
+
+@Serializable
+data class BookBatchResult(
+    /** 13 digits without separators. */
+    val isbn13: String,
+    val state: BookBatchResultState = BookBatchResultState.UNKNOWN,
+    /** Only for [BookBatchResultState.FOUND]. Its cover can come later. */
+    val edition: BookEdition? = null,
+)
+
+@Serializable
+enum class BookBatchResultState {
+    /** The server never sends this state. A client uses it for a state that a newer server added. */
+    UNKNOWN,
+    PENDING,
+    FOUND,
+    NOT_FOUND,
+    /** A source didn't answer. A later batch can find the edition. */
+    UNAVAILABLE,
+    /** The user canceled the batch before the server finished this ISBN. */
+    CANCELED,
+}
