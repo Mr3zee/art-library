@@ -122,7 +122,7 @@ class TelemetryPrivacyTest {
         secrets += "author" to "Canaryauthor"
         secrets += "shelf name" to "Canaryshelf"
         secrets += "status name" to "Canarystatus"
-        val manual = ann.send("POST", "/api/v1/books/manual", """{"title":"Canarytitle","authors":["Canaryauthor"]}""").also(::mark).text("id")
+        val manual = ann.send("POST", "/api/v1/books/manual", """{"title":"Canarytitle","authors":["Canaryauthor"]}""").also(::mark).text("edition", "id")
         val shelf = ann.send("GET", "/api/v1/library").also(::mark).text("shelves", "0", "id")
         ann.send("POST", "/api/v1/library/shelves", """{"name":"Canaryshelf","index":1}""").also(::mark)
         ann.send("POST", "/api/v1/library/statuses", """{"name":"Canarystatus","color":"#102030"}""").also(::mark)
