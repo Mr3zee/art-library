@@ -182,6 +182,32 @@ class RemoteFriendsTest {
     }
 
     @Test
+    fun letterAboutAnInviteGoesWithTheFriendship() = twoInstances {
+        suspend fun useInvite() {
+            val ticket = kim.createInvite().ticket
+            ann.send("kim@b.example", ticket.code, ticket.keyId)
+            settle()
+            assertEquals(LetterKind.INVITE_USED, kim.view().letters.single().kind)
+        }
+        for (end in listOf<suspend () -> Unit>({ ann.removeFriend("kim") }, { kim.removeFriend("ann") })) {
+            useInvite()
+            end()
+            settle()
+            assertEmpty(kim.view())
+        }
+        // The confirmation never arrives, so the friendship ends with it.
+        val ticket = kim.createInvite().ticket
+        ann.send("kim@b.example", ticket.code, ticket.keyId)
+        settle()
+        b.execute("UPDATE friendship SET state = 'CONFIRMING', expires_at = '${clock.now() + 1.days}' WHERE state = 'ACTIVE'")
+        b.server.friends.cleanUp()
+        assertEquals(1, kim.view().letters.size)
+        clock.advance(2.days)
+        b.server.friends.cleanUp()
+        assertEmpty(kim.view())
+    }
+
+    @Test
     fun wrongInviteIsANormalRequest() = twoInstances {
         val ticket = kim.createInvite().ticket
         val lee = b.person("lee")

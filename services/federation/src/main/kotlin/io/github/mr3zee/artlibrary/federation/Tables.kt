@@ -82,6 +82,13 @@ internal object AccountRuleTable : Table("account_rule") {
     val accountId = uuid("account_id")
 }
 
+internal object DeletedAccountTable : Table("deleted_account") {
+    val accountId = uuid("account_id")
+    val deletedAt = timestampWithTimeZone("deleted_at")
+
+    override val primaryKey = PrimaryKey(accountId)
+}
+
 internal object FriendshipTable : Table("friendship") {
     val id = uuid("id")
     val friendshipId = uuid("friendship_id")
@@ -152,6 +159,7 @@ internal object OutboxTable : Table("outbox") {
     val nextTryAt = timestampWithTimeZone("next_try_at")
     val failures = integer("failures").databaseGenerated()
     val expiresAt = timestampWithTimeZone("expires_at")
+    val senderUserName = text("sender_user_name").nullable()
 }
 
 internal object LetterTable : Table("letter") {

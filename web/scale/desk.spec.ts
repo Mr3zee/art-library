@@ -498,6 +498,33 @@ test('nothing of a reader stays in the room after the end of the session', async
   await expect(label).toHaveCount(0)
 })
 
+test('the card of the catalog goes into its drawer before the desk comes, and at the end of a session', async ({ page }) => {
+  await open(page, 0)
+  const catalogCard = page.locator('.catalog-card')
+  const text = catalogCard.getByLabel('ISBN, title, or author')
+  await press(page, 'drawer-2')
+  await expect(text).toBeFocused()
+  await page.keyboard.type('half a title')
+  await page.locator('[data-object="desk-call"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(word(page, 'Write another name')).toBeVisible()
+  await rest(page)
+  await expect(catalogCard).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await press(page, 'drawer-2')
+  await expect(text).toHaveValue('half a title')
+  await rest(page)
+  await page.evaluate(() => { window.room.watchCollisions() })
+  await endSession(page)
+  await isClosed(page)
+  await rest(page)
+  expect(await page.evaluate(() => window.room.stopCollisions()?.collisions)).toEqual([])
+  await expect(catalogCard).toHaveCount(0)
+  expect((await readWords(page)).filter((each) => !each.includes('reader-card'))).toEqual([])
+  await expect(line(page, 'Password')).toBeFocused()
+})
+
 test('nothing goes through another thing at the desk, at a sign-out, and at the end of a session', async ({ page }) => {
   await open(page, 0)
   const watch = async (name: string, action: () => Promise<unknown>) => {

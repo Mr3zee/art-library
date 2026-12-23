@@ -31,7 +31,7 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
 /**
  * Creates a gateway without a server. It has about 40 books, and the data is lost when the page closes.
  *
- * @param delayMillis the duration of each call in milliseconds
+ * @param delayMillis the duration of each call in milliseconds, and of the lookup of each book in a list of ISBNs
  * @param signedIn `false` starts without a session. Sign in with [getDemoUserName] and [getDemoPassword].
  * @param generatedBooks more than 0 creates a large library with this number of difficult books on the shelves
  * @param registrationMode `OPEN`, `INVITE`, or `CLOSED`
@@ -50,6 +50,7 @@ fun createInMemoryGateway(
         signedIn = signedIn,
         registrationMode = RegistrationMode.valueOf(registrationMode),
         delay = delayMillis.milliseconds,
+        batchDelay = delayMillis.milliseconds,
         generatedBooks = generatedBooks,
     ),
 )
@@ -75,6 +76,12 @@ fun failNextEntry(gateway: JsGateway, status: Int?, code: String?) {
 @JsExport
 fun endSession(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.endSession()
+}
+
+/** The next lookup or search fails as if the book sources didn't answer. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun failNextLookup(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.failNextLookup()
 }
 
 @JsExport

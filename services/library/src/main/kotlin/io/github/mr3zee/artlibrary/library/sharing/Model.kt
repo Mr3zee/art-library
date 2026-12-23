@@ -14,7 +14,7 @@ data class SharingSwitches(
 
 /**
  * @property isReviewed the owner saved the switches at least one time
- * @property reviewCount the reviews of all items that aren't hidden, also when [SharingSwitches.showReviews] is off
+ * @property reviewCount the reviews of all items that aren't hidden, in reads and in opinions, also when [SharingSwitches.showReviews] is off
  * @property hasFriendsLetter the account is older than the friends of this app, and the owner didn't put the letter about them away
  */
 data class SharingSettings(
@@ -49,7 +49,11 @@ data class SharedItem(
     val status: ItemStatus?,
     val format: BookFormat?,
     val reads: List<SharedRead>,
+    val opinion: SharedOpinion?,
 )
+
+/** A value is `null` when it doesn't exist or when its switch is off. With no value left, the item has no opinion. */
+data class SharedOpinion(val ratingQuarters: Int?, val review: String?)
 
 /** A value is `null` when it doesn't exist or when its switch is off. */
 data class SharedRead(val date: String?, val ratingQuarters: Int?, val review: String?)

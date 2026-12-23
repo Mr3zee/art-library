@@ -48,8 +48,10 @@ export FEDERATION_DOMAIN='' FEDERATION_MODE='' FEDERATION_PUBLIC_ENDPOINT='' GAT
 domain=backup-test.invalid
 first_port=$(free_port) first_database_port=$(free_port) second_port=$(free_port) second_database_port=$(free_port)
 
+# The scripts use it too. deploy/two-instances-test.sh has a backup with the files for a server.
+export COMPOSE_FILE="$root/deploy/compose.yaml"
 compose() {
-  docker compose --file "$root/deploy/compose.yaml" "$@"
+  docker compose "$@"
 }
 # Selects the instance for all later commands.
 use_first() {
@@ -176,6 +178,9 @@ is_running || { echo 'The stopped backup did not start the services again.' >&2;
 compose up --detach --wait --wait-timeout 180 --no-build "$service"
 sign_in
 get --request POST "$api/friends/invites" > /dev/null
+# An open password link for each account. The restore must delete them.
+compose exec -T postgres psql --quiet --username postgres --dbname library --set ON_ERROR_STOP=1 --command \
+  "INSERT INTO password_link SELECT id, sha256(id::text::bytea), now() + interval '1 day' FROM account"
 expect_status 0 backup "$directory/backup"
 expect_text 'The backup is complete'
 [ -s "$directory/backup/keys/instance.key" ] || { echo 'The backup has no key.' >&2; exit 1; }
@@ -188,6 +193,8 @@ compose build --quiet "$service" "$keys"
 expect_status 1 "$root/deploy/restore.sh" "$directory/backup" ${mode:+"$mode"}
 expect_text 'has data already'
 links=$(compose exec -T postgres psql --username postgres --dbname federation --tuples-only --no-align --command 'SELECT count(*) FROM friend_invite')
+expect "$links" 0
+links=$(compose exec -T postgres psql --username postgres --dbname library --tuples-only --no-align --command 'SELECT count(*) FROM password_link')
 expect "$links" 0
 compose up --build --detach --wait --wait-timeout 180 "$service"
 expect "$(state)" "$before"

@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.Shelf
+import io.github.mr3zee.artlibrary.client.suite.AccountAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
 import io.github.mr3zee.artlibrary.client.suite.TestClock
@@ -45,6 +46,13 @@ class MemoryFederationAdminApiTest : FederationAdminApiSuite() {
         InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock)
 
     override fun newFederatedGateway() = InMemoryGateway(MemorySeed.EMPTY, clock = clock, domain = "a.example")
+    override fun run(test: suspend () -> Unit) = runTest { test() }
+}
+
+class MemoryAccountAdminApiTest : AccountAdminApiSuite() {
+    override fun newGateway(mode: RegistrationMode) =
+        InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock)
+
     override fun run(test: suspend () -> Unit) = runTest { test() }
 }
 

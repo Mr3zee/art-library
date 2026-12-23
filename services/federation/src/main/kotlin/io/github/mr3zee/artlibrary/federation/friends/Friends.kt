@@ -75,7 +75,8 @@ internal class Friends(
 ) {
     suspend fun get(accountId: String): FriendsView {
         val me = account(accountId)
-        return database.query { view(me, clock.nowInMicros()) }
+        val inactive = accounts.inactiveIds()
+        return database.query { view(me, inactive, clock.nowInMicros()) }
     }
 
     suspend fun sendRequest(accountId: String, to: FriendAddress, invite: InviteTicket?): FriendsView {
@@ -88,16 +89,16 @@ internal class Friends(
         if (address.domain != null) return sendToOtherInstance(me, address, invite)
 
         val first = database.query { nextStep(me, address, invite, clock.nowInMicros()) }
-        if (first is NextStep.Nothing) return database.query { view(me, clock.nowInMicros()) }
+        if (first is NextStep.Nothing) return get(accountId)
         // Only now, after all checks of the sender: neither an error nor its time can tell anything about the recipient.
         val friend = accounts.findRecipient(address.userName)
         return change(me, address) { now ->
             when (val step = nextStep(me, address, invite, now)) {
                 NextStep.Nothing -> Unit
-                is NextStep.Accept -> acceptHere(me, step.request, checkNotNull(friend))
+                is NextStep.Accept -> acceptHere(me, step.request, friend ?: letterNotFound())
                 is NextStep.Send -> {
                     step.replaced?.let { FriendStore.save(it.end(now)) }
-                    deliver(me, newRequest(me, address, friend?.id, key = null, now), friend, invite, now)
+                    deliver(me, address, friend, invite, now)
                 }
             }
         }
@@ -181,17 +182,23 @@ internal class Friends(
     }
 
     /**
-     * Stores the request, and gives it to the recipient on this instance. The statements are the same for each [friend], also for
+     * Stores the request, and gives it to the recipient on this instance. The statements are the same for each recipient, also for
      * none, until both users agree (P-046).
      */
-    private fun deliver(me: LocalAccount, request: Friendship, friend: LocalAccount?, invite: InviteTicket?, now: Instant) {
-        val friendId = friend?.id ?: nobody(request.friend.userName)
+    private fun deliver(me: LocalAccount, to: FriendAddress, found: LocalAccount?, invite: InviteTicket?, now: Instant) {
+        val nobody = nobody(to.userName)
+        // The account can be deleted after the lookup.
+        val isDeleted = FriendStore.isDeleted(found?.id ?: nobody)
+        val friend = found?.takeIf { !isDeleted }
+        val friendId = friend?.id ?: nobody
+        val request = newRequest(me, to, friend?.id, key = null, now)
         val inviteKey = invite?.let { InviteCodes.key(fullAddress(request.friend), it.code) }
         FriendStore.endExpired(friendId, now)
         val recipient = Recipient(
             accountId = friendId,
             records = FriendStore.records(friendId, me.address, now),
-            isBlocking = FriendStore.isBlocked(friendId, me.address),
+            // The user of an account that is off can't answer, so the request has no effect, also with an invite link.
+            isBlocking = FriendStore.isBlocked(friendId, me.address) || friend?.isActive == false,
             isSeen = false,
             hasInvite = inviteKey != null && FriendStore.hasInvite(friendId, inviteKey, now),
             hasUnconfirmedLink = false,
@@ -292,6 +299,7 @@ internal class Friends(
         val code = InviteCodes.create()
         return database.write {
             lockAccounts(setOf(me.userName))
+            requireNotDeleted(me)
             val now = clock.nowInMicros()
             if (FriendStore.invites(me.id, now).count { !it.isUsed } >= FriendLimits.MAX_OPEN_INVITES) {
                 fail(ErrorKind.LIMIT_REACHED, "You have ${FriendLimits.MAX_OPEN_INVITES} open invite links.")
@@ -377,6 +385,39 @@ internal class Friends(
         }
     }
 
+    /**
+     * Ends all friendships and requests of an account that `library` deleted, and deletes the rest of its data. Each other user learns the same
+     * as from [removeFriend] and [cancelRequest].
+     *
+     * Each part is its own transaction, and a second call completes the work of a stopped one.
+     */
+    suspend fun deleteAccount(id: Uuid, userName: String) {
+        val me = LocalAccount(id, userName, displayName = "", isActive = false)
+        database.write {
+            lockAccounts(setOf(userName))
+            FriendStore.setDeleted(id, clock.nowInMicros())
+        }
+        // No call adds a record from now on.
+        val addresses = database.query { FriendStore.allLive(id, clock.nowInMicros()) }.mapNotNull { it.main?.friend }
+        for (address in addresses) {
+            database.write {
+                lockAccounts(setOfNotNull(userName, address.userName.takeIf { address.domain == null }))
+                shareDomains(setOfNotNull(address.domain))
+                val now = clock.nowInMicros()
+                endForBlock(me, FriendStore.records(id, address, now), now)
+            }
+        }
+        withContext(NonCancellable) {
+            val domains = database.write {
+                lockAccounts(setOf(userName))
+                FriendStore.domainsOf(id).also { FriendStore.deleteAccount(id, userName, clock.nowInMicros()) }
+            }
+            for (domain in domains) FederationDomain.parse(domain)?.let { others.peers.recordsChanged(it) }
+            others.peers.cleanUp()
+            others.onNewMessage()
+        }
+    }
+
     // Visits.
 
     /** Returns `null` when the account has no active friendship with this ID, and for a friend on another instance. */
@@ -414,15 +455,17 @@ internal class Friends(
         domains: Set<String> = setOfNotNull(friend?.domain),
         action: JdbcTransaction.(now: Instant) -> Unit,
     ): FriendsView = withContext(NonCancellable) {
+        val inactive = accounts.inactiveIds()
         // A canceled call must not skip the change of the copy in memory.
         val view = database.write {
             lockAccounts(setOfNotNull(me.userName, friend?.userName?.takeIf { friend.domain == null }))
             shareDomains(domains)
+            requireNotDeleted(me)
             // After the lock: the time never goes back between two changes of one record.
             val now = clock.nowInMicros()
             FriendStore.endExpired(me.id, now)
             action(now)
-            view(me, now)
+            view(me, inactive, now)
         }
         for (domain in domains) others.peers.recordsChanged(checkNotNull(FederationDomain.parse(domain)))
         if (domains.isNotEmpty()) others.onNewMessage()
@@ -470,12 +513,15 @@ internal class Friends(
             Outbox.add(OutboxKind.END, record, now)
             return
         }
+        val other = FriendStore.byFriendshipId(record.friendAccountId ?: nobody(record.friend.userName), me.address, record.friendshipId)
         FriendStore.save(record.end(now))
-        FriendStore.byFriendshipId(record.friendAccountId ?: nobody(record.friend.userName), me.address, record.friendshipId)
-            ?.let { FriendStore.save(it.receiveEnd(now)) }
+        other?.let { FriendStore.save(it.receiveEnd(now)) }
+        // Both users agreed, so the additional work tells nobody anything.
+        if (record.isFriend) listOfNotNull(record, other).forEach { FriendStore.removeInviteUsedLetters(it.accountId, it.friend) }
     }
 
-    private fun view(me: LocalAccount, now: Instant): FriendsView {
+    /** @param inactive the accounts that are off */
+    private fun view(me: LocalAccount, inactive: Set<Uuid>, now: Instant): FriendsView {
         val entries = FriendStore.allLive(me.id, now)
         val peers = PeerStore.keysOf(entries.mapNotNull { it.main?.friend?.domain }.toSet())
         val isAllowed = instance.contactRules(me.id)
@@ -506,7 +552,7 @@ internal class Friends(
             otherInstancesAllowed = instance.allowsOtherInstances(me.id),
             friends = select({ it.isFriend }) { records, record ->
                 val lock = lock(records, record)
-                Friend(record, conditionOf(record, lock, record.friend.domain?.let(isAllowed) ?: true), lock)
+                Friend(record, conditionOf(record, lock, record.friend.domain?.let(isAllowed) ?: (record.friendAccountId !in inactive)), lock)
             },
             sentRequests = (sentRequests + invalidInvites).sortedBy { it.first }.map { it.second },
             letters = (requests + FriendStore.usedInvites(me.id)).sortedBy { it.first }.map { it.second },
@@ -552,7 +598,14 @@ internal class Friends(
     private fun complete(address: FriendAddress): String = fullAddress(address).toString()
 
     private suspend fun account(accountId: String): LocalAccount =
-        parseId(accountId)?.let { accounts.byId(it) } ?: notFound("This account doesn't exist.")
+        parseId(accountId)?.let { accounts.byId(it) }?.takeIf { it.isActive } ?: noAccount()
+
+    /** The account can be deleted after the lookup. Call it with the lock of the account. */
+    private fun requireNotDeleted(me: LocalAccount) {
+        if (FriendStore.isDeleted(me.id)) noAccount()
+    }
+
+    private fun noAccount(): Nothing = notFound("This account doesn't exist.")
 
     private fun incompleteLink(): Nothing = invalid("The invite link isn't complete. Copy it again.")
 

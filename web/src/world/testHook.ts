@@ -1,4 +1,4 @@
-import { failNextChange } from 'art-library-client'
+import { failNextChange, failNextLookup } from 'art-library-client'
 import { Box3, InstancedMesh, Scene, Vector3 } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -313,6 +313,10 @@ function createProbe(engine: Engine) {
     /** The next change of the library fails as if the server had a problem. */
     failNextChange() {
       failNextChange(gateway)
+    },
+    /** The next lookup or search fails as if the book sources didn't answer. */
+    failNextLookup() {
+      failNextLookup(gateway)
     },
     /** Who shows the text of the open book: the picture on its pages, or the elements over them. */
     get pageText() {

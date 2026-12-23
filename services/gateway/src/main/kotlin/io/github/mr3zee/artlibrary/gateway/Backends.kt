@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
@@ -22,6 +23,7 @@ internal class Backends(
     val friends: FriendsService,
     val visits: VisitService,
     val instanceSettings: InstanceSettingsService,
+    val accountAdministration: AccountAdministrationService,
     /**
      * The health service by the name of the backend. `federation` isn't in it, because the own library works without it.
      */
@@ -42,6 +44,7 @@ internal class BackendConnections(config: GatewayConfig, telemetry: OpenTelemetr
         friends = federation.withService(),
         visits = federation.withService(),
         instanceSettings = federation.withService(),
+        accountAdministration = library.withService(),
         health = mapOf("catalog" to catalog.withService(), "library" to library.withService()),
     )
 

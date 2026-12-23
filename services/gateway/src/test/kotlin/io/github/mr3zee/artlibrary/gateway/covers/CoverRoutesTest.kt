@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
 import io.github.mr3zee.artlibrary.gateway.read
@@ -252,6 +253,7 @@ class CoverRoutesTest {
             assertEquals(HttpStatusCode.Created, response.status)
             assertEquals(apiCover, response.read())
             assertEquals("image/png", catalog.uploads.single().contentType)
+            assertEquals(ACCOUNT_ID, catalog.uploads.single().accountId)
             assertContentEquals(content, catalog.uploads.single().content.toByteArray())
 
             client.upload(byteArrayOf(1), ContentType.Image.JPEG.withParameter("a", "b"))

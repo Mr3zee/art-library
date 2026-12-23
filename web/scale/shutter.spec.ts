@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import type { DeskProbe } from '../src/world/deskHook.ts'
 import { pagePolicy } from './csp.ts'
 import { ALONE, announced, expectStill, rest, test } from './room.ts'
 
@@ -15,8 +16,8 @@ interface Log {
   /** The largest distance in a frame between the end of the filled part of the slot and the middle of the knob, in pixels. */
   fillError: number
   opacity: number
-  /** The camera at the start of the lift. */
-  camera: number[] | null
+  /** The room at the start of the lift, see `describe`. */
+  room: unknown
   runningAtLift: string[]
   /** A motion of the scene ran at the start of the lift. */
   isMovingAtLift: boolean
@@ -28,12 +29,29 @@ interface Log {
 declare global {
   interface Window {
     log: Log
+    desk: DeskProbe
+    describe: () => unknown
+    releaseLibrary?: () => void
   }
 }
 
 /** Writes down each change of the shutter, from the start of the page. */
 function watch() {
-  const log: Log = { progress: [], lifts: [], rail: [], knobRests: [], knob: [], fillError: 0, opacity: 1, camera: null, runningAtLift: [], isMovingAtLift: false, status: [], announcedEarly: '', focusEarly: '' }
+  const round = (value: unknown) => JSON.parse(JSON.stringify(value), (_, each: unknown) => (typeof each === 'number' ? Math.round(each * 10) / 10 : each)) as unknown
+  window.describe = () => {
+    const { engine, books, isLampOn } = window.room
+    const { slotLine, parts, cardOnWindow, isAway } = window.desk
+    return round({
+      camera: engine.rig.camera.position.toArray(),
+      lens: engine.rig.camera.projectionMatrix.elements,
+      isLampOn,
+      books: books.map(({ itemId, x, y, z, hasText }) => ({ itemId, x, y, z, hasText })),
+      bell: window.room.object('desk-call'),
+      desk: { slotLine, parts, cardOnWindow, isAway },
+      papers: [...document.querySelectorAll('.desk-paper')].map((paper) => paper.getAttribute('style')),
+    })
+  }
+  const log: Log = { progress: [], lifts: [], rail: [], knobRests: [], knob: [], fillError: 0, opacity: 1, room: null, runningAtLift: [], isMovingAtLift: false, status: [], announcedEarly: '', focusEarly: '' }
   window.log = log
   const animate = Reflect.get(Element.prototype, 'animate')
   Element.prototype.animate = function (this: Element, frames, options) {
@@ -56,8 +74,8 @@ function watch() {
         })
         motion.currentTime = 0
       }
-      if (!log.camera && 'room' in window) {
-        log.camera = window.room.engine.rig.camera.position.toArray()
+      if (log.room === null && 'room' in window) {
+        log.room = window.describe()
         log.isMovingAtLift = window.room.isMoving
         log.runningAtLift = document.getAnimations().flatMap(({ effect }) => (effect instanceof KeyframeEffect && effect.target?.closest('#root') ? [`${effect.target.localName} ${effect.target.className}`] : []))
       }
@@ -137,13 +155,33 @@ for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?si
     await expect(shutter(page)).toHaveCount(0)
     const result = await log(page)
     expectLift(result, 900, 650)
-    // The room was at its last place already when the shutter started.
-    expect(result.camera).toEqual(await page.evaluate(() => window.room.engine.rig.camera.position.toArray()))
+    // The camera, the books, the desk, and its card were at their last places already when the shutter started.
+    expect(result.room).toEqual(await page.evaluate(() => window.describe()))
+    expect(result.room).toMatchObject(query ? { desk: { isAway: true, parts: { cards: { reader: { isThere: true } } } } } : { isLampOn: true, desk: { slotLine: null, isAway: false } })
+    expect(await page.evaluate(() => window.room.books.length > 0)).toBe(!query)
     expect(result.runningAtLift).toEqual([])
     expect(result.isMovingAtLift).toBe(false)
     expect(result.knob.at(-1)).toBeCloseTo(1, 2)
   })
 }
+
+test('the shutter doesn’t come back when the session ends', async ({ page }) => {
+  await page.goto('/')
+  await rest(page)
+  await page.evaluate(() => {
+    window.desk.endSession()
+    document.dispatchEvent(new Event('visibilitychange'))
+  })
+  // The name of the reader is on the card already.
+  const password = page.locator('.reader-card').getByLabel('Password', { exact: true })
+  await expect(password).toBeFocused()
+  await expect(page.locator('.world')).not.toHaveAttribute('inert')
+  await page.keyboard.type('secret')
+  await expect(password).toHaveValue('secret')
+  await rest(page)
+  await expect(shutter(page)).toHaveCount(0)
+  expect((await log(page)).lifts).toHaveLength(5)
+})
 
 test('the shutter waits for a motion of the style sheet in the room', async ({ page }) => {
   await page.goto('/?hold=1000&signedOut=1')
@@ -167,17 +205,29 @@ test('the sign of progress follows the real load and never goes backward', async
     await isReleased
     await route.continue()
   })
+  // The test ends the hold of the library itself, because a slow machine can need more time for the room.
+  await page.addInitScript((hold) => {
+    const wait = window.setTimeout.bind(window)
+    window.setTimeout = ((handler: () => void, time?: number) => {
+      if (time !== hold) return wait(handler, time)
+      window.releaseLibrary = handler
+      return 0
+    }) as typeof window.setTimeout
+  }, 3000)
   await page.goto('/?hold=3000')
   await expect.poll(() => share(page)).toBe(0.1)
   // Without an event, nothing moves.
   await page.waitForTimeout(1500)
   expect(await share(page)).toBe(0.1)
   release()
+  // The library is held, so everything else is there before it.
+  await expect.poll(() => share(page)).toBe(0.85)
+  expect(await phase(page)).toBe('load')
+  await page.evaluate(() => { window.releaseLibrary?.() })
   await rest(page)
   const { progress } = await log(page)
   expect(progress.length).toBeGreaterThan(3)
   expect(progress).toEqual([...progress].sort((a, b) => a - b))
-  // The library is held, so everything else is there before it.
   expect(progress.at(-2)).toBe(0.85)
   expect(progress.at(-1)).toBe(1)
 })

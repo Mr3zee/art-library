@@ -1,18 +1,23 @@
 package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.FaultyGateway
+import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.UndoStore
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.client.memory.generatedIsbn
 import io.github.mr3zee.artlibrary.client.noConnection
+import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.unreadable
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -32,6 +37,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 private const val MATILDA = "9780142410370"
 private const val ULYSSES = "9780141182803"
@@ -46,7 +52,7 @@ class CardCatalogViewModelTest {
     private lateinit var drafts: Drafts
     private val png = byteArrayOf(0x89.toByte(), 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0)
 
-    private inner class Room(scope: TestScope) {
+    private inner class Room(scope: TestScope, api: FaultyGateway = this@CardCatalogViewModelTest.api) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
 
         init {
@@ -470,28 +476,36 @@ class CardCatalogViewModelTest {
         assertEquals(0, api.count("search"))
     }
 
+    private fun Room.states() = state.list?.lines?.map { it.state }
+
     @Test
     fun addsAListOneBookAtATime() = runTest {
         val room = room()
-        val gate = api.stop("lookup")
+        val gate = api.stop("startBatch")
         room.model.addList("$MATILDA\n\n $DUNE \nnot an isbn\n9780142410371\n$UNKNOWN\n$ULYSSES\n$MATILDA", ItemPlace.OnShelf(shelfId(2)))
-        assertEquals(listOf(LineState.RUNNING) + List(6) { LineState.WAITING }, room.state.list?.lines?.map { it.state })
-        assertEquals(1, api.count("lookup"))
+        assertEquals(
+            listOf(LineState.WAITING, LineState.OWNED, LineState.FAILED, LineState.FAILED, LineState.WAITING, LineState.WAITING, LineState.WAITING),
+            room.states(),
+        )
         room.model.addList("1", ItemPlace.Cart)
         room.model.forgetList()
         gate.complete(Unit)
+        pass(2_000)
         val list = room.state.list!!
         assertFalse(list.isRunning)
         assertNull(list.problem)
         assertEquals(
-            listOf(LineState.ADDED, LineState.OWNED, LineState.FAILED, LineState.FAILED, LineState.FAILED, LineState.ADDED, LineState.OWNED),
+            listOf(LineState.ADDED, LineState.OWNED, LineState.FAILED, LineState.FAILED, LineState.FAILED, LineState.ADDED, LineState.TWICE),
             list.lines.map { it.state },
         )
         assertEquals("Matilda", list.lines[0].note)
         assertEquals("This book is on the shelf Other worlds.", list.lines[1].note)
         assertEquals(Messages.ONLY_ISBN_IN_LIST, list.lines[2].note)
+        assertEquals(Messages.NO_BOOK_WITH_ISBN, list.lines[4].note)
         assertEquals(1, api.mostRunning)
-        assertEquals(listOf("getLibrary", "lookup", "addItem", "lookup", "lookup", "addItem"), api.calls)
+        assertEquals(0, api.count("lookup"))
+        assertEquals(1, api.count("startBatch"))
+        assertEquals(2, api.count("addItem"))
         val library = library()
         val added = library.shelves[2].itemIds.takeLast(2).map { id -> library.items.first { it.id == id }.editionId }
         assertEquals(listOf("edition-$MATILDA", "edition-$ULYSSES"), added)
@@ -500,10 +514,33 @@ class CardCatalogViewModelTest {
     }
 
     @Test
+    fun theBooksOfAListComeWhileTheServerLooksForTheRest() = runTest {
+        // The clock of the gateway decides when a book is found.
+        val clock = TestClock()
+        val slow = FaultyGateway(InMemoryGateway(clock = clock, batchDelay = 2.seconds))
+        val room = Room(this, slow).apply {
+            model.subscribe {}
+            store.load()
+        }
+        room.model.addList("$MATILDA\n$ULYSSES", ItemPlace.Cart)
+        assertEquals(listOf(LineState.RUNNING, LineState.RUNNING), room.states())
+        clock.advance(2.seconds)
+        pass(1_999)
+        assertEquals(0, slow.count("getBatch"))
+        pass(1)
+        assertEquals(listOf(LineState.ADDED, LineState.RUNNING), room.states())
+        assertEquals(1, slow.count("getBatch"))
+        clock.advance(2.seconds)
+        pass(2_000)
+        assertEquals(listOf(LineState.ADDED, LineState.ADDED), room.states())
+        assertFalse(room.state.list!!.isRunning)
+    }
+
+    @Test
     fun theListStopsWhenTheSourcesDoNotAnswer() = runTest {
         val room = room()
         for (error in listOf(apiError(429, ApiErrorCode.TOO_MANY_REQUESTS), apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))) {
-            api.reject("lookup", error)
+            api.reject("startBatch", error)
             if (room.state.list == null) room.model.addList("$MATILDA\n$ULYSSES", ItemPlace.Cart) else room.model.continueList()
             assertNotNull(room.state.list?.problem)
             assertFalse(room.state.list!!.isRunning)
@@ -512,6 +549,7 @@ class CardCatalogViewModelTest {
         // The server saved the book, but its answer is lost.
         api.lose("addItem")
         room.model.continueList()
+        pass(2_000)
         assertTrue(room.state.list!!.lines.all { it.state == LineState.ADDED })
         assertEquals(1, library().items.count { it.editionId == "edition-$MATILDA" })
         room.model.continueList()
@@ -519,16 +557,109 @@ class CardCatalogViewModelTest {
     }
 
     @Test
+    fun aLostAnswerStartsNoSecondJob() = runTest {
+        val room = room()
+        api.lose("startBatch")
+        room.model.addList(MATILDA, ItemPlace.Cart)
+        assertEquals(ProblemKind.NO_CONNECTION, room.state.list?.problem?.kind)
+        room.model.continueList()
+        pass(2_000)
+        assertEquals(listOf(LineState.ADDED), room.states())
+        assertEquals(1, server.books.listBatches().size)
+    }
+
+    @Test
+    fun aLongListIsMoreThanOneJob() = runTest {
+        val room = room()
+        room.model.addList(List(BookLimits.BATCH_MAX_ISBNS + 1) { generatedIsbn(it) }.joinToString("\n"), ItemPlace.Cart)
+        pass(4_000)
+        assertFalse(room.state.list!!.isRunning)
+        assertTrue(room.state.list!!.lines.all { it.state == LineState.FAILED })
+        assertEquals(2, api.count("startBatch"))
+    }
+
+    @Test
     fun theUserStopsTheList() = runTest {
         val room = room()
-        val gate = api.stop("lookup")
+        val gate = api.stop("addItem")
         room.model.addList("$MATILDA\n$ULYSSES\n$DRACULA", ItemPlace.Cart)
+        pass(2_000)
         room.model.stopList()
         gate.complete(Unit)
-        assertEquals(listOf(LineState.ADDED, LineState.WAITING, LineState.WAITING), room.state.list?.lines?.map { it.state })
+        assertEquals(listOf(LineState.ADDED, LineState.WAITING, LineState.WAITING), room.states())
         assertFalse(room.state.list!!.isRunning)
+        assertEquals(1, api.count("cancelBatch"))
         room.model.continueList()
+        pass(2_000)
         assertTrue(room.state.list!!.lines.all { it.state == LineState.ADDED })
+    }
+
+    @Test
+    fun theRoomGetsTheCoversThatComeLater() = runTest {
+        val late = LateCovers(server.books)
+        val room = Room(this, FaultyGateway(object : GatewayApi by server {
+            override val books = late
+        })).apply {
+            model.subscribe {}
+            store.load()
+        }
+        fun cover() = room.store.state.value.library?.editions?.find { it.isbn13 == MATILDA }?.cover?.key
+        room.model.addList(MATILDA, ItemPlace.Cart)
+        pass(2_000)
+        assertEquals(listOf(LineState.ADDED), room.states())
+        assertFalse(room.state.list!!.isRunning)
+        pass(10_000)
+        assertEquals("cover-$MATILDA", cover())
+        late.isThere = true
+        pass(10_000)
+        assertEquals("late", cover())
+        val calls = late.calls
+        pass(60_000)
+        assertEquals(calls, late.calls)
+    }
+
+    @Test
+    fun theListAndItsCorrectionsStay() = runTest {
+        val first = room()
+        first.model.typeList("$UNKNOWN\na title")
+        first.model.close()
+        val room = room()
+        assertEquals("$UNKNOWN\na title", room.state.listText)
+        room.model.addList(room.state.listText, ItemPlace.Cart)
+        assertEquals("", room.state.listText)
+        pass(2_000)
+        assertEquals(listOf(LineState.FAILED, LineState.FAILED), room.states())
+        room.model.correctLine(0, MATILDA)
+        room.model.correctLine(1, " ")
+        room.model.typeList(ULYSSES)
+        assertEquals(listOf(MATILDA, " "), room.state.list!!.lines.map { it.correction })
+        room.model.lookAgain()
+        pass(2_000)
+        assertEquals(listOf(LineState.ADDED), room.states())
+        val item = room.state.list!!.lines[0].itemId
+        assertEquals("edition-$MATILDA", library().items.first { it.id == item }.editionId)
+        assertEquals(ULYSSES, room.state.listText)
+    }
+
+    @Test
+    fun aFailedLineIsDoneWithItsCardByHand() = runTest {
+        val room = room()
+        room.model.addList("$UNKNOWN\na title", ItemPlace.Cart)
+        pass(2_000)
+        room.model.writeLineByHand(0)
+        assertEquals(UNKNOWN, room.state.manual?.texts?.get(ManualField.ISBN))
+        room.model.typeManual(ManualField.TITLE, "Found it")
+        // The card of another line doesn't write over it.
+        room.model.writeLineByHand(1)
+        assertEquals("Found it", room.state.manual?.texts?.get(ManualField.TITLE))
+        assertEquals(Messages.FINISH_CARD_FIRST, room.state.manual?.problem?.text)
+        room.model.saveManual()
+        room.model.placeOnCart()
+        pass(1)
+        assertEquals(listOf(LineState.OWNED, LineState.FAILED), room.states())
+        assertEquals("a title", room.state.list!!.lines[1].text)
+        room.model.writeLineByHand(1)
+        assertEquals("a title", room.state.manual?.texts?.get(ManualField.TITLE))
     }
 
     @Test
@@ -573,11 +704,13 @@ class CardCatalogViewModelTest {
         val removed = library().cart[0]
         room.undo.removeBook(removed)
         room.model.addList("$MATILDA, $ULYSSES;", ItemPlace.Cart)
+        pass(2_000)
         assertTrue(room.state.list!!.waitsForUndo)
         assertEquals(2, room.state.list?.lines?.size)
         assertEquals(0, api.count("addItem"))
         room.undo.undo()
         assertFalse(room.state.list!!.waitsForUndo)
+        pass(2_000)
         assertTrue(room.state.list!!.lines.all { it.state == LineState.ADDED })
         assertTrue(removed in library().cart)
         assertEquals(0, api.count("removeItem"))
@@ -639,4 +772,21 @@ class CardCatalogViewModelTest {
         assertEquals(CatalogText.Blank, last.state.meaning)
         assertEquals(library().cart.last(), last.state.lastPlaced?.itemId)
     }
+}
+
+/** The books of a batch get another cover after [isThere]. */
+private class LateCovers(private val api: BooksApi) : BooksApi by api {
+    var isThere = false
+    var calls = 0
+
+    override suspend fun startBatch(isbns: List<String>, key: String?) = api.startBatch(isbns, key).copy(coversSettled = false)
+
+    override suspend fun getBatch(batchId: String, cursor: String?): BookBatch {
+        calls++
+        if (!isThere) return api.getBatch(batchId, cursor).copy(coversSettled = false)
+        val batch = api.getBatch(batchId)
+        return batch.copy(results = batch.results.map { it.copy(edition = it.edition?.withLateCover()) })
+    }
+
+    private fun BookEdition.withLateCover() = copy(cover = cover?.copy(key = "late"))
 }

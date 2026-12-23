@@ -25,7 +25,7 @@ data class SharingSettings(
      * the first acceptance, and the first invite link.
      */
     val reviewed: Boolean,
-    /** The number of reviews of the books that aren't hidden. */
+    /** The number of reviews of the books that aren't hidden, also of books that the user didn't finish. */
     val reviewCount: Int,
     /**
      * The account is older than the friends of this app. Show one letter: friends exist now, what they see, and where the switches are. Call

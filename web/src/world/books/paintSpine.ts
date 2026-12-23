@@ -53,7 +53,7 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
     context.fillText(text, x, y)
   }
   context.restore()
-  const rating = book.reads[0]?.rating
+  const rating = book.shelfRating
   if (rating) paintSticker(context, book, rating.text)
 }
 

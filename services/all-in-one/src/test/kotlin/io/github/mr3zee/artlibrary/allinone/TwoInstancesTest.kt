@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.allinone
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
@@ -10,8 +11,10 @@ import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.catalog.encode
 import io.github.mr3zee.artlibrary.catalog.stripes
@@ -124,6 +127,7 @@ class TwoInstancesTest {
             kim.library.addItem(kim.books.createManual(ManualBookRequest(title, coverKey = image.key)).id, ItemTarget(ItemPlace.OnShelf(shelf), 99)).itemId
         }
         kim.library.addRead(shown, ReadRequest("2024", 35, "One\nTwo"))
+        kim.library.setOpinion(shown, OpinionRequest(17, "Three\nFour"))
         val friend = ann.friends.getFriends().friends.single()
         assertEquals("kim@b.example", friend.address)
         val before = own.storedData().filterKeys { it != "library.session" }
@@ -134,6 +138,7 @@ class TwoInstancesTest {
         val room = ann.visits.visit(friend.id, both.version)
         val item = assertNotNull(room.library).items.single()
         assertEquals("One\nTwo" to 35, item.reads.single().let { it.review to it.ratingQuarters })
+        assertEquals(VisitedOpinion(17, "Three\nFour"), item.opinion)
         assertNull(ann.visits.visit(friend.id, room.version).library)
 
         RawBrowser(own).use { browser ->
@@ -151,9 +156,12 @@ class TwoInstancesTest {
         assertEquals(emptySet(), own.storedCovers())
 
         kim.sharing.setSwitches(SharingSwitches.DEFAULT.copy(showReviews = false))
-        assertNull(ann.visits.visit(friend.id).library?.items?.single()?.reads?.single()?.review)
+        val withoutReviews = assertNotNull(ann.visits.visit(friend.id).library).items.single()
+        assertNull(withoutReviews.reads.single().review)
+        assertEquals(VisitedOpinion(17), withoutReviews.opinion)
         val copied = assertIs<CopyResult.Added>(WishlistCopy(ann.books, ann.library, ann.visits).copy(friend.id, item, ann.library.getLibrary()))
         assertFalse(copied.isCoverMissing)
+        assertNull(copied.response.change.items.single().opinion)
         val edition = copied.response.change.editions.single()
         assertEquals("Shown" to BookSource.MANUAL, edition.title to edition.source)
         val ownCover = assertNotNull(edition.cover)
@@ -167,6 +175,37 @@ class TwoInstancesTest {
         RawBrowser(own).use { browser ->
             browser.signIn("ann")
             assertEquals(200, browser.get(ownCover.coverUrl).statusCode())
+        }
+    }
+
+    /** P-079. The other instance learns only a pause and an end. */
+    @Test
+    fun aFriendOfAnAccountThatIsOffOrDeleted() = Instance("a.example").use { a ->
+        Instance("b.example").use { b ->
+            runBlocking {
+                val ann = a.stack.client().also { it.register("ann") }
+                val administrator = b.stack.client().also { it.register("root") }
+                val kim = b.stack.client().also { it.register("kim") }
+                val link = assertNotNull(InviteLink.parse(kim.friends.createInvite().link, ownDomain = "a.example").valueOrNull())
+                ann.friends.sendRequest(link.address.toString(), InviteTicket(link.code, link.keyId))
+                for (client in listOf(ann, kim)) client.waitFor { it.friends.singleOrNull()?.condition == FriendCondition.OPEN }
+                val friend = ann.friends.getFriends().friends.single().id
+                val id = administrator.accounts.getAccounts().accounts.single { it.userName == "kim" }.id
+
+                administrator.accounts.setState(id, AccountState.OFF)
+                assertError(409, ApiErrorCode.FRIEND_PAUSED) { ann.visits.visit(friend) }
+                assertEquals(FriendCondition.PAUSED, ann.friends.getFriends().friends.single().condition)
+                administrator.accounts.setState(id, AccountState.ACTIVE)
+                assertNotNull(ann.visits.visit(friend).library)
+                assertEquals(FriendCondition.OPEN, ann.friends.getFriends().friends.single().condition)
+
+                administrator.accounts.delete(id)
+                ann.waitFor { it.friends.isEmpty() }
+                assertEquals(emptyList(), ann.friends.getFriends().letters)
+                assertError(404, ApiErrorCode.NOT_FRIENDS) { ann.visits.visit(friend) }
+                waitUntil { administrator.accounts.getAccounts().unfinishedDeletions == 0 }
+                waitUntil { b.stack.storedData().values.none { rows -> rows.any { "kim" in it } } }
+            }
         }
     }
 

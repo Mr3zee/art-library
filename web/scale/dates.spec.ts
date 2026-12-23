@@ -31,7 +31,8 @@ test.describe('in a time zone that is a day ahead', () => {
     await startLine(page)
     await expect(field(page)).toHaveValue('1 January 2027')
     await save(page)
-    expect(await labelsOf(page)).toEqual([...before, 'Change the line of 1 January 2027'])
+    // The newest read is the first line below the free line.
+    expect(await labelsOf(page)).toEqual(['Change the line of 1 January 2027', ...before])
 
     // The text is selected, so one key clears it.
     await startLine(page)
@@ -41,26 +42,25 @@ test.describe('in a time zone that is a day ahead', () => {
     await page.getByRole('textbox', { name: 'Review' }).fill('As a child')
     await expect(book.locator('.entry-date-note')).not.toHaveAttribute('data-problem', 'true')
     await save(page)
-    // The oldest read is the first line.
+    // A read without a date is the oldest one, so it is the last line.
     const undated = 'Change the line without a date'
-    expect(await labelsOf(page)).toEqual([undated, ...before, 'Change the line of 1 January 2027'])
-    await expect(book.locator('.page-line').first()).toHaveText('As a child')
+    expect(await labelsOf(page)).toEqual(['Change the line of 1 January 2027', ...before, undated])
+    await expect(book.locator('.page-line').last()).toHaveText('As a child')
 
     // A saved read loses its date, and gets one again.
-    await linesOf(page).last().click()
+    await linesOf(page).first().click()
     await field(page).fill('')
     await save(page)
-    expect(await labelsOf(page)).toEqual(expect.arrayContaining([undated, undated, ...before]))
-    expect((await labelsOf(page)).slice(2)).toEqual(before)
+    expect(await labelsOf(page)).toEqual([...before, undated, undated])
     // The second one has no other value, and it keeps its empty ruled line.
-    const lines = () => book.locator('.page-line').nth(1).evaluate((each) => each.getBoundingClientRect().height / parseFloat(getComputedStyle(each).lineHeight))
+    const lines = () => book.locator('.page-line').nth(before.length).evaluate((each) => each.getBoundingClientRect().height / parseFloat(getComputedStyle(each).lineHeight))
     // The line opens with an animation.
     await expect.poll(lines).toBeCloseTo(1, 1)
-    await linesOf(page).first().click()
+    await linesOf(page).last().click()
     await expect(field(page)).toHaveValue('')
     await field(page).fill('2025-02')
     await save(page)
-    expect(await labelsOf(page)).toEqual([undated, ...before, 'Change the line of February 2025'])
+    expect(await labelsOf(page)).toEqual(['Change the line of February 2025', ...before, undated])
   })
 
   test('a new line that the user leaves alone goes away with the book', { tag: NIGHTLY }, async ({ page }) => {

@@ -69,7 +69,7 @@ data class PlacedBook(val face: BookFace, val slot: BookSlot)
 /**
  * @property origin the place where the user took the book
  * @property target the place where the book lands, or `null` when the book goes back to [origin]
- * @property isRefused the hand is over the cart, but a book with reads can't be on the cart
+ * @property isRefused the hand is over the cart, but a book with a line on its card can't be on the cart: a read or an opinion
  */
 data class HeldBook(
     val face: BookFace,
@@ -96,9 +96,9 @@ data class TidyUp(val shelfId: String, val sort: ShelfSort, val number: Int, val
 sealed interface Notice {
     val text: String
 
-    /** The cart didn't take a book that has reads. */
+    /** The cart didn't take a book that has reads or an opinion. */
     data class CartRefused(val title: String) : Notice {
-        override val text: String get() = "You have read this book, so it stays in the library."
+        override val text: String get() = "This book has a line on its card, so it stays in the library."
     }
 
     data class NotSaved(override val text: String) : Notice

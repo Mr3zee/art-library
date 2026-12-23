@@ -36,6 +36,7 @@ internal class InviteProof(val proof: ByteArray, val keyId: String)
  * @property linkMissedAt the first verified document without the key of the invite link, or `null`
  * @property isTried a request with an invite link went out, so the other instance can have it
  * @property failures the number of tries without a final answer
+ * @property deletedSender the user name of the account, when it is deleted
  */
 internal class OutboxMessage(
     val id: Long,
@@ -51,6 +52,7 @@ internal class OutboxMessage(
     val isTried: Boolean,
     val nextTryAt: Instant,
     val failures: Int,
+    val deletedSender: String?,
 )
 
 /** The messages to other instances. A message is in the transaction of the change that it tells. All functions need one. */
@@ -86,6 +88,11 @@ internal object Outbox {
     fun domains(): List<String> =
         OutboxTable.select(OutboxTable.friendDomain).withDistinct().map { it[OutboxTable.friendDomain] }
 
+    /** Returns the domain and the time of each message that still waits. */
+    fun startTimes(now: Instant): List<Pair<String, Instant>> = OutboxTable.select(OutboxTable.friendDomain, OutboxTable.expiresAt)
+        .where { OutboxTable.expiresAt greater now.toSql() }
+        .map { it[OutboxTable.friendDomain] to it[OutboxTable.expiresAt].toKotlin() - LIFETIME }
+
     /** Returns the messages to [domain] in their order. */
     fun messages(domain: String, now: Instant): List<OutboxMessage> =
         OutboxTable.join(FriendshipTable, JoinType.INNER, OutboxTable.recordId, FriendshipTable.id).selectAll()
@@ -106,6 +113,7 @@ internal object Outbox {
                     isTried = row[OutboxTable.isTried],
                     nextTryAt = row[OutboxTable.nextTryAt].toKotlin(),
                     failures = row[OutboxTable.failures],
+                    deletedSender = row[OutboxTable.senderUserName],
                 )
             }
 
@@ -157,6 +165,15 @@ internal object Outbox {
 
     fun retryAllNow(domain: String, now: Instant) {
         OutboxTable.update({ (OutboxTable.friendDomain eq domain) and (OutboxTable.nextTryAt greater now.toSql()) }) {
+            it[nextTryAt] = now.toSql()
+        }
+    }
+
+    /** The account is deleted. Only the messages about ended friendships still go out, with the name of the account. They are due now. */
+    fun keepOnlyEnds(accountId: Uuid, userName: String, now: Instant) {
+        OutboxTable.deleteWhere { (OutboxTable.accountId eq accountId) and (kind neq OutboxKind.END) }
+        OutboxTable.update({ (OutboxTable.accountId eq accountId) and OutboxTable.senderUserName.isNull() }) {
+            it[senderUserName] = userName
             it[nextTryAt] = now.toSql()
         }
     }

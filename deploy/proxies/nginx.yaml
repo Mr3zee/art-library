@@ -1,0 +1,10 @@
+# nginx in place of Caddy. Add it after compose.server.yaml: COMPOSE_FILE=compose.yaml:compose.server.yaml:proxies/nginx.yaml
+# nginx gets no certificate by itself. TLS_DIRECTORY has fullchain.pem and privkey.pem, for example from certbot. After a renewal, run:
+#   docker compose exec proxy nginx -s reload
+services:
+  proxy:
+    image: nginx:1.28-alpine
+    volumes: !override
+      # The image replaces the variables in a template.
+      - ./proxies/nginx.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - ${TLS_DIRECTORY:?Set it in deploy/.env}:/tls:ro

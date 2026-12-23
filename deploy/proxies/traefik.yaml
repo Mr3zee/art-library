@@ -1,0 +1,27 @@
+# Traefik in place of Caddy. Add it after compose.server.yaml: COMPOSE_FILE=compose.yaml:compose.server.yaml:proxies/traefik.yaml
+# It gets the certificate from Let's Encrypt with the port 443 (TLS-ALPN-01). It needs no access to Docker.
+# For an own certificate, set TLS_DIRECTORY, a directory with fullchain.pem and privkey.pem.
+services:
+  proxy:
+    image: traefik:v3.8
+    command:
+      # By default, Traefik asks its project for new versions.
+      - --global.checknewversion=false
+      - --global.sendanonymoususage=false
+      - --entrypoints.http.address=:80
+      - --entrypoints.http.http.redirections.entrypoint.to=:443
+      - --entrypoints.public.address=:443
+      # `federation` accepts 32 KiB. Above it, one request ends the calls of all instances on the connection to `federation`.
+      - --entrypoints.public.http.maxheaderbytes=16384
+      - --entrypoints.private.address=:8443
+      - --providers.file.filename=/etc/traefik/routes.yaml
+      - --certificatesresolvers.acme.acme.tlschallenge=true
+      - --certificatesresolvers.acme.acme.storage=/data/acme.json
+      # There is no access log, because it has the address and the time of each visit.
+      - --log.level=ERROR
+    environment:
+      TLS_DIRECTORY: ${TLS_DIRECTORY:-}
+    volumes: !override
+      - ./proxies/traefik-routes.yaml:/etc/traefik/routes.yaml:ro
+      - proxy-data:/data
+      - ${TLS_DIRECTORY:-proxy-data}:/tls:ro

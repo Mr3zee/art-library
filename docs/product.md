@@ -60,7 +60,9 @@ Every function of the app is an object in the room (P-006, P-021):
 | Reads | Library card in the pocket of the book | Write a date and a review on a new line. Stamp the rating. |
 | Latest rating | Sticker at the foot of the spine | The sticker shows the rating of the latest read (P-027). |
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
-| Add a book | Card catalog drawer | Type an ISBN or a title on an index card. The book comes out of the drawer. |
+| Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf, and the book comes out of the drawer. The slip can take it back. |
+| Add a book by hand | The card "By hand" in the drawer | Write the title and the details on the two sides of the card. Glue a picture of the cover to it. |
+| Add many books | The card "A list" in the drawer | Write one ISBN on each line. One slip takes the whole list back. The books will arrive in the delivery crate (P-095). Until the crate exists, they go to their places one by one. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
 | Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. The slip can take the move back. |
 | New shelf | Spare label holders on the wall | Take one and type the name. |
@@ -71,8 +73,12 @@ Every function of the app is an object in the room (P-006, P-021):
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
 | Tidy up | Feather duster on a hook | Hold the duster over a shelf. Pick one of its five paper tags: author, title, date read, rating, or color. The books move to their new positions. |
 | Load the library | Hanging lamp | The lamp is lit when the library is loaded. Pull the cord to load the library again. When the loading fails, the lamp is out and a pinned note shows the reason. |
-| Sign in | Reader card at the front desk | Type the user name and the password on the card. |
-| Settings | Desk drawer | Open the drawer. |
+| Front desk | Bell on the bookcase with the card "Front desk" | Ring the bell. The front desk comes into view. The bell, a click into the room, or the Escape key sends it away. |
+| Sign in, account | Reader's card in the slot of the front desk | Write on the lines and push the card down into the slot. Pull the card up out of the slot to leave the library. |
+| Registration | Blank card "New reader" behind the reader's card | Pull it forward, write on the lines, and push it into the slot. It is there only when the library takes new readers. |
+| Sounds | Bell with a felt cap in the desk drawer | Put the cap on the bell for silence. |
+| Motion | Brass slide in the desk drawer | Move the knob to one of three notches: calm, as this device, lively. |
+| Version | Printed card in the desk drawer | Read the version, or follow the link to the releases. |
 
 ## Designs
 
