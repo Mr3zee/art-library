@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.library.collection
 
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.library.AccountTable
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
 import io.github.mr3zee.artlibrary.library.ItemTable
 import io.github.mr3zee.artlibrary.library.ReadTable
@@ -18,6 +19,7 @@ import org.jetbrains.exposed.v1.core.UuidColumnType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.anyFrom
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -86,6 +88,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             it.setStatus(item.status)
             it[format] = item.format
             it[addedAt] = item.addedAt.toSql()
+            it[hidden] = item.hidden
         }
     }
 
@@ -154,6 +157,13 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         }
     }
 
+    // Sharing.
+
+    /** The caller holds the lock of the account. */
+    fun raiseSharingCounter() {
+        AccountTable.update({ AccountTable.id eq accountId }) { it[sharingCounter] = sharingCounter + 1 }
+    }
+
     // Changes.
 
     /** Reads the stored content of [places]. The caller sets the revision. */
@@ -196,6 +206,7 @@ private fun ResultRow.toItem(reads: List<Read>) = Item(
     format = this[ItemTable.format],
     reads = reads,
     addedAt = this[ItemTable.addedAt].toKotlin(),
+    hidden = this[ItemTable.hidden],
 )
 
 private fun ResultRow.toRead() = Read(

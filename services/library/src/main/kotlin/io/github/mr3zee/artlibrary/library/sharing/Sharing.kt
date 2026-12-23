@@ -1,0 +1,85 @@
+package io.github.mr3zee.artlibrary.library.sharing
+
+import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.library.AccountTable
+import io.github.mr3zee.artlibrary.library.ErrorKind
+import io.github.mr3zee.artlibrary.library.ItemTable
+import io.github.mr3zee.artlibrary.library.ReadTable
+import io.github.mr3zee.artlibrary.library.accountNotFound
+import io.github.mr3zee.artlibrary.library.fail
+import io.github.mr3zee.artlibrary.library.findAccount
+import io.github.mr3zee.artlibrary.library.lockAccount
+import io.github.mr3zee.artlibrary.library.notFound
+import io.github.mr3zee.artlibrary.library.parseId
+import io.github.mr3zee.artlibrary.library.snapshot
+import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.isNotNull
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.update
+
+/** The switches of an account, and the library that its friends see. `sharing.proto` has the rules of each function. */
+class Sharing(private val database: ServiceDatabase) {
+    suspend fun settings(accountId: String): SharingSettings = database.snapshot {
+        val account = findAccount(accountId) ?: accountNotFound()
+        SharingSettings(
+            switches = account.toSwitches(),
+            isReviewed = account[AccountTable.sharingReviewed],
+            reviewCount = reviewCount(account[AccountTable.id]),
+        )
+    }
+
+    suspend fun updateSettings(accountId: String, switches: SharingSwitches): SharingSettings = database.write {
+        val account = lockAccount(parseId(accountId))
+        val id = account[AccountTable.id]
+        AccountTable.update({ AccountTable.id eq id }) {
+            it[showRatings] = switches.showRatings
+            it[showDates] = switches.showDates
+            it[showReviews] = switches.showReviews
+            it[showWishlist] = switches.showWishlist
+            it[sharingReviewed] = true
+            it[sharingCounter] = account[sharingCounter] + 1
+        }
+        SharingSettings(switches, isReviewed = true, reviewCount = reviewCount(id))
+    }
+
+    suspend fun sharedLibrary(accountId: String): SharedSnapshot = database.snapshot {
+        val account = findAccount(accountId) ?: accountNotFound()
+        val library = VisibleItems(account[AccountTable.id], account.toSwitches())
+            .library(ownerDisplayName = account[AccountTable.displayName])
+        SharedSnapshot(library, account[AccountTable.sharingCounter])
+    }
+
+    /** Returns the edition of a visible item. */
+    suspend fun sharedEdition(accountId: String, itemId: String): Uuid = database.snapshot {
+        val item = parseId(itemId)
+        val account = findAccount(accountId)
+        val edition = if (item == null || account == null) null else {
+            VisibleItems(account[AccountTable.id], account.toSwitches()).edition(item)
+        }
+        edition ?: notFound("This library doesn't show this book.")
+    }
+
+    suspend fun counter(accountId: String): Long = database.query {
+        parseId(accountId)
+            ?.let { id -> AccountTable.select(AccountTable.sharingCounter).where { AccountTable.id eq id }.singleOrNull() }
+            ?.get(AccountTable.sharingCounter)
+            ?: accountNotFound()
+    }
+
+    private fun reviewCount(accountId: Uuid): Int = readsWithItems()
+        .select(ReadTable.id)
+        .where { (ItemTable.accountId eq accountId) and (ItemTable.hidden eq false) and ReadTable.review.isNotNull() }
+        .count().toInt()
+}
+
+private fun ResultRow.toSwitches() = SharingSwitches(
+    showRatings = this[AccountTable.showRatings],
+    showDates = this[AccountTable.showDates],
+    showReviews = this[AccountTable.showReviews],
+    showWishlist = this[AccountTable.showWishlist],
+)
+
+internal fun tooLarge(): Nothing = fail(ErrorKind.LIMIT_REACHED, "This library is too large for a visit.")

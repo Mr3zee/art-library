@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.library.grpc
 
+import io.github.mr3zee.artlibrary.library.account.AccountKey
 import io.github.mr3zee.artlibrary.library.account.Accounts
+import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
@@ -89,9 +91,18 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
         ChangePasswordResponse {}
     }
 
-    override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse =
-        notImplementedYet("FindAccount")
+    override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse = answer {
+        val key = when (val key = message.key) {
+            is FindAccountRequest.Key.UserName -> AccountKey.UserName(key.value)
+            is FindAccountRequest.Key.AccountId -> AccountKey.Id(key.value)
+            null -> invalid("The request has no key.")
+        }
+        val found = accounts.find(key)
+        FindAccountResponse { account = found.toProto() }
+    }
 
-    override suspend fun listAccounts(message: ListAccountsRequest): ListAccountsResponse =
-        notImplementedYet("ListAccounts")
+    override suspend fun listAccounts(message: ListAccountsRequest): ListAccountsResponse = answer {
+        val all = accounts.list(message.accountId)
+        ListAccountsResponse { this.accounts = all.map { it.toProto() } }
+    }
 }

@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.account.AccountRole
@@ -16,6 +17,7 @@ import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 // The migrations in `db/library` create the tables and their constraints.
@@ -28,6 +30,12 @@ internal object AccountTable : Table("account") {
     val role = enumerationByName<AccountRole>("role", 20)
     val revision = long("revision").databaseGenerated()
     val createdAt = timestampWithTimeZone("created_at")
+    val showRatings = bool("show_ratings").databaseGenerated()
+    val showDates = bool("show_dates").databaseGenerated()
+    val showReviews = bool("show_reviews").databaseGenerated()
+    val showWishlist = bool("show_wishlist").databaseGenerated()
+    val sharingReviewed = bool("sharing_reviewed").databaseGenerated()
+    val sharingCounter = long("sharing_counter").databaseGenerated()
 }
 
 internal object SessionTable : Table("session") {
@@ -66,6 +74,7 @@ internal object ItemTable : Table("item") {
     val customStatusId = uuid("custom_status_id").nullable()
     val format = enumerationByName<BookFormat>("format", 20).nullable()
     val addedAt = timestampWithTimeZone("added_at")
+    val hidden = bool("hidden").databaseGenerated()
 }
 
 internal object ReadTable : Table("read") {
@@ -76,6 +85,15 @@ internal object ReadTable : Table("read") {
     val review = text("review").nullable()
     val sequence = long("sequence").databaseGenerated()
 }
+
+/** Reads data in one transaction. All queries of [block] see the data of the same moment, and they take no locks. */
+internal suspend fun <T> ServiceDatabase.snapshot(block: JdbcTransaction.() -> T): T = query {
+    exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+    block()
+}
+
+internal fun findAccount(id: String): ResultRow? =
+    parseId(id)?.let { AccountTable.selectAll().where { AccountTable.id eq it }.singleOrNull() }
 
 /**
  * Finds an account and locks its row until the end of the transaction. All changes of the library and of

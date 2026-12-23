@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.grpc.AccountServiceImpl
 import io.github.mr3zee.artlibrary.library.grpc.LibraryServiceImpl
 import io.github.mr3zee.artlibrary.library.grpc.SharingServiceImpl
+import io.github.mr3zee.artlibrary.library.sharing.Sharing
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
@@ -33,7 +34,8 @@ fun startLibrary(
         clock = clock,
     )
     val libraries = Libraries(database, clock)
+    val sharing = Sharing(database)
     registerService<AccountService> { AccountServiceImpl(accounts) }
     registerService<LibraryService> { LibraryServiceImpl(libraries) }
-    registerService<SharingService> { SharingServiceImpl() }
+    registerService<SharingService> { SharingServiceImpl(libraries, sharing) }
 }
