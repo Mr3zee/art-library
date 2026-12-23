@@ -506,7 +506,9 @@ export class BookField {
     const isBehind = this.isBehindDuster
     return [...this.actors.values()].some((actor) => {
       if ((actor.mode !== 'hand' && actor.mode !== 'flight') || actor.isBehindLanes) return false
-      const region = this.regionOf(actor.pose, actor, actor.mode === 'hand' || (isBehind && actor.isRiding) ? actor.pose : actor.end)
+      // The hand can go anywhere before the duster is past it.
+      if (actor.mode === 'hand') return true
+      const region = this.regionOf(actor.pose, actor, isBehind && actor.isRiding ? actor.pose : actor.end)
       return isMeeting(region, part)
     })
   }
@@ -738,7 +740,8 @@ export class BookField {
       // A book goes to a hidden board behind the edge of the furniture where it is now.
       const area = isDeparting && this.sideOf(from.x) === 'cart' ? 'cart' : isDeparting ? 'bookcase' : place.area
       // A book comes from a hidden board, or goes to one, straight up or down behind the edge of the opening.
-      const hidden = old ?? (actor.isAtCrate || this.isShown(area, from.y, row - tokens['size.plank']) ? null : { board: this.boardAt(area, from.y) })
+      const origin = this.sideOf(from.x) === 'cart' ? 'cart' : 'bookcase'
+      const hidden = old ?? (actor.isAtCrate || this.isShown(origin, from.y, row - tokens['size.plank']) ? null : { board: this.boardAt(area, from.y) })
       if (isDeparting && hidden) {
         actor.settle(this.floorOf(place))
         this.wake(actor)

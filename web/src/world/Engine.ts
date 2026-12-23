@@ -799,7 +799,7 @@ export class Engine {
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
     // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
-    if (this.next.length > 0 || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
+    if (this.next.length > 0 || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
     if (!place) return true
     this.revealBoard(place)
     return !this.travels[place.area].isMoving
