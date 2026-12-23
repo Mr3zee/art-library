@@ -1625,6 +1625,45 @@ activation by a read.
 - In no state can a user read a library after an end on the side of the owner, or without the agreement of both users.
 - After the recovery (both remove, one adds again), each end state is equal.
 
+### F4: friends on one instance
+
+The service `services/federation` has the port 8483 with all calls of `artlibrary.friends.v1`.
+
+| Part | State |
+|---|---|
+| `FriendsService` for two users of one instance | Complete |
+| `FriendsService` for another instance | A request waits for 30 days, and nothing sends it. The code of an invite isn't stored. No request, no letter, and no friend comes from another instance. |
+| `VisitService` for a friend on the same instance | Complete |
+| `GetInstanceDocument` | `NOT_FOUND`, because the instance has no key |
+| `StartKeyRotation`, `ConfirmKeyBackup`, `RunSelfTest` | `FAILED_PRECONDITION` without a domain, `UNIMPLEMENTED` with one |
+| All other calls of `InstanceSettingsService` | Complete. `key` and `known_instances` are always empty. |
+
+- `Transitions.kt` is the only code that changes a state. It has the rows and messages that two users of one instance can
+  reach. F8 adds `CONFIRMING`, the superseded ID, the key of the record, the pause, and the letter "asks again", also to the
+  constraints of the table `friendship`.
+- The search in `ExplorationTest` uses two users of one instance with the real service. The search with two instances needs
+  the inbox and the outbox, so F8 writes it.
+- P-046 needs the same work and not only the same answer. `EqualWorkTest` compares the SQL statements and the time. Three
+  rules keep the work equal:
+  - The service looks for the recipient after all checks of the sender, and the lookup takes 20 ms in each case. Without this
+    time, a name without an account was 0.1 ms slower.
+  - The same statements run for each recipient, also for a name without an account. It has the account ID 0.
+  - A request without effect stores an `ENDED` row, so that a later cancel finds a row too.
+- The `version` for the friend is a hash of the `version` of `library`, the editions, and the IDs of the editions that the
+  catalog doesn't have.
+- At most 4 calls of `GetSharedLibrary` run at the same time for all visits, because the owners use the same 10 database
+  connections of `library`.
+
+| For | Note |
+|---|---|
+| F6 | `federation` isn't part of the readiness of the gateway. The Compose file has no `FEDERATION_ADDRESS` for the gateway yet. |
+| F6 | An address from the user needs a trim before the call. The service rejects spaces. |
+| F6 | `CreateInvite` has no `key_id` until F8. With a domain, the link isn't complete, so `InviteLink.parse` rejects it. |
+| F6 | An unknown `account_id` is `NOT_FOUND` in each call of `FriendsService`. |
+| F8 | A request to another instance from before F8 is a row in the state `SENT` without a message in the outbox. |
+| F8 | `friend_invite.key` is the SHA-256 hash of the three lines, joined with a line feed and without one at the end. |
+| F8, F10 | The lock of an account is `FriendStore.lockAccounts` with its user name. Take it before each change of a record. |
+
 ### F8 and F10: limits
 
 - Without a limit for the sending side, 16 streams of 64 MiB hold 1 GiB. Count the memory of the prepared answers.
