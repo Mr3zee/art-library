@@ -83,3 +83,4 @@ runs it.
 | D-091 | No test covers the rule that the slow frames of a hidden tab don't count for the quality level of the scene. | Web | WP5b-2 | Open |
 | D-WP5B3-1 | The client keeps the list of ISBNs and the card by hand only in memory. After a reload of the page, the lines without a book are gone, and nothing reads `GET /books/batch` to find a job that still runs. | Client, web | WP5b-3 | Open |
 | D-WP5B3-2 | In a window of 820 x 600, the slip covers the lower half of the cart and touches the crate. A better place needs a rule for all slips in a narrow window. | Web | WP5b-3 | Open |
+| D-WP5B3-3 | The books of a list fly to their places in small stacks (`loads.ts`). This is temporary: later they arrive in a delivery crate, and the user shelves them. It needs a state of a book without a place in `library`. | Web, library | WP5b-3 | Open |
