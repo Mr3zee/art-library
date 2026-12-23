@@ -56,7 +56,7 @@ class Sharing(private val database: ServiceDatabase) {
     }
 
     suspend fun sharedOutline(accountId: String): SharedSnapshot<SharedOutline> = database.snapshot {
-        val account = findAccount(accountId) ?: accountNotFound()
+        val account = visitedAccount(accountId) ?: accountNotFound()
         val outline = VisibleItems(account[AccountTable.id], account.toSwitches())
             .outline(ownerDisplayName = account[AccountTable.displayName])
         SharedSnapshot(outline, account[AccountTable.sharingCounter])
@@ -64,7 +64,7 @@ class Sharing(private val database: ServiceDatabase) {
 
     /** Returns the items after [afterItem], or no items when the account doesn't show it. See [VisibleItems.items]. */
     suspend fun sharedItems(accountId: String, afterItem: String?, readsOfItem: Int?): SharedSnapshot<SharedItems?> = database.snapshot {
-        val account = findAccount(accountId) ?: accountNotFound()
+        val account = visitedAccount(accountId) ?: accountNotFound()
         val after = afterItem?.let(::parseId)
         val items = if (afterItem != null && after == null) null else {
             VisibleItems(account[AccountTable.id], account.toSwitches()).items(after, readsOfItem)
@@ -75,7 +75,7 @@ class Sharing(private val database: ServiceDatabase) {
     /** Returns the edition of a visible item. */
     suspend fun sharedEdition(accountId: String, itemId: String): Uuid = database.snapshot {
         val item = parseId(itemId)
-        val account = findAccount(accountId)
+        val account = visitedAccount(accountId)
         val edition = if (item == null || account == null) null else {
             VisibleItems(account[AccountTable.id], account.toSwitches()).edition(item)
         }
@@ -83,11 +83,12 @@ class Sharing(private val database: ServiceDatabase) {
     }
 
     suspend fun counter(accountId: String): Long = database.query {
-        parseId(accountId)
-            ?.let { id -> AccountTable.select(AccountTable.sharingCounter).where { AccountTable.id eq id }.singleOrNull() }
-            ?.get(AccountTable.sharingCounter)
-            ?: accountNotFound()
+        (visitedAccount(accountId) ?: accountNotFound())[AccountTable.sharingCounter]
     }
+
+    /** The owner of a library for a friend. All calls that a friend causes use it, so no friend sees an account that is off. */
+    private fun visitedAccount(accountId: String): ResultRow? =
+        findAccount(accountId)?.also { if (it[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This library isn't open at the moment.") }
 
     private fun reviewCount(accountId: Uuid): Int = readsWithItems()
         .select(ReadTable.id)

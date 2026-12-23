@@ -12,7 +12,9 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.library.AccountTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.InviteTable
+import io.github.mr3zee.artlibrary.library.PasswordLinkTable
 import io.github.mr3zee.artlibrary.library.RequestException
+import io.github.mr3zee.artlibrary.library.ReservedUserNameTable
 import io.github.mr3zee.artlibrary.library.SessionTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
@@ -25,12 +27,14 @@ import io.github.mr3zee.artlibrary.library.orInvalid
 import io.github.mr3zee.artlibrary.library.parseId
 import io.github.mr3zee.artlibrary.library.toKotlin
 import io.github.mr3zee.artlibrary.library.toSql
+import java.util.HexFormat
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CancellationException
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -43,6 +47,7 @@ import org.jetbrains.exposed.v1.javatime.JavaOffsetDateTimeColumnType
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 
@@ -63,6 +68,7 @@ class Accounts(
     private val signInLimiter: AttemptLimiter,
     private val passwordChangeLimiter: AttemptLimiter,
     private val registrationLimiter: AttemptLimiter,
+    private val passwordLinkLimiter: AttemptLimiter,
     private val clock: Clock,
 ) {
     suspend fun instanceInfo(): InstanceInfo =
@@ -110,14 +116,19 @@ class Accounts(
                 notFound("The invite code isn't valid. Ask for a new code.")
             }
         }
-        if (!AccountTable.selectAll().where { AccountTable.userName eq userName }.empty()) {
-            fail(ErrorKind.ALREADY_EXISTS, "Another account has the user name $userName.")
-        }
+        // Both queries run, so the time doesn't show whether the account still exists.
+        val isTaken = !AccountTable.selectAll().where { AccountTable.userName eq userName }.empty()
+        val isReserved = !ReservedUserNameTable.selectAll().where { ReservedUserNameTable.nameHash eq Secrets.hash(userName) }.empty()
+        if (isTaken || isReserved) fail(ErrorKind.ALREADY_EXISTS, "Another account has the user name $userName.")
     }
 
-    private fun isInvite(codeHash: ByteArray): Boolean = !InviteTable.selectAll()
-        .where { (InviteTable.codeHash eq codeHash) and (InviteTable.expiresAt greater clock.now().toSql()) }
-        .empty()
+    private fun isInvite(codeHash: ByteArray): Boolean {
+        val invite = InviteTable.selectAll()
+            .where { (InviteTable.codeHash eq codeHash) and (InviteTable.expiresAt greater clock.now().toSql()) }
+            .singleOrNull() ?: return false
+        val administrator = invite[InviteTable.createdBy] ?: return true
+        return AccountTable.selectAll().where { AccountTable.id eq administrator }.singleOrNull()?.get(AccountTable.isOff) == false
+    }
 
     private fun insertAccount(account: Account, passwordHash: String) {
         AccountTable.insert {
@@ -140,13 +151,14 @@ class Accounts(
         val invite = Invite(Secrets.newInviteCode(), clock.nowInMicros() + INVITE_LIFETIME)
         database.write {
             val account = findAccount(accountId) ?: accountNotFound()
-            if (account[AccountTable.role] != AccountRole.ADMINISTRATOR) {
+            if (account[AccountTable.role] != AccountRole.ADMINISTRATOR || account[AccountTable.isOff]) {
                 fail(ErrorKind.FORBIDDEN, "Only an administrator can create an invite.")
             }
             deleteExpired()
             InviteTable.insert {
                 it[codeHash] = Secrets.hash(invite.code)
                 it[expiresAt] = invite.expiresAt.toSql()
+                it[createdBy] = account[AccountTable.id]
             }
         }
         return invite
@@ -181,12 +193,14 @@ class Accounts(
         val found = database.query {
             AccountTable.selectAll().where { AccountTable.userName eq name }.singleOrNull()
         }
-        if (found == null) {
+        // An account that is off takes the way of an unknown user name, also with the correct password.
+        if (found == null || found[AccountTable.isOff]) {
             passwords.verify(password, hash = null)
             wrongCredentials()
         }
 
         val (signedIn, hash) = changeWithPassword(found, password, { wrongCredentials() }) { account ->
+            if (account[AccountTable.isOff]) wrongCredentials()
             val session = SignedIn(account.toAccount(), startSession(account[AccountTable.id]))
             session to account[AccountTable.passwordHash]
         }
@@ -250,7 +264,10 @@ class Accounts(
         val newExpiry = now + SESSION_LIFETIME
         val isRenewed = newExpiry - session[SessionTable.expiresAt].toKotlin() > SESSION_RENEWAL_STEP &&
             renewSession(tokenHash, newExpiry)
-        val account = AccountTable.selectAll().where { AccountTable.id eq session[SessionTable.accountId] }.single()
+        // The account can be gone or off since the first query.
+        val account = AccountTable.selectAll()
+            .where { (AccountTable.id eq session[SessionTable.accountId]) and (AccountTable.isOff eq false) }
+            .singleOrNull() ?: noSession()
         account.toAccount() to isRenewed
     }
 
@@ -310,6 +327,54 @@ class Accounts(
         }
     }
 
+    suspend fun usePasswordLink(code: String, newPassword: String, source: RequestSource) {
+        validatePassword(newPassword).orInvalid()
+        val codeHash = Secrets.hash(code)
+        val userName = passwordLinkLimiter.attempt(HexFormat.of().formatHex(codeHash), source) {
+            // Before the lookup, so each code costs the same.
+            val passwordHash = passwords.hash(newPassword)
+            database.write { usePasswordLink(codeHash, passwordHash) }
+        }
+        // The user proved to be the owner. So wrong passwords of a stranger don't stop the sign-in at this place.
+        signInLimiter.remember(userName, source)
+    }
+
+    /** Returns the user name. */
+    private fun usePasswordLink(codeHash: ByteArray, passwordHash: String): String {
+        val id = accountOfPasswordLink(codeHash) ?: noPasswordLink()
+        val account = lockAccount(id)
+        // Another call can have used, replaced, or canceled the link before the lock.
+        if (accountOfPasswordLink(codeHash) != id) noPasswordLink()
+        PasswordLinkTable.deleteWhere { accountId eq id }
+        SessionTable.deleteWhere { accountId eq id }
+        AccountTable.update({ AccountTable.id eq id }) {
+            it[AccountTable.passwordHash] = passwordHash
+            it[passwordLinkUsedAt] = clock.now().toSql()
+        }
+        return account[AccountTable.userName]
+    }
+
+    /** One query for each case without a valid link: unknown, used, expired, and off. */
+    private fun accountOfPasswordLink(codeHash: ByteArray): Uuid? =
+        PasswordLinkTable.join(AccountTable, JoinType.INNER, PasswordLinkTable.accountId, AccountTable.id)
+            .select(PasswordLinkTable.accountId)
+            .where {
+                (PasswordLinkTable.codeHash eq codeHash) and (PasswordLinkTable.expiresAt greater clock.now().toSql()) and
+                    (AccountTable.isOff eq false)
+            }
+            .singleOrNull()?.get(PasswordLinkTable.accountId)
+
+    private fun noPasswordLink(): Nothing = notFound("This link isn't valid any more. Ask your administrator for a new one.")
+
+    suspend fun removePasswordLetter(accountId: String): Account = database.write {
+        val account = lockAccount(parseId(accountId))
+        AccountTable.update({ AccountTable.id eq account[AccountTable.id] }) { it[passwordLinkUsedAt] = null }
+        account.toAccount().copy(passwordLinkUsedAt = null)
+    }
+
+    /** Deletes the copies of a user name in memory. */
+    suspend fun forget(userName: String) = listOf(signInLimiter, passwordChangeLimiter, registrationLimiter).forEach { it.forget(userName) }
+
     private fun wrongPassword(): Nothing = fail(ErrorKind.FORBIDDEN, "The current password is wrong.")
 
     private fun noSession(): Nothing = fail(ErrorKind.UNAUTHENTICATED, "Sign in first.")
@@ -336,7 +401,7 @@ class Accounts(
 
     /** Two calls at the same time delete different rows, so they don't wait for each other. */
     private fun JdbcTransaction.deleteExpired() {
-        for ((table, key) in listOf("session" to "token_hash", "invite" to "code_hash")) {
+        for ((table, key) in listOf("session" to "token_hash", "invite" to "code_hash", "password_link" to "code_hash")) {
             exec(
                 "DELETE FROM $table WHERE $key IN " +
                     "(SELECT $key FROM $table WHERE expires_at <= ? FOR UPDATE SKIP LOCKED)",
@@ -374,7 +439,7 @@ class Accounts(
         val SESSION_RENEWAL_STEP = 5.minutes
         val INVITE_LIFETIME = 7.days
 
-        /** The service has no other advisory lock. */
+        /** `Administration` has the other advisory lock of the service. */
         const val REGISTRATION_LOCK = 1
 
         fun hasAccounts(): Boolean = !AccountTable.selectAll().limit(1).empty()
@@ -384,6 +449,8 @@ class Accounts(
             userName = this[AccountTable.userName],
             displayName = this[AccountTable.displayName],
             role = this[AccountTable.role],
+            isOff = this[AccountTable.isOff],
+            passwordLinkUsedAt = this[AccountTable.passwordLinkUsedAt]?.toKotlin(),
         )
     }
 }

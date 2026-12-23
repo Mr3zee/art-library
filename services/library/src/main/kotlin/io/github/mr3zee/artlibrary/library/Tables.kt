@@ -39,6 +39,8 @@ internal object AccountTable : Table("account") {
     val sharingReviewed = bool("sharing_reviewed").databaseGenerated()
     val sharingCounter = long("sharing_counter").databaseGenerated()
     val friendsLetter = bool("friends_letter").databaseGenerated()
+    val isOff = bool("is_off").databaseGenerated()
+    val passwordLinkUsedAt = timestampWithTimeZone("password_link_used_at").nullable()
 }
 
 internal object SessionTable : Table("session") {
@@ -50,6 +52,25 @@ internal object SessionTable : Table("session") {
 internal object InviteTable : Table("invite") {
     val codeHash = binary("code_hash")
     val expiresAt = timestampWithTimeZone("expires_at")
+    val createdBy = uuid("created_by").nullable()
+}
+
+internal object PasswordLinkTable : Table("password_link") {
+    val accountId = uuid("account_id")
+    val codeHash = binary("code_hash")
+    val expiresAt = timestampWithTimeZone("expires_at")
+
+    override val primaryKey = PrimaryKey(accountId)
+}
+
+internal object AccountDeletionTable : Table("account_deletion") {
+    val accountId = uuid("account_id")
+    val userName = text("user_name")
+    val sequence = long("sequence").databaseGenerated()
+}
+
+internal object ReservedUserNameTable : Table("reserved_user_name") {
+    val nameHash = binary("name_hash")
 }
 
 internal object ShelfTable : Table("shelf") {

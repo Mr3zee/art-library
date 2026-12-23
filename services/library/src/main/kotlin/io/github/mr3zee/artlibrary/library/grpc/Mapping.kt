@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.library.collection.Shelf
 import io.github.mr3zee.artlibrary.library.collection.Target
 import io.github.mr3zee.artlibrary.library.collection.TargetPlace
 import io.github.mr3zee.artlibrary.library.invalid
+import io.github.mr3zee.artlibrary.library.v1.AccountState
 import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
 import io.github.mr3zee.artlibrary.library.v1.OnCart
@@ -103,7 +104,8 @@ internal fun ReadContent.toCore() = ReadValues(
 
 // Responses.
 
-internal fun Account.toProto() = ProtoAccount {
+/** @param isForOwner nobody else sees the letter about a password link */
+internal fun Account.toProto(isForOwner: Boolean = false) = ProtoAccount {
     id = this@toProto.id.toString()
     userName = this@toProto.userName
     displayName = this@toProto.displayName
@@ -111,6 +113,8 @@ internal fun Account.toProto() = ProtoAccount {
         AccountRole.MEMBER -> ProtoAccountRole.MEMBER
         AccountRole.ADMINISTRATOR -> ProtoAccountRole.ADMINISTRATOR
     }
+    state = if (this@toProto.isOff) AccountState.OFF else AccountState.ACTIVE
+    if (isForOwner) this@toProto.passwordLinkUsedAt?.let { passwordLinkUsedAt = it.toProto() }
 }
 
 internal fun RegistrationMode.toProto(): ProtoRegistrationMode = when (this) {

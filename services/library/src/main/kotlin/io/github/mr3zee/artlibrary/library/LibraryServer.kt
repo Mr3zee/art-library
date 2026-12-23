@@ -2,14 +2,17 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.common.GrpcService
 import io.github.mr3zee.artlibrary.library.account.Accounts
+import io.github.mr3zee.artlibrary.library.account.Administration
 import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.InMemoryAttemptLimiter
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.collection.Libraries
+import io.github.mr3zee.artlibrary.library.grpc.AccountAdministrationServiceImpl
 import io.github.mr3zee.artlibrary.library.grpc.AccountServiceImpl
 import io.github.mr3zee.artlibrary.library.grpc.LibraryServiceImpl
 import io.github.mr3zee.artlibrary.library.grpc.SharingServiceImpl
 import io.github.mr3zee.artlibrary.library.sharing.Sharing
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
@@ -34,11 +37,13 @@ fun startLibrary(
         signInLimiter = InMemoryAttemptLimiter(config.attemptLimits, time),
         passwordChangeLimiter = InMemoryAttemptLimiter(config.attemptLimits, time),
         registrationLimiter = InMemoryAttemptLimiter(config.registrationLimits, time),
+        passwordLinkLimiter = InMemoryAttemptLimiter(config.passwordLinkLimits, time),
         clock = clock,
     )
     val libraries = Libraries(database, clock)
     val sharing = Sharing(database)
     registerService<AccountService> { AccountServiceImpl(accounts) }
+    registerService<AccountAdministrationService> { AccountAdministrationServiceImpl(Administration(database, accounts::forget, clock)) }
     registerService<LibraryService> { LibraryServiceImpl(libraries) }
     registerService<SharingService> { SharingServiceImpl(libraries, sharing) }
 }

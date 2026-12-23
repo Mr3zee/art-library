@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.account.SourceLimit
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
@@ -49,14 +50,16 @@ class TestServer(
     clock: Clock = Clock.System,
     passwords: PasswordHasher = Argon2PasswordHasher(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
+    passwordLinkLimits: AttemptLimits = limits,
 ) : AutoCloseable {
-    private val database = TestPostgres.createDatabase()
+    val database = TestPostgres.createDatabase()
     private val server = startLibrary(
         LibraryConfig(
             GrpcServiceConfig(LOOPBACK, port = 0, database),
             registrationMode = mode,
             attemptLimits = limits,
             registrationLimits = registrationLimits,
+            passwordLinkLimits = passwordLinkLimits,
         ),
         telemetry,
         clock,
@@ -65,6 +68,7 @@ class TestServer(
     )
     val client = grpcClient("$LOOPBACK:${server.port}", OpenTelemetry.noop())
     val accounts = client.withService<AccountService>()
+    val administration = client.withService<AccountAdministrationService>()
     val library = client.withService<LibraryService>()
     val sharing = client.withService<SharingService>()
 
