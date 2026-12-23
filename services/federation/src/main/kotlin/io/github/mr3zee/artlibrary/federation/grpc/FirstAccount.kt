@@ -36,9 +36,14 @@ internal class FirstAccount(private val accounts: AccountService) : AutoCloseabl
         }
     }
 
+    /** An own user called this service. So the first request to another instance doesn't have to wait for the next question. */
+    fun found() {
+        exists = true
+    }
+
     private suspend fun check() {
         try {
-            exists = callBackend(timeLimit = TIME_LIMIT) { accounts.getInstanceInfo(GetInstanceInfoRequest {}) }.hasAccounts
+            if (callBackend(timeLimit = TIME_LIMIT) { accounts.getInstanceInfo(GetInstanceInfoRequest {}) }.hasAccounts) found()
         } catch (e: Exception) {
             // The timeout of a call is also a CancellationException.
             currentCoroutineContext().ensureActive()

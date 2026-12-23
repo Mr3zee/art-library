@@ -2074,8 +2074,8 @@ Rules of this implementation:
 - **The key file:** when the service can't replace it after a rotation, the current key stays in the file with the end `.next`. The log has an
   error. The service works and starts with this file. It refuses the next rotation and the confirmation of the backup until the move works.
 - **The port 8484 is closed before the first account.** Each call of the contract gets `UNAVAILABLE` without a signature, before all other
-  checks. The service asks `library` at its start and then every 2 seconds, until the first account exists. So the port opens without a
-  restart. When `library` isn't available at the start, the port stays closed until it is.
+  checks. The service asks `library` at its start and then every 2 seconds, until the first account exists. A call of an own user
+  ends the wait too. So the port opens without a restart. When `library` isn't available at the start, the port stays closed until it is.
 - **The log** has one line when the administrator sets the mode, starts a rotation, or finishes one without a check of the document. The
   line has the mode or the ID of the new key, and no account. `AdministratorLogTest`
 

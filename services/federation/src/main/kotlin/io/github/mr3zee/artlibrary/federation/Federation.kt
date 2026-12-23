@@ -120,11 +120,12 @@ internal fun startFederation(
         // They connect on the first call, so `library` and `catalog` can start after this service.
         val library = grpcClient(config.libraryAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val catalog = grpcClient(config.catalogAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
+        val firstAccount = FirstAccount(library.withService<AccountService>()).also { resources += it }
         lateinit var friends: Friends
         var contact: InstanceContact? = null
         val grpc = GrpcService.start("federation", config.grpc, telemetry) { database ->
             val instance = runBlocking { Instance.open(database, config.domain, config.firstMode) }
-            val accounts = LibraryAccounts(library.withService<AccountService>())
+            val accounts = LibraryAccounts(library.withService<AccountService>(), firstAccount::found)
             val peers = KnownPeers(database, instance, clock)
             // One object for all calls, because it limits the reads of all visits together.
             val libraries = OwnLibraries(library.withService<SharingService>(), catalog.withService<CatalogService>())
@@ -149,7 +150,6 @@ internal fun startFederation(
             }
         }.also { resources += it }
         contact?.let {
-            val firstAccount = FirstAccount(library.withService<AccountService>()).also { first -> resources += first }
             firstAccount.start()
             resources += it.start(config, telemetry, isOpen = firstAccount::exists)
         }

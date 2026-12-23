@@ -29,7 +29,7 @@ class FirstAccountTest {
     private val instances = TlsInstances(listOf("a.example"))
 
     @Test
-    fun theFirstAccountOpensThePort() = instances.Instance("a.example", library = FakeLibrary().apply { hasAccounts = false }).use { instance ->
+    fun theFirstAccountOpensThePort(): Unit = instances.Instance("a.example", library = FakeLibrary().apply { hasAccounts = false }).use { instance ->
         runBlocking {
             val key = InstanceKey.generate()
             instance.service.contact.peers.strangers.update(documentOf("b.example", key), Clock.System.now())
@@ -67,7 +67,24 @@ class FirstAccountTest {
             // It never closes again.
             instance.service.library.hasAccounts = false
             delay(3.seconds)
-            calls.getCapabilities(to)
+            assertEquals(listOf("friend-invites"), calls.getCapabilities(to).features)
+        }
+    }
+
+    /** The first request of a new user must not wait for the next question to `library`. */
+    @Test
+    fun aCallOfAnOwnUserOpensThePort(): Unit = instances.Instance("a.example", library = FakeLibrary().apply { hasAccounts = false }).use { instance ->
+        runBlocking {
+            val client = grpcClient("$LOOPBACK:${instance.service.server.externalPort}", OpenTelemetry.noop())
+            suspend fun call(code: GrpcStatusCode) =
+                assertStatus(code) { client.withService<InstanceService>().getCapabilities(GetCapabilitiesRequest {}) }
+            try {
+                call(GrpcStatusCode.UNAVAILABLE)
+                instance.service.person("ann").view()
+                call(GrpcStatusCode.UNAUTHENTICATED)
+            } finally {
+                client.shutdownNow()
+            }
         }
     }
 }

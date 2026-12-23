@@ -220,7 +220,7 @@ class SelfTestTest {
             val timeout = notChecked(SelfTestReason.TIMEOUT)
             val expected = good + mapOf(
                 SIGNED_CALL to timeout, SOURCE_ADDRESS to timeout, CAA_RECORD to timeout,
-                INTERNAL_PORT_CLOSED to notChecked(SelfTestReason.NO_CONNECTION),
+                INTERNAL_PORT_CLOSED to notChecked(SelfTestReason.NO_CONNECTION), WEB_APP_PRIVATE to notChecked(SelfTestReason.NO_CONNECTION),
             )
             assertEquals(expected, report)
         }
