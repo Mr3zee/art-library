@@ -1,17 +1,68 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.client.GatewayException
 
-/** The rooms of the friends. It has no function that changes something. */
+/** The number of times that [VisitApi.visit] starts with the first page. */
+private const val MAX_STARTS = 3
+
+/**
+ * The rooms of the friends. It has no function that changes something. A library of any size comes in pages.
+ *
+ * Each function fails with [ApiErrorCode.NOT_FRIENDS], [ApiErrorCode.FRIEND_PAUSED], [ApiErrorCode.FRIEND_OFFLINE],
+ * [ApiErrorCode.FRIEND_LOCK_CHECK], [ApiErrorCode.FRIEND_INCOMPATIBLE], [ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE], or
+ * [ApiErrorCode.FRIEND_LIBRARY_CHANGED]. After [ApiErrorCode.NOT_FRIENDS] and [ApiErrorCode.FRIEND_PAUSED], load the friends
+ * again, because the condition of the friend can be new.
+ */
 interface VisitApi {
     /**
-     * Gets the room of a friend. With [knownVersion], it also confirms an open room: the answer has no library when the
-     * room is the same. [VisitRefresh] has the rules for the time of the requests.
-     *
-     * Fails with [ApiErrorCode.NOT_FRIENDS], [ApiErrorCode.FRIEND_PAUSED], [ApiErrorCode.FRIEND_OFFLINE],
-     * [ApiErrorCode.FRIEND_INCOMPATIBLE], or [ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE]. After [ApiErrorCode.NOT_FRIENDS] and
-     * [ApiErrorCode.FRIEND_PAUSED], load the friends again, because the condition of the friend can be new.
+     * Gets the first page of the room of a friend. With [knownVersion], it also confirms an open room: the page has no room when
+     * the room is the same. [VisitRefresh] has the rules for the time of the requests.
      */
-    suspend fun visit(friendId: String, knownVersion: String? = null): VisitResponse
+    suspend fun firstPage(friendId: String, knownVersion: String? = null): VisitPage
+
+    /**
+     * Gets a later page.
+     *
+     * @param page the [VisitPage.nextPage] of the page before
+     */
+    suspend fun nextPage(friendId: String, page: String): VisitPage
+
+    /**
+     * Gets all pages, one after the other. When the library changes between two pages, it starts again, at most [MAX_STARTS] times
+     * in all. Then it fails with [ApiErrorCode.FRIEND_LIBRARY_CHANGED].
+     *
+     * @param onPage runs after each page. A page with [VisitPage.firstItem] 0 is the start of a visit, also after a change. Each
+     *   page confirms the friendship, so a large library can take longer than an open room may stay without a confirmation.
+     */
+    suspend fun visit(friendId: String, knownVersion: String? = null, onPage: (VisitPage) -> Unit = {}): VisitResponse {
+        var starts = 0
+        while (true) {
+            starts++
+            try {
+                readAllPages(friendId, knownVersion, onPage)?.let { return it }
+                if (starts == MAX_STARTS) throw GatewayException("The pages of this visit don't belong together.")
+            } catch (e: GatewayException) {
+                if (e.error?.code != ApiErrorCode.FRIEND_LIBRARY_CHANGED || starts == MAX_STARTS) throw e
+            }
+        }
+    }
+}
+
+/** Returns `null` when the pages don't belong to one visit. */
+private suspend fun VisitApi.readAllPages(friendId: String, knownVersion: String?, onPage: (VisitPage) -> Unit): VisitResponse? {
+    val first = firstPage(friendId, knownVersion)
+    onPage(first)
+    val visit = VisitBuilder(first)
+    if (first.room == null) return VisitResponse(first.version)
+    var next = first.nextPage
+    while (next != null) {
+        val page = nextPage(friendId, next)
+        if (!visit.add(page)) return null
+        onPage(page)
+        next = page.nextPage
+    }
+    return visit.build()
 }

@@ -95,6 +95,27 @@ class RemoteCoverTest {
         for (size in 0 until image.bytes.size) assertNull(Jpeg.rebuild(image.bytes.copyOf(size)), "$size bytes")
     }
 
+    /** A table with other bytes after it can carry any data past the check. */
+    @Test
+    fun rejectsATableWithOtherData() {
+        val image = testImage()
+        val quantization = ByteArray(65) { if (it == 0) 3 else 1 }
+        val huffman = ByteArray(18).also { it[0] = 3; it[1] = 1 }
+        fun rebuild(marker: Int, content: ByteArray) = Jpeg.rebuild(image.bytes.withBefore(0xC0, segment(marker, content)))
+        for (good in listOf(quantization, quantization + quantization, ByteArray(129) { if (it == 0) 0x13 else 1 })) assertNotNull(rebuild(0xDB, good))
+        for (good in listOf(huffman, huffman + huffman)) assertNotNull(rebuild(0xC4, good))
+        assertNotNull(rebuild(0xDD, byteArrayOf(0, 0)))
+        val secret = "SECRET".encodeToByteArray()
+        val broken = listOf(
+            0xDB to quantization + secret, 0xDB to quantization.copyOf(64), 0xDB to ByteArray(0), 0xDB to secret,
+            0xDB to quantization.copyOf().also { it[0] = 0x23 }, 0xDB to quantization.copyOf().also { it[0] = 4 },
+            0xC4 to huffman + secret, 0xC4 to huffman.copyOf(17), 0xC4 to ByteArray(0), 0xC4 to huffman.copyOf().also { it[0] = 0x20 },
+            0xC4 to huffman.copyOf().also { it[0] = 4 }, 0xC4 to ByteArray(17 + 257).also { it[15] = -1; it[16] = 2 },
+            0xDD to byteArrayOf(0, 0) + secret, 0xDD to ByteArray(0),
+        )
+        for ((marker, content) in broken) assertNull(rebuild(marker, content), "$marker with ${content.size} bytes")
+    }
+
     @Test
     fun neverFailsForAnyBytes() {
         val image = testImage(20, 20).bytes

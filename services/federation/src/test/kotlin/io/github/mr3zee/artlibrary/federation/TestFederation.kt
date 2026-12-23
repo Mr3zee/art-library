@@ -7,8 +7,12 @@ import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.common.grpcServer
+import io.github.mr3zee.artlibrary.federation.grpc.withReads
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
+import io.github.mr3zee.artlibrary.federation.v1.SharedItem
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.friends.v1.AcceptLetterRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.Address
@@ -18,6 +22,7 @@ import io.github.mr3zee.artlibrary.friends.v1.ConfirmNewLockRequest
 import io.github.mr3zee.artlibrary.friends.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.friends.v1.CreateInviteResponse
 import io.github.mr3zee.artlibrary.friends.v1.DeclineLetterRequest
+import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
 import io.github.mr3zee.artlibrary.friends.v1.Friends
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.GetFriendsRequest
@@ -29,14 +34,25 @@ import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.RemoveBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveFriendRequest
+import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
 import io.github.mr3zee.artlibrary.friends.v1.SendRequestRequest
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
-import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.opentelemetry.api.OpenTelemetry
+import java.nio.file.Path
+import java.sql.DriverManager
+import java.sql.ResultSet
+import kotlin.io.path.createTempDirectory
+import kotlin.random.Random
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Instant
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
@@ -47,16 +63,6 @@ import kotlinx.rpc.grpc.status
 import kotlinx.rpc.grpc.statusCode
 import kotlinx.rpc.registerService
 import kotlinx.rpc.withService
-import java.nio.file.Path
-import java.sql.DriverManager
-import java.sql.ResultSet
-import kotlin.io.path.createTempDirectory
-import kotlin.random.Random
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.time.Clock
-import kotlin.time.Duration
-import kotlin.time.Instant
 
 /**
  * The federation service with an empty database, fake services behind it, and a gRPC client for it.
@@ -189,12 +195,32 @@ class Person(private val app: TestFederation, val owner: FakeOwner) {
     suspend fun unblock(id: String): Friends = app.friends.removeBlock(RemoveBlockRequest { accountId = me; blockId = id }).friends
     suspend fun unblockAll() = view().blocks.forEach { unblock(it.id) }
 
-    suspend fun visit(friendId: String, version: ByteString? = null): List<ReadFriendLibraryResponse.Part> =
-        app.visits.readFriendLibrary(ReadFriendLibraryRequest {
+    /** Reads one page. */
+    suspend fun page(friendId: String, version: ByteString? = null, token: ByteString? = null): ReadFriendLibraryResponse.Result {
+        require(version == null || token == null)
+        return checkNotNull(app.visits.readFriendLibrary(ReadFriendLibraryRequest {
             accountId = me
             this.friendId = friendId
-            version?.let { knownVersion = it }
-        }).toList().map { checkNotNull(it.part) }
+            version?.let { from = ReadFriendLibraryRequest.From.KnownVersion(it) }
+            token?.let { from = ReadFriendLibraryRequest.From.PageToken(it) }
+        }).result)
+    }
+
+    /** Reads all pages, up to the first failure. The web client also starts again after a change. */
+    suspend fun visit(friendId: String, version: ByteString? = null): VisitResult {
+        val pages = mutableListOf<FriendLibraryPage>()
+        var answer = page(friendId, version)
+        while (true) {
+            when (val result = answer) {
+                is ReadFriendLibraryResponse.Result.Closed -> return VisitResult(pages, result.value.reason)
+                is ReadFriendLibraryResponse.Result.Page -> {
+                    pages += result.value
+                    if (!result.value.presence.hasNextPageToken) return VisitResult(pages, null)
+                    answer = page(friendId, token = result.value.nextPageToken)
+                }
+            }
+        }
+    }
 
     suspend fun cover(friendId: String, itemId: String, size: SharedCoverSize? = null): List<ReadFriendCoverResponse.Part> =
         app.visits.readFriendCover(ReadFriendCoverRequest {
@@ -203,6 +229,45 @@ class Person(private val app: TestFederation, val owner: FakeOwner) {
             this.itemId = itemId
             size?.let { this.size = it }
         }).toList().map { checkNotNull(it.part) }
+}
+
+/** @property reason `null` for a complete library */
+class VisitResult(val pages: List<FriendLibraryPage>, private val reason: RoomClosedReason?) {
+    val version: ByteString get() = pages.first().version
+    val isUnchanged: Boolean get() = pages.single().unchanged
+
+    /** All that the visitor sees. The tokens are different in each visit. */
+    val content: String get() = pages.joinToString("\n") { it.withoutToken().toString() }
+
+    fun closed(): RoomClosedReason? = reason
+
+    fun header(): SharedLibraryHeader {
+        assertTrue(pages.isNotEmpty(), "Closed: $reason")
+        assertTrue(pages.first().presence.hasLibrary)
+        return pages.first().library
+    }
+
+    /** The items with all their reads. */
+    fun items(): List<SharedItem> {
+        assertEquals(null, reason)
+        val items = mutableListOf<SharedItem>()
+        for (page in pages) {
+            assertEquals(items.size, page.firstItem)
+            if (page.continuedReads.isNotEmpty()) items += items.removeLast().let { it.withReads(it.reads + page.continuedReads) }
+            items += page.items
+        }
+        return items
+    }
+}
+
+fun FriendLibraryPage.withoutToken() = FriendLibraryPage {
+    val page = this@withoutToken
+    version = page.version
+    unchanged = page.unchanged
+    if (page.presence.hasLibrary) library = page.library
+    firstItem = page.firstItem
+    continuedReads = page.continuedReads
+    items = page.items
 }
 
 fun address(text: String) = Address {

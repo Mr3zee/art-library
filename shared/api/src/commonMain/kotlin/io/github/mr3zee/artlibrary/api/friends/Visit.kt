@@ -7,10 +7,51 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import kotlinx.serialization.Serializable
 
-/** The response of `GET /api/v1/friends/{friendId}/library`. */
+/**
+ * One page of the room of a friend: the response of `GET /api/v1/friends/{friendId}/library`. A library of any size comes in pages.
+ *
+ * - The request for the first page can have `version`: the version that the client shows. The answer has no [room] and no [nextPage] when the room is
+ *   the same.
+ * - The request for a later page has `page`: the [nextPage] of the page before. All pages of one visit have the same [version].
+ * - After [io.github.mr3zee.artlibrary.api.ApiErrorCode.FRIEND_LIBRARY_CHANGED], start again with the first page.
+ *
+ * The items of all pages come in one order: the first shelf from left to right, the next shelves, and then the wishlist. The numbers in [room] tell
+ * where each item is.
+ */
+@Serializable
+data class VisitPage(
+    /** An opaque text. Send it with the next request for the first page of the same room. */
+    val version: String,
+    /** Only in the first page. */
+    val room: VisitedRoom? = null,
+    /** The number of items in the pages before. */
+    val firstItem: Int = 0,
+    /** More reads of the last item before this page. They follow the reads that the client has. */
+    val continuedReads: List<VisitedRead> = emptyList(),
+    val items: List<VisitedItem> = emptyList(),
+    /** An opaque text. It works only for this visitor and this friend. `null`: this is the last page. */
+    val nextPage: String? = null,
+)
+
+/** The bookcase without its books. */
+@Serializable
+data class VisitedRoom(
+    val ownerDisplayName: String,
+    /** In the order of the bookcase. */
+    val shelves: List<VisitedShelf>,
+    /** The number of items on the wishlist. `null`: the friend doesn't show the wishlist. */
+    val cartItemCount: Int? = null,
+    /** The number of items in all pages. */
+    val itemCount: Int,
+    val customStatuses: List<CustomStatus> = emptyList(),
+)
+
+@Serializable
+data class VisitedShelf(val id: String, val name: String, val itemCount: Int)
+
+/** A complete visit. The client puts it together from each [VisitPage]. */
 @Serializable
 data class VisitResponse(
-    /** An opaque text. Send it with the next request for the same room. */
     val version: String,
     /** `null`: the room is the same as in the version of the request. */
     val library: VisitedLibrary? = null,

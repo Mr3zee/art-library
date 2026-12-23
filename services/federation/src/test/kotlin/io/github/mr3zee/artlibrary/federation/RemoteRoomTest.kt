@@ -1,11 +1,12 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.domain.AccountLimits
-import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 import io.github.mr3zee.artlibrary.domain.Rating
-import io.github.mr3zee.artlibrary.federation.remote.RemoteRoom
-import io.github.mr3zee.artlibrary.federation.remote.readRemoteRoom
+import io.github.mr3zee.artlibrary.federation.remote.RemotePage
+import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
+import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
@@ -19,6 +20,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
@@ -39,6 +41,7 @@ import kotlinx.io.bytestring.ByteString
 /** The checks of the answer of a hostile instance, which can have any value in a valid message. */
 class RemoteRoomTest {
     private val version = ByteString(ByteArray(16) { 7 })
+    private val token = ByteString(9)
 
     private fun edition(title: String = "Title", change: SharedEdition.Builder.() -> Unit = {}) = SharedEdition {
         this.title = title
@@ -53,26 +56,35 @@ class RemoteRoomTest {
             change()
         }
 
-    private fun shelf(id: String, vararg items: String) = SharedShelf {
+    private fun shelf(id: String, items: Int = 0) = SharedShelf {
         this.id = id
         name = "Shelf"
-        itemIds = items.toList()
+        itemCount = items
     }
 
-    private fun header(
-        count: Int,
-        shelves: List<SharedShelf>,
-        cart: List<String>? = null,
-        change: SharedLibraryHeader.Builder.() -> Unit = {},
-    ) = ReadSharedLibraryResponse {
-        part = ReadSharedLibraryResponse.Part.Header(SharedLibraryHeader {
-            ownerDisplayName = "Kim"
-            this.shelves = shelves
-            cart?.let { this.cart = SharedCart { itemIds = it } }
-            itemCount = count
+    private fun start(change: SharedPageStart.Builder.() -> Unit = {}) = ReadSharedLibraryResponse {
+        part = ReadSharedLibraryResponse.Part.Start(SharedPageStart {
             version = this@RemoteRoomTest.version
             change()
         })
+    }
+
+    /** The first page. */
+    private fun first(
+        count: Int,
+        shelves: List<SharedShelf>,
+        cart: Int? = null,
+        next: ByteString? = null,
+        change: SharedLibraryHeader.Builder.() -> Unit = {},
+    ) = start {
+        library = SharedLibraryHeader {
+            ownerDisplayName = "Kim"
+            this.shelves = shelves
+            cart?.let { this.cart = SharedCart { itemCount = it } }
+            itemCount = count
+            change()
+        }
+        next?.let { nextPageToken = it }
     }
 
     private fun batch(vararg items: SharedItem, more: List<SharedItemReads> = emptyList()) = ReadSharedLibraryResponse {
@@ -87,53 +99,101 @@ class RemoteRoomTest {
         reads = List(count) { SharedRead {} }
     }
 
-    private fun read(vararg messages: ReadSharedLibraryResponse, known: ByteString? = null) = readRemoteRoom(messages.toList(), known, "kim")
-    private fun open(vararg messages: ReadSharedLibraryResponse) = assertIs<RemoteRoom.Open>(read(*messages)).room
-    private fun single(item: SharedItem) = open(header(1, listOf(shelf("s", item.id))), batch(item)).batches.single().items.single()
+    private fun read(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null, known: ByteString? = null) =
+        readRemotePage(messages.toList(), place, known, "kim")
+    private fun open(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null) =
+        assertIs<RemotePage.Open>(read(*messages, place = place))
+    private fun single(item: SharedItem) = open(first(1, listOf(shelf("s", 1))), batch(item)).page.items.single()
 
     @Test
     fun rejectsEachErrorInTheStructure() {
-        val good = header(2, listOf(shelf("s", "1")), listOf("2"))
-        assertEquals(listOf("1", "2"), open(good, batch(item("1")), batch(item("2"))).batches.flatMap { it.items }.map { it.id })
+        val good = first(2, listOf(shelf("s", 1)), 1)
+        assertEquals(listOf("1", "2"), open(good, batch(item("1")), batch(item("2"))).page.items.map { it.id })
         val statuses = listOf(SharedCustomStatus { id = "x" })
-        fun custom(id: String) = item("1") { status = SharedStatus { kind = SharedStatus.Kind.CustomStatusId(id) } }
-        assertNotNull(read(header(1, listOf(shelf("s", "1"))) { customStatuses = statuses }, batch(custom("x"))))
-        val one = header(1, listOf(shelf("s", "1")))
+        val one = first(1, listOf(shelf("s", 1)))
         val broken = mapOf(
             "no message" to emptyList(),
-            "no header" to listOf(batch(item("1"))),
-            "header after a batch" to listOf(batch(item("1")), one),
-            "two headers" to listOf(one, batch(item("1")), one),
+            "no start" to listOf(batch(item("1"))),
+            "start after a batch" to listOf(batch(item("1")), one),
+            "two starts" to listOf(one, batch(item("1")), one),
+            "no library in the first page" to listOf(start(), batch(item("1"))),
             "too few items" to listOf(good, batch(item("1"))),
             "too many items" to listOf(one, batch(item("1"), item("2"))),
-            "negative count" to listOf(header(-1, emptyList())),
-            "short version" to listOf(header(0, emptyList()) { version = ByteString(1) }),
+            "no items before another page" to listOf(first(1, listOf(shelf("s", 1)), next = token)),
+            "another page after an empty library" to listOf(first(0, emptyList(), next = token)),
+            "negative count" to listOf(first(-1, emptyList())),
+            "negative count of a shelf" to listOf(first(1, listOf(shelf("s", 2), shelf("t", -1))), batch(item("1"))),
+            "count above the shelves" to listOf(first(2, listOf(shelf("s", 1))), batch(item("1"), item("2"))),
+            "count with an overflow" to listOf(first(0, listOf(shelf("s", Int.MAX_VALUE), shelf("t", Int.MAX_VALUE), shelf("u", 2)))),
+            "short version" to listOf(start { version = ByteString(1); library = SharedLibraryHeader {} }),
+            "empty token" to listOf(first(2, listOf(shelf("s", 2)), next = ByteString()), batch(item("1"))),
+            "long token" to listOf(first(2, listOf(shelf("s", 2)), next = ByteString(ByteArray(257))), batch(item("1"))),
             "same item two times" to listOf(good, batch(item("1"), item("1"))),
-            "same shelf two times" to listOf(header(0, listOf(shelf("s"), shelf("s")))),
-            "same status two times" to listOf(header(0, emptyList()) { customStatuses = statuses + statuses }),
-            "item in two lists" to listOf(header(1, listOf(shelf("s", "1")), listOf("1")), batch(item("1"))),
-            "item two times in a list" to listOf(header(1, listOf(shelf("s", "1", "1"))), batch(item("1"))),
-            "unknown item in a list" to listOf(header(1, listOf(shelf("s", "1", "2"))), batch(item("1"))),
-            "item in no list" to listOf(header(1, listOf(shelf("s"))), batch(item("1"))),
-            "unknown status" to listOf(one, batch(custom("x"))),
+            "same shelf two times" to listOf(first(0, listOf(shelf("s"), shelf("s")))),
+            "same status two times" to listOf(first(0, emptyList()) { customStatuses = statuses + statuses }),
+            "wrong first item" to listOf(start { firstItem = 1; library = SharedLibraryHeader {} }),
             "more reads of an unknown item" to listOf(one, batch(item("1"), more = listOf(more("2", 1)))),
+            "more reads of an earlier item" to listOf(good, batch(item("1"), item("2"), more = listOf(more("1", 1)))),
             "more reads before the item" to listOf(one, batch(more = listOf(more("1", 1))), batch(item("1"))),
+            "more reads of nothing" to listOf(one, batch(more = listOf(more("", 1))), batch(item("1"))),
             "1,001 reads" to listOf(one, batch(item("1", reads = List(1_001) { SharedRead {} }))),
             "1,001 reads in two messages" to listOf(one, batch(item("1", reads = List(1_000) { SharedRead {} })), batch(more = listOf(more("1", 1)))),
-            "501 shelves" to listOf(header(0, List(501) { shelf("s$it") })),
-            "101 statuses" to listOf(header(0, emptyList()) { customStatuses = List(101) { index -> SharedCustomStatus { id = "$index" } } }),
-            "20,001 items" to listOf(header(20_001, listOf(shelf("s", *Array(20_001) { "$it" }))), batch(*Array(20_001) { item("$it") })),
-            "empty ID" to listOf(header(1, listOf(shelf("s", ""))), batch(item(""))),
-            "ID with a path" to listOf(header(1, listOf(shelf("s", "../1"))), batch(item("../1"))),
-            "long ID" to listOf(header(0, listOf(shelf("s".repeat(37))))),
+            "2,501 reads" to listOf(first(3, listOf(shelf("s", 3))), batch(*Array(3) { item("$it", reads = List(834) { SharedRead {} }) })),
+            "501 items" to listOf(first(501, listOf(shelf("s", 501))), batch(*Array(501) { item("$it") })),
+            "101 statuses" to listOf(first(0, emptyList()) { customStatuses = List(101) { index -> SharedCustomStatus { id = "$index" } } }),
+            "empty ID" to listOf(one, batch(item(""))),
+            "ID with a path" to listOf(one, batch(item("../1"))),
+            "long ID" to listOf(first(0, listOf(shelf("s".repeat(37))))),
         )
         for ((name, messages) in broken) assertNull(read(*messages.toTypedArray()), name)
+        assertNotNull(read(first(500, listOf(shelf("s", 500))), batch(*Array(500) { item("$it", reads = List(5) { SharedRead {} }) })))
+    }
+
+    /** Only a size above the contract has this answer. It's not an error of the other instance: a later release can have a higher limit. */
+    @Test
+    fun namesALibraryThatIsTooLarge() {
+        assertEquals(RemotePage.TooLarge, read(first(200_001, listOf(shelf("s", 200_001)), next = token), batch(item("1"))))
+        assertEquals(RemotePage.TooLarge, read(first(0, List(2_001) { shelf("s$it") })))
+        assertIs<RemotePage.Open>(read(first(200_000, List(2_000) { shelf("s$it", 100) }, next = token), batch(item("1"))))
+    }
+
+    /** The pages of one visit fit together. */
+    @Test
+    fun rejectsAPageThatDoesNotFit() {
+        // One item on the shelf and three on the cart.
+        val first = open(first(4, listOf(shelf("s", 1)), 3, next = token), batch(item("1", reads = List(400) { SharedRead {} })))
+        val place = assertNotNull(first.next)
+        assertEquals(RemotePlace(version, 4, 1, 1, "1", 400, token), place)
+        assertEquals(place, RemotePlace.parse(place.toBytes()))
+        fun next(token: ByteString? = this.token, change: SharedPageStart.Builder.() -> Unit = {}) = start {
+            firstItem = 1
+            token?.let { nextPageToken = it }
+            change()
+        }
+        val second = open(next(), batch(more = listOf(more("1", 600))), batch(item("2"), item("3")), place = place)
+        assertEquals(600, second.page.continuedReads.size)
+        assertEquals(1, second.page.firstItem)
+        assertEquals(3 to "3", second.next?.let { it.sentItems to it.lastItem })
+        assertNull(open(next(token = null), batch(item("2"), item("3"), item("4")), place = place).next)
+        val broken = mapOf(
+            "other version" to listOf(next { version = ByteString(ByteArray(16)) }, batch(item("2"))),
+            "other place" to listOf(next { firstItem = 2 }, batch(item("2"))),
+            "library in a later page" to listOf(next { library = SharedLibraryHeader {} }, batch(item("2"))),
+            "unchanged" to listOf(next { unchanged = true }),
+            "nothing" to listOf(next()),
+            "too many items" to listOf(next(token = null), batch(item("2"), item("3"), item("4"), item("5"))),
+            "end before the last item" to listOf(next(token = null), batch(item("2"))),
+            "last item again" to listOf(next(), batch(item("1"))),
+            "1,001 reads in two pages" to listOf(next(), batch(more = listOf(more("1", 601)))),
+            "more reads of another item" to listOf(next(), batch(more = listOf(more("2", 1)))),
+        )
+        for ((name, messages) in broken) assertNull(read(*messages.toTypedArray(), place = place), name)
     }
 
     @Test
     fun acceptsUnchangedOnlyForTheKnownVersion() {
-        val unchanged = header(0, emptyList()) { unchanged = true }
-        assertIs<RemoteRoom.Unchanged>(read(unchanged, known = version))
+        val unchanged = start { unchanged = true }
+        assertIs<RemotePage.Unchanged>(read(unchanged, known = version))
         assertNull(read(unchanged))
         assertNull(read(unchanged, known = ByteString(ByteArray(16))))
         assertNull(read(unchanged, batch(), known = version))
@@ -142,18 +202,19 @@ class RemoteRoomTest {
     @Test
     fun ignoresAMessageOfALaterRelease() {
         val unknown = ReadSharedLibraryResponse {}
-        assertNotNull(read(unknown, header(1, listOf(shelf("s", "1"))), unknown, batch(item("1")), unknown))
+        assertNotNull(read(unknown, first(1, listOf(shelf("s", 1))), unknown, batch(item("1")), unknown))
     }
 
     @Test
     fun usesAFallbackForAWrongValue() {
-        val room = open(header(0, listOf(SharedShelf { id = "s"; name = "\u202E\n" })) {
+        val room = open(first(0, listOf(SharedShelf { id = "s"; name = "\u202E\n" })) {
             ownerDisplayName = "\u200B"
             customStatuses = listOf(SharedCustomStatus { id = "x"; name = "n".repeat(31); color = "red" })
         })
-        assertEquals("kim", room.header.ownerDisplayName)
-        assertEquals("Untitled", room.header.shelves.single().name)
-        assertEquals("n".repeat(30) to "#808080", room.header.customStatuses.single().let { it.name to it.color })
+        val header = assertNotNull(room.page.header)
+        assertEquals("kim", header.ownerDisplayName)
+        assertEquals("Untitled", header.shelves.single().name)
+        assertEquals("n".repeat(30) to "#808080", header.customStatuses.single().let { it.name to it.color })
 
         val wrong = single(item("1", edition(title = "") {
             subtitle = " \u0000 "
@@ -206,17 +267,16 @@ class RemoteRoomTest {
         }
         assertEquals(valid.toString(), single(valid).toString())
         // An item on the cart has no status.
-        assertFalse(open(header(1, emptyList(), listOf("1")), batch(valid)).batches.single().items.single().presence.hasStatus)
+        assertFalse(open(first(1, emptyList(), 1), batch(valid)).page.items.single().presence.hasStatus)
     }
 
     @Test
     fun joinsTheReadsOfOneItem() {
         val room = open(
-            header(2, listOf(shelf("s", "1", "2"))), batch(item("1", reads = List(600) { SharedRead {} }), item("2")),
-            batch(more = listOf(more("1", 300), more("1", 100))),
+            first(2, listOf(shelf("s", 2))), batch(item("1", reads = List(600) { SharedRead {} })),
+            batch(more = listOf(more("1", 300), more("1", 100))), batch(item("2")),
         )
-        assertEquals(listOf(1_000, 0), room.batches.flatMap { it.items }.map { it.reads.size })
-        assertTrue(room.batches.all { it.moreReads.isEmpty() })
+        assertEquals(listOf(1_000, 0), room.page.items.map { it.reads.size })
     }
 
     /** The own limits can rise only with a feature of the contract. */

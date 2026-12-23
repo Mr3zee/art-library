@@ -17,6 +17,7 @@ dependencies {
     testFixturesApi(projects.services.common)
 
     testImplementation(testFixtures(projects.services.common))
+    testImplementation(libs.flyway.core)
     testImplementation(libs.logback.classic)
     testImplementation(libs.opentelemetry.sdk.testing)
 }
@@ -32,6 +33,8 @@ tasks.register<Test>("slowTest") {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform { includeTags("slow") }
+    // The heap of the default container: 60% of 768 MiB.
+    maxHeapSize = "460m"
     mustRunAfter(tasks.test)
 }
 

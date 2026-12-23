@@ -2,15 +2,23 @@
 
 package io.github.mr3zee.artlibrary.federation
 
-import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
+import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
+import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
-import io.github.mr3zee.artlibrary.federation.remote.RemoteRoom
-import io.github.mr3zee.artlibrary.federation.remote.readRemoteRoom
+import io.github.mr3zee.artlibrary.federation.remote.ReadLimits
+import io.github.mr3zee.artlibrary.federation.remote.RemotePage
+import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
+import io.github.mr3zee.artlibrary.federation.remote.SharedLibraryServiceImpl
+import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
+import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import kotlin.test.Test
@@ -19,11 +27,15 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -33,17 +45,25 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
+import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 
 /** What another instance gets from this one. Eve is a friend of Ann and writes her calls by hand. */
 class SharedLibraryServiceTest {
     private class Visit(val app: TestFederation, val ann: Person, val eve: Stranger, val id: Uuid) {
         val owner get() = ann.owner
-        suspend fun library(version: ByteString? = null) = eve.library(id, version = version).toList()
-        suspend fun outcome(version: ByteString? = null) = eve.outcome(eve.library(id, version = version))
+        suspend fun page(version: ByteString? = null, token: ByteString? = null) = eve.library(id, version = version, token = token).toList()
+
+        /** All pages of one visit. */
+        suspend fun pages(): List<List<ReadSharedLibraryResponse>> {
+            val pages = mutableListOf(page())
+            while (true) pages += page(token = pages.last().token() ?: return pages)
+        }
+
+        suspend fun outcome(version: ByteString? = null, token: ByteString? = null) = eve.outcome(eve.library(id, version = version, token = token))
         suspend fun cover(item: String) = eve.outcome(eve.cover(id, item))
 
-        /** Runs [action] when the service checks the library before the message [number]. The end of the stream counts too. */
-        fun beforeMessage(number: Int, action: suspend () -> Unit) {
+        /** Runs [action] for the check [number] of the library. A page has one before its first message and one before its end. */
+        fun beforeCheck(number: Int, action: suspend () -> Unit) {
             app.library.restartCounts()
             app.library.beforeCounter = { if (it == number) action() }
         }
@@ -56,10 +76,32 @@ class SharedLibraryServiceTest {
         Visit(this, ann, eve, id).block()
     }
 
-    private fun List<ReadSharedLibraryResponse>.header() = assertIs<ReadSharedLibraryResponse.Part.Header>(first().part).value
-    private fun List<ReadSharedLibraryResponse>.batches() = drop(1).map { assertIs<ReadSharedLibraryResponse.Part.Batch>(it.part).value }
-    private fun List<ReadSharedLibraryResponse>.bytes() = map { grpcMarshallerOf<ReadSharedLibraryResponse>().encode(it).readByteArray().toList() }
-    private fun largeBook() = FakeBook(reviews = List(60) { "$it".padEnd(10_000, 'x') })
+    /** The messages without the token, which is different each time. */
+    private fun List<ReadSharedLibraryResponse>.bytes() = map { message ->
+        val part = message.part
+        val content = if (part !is ReadSharedLibraryResponse.Part.Start) message else ReadSharedLibraryResponse {
+            this.part = ReadSharedLibraryResponse.Part.Start(SharedPageStart {
+                version = part.value.version
+                unchanged = part.value.unchanged
+                if (part.value.presence.hasLibrary) library = part.value.library
+                firstItem = part.value.firstItem
+            })
+        }
+        listOf(content, message).map { grpcMarshallerOf<ReadSharedLibraryResponse>().encode(it).readByteArray() }.let { it[0].toList() to it[1].size }
+    }
+
+    private fun List<ReadSharedLibraryResponse>.size() = sumOf { grpcMarshallerOf<ReadSharedLibraryResponse>().encode(it).readByteArray().size }
+
+    /** About 300 KB, so a page has one of them. */
+    private fun largeBook() = FakeBook(reviews = List(30) { "$it".padEnd(10_000, 'x') })
+
+    /** The reader of the other instance puts the pages together. */
+    private fun read(pages: List<List<ReadSharedLibraryResponse>>): List<LibraryPage> {
+        var place: RemotePlace? = null
+        return pages.map { messages ->
+            assertIs<RemotePage.Open>(readRemotePage(messages, place, null, "ann")).also { place = it.next }.page
+        }
+    }
 
     /** The condition for the release: hidden and deleted are equal byte for byte, also with an item that the catalog doesn't know. */
     @Test
@@ -68,82 +110,116 @@ class SharedLibraryServiceTest {
         val hidden = listOf(FakeBook(isHidden = true, statusId = owner.statuses[0]), FakeBook(isHidden = true, isOnCart = true))
         val lost = FakeBook(statusId = owner.statuses[1])
         app.catalog.missing += lost.editionId
-        owner.setBooks { listOf(shown[0], hidden[0], shown[1], lost, hidden[1], shown[2]) }
-        val before = library()
-        for (book in hidden + lost) assertFalse(book.id in before.toString() || book.editionId in before.toString())
-        assertFalse(shown.any { it.editionId in before.toString() })
-        owner.setBooks { shown }
-        assertEquals(before.bytes(), library().bytes())
+        // Also with a page for each item.
+        for (maxItems in listOf(500, 1)) {
+            app.library.maxItemsOfPart = maxItems
+            owner.setBooks { listOf(shown[0], hidden[0], shown[1], lost, hidden[1], shown[2]) }
+            val before = pages()
+            for (book in hidden + lost) assertFalse(book.id in before.toString() || book.editionId in before.toString())
+            assertFalse(shown.any { it.editionId in before.toString() })
+            owner.setBooks { shown }
+            assertEquals(before.map { it.bytes() }, pages().map { it.bytes() })
+        }
     }
 
     @Test
-    fun anInvisibleChangeDoesNotEndTheStream() = test {
+    fun anInvisibleChangeDoesNotEndTheVisit() = test {
         // Its rating is a part of the library, so the version of `library` changes.
         val lost = FakeBook(reviews = listOf("Text"))
         app.catalog.missing += lost.editionId
         owner.setBooks { List(4) { largeBook() } + lost }
-        val expected = library()
-        assertEquals(5, expected.size)
-        for (number in 1..6) {
-            beforeMessage(number) {
+        val expected = pages()
+        assertEquals(4, expected.size)
+        for (number in 1..8) {
+            beforeCheck(number) {
                 owner.setBooks { it + FakeBook(isHidden = true) }
                 // The friend doesn't see the item without an edition either.
                 owner.setBooks { books -> books.map { if (it.id == lost.id) it.copy(rating = number) else it } }
             }
-            assertEquals(expected.bytes(), library().bytes(), "message $number")
+            assertEquals(expected.map { it.bytes() }, pages().map { it.bytes() }, "check $number")
         }
     }
 
     @Test
-    fun aVisibleChangeEndsTheStream() = test {
+    fun aVisibleChangeEndsTheVisit() = test {
         val books = List(4) { largeBook() }
         owner.setBooks { books }
-        // Before the first message, the service reads again.
-        beforeMessage(1) { owner.setBooks { it.drop(1) } }
-        assertEquals("4 messages", outcome())
-        for (number in 2..5) {
-            owner.setBooks { books }
-            beforeMessage(number) { owner.hide(books[3]) }
-            assertEquals("ABORTED", outcome(), "message $number")
+        val token = page().token()
+        for (number in 1..2) {
+            for (value in listOf(null, token)) {
+                owner.setBooks { books }
+                beforeCheck(number) { owner.hide(books[3]) }
+                assertEquals("ABORTED", outcome(token = value), "check $number")
+            }
         }
+        app.library.beforeCounter = {}
+        assertEquals("ABORTED", outcome(token = token))
+        assertEquals("ABORTED", outcome(token = ByteString(1)))
+        assertEquals(3, read(pages()).sumOf { it.items.size })
         // It changes all the time.
         app.library.beforeCounter = { owner.rename("Ann $it") }
         assertEquals("ABORTED", outcome())
     }
 
+    /** Each page checks the friendship at its start, before its first message, and before its signature. */
     @Test
-    fun theEndOfTheFriendshipEndsTheStream() = test {
+    fun theEndOfTheFriendshipEndsEachPage() = test {
         owner.setBooks { List(4) { largeBook() } }
         val friendId = ann.friendId("eve")
-        beforeMessage(3) { app.settings.setAccountFederation(SetAccountFederationRequest { accountId = owner.id; enabled = false }) }
-        // The check of the friendship is before the one of the library, so this message still leaves.
-        assertEquals("FRIENDSHIP_PAUSED", outcome())
-        app.settings.setAccountFederation(SetAccountFederationRequest { accountId = owner.id; enabled = true })
+        val token = page().token()
+        suspend fun setFederation(isEnabled: Boolean) =
+            app.settings.setAccountFederation(SetAccountFederationRequest { accountId = owner.id; enabled = isEnabled })
+        for (value in listOf(null, token)) {
+            // The check of the friendship is before the one of the library, so the first message still leaves.
+            beforeCheck(1) { setFederation(false) }
+            assertEquals("FRIENDSHIP_PAUSED", outcome(token = value))
+            assertEquals("FRIENDSHIP_PAUSED", outcome(token = value))
+            setFederation(true)
+        }
         var messages = 0
-        beforeMessage(3) { ann.remove(friendId) }
-        val end = assertFailsWith<FederationException> { eve.library(id).collect { messages++ } }
+        beforeCheck(1) { ann.remove(friendId) }
+        val end = assertFailsWith<FederationException> { eve.library(id, token = token).collect { messages++ } }
         assertEquals(FederationError.NOT_FRIENDS, end.error)
-        assertEquals(3, messages)
-        assertEquals("NOT_FRIENDS", outcome())
+        assertTrue(messages > 0)
+        // A valid token, a wrong one, and none have the same answer.
+        for (value in listOf(null, token, ByteString(1))) assertEquals("NOT_FRIENDS", outcome(token = value))
     }
 
-    /** The friendship ends before the last check. Without it, the caller gets a signed OK for the complete library. */
+    /** A token has no effect for another friendship, another reader, another owner, or another instance. */
     @Test
-    fun checksTheFriendshipBeforeTheEnd() = test {
-        owner.setBooks { listOf(FakeBook()) }
-        val friendId = ann.friendId("eve")
-        beforeMessage(2) { ann.remove(friendId) }
-        assertEquals("NOT_FRIENDS", outcome())
+    fun aTokenWorksOnlyForItsFriendship() = test {
+        app.library.maxItemsOfPart = 1
+        val books = List(3) { FakeBook() }
+        owner.setBooks { books }
+        val token = page().token()
+        assertEquals("2 messages", outcome(token = token))
+        val bob = app.person("bob").also { person -> person.owner.setBooks { books } }
+        val other = Stranger(app, "other.example")
+        val others = listOf(
+            eve to (eve.befriend(ann, "mallory") to "mallory"), eve to (eve.befriend(bob) to "eve"), other to (other.befriend(ann) to "eve"),
+        )
+        for ((caller, friendship) in others) {
+            val (friendshipId, reader) = friendship
+            assertEquals("2 messages", caller.outcome(caller.library(friendshipId, reader)))
+            assertEquals("ABORTED", caller.outcome(caller.library(friendshipId, reader, token = token)))
+        }
+        // A new friendship with the same friend.
+        ann.remove(ann.view().friends.single { it.address.text == "eve@evil.example" }.id)
+        assertEquals("NOT_FRIENDS", outcome(token = token))
+        app.clock.advance(1.days)
+        val newId = eve.befriend(ann)
+        assertEquals("ABORTED", eve.outcome(eve.library(newId, token = token)))
+        assertEquals("2 messages", eve.outcome(eve.library(newId)))
     }
 
     @Test
     fun answersAKnownVersionWithOneMessage() = test {
         owner.setBooks { listOf(FakeBook()) }
-        val version = library().header().version
+        val version = page().start().version
         assertEquals(16, version.size)
-        val same = library(version)
-        assertTrue(same.single().let { listOf(it).header().unchanged })
-        assertEquals("" to 0, same.header().ownerDisplayName to same.header().itemCount)
+        val same = page(version)
+        assertTrue(same.single().let { listOf(it).start().unchanged })
+        assertFalse(same.start().presence.hasLibrary)
         assertEquals("2 messages", outcome(ByteString(ByteArray(16))))
         assertEquals("2 messages", outcome(ByteString(1)))
     }
@@ -152,36 +228,73 @@ class SharedLibraryServiceTest {
     @Test
     fun splitsALargeBook() = test {
         val book = FakeBook(reviews = List(1_000) { "$it".padEnd(10_000, 'é') })
-        owner.setBooks { listOf(FakeBook(), book) }
-        val answer = library()
-        assertTrue(answer.size > 15 && answer.bytes().all { it.size <= 1024 * 1024 }, "${answer.size}")
-        val batches = answer.batches()
-        val reads = batches.flatMap { it.items }.single { it.id == book.id }.reads + batches.flatMap { batch -> batch.moreReads.flatMap { it.reads } }
-        assertEquals(book.reviews, reads.map { it.review })
-        assertIs<RemoteRoom.Open>(readRemoteRoom(answer, null, "ann"))
+        owner.setBooks { listOf(FakeBook(), book, FakeBook()) }
+        val pages = pages()
+        assertTrue(pages.size > 40 && pages.all { it.size() <= 1024 * 1024 && it.size <= 64 }, "${pages.size}")
+        val read = read(pages)
+        assertEquals(owner.books.map { it.id }, read.flatMap { it.items }.map { it.id })
+        assertEquals(book.reviews, read.flatMap { page -> page.continuedReads + page.items.flatMap { it.reads } }.map { it.review })
     }
 
-    /** The largest header of v1 fits into one message, and the reader accepts it. */
+    /** The page with the largest header of v1 is below the limits, and the reader accepts it. */
     @Test
     fun sendsTheLargestLibrary() = test {
         owner.setBooks { List(20_000) { FakeBook() } }
-        owner.extraShelves = 499
-        val answer = library()
-        assertTrue(answer.bytes().all { it.size <= 1024 * 1024 })
-        assertEquals(20_000, assertIs<RemoteRoom.Open>(readRemoteRoom(answer, null, "ann")).room.header.itemCount)
+        owner.extraShelves = 1_999
+        val pages = pages()
+        assertTrue(pages.all { it.size() <= 1024 * 1024 && it.size <= 64 })
+        assertEquals(20_000, read(pages).sumOf { it.items.size })
+        assertEquals(40, pages.size)
+        owner.setBooks { books -> books + List(180_000) { FakeBook() } }
+        assertEquals(200_000, page().start().library.itemCount)
         owner.setBooks { it + FakeBook() }
         assertEquals("LIBRARY_TOO_LARGE", outcome())
     }
 
     @Test
+    fun limitsThePagesOfOneFriendship() = test {
+        app.library.maxItemsOfPart = 1
+        owner.setBooks { listOf(FakeBook(), FakeBook()) }
+        val token = page().token()
+        repeat(ReadLimits.PAGES) { assertEquals("2 messages", outcome(token = token)) }
+        assertEquals("RATE_LIMITED", outcome(token = token))
+        // A wrong token counts too, and the first pages have their own limit.
+        assertEquals("RATE_LIMITED", outcome(token = ByteString(1)))
+        assertEquals("2 messages", outcome())
+    }
+
+    /** A peer that doesn't take its page loses it after some seconds. Before that, it holds only the memory of one page. */
+    @Test
+    fun aStalledPageEnds() = test {
+        owner.setBooks { List(3) { largeBook() } }
+        val memory = VisitMemory(16, 8, 100.milliseconds) { throw FederationException(FederationError.RATE_LIMITED) }
+        val libraries = SharedLibraryServiceImpl(
+            app.contact.messages, OwnLibraries(app.library.sharingService, app.catalog), memory, PageTokens(), sendTimeLimit = 1.seconds,
+        )
+        val request = ReadSharedLibraryRequest { friendshipId = ByteString(id.toByteArray()); readerUserName = "eve" }
+        val time = measureTime {
+            val end = assertFailsWith<FederationException> {
+                libraries.readLibrary(eve.caller, request).collect {
+                    assertTrue(memory.usedMib in 1..7, "${memory.usedMib}")
+                    awaitCancellation()
+                }
+            }
+            assertEquals(FederationError.ABORTED, end.error)
+        }
+        assertTrue(time < 10.seconds, "$time")
+        assertEquals(0, memory.usedMib)
+        assertTrue(libraries.readLibrary(eve.caller, request).toList().size > 1)
+    }
+
+    @Test
     fun limitsTheReadsOfOneFriendship() = test {
         owner.setBooks { listOf(FakeBook()) }
-        val version = library().header().version
+        val version = page().start().version
         val bob = app.person("bob")
         val other = Stranger(app, "other.example")
         val otherId = other.befriend(bob)
         repeat(29) { assertEquals("2 messages", outcome()) }
-        val limited = assertFailsWith<FederationException> { library() }
+        val limited = assertFailsWith<FederationException> { page() }
         assertEquals(FederationError.RATE_LIMITED, limited.error)
         assertTrue(checkNotNull(limited.retryAfter) in 1.minutes..10.minutes)
         // A wrong version doesn't open another way, and each try counts.
@@ -250,14 +363,14 @@ class SharedLibraryServiceTest {
     fun aReadLeavesNoTrace() = test {
         val book = FakeBook()
         owner.setBooks { listOf(book) }
-        library()
+        page()
         fun dump() = app.select("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1") { it.getString(1) }
             .associateWith { table -> app.select("SELECT to_jsonb(t) FROM \"$table\" t") { it.getString(1) }.sorted() }
 
         val before = dump()
         val view = ann.view()
         app.clock.advance(1.hours)
-        library(library().header().version)
+        page(page().start().version)
         cover(book.id)
         cover("unknown")
         eve.outcome(eve.library(Uuid.random()))
@@ -265,22 +378,33 @@ class SharedLibraryServiceTest {
         assertEquals(view, ann.view())
     }
 
-    /** A hostile owner of many domains gets only a part of the memory, and the other friends still get an answer. */
+    /** A hostile owner of many domains gets only a part of the memory, and the other friends still get an answer. The pools are the real ones. */
     @Test
     fun oneOwnerHasOnlyAPartOfTheMemory() = runBlocking {
-        val memory = VisitMemory(256, 128, 100.milliseconds) { throw FederationException(FederationError.RATE_LIMITED) }
-        val done = CompletableDeferred<Unit>()
-        coroutineScope {
-            repeat(2) { launch { memory.reserve("evil.example") { done.await() } } }
-            delay(50.milliseconds)
-            assertEquals(FederationError.RATE_LIMITED, assertFailsWith<FederationException> { memory.reserve("evil.example") {} }.error)
-            // Two other owners at the same time.
-            memory.reserve("b.example") { memory.reserve("c.example") {} }
-            done.complete(Unit)
+        for ((total, share) in listOf(57 to 28, 112 to 56, 256 to 128)) {
+            val memory = VisitMemory(total, share, 100.milliseconds) { throw FederationException(FederationError.RATE_LIMITED) }
+            val done = CompletableDeferred<Unit>()
+            coroutineScope {
+                val pages = share / 8
+                repeat(pages) { launch { memory.reserve("evil.example") { done.await() } } }
+                delay(50.milliseconds)
+                assertEquals(FederationError.RATE_LIMITED, assertFailsWith<FederationException> { memory.reserve("evil.example") {} }.error)
+                assertEquals(pages * 8, memory.usedMib)
+                // Other owners at the same time.
+                memory.reserve("b.example") { memory.reserve("c.example") { memory.reserve("d.example") {} } }
+                done.complete(Unit)
+            }
+            assertEquals(0, memory.usedMib)
+            // A page above the share gets the complete share, and never the complete pool.
+            memory.reserve("evil.example") {
+                it.resizeTo(Long.MAX_VALUE / 2)
+                assertEquals(share, memory.usedMib)
+                memory.reserve("b.example") {}
+            }
+            assertEquals(0, memory.usedMib)
         }
-        memory.reserve("evil.example") { it.resizeTo(1) }
-        // A room above the share gets the complete share.
-        memory.reserve("evil.example") { it.resizeTo(Long.MAX_VALUE / 2) }
-        memory.reserve("b.example") { memory.reserve("c.example") { memory.reserve("d.example") { memory.reserve("e.example") {} } } }
     }
 }
+
+private fun List<ReadSharedLibraryResponse>.start() = assertIs<ReadSharedLibraryResponse.Part.Start>(first().part).value
+private fun List<ReadSharedLibraryResponse>.token(): ByteString? = start().let { if (it.presence.hasNextPageToken) it.nextPageToken else null }

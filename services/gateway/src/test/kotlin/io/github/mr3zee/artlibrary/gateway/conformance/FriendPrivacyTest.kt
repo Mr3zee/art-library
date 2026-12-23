@@ -2,9 +2,11 @@ package io.github.mr3zee.artlibrary.gateway.conformance
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
+import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
@@ -14,7 +16,6 @@ import io.github.mr3zee.artlibrary.friends.v1.RoomClosed
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
-import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TOKEN
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
@@ -23,13 +24,6 @@ import io.github.mr3zee.artlibrary.gateway.gatewayRoutes
 import io.github.mr3zee.artlibrary.gateway.loggedEvents
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.ktor.http.encodeURLParameter
-import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.flow
-import kotlinx.io.bytestring.ByteString
-import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.asException
 import java.io.ByteArrayOutputStream
 import java.io.IOException
 import java.net.URI
@@ -45,6 +39,13 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.io.bytestring.ByteString
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
 
 /** The ID of the friend and of the item in each request. */
 private const val ID = "3b1c1e5e-0000-4000-8000-00000000f41e"
@@ -119,12 +120,8 @@ class FriendPrivacyTest {
 
     private fun covers(stream: CoverStream) = object : VisitService by unused() {
         override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = flow(stream)
-        override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow {
-            emit(
-                ReadFriendLibraryResponse {
-                    part = ReadFriendLibraryResponse.Part.Closed(RoomClosed { reason = RoomClosedReason.NOT_FRIENDS })
-                },
-            )
+        override suspend fun readFriendLibrary(message: ReadFriendLibraryRequest) = ReadFriendLibraryResponse {
+            result = ReadFriendLibraryResponse.Result.Closed(RoomClosed { reason = RoomClosedReason.NOT_FRIENDS })
         }
     }
 
@@ -188,12 +185,11 @@ class FriendPrivacyTest {
     @Test
     fun visitWithSuccessHasNoIdInLogsAndTelemetry() {
         val visits = object : VisitService by unused() {
-            override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow {
-                emit(
-                    ReadFriendLibraryResponse {
-                        part = ReadFriendLibraryResponse.Part.Header(SharedLibraryHeader { version = ByteString(ByteArray(16)) })
-                    },
-                )
+            override suspend fun readFriendLibrary(message: ReadFriendLibraryRequest) = ReadFriendLibraryResponse {
+                result = ReadFriendLibraryResponse.Result.Page(FriendLibraryPage {
+                    version = ByteString(ByteArray(16))
+                    library = SharedLibraryHeader {}
+                })
             }
 
             override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = flow {
@@ -201,8 +197,8 @@ class FriendPrivacyTest {
                 emit(chunk(1_000))
             }
         }
-        val telemetry = record(requests = 2, visits) { gateway ->
-            for (path in listOf("library?version=$VERSION", "items/$ID/cover?size=small")) {
+        val telemetry = record(requests = 3, visits) { gateway ->
+            for (path in listOf("library?version=$VERSION", "library?page=$VERSION", "items/$ID/cover?size=small")) {
                 assertEquals(200, gateway.send("GET", "/api/v1/friends/$ID/$path").first, path)
             }
         }
@@ -235,7 +231,7 @@ class FriendPrivacyTest {
     }
 
     private fun failingVisits(code: GrpcStatusCode) = object : VisitService {
-        override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow { throw code.asException("text") }
+        override suspend fun readFriendLibrary(message: ReadFriendLibraryRequest): ReadFriendLibraryResponse = throw code.asException("text")
         override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = flow { throw code.asException("text") }
     }
 }

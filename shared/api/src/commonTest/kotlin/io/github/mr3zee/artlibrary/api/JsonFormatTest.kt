@@ -15,10 +15,13 @@ import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.NewLock
 import io.github.mr3zee.artlibrary.api.friends.SendFriendRequest
 import io.github.mr3zee.artlibrary.api.friends.SentRequest
+import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
+import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
+import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -29,15 +32,15 @@ import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
-import kotlinx.serialization.KSerializer
-import kotlinx.serialization.SerializationException
-import kotlinx.serialization.descriptors.elementNames
-import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.time.Instant
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.elementNames
+import kotlinx.serialization.json.Json
 
 /** The JSON that other clients depend on. */
 class JsonFormatTest {
@@ -136,6 +139,9 @@ class JsonFormatTest {
     fun visitHasOnlyTheKnownFields() {
         fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
         assertEquals(setOf("ownerDisplayName", "shelves", "cart", "items", "customStatuses"), names(VisitedLibrary.serializer()))
+        assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "nextPage"), names(VisitPage.serializer()))
+        assertEquals(setOf("ownerDisplayName", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
+        assertEquals(setOf("id", "name", "itemCount"), names(VisitedShelf.serializer()))
         assertEquals(setOf("id", "edition", "status", "format", "reads"), names(VisitedItem.serializer()))
         assertEquals(setOf("date", "rating", "review"), names(VisitedRead.serializer()))
         assertEquals(

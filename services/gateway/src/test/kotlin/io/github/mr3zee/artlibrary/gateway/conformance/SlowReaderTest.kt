@@ -2,10 +2,10 @@ package io.github.mr3zee.artlibrary.gateway.conformance
 
 import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
-import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
@@ -23,15 +23,13 @@ import io.github.mr3zee.artlibrary.library.v1.Shelf
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.http.encodeURLParameter
 import io.netty.util.internal.PlatformDependent
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
 import java.io.IOException
 import java.net.Socket
-import org.junit.jupiter.api.Tag
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import org.junit.jupiter.api.Tag
 
 /** A browser that doesn't read a complete library must not hold the memory of the gateway. */
 @Tag("timing")
@@ -40,20 +38,17 @@ class SlowReaderTest {
     private val text = "r".repeat(7_000)
 
     private val visits = object : VisitService by unused() {
-        override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow {
-            emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Header(SharedLibraryHeader { itemCount = 2_000 }) })
-            repeat(40) {
-                val batch = SharedLibraryBatch {
-                    items = List(50) {
-                        SharedItem {
-                            id = "i"
-                            edition = SharedEdition { title = "T" }
-                            reads = listOf(SharedRead { review = text })
-                        }
+        override suspend fun readFriendLibrary(message: ReadFriendLibraryRequest) = ReadFriendLibraryResponse {
+            result = ReadFriendLibraryResponse.Result.Page(FriendLibraryPage {
+                library = SharedLibraryHeader { itemCount = 2_000 }
+                items = List(2_000) {
+                    SharedItem {
+                        id = "i"
+                        edition = SharedEdition { title = "T" }
+                        reads = listOf(SharedRead { review = text })
                     }
                 }
-                emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Batch(batch) })
-            }
+            })
         }
     }
 

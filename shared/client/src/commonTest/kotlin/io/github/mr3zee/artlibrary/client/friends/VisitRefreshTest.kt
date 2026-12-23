@@ -23,7 +23,8 @@ class VisitRefreshTest {
     fun asksAgainAndCloses() {
         assertEquals(start + 5.minutes, refresh.nextRequestAt)
         assertEquals(start + 6.minutes, refresh.closesAt)
-        for (error in listOf(offline, noConnection)) {
+        val changed = error(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED)
+        for (error in listOf(offline, noConnection, changed, error(409, ApiErrorCode.FRIEND_LOCK_CHECK))) {
             val failedAt = start + 5.minutes + 10.seconds
             val second = assertNotNull(refresh.afterFailure(error, failedAt))
             assertEquals(failedAt + 30.seconds, second.nextRequestAt)

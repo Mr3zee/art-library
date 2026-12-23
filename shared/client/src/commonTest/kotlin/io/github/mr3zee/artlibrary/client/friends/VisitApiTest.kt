@@ -1,0 +1,109 @@
+package io.github.mr3zee.artlibrary.client.friends
+
+import io.github.mr3zee.artlibrary.api.ApiError
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.friends.VisitPage
+import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
+import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.api.friends.VisitedRead
+import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
+import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
+import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.GatewayException
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNotNull
+import kotlinx.coroutines.test.runTest
+
+/** How the client puts the pages of a visit together. The other instance can be hostile, and the gateway stores nothing about a visit. */
+class VisitApiTest {
+    /** Gives [answers] one after the other. */
+    private class Pages(private vararg val answers: () -> VisitPage) : VisitApi {
+        val requests = mutableListOf<String>()
+
+        private fun answer(request: String): VisitPage {
+            requests += request
+            return answers[requests.size - 1]()
+        }
+
+        override suspend fun firstPage(friendId: String, knownVersion: String?) = answer("first $knownVersion")
+        override suspend fun nextPage(friendId: String, page: String) = answer("next $page")
+    }
+
+    private fun item(id: String, status: StatusRef? = null, reads: Int = 0) =
+        VisitedItem(id, VisitedEdition(id), status, reads = List(reads) { VisitedRead(rating = 1) })
+
+    private fun room(vararg shelves: Int, cart: Int? = null) = VisitedRoom(
+        "Kim", shelves.mapIndexed { index, count -> VisitedShelf("s$index", "Shelf", count) }, cart, shelves.sum() + (cart ?: 0),
+        listOf(CustomStatus("c", "Lent", "#112233")),
+    )
+
+    private fun fail(code: ApiErrorCode): Nothing = throw GatewayException(code.name, 409, ApiError(code, code.name))
+    private val changed: () -> VisitPage = { fail(ApiErrorCode.FRIEND_LIBRARY_CHANGED) }
+
+    @Test
+    fun putsThePagesTogether() = runTest {
+        val api = Pages(
+            { VisitPage("v", room(1, 0, 2, cart = 1), items = listOf(item("1"), item("2", reads = 2)), nextPage = "p1") },
+            { VisitPage("v", firstItem = 2, continuedReads = List(3) { VisitedRead(rating = 2) }, nextPage = "p2") },
+            { VisitPage("v", firstItem = 2, continuedReads = List(1) { VisitedRead(rating = 3) }, items = listOf(item("3"), item("4"))) },
+        )
+        val pages = mutableListOf<Int>()
+        val library = assertNotNull(api.visit("f") { pages += it.firstItem }.library)
+        assertEquals(listOf("first null", "next p1", "next p2"), api.requests)
+        assertEquals(listOf(0, 2, 2), pages)
+        assertEquals(listOf(listOf("1"), emptyList(), listOf("2", "3")), library.shelves.map { it.itemIds })
+        assertEquals(listOf("4"), library.cart)
+        assertEquals(listOf(1, 1, 2, 2, 2, 3), library.items[1].reads.map { it.rating })
+    }
+
+    @Test
+    fun startsAgainAfterAChange() = runTest {
+        val first = { VisitPage("v", room(2), items = listOf(item("1")), nextPage = "p") }
+        val api = Pages(first, changed, { VisitPage("w", room(1), items = listOf(item("3"))) })
+        val visit = api.visit("f", "u")
+        assertEquals("w" to listOf("3"), visit.version to visit.library?.items?.map { it.id })
+        assertEquals(listOf("first u", "next p", "first u"), api.requests)
+
+        // It never stops changing: three starts, and then a clear error.
+        val busy = Pages(first, changed, first, changed, changed, first)
+        assertEquals(ApiErrorCode.FRIEND_LIBRARY_CHANGED, assertFailsWith<GatewayException> { busy.visit("f") }.error?.code)
+        assertEquals(5, busy.requests.size)
+        // Another error ends the visit at once.
+        val ended = Pages(first, { fail(ApiErrorCode.NOT_FRIENDS) })
+        assertEquals(ApiErrorCode.NOT_FRIENDS, assertFailsWith<GatewayException> { ended.visit("f") }.error?.code)
+        // The first version is back.
+        assertEquals(VisitResponse("u"), Pages(first, changed, { VisitPage("u") }).visit("f", "u"))
+    }
+
+    @Test
+    fun rejectsPagesThatDoNotFit() = runTest {
+        val first = { VisitPage("v", room(3), items = listOf(item("1")), nextPage = "p") }
+        val wrong = listOf(
+            VisitPage("w", firstItem = 1, items = listOf(item("2"), item("3"))),
+            VisitPage("v", firstItem = 0, items = listOf(item("2"), item("3"))),
+            VisitPage("v", firstItem = 1, nextPage = "p"),
+            VisitPage("v", firstItem = 1, items = listOf(item("2"))),
+        )
+        for (page in wrong) {
+            val api = Pages(first, { page }, first, { page }, first, { page })
+            assertFailsWith<GatewayException> { api.visit("f") }
+            assertEquals(6, api.requests.size)
+        }
+    }
+
+    /** Only the client sees all pages. The user interface needs different IDs. */
+    @Test
+    fun removesARepeatedItemAndAnUnknownStatus() = runTest {
+        val api = Pages(
+            { VisitPage("v", room(2, 1), items = listOf(item("1", StatusRef.Custom("c")), item("2", StatusRef.Custom("x"))), nextPage = "p") },
+            { VisitPage("v", firstItem = 2, items = listOf(item("1"))) },
+        )
+        val library = assertNotNull(api.visit("f").library)
+        assertEquals(listOf(listOf("1", "2"), emptyList()), library.shelves.map { it.itemIds })
+        assertEquals(listOf(StatusRef.Custom("c"), null), library.items.map { it.status })
+    }
+}

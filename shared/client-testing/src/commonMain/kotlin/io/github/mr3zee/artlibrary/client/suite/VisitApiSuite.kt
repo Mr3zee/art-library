@@ -115,13 +115,58 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(1, visit(changed.version).library?.items?.size)
     }
 
-    /** The limit of the contract between instances applies on one instance too. */
+    // The pages of a large library.
+
+    /** Adds one book with long reviews, so the library has some pages. A page has at most 384 KiB. */
+    private suspend fun addLargeBook(): String = add("Large").also { id ->
+        person("ann") { repeat(50) { library.addRead(id, ReadRequest("2025", rating = 1, review = "$it".padEnd(10_000, 'ж'))) } }
+    }
+
     @Test
-    fun rejectsTooLargeLibrary() = test {
-        person("ann") { repeat(499) { library.createShelf("Shelf", 0) } }
-        assertEquals(500, room().shelves.size)
-        person("ann") { library.createShelf("Shelf", 0) }
-        assertError(409, ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE) { visit() }
+    fun largeLibraryHasPages() = test {
+        addLargeBook()
+        add("Second")
+        val friend = friend("bob", "ann").id
+        person("bob") {
+            val pages = mutableListOf(visits.firstPage(friend))
+            while (true) pages += visits.nextPage(friend, pages.last().nextPage ?: break)
+            assertTrue(pages.size in 3..6, "${pages.size}")
+            assertEquals(1, pages.map { it.version }.toSet().size)
+            assertEquals(2, pages.first().room?.itemCount)
+            assertTrue(pages.drop(1).all { it.room == null })
+            val reads = pages.flatMap { page -> page.continuedReads + page.items.flatMap { it.reads } }
+            val visit = visits.visit(friend)
+            assertEquals(visit.library?.items?.flatMap { it.reads }, reads)
+            assertEquals(52, reads.size)
+            assertEquals(listOf("Large", "Second"), visit.library?.items?.map { it.edition.title })
+            // The same request again, for example after a lost answer.
+            val again = visits.nextPage(friend, assertNotNull(pages.first().nextPage))
+            assertEquals(pages[1].copy(nextPage = null), again.copy(nextPage = null))
+        }
+    }
+
+    /** Each page checks the friendship and the version again. */
+    @Test
+    fun eachPageHasTheChecksOfTheFirstOne() = test {
+        addLargeBook()
+        val second = add("Second")
+        befriend("ann", "cat")
+        val friend = friend("bob", "ann").id
+        val page = person("bob") { assertNotNull(visits.firstPage(friend).nextPage) }
+        val other = friend("cat", "ann").id
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("cat") { visits.nextPage(other, page) } }
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, "wrong") } }
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("cat") { visits.nextPage(friend, page) } }
+
+        // A change of a hidden book is invisible.
+        hide(add("Hidden"))
+        person("bob") { visits.nextPage(friend, page) }
+        hide(second)
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, page) } }
+
+        val own = friend("ann", "bob").id
+        person("ann") { friends.removeFriend(own) }
+        for (text in listOf(page, "wrong")) assertError(404, ApiErrorCode.NOT_FRIENDS) { person("bob") { visits.nextPage(friend, text) } }
     }
 
     @Test
