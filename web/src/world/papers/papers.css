@@ -269,7 +269,8 @@
 }
 
 .label-editor input::placeholder {
-  color: var(--color-ink-faded);
+  color: var(--color-ink-pencil);
+  opacity: 1;
   font-weight: 400;
 }
 

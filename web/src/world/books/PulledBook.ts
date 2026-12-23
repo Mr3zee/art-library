@@ -19,6 +19,7 @@ import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { CameraRig } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
+import type { Rect } from '../papers/rect.ts'
 import type { BookField } from './BookField.ts'
 import { HEAD_STIFFNESS, ribbonPlace } from './BookInstances.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
@@ -77,6 +78,11 @@ export class PulledBook {
   private tab: Mesh | null = null
   private picture: CoverPicture | null = null
   private ink: CanvasTexture | null = null
+  /** The place of the picture on the window, for the size of the window that it was drawn for. */
+  private inkPlace: { rect: Rect; width: number; height: number } | null = null
+  /** The elements with the real text. */
+  private layer: HTMLElement | null = null
+  private isCovered = false
   private start: Pose | null = null
   private book: BookView | null = null
   private isOpen = false
@@ -173,8 +179,13 @@ export class PulledBook {
     this.motor.start(this.step)
   }
 
-  /** The text of the pages as a picture. The layer with the real text covers it while the reader reads. */
-  setInk(canvas: HTMLCanvasElement) {
+  /**
+   * The text of the pages as a picture. The layer with the real text takes its place while the reader reads.
+   *
+   * @param rect the place of the picture on the window
+   */
+  setInk(canvas: HTMLCanvasElement, rect: Rect) {
+    this.inkPlace = { rect, width: window.innerWidth, height: window.innerHeight }
     this.ink?.dispose()
     this.ink = new CanvasTexture(canvas)
     this.ink.premultiplyAlpha = true
@@ -186,18 +197,45 @@ export class PulledBook {
     if (this.materials.ink.uInkShare.value > 0) this.motor.redraw()
   }
 
-  /** Hides the picture of the text when the real text is there. */
-  showInk(isVisible: boolean) {
-    const share = isVisible ? 1 : 0
-    if (this.materials.ink.uInkShare.value === share) return
-    this.materials.ink.uInkShare.value = share
+  /** The page with the real text, or `null` when it goes away. */
+  setLayer(layer: HTMLElement | null) {
+    this.layer = layer
     this.motor.redraw()
+  }
+
+  /** A paper or the stamp is over the pages, so the 3D scene must have the text. */
+  setCovered(isCovered: boolean) {
+    this.isCovered = isCovered
+    this.motor.redraw()
+  }
+
+  /** The 3D scene has the text now, and not the layer. */
+  get hasText(): boolean {
+    return this.materials.ink.uInkShare.value > 0
+  }
+
+  /**
+   * Shows the text or its picture. The engine calls it right before it draws a frame, so both change at the same time.
+   *
+   * @param ratio pixels of the canvas for one CSS pixel
+   */
+  showText(ratio: number) {
+    const { uInkShare, uInkPlace } = this.materials.ink
+    const isPicture = !this.isReading || this.isCovered
+    uInkShare.value = isPicture ? 1 : 0
+    const { inkPlace, layer } = this
+    const isAtRest = this.isReading && this.rig.isStill && inkPlace?.width === window.innerWidth && inkPlace.height === window.innerHeight
+    if (isAtRest) {
+      const { left, top, width, height } = inkPlace.rect
+      uInkPlace.value.set(left, inkPlace.height - top - height, width, height).multiplyScalar(ratio)
+    } else uInkPlace.value.setZ(0)
+    const text = String(isPicture)
+    if (layer && layer.dataset['picture'] !== text) layer.dataset['picture'] = text
   }
 
   private setReading(isReading: boolean) {
     if (this.isReading === isReading) return
     this.isReading = isReading
-    if (!isReading) this.showInk(true)
     this.onRead(isReading)
   }
 

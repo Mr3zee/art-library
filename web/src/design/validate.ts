@@ -1,4 +1,4 @@
-import { contrast, luminance, READABLE_CONTRAST } from './contrast.ts'
+import { contrast, contrastOf, luminance, READABLE_CONTRAST } from './contrast.ts'
 import { isFontFamily } from './fonts.ts'
 import { tokenSchema, type Design, type TokenName, type TokenSpec } from './schema.ts'
 
@@ -28,6 +28,13 @@ export function findDesignProblems(design: unknown): string[] {
       problems.push(`${ink} must have a contrast of at least ${String(READABLE_CONTRAST)} on ${paper}.`)
     }
   }
+  const share = tokens['light.night-page']
+  for (const [ink, paper] of NIGHT_PAIRS) {
+    const [first, second] = [tokens[ink], tokens[paper]]
+    if (isColor(first) && isColor(second) && typeof share === 'number' && contrastOf(luminance(first), luminance(second) * share) < READABLE_CONTRAST) {
+      problems.push(`${ink} must have a contrast of at least ${String(READABLE_CONTRAST)} on ${paper} with the lamp off.`)
+    }
+  }
   return problems
 }
 
@@ -42,7 +49,17 @@ const READABLE_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
   ['color.ink.pencil', 'color.paper.base'],
   ['color.ink.pencil', 'color.paper.card'],
   ['color.ink.pencil', 'color.paper.slip'],
+  ['color.ink.stamp', 'color.paper.light'],
+  ['color.ink.stamp', 'color.paper.card'],
+  ['color.ink.stamp', 'color.paper.slip'],
+  ['color.ink.faded', 'color.paper.light'],
+  ['color.ink.faded', 'color.paper.card'],
 ]
+
+/** The papers in front of the reader. */
+const READING_PAPERS = ['color.paper.light', 'color.paper.card', 'color.paper.slip'] as const
+const NIGHT_INKS = ['color.night-ink.print', 'color.night-ink.faded', 'color.night-ink.pen', 'color.night-ink.stamp', 'color.night-ink.pencil'] as const
+const NIGHT_PAIRS = NIGHT_INKS.flatMap((ink) => READING_PAPERS.map((paper) => [ink, paper] as const))
 
 export function parseDesign(design: unknown): Design {
   const problems = findDesignProblems(design)

@@ -46,6 +46,10 @@ export class CameraRig {
     return this.x.target
   }
 
+  get isStill(): boolean {
+    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest
+  }
+
   get canPan(): boolean {
     return (this.framing?.stops.length ?? 0) > 1
   }

@@ -1,3 +1,4 @@
+import type { Rect } from '../papers/rect.ts'
 import { graphemes } from './textFit.ts'
 
 /**
@@ -8,16 +9,20 @@ import { graphemes } from './textFit.ts'
  * has no text nodes, so it shows its value, or an element with `data-ink` has the same text for the picture.
  *
  * @param scale pixels of the canvas for one CSS pixel
+ * @returns the place of the picture on the window. Its edges are at whole pixels of the screen.
  */
-export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: number) {
+export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: number): Rect {
   const area = root.getBoundingClientRect()
-  canvas.width = Math.max(1, Math.round(area.width * scale))
-  canvas.height = Math.max(1, Math.round(area.height * scale))
+  const left = Math.floor(area.left * scale)
+  const top = Math.floor(area.top * scale)
+  canvas.width = Math.max(1, Math.ceil(area.right * scale) - left)
+  canvas.height = Math.max(1, Math.ceil(area.bottom * scale) - top)
   const context = canvas.getContext('2d')
-  if (!context) return
-  context.setTransform(canvas.width / Math.max(1, area.width), 0, 0, canvas.height / Math.max(1, area.height), 0, 0)
-  context.translate(-area.left, -area.top)
-  paintElement(context, root)
+  if (context) {
+    context.setTransform(scale, 0, 0, scale, -left, -top)
+    paintElement(context, root)
+  }
+  return { left: left / scale, top: top / scale, width: canvas.width / scale, height: canvas.height / scale }
 }
 
 function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
@@ -39,6 +44,7 @@ function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
     context.clip()
   }
   paintBorders(context, box, style)
+  if (style.outlineStyle === 'solid') paintOutline(context, box, style)
   if (element.dataset['rules'] !== undefined) paintRules(context, element, box, style)
   if (element instanceof HTMLInputElement) paintValue(context, element, box, style)
   for (const child of element.childNodes) {
@@ -93,6 +99,21 @@ function paintBorders(context: CanvasRenderingContext2D, box: DOMRect, style: CS
     context.fillStyle = style.borderBottomColor
     context.fillRect(box.left, box.bottom - bottom, box.width, bottom)
   }
+}
+
+/** The line around the element with the focus of the keyboard. */
+function paintOutline(context: CanvasRenderingContext2D, box: DOMRect, style: CSSStyleDeclaration) {
+  const width = parseFloat(style.outlineWidth)
+  if (!(width > 0)) return
+  const out = parseFloat(style.outlineOffset) + width / 2
+  const size = { width: box.width + 2 * out, height: box.height + 2 * out }
+  const isRound = style.borderTopLeftRadius.endsWith('%')
+  const radius = isRound ? Math.min(size.width, size.height) / 2 : Math.max(0, (parseFloat(style.borderTopLeftRadius) || 0) + out)
+  context.strokeStyle = style.outlineColor
+  context.lineWidth = width
+  context.beginPath()
+  context.roundRect(box.left - out, box.top - out, size.width, size.height, radius)
+  context.stroke()
 }
 
 /** The lines of the library card. CSS draws the same lines as a background that scrolls with the text. */

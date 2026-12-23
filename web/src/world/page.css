@@ -7,20 +7,29 @@
   font-family: var(--font-print);
   font-size: var(--size-page-text);
   line-height: 1.3;
-  transition: none;
   pointer-events: none;
 }
 
 .page[data-ready='true'] {
-  opacity: 1;
   pointer-events: auto;
-  transition: opacity var(--motion-fade);
 }
 
-/* The pages of the 3D scene have the text while something is over them. */
-.page[data-covered='true'] {
-  opacity: 0;
-  transition: none;
+/* Otherwise the pages of the 3D scene have a picture of the text. */
+.page[data-picture='false'],
+.page[data-plain='true'] {
+  opacity: 1;
+}
+
+/* The inks for the light of the night. */
+.page[data-night='true'],
+.paper[data-night='true'] {
+  --color-ink-print: var(--color-night-ink-print);
+  --color-ink-faded: var(--color-night-ink-faded);
+  --color-ink-pen: var(--color-night-ink-pen);
+  --color-ink-stamp: var(--color-night-ink-stamp);
+  --color-ink-pencil: var(--color-night-ink-pencil);
+  --color-paper-rule: var(--color-night-paper-rule);
+  --color-paper-margin: var(--color-night-paper-margin);
 }
 
 .page-ink {
@@ -303,8 +312,8 @@
 }
 
 .entry ::placeholder {
-  color: var(--color-ink-faded);
-  opacity: 0.75;
+  color: var(--color-ink-pencil);
+  opacity: 1;
 }
 
 .entry-hint {

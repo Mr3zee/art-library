@@ -286,6 +286,7 @@ export class Engine {
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
+    this.pulled.showText(this.renderer.getPixelRatio())
   }
 
   /** Sets the listeners for the ends of the motions. */
@@ -314,6 +315,7 @@ export class Engine {
 
   /** Draws a frame now. A canvas with a new size is empty until then. */
   renderNow(scene: Scene) {
+    this.pulled.showText(this.renderer.getPixelRatio())
     this.renderer.render(scene, this.rig.camera)
   }
 

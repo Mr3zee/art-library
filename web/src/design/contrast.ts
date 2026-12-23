@@ -3,8 +3,12 @@ export const READABLE_CONTRAST = 4.5
 
 /** The contrast ratio of two colors such as `#a1b2c3`, from 1 to 21. */
 export function contrast(first: string, second: string): number {
-  const [low = 0, high = 0] = [luminance(first), luminance(second)].sort((a, b) => a - b)
-  return (high + 0.05) / (low + 0.05)
+  return contrastOf(luminance(first), luminance(second))
+}
+
+/** The contrast ratio of two values of `luminance`. */
+export function contrastOf(first: number, second: number): number {
+  return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 
 /** The brightness of a color for the eye, from 0 to 1. */

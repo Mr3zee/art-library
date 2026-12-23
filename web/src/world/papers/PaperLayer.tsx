@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { Engine } from '../Engine.ts'
+import { useNight } from '../useNight.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Paper, PaperSpec, ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
@@ -46,6 +47,7 @@ export function PaperLayer(props: PaperLayerProps) {
 function Layer({ engine, className, isOpen, rect, unit, z, home, build, onGone, style, children }: PaperLayerProps) {
   const element = useRef<HTMLDivElement>(null)
   const paper = useRef<Paper | null>(null)
+  const isNight = useNight(engine)
   const latest = useRef({ rect, unit, home, onGone })
   useLayoutEffect(() => {
     latest.current = { rect, unit, home, onGone }
@@ -72,7 +74,7 @@ function Layer({ engine, className, isOpen, rect, unit, z, home, build, onGone, 
     else latest.current.onGone?.()
   }, [engine, isOpen, build])
   return (
-    <div ref={element} className={`paper ${className}`} data-layer data-plain={!engine} inert={!isOpen} style={{ ...style, left, top, width, height }} onMouseDown={keepFocus}>
+    <div ref={element} className={`paper ${className}`} data-layer data-plain={!engine} data-night={isNight} inert={!isOpen} style={{ ...style, left, top, width, height }} onMouseDown={keepFocus}>
       {children}
     </div>
   )

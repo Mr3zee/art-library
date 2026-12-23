@@ -9,6 +9,7 @@ import { InkPad } from './papers/InkPad.tsx'
 import { LibraryCard } from './papers/LibraryCard.tsx'
 import type { StampFoot } from './papers/StampTool.ts'
 import { RibbonCard } from './papers/RibbonCard.tsx'
+import { useNight } from './useNight.ts'
 import { tokens } from '../design/design.ts'
 import './page.css'
 
@@ -63,6 +64,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const ribbon = useRef<HTMLButtonElement>(null)
   const hasScene = spread !== null
   const isPainted = useRef(false)
+  const isNight = useNight(engine)
   const [isChoosing, setIsChoosing] = useState(false)
   const [isStamping, setIsStamping] = useState(false)
   const [isRefused, setIsRefused] = useState(false)
@@ -72,15 +74,13 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const canChoose = isChoosing && (isReading || !hasScene)
   if (canChoose && !isCardThere) setIsCardThere(true)
   const isCovered = hasScene && (isCardThere || isStampBusy)
-  const [isHidden, setIsHidden] = useState(false)
   const { entry, statusDraft, shelfOnlyReason } = view
   const isWriting = !!entry && !entry.isSaving
 
   const paint = () => {
     if (!ink.current || !engine) return
     const canvas = document.createElement('canvas')
-    paintInk(ink.current, canvas, pixelRatio)
-    engine.pulled.setInk(canvas)
+    engine.pulled.setInk(canvas, paintInk(ink.current, canvas, pixelRatio))
     isPainted.current = true
   }
   const closeCard = () => {
@@ -105,9 +105,10 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     paint,
   }))
 
-  // The first picture must be there before the first frame. A new size of the window doesn't change the picture, and only a
-  // much larger book needs more pixels, so a later one can wait.
+  // The first picture must be there before the first frame.
   const scale = spread?.scale ?? 0
+  const spreadX = spread?.x ?? 0
+  const spreadY = spread?.y ?? 0
   const latestPaint = useRef(paint)
   useLayoutEffect(() => {
     latestPaint.current = paint
@@ -133,7 +134,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       observer.disconnect()
       for (const name of ['input', 'scroll', 'animationstart', 'animationend', 'transitionend']) current.removeEventListener(name, repaint, true)
     }
-  }, [scale, pixelRatio, hasScene, isCovered])
+  }, [scale, spreadX, spreadY, pixelRatio, hasScene, isCovered, isNight])
 
   useEffect(() => {
     engine?.stamp.listen(setIsStampBusy)
@@ -141,32 +142,17 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       engine?.stamp.listen(() => undefined)
     }
   }, [engine])
-  // The picture must be on the screen before the elements go away.
   useLayoutEffect(() => {
-    if (isCovered) {
-      latestPaint.current()
-      engine?.pulled.showInk(true)
-    }
-    let frame = requestAnimationFrame(() => {
-      frame = requestAnimationFrame(() => {
-        setIsHidden(isCovered)
-      })
-    })
+    engine?.pulled.setLayer(root.current)
     return () => {
-      cancelAnimationFrame(frame)
+      engine?.pulled.setLayer(null)
     }
+  }, [engine])
+  // The engine changes from the elements to their picture in one frame, so the picture must be ready.
+  useLayoutEffect(() => {
+    if (isCovered) latestPaint.current()
+    engine?.pulled.setCovered(isCovered)
   }, [engine, isCovered])
-
-  const isClear = isReading && !isCovered && !isHidden
-  useEffect(() => {
-    if (!isClear || !root.current) return
-    // The two texts are at the same place, so the change isn't visible.
-    const fade = (parseFloat(getComputedStyle(root.current).transitionDuration) || 0) * 1000
-    const timer = setTimeout(() => engine?.pulled.showInk(false), fade + 30)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [engine, isClear])
 
   useEffect(() => {
     card.current?.focus({ preventScroll: true })
@@ -219,7 +205,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       aria-label={book.title}
       data-scale
       data-ready={isReading || !hasScene}
-      data-covered={isHidden}
+      data-night={isNight}
       data-plain={!hasScene}
       style={{ ...place, '--mm': `${String(spread?.scale ?? PLAIN_SCALE)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
     >

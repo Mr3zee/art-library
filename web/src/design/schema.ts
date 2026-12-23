@@ -68,6 +68,14 @@ export const tokenSchema = {
   /** The notes that the app writes on paper: hints and problems. */
   'color.ink.pencil': color,
   'color.ink.gold': color,
+  /** The same inks with the lamp off. The page is darker then, so its inks are nearly black. */
+  'color.night-ink.print': color,
+  'color.night-ink.faded': color,
+  'color.night-ink.pen': color,
+  'color.night-ink.stamp': color,
+  'color.night-ink.pencil': color,
+  'color.night-paper.rule': color,
+  'color.night-paper.margin': color,
   'color.headband.light': color,
   'color.headband.dark': color,
   // The ribbon of each built-in status.
@@ -98,6 +106,8 @@ export const tokenSchema = {
   'light.environment': number('ratio', 0.4, 1.5),
   'light.moon': number('ratio', 0.6, 3),
   'light.night': number('ratio', 0.5, 1.5),
+  /** The least brightness of a page in front of the reader with the lamp off, in parts of the color of its paper. */
+  'light.night-page': number('ratio', 0.3, 0.6),
   'light.exposure': number('ratio', 0.75, 2),
   /** The light of the parts of the lamp itself: the bulb, the inner side and the rim of the shade, and the air around it. */
   'light.bulb': number('ratio', 1, 12),
