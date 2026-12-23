@@ -1,0 +1,69 @@
+import type { BookcaseView } from 'art-library-client'
+import { useState } from 'react'
+import { findBook, findMoved, rowName } from './library.ts'
+
+export interface Announcement {
+  text: string
+  /** A new number makes a screen reader read the same text again. */
+  number: number
+}
+
+/** The text for a screen reader: where the held book is, and the result of each action. */
+export function useAnnouncements(view: BookcaseView) {
+  const [last, setLast] = useState<Announcement>({ text: '', number: 0 })
+  const [lastView, setLastView] = useState(view)
+  /** The place where the user took the held book. */
+  const [origin, setOrigin] = useState<string | null>(null)
+
+  const announce = (text: string) => {
+    setLast((before) => ({ text, number: before.number + 1 }))
+  }
+
+  if (lastView !== view) {
+    setLastView(view)
+    if (view.heldItemId !== lastView.heldItemId) setOrigin(view.heldItemId ? placeOf(lastView, view.heldItemId) : null)
+    const text = describeChange(lastView, view, origin)
+    if (text) announce(text)
+  }
+
+  const held = view.heldItemId
+  const heldText = view.isRefused
+    ? 'You have read this book, so it stays in the library.'
+    : held && view.hasTarget
+      ? `${titleOf(view, held)} over ${placeOf(view, held) ?? ''}`
+      : null
+  const announcement: Announcement = heldText ? { text: heldText, number: -1 } : last
+  return { announcement, announce }
+}
+
+function describeChange(before: BookcaseView, view: BookcaseView, origin: string | null): string | null {
+  if (view.failure && view.failure !== before.failure) return `${view.failure} Pull the lamp cord to try again.`
+  if (view.notice && view.notice.text !== before.notice?.text) {
+    if (view.notice.isFromCart) return `${view.notice.text} ${resultOf(view, before.heldItemId, origin)}`
+    // A rejected move brings the book back.
+    const returned = findMoved(before, view)
+    return returned ? `${view.notice.text} ${resultOf(view, returned, null, true)}` : view.notice.text
+  }
+  const tidyUp = view.lastTidyUp
+  if (tidyUp?.isSaved && !(before.lastTidyUp?.isSaved && before.lastTidyUp.number === tidyUp.number)) {
+    return `${view.shelves.find((row) => row.id === tidyUp.shelfId)?.name ?? ''} is tidy.`
+  }
+  if (before.heldItemId && !view.heldItemId) return resultOf(view, before.heldItemId, origin)
+  return null
+}
+
+function resultOf(view: BookcaseView, itemId: string | null | undefined, origin: string | null, isReturned = false): string {
+  const place = itemId ? placeOf(view, itemId) : null
+  if (!itemId || !place) return ''
+  return `${titleOf(view, itemId)} is ${isReturned || place === origin ? 'back ' : ''}on ${place}.`
+}
+
+function titleOf(view: BookcaseView, itemId: string): string {
+  return findBook(view, itemId)?.placed.book.title ?? ''
+}
+
+function placeOf(view: BookcaseView, itemId: string): string | null {
+  const found = findBook(view, itemId)
+  if (!found) return null
+  return `${rowName(found.row)}, position ${String(found.index + 1)} of ${String(found.row.books.length)}`
+}

@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.gateway
 import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.StartupException
+import io.github.mr3zee.artlibrary.common.TrustedProxies
 import java.io.File
 
 /**
@@ -10,8 +11,11 @@ import java.io.File
  * @property port the HTTP port to listen on, or 0 for a free port
  * @property catalogAddress `host:port` of the catalog service
  * @property libraryAddress `host:port` of the library service
- * @property publicUrl the address that the browser uses. With `https`, the session cookie is `Secure`.
+ * @property publicUrl the address that the browser uses. With `https`, the session cookie is `Secure`. The invite links of
+ * an instance without a domain start with it.
  * @property webDir the directory of the built web app, or `null` to serve only the API
+ * @property federationAddress `host:port` of the federation service. Without this service, only the friends don't work.
+ * @property trustedProxies the reverse proxies that can name the source of a request in `X-Forwarded-For`
  */
 data class GatewayConfig(
     val host: String,
@@ -20,9 +24,12 @@ data class GatewayConfig(
     val libraryAddress: String,
     val publicUrl: String = DEFAULT_PUBLIC_URL,
     val webDir: File? = null,
+    val federationAddress: String = DEFAULT_FEDERATION_ADDRESS,
+    val trustedProxies: TrustedProxies = TrustedProxies.NONE,
 ) {
     companion object {
         private const val DEFAULT_PUBLIC_URL = "http://localhost:8480"
+        private const val DEFAULT_FEDERATION_ADDRESS = "$LOOPBACK:8483"
 
         fun fromEnvironment(environment: Environment = Environment()) = GatewayConfig(
             host = environment.string("GATEWAY_HTTP_HOST", LOOPBACK),
@@ -31,6 +38,8 @@ data class GatewayConfig(
             libraryAddress = environment.string("LIBRARY_ADDRESS", "$LOOPBACK:8482"),
             publicUrl = publicUrl(environment),
             webDir = webDir(environment),
+            federationAddress = environment.string("FEDERATION_ADDRESS", DEFAULT_FEDERATION_ADDRESS),
+            trustedProxies = TrustedProxies.fromEnvironment("GATEWAY_TRUSTED_PROXIES", environment),
         )
 
         private fun publicUrl(environment: Environment): String {

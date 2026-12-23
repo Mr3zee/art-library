@@ -1,0 +1,111 @@
+import type { ShapeView } from 'art-library-client'
+import { Vector3 } from 'three'
+import type { Tokens } from '../design/schema.ts'
+
+/**
+ * The places of the furniture in millimeters. The room is a fixed place: nothing here depends on the window. The
+ * origin is the lower left corner of the part that the camera shows, on the plane of the bookcase front (z = 0). X
+ * goes to the right, Y goes up, and Z comes to the reader.
+ */
+export interface Room {
+  /** The part of the room with the furniture. */
+  width: number
+  height: number
+  /** The height of a board with its books, and the space for the books. */
+  row: number
+  space: number
+  plank: number
+  visibleRows: number
+  floor: number
+  bookcase: Box
+  /** The space between the cornice and the base, where the boards scroll. */
+  opening: Box
+  bays: readonly Bay[]
+  bayWidth: number
+  cart: { left: number; right: number; boardLeft: number; boardWidth: number; /** The visible boards. */ rows: number }
+  duster: { x: number; y: number }
+  bell: { x: number; y: number }
+  lamp: { x: number; top: number }
+  /** The levers that move the shelves: the axis, the upper end of the chain, and the size. */
+  lever: LeverPlace
+  cartLever: LeverPlace
+}
+
+export interface LeverPlace {
+  x: number
+  y: number
+  z: number
+  top: number
+  size: number
+}
+
+export interface Box {
+  left: number
+  right: number
+  bottom: number
+  top: number
+}
+
+/** The inner space between two uprights. */
+export interface Bay {
+  left: number
+  right: number
+}
+
+/** The tangent of a half of the angle of the usual lens. The objects on the wall stand between the furniture for it. */
+const LENS = 0.14
+/** The lever of the cart is small, and it stands out at the right side. */
+const CART_LEVER_SIZE = 0.52
+const CART_LEVER_MM = 26
+const CART_ROWS = 2
+
+export type Shape = Pick<ShapeView, 'bays' | 'boardMm' | 'visibleBoards' | 'spaceMm' | 'cartBoardMm'>
+
+export function createRoom(shape: Shape, tokens: Tokens): Room {
+  const plank = tokens['size.plank']
+  const stile = tokens['size.stile']
+  const margin = tokens['size.margin']
+  const post = tokens['size.cart-post']
+  const row = shape.spaceMm + plank
+  const floor = tokens['size.floor']
+  const opening = {
+    left: margin,
+    right: margin + shape.bays * (shape.boardMm + stile) + stile,
+    bottom: floor + tokens['size.base'],
+    top: floor + tokens['size.base'] + shape.visibleBoards * row,
+  }
+  const top = opening.top + tokens['size.cornice']
+  const height = top + tokens['size.wall-above']
+  const cartLeft = opening.right + tokens['size.aisle']
+  const cartRight = cartLeft + shape.cartBoardMm + 2 * post
+  const aisle = opening.right + tokens['size.aisle'] * 0.5
+  return {
+    width: cartRight + CART_LEVER_MM + margin,
+    height,
+    row,
+    space: shape.spaceMm,
+    plank,
+    visibleRows: shape.visibleBoards,
+    floor,
+    bookcase: { left: margin, right: opening.right, bottom: floor, top },
+    opening,
+    bays: Array.from({ length: shape.bays }, (_, bay) => {
+      const left = margin + stile + bay * (shape.boardMm + stile)
+      return { left, right: left + shape.boardMm }
+    }),
+    bayWidth: shape.boardMm,
+    cart: { left: cartLeft, right: cartRight, boardLeft: cartLeft + post, boardWidth: shape.cartBoardMm, rows: CART_ROWS },
+    duster: { x: aisle, y: opening.top - 6 },
+    bell: { x: aisle, y: opening.top - 30 - tokens['size.duster'] * 1.4 },
+    lever: { x: opening.right + 5, y: opening.bottom + row * 0.62, z: -14, top: opening.top - 6, size: 1 },
+    cartLever: { x: cartRight + 2.6, y: floor + row * 0.95, z: -14, top: floor + row * 1.9, size: CART_LEVER_SIZE },
+    lamp: { x: (cartLeft + cartRight) / 2, top: height + 150 },
+  }
+}
+
+/** The place where an object at the depth `z` must be, so the reader sees it at [x, y] of the plane z = 0. */
+export function behind(room: Room, x: number, y: number, z: number): Vector3 {
+  const distance = room.height / 2 / LENS
+  const share = (distance - z) / distance
+  return new Vector3(room.width / 2 + (x - room.width / 2) * share, room.height / 2 + (y - room.height / 2) * share, z)
+}

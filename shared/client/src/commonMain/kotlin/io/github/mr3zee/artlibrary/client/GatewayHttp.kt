@@ -38,9 +38,10 @@ private val gatewayJson = Json {
 internal class GatewayHttp(
     private val baseUrl: String,
     engine: HttpClientEngine?,
-    // Both limits are longer than the limits of the gateway for a request, so that the user sees the error of the gateway.
+    // The limits are longer than the limits of the gateway for a request, so that the user sees the error of the gateway.
     private val timeout: Duration = 15.seconds,
     private val uploadTimeout: Duration = 60.seconds,
+    private val visitTimeout: Duration = 35.seconds,
 ) : AutoCloseable {
     private val client = if (engine == null) HttpClient { configure() } else HttpClient(engine) { configure() }
 
@@ -62,6 +63,12 @@ internal class GatewayHttp(
 
     suspend inline fun <reified T> delete(path: String, noinline configure: HttpRequestBuilder.() -> Unit = {}): T =
         send(HttpMethod.Delete, path, configure) { it.body<T>() }
+
+    /** Gets the library of a friend. It can come from another instance, which takes longer than the other requests. */
+    suspend inline fun <reified T> visit(path: String, noinline configure: HttpRequestBuilder.() -> Unit): T = get(path) {
+        timeout { requestTimeoutMillis = visitTimeout.inWholeMilliseconds }
+        configure()
+    }
 
     /** Sends a file, which can take longer than the other requests. */
     suspend inline fun <reified T> upload(path: String, content: OutgoingContent): T = post(path) {

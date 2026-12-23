@@ -2,11 +2,16 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.common.withoutPropagation
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
 import io.github.mr3zee.artlibrary.gateway.auth.withSession
 import io.github.mr3zee.artlibrary.gateway.books.booksRoutes
 import io.github.mr3zee.artlibrary.gateway.covers.coverRoutes
+import io.github.mr3zee.artlibrary.gateway.friends.friendsRoutes
+import io.github.mr3zee.artlibrary.gateway.friends.instanceDocumentRoute
+import io.github.mr3zee.artlibrary.gateway.friends.sharingRoutes
+import io.github.mr3zee.artlibrary.gateway.friends.visitRoutes
 import io.github.mr3zee.artlibrary.gateway.library.libraryRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -75,18 +80,23 @@ class Gateway private constructor(
     }
 }
 
-/** @param config only [GatewayConfig.publicUrl] and [GatewayConfig.webDir] have an effect */
+/** @param config the addresses and the port have no effect */
 internal fun Application.gatewayModule(
     backends: Backends,
     config: GatewayConfig,
     telemetry: OpenTelemetry,
     limits: TimeLimits = TimeLimits(),
+    // Two limits, because a slow friend must not block the own library.
+    libraryAnswers: AnswerLimits = AnswerLimits(),
+    visitAnswers: AnswerLimits = AnswerLimits(),
+    publicRequests: PublicRequestLimits = PublicRequestLimits(),
 ) {
     val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
     timeLimits = limits
     limitRequestTime(limits)
     // The first plugin, so that the logs of the other plugins have the trace ID.
-    install(KtorServerTelemetry) { setOpenTelemetry(telemetry) }
+    install(KtorServerTelemetry) { setOpenTelemetry(telemetry.withoutPropagation()) }
+    install(requestSources(config.trustedProxies, publicRequests))
     install(SecurityHeaders)
     installApiErrors(cookie)
     install(CrossSiteProtection)
@@ -96,11 +106,15 @@ internal fun Application.gatewayModule(
             healthRoutes(backends)
             authRoutes(backends.accounts, cookie)
             withSession(backends.accounts, cookie) {
-                libraryRoutes(backends.library, backends.catalog)
+                libraryRoutes(backends.library, backends.catalog, libraryAnswers)
                 booksRoutes(backends.catalog)
                 coverRoutes(backends.catalog)
+                sharingRoutes(backends.sharing)
+                friendsRoutes(backends.friends, config.publicUrl)
+                visitRoutes(backends.visits, visitAnswers)
             }
         }
+        instanceDocumentRoute(backends.instanceSettings, backends.accounts)
         config.webDir?.let(::webApp)
     }
 }

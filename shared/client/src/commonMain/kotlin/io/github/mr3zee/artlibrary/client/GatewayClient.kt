@@ -29,9 +29,9 @@ class GatewayClient(baseUrl: String, engine: HttpClientEngine? = null) : Gateway
     override val auth: AuthApi = HttpAuthApi(http)
     override val library: LibraryApi = HttpLibraryApi(http)
     override val books: BooksApi = HttpBooksApi(http)
-    override val friends: FriendsApi = HttpFriendsApi
-    override val visits: VisitApi = HttpVisitApi
-    override val sharing: SharingApi = HttpSharingApi
+    override val friends: FriendsApi = HttpFriendsApi(http)
+    override val visits: VisitApi = HttpVisitApi(http)
+    override val sharing: SharingApi = HttpSharingApi(http)
     override val federation: FederationAdminApi = HttpFederationAdminApi
 
     override fun close() {

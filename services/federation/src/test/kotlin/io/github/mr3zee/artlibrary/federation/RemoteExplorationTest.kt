@@ -14,6 +14,7 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.status
 import kotlinx.rpc.grpc.statusCode
+import org.junit.jupiter.api.Tag
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,6 +30,7 @@ import kotlin.uuid.Uuid
  * loses requests and answers, and requests arrive late and in another order. A failure shows the seed and all actions of its walk. The same
  * seed always gives the same walk.
  */
+@Tag("slow")
 class RemoteExplorationTest {
     private enum class Action { SEND, SEND_WITH_INVITE, CANCEL, ACCEPT, DECLINE, REMOVE, BLOCK, UNBLOCK, INVITE, PAUSE, CONTINUE, ROTATE }
 

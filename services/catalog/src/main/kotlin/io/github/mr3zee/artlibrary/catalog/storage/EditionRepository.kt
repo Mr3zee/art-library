@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.nextLongVal
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
@@ -36,6 +37,16 @@ internal class EditionRepository(private val database: ServiceDatabase) {
             .orderBy(Editions.createdOrder)
             .map { it.toStoredEdition() }
             .minByOrNull { it.edition.source }
+    }
+
+    /** Finds the editions with the rules of [findByIsbn]. An ISBN without an edition is absent from the result. */
+    suspend fun findAllByIsbn(isbns: List<String>): Map<String, StoredEdition> = database.query {
+        editionsWithCovers.join(EditionIsbns, JoinType.INNER, Editions.id, EditionIsbns.editionId)
+            .selectAll()
+            .where { EditionIsbns.isbn13 inList isbns }
+            .orderBy(Editions.createdOrder)
+            .groupBy({ it[EditionIsbns.isbn13] }, { it.toStoredEdition() })
+            .mapValues { (_, editions) -> editions.minBy { it.edition.source } }
     }
 
     suspend fun findByKey(source: EditionSource, key: String): StoredEdition? =
@@ -93,8 +104,14 @@ internal class EditionRepository(private val database: ServiceDatabase) {
         stored
     }
 
+    /** The clients of the jobs with this edition see a change. */
     suspend fun setCover(editionId: String, key: String) {
-        database.write { Editions.update({ Editions.id eq UUID.fromString(editionId) }) { it[coverKey] = key } }
+        val id = UUID.fromString(editionId)
+        database.write {
+            lockIsbnBatches()
+            Editions.update({ Editions.id eq id }) { it[coverKey] = key }
+            IsbnBatchItems.update({ IsbnBatchItems.editionId eq id }) { it[version] = versions.nextLongVal() }
+        }
     }
 
     suspend fun createManual(accountId: String, data: EditionData, cover: Cover?): Edition = database.write {
@@ -160,7 +177,7 @@ private fun UpdateBuilder<*>.setData(data: EditionData) {
     this[Editions.language] = data.language
 }
 
-private fun ResultRow.toStoredEdition(): StoredEdition {
+internal fun ResultRow.toStoredEdition(): StoredEdition {
     val cover = if (this[Editions.coverKey] == null) null else toCover()
     val edition = Edition(
         id = this[Editions.id].toString(),

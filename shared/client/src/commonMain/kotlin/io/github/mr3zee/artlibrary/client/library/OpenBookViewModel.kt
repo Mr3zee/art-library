@@ -1,34 +1,495 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.Attempt
+import io.github.mr3zee.artlibrary.client.Drafts
+import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.Problem
+import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.Validation
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 
-/** @property book the book that the user pulled out, or `null` */
-data class OpenBookState(val book: BookFace? = null)
+/**
+ * @property book the book that the user pulled out, or `null`
+ * @property entry the line of the library card that the user writes, or `null`
+ * @property shelfOnlyReason the reason why this book can't have a status or a read, or `null`
+ * @property problem the reason why the last action failed, until the next action. It can be about a book that is closed.
+ */
+data class OpenBookState(
+    val book: BookFace? = null,
+    val entry: ReadDraft? = null,
+    val statuses: StatusPicker = StatusPicker(),
+    val shelfOnlyReason: String? = null,
+    val problem: Problem? = null,
+)
 
-/** The book that the user pulled out of the shelf to read its library card. */
+/**
+ * The book that the user pulled out of the shelf: its library card, its ribbon, and its format.
+ *
+ * An unfinished line of the card stays when the user puts the book back, and it is there again when the user pulls the
+ * book out. The lines and the work that saves them are in [Drafts], so they don't depend on this view model.
+ *
+ * @param shape the bookcase that the book comes from. The book has the same size in the hand and on its board.
+ */
 class OpenBookViewModel(
     private val store: LibraryStore,
+    private val undo: UndoStore,
+    private val drafts: Drafts,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val shape: BookcaseShape = BookcaseShape(),
 ) : ViewModel<OpenBookState>(OpenBookState(), dispatcher) {
+    private var itemId: String? = null
+
     override fun onFirstSubscribe() {
-        scope.launch {
-            // The book closes when another device deletes it.
-            store.state.collect { state.value.book?.let { show(it.itemId) } }
-        }
+        // The book closes when another device deletes it.
+        scope.launch { store.state.collect { show() } }
+        scope.launch { drafts.changes.collect { show() } }
     }
 
     fun pullOut(itemId: String) {
-        show(itemId)
+        this.itemId = itemId
+        show(problem = null)
     }
 
     fun putBack() {
-        mutableState.value = OpenBookState()
+        itemId = null
+        drafts.status = drafts.status?.takeIf { it.isSaving || it.attempt != null }
+        show(problem = null)
     }
 
-    private fun show(itemId: String) {
-        mutableState.value = OpenBookState(store.state.value.library?.bookFace(itemId))
+    fun dismissProblem() {
+        show(problem = null)
+    }
+
+    /**
+     * Starts a new line of the library card, or continues the unfinished one.
+     *
+     * @param date the text at the start of the date field of a new line, for example the date of today
+     */
+    fun writeEntry(date: String = "") {
+        val item = openItem() ?: return refuse()
+        if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
+        openEntry(ReadKey(item.id, readId = null)) { ReadInput(date = date) }
+    }
+
+    /** Starts to change a line of the library card, or continues the unfinished change. */
+    fun editEntry(readId: String) {
+        val item = openItem() ?: return refuse()
+        if (readId == UNSAVED_READ_ID) return refuse(Messages.STILL_SAVING)
+        val read = item.reads.find { it.id == readId } ?: return refuse()
+        openEntry(ReadKey(item.id, readId)) { ReadInput(read) }
+    }
+
+    private fun openEntry(key: ReadKey, create: () -> ReadInput) {
+        val open = drafts.openReads[key.itemId]
+        if (open != null && open in drafts.savingReads) return refuse(Messages.STILL_SAVING)
+        if (key !in drafts.reads) drafts.reads[key] = create()
+        drafts.openReads[key.itemId] = key
+        show(problem = null)
+    }
+
+    fun typeDate(text: String) {
+        changeEntry { it.copy(date = text) }
+    }
+
+    /** The user left the date field, so the state can show a problem with the date. */
+    fun finishDate() {
+        // The field also loses the focus when the line closes after a save.
+        val key = openItem()?.let { drafts.openReads[it.id] } ?: return
+        if (key !in drafts.savingReads) changeEntry { it.copy(showsDateProblem = it.date.isNotBlank()) }
+    }
+
+    /** @param rating 1 to 10, or `null` to remove the stamp */
+    fun stampRating(rating: Int?) {
+        val problem = rating?.let(Rating::of) as? Validation.Invalid
+        if (problem != null) refuse(problem.message) else changeEntry { it.copy(rating = rating) }
+    }
+
+    fun typeReview(text: String) {
+        changeEntry { it.copy(review = text) }
+    }
+
+    /** Forgets the line that the user writes. */
+    fun cancelEntry() {
+        val key = editableKey() ?: return
+        forget(key)
+        show(problem = null)
+    }
+
+    /** Saves the line. When a value isn't valid or the server rejects the line, the line stays open. */
+    fun saveEntry() {
+        val key = editableKey() ?: return
+        val request = drafts.reads.getValue(key).toRequest()
+        if (request == null) {
+            changeEntry { it.copy(showsDateProblem = true) }
+            return
+        }
+        if (key.readId != null && openItem()?.reads?.any { it.id == key.readId && it.matches(request) } == true) {
+            cancelEntry()
+            return
+        }
+        drafts.savingReads += key
+        show(problem = null)
+        drafts.scope.launch {
+            val problem = saveRead(key, request)
+            drafts.savingReads -= key
+            // Also when the book is closed now: the line isn't on the card, and the user must know it.
+            finish(problem)
+        }
+    }
+
+    private suspend fun saveRead(key: ReadKey, request: ReadRequest): Problem? {
+        val input = drafts.reads.getValue(key)
+        if (input.attempt != null) {
+            store.load()
+            // Another reader can have signed in, and this work belongs to the last one.
+            currentCoroutineContext().ensureActive()
+            val library = store.state.value.current ?: return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
+            val savedId = library.findRead(key.itemId, input.attempt)
+            if (savedId != null) {
+                if (input.attempt.request == request) {
+                    forget(key)
+                    return null
+                }
+                val changed = turnIntoChange(key, savedId)
+                drafts.savingReads += changed
+                return saveChangedRead(changed, request).also { drafts.savingReads -= changed }
+            }
+        }
+        return if (key.readId != null) saveChangedRead(key, request) else saveNewRead(key, request)
+    }
+
+    private suspend fun saveNewRead(key: ReadKey, request: ReadRequest): Problem? {
+        var attempt = Attempt(request, oldIds = emptySet())
+        val problem = store.save(
+            preview = { it.withNewRead(key.itemId, request) },
+            send = { library ->
+                attempt = Attempt(request, library.item(key.itemId)?.reads.orEmpty().map { it.id }.toSet())
+                addRead(key.itemId, request).change
+            },
+            isSaved = { it.findRead(key.itemId, attempt) != null },
+        )
+        if (problem == null) forget(key)
+        else drafts.reads[key] = drafts.reads.getValue(key).copy(attempt = attempt.takeIf { problem.kind == ProblemKind.UNCONFIRMED })
+        return problem
+    }
+
+    private suspend fun saveChangedRead(key: ReadKey, request: ReadRequest): Problem? {
+        val readId = checkNotNull(key.readId)
+        val problem = store.save(
+            preview = { it.withChangedRead(readId, request) },
+            send = { updateRead(readId, request) },
+            isSaved = { library ->
+                library.itemWithRead(readId)?.reads?.any { it.id == readId && it.matches(request) } == true
+            },
+        )
+        if (problem == null) forget(key)
+        return problem
+    }
+
+    /** The server saved an earlier text of the new line, so the current text is a change of this read. */
+    private fun turnIntoChange(key: ReadKey, readId: String): ReadKey {
+        val change = ReadKey(key.itemId, readId)
+        drafts.reads[change] = drafts.reads.getValue(key).copy(attempt = null)
+        // The user can write another line now.
+        val isOpen = drafts.openReads[key.itemId] == key
+        forget(key)
+        if (isOpen) drafts.openReads[key.itemId] = change
+        return change
+    }
+
+    /** Erases a line of the library card. The user can undo it with [UndoStore]. */
+    fun removeEntry(readId: String) {
+        val item = openItem() ?: return refuse()
+        val key = ReadKey(item.id, readId)
+        if (readId == UNSAVED_READ_ID || key in drafts.savingReads) return refuse(Messages.STILL_SAVING)
+        if (item.reads.none { it.id == readId }) return refuse()
+        forget(key)
+        show(problem = null)
+        undo.remove(
+            RemovedKind.READ, Messages.REMOVED_READ, { it.withoutRead(readId) }, { it.itemWithRead(readId) == null },
+        ) { deleteRead(readId) }
+    }
+
+    fun setStatus(status: StatusRef) {
+        val item = openItem() ?: return refuse()
+        if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
+        if (item.status == status) return
+        if (status is StatusRef.Custom && library()?.customStatuses?.none { it.id == status.statusId } != false) return refuse()
+        show(problem = null)
+        setStatusOf(item.id, status)
+    }
+
+    private fun setStatusOf(itemId: String, status: StatusRef) {
+        change({ it.withStatus(itemId, status) }, { setStatus(itemId, status) }) { it.item(itemId)?.status == status }
+    }
+
+    /** @param format `null` removes the format */
+    fun setFormat(format: BookFormat?) {
+        val item = openItem() ?: return refuse()
+        if (item.format == format) return
+        show(problem = null)
+        change({ it.withFormat(item.id, format) }, { setFormat(item.id, format) }) { it.item(item.id)?.format == format }
+    }
+
+    /** Starts a new status. After [saveStatus], the open book has it. */
+    fun writeStatus() {
+        val library = library() ?: return refuse()
+        val item = openItem() ?: return refuse()
+        if (library.hasStatusLimit()) return refuse(Messages.STATUS_LIMIT)
+        if (drafts.status?.isSaving == true) return refuse(Messages.STILL_SAVING)
+        drafts.status = StatusInput(item.id, statusId = null, name = "", color = library.freeStatusColor())
+        show(problem = null)
+    }
+
+    /** Starts to change the name or the color of a status of the user. */
+    fun editStatus(statusId: String) {
+        val item = openItem() ?: return refuse()
+        val status = library()?.customStatuses?.find { it.id == statusId } ?: return refuse()
+        if (drafts.status?.isSaving == true) return refuse(Messages.STILL_SAVING)
+        drafts.status = StatusInput(item.id, status.id, status.name, status.color)
+        show(problem = null)
+    }
+
+    fun typeStatusName(text: String) {
+        changeStatus { it.copy(name = text) }
+    }
+
+    /** @param color `#rrggbb` */
+    fun chooseStatusColor(color: String) {
+        changeStatus { it.copy(color = color) }
+    }
+
+    fun cancelStatus() {
+        if (editableStatus() == null) return
+        drafts.status = null
+        show(problem = null)
+    }
+
+    fun saveStatus() {
+        val input = editableStatus() ?: return
+        val request = input.toRequest()
+        if (request == null) {
+            changeStatus { it.copy(showsProblems = true) }
+            return
+        }
+        drafts.status = input.copy(isSaving = true)
+        show(problem = null)
+        drafts.scope.launch {
+            val problem = saveStatus(input, request)
+            if (problem == null) drafts.status = null
+            finish(problem)
+        }
+    }
+
+    private suspend fun saveStatus(input: StatusInput, request: CustomStatusRequest): Problem? {
+        if (input.attempt != null) {
+            store.load()
+            // Another reader can have signed in, and this work belongs to the last one.
+            currentCoroutineContext().ensureActive()
+            val library = store.state.value.current
+            if (library == null) {
+                drafts.status = input
+                return Problem(ProblemKind.UNCONFIRMED, Messages.UNCONFIRMED)
+            }
+            val savedId = library.findStatus(input.attempt)
+            if (savedId != null) {
+                val problem = if (input.attempt.request == request) null else saveChangedStatus(input, savedId, request)
+                if (problem == null) setStatusOf(input.itemId, StatusRef.Custom(savedId))
+                return problem
+            }
+        }
+        if (input.statusId != null) return saveChangedStatus(input, input.statusId, request)
+
+        var attempt = Attempt(request, oldIds = emptySet())
+        var newId: String? = null
+        val problem = store.save(
+            // The status has no ID until the server answers, so no book can have it before.
+            preview = { it },
+            send = { library ->
+                attempt = Attempt(request, library.customStatuses.map { it.id }.toSet())
+                createCustomStatus(request).also { newId = it.statusId }.change
+            },
+            isSaved = { library ->
+                newId = library.findStatus(attempt)
+                newId != null
+            },
+        )
+        if (problem == null) newId?.let { setStatusOf(input.itemId, StatusRef.Custom(it)) }
+        else drafts.status = input.copy(attempt = attempt.takeIf { problem.kind == ProblemKind.UNCONFIRMED })
+        return problem
+    }
+
+    private suspend fun saveChangedStatus(input: StatusInput, statusId: String, request: CustomStatusRequest): Problem? {
+        val status = CustomStatus(statusId, request.name, request.color)
+        val problem = store.save(
+            preview = { it.withCustomStatus(status) },
+            send = { updateCustomStatus(statusId, request) },
+            isSaved = { status in it.customStatuses },
+        )
+        if (problem != null) drafts.status = input.copy(statusId = statusId, attempt = null)
+        return problem
+    }
+
+    /**
+     * Removes a status of the user. The user can undo it with [UndoStore].
+     *
+     * @param replacement the new status of the books that have the removed one
+     */
+    fun removeStatus(statusId: String, replacement: BuiltInStatus = BuiltInStatus.UNREAD) {
+        if (library()?.customStatuses?.any { it.id == statusId } != true) return refuse()
+        val input = drafts.status
+        if (input?.statusId == statusId) {
+            if (input.isSaving) return refuse(Messages.STILL_SAVING)
+            drafts.status = null
+        }
+        show(problem = null)
+        undo.remove(
+            RemovedKind.STATUS,
+            Messages.REMOVED_STATUS,
+            { it.withoutCustomStatus(statusId, replacement) },
+            { current -> current.customStatuses.none { it.id == statusId } },
+        ) { deleteCustomStatus(statusId, replacement) }
+    }
+
+    private fun library(): Library? = store.state.value.library
+
+    private fun openItem(): LibraryItem? = itemId?.let { library()?.item(it) }
+
+    /** Shows the reason why an action isn't possible. */
+    private fun refuse(
+        reason: String = when {
+            library() == null -> Messages.SIGNED_OUT
+            openItem() == null -> Messages.NO_OPEN_BOOK
+            else -> Messages.CHANGED_ELSEWHERE
+        },
+    ) {
+        val kind = if (reason == Messages.CHANGED_ELSEWHERE) ProblemKind.NOT_FOUND else ProblemKind.REJECTED
+        show(Problem(kind, reason))
+    }
+
+    /** Returns the line that the user writes, or shows the reason why the user can't change it. */
+    private fun editableKey(): ReadKey? {
+        val item = openItem()
+        val key = item?.let { drafts.openReads[it.id] }
+        when (key) {
+            null -> if (item == null) refuse() else refuse(Messages.NO_OPEN_LINE)
+            in drafts.savingReads -> refuse(Messages.STILL_SAVING)
+            else -> return key
+        }
+        return null
+    }
+
+    private fun editableStatus(): StatusInput? {
+        val input = drafts.status
+        when {
+            input == null -> if (openItem() == null) refuse() else refuse(Messages.NO_OPEN_STATUS)
+            input.isSaving -> refuse(Messages.STILL_SAVING)
+            else -> return input
+        }
+        return null
+    }
+
+    private fun forget(key: ReadKey) {
+        drafts.reads -= key
+        if (drafts.openReads[key.itemId] == key) drafts.openReads -= key.itemId
+    }
+
+    private fun changeEntry(change: (ReadInput) -> ReadInput) {
+        val key = editableKey() ?: return
+        drafts.reads[key] = change(drafts.reads.getValue(key))
+        show()
+    }
+
+    private fun changeStatus(change: (StatusInput) -> StatusInput) {
+        val input = editableStatus() ?: return
+        drafts.status = change(input)
+        show()
+    }
+
+    private fun change(
+        preview: (Library) -> Library,
+        send: suspend LibraryApi.(Library) -> LibraryChange,
+        isSaved: (Library) -> Boolean,
+    ) {
+        drafts.scope.launch { store.save(preview, send, isSaved)?.let(::finish) }
+    }
+
+    /** Ends work that can be older than the view model that shows its result. */
+    private fun finish(problem: Problem?) {
+        show(problem)
+        drafts.touch()
+    }
+
+    /** Computes the state from the library and the drafts. */
+    private fun show(problem: Problem? = drafts.bookProblem) {
+        drafts.bookProblem = problem
+        store.state.value.current?.let(::settle)
+        val library = library()
+        val item = openItem()
+        if (item == null) itemId = null
+        if (item != null) keepRemovedEntry(item)
+        val key = item?.let { drafts.openReads[it.id] }
+        mutableState.value = OpenBookState(
+            book = item?.let { library?.bookFace(it.id, shape) },
+            entry = key?.let { drafts.reads.getValue(it).toDraft(it.readId, isSaving = it in drafts.savingReads) },
+            statuses = library?.takeIf { item != null }?.statusPicker(item, drafts.status) ?: StatusPicker(),
+            shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
+            problem = drafts.bookProblem,
+        )
+    }
+
+    /** Ends the drafts with an unknown result when the loaded library has them. */
+    private fun settle(library: Library) {
+        for ((key, input) in drafts.reads.toMap()) {
+            val attempt = input.attempt ?: continue
+            if (key in drafts.savingReads) continue
+            val savedId = library.findRead(key.itemId, attempt) ?: continue
+            if (input.toRequest() == attempt.request) forget(key) else turnIntoChange(key, savedId)
+            confirm()
+        }
+        val status = drafts.status?.takeIf { !it.isSaving } ?: return
+        val savedId = status.attempt?.let(library::findStatus) ?: return
+        drafts.status = if (status.toRequest() == status.attempt.request) null else status.copy(statusId = savedId, attempt = null)
+        confirm()
+        setStatusOf(status.itemId, StatusRef.Custom(savedId))
+    }
+
+    private fun confirm() {
+        if (drafts.bookProblem?.kind == ProblemKind.UNCONFIRMED) drafts.bookProblem = null
+    }
+
+    /** When another device removes the read that the user changes, the text becomes a new line. */
+    private fun keepRemovedEntry(item: LibraryItem) {
+        val key = drafts.openReads[item.id] ?: return
+        val readId = key.readId ?: return
+        if (key in drafts.savingReads || item.reads.any { it.id == readId }) return
+        // The user can have another new line, so this one needs its own key.
+        val newLine = ReadKey(item.id, readId = null, removedReadId = readId)
+        drafts.reads[newLine] = drafts.reads.getValue(key)
+        forget(key)
+        drafts.openReads[item.id] = newLine
+        drafts.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
     }
 }
+
+private fun Library.findRead(itemId: String, attempt: Attempt<ReadRequest>): String? =
+    item(itemId)?.reads?.find { it.id !in attempt.oldIds && it.id != UNSAVED_READ_ID && it.matches(attempt.request) }?.id
+
+private fun Library.findStatus(attempt: Attempt<CustomStatusRequest>): String? =
+    customStatuses.find { it.id !in attempt.oldIds && it.matches(attempt.request) }?.id

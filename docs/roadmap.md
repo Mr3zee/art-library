@@ -10,8 +10,9 @@
 | 4 | Movies and series | Planned |
 | 5 | Video games | Planned |
 | 6 | Music, sync import from streaming services | Planned |
-| Import | Import and sync with other book services. See [Import and sync](import-sync.md) | Design proposed, questions open |
-| Later | Cloud cluster on Hetzner, observability stack, administrator dashboard, mobile apps | Planned |
+| Import | Import and sync with other book services. See [Import and sync](import-sync.md) | Design proposed, questions open. The batch lookup of ISBNs in the catalog is done. |
+| Hosted | Hosted instance on Hetzner and observability. See [Hosted instance](cloud.md) and [Observability](observability.md) | Plan proposed, questions open |
+| Later | Mobile apps | Planned |
 
 ## Milestone 1 work packages
 
@@ -24,9 +25,9 @@
 | WP4 | `gateway` service and the HTTP client in `shared/client`: HTTP API, sign-in, covers | WPC | Done |
 | WP5a | View models and web scene on the in-memory client API: design tokens, room, bookcase, books, cart, open book with library card, drag, tidy-up. First visual demo | WPC | Done |
 | WP5c | Scale and craft pass on the DOM scene: demo data with 2,000 books, sounds, settings store. The DOM renderer of this pass isn't merged (P-033) | WP5a | Stopped |
-| WP5d | WebGL renderer for the scene on the existing view models: materials, lamp light and shadows, 2,000 books, DOM mirror for accessibility (P-033, T-074, T-075) | WP5c | In progress |
-| WP5b-1 | View models for editing: reads, status, format, shelves, card catalog, sign-in and registration, settings | WP5d | Done, not merged. WP5b-2 merges it. |
-| WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects | WP5b-1, WP5d | Planned |
+| WP5d | WebGL renderer for the scene on the existing view models: materials, lamp light and shadows, 2,000 books, DOM mirror for accessibility (P-033, T-074, T-075) | WP5c | Done. The check by the stakeholder in Firefox and Safari is open (Q-006). |
+| WP5b-1 | View models for editing: reads, status, format, shelves, card catalog, sign-in and registration, settings | WP5d | Done |
+| WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects | WP5b-1, WP5d | In progress |
 | WP6a | Integration of the services: end-to-end tests on the real services through the HTTP client, the web app in the image, the page security policy | WP2, WP3, WP4 | Done |
 | WP7 | Cover size classes for the scene, and the account ID in the library response | WP6a | Done |
 | WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b-2, WP6a | Planned |
@@ -44,10 +45,10 @@ The design is [Friends and federation](federation.md).
 | F3 | `library`: `FindAccount`, sharing switches, hidden books, filter | F1 | Done |
 | F4 | Friendships on one instance, state table, invites | F1, F3 | Done |
 | F5 | Web: door, address book, invites, blocks, switches | F1, WP5d | Planned |
-| F6 | Gateway and HTTP client, visits on one instance | F4 | In progress |
+| F6 | Gateway and HTTP client, visits on one instance | F4 | Done |
 | F7 | Web: visit, copy to the wishlist | F5 | Planned |
-| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | In progress |
-| F9 | Security review 1: verifier and state machine | F8 | Planned |
+| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | Built. Security review F9 runs. |
+| F9 | Security review 1: verifier and state machine | F8 | In progress |
 | F10 | Library and covers from another instance | F6, F9 | Planned |
 | F11 | Administrator routes, web UI, self-test | F5, F8 | Planned |
 | F12 | Key backup and restore, upgrade of existing instances | F5, F8 | Planned |
@@ -75,5 +76,5 @@ A round does these tasks:
 | Round | After | Status |
 |---|---|---|
 | M1 | WP2, WP3, WP4, WP6a | Done |
-| M2 | WP5d, WP5b | Planned |
+| M2 | S2, F1 to F6 | Backend part done. The web part waits for WP5b-2: D-005, D-007, D-016, and the `ws` override in `web`. |
 

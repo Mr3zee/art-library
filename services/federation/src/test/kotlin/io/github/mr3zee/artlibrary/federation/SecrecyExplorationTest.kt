@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.grpc.GrpcStatusException
+import org.junit.jupiter.api.Tag
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -20,6 +21,7 @@ import kotlin.uuid.Uuid
  *
  * A second user, the ally, is a friend of the attacker in both worlds, so reads can succeed.
  */
+@Tag("slow")
 class SecrecyExplorationTest {
     private enum class Step {
         REQUEST_VICTIM, REQUEST_ALLY, END_VICTIM, END_ALLY, CONFIRM_VICTIM, READ,

@@ -206,7 +206,7 @@ internal class ReceivedMessages(
             } catch (e: Exception) {
                 // The timeout of a call is also a CancellationException.
                 currentCoroutineContext().ensureActive()
-                log.warn("The messages of the instance {} wait, because the service can't handle them now", pair.domain, e)
+                log.warn("The messages of another instance wait, because the service can't handle them now", e)
             }
         }
     }
@@ -245,7 +245,7 @@ internal class ReceivedMessages(
         val failures = message.failures + 1
         database.write { if (failures >= MAX_FAILURES) Inbox.remove(message.id) else Inbox.setFailures(message.id, failures) }
         if (failures < MAX_FAILURES) throw cause
-        log.error("A message {} of the instance {} is lost after {} tries", message.kind, message.pair.domain, failures, cause)
+        log.error("A message {} of another instance is lost after {} tries", message.kind, failures, cause)
     }
 
     /** The statements are the same for each recipient until both users agree (P-046). */

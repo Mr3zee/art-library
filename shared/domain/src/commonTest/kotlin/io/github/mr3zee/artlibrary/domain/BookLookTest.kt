@@ -33,7 +33,7 @@ class BookLookTest {
     @Test
     fun limitsSize() {
         assertEquals(6 to 120, look(pages = 1, height = 10).let { it.thicknessMm to it.heightMm })
-        assertEquals(80 to 340, look(pages = 20_000, height = 2_000).let { it.thicknessMm to it.heightMm })
+        assertEquals(80 to 280, look(pages = 20_000, height = 2_000).let { it.thicknessMm to it.heightMm })
     }
 
     // The values must be the same on the JVM and on JavaScript, so they are constants here.
@@ -41,6 +41,11 @@ class BookLookTest {
     fun isStableForTheSeed() {
         val looks = listOf("a", "b", "9780140328721").map { look(seed = it) }
         assertEquals(EXPECTED_LOOKS, looks.map { "${it.thicknessMm} ${it.heightMm} ${it.spineColor} ${it.textColor}" })
+    }
+
+    @Test
+    fun aTallBookIsOnlyALittleTaller() {
+        assertEquals(listOf(249, 250, 257, 272), listOf(249, 250, 280, 340).map { look(height = it).heightMm })
     }
 
     @Test
@@ -57,6 +62,8 @@ class BookLookTest {
         assertEquals(SpineOrnament.entries.toSet(), looks.map { it.ornament }.toSet())
         assertEquals(SpineTypeface.entries.toSet(), looks.map { it.typeface }.toSet())
         assertEquals(setOf(true, false), looks.map { it.authorFirst }.toSet())
+        assertTrue(looks.map { it.variation }.distinct().size > 450)
+        assertTrue(looks.all { it.variation in 0..9999 })
         for (look in looks) {
             assertEquals(look.binding == BookBinding.LEATHER, look.ornament == SpineOrnament.RAISED_BANDS)
         }

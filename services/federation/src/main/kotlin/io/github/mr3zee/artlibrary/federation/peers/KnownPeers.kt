@@ -105,7 +105,7 @@ internal class KnownPeers(
                 }
                 acceptUnusedOffer(update.peer, now)
                 if (keys.offered != null && peer.keys?.offered?.key != keys.offered.key) {
-                    log.warn("The instance {} has the new key {} without a proof. Its friendships pause.", domain, keys.offered.key.id)
+                    log.warn("Another instance has a new key without a proof. Its friendships pause, and the settings show its domain.")
                 }
             }
             true

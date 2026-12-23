@@ -7,13 +7,13 @@ The IDs in parentheses point to the [decision log](DECISIONS.md).
 ```
 browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ Postgres (library)
                           │
-                          └────gRPC──▶ catalog ──▶ Postgres (catalog)
+                          ├────gRPC──▶ catalog ──▶ Postgres (catalog)
+                          │               │
+                          │               └──HTTPS──▶ Open Library, Google Books
+                          │
+                          └────gRPC──▶ federation ──▶ Postgres (federation)
                                           │
-                                          └──HTTPS──▶ Open Library, Google Books
-
-federation ──gRPC──▶ library, catalog
-     │
-     └──▶ Postgres (federation)
+                                          └──gRPC──▶ library, catalog
 ```
 
 | Service | Owns | Interface |
@@ -24,7 +24,7 @@ federation ──gRPC──▶ library, catalog
 | `federation` | Friendships, blocks, invite links, the keys and the rules for other instances | gRPC (T-001) |
 
 `federation` is the only service that other instances call (T-017). It has two ports (T-087). Port 8484 is open only with a
-domain, and the gateway doesn't call port 8483 until F6:
+domain:
 
 | Port | Contract | Callers |
 |---|---|---|
@@ -61,6 +61,52 @@ A session ends 30 days after its last use (T-040). The library stores the new en
 - One lookup or import uses Open Library at a time. A lookup that waits for the full 8 seconds returns
   `UNAVAILABLE` and doesn't ask Google Books.
 - Equal lookups at the same time share one request to the source.
+- A lookup and a batch use the record of a source only when it has the requested ISBN, as an ISBN-10 or an ISBN-13. The
+  catalog stores the edition for this ISBN for good, so another record would give each reader the wrong book.
+
+### Batches of ISBNs
+
+A batch is a job that finds the editions of up to 500 ISBNs. Open Library asks clients not to send hundreds of requests for
+single books. The state of the job is in the database of the catalog, so the job continues after a restart.
+
+1. The editions that the catalog has are in the first response.
+2. The other ISBNs wait in the queue for Open Library. One request to its [Books API](https://openlibrary.org/dev/docs/api/books)
+   gets the records of 50 ISBNs, and one search gets their works and authors. The search alone isn't enough, because it
+   returns only one edition of each work.
+3. The ISBNs that Open Library doesn't have wait in the queue for Google Books, when the instance has a key. Google Books
+   has no request for several ISBNs, so the catalog asks for one ISBN, and then waits 1 second.
+4. The covers wait in their own queue. The catalog downloads at most one every 2 seconds.
+
+| Rule | Value |
+|---|---|
+| ISBNs in one job | 500 |
+| Running jobs of one account | 4 |
+| Waiting ISBNs of all accounts | 20,000 |
+| Jobs that an account keeps | 20. A new job deletes the oldest ended ones. |
+| Life of a job | 24 hours after its start. The editions stay. |
+| Pause after a failure of a source | 10 seconds, then twice as long each time, up to 5 minutes. A longer `Retry-After` counts, up to 15 minutes. |
+| Attempts for one ISBN and one source | 5. When the source had no success for 1 hour, all ISBNs of the jobs that are older than 1 hour stop waiting for it. |
+| ISBNs in one edition from a source | 20. The catalog ignores the others. |
+| Attempts for one cover | 3, or 1 when the cover doesn't exist, is too large, or has a host that isn't allowed. Then the next lookup of the edition tries it again. |
+
+- The requests of a user go first. A job sends a request to Open Library only when the full number of requests is available.
+  So a lookup never waits for more than one request of a job, and jobs and lookups together stay within the limit. After
+  30 seconds, a request of a job takes its turn between the lookups, so steady lookups don't stop the jobs.
+- One bad record can break the request for 50 ISBNs. The catalog tries such a group again as groups of 10, and then one by
+  one. The other ISBNs go first. In an outage, the groups keep their size.
+- The Books API can disappear. When it returns 404 or 410, the catalog logs one error and uses the requests of a lookup for
+  each ISBN. It tries the Books API again after 6 hours.
+- The jobs take turns, so a small job doesn't wait for the end of a large one.
+- The client can choose a random key for a job. A second start with the same key returns the same job, as long as the catalog
+  has it. So a client that lost the answer sends the same request again. The catalog doesn't compare the lists of ISBNs.
+- Each result has a version that increases with each change of its state or of its cover. The cursor of a job is the highest
+  version. A request with the last cursor gets only the results that changed after it.
+- The covers of a job are settled when no result waits and no edition of the job is in the queue for covers. A cover whose
+  download failed doesn't count.
+- A failure of Open Library never makes the result `NOT_FOUND`. After the last attempt, the catalog asks Google Books. When
+  that has no edition either, the result is `UNAVAILABLE`.
+- The conversion of a downloaded cover starts only when no other image waits for the converter.
+- The limits assume that one process of the catalog runs.
 
 ### Cover files
 
@@ -124,19 +170,41 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
 | All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
-| Browser to gateway, for a visit and for the self-test | 35 seconds |
+| Browser to gateway, for a visit | 35 seconds |
 | Gateway to `federation`, for a visit | 32 seconds |
 | Gateway to `federation`, for a cover of a friend | 17 seconds |
-| Gateway to `federation`, for the self-test | 30 seconds |
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
+| Gateway, until the browser read a complete library, the own one or one of a friend | 30 seconds after the last call to a service |
 | Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
 
 When a request has no time left, the gateway starts no more calls and returns 504. So the gateway starts no
-change after the browser stopped waiting. For the download of a cover, the limit of 10 seconds applies to each
-message of the stream.
+change after the browser stopped waiting. These calls return a stream:
+
+| Stream | The limit applies to |
+|---|---|
+| Own cover | Each message: 10 seconds |
+| Cover of a friend | The first message: 17 seconds after the start of the request. Each other message: 17 seconds. |
+| Library of a friend | The complete stream, with the second read after a change: 32 seconds after the start of the request |
+
+### Memory for libraries
+
+The gateway holds the JSON of a complete library until the browser read it. These limits apply to `GET /library`, and
+separately to the libraries of friends:
+
+| Limit | Value | Then |
+|---|---|---|
+| Answers of one account at the same time | 4 | The next one waits for at most 5 seconds, then 503 `SERVICE_UNAVAILABLE` |
+| Memory of all answers | A quarter of the heap, from 64 MiB to 1 GiB | The same |
+| Memory of all answers of one account | Half of the memory of all answers | The same |
+| Answers that wait for the memory of their final size, or whose size isn't known yet | One for each 16 MiB of the memory, and half of them for one account | The same |
+| Time for the browser to read the answer | 30 seconds | The gateway closes the connection |
+
+An answer reserves 16 MiB before its size is known. A larger answer gives this part back and then waits for all of its
+memory, so two answers don't wait for each other. An answer that is larger than the limit of the account counts as this
+limit.
 
 When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
 service is back can still fail, and the next calls work.
@@ -194,6 +262,9 @@ The browser and the mobile apps call the gateway under `/api/v1`. The request an
   extends the session (T-040).
 - Logout ends the session and deletes the cookie when the request has the cookie. When the library service
   isn't available, logout returns 503 or 504 and keeps the cookie, so that the user can try again.
+- A logout with success and with the cookie also sends `Clear-Site-Data: "cache"`. So the covers of the friends don't stay
+  in a browser that several persons use. The browser loads the files of the web app again. A browser obeys the header only
+  for `https` and for `localhost`.
 - A response with the code `UNAUTHENTICATED` also deletes the cookie, but only when the
   request had the cookie. A request from another site doesn't have the cookie because of
   `SameSite=Strict`, and it must not sign the user out.
@@ -257,8 +328,80 @@ The tables don't repeat these errors:
 | `PUT /auth/password` | Yes | `ChangePasswordRequest` | 204 | 403 `WRONG_PASSWORD`, 429 `TOO_MANY_REQUESTS` |
 | `POST /auth/invites` | Yes | | 201 `Invite` | 403 `FORBIDDEN` |
 
-`TOO_MANY_REQUESTS` means too many attempts for one user name or for the instance. The library service
-counts the attempts.
+`TOO_MANY_REQUESTS` means that a limit of [attempts](#attempt-limits) is reached.
+
+### Source of a request
+
+The gateway finds the source of each request, for the limits only:
+
+- By default, it is the other end of the connection.
+- `X-Forwarded-For` counts only when the other end is in `GATEWAY_TRUSTED_PROXIES`. The gateway reads the header from the end
+  and stops at the first address that isn't a trusted proxy. A stranger can write only the entries before it.
+- At a text that isn't an address, it stops too. The source is then the proxy that sent the text.
+- `Forwarded`, `X-Real-IP`, and other headers have no effect. Caddy, nginx, and Traefik don't set `Forwarded`, and they can pass
+  it on from a stranger.
+- A trusted network has at least the prefix `/8` for IPv4 and `/16` for IPv6. So a mistake can't trust all addresses.
+- The log has an error every 10 minutes while requests show a wrong setup: a private address that isn't trusted sends
+  `X-Forwarded-For` (`Unknown proxy?`), or a trusted proxy sends a request with a password without a valid address (`Proxy without
+  the address of its client`).
+- An IPv4 address counts as one source. An IPv6 address counts as its network with 64 bits, and the network with 48 bits has an
+  own limit. The federation port uses the same rule. An IPv4 address inside IPv6 counts as
+  IPv4, also with the prefix `64:ff9b::/96` of NAT64.
+- A source never appears in a log, a trace, or a metric, and no service writes it to a database. `library` keeps it in memory
+  for at most 1 day, and the last sources of a user name for 30 days.
+
+### Attempt limits
+
+`library` counts the attempts, because it knows which ones fail. The gateway sends the source in the request. Sign-in, change of
+the password, and registration have separate counts.
+
+| Limit | Sign-in and change of the password | Registration |
+|---|---|---|
+| One user name, all sources without the remembered ones | 10 in 15 minutes. A success deletes the count. | The same |
+| One user name and one remembered source | 10 in 15 minutes. A success deletes the count. | |
+| Failures of one source | 30 in 15 minutes | 20 in 1 hour. A wrong invite code and a user name that another account has are failures. |
+| New accounts of one source | | 20 in 1 day |
+| All attempts of one source, also the successful ones | 30 in 1 minute | The same |
+| All attempts of the instance | 600 in 1 minute | The same |
+
+- An IPv6 network with 48 bits has 5 times the limit of a source.
+- `library` remembers the last 5 sources of each user name for 30 days after the last use: a registration, a sign-in, or the use of
+  a session. A use counts when `library` stores a new end of the session, so at most every 5 minutes. At a remembered source, wrong
+  passwords of a stranger don't lock the user out. The other limits still apply.
+- A source isn't remembered in these cases, and then the user has the limit for all sources:
+  - The place is new.
+  - The user didn't use the app at this place for 30 days. A session that ends by itself is always such a case, because it ends after
+    the same time.
+  - `library` restarted, and the user didn't use a session at this place since then.
+- A user with the same source as another one can find out that this source is remembered. Everybody else gets the same answers as
+  without it.
+- A success isn't a failure of the source. But it doesn't delete the other failures, because a stranger can have an own account.
+- An attempt over a limit doesn't count. An attempt that fails because of the service, for example without a database, counts only
+  for the limits of 1 minute. A canceled one counts.
+- The time spans use a monotonic clock, so a change of the system time doesn't make a block longer.
+- The limit of the instance protects the processor. One source can't reach it.
+- The answer is the same for each limit, and for a user name that doesn't exist. It comes before the check of the account.
+- Each count keeps at most 10,000 names or sources. Above it, the count forgets the one with the oldest last attempt.
+- Requests without a source share one limit.
+
+### Limit of public requests
+
+The gateway counts the requests of a source that have no valid session. Each source has 300 at once and gets 5 more in each
+second. An IPv6 network with 48 bits has 5 times as many. The answer is the same 429 `TOO_MANY_REQUESTS`.
+
+| Request | Counts |
+|---|---|
+| `GET /instance`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /.well-known/art-library` | Yes |
+| A route with a session, and the cookie is wrong or its session ended | Yes. The check costs a transaction, so over the limit the gateway doesn't ask `library`. |
+| A route with a session, without a cookie | No. It costs nothing. |
+| A valid session | No |
+| `GET /health`, `GET /ready` | No. A flood must not make a health check fail. |
+| The files of the web app | No |
+
+- 300 requests are two pages with 150 covers whose session ended.
+- The gateway keeps the hashes of 10,000 tokens that were valid at their last use. They only skip the limit, and `library` still checks
+  each request. So a stranger at the same address doesn't stop a user who is signed in, also not from signing out. A sign-in and a
+  registration add the hash, and a sign-out deletes it. After a restart of the gateway, this needs one successful request.
 
 ### Library
 
@@ -298,9 +441,22 @@ All these routes need a session.
 | `POST /books/import` | `ImportBookRequest` | `BookResponse` | 404 `EDITION_NOT_FOUND` |
 | `POST /books/manual` | `ManualBookRequest` | 201 `BookResponse` | 409 `COVER_NOT_FOUND` |
 | `PUT /books/manual/{editionId}` | `ManualBookRequest` | `BookResponse` | 403 `FORBIDDEN`, 404 `EDITION_NOT_FOUND`, 409 `COVER_NOT_FOUND` |
+| `POST /books/batch` | `StartBookBatchRequest` | 201 `BookBatch` | 400 `INVALID_ISBN`, 429 `TOO_MANY_REQUESTS` |
+| `GET /books/batch` | | `BookBatchesResponse` | |
+| `GET /books/batch/{batchId}` | Query: `cursor`, optional | `BookBatch` | 404 `NOT_FOUND` |
+| `POST /books/batch/{batchId}/cancel` | | `BookBatch` | 404 `NOT_FOUND` |
 | `POST /covers` | The bytes of the image, with its content type | 201 `BookCover` | 400 `INVALID_COVER`, 429 `TOO_MANY_REQUESTS` |
 | `GET /covers/{key}` | Query: `size` (`small`, `medium`, or `large`, default `large`) | The bytes of the image | 404 `NOT_FOUND` |
 
+- `BookBatch` has the state of a [job](#batches-of-isbns) and one result for each different ISBN. While the state is
+  `RUNNING`, a client asks for the job every 2 seconds. An edition can get its cover after it is `FOUND`. No more covers
+  come when `coversSettled` is true.
+- With `cursor` from the last answer, `BookBatch` has only the results that changed. An unknown cursor gives all results.
+- `StartBookBatchRequest.key` is optional: 1 to 64 letters, digits, underscores, and hyphens. A second request with the same
+  key returns the same job with 201.
+- `BookBatchesResponse` has the jobs of the last 24 hours without their results, newest first.
+- For `POST /books/batch`, `TOO_MANY_REQUESTS` means that too many jobs run. One wrong ISBN rejects the complete list, and
+  the message has the ISBN.
 - When the connection breaks during `POST /covers`, the gateway doesn't send the incomplete image to the catalog.
 - For `POST /covers`, `TOO_MANY_REQUESTS` means that the catalog didn't convert the image in 8 seconds.
 - `BookCover` has one address for each [size](#cover-files): `smallUrl`, `mediumUrl`, and `coverUrl` for `large`. The
@@ -314,8 +470,7 @@ All these routes need a session.
 
 ### Friends and visits
 
-All these routes need a session. The types are in `api.friends`. [Friends and federation](federation.md) has the rules. The
-routes exist in the contract only, until F6.
+All these routes need a session. The types are in `api.friends`. [Friends and federation](federation.md) has the rules.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
@@ -341,10 +496,12 @@ routes exist in the contract only, until F6.
   request. `SentRequest` has no field for a reason. Each error comes from the data or the rules of the own side.
 - `{id}` in `PUT /friends/{id}/lock` is the ID of a friend or of a sent request.
 - The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
-- `VisitResponse.library` is absent when `version` is the current one. `GET /friends/{friendId}/library` returns
+- `VisitResponse.library` is absent when `version` is the current one. A `version` that the gateway can't read is an unknown
+  version, not an error. `GET /friends/{friendId}/library` returns
   `Cache-Control: no-store`.
 - For a visit, the gateway holds the answer of `federation` until the stream ends with OK. `closed` can come after the header.
   Then the gateway discards everything before it.
+- When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
 - A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
 - An item without an edition in the catalog is absent from a visit. The own library shows a placeholder for it.
 - An accepted request keeps its ID: the ID of a sent request or of a letter becomes the ID of the friend.
@@ -360,13 +517,22 @@ routes exist in the contract only, until F6.
 | `closed` with `INCOMPATIBLE` | 409 `FRIEND_INCOMPATIBLE` |
 | `closed` with `TOO_LARGE` | 409 `FRIEND_LIBRARY_TOO_LARGE` |
 | `closed` with `OFFLINE` or an unknown reason | 503 `FRIEND_OFFLINE` |
-| `closed` with `CHANGED` | One more call. After a second one, or without time for it: 503 `FRIEND_OFFLINE`. |
+| `closed` with `CHANGED` | One more call. After a second one, or when the time ends during the second call: 503 `FRIEND_OFFLINE`. |
 | The status `UNAVAILABLE` for the library | 503 `SERVICE_UNAVAILABLE` |
 | `SendRequest`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS`. The gateway checks the form of the invite before the call: 400 `BAD_REQUEST`. |
+| `AddBlock`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS` |
 | `SendRequest`: `FAILED_PRECONDITION` | 409 `ADDRESS_BLOCKED` |
 | `SendRequest`, `CancelRequest`: `ALREADY_EXISTS` | 409 `ALREADY_FRIENDS` |
 | `SendRequest`, `AcceptLetter`: `PERMISSION_DENIED` | 403 `FEDERATION_NOT_ALLOWED` |
 | `SendRequest`, `AcceptLetter`, `ConfirmNewLock`: `ABORTED` | 409 `LOCK_CHANGED` |
+| `ReadFriendCover`: `FAILED_PRECONDITION` | 409 `FRIEND_PAUSED` |
+| `ReadFriendCover`: `UNAVAILABLE`, also when `federation` itself isn't available | 503 `FRIEND_OFFLINE` |
+| `ReadFriendCover`: `ABORTED` or another failure after the header | The gateway breaks the answer, so the browser keeps no incomplete image. |
+
+The logs, the traces, and the metrics of the gateway have no ID of a friend or of an item of a friend (P-049). They have
+the route template, for example `/api/v1/(session)/friends/{friendId}/library`, and no query, because the version of a room
+shows whose room it is. All other routes have the same rule, see [Observability](#observability). `FriendPrivacyTest` checks all
+routes. Ktor logs the complete path of a failure after the start of an answer, so the gateway logs such a failure itself.
 
 ### Federation settings
 
@@ -385,10 +551,13 @@ All these routes need the session of an administrator. Another account gets 403 
 | `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
 | `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` |
 
+The self-test needs its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`.
+
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 
-`GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON, or 404
-when federation is off or the instance has no account.
+`GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON. When
+federation is off or the instance has no account, it returns 404 without the reason. When `federation` isn't available, it
+returns 503.
 
 ### Health routes
 
@@ -528,7 +697,7 @@ Each work package changes only its own paths:
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
 | `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |
-| `build-logic` | Gradle | The convention plugins of the Kotlin modules |
+| `build-logic` | Gradle | The convention plugins of the Kotlin modules, and the fixed versions of npm packages for Kotlin/JS |
 | `build-settings` | Gradle | The repositories for the main build and for `build-logic` |
 
 Rules for the modules:
@@ -560,6 +729,30 @@ Rules for the modules:
 - `artlibrary.friends.v1` uses message types of `artlibrary.federation.v1` for the room of a friend, so a friend on the own
   instance and on another one have the same answer. `artlibrary.federation.v1` never uses a type of another package of the
   project.
+
+### View models
+
+| View model | World object | Holds |
+|---|---|---|
+| `BookcaseViewModel` | Bookcase, cart, feather duster | The layout, the book in the hand, tidy-up |
+| `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
+| `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
+| `UndoViewModel` | Slip of paper after a removal | The last removal, and the removal of a book |
+| `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
+| `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
+| `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
+
+- `SessionStore` owns the library store, the last removal, and the drafts of one client. The view models use its `api`, so
+  a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
+  the library or creates an object first checks that the cookie still has the same account.
+- `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
+- `UndoStore` shows a removal at once and sends it after 8 seconds. The next change of the library sends it earlier,
+  because the positions in that change don't count the removed object.
+- After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
+  again by itself. When the user tries again, it first looks for the result of the last try.
+- `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
+  size in the hand and on its board.
+- `Messages.kt` has all texts for the user, except for the texts of the checks in `shared/domain`.
 
 ## Data
 
@@ -593,6 +786,9 @@ Rules for the modules:
 | `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
 | `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
+| `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
+| `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
+| `cover_download` | The editions that wait for their cover in the background, failed attempts |
 
 `federation` database:
 
@@ -638,27 +834,103 @@ The files are in `web/src/design`:
 | `warm-study.design.json` | The default design: a name and a value for each token |
 | `schema.ts` | The type and the range of each token. The TypeScript type of a design comes from it. |
 | `validate.ts` | `findDesignProblems` for a design from a user, and `parseDesign`, which throws |
+| `contrast.ts` | The contrast of two colors, for the validation and for the spines |
+| `design.ts` | `tokens`: the values of the current design. The scene and the sounds read them from here. |
 | `css.ts` | The only code that turns tokens into CSS variables: `size.plank` becomes `--size-plank` |
-| `textures.ts` | The wood, cloth, leather, paper, and plaster textures. The app draws them from the tokens at the start, so there are no image files. |
-| `motion.ts` | The only code that turns motion tokens into Motion transitions. It also applies reduced motion. |
 | `fonts.ts` | The self-hosted fonts that a design can use |
 
 | Token type | Value |
 |---|---|
-| Color | `#rrggbb` |
-| Number | A number in a range, with a unit: `mm`, `px`, `ms`, `deg`, or a ratio |
+| Color | `#rrggbb`. The color of a light has a minimum luminance. |
+| Number | A number in a range, with a unit: `mm`, `px`, `ms`, `deg`, `hz`, or a ratio |
 | Font | The name of a font in `fonts.ts` |
-| Easing | The four numbers of a cubic Bezier curve |
 | Spring | A duration and a bounce, each with a maximum |
 
-- A length in `mm` is a millimeter of the room. The scene computes the number of pixels for one millimeter
-  from the size of the window, and sets it as `--mm` on an element with `data-scale`. The open book has
-  its own scale.
-- A style sheet has no colors, pixels, durations, text sizes, or font names, and a component has no colors,
-  durations, or easings. `pnpm test` in `web` checks it. The code can have proportions, and small lengths in
-  `mm` that give an object its shape.
-- All texts of a spine have a contrast of at least 4.5 (`web/src/book/spineColors.ts`).
-- To add a token, add it to `schema.ts` and to each design file.
+| Group | Sets | Used by |
+|---|---|---|
+| `color.*` | Materials, inks, ribbons, and lights | `world/materials`, the pictures of the texts, and CSS |
+| `material.*` | The roughness, the metalness, the sheen, and the clear coat | `world/materials/materials.ts` and `bookMaterial.ts` |
+| `texture.*` | The strength and the size of the patterns | `world/materials/surfaces.ts` |
+| `light.*`, `shadow.*` | The lamp, the night, the light from the room, the shadows, and the exposure | `world/objects/LampObject.ts` and `world/materials/environment.ts` |
+| `font.*`, `size.*-text`, `size.page-*` | The texts | The pictures of the texts, and CSS |
+| `size.*`, `radius.*` | The shape of the furniture | `world/room.ts` and `world/objects/furniture.ts` |
+| `scene.*` | The lens of the camera and the smallest readable text | `world/framing.ts` and `world/CameraRig.ts` |
+| `motion.*` | The springs, the times, and the distances of the motions | `world/springs.ts` and the objects |
+| `sound.*` | The volume and the character of the sounds | `sound/recipes.ts` |
+
+Validation:
+
+- A value out of its range, a missing token, and an unknown token make a design invalid.
+- The ranges of the lights have minimums that keep the spines readable, also with all of them at the minimum.
+- The ink of the print and of the pen has a contrast of at least 4.5 on each paper.
+- All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
+- `nightRoom.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
+
+How the tokens become a room:
+
+- Materials: `surfaces.ts` draws the patterns one time on the graphics card. There are no image files. A length in `mm`
+  is a millimeter of the room, so a pattern has the same size on each screen.
+- Light: the lamp is the only key light, at the upper right. With the lamp off, the same light is the moon at the left.
+  An environment picture from the light tokens gives the metal its reflections.
+- Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
+  `springs.ts` also applies reduced motion.
+- Sound: the recipes are filtered noise and low tones. There are no sound files.
+- CSS: only the open book and the plain list use it. The open book sets `--mm`, the pixels for one millimeter, on its
+  element with `data-scale`.
+
+A style sheet has no colors, pixels, durations, text sizes, or font names, and a component has no colors or durations.
+`pnpm test` in `web` checks it. The code can have proportions, and small lengths in `mm` that give an object its shape.
+
+To add a token, add it to `schema.ts` and to each design file.
+
+`SettingsStore` in `shared/client` keeps the settings of a device, for example the switch for the sounds. Each platform
+gives it a `SettingsStorage`: the web app uses `localStorage`.
+
+## Scene
+
+The web app draws the room with three.js (T-074). The code is in `web/src/world`.
+
+| Part | Does |
+|---|---|
+| `World.tsx` and its hooks | Give the state of the view models to the engine, and the inputs of the user to the view models |
+| `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
+| `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
+| `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
+| `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
+| `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
+| `PointerControl.ts` | Turns the mouse and the finger into actions |
+| `Mirror.tsx` | The DOM mirror |
+| `testHook.ts` | The test hook |
+
+Engine and React:
+
+- React renders when the state of a view model changes. A motion doesn't go through React.
+- The engine lives as long as the shape of the room. A new size of the window changes only the camera (T-078).
+- The view models own the places of the books. The engine shows a change of a place as one motion.
+
+Frames:
+
+- `Motor` in `springs.ts` has all motions. It asks for a frame while something moves, and a room at rest draws nothing.
+- A small motion, such as the tip of a book, has at most about 60 frames in a second, also on a faster screen.
+- Only the books near the view have an actor. All books are five draw calls.
+- The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
+- A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
+  the large one.
+- `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
+
+DOM mirror (T-075):
+
+- Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
+  visible, and the scene shows the focus.
+- The mirror and the pointer use the same items, so an object has the same name and action for both.
+- Without WebGL, the mirror is a visible list.
+- A text that the user reads or types is a DOM layer over the 3D page, for example the library card (`Page.tsx`).
+
+Test hook:
+
+- With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
+  pixels in front of the furniture, and the number of the frames.
+- `pnpm test:scale` uses it to check the scene with 2,000 books.
 
 ## Federation (milestone 2)
 
@@ -687,6 +959,8 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 
 - TLS, because the gateway serves only HTTP. Set `GATEWAY_PUBLIC_URL` to the `https` address, so that the session
   cookie is `Secure`.
+- The header `X-Forwarded-For`. Set `GATEWAY_TRUSTED_PROXIES` to the address of the proxy, see
+  [Source of a request](#source-of-a-request).
 - The header `Strict-Transport-Security` (HSTS), because the gateway doesn't send it.
 - A time limit for the headers of a request. The gateway closes a connection after 75 seconds without traffic. A
   client that sends its headers slowly has traffic, and only the size limit of the headers stops it.
@@ -695,14 +969,30 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 - The images `gateway` and `all-in-one` have the built web app in `/web`. The build of the web app uses the gateway on
   the origin of the page.
 - The Compose file publishes the gateway, and Postgres for the development. Both listen only on `127.0.0.1` of the host.
-  The other services have no published port.
+  With the profile `observability`, it also publishes Grafana. The other services have no published port.
 
 ## Observability
 
 Each service exports traces, metrics, and logs with OpenTelemetry (T-020). The export is off until
 `OTEL_EXPORTER_OTLP_ENDPOINT` has a value. A trace continues from the gateway into the services, and
-each log line of a request has the trace ID. The Grafana stack for the cloud and the administrator
-dashboard are planned.
+each log line of a request has the trace ID.
+
+| Part of `services/common` | Work |
+|---|---|
+| `TelemetryRedaction.kt` | The lists of the attributes that can leave a service. All other values stay in the process. |
+| `ServiceLog.kt` | The only log appender. It hides personal data, limits the length and the repetitions, and writes to the console and to the export. |
+| `ErrorText.kt` | The text of an exception without personal data. An exception with a safe message implements `SafeMessage`. |
+| `TelemetryRecorder` in the test fixtures | Records the export and the console for a test |
+
+Rules for new code:
+
+- Put no ID, name, title, ISBN, search text, or address into a message of the level `INFO` or higher. Write it with `DEBUG`.
+- `LogStatementsTest` has a list of the arguments that a log statement can have. Add a new one only when none of its values is personal.
+- Give `telemetry.withoutPropagation()` to a client or a server that connects to the outside.
+- Don't log `e.message`. Give the exception to the logger, or use `e.logText()`.
+- Add a new label of a metric to the list. Its values are a fixed list in the code.
+
+[Observability](observability.md#what-leaves-a-service) has the lists. The dashboards and the administrator view are planned.
 
 ## Mobile
 

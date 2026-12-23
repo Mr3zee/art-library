@@ -83,7 +83,7 @@ internal class Delivery(
                 } catch (e: Exception) {
                     // The timeout of a call is also a CancellationException. One domain must not stop the other ones.
                     currentCoroutineContext().ensureActive()
-                    log.warn("The messages to {} wait, because this instance can't send them now", peer.domain, e)
+                    log.warn("The messages to another instance wait, because this instance can't send them now", e)
                 } finally {
                     busy.remove(peer.domain)
                 }
@@ -184,7 +184,7 @@ internal class Delivery(
     private suspend fun send(message: OutboxMessage, peer: Peer, key: InstancePublicKey) {
         val account = accounts.byId(message.accountId)
         if (account == null) {
-            log.warn("A message to {} waits, because its account doesn't exist", peer.domain)
+            log.warn("A message to another instance waits, because its account doesn't exist")
             return postpone(message, 1.hours)
         }
         // The instance isn't the one in the invite link. The request stays "sent".
@@ -301,7 +301,7 @@ internal class Delivery(
                 lastErrorDay = if (error == null) stored.lastErrorDay else now.toJavaInstant().atOffset(ZoneOffset.UTC).toLocalDate(),
             )
         }
-        log.info("A call of {} failed: {}, {}, signed: {}", peer.domain, failure.code, failure.reason, failure.isSigned)
+        log.info("A call to another instance failed: {}, {}, signed: {}", failure.code, failure.reason, failure.isSigned)
         if (!failure.isSigned) loadAfterFailure(peer.domain)
     }
 

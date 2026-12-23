@@ -35,7 +35,7 @@ internal class DatabaseProbe(private val config: DatabaseConfig) {
         return try {
             DriverManager.getConnection(config.jdbcUrl, properties).use { it.isValid(1) }
         } catch (e: SQLException) {
-            log.warn("The database {} isn't available: {}", config.jdbcUrl, e.message)
+            log.warn("The database {} isn't available: {}", config.safeUrl, e.logText())
             false
         }
     }

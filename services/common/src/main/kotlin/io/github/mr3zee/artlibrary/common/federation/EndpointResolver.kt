@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.common.federation
 
+import io.github.mr3zee.artlibrary.common.SafeMessage
 import com.google.common.net.InetAddresses
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,7 +55,7 @@ internal object ForbiddenAddresses {
 
 /** The host of an endpoint or of a document isn't safe, or it has no address. */
 class EndpointException internal constructor(val problem: Problem, cause: Throwable? = null) :
-    Exception("The endpoint can't be used: $problem", cause) {
+    Exception("The endpoint can't be used: $problem", cause), SafeMessage {
     enum class Problem {
         FORBIDDEN_PORT,
         FORBIDDEN_ADDRESS,

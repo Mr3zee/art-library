@@ -1,6 +1,9 @@
 package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookBatchState
+import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
@@ -41,4 +44,31 @@ interface BooksApi {
      * @param contentType one of [BookLimits.COVER_CONTENT_TYPES]
      */
     suspend fun uploadCover(content: ByteArray, contentType: String): BookCover
+
+    /**
+     * Starts a job that finds the editions of many ISBNs, and returns the results that the server has at once. Call
+     * [getBatch] every 2 seconds while the state is [BookBatchState.RUNNING]. After that, covers can arrive until
+     * [BookBatch.coversSettled]. They come slowly, so a call every 10 seconds is enough.
+     *
+     * Fails with [ApiErrorCode.INVALID_ISBN] when one ISBN isn't valid, and with [ApiErrorCode.TOO_MANY_REQUESTS] when
+     * too many jobs run.
+     *
+     * @param isbns 1 to [BookLimits.BATCH_MAX_ISBNS]
+     * @param key a random value for this job, for example a UUID. When the result of a call is unknown, send the same request
+     * again: the server returns the same job.
+     */
+    suspend fun startBatch(isbns: List<String>, key: String? = null): BookBatch
+
+    /**
+     * Fails with [ApiErrorCode.NOT_FOUND] 24 hours after the start of the job.
+     *
+     * @param cursor [BookBatch.cursor] of the last answer. Then the answer has only the results that changed after it.
+     */
+    suspend fun getBatch(batchId: String, cursor: String? = null): BookBatch
+
+    /** Returns the jobs of the last 24 hours, newest first. */
+    suspend fun listBatches(): List<BookBatchSummary>
+
+    /** Stops a job and keeps its results. A job that ended doesn't change. */
+    suspend fun cancelBatch(batchId: String): BookBatch
 }

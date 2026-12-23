@@ -67,6 +67,9 @@ enum class IsbnError(val message: String) {
     WRONG_CHECK_DIGIT("The check digit doesn't match. Check the number for a typing error."),
 }
 
+/** The message for a list of ISBNs: it also names the wrong [text]. */
+fun IsbnError.messageFor(text: String): String = "\"${text.trim().take(40)}\": $message"
+
 // Text from web pages often has typographic dashes (U+2010 to U+2015) in place of hyphens.
 private fun Char.isIsbnSeparator(): Boolean = this == '-' || this in '\u2010'..'\u2015' || isWhitespace()
 

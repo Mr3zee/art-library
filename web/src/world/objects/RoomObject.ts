@@ -1,0 +1,146 @@
+import type { BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView } from 'art-library-client'
+import type { Box3, Group } from 'three'
+import type { Area } from '../books/Actor.ts'
+import type { Engine } from '../Engine.ts'
+import type { Materials } from '../materials/materials.ts'
+import type { Room } from '../room.ts'
+import type { Motor } from '../springs.ts'
+import type { Travel } from '../Travel.ts'
+import type { CartPlan } from './furniture.ts'
+
+/** The place where an item reacts to the pointer, in millimeters of the room. The focus draws a line of light around it. */
+export interface Hotspot {
+  box: Box3
+  /** A higher number is nearer to the reader. */
+  order: number
+  onHover?: (isHovered: boolean) => void
+}
+
+/** The 3D part of an object. It lives as long as the engine. */
+export interface Body {
+  readonly group: Group
+  /** The furniture whose boards carry the object. Without it, the object has a fixed place in the room. */
+  readonly area?: Area
+  /** The engine sets it. The object calls it in each frame in which it moves, because its shadow moves too. */
+  onMove: () => void
+  /** Draws the texts again. @param density pixels for one millimeter */
+  print?: (density: number) => void
+  dispose: () => void
+}
+
+/** What the engine gives to a new 3D object. */
+export interface BodyParts {
+  materials: Materials
+  room: Room
+  cart: CartPlan
+  motor: Motor
+  travels: Record<Area, Travel>
+}
+
+/** What an object knows about the app, for each render of React. */
+export interface RoomState {
+  /** `null` in a browser without WebGL, and while the graphics card starts again. */
+  engine: Engine | null
+  view: BookcaseView
+  model: ReturnType<typeof createBookcaseViewModel>
+  settings: SettingsView
+  settingsModel: ReturnType<typeof createSettingsViewModel>
+  /** The library and the fonts are there. */
+  isReady: boolean
+  /** The book that had the focus last. */
+  lastFocusedId: () => string | null
+  /** Reads a text to a user with a screen reader. */
+  announce: (text: string) => void
+  /** Gives the focus of the keyboard to an item. */
+  focusItem: (name: string) => void
+  /** Renders again after a change of the state of a 3D object. */
+  refresh: () => void
+}
+
+/** A point of the room under the pointer, in millimeters, on the plane of the bookcase front. */
+export interface GrabPoint {
+  x: number
+  y: number
+}
+
+/** The hand holds an item. */
+export interface Grip {
+  move?: (point: GrabPoint) => void
+  /** @param isClick the press was short and didn't move */
+  end: (point: GrabPoint, isClick: boolean) => void
+  cancel?: () => void
+}
+
+interface ItemBase {
+  /** The unique name of the item in the room. */
+  name: string
+  /** The text for a screen reader. */
+  label: string
+  /** `null` while the item isn't there. The pointer asks for it in each frame. */
+  hotspot: () => Hotspot | null
+}
+
+interface PressItem extends ItemBase {
+  /** A click, or Enter. */
+  use: () => void
+  /** Another way for the keyboard, when the pointer needs one more step. */
+  useWithKeys?: () => void
+  /** The item is something to pull. Then the pointer calls it instead of `use`. */
+  grab?: (point: GrabPoint) => Grip
+}
+
+export interface ButtonItem extends PressItem {
+  role: 'button'
+  isExpanded?: boolean
+  /** The pointer can use the item while it holds the duster. */
+  isForDuster?: boolean
+}
+
+export interface SwitchItem extends PressItem {
+  role: 'switch'
+  isOn: boolean
+}
+
+export interface SliderItem extends ItemBase {
+  role: 'slider'
+  /** From 0. */
+  value: number
+  last: number
+  valueText: string
+  set: (value: number) => void
+  grab: (point: GrabPoint) => Grip
+}
+
+/** Items that belong together: the arrow keys go from one to the next. */
+export interface MenuItem {
+  role: 'menu'
+  name: string
+  label: string
+  items: ButtonItem[]
+  /** The arrow keys up and down. */
+  onStep: (step: 1 | -1) => void
+  onLeave: () => void
+}
+
+export type Item = ButtonItem | SwitchItem | SliderItem
+export type RoomItem = Item | MenuItem
+
+/**
+ * An object of the room. This is the only place that connects its 3D part, the state of the app, and its actions. The
+ * pointer, the keyboard, and the screen reader all use the items of `describe`.
+ */
+export interface RoomObject<B extends Body = Body> {
+  create: (parts: BodyParts) => B
+  /** Gives the state of the app to the 3D part, after each render. The same state again must change nothing. */
+  update?: (body: B, state: RoomState) => void
+  /**
+   * What the user can do with the object. Without the 3D scene, the body is `null`, and the items are in a plain list. An
+   * object that makes no sense there has no items then.
+   */
+  describe?: (body: B | null, state: RoomState) => RoomItem[]
+}
+
+/** Keeps the type of the 3D part. */
+export function defineObject<B extends Body>(object: RoomObject<B>): RoomObject<B> {
+  return object
+}

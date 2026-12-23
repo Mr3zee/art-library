@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.catalog
 
+import io.github.mr3zee.artlibrary.catalog.core.CoverQueue
 import io.github.mr3zee.artlibrary.catalog.core.EditionService
+import io.github.mr3zee.artlibrary.catalog.core.IsbnBatchService
 import io.github.mr3zee.artlibrary.catalog.core.SourceQueries
 import io.github.mr3zee.artlibrary.catalog.cover.CoverConverter
 import io.github.mr3zee.artlibrary.catalog.cover.CoverService
@@ -11,9 +13,11 @@ import io.github.mr3zee.artlibrary.catalog.source.OpenLibrary
 import io.github.mr3zee.artlibrary.catalog.source.RateLimit
 import io.github.mr3zee.artlibrary.catalog.source.SourceHttp
 import io.github.mr3zee.artlibrary.catalog.source.openLibraryLimit
+import io.github.mr3zee.artlibrary.catalog.storage.CoverDownloadRepository
 import io.github.mr3zee.artlibrary.catalog.storage.CoverFiles
 import io.github.mr3zee.artlibrary.catalog.storage.CoverRepository
 import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
+import io.github.mr3zee.artlibrary.catalog.storage.IsbnBatchRepository
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.common.GrpcService
 import io.github.mr3zee.artlibrary.common.closeAll
@@ -22,8 +26,12 @@ import io.ktor.client.engine.java.Java
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.rpc.registerService
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration
@@ -33,10 +41,17 @@ import kotlin.time.Duration.Companion.seconds
 class CatalogServer internal constructor(
     private val grpc: GrpcService,
     private val resources: List<AutoCloseable>,
+    private val background: Job,
 ) : AutoCloseable {
     val port: Int get() = grpc.port
 
-    override fun close() = closeAll(resources + grpc)
+    // The work in the background stops first, because it uses the database and the HTTP client.
+    override fun close() = closeAll(resources + grpc + AutoCloseable { stopBackground() })
+
+    private fun stopBackground() = runBlocking {
+        background.cancel()
+        withTimeoutOrNull(5.seconds) { background.join() }
+    }
 }
 
 fun startCatalog(config: CatalogConfig, telemetry: OpenTelemetry): CatalogServer =
@@ -61,21 +76,27 @@ internal fun startCatalog(
     val resources = listOf(engine, http, AutoCloseable { scope.cancel() })
     try {
         val files = CoverFiles.open(config.coverDir)
-        val sources = SourceQueries(
-            listOfNotNull(OpenLibrary(http), config.googleBooksApiKey?.let { GoogleBooks(http, it) }),
-        )
+        val sources = listOfNotNull(OpenLibrary(http), config.googleBooksApiKey?.let { GoogleBooks(http, it) })
         if (config.googleBooksApiKey == null) {
             LoggerFactory.getLogger(CatalogServer::class.java)
                 .info("CATALOG_GOOGLE_BOOKS_API_KEY isn't set, so the only source is Open Library")
         }
+        lateinit var background: Job
         val grpc = GrpcService.start("catalog", config.grpc, telemetry) { database ->
             val converter = CoverConverter(scope)
             val variants = CoverVariants(files, converter, scope)
             val covers = CoverService(CoverRepository(database), files, converter, variants)
-            val editions = EditionService(EditionRepository(database), covers, http, sources, scope, sourceTimeLimit)
-            registerService<CatalogService> { CatalogGrpcService(editions, covers) }
+            val repository = EditionRepository(database)
+            val editions = EditionService(repository, covers, http, SourceQueries(sources), scope, sourceTimeLimit)
+            val coverQueue = CoverQueue(CoverDownloadRepository(database), editions::downloadCover)
+            val batches = IsbnBatchService(repository, IsbnBatchRepository(database), coverQueue, sources)
+            background = scope.launch {
+                launch { coverQueue.run() }
+                launch { batches.run() }
+            }
+            registerService<CatalogService> { CatalogGrpcService(editions, covers, batches) }
         }
-        return CatalogServer(grpc, resources)
+        return CatalogServer(grpc, resources, background)
     } catch (e: Throwable) {
         closeAll(resources)
         throw e

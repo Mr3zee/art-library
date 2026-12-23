@@ -1,0 +1,222 @@
+/* The 3D scene has the paper, the card, and the light. This layer has only the ink. All lengths follow the size of the book. */
+.page {
+  --line: calc(var(--mm) * 9.4);
+  position: absolute;
+  opacity: 0;
+  color: var(--color-ink-print);
+  font-family: var(--font-print);
+  font-size: var(--size-page-text);
+  line-height: 1.3;
+  transition: none;
+  pointer-events: none;
+}
+
+.page[data-ready='true'] {
+  opacity: 1;
+  pointer-events: auto;
+  transition: opacity var(--motion-fade);
+}
+
+.page-ink {
+  position: absolute;
+  inset: 0;
+}
+
+.page p,
+.page h2,
+.page ol {
+  margin: 0;
+  padding: 0;
+}
+
+.page-card,
+.page-pocket,
+.page-title,
+.page-tab {
+  position: absolute;
+  box-sizing: border-box;
+}
+
+.page-card {
+  display: flex;
+  flex-direction: column;
+  padding: calc(var(--mm) * 5) calc(var(--mm) * 5) 0;
+  outline: none;
+}
+
+.page-card:focus-visible,
+.page-tab:focus-visible {
+  outline: calc(var(--mm) * 0.7) solid var(--color-focus);
+  outline-offset: calc(var(--mm) * 0.8);
+}
+
+.page-card header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-page-type) * 0.92);
+  line-height: 1.25;
+}
+
+.page-card header strong {
+  max-width: 100%;
+  overflow: hidden;
+  font-weight: 400;
+  font-size: calc(var(--size-page-type) * 1.08);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.page-columns {
+  display: flex;
+  justify-content: space-between;
+  margin-top: calc(var(--mm) * 2.4);
+  padding-bottom: calc(var(--mm) * 0.8);
+  border-bottom: calc(var(--mm) * 0.45) solid var(--color-paper-margin);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-page-small);
+  line-height: 1.2;
+  color: var(--color-ink-faded);
+}
+
+.page-card ol {
+  --rule-color: var(--color-paper-rule);
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  list-style: none;
+  scrollbar-width: none;
+  line-height: var(--line);
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--line) * (1 - var(--rule-share))),
+    var(--rule-color) calc(var(--line) * (1 - var(--rule-share))) var(--line)
+  );
+  background-attachment: local;
+}
+
+.page-date,
+.page-card li p {
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-hand);
+  color: var(--color-ink-pen);
+}
+
+.page-card li {
+  overflow: hidden;
+}
+
+.page-rating {
+  float: right;
+  display: flex;
+  align-items: center;
+  height: var(--line);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-page-small);
+  line-height: calc(var(--mm) * 5.6);
+}
+
+.page-rating i {
+  box-sizing: border-box;
+  width: calc(var(--mm) * 6);
+  height: calc(var(--mm) * 6);
+  border: calc(var(--mm) * 0.5) solid transparent;
+  border-radius: 50%;
+  text-align: center;
+  line-height: calc(var(--mm) * 5.2);
+  font-style: normal;
+  color: var(--color-ink-faded);
+}
+
+.page-rating i[data-stamped='true'] {
+  border-color: var(--color-ink-stamp);
+  color: var(--color-ink-stamp);
+}
+
+.page-pocket {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--font-typewriter);
+  font-size: var(--size-page-type);
+  color: var(--color-ink-faded);
+}
+
+.page-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: calc(var(--mm) * 24) calc(var(--mm) * 13) calc(var(--mm) * 18) calc(var(--mm) * 16);
+  text-align: center;
+  text-wrap: balance;
+}
+
+.page-title header,
+.page-title footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
+
+.page-title h2 {
+  max-height: calc(var(--mm) * 72);
+  margin: calc(var(--mm) * 4) 0;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-size: var(--size-page-title);
+  font-weight: 600;
+  line-height: 1.12;
+}
+
+.page-title h2[data-long='true'] {
+  font-size: var(--size-page-title-long);
+}
+
+.page-authors {
+  font-style: italic;
+  font-size: calc(var(--size-page-text) * 1.12);
+}
+
+.page-stamp {
+  margin-bottom: calc(var(--mm) * 5) !important;
+  padding: calc(var(--mm) * 0.8) calc(var(--mm) * 3) !important;
+  border: calc(var(--mm) * 0.6) solid var(--color-ink-stamp);
+  border-radius: calc(var(--mm) * 1);
+  font-family: var(--font-stamp);
+  font-size: var(--size-page-type);
+  color: var(--color-ink-stamp);
+}
+
+.page-tab {
+  padding: calc(var(--mm) * 1.4) 0 0;
+  border: none;
+  background: none;
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-page-type) * 1.15);
+  line-height: 1;
+  color: var(--color-ink-stamp);
+  cursor: pointer;
+}
+
+/* Without the 3D scene, the book is a plain sheet. */
+.page[data-plain='true'] {
+  inset: 5% auto auto 50%;
+  translate: -50% 0;
+  width: min(92%, calc(var(--mm) * 260));
+  background: var(--color-paper-light);
+}
+
+.page[data-plain='true'] .page-ink,
+.page[data-plain='true'] .page-ink > * {
+  position: static;
+  width: auto !important;
+  height: auto !important;
+}
+
+.page[data-plain='true'] .page-pocket {
+  display: none;
+}

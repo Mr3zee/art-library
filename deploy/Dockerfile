@@ -6,7 +6,7 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 # Without `web`, so that a change of the web app doesn't build the services again.
-COPY gradlew gradle.properties settings.gradle.kts ./
+COPY gradlew gradle.properties settings.gradle.kts build.gradle.kts ./
 COPY gradle gradle
 COPY build-settings build-settings
 COPY build-logic build-logic
@@ -43,7 +43,9 @@ RUN useradd --system --no-create-home app \
     && install --directory --owner=app /data/covers \
     && install --directory --owner=app --mode=0700 /data/federation
 USER app
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
+# The rest of the memory of the container is for the classes, the threads, and the network buffers.
+# After a lack of memory, a new process is better than one with missing threads. The Compose file starts it again.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
 
 # The health checks of catalog, library, and federation call the gRPC health service with this tool.
 FROM runtime AS grpc-runtime

@@ -3,12 +3,12 @@ package io.github.mr3zee.artlibrary.gateway
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
-import io.ktor.server.application.log
 import io.ktor.server.http.content.HttpStatusCodeContent
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.PayloadTooLargeException
@@ -17,10 +17,15 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.ContentTransformationException
 import io.ktor.server.request.httpMethod
-import io.ktor.server.request.path
 import io.ktor.server.response.respond
+import io.ktor.server.routing.RoutingRoot
+import io.ktor.util.AttributeKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
+import java.io.IOException
+
+private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.ApiErrors")
 
 /** Ends the request with an error response. */
 internal class ApiException(
@@ -32,7 +37,7 @@ internal class ApiException(
     override val message: String = message
 }
 
-private val apiJson = Json {
+internal val apiJson = Json {
     encodeDefaults = true
     // `null` for a property with a default value is the same as an absent property.
     coerceInputValues = true
@@ -40,14 +45,15 @@ private val apiJson = Json {
 
 /** Makes every error response a JSON [ApiError]. An error that ends the session also deletes [cookie]. */
 internal fun Application.installApiErrors(cookie: SessionCookie) {
+    monitor.subscribe(RoutingRoot.RoutingCallStarted) { it.attributes.put(routeKey, it.route.parent.toString()) }
     install(ContentNegotiation) { json(apiJson) }
     install(StatusPages) {
         exception<ApiException> { call, e ->
-            // The response already started. Ktor logs the exception and closes the connection.
-            if (call.response.isCommitted) throw e
-            if (e.status.value >= 500) {
-                val request = call.request
-                call.application.log.warn("{} {} failed: {}", request.httpMethod.value, request.path(), e.status, e)
+            if (call.response.isCommitted) call.failBrokenAnswer(e)
+            // A friend who is offline isn't a failure of this instance. With a cause, a service failed.
+            val isFriendOffline = e.code == ApiErrorCode.FRIEND_OFFLINE && e.cause == null
+            if (e.status.value >= 500 && !isFriendOffline) {
+                log.warn("{} failed: {}", call.loggedRequest(), e.status, e)
             }
             if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
             call.respond(e.status, ApiError(e.code, e.message))
@@ -64,8 +70,9 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
         exception<ContentTransformationException> { call, _ -> call.respondUnsupportedMediaType() }
         exception<UnsupportedMediaTypeException> { call, _ -> call.respondUnsupportedMediaType() }
         exception<Throwable> { call, e ->
-            if (e is CancellationException || call.response.isCommitted) throw e
-            call.application.log.error("Unexpected error", e)
+            if (e is CancellationException || e is BrokenAnswerException) throw e
+            if (call.response.isCommitted) call.failBrokenAnswer(e)
+            log.error("{} failed", call.loggedRequest(), e)
             call.respondError(HttpStatusCode.InternalServerError, ApiErrorCode.INTERNAL)
         }
 
@@ -81,6 +88,33 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
             if (content is HttpStatusCodeContent) call.respondUnsupportedMediaType()
         }
     }
+}
+
+/** The response stopped in the middle, and the log has the reason. `limitRequestTime` ends the exception. */
+internal class BrokenAnswerException(cause: Throwable) : Exception(cause)
+
+/**
+ * Logs a failure after the start of the response. Ktor must not see the exception, because it logs the complete path. It
+ * closes the connection in any case, because the body of the response isn't complete.
+ */
+internal fun ApplicationCall.failBrokenAnswer(e: Throwable): Nothing {
+    // With an IOException, the browser closed the connection.
+    if (e !is IOException) {
+        if (e is ApiException) log.warn("{} stopped in the middle of the answer", loggedRequest(), e)
+        else log.error("{} stopped in the middle of the answer", loggedRequest(), e)
+    }
+    throw BrokenAnswerException(e)
+}
+
+private val routeKey = AttributeKey<String>("RouteTemplate")
+
+/**
+ * The method and the template of the route, for example `GET /api/v1/covers/{key}`. The path itself has IDs, and an ID with
+ * the time shows for example a visit (P-049). The browser selects the method, so an unknown one doesn't appear.
+ */
+internal fun ApplicationCall.loggedRequest(): String {
+    val method = request.httpMethod.takeIf { it in HttpMethod.DefaultMethods }?.value ?: "Another method"
+    return "$method ${attributes.getOrNull(routeKey) ?: "without a route"}"
 }
 
 private suspend fun ApplicationCall.respondUnsupportedMediaType() =

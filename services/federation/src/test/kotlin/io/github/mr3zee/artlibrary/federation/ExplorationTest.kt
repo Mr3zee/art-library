@@ -8,6 +8,7 @@ import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.status
 import kotlinx.rpc.grpc.statusCode
 import java.sql.ResultSet
+import org.junit.jupiter.api.Tag
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -21,6 +22,7 @@ import kotlin.time.Instant
  * Two users act in a random order, through the real service and the real database. A failure shows the seed and all actions
  * of its walk. The same seed always gives the same walk.
  */
+@Tag("slow")
 class ExplorationTest {
     private enum class Action { SEND, SEND_WITH_INVITE, CANCEL, ACCEPT, DECLINE, REMOVE, BLOCK, UNBLOCK, INVITE, WAIT }
 

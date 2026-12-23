@@ -11,9 +11,9 @@ import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
-import io.opentelemetry.api.OpenTelemetry
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration
@@ -25,7 +25,7 @@ fun startCatalog(config: CatalogConfig, telemetry: OpenTelemetry, web: FakeWeb):
     startCatalog(config, telemetry, web.engine, openLibraryLimit = noLimit)
 
 /** The sites of the sources. An address without an answer returns the status 404. */
-class FakeWeb(dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+class FakeWeb(dispatcher: CoroutineDispatcher = Dispatchers.IO, private val onRequest: (HttpRequestData) -> Unit = {}) {
     private val answers = linkedMapOf<String, suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>()
     val requests = CopyOnWriteArrayList<HttpRequestData>()
 
@@ -36,6 +36,7 @@ class FakeWeb(dispatcher: CoroutineDispatcher = Dispatchers.IO) {
 
     private suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
         requests += request
+        onRequest(request)
         val url = request.url.toString()
         val answer = synchronized(answers) { answers.entries.lastOrNull { matches(it.key, url) }?.value }
         return if (answer == null) scope.respondError(HttpStatusCode.NotFound) else scope.answer(request)
@@ -96,3 +97,14 @@ fun FakeWeb.addGoogleStory() {
     json("$GOOGLE_BOOKS?q=isbn%3A$STORY_ISBN&maxResults=5", "googlebooks/search-google-story.json")
     json("$GOOGLE_BOOKS/zyTCAlFPjgYC", "googlebooks/volume-zyTCAlFPjgYC.json")
 }
+
+/** The start of each request to the Books API of Open Library. */
+const val OPEN_LIBRARY_BATCH = "$OPEN_LIBRARY/api/books?*"
+
+/** The ISBNs in a request to [OPEN_LIBRARY_BATCH]. */
+fun HttpRequestData.batchIsbns(): List<String> =
+    checkNotNull(url.parameters["bibkeys"]).split(',').map { it.removePrefix("ISBN:") }
+
+/** An answer of [OPEN_LIBRARY_BATCH] with the JSON of the record of each ISBN. */
+fun batchAnswer(records: Map<String, String>): String =
+    records.entries.joinToString(",", "{", "}") { (isbn, record) -> """"ISBN:$isbn": {"bib_key": "ISBN:$isbn", "details": $record}""" }

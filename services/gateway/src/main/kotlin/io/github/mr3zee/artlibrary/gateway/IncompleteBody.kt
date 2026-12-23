@@ -6,7 +6,14 @@ import io.netty.channel.ChannelHandlerContext
 import io.netty.channel.ChannelInboundHandlerAdapter
 import io.netty.handler.codec.http.LastHttpContent
 
-private class Body(@Volatile var isComplete: Boolean = false)
+private class Body(private val context: ChannelHandlerContext) {
+    @Volatile
+    var isComplete: Boolean = false
+
+    fun closeConnection() {
+        context.channel().close()
+    }
+}
 
 private val bodyKey = AttributeKey<Body>("Body")
 
@@ -15,6 +22,14 @@ private val bodyKey = AttributeKey<Body>("Body")
  * The value is valid only for a request that has a body. For a request without a body, it is always true.
  */
 internal val ApplicationCall.isBodyIncomplete: Boolean get() = attributes.getOrNull(bodyKey)?.isComplete == false
+
+/**
+ * Closes the connection also when a write waits for the browser. Ktor closes the connection of a failed response only after
+ * this write.
+ */
+internal fun ApplicationCall.closeConnection() {
+    attributes.getOrNull(bodyKey)?.closeConnection()
+}
 
 /**
  * Finds out if the body of a call arrived completely, see [isBodyIncomplete].
@@ -28,7 +43,7 @@ internal class BodyWatcher : ChannelInboundHandlerAdapter() {
 
     override fun channelRead(context: ChannelHandlerContext, message: Any) {
         when (message) {
-            is ApplicationCall -> current = Body().also { message.attributes.put(bodyKey, it) }
+            is ApplicationCall -> current = Body(context).also { message.attributes.put(bodyKey, it) }
             is LastHttpContent -> current?.isComplete = true
         }
         context.fireChannelRead(message)

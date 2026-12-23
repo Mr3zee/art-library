@@ -1266,7 +1266,7 @@ The end of a friendship has this exact meaning:
 5. The room closes when the answer is `NOT_FRIENDS` or `FRIENDSHIP_PAUSED`. It also closes when the app can't get a
    valid answer: after a failure it asks again after 30 seconds, and after the second failure the visitor returns
    home. So a room is never open for more than 6 minutes without a confirmation, also when one instance is offline.
-6. A cover in the cache of the browser stays for at most 15 minutes.
+6. A cover in the cache of the browser stays for at most 15 minutes, or until the user signs out.
 
 The same rules apply when the owner hides a book or changes a switch. A running stream then ends before its next
 message, because the owner's instance checks the switches again. A message on its way can still have the old data.
@@ -1400,7 +1400,7 @@ Out of scope:
 
 | Variable | Default | Used by |
 |---|---|---|
-| `FEDERATION_DOMAIN` | None, federation is off | federation, gateway |
+| `FEDERATION_DOMAIN` | None, federation is off | federation |
 | `FEDERATION_MODE`: `off`, `open`, or `allowlist` | `open` when a domain is set. Only for the first start. | federation |
 | `FEDERATION_PUBLIC_ENDPOINT` | `<FEDERATION_DOMAIN>:443` | federation |
 | `FEDERATION_KEY_FILE` | `./data/federation/instance.key` | federation |
@@ -1814,11 +1814,7 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
 
 | For | Note |
 |---|---|
-| F6 | `federation` isn't part of the readiness of the gateway. The Compose file has no `FEDERATION_ADDRESS` for the gateway yet. |
-| F6 | An address from the user needs a trim before the call. The service rejects spaces. |
-| F6 | `CreateInvite` has a `key_id` when the instance has a domain. `SendRequest` rejects an invite without a key ID for an address on another instance. |
 | F6, F11 | The gateway also trims the pattern of `AddInstanceRule`. |
-| F6 | An unknown `account_id` is `NOT_FOUND` in each call of `FriendsService`. |
 | F10 | The lock of an account is `lockAccounts` with its user name. Take it before each change of a record, and then `shareDomains` for a record with another instance. |
 
 ### F8: friends on other instances
@@ -1886,6 +1882,32 @@ also have a sent request: each request arrived while the other account was pause
 | F13 | The images have a volume at `/data/federation` and open the port 8484. The Compose file doesn't publish it, and it passes the variables `FEDERATION_*`. |
 | F13 | One process of `federation` for one database. A second process doesn't see the changes of the keys and of the rules in its memory. |
 
+### F6: the gateway and the HTTP client
+
+The routes are in `gateway/friends` of `services/gateway`, and the client is `HttpFriendsApi.kt` in `shared/client`. The
+suites `FriendsApiSuite` and `VisitApiSuite` pass on the real services without a difference to the in-memory gateway.
+`FriendsFlowTest` in `services/all-in-one` has the tests that need two sessions, the bytes of an answer, or the database.
+
+The suites don't compare these values, and they are different in memory:
+
+| Value | Real services | In memory |
+|---|---|---|
+| `VisitResponse.version` | 16 bytes as base64url | A hash of the text |
+| Addresses in `VisitedCover` | `/api/v1/friends/{friendId}/items/{itemId}/cover` | The address of the own cover, often a `data:` URL |
+| The text of an error | From the service, or from `defaultMessage` in the gateway | From the in-memory gateway |
+
+| For | Note |
+|---|---|
+| F5, F7 | Use `ApiErrorCode` and never the text of an error. |
+| F5, F7 | When `federation` isn't available, `GET /friends` and a visit return 503 `SERVICE_UNAVAILABLE`, and the own library works. A cover then returns 503 `FRIEND_OFFLINE`. |
+| F5, F7 | `FRIEND_OFFLINE` also comes when the owner changes the library two times during one visit. The retry of `VisitRefresh` is right for it. |
+| F5, F7 | A visit can take 35 seconds. An account has 2 visits at the same time, and a third one waits for up to 10 seconds. So cancel the request when the visitor leaves: the gateway then frees the place at once. |
+| F5, F7 | A cover that isn't visible any more returns 404. An image element gets no reason: draw the generated look, and let the visit refresh close the room. |
+| F5, F7 | An invite link starts with `GATEWAY_PUBLIC_URL`. When this value isn't the address in the browser, the link has another origin. |
+| F8 | The gateway maps all reasons of `RoomClosed`, the new lock, and the letter "asks again" already. A condition or a letter that the gateway doesn't know is an error 500, because both services have the same release. An unknown value in a `SharedItem` isn't an error. |
+| F8 | The gateway sends `document` without a change. After `NOT_FOUND`, it doesn't show the reason. |
+| F10 | The gateway doesn't check the values of a visit again, except `item_count`. |
+
 ### F8 and F10: limits
 
 - Without a limit for the sending side, 16 streams of 64 MiB hold 1 GiB. Count the memory of the prepared answers.
@@ -1910,16 +1932,11 @@ The suites in `shared/client-testing` are the specification for F3, F4, F6, and 
 - They can't measure the time of an answer. F4 needs its own test for the rule that the time is equal too (P-046).
 - `SimulatedInstancesTest` in `shared/client` has the cases with another instance: the pause, "not available", and the new lock.
   F8 tests the same cases with two real services, and F10 adds the visit.
-- The HTTP client for friends throws a `GatewayException` in each function until F6.
 
 ### Other packages
 
 | Package | Note |
 |---|---|
-| F6 | The gateway makes the link from the answer of `CreateInvite` with `InviteLink.toText`, and the addresses of a cover from the friend ID and the item ID. |
-| F6 | The browser gets no hash of a friend's cover, also for two friends on one instance. `GET /covers/{key}` would skip the check of the friendship and has a cache time of one year. |
-| F6 | A test checks that a visit answer never has `/covers/{key}` of the own catalog. The in-memory gateway has no routes, so the suites can't check it. |
-| F6 | `senderNeverLearnsWhyNothingHappens` creates 100 accounts, and each one hashes a password. |
 | F7 | Compare the titles also after an import with a source key. |
 | F11 | The self-test has its own result for split DNS. |
 | F12 | A restored database can bring back an ended friendship. The guide says it. |

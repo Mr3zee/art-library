@@ -74,7 +74,7 @@ private fun authorSortKey(name: String): String {
     return (listOf(words[last]) + words.subList(0, last) + words.drop(last + 1)).joinToString(" ")
 }
 
-private fun isNameSuffix(word: String): Boolean = word.trimEnd('.') in NAME_SUFFIXES
+internal fun isNameSuffix(word: String): Boolean = word.trimEnd('.') in NAME_SUFFIXES
 
 private fun titleSortKey(title: String): String {
     val words = words(title)

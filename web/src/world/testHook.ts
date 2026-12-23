@@ -1,0 +1,267 @@
+import { Scene, Vector3 } from 'three'
+import { tokens } from '../design/design.ts'
+import type { Area } from './books/Actor.ts'
+import { placeLines } from './books/paintSpine.ts'
+import { layOutSpine } from './books/spineLayout.ts'
+import type { Engine } from './Engine.ts'
+import { boxFrom, depthOfOverlap } from './testBoxes.ts'
+
+/** A rectangle on the screen in CSS pixels. */
+export interface ScreenBox {
+  left: number
+  right: number
+  top: number
+  bottom: number
+}
+
+export interface BookProbe extends ScreenBox {
+  itemId: string
+  title: string
+  row: string
+  area: Area
+  /** The number of the board from the top of the furniture, and the position in the row. */
+  board: number
+  mode: string
+  /** The place and the size in millimeters. */
+  x: number
+  y: number
+  z: number
+  lean: number
+  thickness: number
+  height: number
+  hasText: boolean
+  hasCover: boolean
+  hasRibbon: boolean
+  isAway: boolean
+  /** A book under the pointer or with the focus is a little out of its row. */
+  isOut: boolean
+}
+
+/** The measured values of the scene, for the tests with demo data. */
+export function exposeForTests(engine: Engine) {
+  if (import.meta.env['VITE_GATEWAY'] !== 'demo' && !import.meta.env.DEV) return
+  Object.assign(window, { room: createProbe(engine) })
+}
+
+export type RoomProbe = ReturnType<typeof createProbe>
+
+function createProbe(engine: Engine) {
+  const point = new Vector3()
+  const toScreen = (x: number, y: number, z: number) => {
+    point.set(x, y, z).project(engine.rig.camera)
+    return { x: ((point.x + 1) / 2) * window.innerWidth, y: ((1 - point.y) / 2) * window.innerHeight }
+  }
+  const boxOf = (x: number, y: number, z: number, width: number, height: number, lean = 0): ScreenBox => {
+    const corners = [[0, 0], [width, 0], [width, height], [0, height]].map(([a = 0, b = 0]) =>
+      toScreen(x + a * Math.cos(lean) - b * Math.sin(lean), y + a * Math.sin(lean) + b * Math.cos(lean), z),
+    )
+    const xs = corners.map((corner) => corner.x)
+    const ys = corners.map((corner) => corner.y)
+    return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
+  }
+  const { info } = engine.renderer
+  return {
+    engine,
+    /** The number of the frames since the start. */
+    get frames() {
+      return engine.frames
+    },
+    get isMoving() {
+      return engine.motor.isMoving
+    },
+    get stats() {
+      return {
+        drawCalls: info.render.calls,
+        triangles: info.render.triangles,
+        textures: info.memory.textures,
+        geometries: info.memory.geometries,
+        textBytes: textureBytes(engine),
+        texts: engine.atlas.painted,
+        builds: engine.builds,
+      }
+    },
+    get books(): BookProbe[] {
+      return engine.field.visible.map(({ place, pose, ...rest }) => ({
+        itemId: place.book.itemId,
+        title: place.book.title,
+        row: place.row,
+        area: place.area,
+        board: place.board,
+        x: pose.x,
+        y: pose.y,
+        z: pose.z,
+        lean: pose.lean,
+        thickness: place.book.thicknessMm,
+        height: place.book.heightMm,
+        ...rest,
+        ...boxOf(pose.x, pose.y, pose.z, place.book.thicknessMm, place.book.heightMm, pose.lean),
+      }))
+    },
+    /**
+     * The books on the boards that are inside of a board, of a side, of the back, or of another book. It measures the boxes
+     * that the graphics card draws, also of the book under the pointer.
+     */
+    findCollisions(): string[] {
+      const { room, cart, travels } = engine
+      const problems: string[] = []
+      const standing = engine.field.visible.filter(({ mode, isAway }) => mode === 'shelf' && !isAway).map(({ place, matrix, size, isOut }) => {
+        const { book, area, board, x } = place
+        const inner = area === 'cart' ? { left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth } : room.bays.find(({ left, right }) => x >= left - 1 && x <= right)
+        const top = area === 'cart' ? cart.top : room.opening.top
+        const floor = top - (board + 1) * room.row + room.plank + travels[area].position
+        return { id: `${area} ${String(board)} ${book.title.slice(0, 30)}`, isOut, inner, floor, size, isTall: size[1] !== book.heightMm || size[0] !== book.thicknessMm, box: boxFrom(matrix, size) }
+      })
+      for (const { id, isOut, inner, floor, isTall, box: { min, max } } of standing) {
+        if (isTall) problems.push(`${id} doesn't have its own size.`)
+        if (!inner || min.x < inner.left - CONTACT || max.x > inner.right + CONTACT) problems.push(`${id} is inside of a side.`)
+        if (min.y < floor - CONTACT) problems.push(`${id} is inside of its board.`)
+        if (min.y > floor + CONTACT) problems.push(`${id} floats.`)
+        if (max.y > floor + room.space) problems.push(`${id} is inside of the board above.`)
+        if (min.z < -tokens['size.board-depth']) problems.push(`${id} is inside of the back.`)
+        if (max.z > 0 && !isOut) problems.push(`${id} is out of its shelf.`)
+      }
+      standing.forEach((first, index) => {
+        for (const second of standing.slice(index + 1)) {
+          if (depthOfOverlap(first.box, second.box) > CONTACT) problems.push(`${first.id} is inside of ${second.id}.`)
+        }
+      })
+      return problems
+    },
+    /** The number of the board of each book in the library, for a comparison after a motion. */
+    get boards(): Map<string, number> {
+      return new Map(engine.field.places.map(({ book, board }) => [book.itemId, board]))
+    },
+    /**
+     * Draws the frame with and without the books that fly to or from a hidden board, and compares the pixels above and
+     * below the opening of the bookcase.
+     *
+     * @param before the boards before the motion
+     * @returns the number of the flying books of hidden boards, and the number of their pixels in front of the furniture
+     */
+    comparePixels(before: Map<string, number>): { books: number; pixels: number } {
+      const { renderer, room, travels, rig, field } = engine
+      const isHidden = (board: number | undefined) => {
+        const first = travels.bookcase.position / room.row
+        return board !== undefined && (board <= first - 1 || board >= first + room.visibleRows)
+      }
+      const ids = field.visible
+        .filter(({ mode, place }) => mode === 'flight' && place.area === 'bookcase' && (isHidden(place.board) || isHidden(before.get(place.book.itemId))))
+        .map(({ place }) => place.book.itemId)
+      const scene = field.group.parent?.parent
+      if (ids.length === 0 || !(scene instanceof Scene)) return { books: 0, pixels: 0 }
+      const { left, right, top, bottom } = boxOf(room.bookcase.left, room.opening.bottom, 0, room.bookcase.right - room.bookcase.left, room.opening.top - room.opening.bottom)
+      const context = renderer.getContext()
+      const ratio = renderer.getPixelRatio()
+      const height = context.drawingBufferHeight
+      const read = () => {
+        renderer.render(scene, rig.camera)
+        // The front edges of the boards are a little in front of the opening.
+        return [[height - (top - EDGE_PX) * ratio, height], [0, height - (bottom + EDGE_PX) * ratio]].map(([low = 0, high = 0]) => {
+          const [x, y, width, tall] = [left * ratio, low, (right - left) * ratio, high - low].map(Math.floor)
+          const pixels = new Uint8Array((width ?? 0) * (tall ?? 0) * BYTES)
+          context.readPixels(x ?? 0, y ?? 0, width ?? 0, tall ?? 0, context.RGBA, context.UNSIGNED_BYTE, pixels)
+          return pixels
+        })
+      }
+      field.hide(ids, true)
+      const without = read()
+      field.hide(ids, false)
+      const pixels = read().reduce((sum, band, index) => sum + band.filter((value, at) => Math.abs(value - (without[index]?.[at] ?? 0)) > VISIBLE).length, 0)
+      return { books: ids.length, pixels }
+    },
+    /** The texts that don't fit on their spines. */
+    findWideTexts(): string[] {
+      const context = document.createElement('canvas').getContext('2d')
+      if (!context) return []
+      return engine.field.visible.flatMap(({ place: { book } }) => {
+        const layout = layOutSpine(book, tokens)
+        const [length, breadth] = layout.isHorizontal ? [book.thicknessMm, book.heightMm] : [book.heightMm, book.thicknessMm]
+        return placeLines(context, book, layout)
+          .filter(({ align, x, y, width, size }) => {
+            const start = align === 'left' ? x : align === 'right' ? x - width : x - width / 2
+            const middle = layout.isHorizontal ? y : y + breadth / 2
+            return start < -TOLERANCE || start + width > length + TOLERANCE || middle - size * 0.4 < -TOLERANCE || middle + size * 0.4 > breadth + TOLERANCE
+          })
+          .map(({ text }) => `${book.title.slice(0, 40)}: ${text}`)
+      })
+    },
+    get labels() {
+      const top = engine.room.opening.top + engine.travels.bookcase.position
+      return engine.objects.labels.visible.map(({ key, x, y, width, height }) => ({ key, ...boxOf(x - width / 2, top + y - height / 2, 2, width, height) }))
+    },
+    get openings(): Record<Area, ScreenBox> {
+      const { opening, cart } = engine.room
+      return {
+        bookcase: boxOf(opening.left, opening.bottom, 0, opening.right - opening.left, opening.top - opening.bottom),
+        cart: boxOf(cart.left, engine.cart.bottom, 0, cart.right - cart.left, engine.cart.top - engine.cart.bottom),
+      }
+    },
+    /** The fold and the upper edge of the open book on the screen, or `null`. */
+    get openBook() {
+      const place = engine.pulled.readingPlace
+      if (!place) return null
+      const { x, y } = toScreen(place.x, place.y, place.z)
+      return { fold: x, top: y }
+    },
+    /** The middle of an object on the screen. */
+    object(name: string) {
+      const hotspot = engine.itemOf(name)?.hotspot()
+      if (!hotspot) return null
+      const { min, max } = hotspot.box
+      return { ...toScreen((min.x + max.x) / 2, (min.y + max.y) / 2, max.z), ...boxOf(min.x, min.y, max.z, max.x - min.x, max.y - min.y) }
+    },
+    /** The parts of the bookcase between the uprights. */
+    get bays() {
+      const { bays, opening } = engine.room
+      return bays.map(({ left, right }) => boxOf(left, opening.bottom, 0, right - left, opening.top - opening.bottom))
+    },
+    scrollTo(area: Area, position: number) {
+      engine.travels[area].jumpTo(position)
+    },
+    get scroll() {
+      const { bookcase, cart } = engine.travels
+      return { bookcase: bookcase.position, bookcaseLimit: bookcase.limit, cart: cart.position, cartLimit: cart.limit, row: engine.room.row }
+    },
+    get isLampOn() {
+      return engine.objects.lamp.isLampOn
+    },
+    get focus() {
+      return engine.field.focused
+    },
+    /** The book that is out of its row for the pointer, and the one that is really under a point of the window. */
+    get hovered() {
+      return engine.field.hovered
+    },
+    bookAt(x: number, y: number) {
+      const target = engine.pick(x / window.innerWidth, y / window.innerHeight)
+      return target?.kind === 'book' ? target.place.book.itemId : null
+    },
+    /** The board under a point of the window, from the top of the furniture. */
+    boardAt(x: number, y: number) {
+      const point = engine.pointAt(x / window.innerWidth, y / window.innerHeight, 0)
+      const { room, cart, travels } = engine
+      const area = point.x > (room.bookcase.right + room.cart.left) / 2 ? 'cart' : 'bookcase'
+      const top = area === 'cart' ? cart.top : room.opening.top
+      return Math.floor((top - point.y + travels[area].position) / room.row)
+    },
+  }
+}
+
+/** Two things that touch have this distance at most, because the layout has whole numbers. */
+const CONTACT = 0.3
+
+/** The shadows of the boards at the edge of the opening are softer than this. */
+const EDGE_PX = 3
+/** A difference of a color that an eye can see, from 0 to 255. */
+const VISIBLE = 12
+
+/** Half a millimeter isn't visible. */
+const TOLERANCE = 0.5
+const BYTES = 4
+const MIPS = 4 / 3
+
+/** The memory of the pictures that depend on the library. The materials have a fixed size. */
+function textureBytes(engine: Engine): number {
+  const { width, height } = engine.atlas.size
+  return width * height * BYTES * MIPS + 2048 * 2048 * BYTES * MIPS
+}

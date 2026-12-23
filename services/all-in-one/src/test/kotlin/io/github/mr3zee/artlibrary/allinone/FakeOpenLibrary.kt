@@ -3,7 +3,10 @@ package io.github.mr3zee.artlibrary.allinone
 import io.github.mr3zee.artlibrary.catalog.FakeWeb
 import io.github.mr3zee.artlibrary.catalog.GOOGLE_BOOKS
 import io.github.mr3zee.artlibrary.catalog.OPEN_LIBRARY
+import io.github.mr3zee.artlibrary.catalog.OPEN_LIBRARY_BATCH
 import io.github.mr3zee.artlibrary.catalog.addFox
+import io.github.mr3zee.artlibrary.catalog.batchAnswer
+import io.github.mr3zee.artlibrary.catalog.batchIsbns
 import io.ktor.client.engine.mock.respond
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -33,9 +36,17 @@ fun FakeWeb.addBooks() {
     on("$OPEN_LIBRARY/search.json*") { request ->
         val query = checkNotNull(request.url.parameters["q"])
         val limit = checkNotNull(request.url.parameters["limit"]).toInt()
-        val work = Regex("key:\"/works/OL(\\d+)W\"").matchEntire(query)?.let { it.groupValues[1].toInt() }
-        val found = books.filter { if (work != null) it.number == work else it.matches(query.split(' ')) }
+        val works = Regex("\"/works/OL(\\d+)W\"").findAll(query).map { it.groupValues[1].toInt() }.toSet()
+        val found = when {
+            works.isNotEmpty() -> books.filter { it.number in works }
+            query.startsWith("isbn:") -> books.filter { it.isbn in query }
+            else -> books.filter { it.matches(query.split(' ')) }
+        }
         respond(searchAnswer(found.take(limit)).toString())
+    }
+    on(OPEN_LIBRARY_BATCH) { request ->
+        val isbns = request.batchIsbns()
+        respond(batchAnswer(books.filter { it.isbn in isbns }.associate { it.isbn to editionRecord(it).toString() }))
     }
     for (book in books) {
         val record = "$OPEN_LIBRARY/books/OL${book.number}M.json"

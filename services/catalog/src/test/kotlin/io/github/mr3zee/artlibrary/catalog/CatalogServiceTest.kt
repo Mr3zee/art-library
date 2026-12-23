@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog
 
+import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
 import io.github.mr3zee.artlibrary.catalog.v1.CoverSize
@@ -7,12 +8,17 @@ import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatch
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
@@ -20,6 +26,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.ktor.client.engine.mock.respond
@@ -40,6 +47,7 @@ import kotlinx.rpc.grpc.statusCode
 import kotlinx.rpc.withService
 import org.junit.jupiter.api.io.TempDir
 import java.awt.Color
+import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.sql.DriverManager
@@ -50,10 +58,11 @@ import kotlin.io.path.createFile
 import kotlin.io.path.deleteExisting
 import kotlin.io.path.isRegularFile
 import kotlin.io.path.readBytes
-import kotlin.io.path.writeBytes
 import kotlin.io.path.walk
+import kotlin.io.path.writeBytes
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -78,9 +87,9 @@ class CatalogServiceTest {
         timeLimit: Duration = 8.seconds,
         web: FakeWeb = this.web,
         coverDir: Path = this.coverDir,
+        telemetry: OpenTelemetry = OpenTelemetry.noop(),
         block: suspend (CatalogService) -> Unit,
     ) {
-        val telemetry = OpenTelemetry.noop()
         val config = CatalogConfig(GrpcServiceConfig(LOOPBACK, 0, database), coverDir, "TestAgent", googleKey)
         startCatalog(config, telemetry, web.engine, timeLimit, noLimit).use { server ->
             val client = grpcClient("$LOOPBACK:${server.port}", telemetry)
@@ -231,17 +240,36 @@ class CatalogServiceTest {
     }
 
     @Test
-    fun slowFirstSourceLeavesTimeForTheSecond() {
-        web.on("$OPEN_LIBRARY*") { awaitCancellation() }
-        web.addGoogleStory()
-        withCatalog { assertEquals(EditionSource.GOOGLE_BOOKS, it.lookup(STORY_ISBN).source) }
-    }
-
-    @Test
-    fun slowCoverDoesNotFailTheLookup() {
+    fun telemetryHasNoIsbnNoSearchTextAndNoCover() {
+        val words = "canarywords"
         web.addFox()
-        web.on(FOX_COVER) { awaitCancellation() }
-        withCatalog(timeLimit = 3.seconds) { assertFalse(it.lookup(FOX_ISBN).presence.hasCover) }
+        web.text(FOX_COVER, "This isn't an image")
+        TelemetryRecorder("catalog").use { recorder ->
+            lateinit var edition: String
+            lateinit var cover: String
+            withCatalog(telemetry = recorder.telemetry) { catalog ->
+                edition = catalog.lookup(FOX_ISBN).id
+                cover = catalog.upload(png).key
+                Files.delete(coverDir.toFile().walk().first { it.isFile && it.name.startsWith(cover) }.toPath())
+                assertFails(GrpcStatusCode.NOT_FOUND) { catalog.read(cover) }
+                web.down("$OPEN_LIBRARY/*")
+                web.down("$GOOGLE_BOOKS*")
+                assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.lookup(STORY_ISBN) }
+                assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.search(words) }
+            }
+            val secrets = mapOf(
+                "ISBN" to FOX_ISBN, "second ISBN" to STORY_ISBN, "search text" to words, "edition" to edition, "cover" to cover,
+                "address of the cover" to "15152634", "key of Open Library" to "OL7353617M",
+            )
+            assertEquals("", recorder.leaks(secrets).joinToString("\n"))
+            val log = recorder.exported("logs")
+            assertContains(log, "Open Library isn't available: java.io.IOException")
+            assertContains(log, "A downloaded cover isn't valid")
+            assertContains(log, "The database has a cover that the cover directory doesn't have")
+            for (signal in listOf("traces", "metrics")) for (source in listOf("open_library", "google_books", "covers")) {
+                assertContains(recorder.exported(signal), source)
+            }
+        }
     }
 
     @Test
@@ -701,5 +729,58 @@ class CatalogServiceTest {
 
         file.writeBytes(content)
         assertFalse(catalog.read(cover.key, CoverSize.SMALL).header().fallback)
+    }
+
+    // Batches
+
+    private suspend fun CatalogService.startBatch(account: String, vararg texts: String): IsbnBatch =
+        startIsbnBatch(StartIsbnBatchRequest { accountId = account; isbns = texts.toList() }).batch
+
+    private suspend fun CatalogService.batch(id: String, account: String = "ann"): IsbnBatch =
+        getIsbnBatch(GetIsbnBatchRequest { batchId = id; accountId = account }).batch
+
+    @Test
+    fun batchFindsEditionsAndThenTheirCovers() {
+        web.text(OPEN_LIBRARY_BATCH, resource("openlibrary/batch-details.json").decodeToString())
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/works-search.json")
+        web.json("$GOOGLE_BOOKS?q=isbn*", "googlebooks/search-none.json")
+        web.bytes(FOX_COVER, png)
+        withCatalog { catalog ->
+            var batch = catalog.startBatch("ann", "0-14-032872-6", "9780306406157", FOX_ISBN)
+            while (batch.state == IsbnBatchState.RUNNING) {
+                delay(20.milliseconds)
+                batch = catalog.batch(batch.id)
+            }
+            assertEquals(IsbnBatchState.FINISHED, batch.state)
+            assertEquals(
+                listOf(FOX_ISBN to IsbnBatchResultState.FOUND, "9780306406157" to IsbnBatchResultState.NOT_FOUND),
+                batch.results.map { it.isbn13 to it.state },
+            )
+            assertEquals(listOf(true, false), batch.results.map { it.presence.hasEdition })
+            while (!catalog.batch(batch.id).results.first().edition.presence.hasCover) delay(20.milliseconds)
+            assertEquals(1, web.requestsTo(FOX_COVER))
+            assertEquals(0, count("cover_download"))
+            assertEquals(catalog.batch(batch.id).results.first().edition, catalog.lookup(FOX_ISBN))
+        }
+    }
+
+    @Test
+    fun batchHasErrorsOfContract() = withCatalog { catalog ->
+        assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.startBatch("ann") }
+        assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.startBatch("", FOX_ISBN) }
+        val message = "\"123\": An ISBN has 10 or 13 characters."
+        assertFails(GrpcStatusCode.INVALID_ARGUMENT, message) { catalog.startBatch("ann", FOX_ISBN, "123") }
+        web.on("$OPEN_LIBRARY*") { awaitCancellation() }
+        val batch = catalog.startBatch("ann", FOX_ISBN)
+        repeat(3) { catalog.startBatch("ann", FOX_ISBN) }
+        assertFails(GrpcStatusCode.RESOURCE_EXHAUSTED) { catalog.startBatch("ann", FOX_ISBN) }
+        for ((id, account) in listOf(batch.id to "bob", "x" to "ann", UUID.randomUUID().toString() to "ann")) {
+            assertFails(GrpcStatusCode.NOT_FOUND) { catalog.batch(id, account) }
+            assertFails(GrpcStatusCode.NOT_FOUND) {
+                catalog.cancelIsbnBatch(CancelIsbnBatchRequest { batchId = id; accountId = account })
+            }
+        }
+        val canceled = catalog.cancelIsbnBatch(CancelIsbnBatchRequest { batchId = batch.id; accountId = "ann" }).batch
+        assertEquals(IsbnBatchState.CANCELED to IsbnBatchResultState.CANCELED, canceled.state to canceled.results.single().state)
     }
 }

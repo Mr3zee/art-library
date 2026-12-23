@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library.grpc
 
+import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.library.account.AccountKey
 import io.github.mr3zee.artlibrary.library.account.Accounts
 import io.github.mr3zee.artlibrary.library.invalid
@@ -20,6 +21,7 @@ import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
+import io.github.mr3zee.artlibrary.library.v1.RequestSource as ProtoRequestSource
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
@@ -43,6 +45,7 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
             password = message.password,
             displayName = message.displayName,
             inviteCode = if (message.presence.hasInviteCode) message.inviteCode else null,
+            source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
         )
         RegisterResponse {
             account = signedIn.account.toProto()
@@ -59,7 +62,11 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
     }
 
     override suspend fun authenticate(message: AuthenticateRequest): AuthenticateResponse = answer {
-        val signedIn = accounts.authenticate(message.userName, message.password)
+        val signedIn = accounts.authenticate(
+            userName = message.userName,
+            password = message.password,
+            source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
+        )
         AuthenticateResponse {
             account = signedIn.account.toProto()
             sessionToken = signedIn.token
@@ -67,7 +74,10 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
     }
 
     override suspend fun resolveSession(message: ResolveSessionRequest): ResolveSessionResponse = answer {
-        val resolved = accounts.resolveSession(message.sessionToken)
+        val resolved = accounts.resolveSession(
+            token = message.sessionToken,
+            source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
+        )
         ResolveSessionResponse { account = resolved.toProto() }
     }
 
@@ -87,6 +97,7 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
             token = message.sessionToken,
             currentPassword = message.currentPassword,
             newPassword = message.newPassword,
+            source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
         )
         ChangePasswordResponse {}
     }
@@ -106,3 +117,6 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
         ListAccountsResponse { this.accounts = all.map { it.toProto() } }
     }
 }
+
+private fun ProtoRequestSource.toSource(): RequestSource =
+    if (address.isBlank() || site.isBlank()) RequestSource.UNKNOWN else RequestSource(address, site)

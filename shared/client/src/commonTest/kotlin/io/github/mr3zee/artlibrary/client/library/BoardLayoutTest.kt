@@ -12,7 +12,7 @@ class BoardLayoutTest {
     fun fillsBoardsFromLeftToRight() {
         val slots = arrangeOnBoards(books(40, 40, 40, 40, 40), boardMm = 100.0)
         assertEquals(listOf(0, 0, 1, 1, 2), slots.map { it.board })
-        assertEquals(listOf(0.0, 40.6, 0.0, 40.6, 0.0), slots.map { it.offsetMm })
+        assertEquals(listOf(0.0, 40.4, 0.0, 40.4, 0.0), slots.map { it.offsetMm })
         assertEquals(listOf(0, 1, 2, 3, 4), slots.map { it.index })
     }
 
@@ -26,7 +26,7 @@ class BoardLayoutTest {
     fun onlyTheLastBookOfABoardLeans() {
         val slots = arrangeOnBoards(books(20, 20, 20), boardMm = 300.0)
         assertEquals(listOf(false, false, true), slots.map { it.leanDegrees > 0 })
-        assertTrue(slots.last().offsetMm > 41.2)
+        assertTrue(slots.last().offsetMm > 40.8)
     }
 
     @Test

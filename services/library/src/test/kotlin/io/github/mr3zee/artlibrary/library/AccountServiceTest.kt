@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.library.account.AttemptLimit
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.account.SourceLimit
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
@@ -51,11 +52,11 @@ class AccountServiceTest {
     private fun test(
         mode: RegistrationMode = RegistrationMode.OPEN,
         limits: AttemptLimits? = null,
+        registrationLimits: AttemptLimits? = limits,
         passwords: PasswordHasher = Argon2PasswordHasher(),
         block: suspend TestServer.() -> Unit,
     ) {
-        val server = if (limits == null) TestServer(mode, clock = clock, passwords = passwords)
-        else TestServer(mode, limits, clock, passwords)
+        val server = TestServer(mode, limits ?: NO_LIMITS, registrationLimits ?: NO_LIMITS, clock, passwords)
         server.use { runBlocking { it.block() } }
     }
 
@@ -70,12 +71,13 @@ class AccountServiceTest {
             displayName = name
         }).account
 
-    private suspend fun TestServer.changePassword(account: String, token: String, current: String, new: String) {
+    private suspend fun TestServer.changePassword(account: String, token: String, current: String, new: String, from: String? = null) {
         accounts.changePassword(ChangePasswordRequest {
             accountId = account
             sessionToken = token
             currentPassword = current
             newPassword = new
+            from?.let { source = testSource(it) }
         })
     }
 
@@ -443,6 +445,135 @@ class AccountServiceTest {
         assertEquals(4, codes.count { it == GrpcStatusCode.UNAUTHENTICATED })
         assertEquals(8, codes.count { it == GrpcStatusCode.RESOURCE_EXHAUSTED })
     }
+
+    /** D-039: one stranger must not block the sign-in of all users. */
+    @Test
+    fun oneSourceDoesNotBlockTheOthers() = test(limits = AttemptLimits()) {
+        val ann = register("ann", from = "home")
+        var codes = List(200) { status { signIn("user$it", "x", from = "stranger") } }
+        assertEquals(List(30) { GrpcStatusCode.UNAUTHENTICATED } + List(170) { GrpcStatusCode.RESOURCE_EXHAUSTED }, codes)
+        signIn("ann", from = "home")
+        // The answer is the same for a user name that exists, and each action has its own count.
+        val unknown = assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("nobody", from = "stranger") }
+        assertEquals(unknown, assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "stranger") })
+        changePassword(ann.account.id, ann.sessionToken, PASSWORD, "new password", from = "stranger")
+
+        clock.advance(15.minutes)
+        // A success doesn't count as a failure.
+        repeat(4) {
+            clock.advance(1.minutes)
+            repeat(20) { signIn("ann", "new password", from = "home") }
+        }
+        // Requests without a source count together.
+        codes = List(31) { status { signIn("other$it", "x") } }
+        assertEquals(GrpcStatusCode.RESOURCE_EXHAUSTED, codes.last())
+        assertEquals(30, codes.count { it == GrpcStatusCode.UNAUTHENTICATED })
+    }
+
+    /** D-054: wrong passwords of a stranger must not lock a user out. */
+    @Test
+    fun strangerDoesNotLockAUserOut() = test(limits = AttemptLimits()) {
+        register("ann", from = "home")
+        signIn("ann", from = "home")
+        repeat(10) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "stranger") } }
+        signIn("ann", from = "home")
+        val stranger = assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "stranger") }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "hotel") }
+        // The remembered source has a limit too, and the answer is the same.
+        repeat(10) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "home") } }
+        assertEquals(stranger, assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "home") })
+    }
+
+    @Test
+    fun registrationRemembersItsSource() = test(limits = AttemptLimits()) {
+        register("ann", from = "home")
+        repeat(10) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "stranger") } }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "hotel") }
+        signIn("ann", from = "home")
+    }
+
+    @Test
+    fun useOfSessionRemembersItsSource() = test(limits = AttemptLimits()) {
+        val token = register("ann", from = "home").sessionToken
+        suspend fun block() {
+            repeat(10) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "stranger") } }
+            assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "stranger") }
+        }
+        clock.advance(29.days)
+        resolve(token, from = "home")
+        // The session gets no new end, so this use changes nothing.
+        resolve(token, from = "cafe")
+        clock.advance(29.days)
+        block()
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "cafe") }
+        signIn("ann", from = "home")
+        // A wrong token remembers nothing.
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve("wrong", from = "hotel") }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "hotel") }
+
+        // Without a use, the source goes away together with the session.
+        clock.advance(30.days)
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(token, from = "home") }
+        block()
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "home") }
+    }
+
+    @Test
+    fun brokenAttemptsDoNotCount() = test(limits = AttemptLimits(userName = AttemptLimit(3, 15.minutes))) {
+        register("ann", from = "home")
+        execute("ALTER TABLE session RENAME TO session_away")
+        repeat(5) { assertStatus(GrpcStatusCode.INTERNAL) { signIn("ann", from = "home") } }
+        execute("ALTER TABLE session_away RENAME TO session")
+        repeat(3) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "home") } }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "home") }
+    }
+
+    @Test
+    fun limitsPasswordChangesOfOneSource() = test(limits = AttemptLimits(failures = SourceLimit(2, 15.minutes))) {
+        val ann = register("ann", from = "a")
+        val bob = register("bob", from = "b")
+        repeat(2) {
+            assertStatus(GrpcStatusCode.PERMISSION_DENIED) { changePassword(ann.account.id, ann.sessionToken, "x", "new password", from = "a") }
+        }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { changePassword(bob.account.id, bob.sessionToken, PASSWORD, "new password", from = "a") }
+        changePassword(bob.account.id, bob.sessionToken, PASSWORD, "new password", from = "b")
+    }
+
+    @Test
+    fun limitsInviteCodesOfOneSource() = test(RegistrationMode.INVITE, registrationLimits = AttemptLimits.REGISTRATION) {
+        val ann = register("ann", from = "home")
+        repeat(20) { assertStatus(GrpcStatusCode.NOT_FOUND) { register("user$it", "guess$it", from = "stranger") } }
+        val code = invite(ann.account.id).code
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { register("bob", code, from = "stranger") }
+        register("bob", code, from = "home")
+        clock.advance(1.hours)
+        register("kim", invite(ann.account.id).code, from = "stranger")
+    }
+
+    @Test
+    fun limitsNewAccountsOfOneSource() = test(registrationLimits = AttemptLimits.REGISTRATION) {
+        repeat(20) {
+            register("user$it", from = "stranger")
+            // A name that another account has is no new account.
+            if (it % 2 == 0) assertStatus(GrpcStatusCode.ALREADY_EXISTS) { register("user$it", from = "stranger") }
+            clock.advance(10.minutes)
+        }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { register("other", from = "stranger") }
+        register("other", from = "home")
+        clock.advance(1.days)
+        register("another", from = "stranger")
+    }
+
+    @Test
+    fun newAccountIsNoFailure() = test(registrationLimits = AttemptLimits.REGISTRATION) {
+        repeat(10) { register("user$it", from = "home") }
+        clock.advance(1.minutes)
+        repeat(19) { assertStatus(GrpcStatusCode.ALREADY_EXISTS) { register("user${it % 10}", from = "home") } }
+        register("ann", from = "home")
+    }
+
+    private suspend fun status(call: suspend () -> Unit): GrpcStatusCode =
+        (runCatching { call() }.exceptionOrNull() as GrpcStatusException).status.statusCode
 
     // Profile and password.
 

@@ -1,12 +1,16 @@
 #!/bin/sh
-# Checks a new instance through the gateway: the first account, a manual edition on a shelf, and the web app.
+# Checks a new instance through the gateway: the first account, a manual edition on a shelf, a visit of a friend, and the
+# web app.
 # Usage: smoke-test.sh [URL of the gateway]. The instance must have no accounts.
 set -eu
 
 url=${1:-http://127.0.0.1:8480}
 api=$url/api/v1
-cookies=$(mktemp)
-trap 'rm -f "$cookies"' EXIT
+# Each account has its own cookies.
+owner=$(mktemp)
+friend=$(mktemp)
+trap 'rm -f "$owner" "$friend"' EXIT
+cookies=$owner
 
 # Usage: request METHOD PATH [JSON]
 request() {
@@ -45,6 +49,19 @@ id=$(request POST "$api/library/items" "$item" | jq --raw-output .itemId)
 library=$(request GET "$api/library")
 expect "$(echo "$library" | jq --raw-output '.shelves[0].itemIds[0]')" "$id"
 expect "$(echo "$library" | jq --raw-output '.editions[0].title')" 'Smoke test'
+
+# The first account invites a friend, who uses the link and visits the library.
+code=$(request POST "$api/auth/invites" | jq --raw-output .code)
+link=$(request POST "$api/friends/invites" | jq --raw-output .link)
+cookies=$friend
+account=$(jq --null-input --arg code "$code" \
+  '{userName: "smoke-friend", password: "smoke-test-password", displayName: "Friend", inviteCode: $code}')
+request POST "$api/auth/register" "$account" > /dev/null
+ticket=$(jq --null-input --arg code "${link##*code=}" '{address: "smoke", invite: {code: $code}}')
+friends=$(request POST "$api/friends/requests" "$ticket")
+expect "$(echo "$friends" | jq --raw-output '.friends[0].address')" smoke
+room=$(request GET "$api/friends/$(echo "$friends" | jq --raw-output '.friends[0].id')/library")
+expect "$(echo "$room" | jq --raw-output '.library.items[0].edition.title')" 'Smoke test'
 
 page=$(request GET "$url/")
 script=$(echo "$page" | sed -n 's/.*<script[^>]* src="\([^"]*\)".*/\1/p')

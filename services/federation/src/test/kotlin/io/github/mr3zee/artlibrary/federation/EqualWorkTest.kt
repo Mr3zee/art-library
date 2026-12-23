@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.federation.friends.nobody
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import org.junit.jupiter.api.Tag
 import org.slf4j.LoggerFactory
 import kotlin.math.abs
 import kotlin.math.sqrt
@@ -80,6 +81,7 @@ class EqualWorkTest {
      * that the sender sent already ends after the checks of the sender.
      */
     @Test
+    @Tag("timing")
     fun takesTheSameTime() = federationTest {
         val names = listOf("unknown", "waiting", "declining", "blocking")
         val people = names.drop(1).associateWith { person(it) }
@@ -188,6 +190,7 @@ class EqualWorkTest {
      * read, the control is a read that a friendship allows.
      */
     @Test
+    @Tag("timing")
     fun takesTheSameTimeForOtherInstances() = federationTest(domain = "b.example") {
         val eve = Stranger(this, "s0.evil0.example").introduce()
         val names = recipients(eve, "eve") - setOf("disabled", "full")
@@ -239,6 +242,7 @@ class EqualWorkTest {
      * `friendship` for each request to the unknown name, as before a cleanup.
      */
     @Test
+    @Tag("timing")
     fun manyEarlierRequestsDoNotChangeTheTime() = federationTest(domain = "b.example") {
         val eve = Stranger(this, "evil.example").introduce()
         val accounts = mapOf("unknown" to nobody("unknown").toString(), "waiting" to person("waiting").owner.id)

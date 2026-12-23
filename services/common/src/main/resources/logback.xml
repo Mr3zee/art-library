@@ -1,17 +1,12 @@
 <configuration>
-    <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
-        <encoder>
-            <pattern>%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} %replace([trace_id=%X{trace_id}] ){'^\[trace_id=\] $', ''}- %msg%n</pattern>
-        </encoder>
-    </appender>
-    <!-- Adds the trace ID to the log events. -->
-    <appender name="STDOUT_WITH_TRACE" class="io.opentelemetry.instrumentation.logback.mdc.v1_0.OpenTelemetryAppender">
-        <appender-ref ref="STDOUT"/>
-    </appender>
-    <!-- Exports the log events. -->
-    <appender name="OTEL" class="io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender"/>
-    <root level="INFO">
-        <appender-ref ref="STDOUT_WITH_TRACE"/>
-        <appender-ref ref="OTEL"/>
+    <!-- Removes personal data, then writes to the console and to the export. -->
+    <appender name="SERVICE" class="io.github.mr3zee.artlibrary.common.ServiceLog"/>
+    <logger name="org.flywaydb" level="INFO"/>
+    <logger name="com.zaxxer.hikari" level="INFO"/>
+    <logger name="io.opentelemetry" level="INFO"/>
+    <!-- LOG_LEVEL sets this level. -->
+    <logger name="io.github.mr3zee.artlibrary" level="INFO"/>
+    <root level="WARN">
+        <appender-ref ref="SERVICE"/>
     </root>
 </configuration>
