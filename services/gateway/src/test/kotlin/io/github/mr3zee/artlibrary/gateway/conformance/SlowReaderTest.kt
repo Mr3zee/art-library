@@ -32,6 +32,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.sync.Semaphore
 import org.junit.jupiter.api.Tag
 
@@ -112,6 +114,25 @@ class SlowReaderTest {
     }
 
     /**
+     * Works without a read, so it finds a gateway that closes the connection only after the browser reads. The end of the
+     * connection waits behind the answer, but a closed connection refuses new bytes.
+     *
+     * The time is shorter than the 10 seconds after which Ktor itself closes a connection whose browser reads nothing.
+     */
+    private fun Socket.isClosedByGateway(): Boolean {
+        val end = TimeSource.Monotonic.markNow() + 5.seconds
+        while (end.hasNotPassedNow()) {
+            try {
+                getOutputStream().write('\n'.code)
+            } catch (_: IOException) {
+                return true
+            }
+            Thread.sleep(10)
+        }
+        return false
+    }
+
+    /**
      * The four answers start at different times, so they also end at different times. One free place doesn't show that all of
      * them ended. The test reads from the slow readers only after four other requests have all the places.
      */
@@ -132,7 +153,8 @@ class SlowReaderTest {
                 val next = List(PLACES) { gateway.open(path) }
                 // The time only ends a test that fails. The gateway refuses a request that waits 5 seconds for a place.
                 assertTrue(gate.waiting.tryAcquire(PLACES, 20, SECONDS), "$path: ${gate.waiting.availablePermits()} free places")
-                for (socket in slow) socket.use { assertTrue(it.readAll() < ANSWER_BYTES, path) }
+                slow.first().use { assertTrue(it.isClosedByGateway(), path) }
+                for (socket in slow.drop(1)) socket.use { assertTrue(it.readAll() < ANSWER_BYTES, path) }
 
                 // Any of the four requests can get the turn.
                 val sizes = LinkedBlockingQueue<Long>()
