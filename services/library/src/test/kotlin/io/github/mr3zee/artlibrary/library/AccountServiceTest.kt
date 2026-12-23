@@ -506,6 +506,14 @@ class AccountServiceTest {
         register("another", from = "stranger")
     }
 
+    @Test
+    fun newAccountIsNoFailure() = test(registrationLimits = AttemptLimits.REGISTRATION) {
+        repeat(10) { register("user$it", from = "home") }
+        clock.advance(1.minutes)
+        repeat(19) { assertStatus(GrpcStatusCode.ALREADY_EXISTS) { register("user${it % 10}", from = "home") } }
+        register("ann", from = "home")
+    }
+
     private suspend fun status(call: suspend () -> Unit): GrpcStatusCode =
         (runCatching { call() }.exceptionOrNull() as GrpcStatusException).status.statusCode
 
