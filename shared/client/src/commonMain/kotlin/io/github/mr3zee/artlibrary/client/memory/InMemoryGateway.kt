@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
@@ -56,6 +57,7 @@ class InMemoryGateway(
     override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls)
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
     override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls)
+    override val accounts: AccountAdminApi = MemoryAccountAdminApi(state, memoryFriends, calls)
 
     /** What happens on the other instances. */
     val otherInstances: SimulatedInstances get() = memoryFriends.instances

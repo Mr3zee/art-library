@@ -15,6 +15,11 @@ import kotlin.time.Duration.Companion.seconds
 /** @property maxSide the longest side in pixels, or `null` for the stored image */
 internal enum class CoverSize(val maxSide: Int?) { SMALL(256), MEDIUM(768), LARGE(null) }
 
+/** The names of all files of a cover. The stored image is first, because [CoverVariants] looks for it. */
+internal fun coverFileNames(key: String): List<String> = listOf(key) + CoverSize.entries.mapNotNull { it.maxSide }.map { variantName(key, it) }
+
+private fun variantName(key: String, maxSide: Int) = "$key-$maxSide"
+
 /** The smaller versions of the stored covers. The first request makes a version, and its file stays. */
 internal class CoverVariants(
     private val files: CoverFiles,
@@ -31,7 +36,7 @@ internal class CoverVariants(
 
     /** Returns `null` when the service can't make the version. The caller closes the result. */
     suspend fun open(key: String, maxSide: Int): FileChannel? {
-        val name = "$key-$maxSide"
+        val name = variantName(key, maxSide)
         files.open(name)?.let { return it }
         return if (running.run(name) { make(name, key, maxSide) }) files.open(name) else null
     }
@@ -46,7 +51,11 @@ internal class CoverVariants(
                 turn.withLock { converter.run(timeLimit) { shrink(files.read(key), maxSide) } }
             }
             if (content == null) log.warn("The service didn't make a cover with {} pixels in time", maxSide)
-            content?.let { files.write(name, it) } != null
+            if (content != null) files.write(name, content)
+            // A deletion of the cover can have removed the files before this one was there.
+            val hasCover = files.exists(key)
+            if (!hasCover) files.delete(name)
+            content != null && hasCover
         }
     } catch (e: CancellationException) {
         throw e

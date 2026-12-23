@@ -145,6 +145,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.USER_NAME_TAKEN -> "Another account has this user name."
     ApiErrorCode.REGISTRATION_CLOSED -> "This instance doesn't accept new accounts."
     ApiErrorCode.INVALID_INVITE -> "The invite code isn't valid. Ask for a new code."
+    ApiErrorCode.INVALID_PASSWORD_LINK -> "This link isn't valid any more. Ask your administrator for a new one."
     ApiErrorCode.INVALID_COVER -> "The file isn't a valid image."
     ApiErrorCode.COVER_NOT_FOUND -> "The cover doesn't exist. Upload it again."
     ApiErrorCode.ALREADY_IN_LIBRARY -> "You have this book already."

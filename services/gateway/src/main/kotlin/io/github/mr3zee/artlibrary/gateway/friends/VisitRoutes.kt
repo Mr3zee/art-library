@@ -104,6 +104,7 @@ internal fun Route.visitRoutes(visits: VisitService, catalog: CatalogService, an
             val response = grpcCall(mapOf(GrpcStatusCode.INVALID_ARGUMENT to ApiErrorCode.INVALID_COVER)) {
                 catalog.uploadCover(
                     UploadCoverRequest {
+                        accountId = call.accountId
                         content = image
                         contentType = ContentType.Image.JPEG.toString()
                     },

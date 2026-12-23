@@ -22,10 +22,14 @@ import io.github.mr3zee.artlibrary.library.v1.ListAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.RequestSource as ProtoRequestSource
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileResponse
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 
@@ -48,7 +52,7 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
             source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
         )
         RegisterResponse {
-            account = signedIn.account.toProto()
+            account = signedIn.account.toProto(isForOwner = true)
             sessionToken = signedIn.token
         }
     }
@@ -68,7 +72,7 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
             source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
         )
         AuthenticateResponse {
-            account = signedIn.account.toProto()
+            account = signedIn.account.toProto(isForOwner = true)
             sessionToken = signedIn.token
         }
     }
@@ -78,7 +82,7 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
             token = message.sessionToken,
             source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
         )
-        ResolveSessionResponse { account = resolved.toProto() }
+        ResolveSessionResponse { account = resolved.toProto(isForOwner = true) }
     }
 
     override suspend fun endSession(message: EndSessionRequest): EndSessionResponse = answer {
@@ -88,7 +92,7 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
 
     override suspend fun updateProfile(message: UpdateProfileRequest): UpdateProfileResponse = answer {
         val updated = accounts.updateProfile(message.accountId, message.displayName)
-        UpdateProfileResponse { account = updated.toProto() }
+        UpdateProfileResponse { account = updated.toProto(isForOwner = true) }
     }
 
     override suspend fun changePassword(message: ChangePasswordRequest): ChangePasswordResponse = answer {
@@ -100,6 +104,20 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
             source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
         )
         ChangePasswordResponse {}
+    }
+
+    override suspend fun usePasswordLink(message: UsePasswordLinkRequest): UsePasswordLinkResponse = answer {
+        accounts.usePasswordLink(
+            code = message.code,
+            newPassword = message.newPassword,
+            source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
+        )
+        UsePasswordLinkResponse {}
+    }
+
+    override suspend fun removePasswordLetter(message: RemovePasswordLetterRequest): RemovePasswordLetterResponse = answer {
+        val updated = accounts.removePasswordLetter(message.accountId)
+        RemovePasswordLetterResponse { account = updated.toProto(isForOwner = true) }
     }
 
     override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse = answer {

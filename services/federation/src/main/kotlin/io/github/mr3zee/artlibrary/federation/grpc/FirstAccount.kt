@@ -17,7 +17,7 @@ import org.slf4j.LoggerFactory
 
 /**
  * Tells if this instance has an account. The first account becomes the administrator, so the port for other instances answers nobody before
- * it. `library` never deletes an account, so the questions end after the first yes.
+ * it. An administrator can't delete the own account, so one account always stays, and the questions end after the first yes.
  */
 internal class FirstAccount(private val accounts: AccountService) : AutoCloseable {
     @Volatile

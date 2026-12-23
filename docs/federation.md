@@ -221,12 +221,28 @@ A wrong, old, or revoked code becomes a normal request. The maker of the link se
 | Accept | `CONFIRMING`, then `ACTIVE` | `ConfirmFriendship` | The friendship is active |
 | Decline | `DECLINED` until the request expires | None | Nothing. The request stays "sent". |
 | Cancel a request | `ENDED` | `EndFriendship` | The request disappears |
-| Remove a friend | `ENDED` | `EndFriendship` | The friend disappears, without a reason |
+| Remove a friend | `ENDED`. The letter about the used invite of this friend goes too. | `EndFriendship` | The friend and the letter about the used invite disappear, without a reason |
 | Block | `ENDED`, and the address is on the block list of the user | `EndFriendship`, only when a sent request or a friendship exists | The same as for a removal. For a waiting request, the same as for a decline. |
+| An administrator turns the account off (P-079) | The records stay. The user can't sign in, and the messages in the outbox wait. | None | "Not open at the moment". A new request gets the usual answer and has no effect. |
+| An administrator deletes the account (P-079) | All records are gone. The end messages wait in the outbox until they arrive or 30 days are over. | `EndFriendship`, when a sent request or a friendship exists | The same as for a removal |
 | Unblock | The address leaves the block list. No friendship returns. | None | Nothing |
 | Revoke an invite link (P-057) | The link is deleted. A used link stays, with an error. | None | Nothing. A later request with this link is a normal request. |
 | Send a request with an invite link that has a wrong key (P-058) | `SENT` until two documents without the key, then `ENDED` with the mark "invite not valid". Only the sender sees the mark, until the sender puts it away or the 30 days end. | None | Nothing. No message leaves the instance. |
 | Paste an invite link while a request from its address waits | When the instance has the key of the link: the same as "Accept". Otherwise: `SENT` with the link, and the letter stays. | `ConfirmFriendship`, or `RequestFriendship` after the check of the link | The friendship is active, or a new request |
+
+For an account that is off or deleted:
+
+- `federation` asks `library` for the state at each call. It stores no copy, so the state has an effect at once.
+- An account that is off answers other instances as an account with a [rule](#messages-and-states). A new request is dropped, and a read
+  gets `FRIENDSHIP_PAUSED`. The other user can still end the friendship.
+- A friend on another instance can't tell an account that is off from a pause by a rule. Two users of one instance have no rule between
+  them, so there "not open at the moment" always means that the account is off.
+- A friend can't tell a deletion from a removal, on this instance and on another one. Every end of a friendship removes the letter about
+  the used invite. The cleanup removes such a letter from an older release.
+- A user can send a request to a name before or after its deletion. The own request stays "sent" in both cases. A block of the name stays
+  too. A change would show that the account existed (P-046).
+- An end message has the name of the deleted user, because the other instance needs it. So `federation` keeps this name for at most 30 days.
+- [Accounts of the instance](architecture.md#accounts-of-the-instance) has the routes and the steps of a deletion.
 
 ### Messages and states
 
@@ -250,7 +266,7 @@ replaces it with an unproven key.
 | `DECLINED` | `DECLINED` with the new ID and the old expiry. No new letter. With a valid invite proof: `CONFIRMING`. | `NOT_FOUND` | `DECLINED` stays and is marked as canceled, OK | `NOT_FRIENDS` |
 | `CONFIRMING` | `RECEIVED` with the new ID: the sender canceled the accepted request. With a valid invite proof: `CONFIRMING`. | Only when both requests crossed: `ACTIVE` with the smaller ID, OK. Otherwise `NOT_FOUND`. | `ENDED`, OK | `ACTIVE`, and the answer |
 | `ACTIVE` | The friendship stays. A letter says "asks again, this can be another person". See below. | OK with the active ID | `ENDED`, OK | The answer |
-| `ACTIVE`, paused by a rule for the account | Dropped, no letter. The user can't accept it during the pause. | OK with the active ID | `ENDED`, OK | `FRIENDSHIP_PAUSED` |
+| `ACTIVE`, paused by a rule for the account, or the account is off | Dropped, no letter. The user can't accept it during the pause. | OK with the active ID | `ENDED`, OK | `FRIENDSHIP_PAUSED` |
 | `SENT`, and the signature has another key than the record | No new state. The user gets a letter "this address has a new lock". | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `NOT_FRIENDS` |
 | `ACTIVE`, and the signature has another key than the record | The same as in the row above | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change |
 | `RECEIVED`, `DECLINED`, or `CONFIRMING`, and the signature has another key than the record | The same as in the row above | `NOT_FOUND`, no change | OK, no change | `NOT_FRIENDS`, no change |
@@ -2482,6 +2498,7 @@ The suites in `shared/client-testing` are the specification for F3, F4, F6, and 
 | `FriendsApiSuite` | The states on one instance, P-046, blocks, invite links | F6 |
 | `VisitApiSuite` | The visit, hidden books, the switches, the version, the copy to the wishlist | F6 |
 | `FederationAdminApiSuite` | The modes, the lists, the account switch, the backup of the key, the self-test | F11 |
+| `AccountAdminApiSuite` | An account that is off or deleted, the link for a new password | A1 |
 
 - The suites use one client and change the account with a sign-in. The first two need an instance without a domain.
 - They can't measure the time of an answer. F4 needs its own test for the rule that the time is equal too (P-046).
