@@ -7,6 +7,7 @@ import java.net.UnknownHostException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertIs
 import kotlin.test.assertNull
 
 /** The table of "Safe connections" in `docs/federation.md`. */
@@ -18,7 +19,7 @@ class EndpointResolverTest {
 
     private fun resolver(vararg addresses: InetAddress, allowPrivate: Boolean = false, own: Set<InetAddress>? = null) =
         EndpointResolver(
-            if (allowPrivate) setOf(AddressKind.PRIVATE, AddressKind.SHARED) else emptySet(), { own?.let(OwnAddresses::Known) ?: OwnAddresses.NotChecked }, { addresses.toList() },
+            if (allowPrivate) setOf(AddressKind.PRIVATE, AddressKind.SHARED) else emptySet(), own?.let { { OwnAddresses.Known(it) } }, { addresses.toList() },
         )
 
     private fun problem(resolver: EndpointResolver, port: Int = 443): EndpointException.Problem? = try {
@@ -109,6 +110,45 @@ class EndpointResolverTest {
         assertFailsWith<IllegalArgumentException> { OwnAddresses.Known(emptySet()) }
     }
 
+    @Test
+    fun warnsAtEachLossOfTheOwnAddresses() {
+        var state: OwnAddresses = OwnAddresses.NotKnown
+        var warnings = 0
+        val watched = WatchedOwnAddresses({ state }) { warnings++ }
+        val counts = listOf(OwnAddresses.NotKnown, OwnAddresses.NotKnown, OwnAddresses.Known(setOf(public)), OwnAddresses.NotKnown).map {
+            state = it
+            assertEquals(it, watched())
+            warnings
+        }
+        assertEquals(listOf(1, 1, 1, 2), counts)
+    }
+
+    /** With split DNS, the own domain has a private address. It counts as the own one. */
+    @Test
+    fun findsTheOwnAddressesWithoutACheck() {
+        val hosts = mapOf("b.example" to listOf(address("10.0.0.7")), "books.b.example" to listOf(public, address("::1")))
+        fun find(vararg names: String) = runBlocking {
+            OwnAddresses.lookUp(names.map(::domain).toSet()) { hosts[it] ?: throw UnknownHostException(it) }
+        }
+        val known = assertIs<OwnAddresses.Known>(find("b.example", "books.b.example"))
+        assertEquals(hosts.values.flatten().toSet(), known.addresses)
+        assertEquals(OwnAddresses.NotKnown, find("b.example", "c.example"))
+    }
+
+    /** A stranger lists the addresses of a third party, and one load would connect to each of them. */
+    @Test
+    fun givesOnlyFewAddresses() {
+        fun v4(count: Int) = List(count) { address("8.8.8.$it") }
+        fun v6(count: Int) = List(count) { address("2a00::${(it + 1).toString(16)}") }
+        fun resolve(addresses: List<InetAddress>) = runBlocking { resolver(*addresses.toTypedArray()).resolve(host, 443) }.map { it.address }
+        assertEquals(v4(2), resolve(v4(64)))
+        assertEquals(v6(2) + v4(2), resolve(v6(30) + v4(30)))
+        assertEquals(v4(1), resolve(v4(1) + v4(1)))
+        assertEquals(EndpointException.Problem.TOO_MANY_ADDRESSES, problem(resolver(*v4(65).toTypedArray())))
+        // The check covers also the addresses that the result doesn't have.
+        assertEquals(EndpointException.Problem.FORBIDDEN_ADDRESS, problem(resolver(*(v4(63) + address("10.0.0.1")).toTypedArray())))
+    }
+
     /** The services for virtual machines, also with the setting for private addresses. */
     @Test
     fun neverAllowsMetadataAddresses() {
@@ -129,7 +169,7 @@ class EndpointResolverTest {
         for (text in listOf("127.0.0.1", "::1", "169.254.169.254", "fe80::1", "0.0.0.0", "224.0.0.1", "::10.0.0.1")) {
             assertEquals(EndpointException.Problem.FORBIDDEN_ADDRESS, problem(resolver(address(text), allowPrivate = true)), text)
         }
-        val fromSettings = EndpointResolver(allowPrivateAddresses = true) { OwnAddresses.NotChecked }
+        val fromSettings = EndpointResolver.forSelfTest(allowPrivateAddresses = true)
         // RFC 6761: `localhost` is always local. It needs a dot to be a domain.
         assertEquals(null, FederationDomain.parse("localhost"))
         assertEquals(EndpointException.Problem.NO_ADDRESS, runBlocking {
@@ -150,7 +190,7 @@ class EndpointResolverTest {
         assertEquals(EndpointException.Problem.NO_ADDRESS, problem(resolver()))
         assertEquals(
             EndpointException.Problem.NO_ADDRESS,
-            problem(EndpointResolver(emptySet(), { OwnAddresses.NotChecked }, { throw UnknownHostException(it) })),
+            problem(EndpointResolver(emptySet(), null, { throw UnknownHostException(it) })),
         )
     }
 
@@ -158,7 +198,7 @@ class EndpointResolverTest {
     @Test
     fun asksDnsOneTime() {
         val answers = ArrayDeque(listOf(listOf(public, address("8.8.4.4")), listOf(address("127.0.0.1"))))
-        val resolver = EndpointResolver(emptySet(), { OwnAddresses.NotChecked }, { answers.removeFirst() })
+        val resolver = EndpointResolver(emptySet(), null, { answers.removeFirst() })
         val endpoints = runBlocking { resolver.resolve(host, 8_443) }
         assertEquals(listOf(public, address("8.8.4.4")), endpoints.map { it.address })
         assertEquals(listOf("books.b.example:8443", "books.b.example:8443"), endpoints.map { it.toString() })

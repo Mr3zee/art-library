@@ -49,6 +49,9 @@ sealed interface DocumentLoad {
         /** The address isn't public. The other checks didn't run. */
         FORBIDDEN_ADDRESS,
 
+        /** The host has more than 64 addresses. */
+        TOO_MANY_ADDRESSES,
+
         /** See [OwnAddresses.NotKnown]. */
         OWN_ADDRESS_NOT_KNOWN,
 
@@ -94,6 +97,7 @@ class HttpsDocumentLoader internal constructor(
             return DocumentLoad.Failed(
                 when (e.problem) {
                     EndpointException.Problem.NO_ADDRESS -> DocumentLoad.Problem.NO_ADDRESS
+                    EndpointException.Problem.TOO_MANY_ADDRESSES -> DocumentLoad.Problem.TOO_MANY_ADDRESSES
                     EndpointException.Problem.OWN_ADDRESS_NOT_KNOWN -> DocumentLoad.Problem.OWN_ADDRESS_NOT_KNOWN
                     else -> DocumentLoad.Problem.FORBIDDEN_ADDRESS
                 },

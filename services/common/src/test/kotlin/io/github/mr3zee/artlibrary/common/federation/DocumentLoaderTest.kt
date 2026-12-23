@@ -11,6 +11,7 @@ import java.net.ServerSocket
 import java.util.Collections
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import javax.net.ssl.SSLContext
 import kotlin.concurrent.thread
 import kotlin.test.Test
@@ -36,7 +37,7 @@ class DocumentLoaderTest {
         time: Duration = 20.seconds,
         trusted: TestCertificate = certificate,
     ): DocumentLoad = HttpsDocumentLoader(
-        EndpointResolver(allowed, { OwnAddresses.NotChecked }, { addresses }), listOf(trusted.certificate), port, time,
+        EndpointResolver(allowed, null, { addresses }), listOf(trusted.certificate), port, time,
     ).use { runBlocking { it.load(host) } }
 
     private fun <T> withServer(
@@ -101,6 +102,23 @@ class DocumentLoaderTest {
         val dead = InetAddress.getByName("127.0.0.2")
         assertIs<DocumentLoad.Loaded>(load(port, listOf(dead, loopback)))
         Unit
+    }
+
+    /** Each connection fails at once. The answer of DNS has the same address 60 times. */
+    @Test
+    fun connectsToEachAddressOneTime() {
+        val connections = AtomicInteger()
+        ServerSocket(0, 100, loopback).use { server ->
+            thread(isDaemon = true) {
+                try {
+                    while (true) server.accept().use { connections.incrementAndGet() }
+                } catch (_: java.io.IOException) {
+                    // The end of the test.
+                }
+            }
+            assertFails(DocumentLoad.Problem.CONNECTION, load(server.localPort, List(60) { loopback }))
+        }
+        assertEquals(1, connections.get())
     }
 
     @Test

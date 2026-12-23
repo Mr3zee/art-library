@@ -9,6 +9,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.net.InetAddress
 import java.net.UnknownHostException
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 
 /** The rows of the table of forbidden addresses in "Safe connections" of `docs/federation.md`. */
@@ -59,12 +60,15 @@ class EndpointException internal constructor(val problem: Problem, cause: Throwa
         FORBIDDEN_ADDRESS,
         NO_ADDRESS,
 
+        /** More than 64 addresses. No honest host has so many. */
+        TOO_MANY_ADDRESSES,
+
         /** This instance doesn't know its own addresses, so it can't compare them. */
         OWN_ADDRESS_NOT_KNOWN,
     }
 }
 
-/** The public addresses of the own domain and of the own endpoint. */
+/** The addresses of the own domain and of the own endpoint. */
 sealed interface OwnAddresses {
     class Known(internal val addresses: Set<InetAddress>) : OwnAddresses {
         init {
@@ -75,8 +79,29 @@ sealed interface OwnAddresses {
     /** No endpoint is safe in this state, so each one is rejected. */
     data object NotKnown : OwnAddresses
 
-    /** Only for the self-test and for the lookup of the own addresses. */
-    data object NotChecked : OwnAddresses
+    companion object {
+        /**
+         * Asks DNS for all [hosts], which must come from the configuration of this instance. It checks no address, because the
+         * own network can answer with a private one (split DNS). Returns [NotKnown] when one host has no address in 5 seconds.
+         */
+        suspend fun lookUp(hosts: Set<FederationDomain>): OwnAddresses = lookUp(hosts, SystemResolver)
+
+        internal suspend fun lookUp(hosts: Set<FederationDomain>, resolver: HostResolver): OwnAddresses {
+            require(hosts.isNotEmpty()) { "The own domain is missing." }
+            val addresses = hosts.map { host ->
+                val found = try {
+                    lookups.lookUp(host, resolver)
+                } catch (_: UnknownHostException) {
+                    null
+                }
+                if (found.isNullOrEmpty()) return NotKnown
+                found
+            }
+            return Known(addresses.flatten().toSet())
+        }
+
+        private val lookups = Lookups()
+    }
 }
 
 /** Asks DNS for all addresses of a host. It can block the thread. */
@@ -85,67 +110,112 @@ internal fun interface HostResolver {
     fun resolve(host: String): List<InetAddress>
 }
 
+internal val SystemResolver = HostResolver { host -> InetAddress.getAllByName(host).toList() }
+
+/** Threads for DNS. A lookup of the JDK ignores a cancellation, so it can end later than the call that waits for it. */
+private class Lookups {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(THREADS))
+
+    /** Returns `null` after the time limit. */
+    suspend fun lookUp(host: FederationDomain, resolver: HostResolver): List<InetAddress>? =
+        withTimeoutOrNull(TIME) { scope.async { resolver.resolve(host.toString()) }.await() }
+
+    private companion object {
+        /** The limits for loads allow at most 60 for strangers in a short time. A lookup can take longer than its load. */
+        const val THREADS = 64
+        val TIME = 5.seconds
+    }
+}
+
+/** Calls [warn] one time when the own addresses aren't known, and again after each new loss. */
+internal class WatchedOwnAddresses(private val supplier: () -> OwnAddresses, private val warn: () -> Unit) : () -> OwnAddresses {
+    private val isKnown = AtomicBoolean(true)
+
+    override fun invoke(): OwnAddresses {
+        val state = supplier()
+        if (state != OwnAddresses.NotKnown) isKnown.set(true) else if (isKnown.getAndSet(false)) warn()
+        return state
+    }
+}
+
 /**
  * Finds the addresses of a host that a stranger selected, and checks each of them. So a stranger can't make this service
  * call an internal system.
  *
- * @param ownAddresses gives the current state for each lookup
+ * @param ownAddresses gives the current state for each lookup, or `null` for the self-test
  */
 class EndpointResolver internal constructor(
     private val allowed: Set<AddressKind>,
-    private val ownAddresses: () -> OwnAddresses,
+    private val ownAddresses: (() -> OwnAddresses)?,
     private val resolver: HostResolver,
 ) {
-    /** @param allowPrivateAddresses `FEDERATION_ALLOW_PRIVATE_ADDRESSES`. It never allows the own or a local address. */
+    /**
+     * @param allowPrivateAddresses `FEDERATION_ALLOW_PRIVATE_ADDRESSES`. It never allows the own or a local address.
+     * @param ownAddresses gives the current state for each lookup. It must return at once.
+     */
     constructor(allowPrivateAddresses: Boolean, ownAddresses: () -> OwnAddresses) : this(
-        if (allowPrivateAddresses) setOf(AddressKind.PRIVATE, AddressKind.SHARED) else emptySet(),
-        ownAddresses,
-        { host -> InetAddress.getAllByName(host).toList() },
-    ) {
-        if (ownAddresses() == OwnAddresses.NotKnown) {
+        allowedKinds(allowPrivateAddresses),
+        WatchedOwnAddresses(ownAddresses) {
             LoggerFactory.getLogger(EndpointResolver::class.java)
-                .warn("The own public addresses aren't known. This instance can't contact other instances until they are.")
-        }
+                .warn("The own addresses aren't known. This instance can't contact other instances until they are.")
+        },
+        SystemResolver,
+    ) {
+        // The warning belongs to the start of the service, and not to the first call.
+        val _ = this.ownAddresses?.invoke()
     }
 
-    // A lookup of the JDK ignores a cancellation. Here it can end later than the call that waits for it.
-    private val lookups = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(LOOKUPS))
+    private val lookups = Lookups()
 
     /** The same rules with other threads, so slow lookups of one group can't stop another group. */
     internal fun withOwnThreads() = EndpointResolver(allowed, ownAddresses, resolver)
 
     /**
-     * Resolves [host] one time. One forbidden address rejects all of them. Try the endpoints in their order: a host can have
-     * an IPv6 address that this network can't reach.
+     * Resolves [host] one time. One forbidden address rejects all of them. The result has at most 4 addresses, because a
+     * stranger can list the addresses of a third party, and each one gets a connection. Try them in their order: a host can
+     * have an IPv6 address that this network can't reach.
      *
      * @throws EndpointException when the port or an address isn't allowed, or without an address
      */
     suspend fun resolve(host: FederationDomain, port: Int): List<FederationEndpoint> {
         if (!isAllowedPort(port)) throw EndpointException(EndpointException.Problem.FORBIDDEN_PORT)
         val addresses = try {
-            withTimeoutOrNull(LOOKUP_TIME) { lookups.async { resolver.resolve(host.toString()) }.await() }
+            lookups.lookUp(host, resolver)
         } catch (e: UnknownHostException) {
             throw EndpointException(EndpointException.Problem.NO_ADDRESS, e)
         }
         if (addresses.isNullOrEmpty()) throw EndpointException(EndpointException.Problem.NO_ADDRESS)
-        val own = when (val state = ownAddresses()) {
+        if (addresses.size > MAX_ADDRESSES) throw EndpointException(EndpointException.Problem.TOO_MANY_ADDRESSES)
+        val own = when (val state = ownAddresses?.invoke()) {
             is OwnAddresses.Known -> state.addresses
             OwnAddresses.NotKnown -> throw EndpointException(EndpointException.Problem.OWN_ADDRESS_NOT_KNOWN)
-            OwnAddresses.NotChecked -> emptySet()
+            null -> emptySet()
         }
         for (address in addresses) {
             val kind = ForbiddenAddresses.kindOf(address.address)
             if (address in own || kind != null && kind !in allowed) throw EndpointException(EndpointException.Problem.FORBIDDEN_ADDRESS)
         }
-        return addresses.map { FederationEndpoint(host.toString(), it, port) }
+        return select(addresses.distinct()).map { FederationEndpoint(host.toString(), it, port) }
     }
 
-    internal companion object {
-        /** The limits for loads allow at most 60 in a short time. A lookup can take longer than its load. */
-        private const val LOOKUPS = 64
-        private val LOOKUP_TIME = 5.seconds
+    /** Two addresses of each IP version, because the network can have only one version. The order stays. */
+    private fun select(addresses: List<InetAddress>): List<InetAddress> {
+        val selected = addresses.groupBy { it.address.size }.values.flatMap { it.take(MAX_ADDRESSES_OF_VERSION) }
+        return addresses.filter { it in selected }
+    }
 
-        fun isAllowedPort(port: Int): Boolean = port == HTTPS_PORT || port in 1_024..65_535
+    companion object {
+        private const val MAX_ADDRESSES = 64
+        private const val MAX_ADDRESSES_OF_VERSION = 2
+
+        /** Only for the self-test, which calls the own address. No other code may use it, because it doesn't check this. */
+        fun forSelfTest(allowPrivateAddresses: Boolean) =
+            EndpointResolver(allowedKinds(allowPrivateAddresses), ownAddresses = null, SystemResolver)
+
+        private fun allowedKinds(allowPrivateAddresses: Boolean): Set<AddressKind> =
+            if (allowPrivateAddresses) setOf(AddressKind.PRIVATE, AddressKind.SHARED) else emptySet()
+
+        internal fun isAllowedPort(port: Int): Boolean = port == HTTPS_PORT || port in 1_024..65_535
     }
 }
 

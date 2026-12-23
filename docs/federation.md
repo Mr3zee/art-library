@@ -488,6 +488,8 @@ to the document and to the endpoints:
 
 - The document: only port 443. An endpoint: port 443, or a port from 1024 to 65535.
 - The service resolves the name one time and checks every address in the answer. One forbidden address rejects the name.
+- An answer with more than 64 addresses isn't valid. The service tries at most 2 addresses of each IP version. Otherwise one
+  document makes it open thousands of connections to a third party.
 - The service connects to a checked address, and uses the name for SNI and for the check of the certificate. It doesn't
   ask DNS again.
 - No redirects.
@@ -1684,8 +1686,9 @@ Checklist for F8:
 - [ ] `Peers` answers from memory. Load the data before the port opens.
 - [ ] The new key of a recheck is valid only for `GetCapabilities` and new requests. Compare `caller.key` with the key of the
   friendship for all other calls.
-- [ ] Find the own public addresses with a resolver in the state `NotChecked`, give them to the other resolver as `Known`, and
-  refresh them. In the state `NotKnown`, no contact is possible, and the log has a warning.
+- [ ] Find the own addresses with `OwnAddresses.lookUp` for the own domain and the own endpoint, at the start and then again
+  from time to time. It allows a private address, because the own network can have split DNS. Keep the last `Known` value when
+  a later lookup fails. In the state `NotKnown`, no contact is possible, and the log has a warning.
 - [ ] Limit the number of stored keys for strangers.
 - [ ] Limit the friend requests by `FederationDomain.registrable`, and the reads of each friendship.
 - [ ] Limit the loads because of `hasUnknownKey`. An attacker on the network can set it.
@@ -1705,7 +1708,7 @@ Checklist for F10:
 
 Checklist for F11:
 
-- [ ] The self-test has its own resolver in the state `NotChecked`, and its own way for a request with the own domain. It
+- [ ] The self-test has its own resolver from `EndpointResolver.forSelfTest`, and its own way for a request with the own domain. It
   never weakens `RequestVerifier`, which rejects each such request.
 - [ ] It checks the trailers, the source address, and a request with headers above the limit through the real proxy.
 
