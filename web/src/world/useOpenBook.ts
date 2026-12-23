@@ -1,4 +1,4 @@
-import { createOpenBookViewModel, type BookView } from 'art-library-client'
+import { createOpenBookViewModel, type OpenBookView } from 'art-library-client'
 import { useEffect, useState } from 'react'
 import { gateway } from '../gateway.ts'
 import { useViewModel } from '../useViewModel.ts'
@@ -10,19 +10,25 @@ const create = () => createOpenBookViewModel(gateway)
 export function useOpenBook(engine: Engine | null) {
   const [view, model] = useViewModel(create)
   const { book } = view
-  const [pulled, setPulled] = useState<BookView | null>(null)
+  /** The last state of the open book, with its unfinished line. */
+  const [pulled, setPulled] = useState<OpenBookView | null>(null)
   const [isReading, setIsReading] = useState(false)
-  if (book && book !== pulled) setPulled(book)
+  if (book && view !== pulled) setPulled(view)
   useEffect(() => {
     if (!engine) return
     if (book) engine.open(book)
-    else engine.pulled.close()
+    else {
+      engine.pulled.close()
+      engine.stamp.withdraw()
+    }
   }, [engine, book])
   return {
     view,
     model,
     // Without the 3D scene, a book has no way to go back.
-    shown: book ?? (engine ? pulled : null),
+    shown: book ? view : engine ? pulled : null,
+    /** The book goes back to its board. */
+    isClosing: !book,
     isReading,
     setIsReading,
     open: (itemId: string) => {

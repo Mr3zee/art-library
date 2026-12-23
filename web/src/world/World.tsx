@@ -59,7 +59,8 @@ export default function World() {
   const world = useRef<HTMLElement>(null)
   const focus = useFocus(engine, view, world)
   const openBook = useOpenBook(engine)
-  const { shown } = openBook
+  const shownView = openBook.shown
+  const shown = shownView?.book ?? null
   const page = useRef<PageHandle>(null)
   const slip = useSlip({ undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model }, announce)
   /** @param isKey the Escape key closes one thing after the other */
@@ -273,13 +274,14 @@ export default function World() {
           engine?.focusItem(name)
         }}
       />
-      {shown && (
+      {shownView && shown && (
         <Page
           key={shown.itemId}
           ref={page}
           engine={engine}
           book={shown}
-          view={openBook.view}
+          view={shownView}
+          isClosing={openBook.isClosing}
           model={openBook.model}
           spread={spread}
           pixelRatio={settledRatio}

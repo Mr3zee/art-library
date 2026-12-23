@@ -38,6 +38,8 @@ export class StampTool {
   private target: { x: number; y: number } | null = null
   private now: Pose = { x: 0, y: 0, height: 0, tilt: 1 }
   private time = 0
+  /** The height at the start of the way back. It isn't 0 when the stamp didn't reach the paper. */
+  private liftFrom = 0
 
   private onBusy: (isBusy: boolean) => void = () => undefined
 
@@ -111,10 +113,21 @@ export class StampTool {
     this.from = this.target && this.group.visible ? { ...this.now } : this.away()
     this.target = { x, y }
     this.time = 0
+    this.liftFrom = 0
     this.choose(foot)
     playSound('stamp', { delay: tokens['motion.stamp'] / 1000 })
     this.onBusy(true)
     this.stage.motor.start(this.step)
+  }
+
+  /** The book goes away, so the hand takes the stamp off the page. */
+  withdraw() {
+    if (!this.target) return
+    const share = this.time / tokens['motion.stamp']
+    if (share >= 1 + HOLD) return
+    this.target = { x: this.now.x, y: this.now.y }
+    this.liftFrom = this.now.height
+    this.time = tokens['motion.stamp'] * (1 + HOLD)
   }
 
   /** The place before and after a press. */
@@ -141,7 +154,7 @@ export class StampTool {
       const part = Math.min(1, (share - 1 - HOLD) / LEAVE)
       const across = ease(part)
       const arc = Math.sin(Math.PI * Math.min(1, part * 1.1)) * 16
-      this.show(null, { x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: end.height * across + Math.max(0, arc), tilt: mix(0.2, end.tilt, across) })
+      this.show(null, { x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: mix(this.liftFrom, end.height, across) + Math.max(0, arc), tilt: mix(0.2, end.tilt, across) })
       if (part === 1) {
         this.target = null
         if (this.rest) this.choose('rating')

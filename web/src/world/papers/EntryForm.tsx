@@ -4,9 +4,6 @@ import { playSound } from '../../sound/player.ts'
 
 const RATINGS = Array.from({ length: 10 }, (_, index) => index + 1)
 
-/** The width of a letter of the handwriting in parts of its height. The field is never narrower than its text. */
-const WIDE_LETTER = 0.5
-
 /** The printed numbers of a line with the ring of the stamp. */
 export function Numbers({ rating }: { rating: number }) {
   return (
@@ -58,7 +55,6 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
           spellCheck={false}
           enterKeyHint="done"
           value={entry.date}
-          style={{ minWidth: `min(100%, ${String(entry.date.length * WIDE_LETTER)}em)` }}
           onChange={(event) => {
             model.typeDate(event.target.value)
           }}
@@ -66,10 +62,11 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
             model.finishDate()
           }}
         />
-        <span id={`${id}-date`} className="entry-hint" data-problem={!!entry.dateProblem} aria-live="polite">
-          {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, or a year')}
-        </span>
       </div>
+      {/* The note keeps its line, so the lines below don't jump while the user types. A long problem takes one more. */}
+      <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
+        {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, or a year')}
+      </p>
       <Stamps rating={entry.rating ?? null} model={model} onStamp={onStamp} />
       <div className="entry-review">
         {/* The same text without the field gives the height, and the picture of the page shows it. */}
@@ -94,21 +91,22 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
         {entry.reviewProblem ?? (entry.reviewRemaining === null || entry.reviewRemaining === undefined ? null : `Space for ${String(entry.reviewRemaining)} more letters`)}
       </p>
       <div className="entry-actions">
-        <button type="button" className="paper-word" onClick={save}>
-          Save
+        <button type="button" className="paper-word" aria-label="Write it down and save the line" onClick={save}>
+          Write it down
         </button>
         <button
           type="button"
           className="paper-word"
           data-quiet
+          aria-label="Leave it and drop the changes"
           onClick={() => {
             model.cancelEntry()
           }}
         >
-          Cancel
+          Leave it
         </button>
         {onRemove && (
-          <button type="button" className="paper-word" data-quiet onClick={onRemove}>
+          <button type="button" className="paper-word" data-quiet aria-label="Cross out the line" onClick={onRemove}>
             Cross out
           </button>
         )}

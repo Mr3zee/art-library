@@ -252,7 +252,7 @@
   height: var(--line);
 }
 
-.page-note {
+.page .page-note {
   color: var(--color-ink-stamp);
   font-family: var(--font-handwriting);
   font-size: var(--size-page-pencil);
@@ -272,6 +272,12 @@
 .page button:focus-visible {
   outline: calc(var(--mm) * 0.7) solid var(--color-focus);
   outline-offset: calc(var(--mm) * -0.7);
+}
+
+/* The text that the user selects, as if a pen marked it. */
+.page ::selection,
+.paper ::selection {
+  background: color-mix(in srgb, var(--color-ink-pen) 28%, transparent);
 }
 
 /* The form of a line. All rows have the height of the ruled lines, so the writing stays on them. */
@@ -299,9 +305,7 @@
 }
 
 .entry input {
-  flex: 1 1 40%;
-  width: 40%;
-  min-width: 0;
+  width: 100%;
   height: var(--line);
   line-height: var(--line);
 }
@@ -317,15 +321,11 @@
 }
 
 .entry-hint {
-  flex: 0 1 auto;
   color: var(--color-ink-pencil);
   font-size: var(--size-page-pencil);
-  line-height: calc(var(--line) * 0.5);
-  text-align: end;
 }
 
-.entry-hint[data-problem='true'],
-.entry-note[data-problem='true'] {
+.page-card li .entry-note[data-problem='true'] {
   color: var(--color-ink-stamp);
 }
 
@@ -357,15 +357,19 @@
   resize: none;
 }
 
-.entry-note {
+.page-card li .entry-note {
   color: var(--color-ink-pencil);
   font-size: var(--size-page-pencil);
   line-height: var(--line);
 }
 
+.entry-date-note {
+  min-height: var(--line);
+}
+
 .entry-actions {
   display: flex;
-  gap: calc(var(--mm) * 5);
+  gap: calc(var(--mm) * 2) calc(var(--mm) * 4);
   align-items: center;
   height: var(--line);
   font-size: calc(var(--size-page-type) * 0.92);

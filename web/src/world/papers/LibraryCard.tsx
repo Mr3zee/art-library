@@ -1,5 +1,7 @@
 import type { BookView, OpenBookView, OpenBookViewModel, ReadView } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { dateText, surnames } from '../books/text.ts'
 import { EntryForm, Numbers } from './EntryForm.tsx'
@@ -61,11 +63,29 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
     if (openKey !== null) {
       if (wantsFocus.current || document.activeElement === document.body) list.current?.querySelector<HTMLElement>('.entry input')?.focus({ preventScroll: true })
     } else if (document.activeElement === document.body || document.activeElement?.closest('.page')) {
-      const line = before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"] button`)
+      const line = before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"]:not([data-state="leaving"]) button:enabled`)
       ;(line || free.current)?.focus({ preventScroll: true })
     }
     wantsFocus.current = false
   }, [openKey])
+
+  // A line goes to its place in the order of the dates, from the place where the user wrote it.
+  const places = useRef(new Map<string, number>())
+  useLayoutEffect(() => {
+    const items = [...(list.current?.querySelectorAll<HTMLElement>(':scope > li[data-key]') ?? [])]
+    const before = places.current
+    const form = list.current?.querySelector('.entry')?.closest('li')
+    places.current = new Map(items.map((each) => [each.dataset['key'] ?? '', each.offsetTop]))
+    if (form) places.current.set(FORM, form.offsetTop)
+    const old = [...before.keys()].filter((key) => places.current.has(key))
+    const hasNewOrder = items.map((each) => each.dataset['key'] ?? '').filter((key) => before.has(key)).join() !== old.filter((key) => key !== FORM).join()
+    for (const each of items) {
+      const key = each.dataset['key'] ?? ''
+      const from = before.get(key) ?? (each.dataset['wet'] === 'true' ? before.get(FORM) : undefined)
+      if (from === undefined || from === each.offsetTop || (before.has(key) && !hasNewOrder) || prefersReducedMotion()) continue
+      each.animate([{ transform: `translateY(${String(from - each.offsetTop)}px)`, opacity: 1 }, { transform: 'none', opacity: 1 }], { duration: tokens['motion.strike'], easing: 'ease-in-out' })
+    }
+  }, [lines, openKey])
 
   const start = (action: () => void) => {
     wantsFocus.current = true
@@ -101,7 +121,7 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
       <ol ref={list} data-rules data-clip aria-label="Reads">
         {lines.map((line) =>
           open?.readId === line.read.id && line.state !== 'leaving' ? (
-            <li key={line.key} data-read={line.read.id}>
+            <li key={line.key} data-key={line.key} data-read={line.read.id}>
               {form}
             </li>
           ) : (
@@ -152,6 +172,9 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
   )
 }
 
+/** The name of the form among the places of the lines. */
+const FORM = ' form'
+
 const oldestFirst = (reads: readonly ReadView[]) => reads.toReversed()
 
 interface ReadLineProps {
@@ -162,9 +185,10 @@ interface ReadLineProps {
   onGone: () => void
 }
 
-function ReadLine({ line: { read, state }, isWet, onEdit, onGone }: ReadLineProps) {
+function ReadLine({ line: { key, read, state }, isWet, onEdit, onGone }: ReadLineProps) {
   return (
     <li
+      data-key={key}
       data-read={read.id}
       data-state={state}
       data-wet={isWet}

@@ -40,6 +40,8 @@ interface PageProps {
   pixelRatio: number
   /** The book lies open in front of the reader. */
   isReading: boolean
+  /** The book goes back. Its text stays as it is until then. */
+  isClosing: boolean
   onClose: () => void
 }
 
@@ -57,7 +59,7 @@ function tabStops(): HTMLElement[] {
  * The text of the open book. The elements are over the pages of the 3D scene all the time, and they take their places
  * from the same numbers. They are visible when the book is at rest. While it moves, the pages have a picture of them.
  */
-export function Page({ ref, engine, book, view, model, spread, pixelRatio, isReading, onClose }: PageProps) {
+export function Page({ ref, engine, book, view, model, spread, pixelRatio, isReading, isClosing, onClose }: PageProps) {
   const ink = useRef<HTMLDivElement>(null)
   const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
@@ -209,7 +211,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       data-plain={!hasScene}
       style={{ ...place, '--mm': `${String(spread?.scale ?? PLAIN_SCALE)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
     >
-      <div ref={ink} className="page-ink" inert={isChoosing}>
+      <div ref={ink} className="page-ink" inert={isChoosing || isClosing}>
         <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
           <LibraryCard book={book} view={view} model={model} onStamp={stamp('rating')} />
         </div>
