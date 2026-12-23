@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.with
@@ -22,6 +23,7 @@ import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
 import io.github.mr3zee.artlibrary.domain.ShelfBook
 import io.github.mr3zee.artlibrary.domain.ShelfSort
+import io.github.mr3zee.artlibrary.domain.shelfRating
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import java.awt.Color
 import java.security.MessageDigest
@@ -37,6 +39,8 @@ import kotlin.test.assertTrue
 class BookFlowTest {
     private val png = stripes(40, Color.RED to 30, Color.BLUE to 20).encode("png")
 
+    private fun rating(quarters: Int?): Rating? = quarters?.let { Rating.ofQuarters(it).valueOrNull() }
+
     /** Computes the order as a client does it. */
     private fun Library.order(shelfId: String, sort: ShelfSort): List<String> {
         val books = shelves.single { it.id == shelfId }.itemIds.map { id ->
@@ -47,7 +51,7 @@ class BookFlowTest {
                 title = edition.title,
                 authors = edition.authors,
                 latestReadDate = item.latestRead?.date?.let { PartialDate.parse(it).valueOrNull() },
-                latestRating = item.latestRead?.ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() },
+                shelfRating = shelfRating(item.reads.map { rating(it.ratingQuarters) }, rating(item.opinion?.ratingQuarters)),
                 spineColor = checkNotNull(RgbColor.parse("#808080").valueOrNull()),
             )
         }
@@ -73,11 +77,12 @@ class BookFlowTest {
         val read = ann.library.addRead(fox, ReadRequest("2020-05", 34, "Clever."))
         library = library.after(read.change)
         library = library.after(ann.library.addRead(odyssey, ReadRequest("2024", 35)).change)
+        library = library.after(ann.library.setOpinion(matilda, OpinionRequest(40, "Not finished.")))
         assertEquals(StatusRef.BuiltIn(BuiltInStatus.READ), library.items.single { it.id == fox }.status)
 
         for ((sort, order) in listOf(
             ShelfSort.TITLE to listOf(fox, matilda, odyssey),
-            ShelfSort.RATING to listOf(odyssey, fox, matilda),
+            ShelfSort.RATING to listOf(matilda, odyssey, fox),
         )) {
             assertEquals(order, library.order(shelf, sort))
             library = library.after(ann.library.reorderShelf(shelf, order))

@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
@@ -20,6 +21,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.presence
@@ -40,6 +42,12 @@ internal fun SharedItem.toApi(friendId: String) = VisitedItem(
     status = if (presence.hasStatus) status.toApi() else null,
     format = if (presence.hasFormat) format.toApi() else null,
     reads = reads.map { it.toApi() },
+    opinion = if (presence.hasOpinion) opinion.toApi() else null,
+)
+
+private fun SharedOpinion.toApi() = VisitedOpinion(
+    ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
+    review = review.takeIf { presence.hasReview },
 )
 
 /** The address checks the friendship in each request. The cover in the own catalog has another address, and no check. */

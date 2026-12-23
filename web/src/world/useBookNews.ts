@@ -19,6 +19,7 @@ function newsOf(before: OpenBookView, { book, entry, problem }: OpenBookView): s
   const old = before.book
   if (!book || old?.itemId !== book.itemId || problem) return null
   if (before.entry?.isSaving && !entry) {
+    if (before.entry.isOpinion) return book.opinion ? 'The line “Not finished” is on the card.' : null
     const { readId, understoodDate } = before.entry
     const read = book.reads.find(({ id }) => id === readId) ?? book.reads.find(({ id }) => !old.reads.some((each) => each.id === id && !each.isSaving))
     const date = read?.date ? dateText(read.date) : read ? null : understoodDate

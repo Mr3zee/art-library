@@ -66,10 +66,20 @@ data class LibraryItem(
     val addedAt: Instant,
     /** No friend sees the item. */
     val hidden: Boolean = false,
+    /** Always `null` for an item on the cart. */
+    val opinion: Opinion? = null,
 ) {
-    /** The read that the shelf shows. */
+    /** The first read. The function `shelfRating` in `shared/domain` tells which rating the shelf shows. */
     val latestRead: BookRead? get() = reads.firstOrNull()
 }
+
+/**
+ * The rating and the review of a book that the user didn't finish. At least one of them isn't `null`.
+ *
+ * @property ratingQuarters 4 to 40: the rating times 4
+ */
+@Serializable
+data class Opinion(val ratingQuarters: Int? = null, val review: String? = null)
 
 @Serializable
 data class BookRead(

@@ -61,7 +61,10 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
     }
 
     /** The editions that the lookup and the search find. */
-    val sourceEditions: List<BookEdition> = (seedLibraryBooks + seedOtherBooks).map { it.toEdition() }
+    val sourceEditions: MutableList<BookEdition> = (seedLibraryBooks + seedOtherBooks).mapTo(mutableListOf()) { it.toEdition() }
+
+    /** The next call that needs the book sources fails. */
+    var failsNextLookup = false
 
     /** The stored editions by edition ID. */
     val editions = mutableMapOf<String, StoredEdition>()

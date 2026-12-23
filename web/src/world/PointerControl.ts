@@ -27,6 +27,8 @@ export interface PointerActions {
   leaveDesk: () => void
   open: (itemId: string) => void
   closeBook: () => void
+  /** A click on the furniture or the wall, where nothing has an own action. */
+  leave: () => void
   pickUp: (itemId: string) => void
   carryOver: (rowId: string, board: number, offsetMm: number) => void
   carryAway: () => void
@@ -442,8 +444,9 @@ export class PointerControl {
     if (given !== null) this.actions.give(given)
     else if (press.state === 'dragging') this.actions.drop()
     else if (press.state === 'holding') press.grip?.end(this.pointAt(0), isStill && performance.now() - press.startedAt < CLICK_MS)
-    else if (press.state === 'pressed' && press.target && isStill) {
-      if (press.target.kind === 'book') this.actions.open(press.target.place.book.itemId)
+    else if (press.state === 'pressed' && isStill) {
+      if (!press.target) this.actions.leave()
+      else if (press.target.kind === 'book') this.actions.open(press.target.place.book.itemId)
       else if (press.target.item.role !== 'slider') press.target.item.use()
     }
   }

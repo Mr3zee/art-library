@@ -1,4 +1,4 @@
-import { createBookcaseViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel } from 'art-library-client'
+import { createBookcaseViewModel, createCardCatalogViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel } from 'art-library-client'
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -8,6 +8,7 @@ import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
 import type { Engine } from './Engine.ts'
+import { dateOrderOf } from './dates.ts'
 import { frameRoom } from './framing.ts'
 import { hasWebGl } from './hasWebGl.ts'
 import { findBook, findNeighbor } from './library.ts'
@@ -17,8 +18,10 @@ import { planDesk } from './deskPlan.ts'
 import { isDeskItem } from './objects/DeskObject.ts'
 import { hangDuster, putDuster } from './objects/DusterObject.ts'
 import { describeItems, updateBodies } from './objects/index.ts'
-import type { GivenBook, RoomState } from './objects/RoomObject.ts'
+import type { GivenBook, LabelActions, RoomState } from './objects/RoomObject.ts'
 import { Page, type PageHandle } from './Page.tsx'
+import { CatalogCard } from './papers/CatalogCard.tsx'
+import { placeCard } from './papers/catalogRect.ts'
 import { DrawerList } from './papers/DrawerList.tsx'
 import { LabelEditor } from './papers/LabelEditor.tsx'
 import { ReaderCard } from './papers/ReaderCard.tsx'
@@ -30,6 +33,7 @@ import { createRoom } from './room.ts'
 import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
 import { useBookNews } from './useBookNews.ts'
+import { useCatalog } from './useCatalog.ts'
 import { useDesk } from './useDesk.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
@@ -47,6 +51,7 @@ const fonts = loadFonts()
 
 const createBookcase = () => createBookcaseViewModel(gateway)
 const createShelves = () => createShelvesViewModel(gateway)
+const createCatalog = () => createCardCatalogViewModel(gateway, dateOrderOf(navigator.language))
 const createUndo = () => createUndoViewModel(gateway)
 
 /**
@@ -58,6 +63,7 @@ export default function World() {
   const [view, model] = useViewModel(createBookcase)
   const [shelves, shelvesModel] = useViewModel(createShelves)
   const [undo, undoModel] = useViewModel(createUndo)
+  const [catalogView, catalogModel] = useViewModel(createCatalog)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
   const [canDraw] = useState(hasWebGl)
@@ -69,10 +75,13 @@ export default function World() {
   const openBook = useOpenBook(engine)
   const shownView = openBook.shown
   const shown = shownView?.book ?? null
+  const catalog = useCatalog({ engine, view, catalog: catalogView, model: catalogModel, undo, undoModel }, focus)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
+  /** The shelves leave after the open book, the labels, and the card of the catalog are back at their places. */
+  const isRoomBusy = shown !== null || labelCount > 0 || catalog.isCardThere
   const { card, cardModel, desk } = useDesk({
-    isRoomBusy: shown !== null || labelCount > 0,
+    isRoomBusy,
     onPush: () => {
       engine?.objects.desk.pushCard()
     },
@@ -90,9 +99,11 @@ export default function World() {
     },
   })
   const { isOut } = desk
+  // The card of the catalog goes back into its drawer. The text on it stays in its view model.
+  if (catalog.isOpen && (isOut || desk.view !== 'library')) catalog.close()
   const page = useRef<PageHandle>(null)
   const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
-  const slip = useSlip({ undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, announce)
+  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -125,8 +136,6 @@ export default function World() {
   useLayoutEffect(() => {
     if (isReady) engine?.arrange(view)
   }, [engine, isReady, view])
-  // The shelves leave after the open book and the labels are back on them.
-  const isRoomBusy = shown !== null || labelCount > 0
   useLayoutEffect(() => {
     if (isOut && !isRoomBusy) engine?.setAway(true)
     else if (!isOut && isReady) engine?.setAway(false)
@@ -141,7 +150,7 @@ export default function World() {
   useLayoutEffect(() => {
     if (isClosing) focusAtClose.current = document.activeElement
   }, [isClosing])
-  const { onReturned, onLanded, onLabelClosed } = useLatest({
+  const { onReturned, onLanded, onLabelClosed, onDrawerFree } = useLatest({
     onLabelClosed: (item: string) => {
       if (isOut) return
       // The item of a new shelf comes with the next render.
@@ -161,17 +170,19 @@ export default function World() {
     onLanded: (itemId: string) => {
       focus.offerFocus(itemId)
     },
+    onDrawerFree: catalog.onDrawerFree,
   })
   useEffect(() => {
     engine?.listen({
       onRead: setIsReading,
       onReturned,
       onLanded,
+      onDrawerFree,
       onShown: () => {
         setIsShown(true)
       },
     })
-  }, [engine, onReturned, onLanded, setIsReading])
+  }, [engine, onReturned, onLanded, onDrawerFree, setIsReading])
 
   useEffect(startAudio, [])
   useLayoutEffect(() => chooseReducedMotion({ REDUCED: true, FULL: false }[settings.motion] ?? null), [settings.motion])
@@ -186,8 +197,25 @@ export default function World() {
     engine?.listenToShelves(refresh)
   }, [engine])
   const [given, setGiven] = useState<GivenBook | null>(null)
+  // One paper at a time is in front of the reader.
+  const openOnly = (itemId: string) => {
+    catalog.close()
+    if (catalog.added?.itemIds.includes(itemId)) catalog.forgetAdded()
+    openBook.open(itemId)
+  }
+  const catalogLabelActions: LabelActions = {
+    ...labelActions,
+    edit: (shelfId) => {
+      catalog.close()
+      labelActions.edit(shelfId)
+    },
+    add: () => {
+      catalog.close()
+      labelActions.add()
+    },
+  }
   const state: RoomState = {
-    engine, view, model, settings, settingsModel, shelves, labelActions, undo, undoModel, given: undo.slip?.removed === 'BOOK' ? given : null, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+    engine, view, model, settings, settingsModel, shelves, labelActions: catalogLabelActions, catalog: catalog.drawerState, undo, undoModel, given: undo.slip?.removed === 'BOOK' ? given : null, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
   const isAtDesk = desk.view !== 'library'
   const items = describeItems(state).filter((item) => !isAtDesk || isDeskItem(item.name))
@@ -216,8 +244,11 @@ export default function World() {
   const isBusy = shown !== null || isDusterInHand || isHeld
   const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld, isAtDesk }, {
     leaveDesk: desk.leave,
-    open: openBook.open,
+    open: openOnly,
     closeBook,
+    leave: () => {
+      catalog.close()
+    },
     pickUp: (itemId) => {
       model.pickUp(itemId)
     },
@@ -254,6 +285,7 @@ export default function World() {
       pointer?.cancel()
       model.putBack()
     } else if (isDusterInHand) hangDuster({ model, focusItem: focus.focusItem })
+    else if (catalog.isCardOut) catalog.back(true)
     else return false
     return true
   }
@@ -292,6 +324,10 @@ export default function World() {
   const hasScene = canDraw && !isLost
   const framing = frameRoom(screen.width, screen.height, room, tokens)
   const front = crateFront(room)
+  // The card of a list makes way for its books.
+  const targetBay = engine?.plan.sections.find(({ row }) => row.id === catalog.listTarget)?.bay
+  const target = targetBay === undefined ? room.cart : room.bays[targetBay]
+  const listTarget = catalog.listTarget === null || !target ? null : (target.left + target.right) / 2
   const slipPlace = {
     bookRight: null as number | null,
     crate: hasScene ? placeOnWindow(framing, front.box, front.z) : null,
@@ -326,7 +362,7 @@ export default function World() {
         isClosed={isOut}
         awayId={shown?.itemId ?? null}
         onOpen={(itemId) => {
-          if (!isBusy) openBook.open(itemId)
+          if (!isBusy) openOnly(itemId)
         }}
         onLift={(itemId) => {
           if (isBusy) return
@@ -370,6 +406,19 @@ export default function World() {
         isAway={isOut || isAtDesk || !isReady}
         onClosed={onLabelClosed}
         onCount={setLabelCount}
+      />
+      <CatalogCard
+        engine={hasScene ? engine : null}
+        catalog={catalog}
+        view={catalogView}
+        model={catalogModel}
+        shelves={shelves}
+        place={placeCard(framing, room, catalog.drawer, listTarget)}
+        onShowBook={(itemId) => {
+          catalog.close()
+          engine?.reveal(itemId)
+          focus.focusBook(itemId)
+        }}
       />
       <UndoSlip
         engine={hasScene ? engine : null}

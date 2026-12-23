@@ -51,6 +51,7 @@
 }
 
 /* The rows cut everything outside of them. */
+.paper .targets button:focus-visible,
 .paper .ribbon-pick:focus-visible {
   outline-offset: -0.14em;
 }
@@ -357,7 +358,7 @@
   cursor: default;
 }
 
-.label-tag ul {
+.targets {
   flex: 1;
   align-self: stretch;
   min-height: 0;
@@ -368,9 +369,515 @@
   list-style: none;
 }
 
-.label-tag li button {
+.targets button {
   width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+@keyframes ink-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.catalog-text {
+  /* All sizes on the card come from the distance between two printed lines. */
+  --line: var(--size-card-line);
+  --head: var(--size-card-head);
+  position: relative;
+  box-sizing: border-box;
+  height: 100%;
+  padding: 0 calc(var(--size-card-line) * 0.818);
+  overflow: hidden;
+  background:
+    linear-gradient(var(--color-paper-margin) 0 0) 0 calc(var(--head) - (var(--size-card-line) * 0.091)) / 100% calc(var(--size-card-line) * 0.068) no-repeat,
+    repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--color-paper-rule) calc(var(--line) - 1px) var(--line)) 0 var(--head) / 100% calc(var(--line) * 7) no-repeat;
+  font-size: var(--size-slip-note);
+  line-height: var(--line);
+  animation: ink-in var(--motion-fade) ease-out;
+}
+
+.catalog-text:focus-visible {
+  outline: none;
+}
+
+.catalog-text header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: var(--head);
+  padding-bottom: calc(var(--size-card-line) * 0.182);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-card-line) * 0.636);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.catalog-text :is(h3, h4, p) {
+  margin: 0;
+  font-weight: 400;
+}
+
+.catalog-text h3 {
+  font-size: inherit;
+}
+
+.catalog-text input,
+.catalog-lines {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: var(--line);
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--color-ink-pen);
+  caret-color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-slip-text);
+  line-height: var(--line);
+}
+
+.paper .catalog-text input:focus-visible {
+  outline: none;
+  box-shadow: inset 0 calc(var(--size-card-line) * -0.068) var(--color-ink-pen);
+}
+
+.paper .catalog-lines:focus-visible {
+  outline: none;
+}
+
+.catalog-text input[aria-invalid='true'] {
+  box-shadow: inset 0 calc(var(--size-card-line) * -0.068) var(--color-ink-stamp);
+}
+
+.catalog-text ::placeholder {
+  color: var(--color-ink-pencil);
+  opacity: 1;
+}
+
+.catalog-text .paper-word {
+  display: block;
+  max-width: 100%;
+  height: var(--line);
+  padding: calc(var(--size-card-line) * 0.091) calc(var(--size-card-line) * 0.091) 0;
+  overflow: hidden;
+  line-height: calc(var(--line) - (var(--size-card-line) * 0.091));
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-text .paper-word[data-quiet='true'] {
+  color: var(--color-ink-print);
+}
+
+.paper .catalog-text button:focus-visible {
+  outline-offset: -0.14em;
+}
+
+/* A longer text ends with dots, so nothing goes over the edge of the card. */
+.card-note {
+  display: -webkit-box;
+  height: calc(var(--line) * 2);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--size-card-line) * 0.818);
+  line-height: var(--line);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.card-note[data-lines='1'] {
+  height: var(--line);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.card-note[data-lines='3'] {
+  height: calc(var(--line) * 3);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.card-note[data-problem='true'] {
+  color: var(--color-ink-stamp);
+}
+
+/* The last line of the card. */
+.card-row {
+  position: absolute;
+  inset: calc(var(--head) + var(--line) * 6) calc(var(--size-card-line) * 0.818) auto;
+  display: flex;
+  justify-content: space-between;
+}
+
+.catalog-text [aria-disabled='true'] {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.card-tick {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--size-card-line) * 0.318);
+  max-width: 100%;
+  height: var(--line);
+  padding: calc(var(--size-card-line) * 0.091) calc(var(--size-card-line) * 0.091) 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-slip-note);
+  line-height: 1;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.card-tick svg {
+  flex: none;
+  width: calc(var(--size-card-line) * 0.591);
+  height: calc(var(--size-card-line) * 0.591);
+  overflow: visible;
+  fill: none;
+  stroke: var(--color-ink-print);
+  stroke-width: 1;
+}
+
+.card-tick path + path {
+  opacity: 0;
+  stroke: var(--color-ink-stamp);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+
+.card-tick:is(:active, :focus-visible):not([aria-disabled='true']) path + path {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .card-tick:hover:not([aria-disabled='true']) path + path {
+    opacity: 1;
+  }
+}
+
+.catalog-tabs {
+  position: absolute;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+}
+
+/* Only the tabs of the guide are in front of the reader. */
+.catalog-guide,
+.catalog-pile {
+  pointer-events: none;
+}
+
+.catalog-tabs button {
+  margin: 0 calc(var(--size-card-line) * 0.364);
+  padding: calc(var(--size-card-line) * 0.136) 0 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-slip-note);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.catalog-tabs button[aria-current='true'] {
+  color: var(--color-ink-print);
+  cursor: default;
+}
+
+.catalog-results ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  animation: ink-in var(--motion-fade) ease-out;
+}
+
+.catalog-results li button {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 100%;
+  padding: 0.4em 1.1em 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-print);
+  font-size: var(--size-slip-note);
+  line-height: 1.2;
+  text-align: start;
+  cursor: pointer;
+}
+
+.catalog-results li button > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.catalog-results b {
+  font-family: var(--font-typewriter);
+  font-weight: 400;
+}
+
+@media (hover: hover) {
+  .catalog-results li button:hover b {
+    color: var(--color-ink-stamp);
+  }
+}
+
+.catalog-cover {
+  position: absolute;
+  top: calc(var(--head) + (var(--size-card-line) * 0.409));
+  left: calc(var(--size-card-line) * 0.818);
+  rotate: -0.8deg;
+  box-shadow: 0 1px 0.4em color-mix(in srgb, var(--color-shadow) 55%, transparent);
+}
+
+.paper[data-night='true'] .catalog-cover {
+  filter: brightness(0.5) saturate(0.8);
+}
+
+.catalog-cover > * {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.catalog-cover img {
+  opacity: 0;
+  transition: opacity var(--motion-fade);
+}
+
+.catalog-cover img[data-loaded='true'] {
+  opacity: 1;
+}
+
+.card-facts,
+.card-choice {
+  margin-left: calc(var(--size-card-line) * 5.091);
+}
+
+.card-facts {
+  height: calc(var(--line) * 4);
+  overflow: hidden;
+  color: var(--color-ink-print);
+  font-family: var(--font-print);
+  font-size: calc(var(--size-card-line) * 0.682);
+}
+
+/* A long title or a long list of authors ends with dots. The book itself has all of it. */
+.card-facts > * {
+  display: -webkit-box;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.card-facts h4 {
+  font-size: calc(var(--size-card-line) * 0.773);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.card-facts h4 ~ p + p {
+  color: var(--color-ink-pencil);
+}
+
+/* A reason has two lines, and the facts lose theirs. */
+.card-facts:has(+ .card-choice [data-lines='2']) {
+  height: calc(var(--line) * 3);
+}
+
+.card-shelves {
+  height: calc(var(--line) * 6);
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.card-shelves li {
+  height: var(--line);
+  scroll-snap-align: start;
+}
+
+.card-shelves .card-tick {
+  width: 100%;
+}
+
+.catalog-fields {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(12, 1fr);
+  grid-auto-rows: var(--line);
+  column-gap: calc(var(--size-card-line) * 0.364);
+}
+
+.catalog-fields label {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--size-card-line) * 0.273);
+  min-width: 0;
+}
+
+.catalog-fields label span {
+  flex: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-card-line) * 0.56);
+}
+
+.catalog-fields input {
+  flex: 1;
+  min-width: 0;
+  font-size: calc(var(--size-card-line) * 0.864);
+}
+
+.catalog-picture {
+  grid-area: 1 / 10 / 5 / 13;
+  /* A high picture doesn't make the lines beside it higher. */
+  contain: size;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  margin: calc(var(--size-card-line) * 0.227) 0 calc(var(--size-card-line) * 0.182);
+  overflow: hidden;
+  border: 1px dashed var(--color-ink-pencil);
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--size-card-line) * 0.727);
+  line-height: 1.1;
+  text-align: center;
+}
+
+.catalog-picture input {
+  display: none;
+}
+
+.catalog-picture[data-state='READY'] {
+  border-color: transparent;
+}
+
+.catalog-picture img {
+  flex: 1;
+  min-height: 0;
+  max-width: 100%;
+  object-fit: contain;
+  animation: ink-in var(--motion-fade) ease-out;
+}
+
+.catalog-text .catalog-picture .paper-word {
+  height: auto;
+  padding: 1px 0;
+  font-size: calc(var(--size-card-line) * 0.56);
+  line-height: 1.25;
+  text-align: center;
+  white-space: normal;
+}
+
+.catalog-lines {
+  height: calc(var(--line) * 5);
+  overflow: hidden auto;
+  resize: none;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+}
+
+.catalog-count {
+  max-width: calc(100% - (var(--size-card-line) * 5.364));
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-slip-text);
+}
+
+.catalog-count > p {
+  height: var(--line);
+  white-space: nowrap;
+}
+
+.catalog-count > p:first-child {
+  height: calc(var(--line) * 2);
+  line-height: calc(var(--line) * 2);
+}
+
+.catalog-count b {
+  font-size: 1.7em;
+  font-weight: 400;
+}
+
+.card-line {
+  overflow: hidden;
+  font-family: var(--font-print);
+  font-size: calc(var(--size-card-line) * 0.636);
+  text-overflow: ellipsis;
+}
+
+.catalog-failed {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.catalog-failed li {
+  display: grid;
+  grid-template: var(--line) calc(var(--size-card-line) * 0.682) / 1fr auto;
+}
+
+.catalog-failed span {
+  grid-column: 1 / 3;
+  overflow: hidden;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-print);
+  font-size: calc(var(--size-card-line) * 0.568);
+  line-height: calc(var(--size-card-line) * 0.636);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The pile of cards lies on the printed lines, and the text is over the 3D scene. So the lines have a gap there. */
+.catalog-text:has(.catalog-count) {
+  --rules: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--color-paper-rule) calc(var(--line) - 1px) var(--line));
+  background:
+    linear-gradient(var(--color-paper-margin) 0 0) 0 calc(var(--head) - (var(--size-card-line) * 0.091)) / 100% calc(var(--size-card-line) * 0.068) no-repeat,
+    var(--rules) 0 var(--head) / calc(100% - var(--line) * 5.6) calc(var(--line) * 4) no-repeat,
+    var(--rules) 100% var(--head) / calc(var(--line) * 0.7) calc(var(--line) * 4) no-repeat,
+    var(--rules) 0 calc(var(--head) + var(--line) * 4) / 100% calc(var(--line) * 3) no-repeat;
+}
+
+/* The lines with their reasons don't stand on the printed lines. */
+.catalog-text:has(.catalog-failed) {
+  background-size: 100% calc(var(--size-card-line) * 0.068), 100% var(--line);
+}
+
+.catalog-failed input {
+  border-bottom: 1px solid var(--color-paper-rule);
 }

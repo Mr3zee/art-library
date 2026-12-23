@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Attempt
@@ -28,12 +29,14 @@ import kotlinx.coroutines.launch
 /**
  * @property book the book that the user pulled out, or `null`
  * @property entry the line of the library card that the user writes, or `null`
+ * @property offersOpinion the card offers a new line "Not finished". It does so only for a book on a shelf without a read and without this line.
  * @property shelfOnlyReason the reason why this book can't have a status or a read, or `null`
  * @property problem the reason why the last action failed, until the next action. It can be about a book that is closed.
  */
 data class OpenBookState(
     val book: BookFace? = null,
     val entry: ReadDraft? = null,
+    val offersOpinion: Boolean = false,
     val statuses: StatusPicker = StatusPicker(),
     val shelfOnlyReason: String? = null,
     val problem: Problem? = null,
@@ -43,7 +46,7 @@ data class OpenBookState(
  * The book that the user pulled out of the shelf: its library card, its ribbon, and its format.
  *
  * An unfinished line of the card stays when the user puts the book back, and it is there again when the user pulls the
- * book out. A new line that has only its first date goes away then, because this date can be old. The lines and the work
+ * book out. A new line in which the user wrote nothing goes away then, because its first date can be old. The lines and the work
  * that saves them are in [Drafts], so they don't depend on this view model.
  *
  * @param dateOrder the order of the locale of the user, for a date such as `3/4/2015`
@@ -100,6 +103,16 @@ class OpenBookViewModel(
         openEntry(ReadKey(item.id, readId)) { ReadInput(read) }
     }
 
+    /**
+     * Starts the line "Not finished" with the rating and the review of a book without a read, or continues the unfinished change. Then
+     * [stampRating], [typeReview], [saveEntry], and [cancelEntry] are about this line.
+     */
+    fun writeOpinion() {
+        val item = openItem() ?: return refuse()
+        if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
+        openEntry(opinionKey(item.id)) { item.opinion?.let(::ReadInput) ?: ReadInput(startDate = "") }
+    }
+
     private fun openEntry(key: ReadKey, create: () -> ReadInput) {
         val open = drafts.openReads[key.itemId]
         if (open != null && open in drafts.savingReads) return refuse(Messages.STILL_SAVING)
@@ -109,6 +122,8 @@ class OpenBookViewModel(
     }
 
     fun typeDate(text: String) {
+        // The line "Not finished" has no date.
+        if (openItem()?.let { drafts.openReads[it.id] }?.isOpinion == true) return
         changeEntry { it.copy(date = text) }
     }
 
@@ -139,13 +154,21 @@ class OpenBookViewModel(
         show(problem = null)
     }
 
-    /** Saves the line. When a value isn't valid or the server rejects the line, the line stays open. */
+    /**
+     * Saves the line. When a value isn't valid or the server rejects the line, the line stays open. The line "Not finished" without a
+     * rating and a review goes away as with [removeOpinion].
+     */
     fun saveEntry() {
         val key = editableKey() ?: return
         val request = drafts.reads.getValue(key).toRequest(dateOrder)
         if (request == null) {
             changeEntry { it.copy(showsDateProblem = true) }
             return
+        }
+        if (key.isOpinion) {
+            val opinion = request.toOpinion()
+            if (opinion == openItem()?.opinion) return cancelEntry()
+            if (opinion == null) return removeOpinion()
         }
         if (key.readId != null && openItem()?.reads?.any { it.id == key.readId && it.matches(request) } == true) {
             cancelEntry()
@@ -164,6 +187,7 @@ class OpenBookViewModel(
     }
 
     private suspend fun saveRead(key: ReadKey, request: ReadRequest): Problem? {
+        if (key.isOpinion) return saveOpinion(key, request)
         val input = drafts.reads.getValue(key)
         if (input.attempt != null) {
             store.load()
@@ -212,6 +236,20 @@ class OpenBookViewModel(
         return problem
     }
 
+    /** A second try is safe after an unknown result, because the request sets the one opinion of the book. */
+    private suspend fun saveOpinion(key: ReadKey, request: ReadRequest): Problem? {
+        val opinion = request.toOpinion()
+        val problem = store.save(
+            preview = { it.withOpinion(key.itemId, opinion) },
+            send = { setOpinion(key.itemId, OpinionRequest(opinion?.ratingQuarters, opinion?.review)) },
+            isSaved = { library -> library.item(key.itemId)?.let { it.opinion == opinion } == true },
+        )
+        if (problem == null) forget(key)
+        else drafts.reads[key] = drafts.reads.getValue(key)
+            .copy(attempt = Attempt(request, oldIds = emptySet()).takeIf { problem.kind == ProblemKind.UNCONFIRMED })
+        return problem
+    }
+
     /** The server saved an earlier text of the new line, so the current text is a change of this read. */
     private fun turnIntoChange(key: ReadKey, readId: String): ReadKey {
         val change = ReadKey(key.itemId, readId)
@@ -234,6 +272,19 @@ class OpenBookViewModel(
         undo.remove(
             RemovedKind.READ, Messages.REMOVED_READ, { it.withoutRead(readId) }, { it.itemWithRead(readId) == null },
         ) { deleteRead(readId) }
+    }
+
+    /** Erases the line "Not finished". The user can undo it with [UndoStore]. */
+    fun removeOpinion() {
+        val item = openItem() ?: return refuse()
+        val key = opinionKey(item.id)
+        if (key in drafts.savingReads) return refuse(Messages.STILL_SAVING)
+        if (item.opinion == null) return refuse()
+        forget(key)
+        show(problem = null)
+        undo.remove(
+            RemovedKind.OPINION, Messages.REMOVED_READ, { it.withOpinion(item.id, null) }, { it.item(item.id)?.opinion == null },
+        ) { setOpinion(item.id, OpinionRequest()) }
     }
 
     fun setStatus(status: StatusRef) {
@@ -462,7 +513,8 @@ class OpenBookViewModel(
         val key = item?.let { drafts.openReads[it.id] }
         mutableState.value = OpenBookState(
             book = item?.let { library?.bookFace(it.id, shape) },
-            entry = key?.let { drafts.reads.getValue(it).toDraft(it.readId, isSaving = it in drafts.savingReads, dateOrder) },
+            entry = key?.let { drafts.reads.getValue(it).toDraft(it, isSaving = it in drafts.savingReads, dateOrder) },
+            offersOpinion = item != null && item.place != ItemPlace.Cart && item.reads.isEmpty() && item.opinion == null,
             statuses = library?.takeIf { item != null }?.statusPicker(item, drafts.status) ?: StatusPicker(),
             shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
             problem = drafts.bookProblem,
@@ -474,6 +526,12 @@ class OpenBookViewModel(
         for ((key, input) in drafts.reads.toMap()) {
             val attempt = input.attempt ?: continue
             if (key in drafts.savingReads) continue
+            if (key.isOpinion) {
+                if (library.item(key.itemId)?.opinion != attempt.request.toOpinion()) continue
+                if (input.toRequest(dateOrder) == attempt.request) forget(key) else drafts.reads[key] = input.copy(attempt = null)
+                confirm()
+                continue
+            }
             val savedId = library.findRead(key.itemId, attempt) ?: continue
             if (input.toRequest(dateOrder) == attempt.request) forget(key) else turnIntoChange(key, savedId)
             confirm()
@@ -502,6 +560,8 @@ class OpenBookViewModel(
         drafts.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
     }
 }
+
+private fun opinionKey(itemId: String) = ReadKey(itemId, readId = null, isOpinion = true)
 
 private fun Library.findRead(itemId: String, attempt: Attempt<ReadRequest>): String? =
     item(itemId)?.reads?.find { it.id !in attempt.oldIds && it.id != UNSAVED_READ_ID && it.matches(attempt.request) }?.id

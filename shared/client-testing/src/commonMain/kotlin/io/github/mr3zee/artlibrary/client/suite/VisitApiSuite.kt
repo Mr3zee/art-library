@@ -9,10 +9,12 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
@@ -218,6 +220,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         person("ann") {
             val shelf = library.getLibrary().shelves.first().id
             library.addRead(book, ReadRequest("2025", ratingQuarters = 4, review = "No"))
+            library.setOpinion(book, OpinionRequest(4, "No"))
             library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 1))
             library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 0))
         }
@@ -296,6 +299,56 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(1, room().cart?.size)
     }
 
+    /** The ratings and the reviews have their own switch. With no visible value, a friend can't tell that the opinion exists. */
+    @Test
+    fun eachSwitchRemovesItsPartOfAnOpinion() = test {
+        val book = add("A")
+        suspend fun set(quarters: Int?, review: String?) = person("ann") { library.setOpinion(book, OpinionRequest(quarters, review)) }
+        val all = SharingSwitches.DEFAULT
+        val none = visit()
+        set(17, "Too slow")
+        val both = visit(none.version)
+        assertEquals(VisitedOpinion(17, "Too slow"), both.library?.items?.single()?.opinion)
+        set(18, "Too slow")
+        assertNotEquals(both.version, visit().version)
+
+        switches(all.copy(showRatings = false))
+        val withoutRating = visit()
+        assertEquals(VisitedOpinion(review = "Too slow"), withoutRating.library?.items?.single()?.opinion)
+        set(19, "Too slow")
+        assertEquals(withoutRating, visit())
+        switches(all.copy(showReviews = false))
+        assertEquals(VisitedOpinion(19), room().items.single().opinion)
+
+        switches(all.copy(showRatings = false, showReviews = false))
+        val hidden = visit()
+        assertNull(hidden.library?.items?.single()?.opinion)
+        set(null, null)
+        assertEquals(hidden, visit())
+        // The same for each switch alone, when the opinion has only the value of this switch.
+        switches(all.copy(showRatings = false))
+        val noOpinion = visit()
+        set(17, null)
+        assertEquals(noOpinion, visit())
+        switches(all.copy(showReviews = false))
+        set(null, null)
+        val noReview = visit()
+        set(null, "Too slow")
+        assertEquals(noReview, visit())
+        switches(all)
+        set(null, null)
+        assertEquals(none, visit())
+    }
+
+    @Test
+    fun countsTheReviewOfAnOpinion() = test {
+        val book = add("A", review = "Good")
+        person("ann") { library.setOpinion(book, OpinionRequest(16, "Slow")) }
+        assertEquals(2, person("ann") { sharing.getSharing() }.reviewCount)
+        hide(book)
+        assertEquals(0, person("ann") { sharing.getSharing() }.reviewCount)
+    }
+
     @Test
     fun aMissingDateLooksLikeAHiddenDate() = test {
         val book = add("A", review = "Good")
@@ -351,6 +404,26 @@ abstract class VisitApiSuite : FriendsSuite() {
 
         assertEquals(CopyResult.AlreadyInLibrary, copy(room().items.single()))
         assertEquals(1, person("bob") { library.getLibrary() }.items.size)
+    }
+
+    /** The opinion is the one of the friend, and a book on the wishlist can't have one. */
+    @Test
+    fun aCopyNeverHasAnOpinion() = test {
+        val manual = add("Family recipes")
+        val public = person("ann") {
+            val edition = books.lookup(PUBLIC_ISBN)
+            library.addItem(edition.id, ItemTarget(ItemPlace.OnShelf(library.getLibrary().shelves.first().id), 0)).itemId
+        }
+        person("ann") { for (item in listOf(manual, public)) library.setOpinion(item, OpinionRequest(17, "Slow")) }
+        val visited = room().items
+        assertEquals(2, visited.count { it.opinion == VisitedOpinion(17, "Slow") })
+        for (book in visited) {
+            val copy = assertIs<CopyResult.Added>(copy(book)).response
+            assertNull(copy.change.items.single { it.id == copy.itemId }.opinion)
+        }
+        val own = person("bob") { library.getLibrary() }
+        assertEquals(2, own.cart.size)
+        assertTrue(own.items.all { it.opinion == null && it.reads.isEmpty() })
     }
 
     @Test

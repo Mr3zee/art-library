@@ -65,6 +65,26 @@ class RulesTest {
         }
     }
 
+    /** P-086. */
+    @Test
+    fun choosesTheShelfRating() {
+        val (low, middle, high) = listOf(4, 22, 40).map { Rating.ofQuarters(it).valueOrNull() }
+        val cases = listOf(
+            // The reads, the opinion, and the shelf rating.
+            Triple(listOf(), null, null),
+            Triple(listOf(), low, low),
+            Triple(listOf(middle), null, middle),
+            Triple(listOf(middle), low, middle),
+            Triple(listOf(middle, high), low, middle),
+            Triple(listOf(high, middle), null, high),
+            // The latest read has no rating.
+            Triple(listOf(null), low, null),
+            Triple(listOf(null, high), null, null),
+            Triple(listOf(null, high), low, null),
+        )
+        for (case in cases) assertEquals(case.third, shelfRating(case.first, case.second), "$case")
+    }
+
     @Test
     fun writesRatingWithoutZerosAtTheEnd() {
         val texts = (1..9).flatMap { listOf("$it", "$it.25", "$it.5", "$it.75") } + "10"

@@ -9,9 +9,9 @@ import type { Rect } from './rect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
 
-/** What the slip says: the last removal, the last move of a shelf, or a problem. */
+/** What the slip says: the last removal, the last move of a shelf, the last new books, or a problem. */
 export type SlipNote =
-  | { kind: 'removal' | 'move'; key: string; text: string; startedAtMillis: number; windowMillis: number }
+  | { kind: 'removal' | 'move' | 'added' | 'list'; key: string; text: string; startedAtMillis: number; windowMillis: number }
   | { kind: 'problem'; key: string; text: string }
 
 interface UndoSlipProps {
@@ -44,23 +44,29 @@ export function UndoSlip({ engine, note, rect, onUndo, onLeave }: UndoSlipProps)
   return (
     <PaperLayer engine={engine} className="slip" isOpen={note !== null} rect={rect} unit={UNIT} z={SLIP_Z} home={belowWindow(rect)} build={build}>
       {kept && (
-        <div role="group" aria-label={{ removal: 'Slip for the last removal', move: 'Slip for the last move', problem: 'Note' }[kept.kind]} className="slip-text" key={kept.key}>
+        <div role="group" aria-label={{ removal: 'Slip for the last removal', move: 'Slip for the last move', added: 'Slip for the new book', list: 'Slip for the list', problem: 'Note' }[kept.kind]} className="slip-text" key={kept.key}>
           <p dir="auto" data-problem={kept.kind === 'problem'}>{kept.text}</p>
           {kept.kind !== 'problem' && <InkLine startedAt={kept.startedAtMillis} window={kept.windowMillis} />}
           <div className="slip-actions">
             {kept.kind !== 'problem' && (
               <button type="button" className="paper-word" onClick={onUndo}>
-                Take it back
+                {kept.kind === 'list' ? 'Take the list back' : 'Take it back'}
               </button>
             )}
             <button type="button" className="paper-word" data-quiet={kept.kind !== 'problem'} onClick={onLeave}>
-              {kept.kind === 'problem' ? 'Put away' : 'Let it go'}
+              {leaveText(kept.kind)}
             </button>
           </div>
         </div>
       )}
     </PaperLayer>
   )
+}
+
+/** What happens without an undo. */
+function leaveText(kind: SlipNote['kind']): string {
+  if (kind === 'problem') return 'Put away'
+  return kind === 'removal' ? 'Remove it now' : kind === 'list' ? 'Keep them' : 'Keep it'
 }
 
 const builder = (width: number, height: number) => (materials: Materials) => createPaperSheet(materials, width / UNIT, height / UNIT, materials.nearSlip)

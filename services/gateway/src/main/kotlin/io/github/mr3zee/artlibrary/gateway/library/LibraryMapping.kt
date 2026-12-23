@@ -7,6 +7,8 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -30,6 +32,7 @@ import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
+import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
 import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
 
 internal fun ProtoLibraryChange.toApi() = LibraryChange(
@@ -55,6 +58,12 @@ internal fun Item.toApi() = LibraryItem(
     reads = reads.map { it.toApi() },
     addedAt = addedAt.toInstant(),
     hidden = hidden,
+    opinion = if (presence.hasOpinion) opinion.toApi() else null,
+)
+
+private fun ProtoOpinion.toApi() = Opinion(
+    ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
+    review = review.takeIf { presence.hasReview },
 )
 
 private fun Read.toApi() = BookRead(
@@ -137,6 +146,16 @@ internal fun ReadRequest.toProto(): ReadContent {
     val validReview = validateReview(review).orBadRequest()
     return ReadContent {
         validDate?.let { date = it }
+        validRating?.let { ratingQuarters = it }
+        if (validReview.isNotEmpty()) review = validReview
+    }
+}
+
+/** Checks and normalizes the values. */
+internal fun OpinionRequest.toProto(): ProtoOpinion {
+    val validRating = ratingQuarters?.let { Rating.ofQuarters(it).orBadRequest().quarters }
+    val validReview = validateReview(review).orBadRequest()
+    return ProtoOpinion {
         validRating?.let { ratingQuarters = it }
         if (validReview.isNotEmpty()) review = validReview
     }
