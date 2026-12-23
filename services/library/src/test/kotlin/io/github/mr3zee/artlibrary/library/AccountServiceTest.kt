@@ -12,7 +12,9 @@ import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteResponse
 import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
@@ -182,6 +184,38 @@ class AccountServiceTest {
         assertStatus(GrpcStatusCode.PERMISSION_DENIED) { invite(bob) }
         for (unknown in listOf("x", "", Uuid.random().toString())) {
             assertStatus(GrpcStatusCode.NOT_FOUND) { invite(unknown) }
+        }
+    }
+
+    // The calls for friends.
+
+    @Test
+    fun findsAccountByUserNameOrId() = test {
+        register("ann")
+        val bob = register("bob").account
+        assertEquals(bob, accounts.findAccount(FindAccountRequest { key = byName("bob") }).account)
+        assertEquals(bob, accounts.findAccount(FindAccountRequest { key = byId(bob.id) }).account)
+
+        val names = listOf("BOB", "bo", "bob ", " bob", "", "b%", "x".repeat(10_000), bob.id)
+        val ids = listOf("bob", "", Uuid.random().toString())
+        val messages = (names.map(::byName) + ids.map(::byId)).map {
+            assertStatus(GrpcStatusCode.NOT_FOUND) { accounts.findAccount(FindAccountRequest { key = it }) }
+        }
+        assertEquals(1, messages.distinct().size)
+        assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { accounts.findAccount(FindAccountRequest {}) }
+    }
+
+    private fun byName(name: String): FindAccountRequest.Key = FindAccountRequest.Key.UserName(name)
+    private fun byId(id: String): FindAccountRequest.Key = FindAccountRequest.Key.AccountId(id)
+
+    @Test
+    fun administratorListsAccounts() = test {
+        val all = listOf("zoe", "bob", "ann").map { name -> register(name).account.also { clock.advance(1.minutes) } }
+        suspend fun list(id: String) = accounts.listAccounts(ListAccountsRequest { accountId = id }).accounts
+        assertEquals(all, list(all.first().id))
+        assertStatus(GrpcStatusCode.PERMISSION_DENIED) { list(all.last().id) }
+        for (unknown in listOf("x", "", Uuid.random().toString())) {
+            assertStatus(GrpcStatusCode.NOT_FOUND) { list(unknown) }
         }
     }
 

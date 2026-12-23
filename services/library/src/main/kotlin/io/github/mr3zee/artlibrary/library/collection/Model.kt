@@ -11,7 +11,10 @@ sealed interface Place {
     data class OnShelf(val shelfId: Uuid) : Place
 }
 
-/** @property reads the newest read is first */
+/**
+ * @property reads the newest read is first
+ * @property hidden no friend sees the item
+ */
 data class Item(
     val id: Uuid,
     val editionId: Uuid,
@@ -20,6 +23,7 @@ data class Item(
     val format: BookFormat?,
     val reads: List<Read>,
     val addedAt: Instant,
+    val hidden: Boolean,
 )
 
 data class Read(val id: Uuid, val date: String, val rating: Int?, val review: String?)

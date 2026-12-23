@@ -77,9 +77,25 @@ has one design, the warm wooden study (P-017). The design editor is in milestone
 
 ## Friends
 
-Friends are in milestone 2:
+Friends are in milestone 2. The design is [Friends and federation](federation.md).
 
-- A user visits another library only when the two users are explicit friends (P-009).
-- A visitor reads. A visitor can't comment (P-010).
-- A user can't see the friends of a friend (P-010).
-- A friend can be on another instance (P-012).
+- A user visits another library only when the two users are explicit friends (P-009). A friend can be on another instance (P-012).
+- A visitor moves the shelves, takes a book, opens it, and reads the library card. A visitor can put a copy of a book on the own wishlist cart. A visitor changes nothing in the room of the owner, and can't comment (P-010, P-047).
+- A user can't see the friends of a friend (P-010). The app has no search for users and no list of users (P-045).
+- The owner doesn't learn about visits (P-049).
+
+The objects for friends (P-048):
+
+| Function | Object | Action |
+|---|---|---|
+| Friend requests | Door with a mail slot | A friend request is a letter on the floor under the slot. Open the letter, and accept or decline. The sender doesn't learn about a decline (P-046). |
+| Friends | Address book next to the door | Each friend has one card. A sent request is a card in pencil, and it disappears after 30 days. |
+| Add a friend | Empty card in the address book | Write an address on the card, or paste an invite link. An invite link works one time, for 7 days (P-045). |
+| Visit | The door | Go through the door to the room of a friend, and back. |
+| New lock | Letter | When the lock of the library of a friend changes, a letter asks the user to confirm the new lock (P-053). |
+
+What friends see (P-042 to P-044):
+
+- The wishlist cart, unless the owner hides it.
+- The ratings, the dates, and the reviews of the reads. The owner has one switch for each of the three.
+- Every book, except the books that the owner hides. A hidden book leaves no gap and no number.

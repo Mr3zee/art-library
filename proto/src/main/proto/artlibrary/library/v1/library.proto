@@ -233,6 +233,8 @@ message Item {
   repeated Read reads = 6;
   // The time of AddItem. A move doesn't change it.
   google.protobuf.Timestamp added_at = 7;
+  // True: no friend sees the item. SharingService has the call that changes it.
+  bool hidden = 8;
 }
 
 // The list that an item is in.

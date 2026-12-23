@@ -17,7 +17,9 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 //   available", and it keeps its record.
 // - FAILED_PRECONDITION with the reason `FRIENDSHIP_PAUSED` goes only to the matching friend. The friendship can
 //   continue later: federation is off for the account of the owner, or the signature has another key than the one
-//   that is stored for this friendship.
+//   that is stored for this active friendship.
+// - The receiver checks the state before the key. So a read with another key gets `NOT_FRIENDS` for each record that isn't
+//   active, also for one that waits for the OK to ConfirmFriendship.
 // - The caller checks the signed trailer after the last message, before it uses any part of the answer.
 // - The caller doesn't store an answer. See "Caching" in docs/federation.md.
 // - The instance of the owner removes everything that the owner hides before it creates the answer (P-042,

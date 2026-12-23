@@ -1,0 +1,150 @@
+package io.github.mr3zee.artlibrary.client.memory
+
+import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.domain.FriendAddress
+import io.github.mr3zee.artlibrary.domain.InviteLink
+import io.github.mr3zee.artlibrary.domain.Validation
+
+/**
+ * The other instances of an [InMemoryGateway], for the UI and for tests. The functions are the actions of the users and
+ * the administrators there. The gateway needs a domain.
+ *
+ * An instance exists for each domain, and it is online. A user exists after [addUser] only.
+ */
+class SimulatedInstances internal constructor(private val state: MemoryState, private val friends: MemoryFriends) {
+    private class Instance {
+        var keyNumber = 1
+        var isOnline = true
+        var isPaused = false
+        var isCompatible = true
+    }
+
+    private class User(val displayName: String, var library: VisitedLibrary) {
+        /** The user names of this gateway that the user is a friend of, on the side of the other instance. */
+        val friends = mutableSetOf<String>()
+        val inviteCodes = mutableSetOf<String>()
+    }
+
+    /** The result of a read of a library. */
+    internal sealed interface Answer {
+        class Room(val displayName: String, val library: VisitedLibrary) : Answer
+        data object NotFriends : Answer
+        data object Paused : Answer
+        data object Offline : Answer
+        data object Incompatible : Answer
+    }
+
+    private val instances = mutableMapOf<String, Instance>()
+    private val users = mutableMapOf<FriendAddress, User>()
+
+    private fun instance(domain: String) = instances.getOrPut(domain) { Instance() }
+
+    private fun user(address: String): Pair<FriendAddress, User> {
+        val key = parse(address)
+        return key to checkNotNull(users[key]) { "Add the user $address first." }
+    }
+
+    private fun parse(address: String): FriendAddress {
+        val result = (FriendAddress.parse(address) as? Validation.Valid)?.value
+        require(result?.domain != null && result.domain != friends.ownDomain) { "$address isn't on another instance." }
+        return result
+    }
+
+    /** Adds a user, or changes the library of a user. */
+    fun addUser(address: String, displayName: String, library: VisitedLibrary = sampleRoom(displayName)) {
+        val key = parse(address)
+        users[key]?.let { it.library = library } ?: users.put(key, User(displayName, library))
+    }
+
+    /** The user accepts the request of [userName]. Nothing happens without a request. */
+    fun acceptRequest(address: String, userName: String) {
+        friends.update()
+        val (key, user) = user(address)
+        val record = record(userName, key)?.takeIf { it.state == FriendshipState.SENT } ?: return
+        user.friends += userName
+        record.displayName = user.displayName
+        record.state = FriendshipState.CONFIRMING
+        friends.update()
+    }
+
+    /** The user sends a request to [userName]. With [inviteLink], the user uses a link of [userName]. */
+    fun sendRequest(address: String, userName: String, inviteLink: String? = null) {
+        friends.update()
+        val (key, user) = user(address)
+        // The other instance has its side of the friendship as soon as this side agrees.
+        user.friends += userName
+        val code = inviteLink?.let { (InviteLink.parse(it, friends.ownDomain) as? Validation.Valid)?.value?.code }
+        friends.receive(key, user.displayName, userName, code)
+    }
+
+    /** The user cancels a request to [userName] or ends the friendship. */
+    fun end(address: String, userName: String) {
+        val (key, user) = user(address)
+        user.friends -= userName
+        friends.endFromPeer(state.accounts.getValue(userName).account.id, key)
+    }
+
+    /** The other instance loses its record. The next visit makes the friend "not available". */
+    fun forget(address: String, userName: String) {
+        user(address).second.friends -= userName
+    }
+
+    /** Returns an invite link of the user. */
+    fun createInvite(address: String): String {
+        val (key, user) = user(address)
+        val code = newCode().also { user.inviteCodes += it }
+        return InviteLink(key, code, keyId(checkNotNull(key.domain))).toText(publicUrl = "")
+    }
+
+    fun setOnline(domain: String, isOnline: Boolean) {
+        instance(domain).isOnline = isOnline
+    }
+
+    /** The administrator there pauses the contact, or continues it. */
+    fun setPaused(domain: String, isPaused: Boolean) {
+        instance(domain).isPaused = isPaused
+    }
+
+    /** False: the other instance has no common version of the contract. */
+    fun setCompatible(domain: String, isCompatible: Boolean) {
+        instance(domain).isCompatible = isCompatible
+    }
+
+    /** The key changes without proof. */
+    fun changeLock(domain: String) {
+        instance(domain).keyNumber++
+    }
+
+    /** The first key returns. */
+    fun restoreLock(domain: String) {
+        instance(domain).keyNumber = 1
+    }
+
+    internal fun keyId(domain: String): String = keyIdOf(domain, instance(domain).keyNumber)
+
+    internal fun isOnline(domain: String): Boolean = instance(domain).isOnline
+
+    /** A request of this gateway arrives. Only a valid invite has an effect. Otherwise the user there decides later. */
+    internal fun receive(record: FriendRecord, invite: InviteTicket?) {
+        val user = users[record.address] ?: return
+        val domain = checkNotNull(record.address.domain)
+        if (invite == null || invite.keyId != keyId(domain) || !isOnline(domain) || !user.inviteCodes.remove(invite.code)) return
+        acceptRequest(record.address.toString(), friends.account(record.accountId).account.userName)
+    }
+
+    internal fun read(record: FriendRecord): Answer {
+        val instance = instance(checkNotNull(record.address.domain))
+        val user = users[record.address]
+        return when {
+            !instance.isOnline -> Answer.Offline
+            !instance.isCompatible -> Answer.Incompatible
+            user == null || friends.account(record.accountId).account.userName !in user.friends -> Answer.NotFriends
+            instance.isPaused -> Answer.Paused
+            else -> Answer.Room(user.displayName, user.library)
+        }
+    }
+
+    private fun record(userName: String, address: FriendAddress): FriendRecord? =
+        state.accounts[userName]?.let { friends.record(it.account.id, address) }
+}

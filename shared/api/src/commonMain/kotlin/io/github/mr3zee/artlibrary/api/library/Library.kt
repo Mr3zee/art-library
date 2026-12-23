@@ -61,6 +61,8 @@ data class LibraryItem(
     /** Newest date first. For equal dates, the read that was added last is first. */
     val reads: List<BookRead> = emptyList(),
     val addedAt: Instant,
+    /** No friend sees the item. */
+    val hidden: Boolean = false,
 ) {
     /** The read that the shelf shows. */
     val latestRead: BookRead? get() = reads.firstOrNull()

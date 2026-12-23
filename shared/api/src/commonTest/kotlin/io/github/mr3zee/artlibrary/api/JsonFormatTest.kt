@@ -3,6 +3,22 @@ package io.github.mr3zee.artlibrary.api
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.Friend
+import io.github.mr3zee.artlibrary.api.friends.FriendBlock
+import io.github.mr3zee.artlibrary.api.friends.FriendCondition
+import io.github.mr3zee.artlibrary.api.friends.FriendInvite
+import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.Letter
+import io.github.mr3zee.artlibrary.api.friends.LetterKind
+import io.github.mr3zee.artlibrary.api.friends.NewLock
+import io.github.mr3zee.artlibrary.api.friends.SendFriendRequest
+import io.github.mr3zee.artlibrary.api.friends.SentRequest
+import io.github.mr3zee.artlibrary.api.friends.VisitedCover
+import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -13,11 +29,14 @@ import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.SerializationException
+import kotlinx.serialization.descriptors.elementNames
 import kotlinx.serialization.json.Json
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.time.Instant
 
 /** The JSON that other clients depend on. */
@@ -81,5 +100,63 @@ class JsonFormatTest {
     fun requiresFormatInRequest() {
         assertJson("""{"format":null}""", SetFormatRequest(null))
         assertFailsWith<SerializationException> { Json.decodeFromString<SetFormatRequest>("{}") }
+    }
+
+    @Test
+    fun writesFriends() {
+        val time = Instant.parse("2026-12-23T10:00:00Z")
+        assertJson(
+            """{"ownAddress":"ann@a.example","otherInstancesAllowed":true,""" +
+                """"friends":[{"id":"f","address":"kim@b.example","displayName":"Kim","condition":"OPEN"}],""" +
+                """"sentRequests":[{"id":"s","address":"lee@b.example","sentAt":"2026-12-23T10:00:00Z",""" +
+                """"expiresAt":"2026-12-23T10:00:00Z"}],""" +
+                """"letters":[{"id":"l","kind":"FRIEND_REQUEST","address":"bob@a.example","displayName":"Bob",""" +
+                """"receivedAt":"2026-12-23T10:00:00Z","newLock":{"knownKeyId":"x","offeredKeyId":"y"}}],""" +
+                """"blocks":[{"id":"b","target":{"type":"DOMAIN","domain":"c.example"}}]}""",
+            Friends(
+                ownAddress = "ann@a.example",
+                otherInstancesAllowed = true,
+                friends = listOf(Friend("f", "kim@b.example", "Kim", FriendCondition.OPEN)),
+                sentRequests = listOf(SentRequest("s", "lee@b.example", time, time)),
+                letters = listOf(Letter("l", LetterKind.FRIEND_REQUEST, "bob@a.example", "Bob", time, NewLock("x", "y"))),
+                blocks = listOf(FriendBlock("b", BlockTarget.Domain("c.example"))),
+            ),
+        )
+    }
+
+    /** A new field here can show the reason why a request has no success (P-046). */
+    @Test
+    fun sentRequestHasOnlyTheKnownFields() {
+        val names = SentRequest.serializer().descriptor.elementNames.toSet()
+        assertEquals(setOf("id", "address", "sentAt", "expiresAt", "newLock"), names)
+    }
+
+    /** A new field here can show hidden data. "Hidden data" in `docs/federation.md` has the rules. */
+    @Test
+    fun visitHasOnlyTheKnownFields() {
+        fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
+        assertEquals(setOf("ownerDisplayName", "shelves", "cart", "items", "customStatuses"), names(VisitedLibrary.serializer()))
+        assertEquals(setOf("id", "edition", "status", "format", "reads"), names(VisitedItem.serializer()))
+        assertEquals(setOf("date", "rating", "review"), names(VisitedRead.serializer()))
+        assertEquals(
+            setOf("width", "height", "dominantColors", "smallUrl", "mediumUrl", "largeUrl"),
+            names(VisitedCover.serializer()),
+        )
+    }
+
+    @Test
+    fun readsUnknownValuesOfNewerServer() {
+        val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+        assertEquals(ApiErrorCode.UNKNOWN, json.decodeFromString<ApiError>("""{"code":"LATER","message":""}""").code)
+        val friend = """{"id":"f","address":"kim","displayName":"Kim","condition":"LATER"}"""
+        assertEquals(FriendCondition.UNKNOWN, json.decodeFromString<Friend>(friend).condition)
+        val letter = """{"id":"l","kind":"LATER","address":"kim","displayName":"Kim","receivedAt":"2026-12-23T10:00:00Z"}"""
+        assertEquals(LetterKind.UNKNOWN, json.decodeFromString<Letter>(letter).kind)
+    }
+
+    @Test
+    fun hidesSecretsInText() {
+        assertFalse("secret" in SendFriendRequest("kim", InviteTicket("secret")).toString())
+        assertFalse("secret" in FriendInvite("secret", Instant.parse("2026-12-23T10:00:00Z")).toString())
     }
 }

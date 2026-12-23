@@ -73,6 +73,8 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.EndSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
+import io.github.mr3zee.artlibrary.library.v1.FindAccountResponse
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
@@ -81,6 +83,8 @@ import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
@@ -220,6 +224,13 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         private fun checkToken(sessionToken: String) {
             if (sessionToken != token) throw GrpcStatusCode.UNAUTHENTICATED.asException("The session ended.")
         }
+
+        // The gateway has no route that calls them yet.
+        override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse =
+            throw GrpcStatusCode.UNIMPLEMENTED.asException()
+
+        override suspend fun listAccounts(message: ListAccountsRequest): ListAccountsResponse =
+            throw GrpcStatusCode.UNIMPLEMENTED.asException()
     }
 
     val library: LibraryService = object : LibraryService {
