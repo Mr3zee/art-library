@@ -87,13 +87,13 @@ export function ReaderCard({ engine, plan, card, model, desk, announce }: Reader
   const side = { card: shown, model, isActive, announce }
   const form = shown.form
   const isShownOut = shown.account === null
+  const hasOther = shown.phase === 'SIGNED_OUT' && !shown.registerRefusal
   const newLines = ['Your name', 'Password', ...(shown.needsInvite ? ['Invite'] : [])]
+  const own = form ? <Form key={form.kind} {...side} form={form} desk={desk} /> : <Account {...side} desk={desk} />
   return (
     <>
-      {isShownOut && (isNewFront && form ? front('new', <Form key="new" {...side} form={form} desk={desk} />) : behind('new', NEW, newLines))}
-      {isShownOut && isNewFront
-        ? behind('reader', READER, ['Password'])
-        : front('reader', form ? <Form key={form.kind} {...side} form={form} desk={desk} /> : <Account {...side} desk={desk} />)}
+      {isShownOut && (isNewFront && form ? front('new', own) : hasOther && behind('new', NEW, newLines))}
+      {isShownOut && isNewFront ? hasOther && behind('reader', READER, ['Password']) : front('reader', own)}
     </>
   )
 }

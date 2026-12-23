@@ -191,10 +191,11 @@ test('the hand pushes the card into the slot, in three ways', async ({ page }) =
   await arrive(page)
   await fillIn(page, 'reader', 'not-this-one')
   const isRefused = async () => {
+    // Each refusal takes the password from the card.
+    await expect(line(page, 'Password')).toHaveValue('')
     await expect(note(page)).toHaveText('The user name or the password is wrong.')
     await rest(page)
-    await fillIn(page, 'reader', 'not-this-one')
-    await expect(note(page)).not.toHaveText('The user name or the password is wrong.')
+    await line(page, 'Password').fill('not-this-one')
   }
   // A small move of the hand does nothing.
   await dragCard(page, 12)
@@ -229,6 +230,7 @@ test('the card says why the desk refuses it', async ({ page }) => {
   expect(await findLoose(page)).toEqual([])
   // A stranger must not learn which names exist.
   await handIn(page, 'nobody-has-this', 'not-this-one')
+  await expect(line(page, 'Password')).toHaveValue('')
   await expect(note(page)).toHaveText('The user name or the password is wrong.')
   await rest(page)
   for (const [status, code, text] of [
@@ -350,7 +352,7 @@ test('the reader writes on the own card, invites a reader, and takes the card ou
   await word(page, 'Write a new password').click()
   await expect(line(page, 'Old password')).toBeFocused()
   // A password manager must know the account.
-  expect(await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('.reader-card input')].map(({ autocomplete, type, value }) => [type, autocomplete, value].join()))).toEqual(['text,username,reader', 'password,current-password,', 'password,new-password,'])
+  expect(await page.evaluate(() => [...document.querySelectorAll<HTMLInputElement>('.reader-card input')].map((each) => [each.type, each.getAttribute('autocomplete'), each.value].join()))).toEqual(['text,username,reader', 'password,current-password,', 'password,new-password,'])
   await line(page, 'Old password').fill('not-this-one')
   await line(page, 'New password').fill('a long new password')
   await page.keyboard.press('Enter')
