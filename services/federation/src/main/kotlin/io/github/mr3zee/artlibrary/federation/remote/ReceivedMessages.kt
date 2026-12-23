@@ -199,7 +199,7 @@ internal class ReceivedMessages(
             val now = clock.nowInMicros()
             val records = FriendStore.records(ownerId, reader, now)
             val isPaused = records.main?.isPausedByKey(PeerStore.get(domain)?.keys?.current) == true ||
-                !instance.allowsContact(ownerId, domain)
+                !instance.allowsContact(ownerId, domain) || !owner.isActive
             records.receiveRead(id, currentKeyOf(domain, caller.key), isPaused).also { if (it.rows.isNotEmpty()) FriendStore.save(records, it.rows) }
         }
         return when (received.result) {
@@ -284,7 +284,8 @@ internal class ReceivedMessages(
         val linkKeyId = Outbox.linkKeyId(records.main?.id)
         val hasUnconfirmedLink = linkKeyId != null && keys?.confirms(key, linkKeyId) != true
         val hasSent = records.main?.state == FriendshipState.SENT && records.main.key == key && !hasUnconfirmedLink
-        val isRefusing = !instance.allowsContact(accountId, message.pair.domain) && !hasSent
+        // The user of an account that is off can't answer, so the request has no effect, also with an invite link.
+        val isRefusing = (!instance.allowsContact(accountId, message.pair.domain) || account?.isActive == false) && !hasSent
         val recipient = Recipient(
             accountId = accountId,
             records = records,
@@ -325,7 +326,12 @@ internal class ReceivedMessages(
         if (markersOfOwner.tryAcquire(ownerOf(message.pair.domain)) == null) FriendStore.addSeen(accountId, from, message.friendshipId, now)
     }
 
-    private fun accountIdOf(pair: InboxPair, account: LocalAccount?): Uuid = nobody(pair.recipient).let { account?.id ?: it }
+    /** The account can be deleted after the lookup. */
+    private fun accountIdOf(pair: InboxPair, account: LocalAccount?): Uuid {
+        val nobody = nobody(pair.recipient)
+        val id = account?.id ?: nobody
+        return if (FriendStore.isDeleted(id)) nobody else id
+    }
 
     /**
      * The key of the instance can have changed with a proof after the check of the signature. Then the record has the new key, and the

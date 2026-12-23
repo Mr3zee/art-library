@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog.grpc
 
+import io.github.mr3zee.artlibrary.catalog.core.AccountData
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException.Kind
 import io.github.mr3zee.artlibrary.catalog.core.EditionService
@@ -11,6 +12,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
 import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionResponse
+import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataRequest
+import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataResponse
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchRequest
@@ -19,6 +22,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesResponse
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
@@ -48,6 +53,7 @@ internal class CatalogGrpcService(
     private val editions: EditionService,
     private val covers: CoverService,
     private val batches: IsbnBatchService,
+    private val accountData: AccountData,
 ) : CatalogService {
     override suspend fun lookupByIsbn(message: LookupByIsbnRequest): LookupByIsbnResponse = withStatus {
         val found = editions.lookupByIsbn(message.isbn)
@@ -89,7 +95,7 @@ internal class CatalogGrpcService(
     }
 
     override suspend fun uploadCover(message: UploadCoverRequest): UploadCoverResponse = withStatus {
-        val stored = covers.upload(message.content.toByteArray(), message.contentType)
+        val stored = covers.upload(message.accountId, message.content.toByteArray(), message.contentType)
         UploadCoverResponse { cover = stored.toProto() }
     }
 
@@ -129,6 +135,16 @@ internal class CatalogGrpcService(
     override suspend fun listIsbnBatches(message: ListIsbnBatchesRequest): ListIsbnBatchesResponse = withStatus {
         val found = batches.list(message.accountId)
         ListIsbnBatchesResponse { batches = found.map { it.toProto() } }
+    }
+
+    override suspend fun listManualEditions(message: ListManualEditionsRequest): ListManualEditionsResponse = withStatus {
+        val ids = accountData.manualEditions(message.accountId)
+        ListManualEditionsResponse { editionIds = ids.map { it.toString() } }
+    }
+
+    override suspend fun deleteAccountData(message: DeleteAccountDataRequest): DeleteAccountDataResponse = withStatus {
+        accountData.delete(message.accountId, keptEditions = message.keptEditionIds)
+        DeleteAccountDataResponse {}
     }
 }
 

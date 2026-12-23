@@ -13,6 +13,7 @@ import java.nio.ByteBuffer
 import kotlin.concurrent.thread
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlinx.coroutines.runBlocking
 
 /** The connections of the self-test. The complete self-test has its tests in `services/federation`. */
@@ -22,8 +23,8 @@ class OwnEndpointProbesTest {
 
     private fun probes(resolver: EndpointResolver, port: Int = 443, certificate: TestTlsCertificate? = null) = OwnEndpointProbes(
         host, port, endpointHost, port, resolver, listOfNotNull(certificate?.certificate), OpenTelemetry.noop(),
-        RequestSigner(host) { callerKey }, OwnCalls(),
-    ) { CaaState.NOT_KNOWN }
+        RequestSigner(host) { callerKey }, OwnCalls(), { CaaState.NOT_KNOWN }, webAppPort = port,
+    )
 
     private fun local(host: String) = if (host == "nothing") emptyList() else listOf(InetAddress.getByName(LOOPBACK))
     private val localResolver = EndpointResolver(setOf(AddressKind.LOCAL), null, ::local)
@@ -57,6 +58,7 @@ class OwnEndpointProbesTest {
             assertEquals(DocumentLoad.Problem.FORBIDDEN_ADDRESS, (probes.document() as DocumentLoad.Failed).problem)
             assertEquals(null, probes.internalInterface())
             assertEquals(null, probes.webApp(OwnHost.DOCUMENT))
+            assertFalse(probes.hasWebAppOnItsPort())
             assertEquals(OwnCallResult.Outcome.WRONG_SERVICE, probes.signedCall().outcome)
             Thread.sleep(100)
             assertEquals(0, connections)
@@ -101,8 +103,10 @@ class OwnEndpointProbesTest {
                 start()
             }
             try {
-                return TestTlsProxy(certificate, "http/1.1") { web.address.port }
-                    .use { probes(localResolver, it.port, certificate).webApp(OwnHost.DOCUMENT) }
+                return TestTlsProxy(certificate, "http/1.1") { web.address.port }.use {
+                    val probes = probes(localResolver, it.port, certificate)
+                    probes.webApp(OwnHost.DOCUMENT).also { state -> assertEquals(state == PublicState.OPEN, probes.hasWebAppOnItsPort()) }
+                }
             } finally {
                 web.stop(0)
             }
@@ -111,6 +115,7 @@ class OwnEndpointProbesTest {
         assertEquals(PublicState.CLOSED, state(200, "<html>"))
         assertEquals(PublicState.CLOSED, state(200, "[]"))
         assertEquals(PublicState.CLOSED, state(404, "nothing"))
+        assertFalse(probes(localResolver, ServerSocket(0).use { it.localPort }).hasWebAppOnItsPort())
     }
 
     /** A server thread ends when the test closes its socket. */

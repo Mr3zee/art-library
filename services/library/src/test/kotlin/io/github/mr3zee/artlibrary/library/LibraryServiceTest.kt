@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
+import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -212,6 +213,26 @@ class LibraryServiceTest {
     }
 
     @Test
+    fun rejectsMoveToCartWithAnOpinion() = test {
+        val item = add()
+        for (value in listOf(opinion(8), opinion(review = "Slow"))) {
+            calls.setOpinion(item, value).applied()
+            conflict { calls.moveItem(item, CART, 0) }
+        }
+        // A read doesn't change the rule.
+        val readId = addRead(item, "2020")
+        calls.deleteRead(readId).applied()
+        conflict { calls.moveItem(item, CART, 0) }
+        assertEquals(opinion(review = "Slow"), item(item).opinion)
+        move(item, onShelf(addShelf()), 0)
+        assertEquals(opinion(review = "Slow"), item(item).opinion)
+        calls.setOpinion(item, null).applied()
+        move(item, CART, index = 0)
+        move(item, onShelf(), index = 0)
+        assertFalse(item(item).presence.hasOpinion)
+    }
+
+    @Test
     fun removesItem() = test {
         val (first, item, last) = List(3) { add() }
         val wish = add(CART)
@@ -248,6 +269,8 @@ class LibraryServiceTest {
         val wish = add(CART)
         conflict { calls.setStatus(wish, read) }
         conflict { calls.addRead(wish, content("2020")) }
+        for (value in listOf(opinion(8, "Text"), opinion(), null)) conflict { calls.setOpinion(wish, value) }
+        assertFalse(calls.get().items.single().presence.hasOpinion)
     }
 
     @Test
@@ -264,6 +287,59 @@ class LibraryServiceTest {
             invalid { calls.setFormat("x", wrong) }
         }
         notFound { calls.setFormat("x", null) }
+    }
+
+    // The opinion.
+
+    @Test
+    fun setsAndDeletesTheOpinion() = test {
+        val item = add()
+        assertFalse(item(item).presence.hasOpinion)
+        for (status in listOf(BuiltInStatus.UNREAD, BuiltInStatus.READING, BuiltInStatus.READ, BuiltInStatus.POSTPONED, BuiltInStatus.DROPPED)) {
+            calls.setStatus(item, builtIn(status)).applied()
+            calls.setOpinion(item, opinion(16, " Too slow.\nToo long. ")).applied().assertParts(items = listOf(item))
+            assertEquals(opinion(16, "Too slow.\nToo long."), item(item).opinion)
+            assertEquals(builtIn(status), item(item).status)
+            for (empty in listOf(null, opinion(), opinion(review = " \n"))) {
+                calls.setOpinion(item, opinion(4)).applied()
+                calls.setOpinion(item, empty).applied().assertParts(items = listOf(item))
+                assertFalse(item(item).presence.hasOpinion)
+            }
+        }
+        for (quarters in 4..40) {
+            calls.setOpinion(item, opinion(quarters)).applied()
+            assertEquals(opinion(quarters), item(item).opinion)
+        }
+        for (id in listOf("x", unknown)) notFound { calls.setOpinion(id, opinion(8)) }
+    }
+
+    @Test
+    fun readsDoNotChangeTheOpinion() = test {
+        val item = add()
+        calls.setOpinion(item, opinion(16, "Too slow")).applied()
+        val readId = addRead(item, "2020", ratingQuarters = 36)
+        assertEquals(opinion(16, "Too slow"), item(item).opinion)
+        calls.setOpinion(item, opinion(20)).applied()
+        assertEquals(content("2020", 36), item(item).reads.single().content)
+        calls.updateRead(readId, content("2021")).applied()
+        calls.deleteRead(readId).applied()
+        assertEquals(opinion(20), item(item).opinion)
+        // An item with reads can get an opinion.
+        val other = add()
+        addRead(other, "2020")
+        calls.setOpinion(other, opinion(8)).applied()
+        assertEquals(1, item(other).reads.size)
+    }
+
+    @Test
+    fun rejectsWrongOpinion() = test {
+        val item = add()
+        val valid = opinion(40, "ж".repeat(LibraryLimits.REVIEW_MAX_LENGTH))
+        calls.setOpinion(item, valid).applied()
+        val wrong = listOf(-4, 0, 3, 41, 65_540).map { opinion(it) } +
+            opinion(review = "a".repeat(LibraryLimits.REVIEW_MAX_LENGTH + 1)) + opinion(8, "a\u0000")
+        for (value in wrong) invalid { calls.setOpinion(item, value) }
+        assertEquals(valid, calls.get().items.single().opinion)
     }
 
     // Reads.
@@ -517,6 +593,7 @@ class LibraryServiceTest {
         invalid { calls.moveItem("x", CART, -1) }
         // A wrong value and a wrong state.
         invalid { calls.addRead(wish, content("tomorrow")) }
+        invalid { calls.setOpinion(wish, opinion(41)) }
         // An unknown ID and a wrong state.
         notFound { calls.setStatus(wish, custom("x")) }
         notFound { calls.deleteShelf(firstShelf(), "x") }
@@ -568,6 +645,7 @@ class LibraryServiceTest {
             { removeItem(item) },
             { setStatus(item, unread) },
             { setFormat(item, null) },
+            { setOpinion(item, opinion(8)) },
             { addRead(item, content("2020")) },
             { updateRead(read, content("2020")) },
             { deleteRead(read) },
@@ -663,6 +741,7 @@ class LibraryServiceTest {
     fun databaseRejectsBrokenInvariants() = test {
         val item = add()
         val second = add()
+        val wish = add(CART)
         val readId = addRead(item, "2020")
         val status = addStatus()
         val bob = newAccount()
@@ -679,6 +758,12 @@ class LibraryServiceTest {
             "UPDATE read SET rating_quarters = 41 WHERE id = '$readId'",
             "UPDATE read SET date = '2020-3' WHERE id = '$readId'",
             "UPDATE read SET date = '' WHERE id = '$readId'",
+            "UPDATE item SET opinion_rating_quarters = 3 WHERE id = '$second'",
+            "UPDATE item SET opinion_rating_quarters = 41 WHERE id = '$second'",
+            "UPDATE item SET opinion_review = '' WHERE id = '$second'",
+            // An item on the cart has no opinion.
+            "UPDATE item SET opinion_rating_quarters = 8 WHERE id = '$wish'",
+            "UPDATE item SET opinion_review = 'Text' WHERE id = '$wish'",
             "DELETE FROM shelf WHERE id = '${firstShelf()}'",
         )
         for (sql in statements) {

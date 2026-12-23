@@ -82,8 +82,8 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
         return change(accountId) {
             val item = item(itemId)
             val place = place(target.place)
-            if (place == Place.Cart && item.reads.isNotEmpty()) {
-                fail(ErrorKind.WRONG_STATE, "This book has reads, so it can't move to the cart.")
+            if (place == Place.Cart && (item.reads.isNotEmpty() || item.opinion != null)) {
+                fail(ErrorKind.WRONG_STATE, "This book has a read, a rating, or a review, so it can't move to the cart.")
             }
             val status = if (item.place == Place.Cart || place == Place.Cart) initialStatus(place) else item.status
             val order = (itemIds(place) - item.id).inserted(item.id, target.index)
@@ -120,6 +120,19 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
         val item = item(itemId)
         updateItem(item.id) { it[ItemTable.format] = format }
         changeOf(items = listOf(item.copy(format = format)))
+    }
+
+    suspend fun setOpinion(accountId: String, itemId: String, values: OpinionValues): LibraryChange {
+        val opinion = values.checked()
+        return change(accountId) {
+            val item = item(itemId)
+            item.checkOnShelf()
+            updateItem(item.id) {
+                it[opinionRatingQuarters] = opinion?.ratingQuarters?.toShort()
+                it[opinionReview] = opinion?.review
+            }
+            changeOf(items = listOf(item.copy(opinion = opinion)))
+        }
     }
 
     suspend fun setHidden(accountId: String, itemId: String, hidden: Boolean): LibraryChange = change(accountId) {
@@ -307,9 +320,15 @@ private fun List<Uuid>.inserted(id: Uuid, index: Int): List<Uuid> {
 
 private fun ReadValues.checked() = ReadValues(
     date = date?.let { PartialDate.parse(it).orInvalid().toString() },
-    ratingQuarters = ratingQuarters?.let { Rating.ofQuarters(it).orInvalid().quarters },
-    review = validateReview(review).orInvalid().ifEmpty { null },
+    ratingQuarters = checkedRating(ratingQuarters),
+    review = checkedReview(review),
 )
+
+private fun OpinionValues.checked(): Opinion? = opinionOf(checkedRating(ratingQuarters), checkedReview(review))
+
+private fun checkedRating(quarters: Int?): Int? = quarters?.let { Rating.ofQuarters(it).orInvalid().quarters }
+
+private fun checkedReview(text: String?): String? = validateReview(text).orInvalid().ifEmpty { null }
 
 private fun UpdateBuilder<*>.setRead(values: ReadValues) {
     this[ReadTable.date] = values.date

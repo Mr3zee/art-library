@@ -1,4 +1,5 @@
 import type { BookView } from 'art-library-client'
+import { drawTitle } from './drawTitle.ts'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
 export interface CoverCell {
@@ -9,6 +10,8 @@ export interface CoverCell {
 
 interface Entry extends CoverCell {
   url: string
+  /** The book of a drawn title, or `null` for the picture of an edition. */
+  title: BookView | null
   index: number
   usedAt: number
   state: 'waiting' | 'loading' | 'ready' | 'missing'
@@ -52,6 +55,8 @@ export class CoverShelf {
     this.canvas.width = CELL.width
     this.canvas.height = CELL.height
     this.context = this.canvas.getContext('2d', { willReadFrequently: true })
+    // A drawn title lets the cloth through.
+    this.source.premultiplyAlpha = true
     this.target = new WebGLRenderTarget(SIDE, SIDE, {
       depthBuffer: false,
       minFilter: LinearMipmapLinearFilter,
@@ -73,16 +78,44 @@ export class CoverShelf {
   /** The cover of a book near the view. The first call starts to load it. */
   request(book: BookView): Entry | null {
     const url = book.smallCoverUrl
-    if (!url) return null
-    const known = this.entries.get(url)
-    if (known) {
-      known.usedAt = this.clock
-      return known
+    if (url && !this.entries.has(url)) {
+      const entry = this.create(url, null)
+      if (entry) this.queue.add(entry)
+      this.load()
     }
+    const known = this.find(book)
+    if (known) known.usedAt = this.clock
+    return known ?? null
+  }
+
+  /** The picture of the edition, or the drawn title until the picture is there. */
+  private find(book: BookView): Entry | undefined {
+    const picture = book.smallCoverUrl ? this.entries.get(book.smallCoverUrl) : undefined
+    return picture?.state === 'ready' ? picture : (this.entries.get(titleKey(book)) ?? picture)
+  }
+
+  /**
+   * Draws the title on the cloth of a book whose cover the reader sees now, and which has no picture. The other books keep
+   * a plain cover, because the reader sees only their spines.
+   */
+  drawTitle(book: BookView) {
+    if (this.isReady(book)) return
+    const entry = this.create(titleKey(book), book)
+    if (entry) this.paintEntry(entry, true)
+  }
+
+  /** The picture of the book can still come. */
+  isLoading(book: BookView): boolean {
+    const state = book.smallCoverUrl ? this.entries.get(book.smallCoverUrl)?.state : undefined
+    return state === 'waiting' || state === 'loading'
+  }
+
+  private create(url: string, title: BookView | null): Entry | null {
     const index = this.free.pop() ?? this.removeOldest()
     if (index === null) return null
     const entry: Entry = {
       url,
+      title,
       index,
       usedAt: this.clock,
       state: 'waiting',
@@ -95,13 +128,11 @@ export class CoverShelf {
       ],
     }
     this.entries.set(url, entry)
-    this.queue.add(entry)
-    this.load()
     return entry
   }
 
   isReady(book: BookView): boolean {
-    return !!book.smallCoverUrl && this.entries.get(book.smallCoverUrl)?.state === 'ready'
+    return this.find(book)?.state === 'ready'
   }
 
   /** Starts to load the medium image of the book in the hand. `null` is the empty hand. */
@@ -157,20 +188,26 @@ export class CoverShelf {
 
   /** Draws the covers that arrived. Returns `true` when there is a new one. */
   paint(limit = 4): boolean {
-    const { context } = this
-    if (!context || this.painted.length === 0) return false
-    const next = this.painted.splice(0, limit)
+    if (this.painted.length === 0) return false
+    const next = this.painted.splice(0, limit).filter((entry) => this.entries.get(entry.url) === entry)
+    // The small versions of the texture are computed one time for the group.
     next.forEach((entry, index) => {
-      if (!entry.image || this.entries.get(entry.url) !== entry) return
-      drawCover(context, entry.image, CELL.width, CELL.height)
-      this.place.set((entry.index % COLUMNS) * CELL.width, Math.floor(entry.index / COLUMNS) * CELL.height)
-      // The small versions of the texture are computed one time for the group.
-      this.target.texture.generateMipmaps = index === next.length - 1
-      this.renderer.copyTextureToTexture(this.source, this.target.texture, this.region, this.place)
-      entry.state = 'ready'
+      this.paintEntry(entry, index === next.length - 1)
     })
-    this.target.texture.generateMipmaps = true
     return true
+  }
+
+  private paintEntry(entry: Entry, hasMipmaps: boolean) {
+    const { context } = this
+    if (!context) return
+    context.clearRect(0, 0, CELL.width, CELL.height)
+    if (entry.image) drawCover(context, entry.image, CELL.width, CELL.height)
+    else if (entry.title) drawTitle(context, entry.title, CELL.width, CELL.height)
+    this.place.set((entry.index % COLUMNS) * CELL.width, Math.floor(entry.index / COLUMNS) * CELL.height)
+    this.target.texture.generateMipmaps = hasMipmaps
+    this.renderer.copyTextureToTexture(this.source, this.target.texture, this.region, this.place)
+    this.target.texture.generateMipmaps = true
+    entry.state = 'ready'
   }
 
   get hasWork(): boolean {
@@ -183,6 +220,8 @@ export class CoverShelf {
     this.source.dispose()
   }
 }
+
+const titleKey = (book: BookView) => `title ${book.itemId}`
 
 /** Calls `onEnd` with the image, or with `null` when there is no cover. */
 function loadImage(url: string, onEnd: (image: HTMLImageElement | null) => void) {

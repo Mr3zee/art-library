@@ -13,6 +13,7 @@ import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
+import { Targets } from './Targets.tsx'
 
 const LABEL_Z = 150
 const TAG = { gap: tokens['size.tag-gap'], height: tokens['size.tag-height'], short: tokens['size.tag-short'], inset: tokens['size.tag-inset'] }
@@ -230,6 +231,8 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
           )}
           {isChoosing && (
             <Targets
+              label="Shelves for the books"
+              leaveText="Keep the shelf"
               names={others.map((each) => ({ id: each.shelfId, name: each.name }))}
               onChoose={remove}
               onCancel={() => {
@@ -241,29 +244,6 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
         </div>
       </div>
     </PaperLayer>
-  )
-}
-
-function Targets({ names, onChoose, onCancel }: { names: { id: string; name: string }[]; onChoose: (id: string) => void; onCancel: () => void }) {
-  const list = useRef<HTMLUListElement>(null)
-  useEffect(() => {
-    list.current?.querySelector('button')?.focus({ preventScroll: true })
-  }, [])
-  return (
-    <>
-      <ul ref={list} aria-label="Shelves for the books">
-        {names.map(({ id, name }) => (
-          <li key={id}>
-            <button type="button" className="paper-word" dir="auto" onClick={() => { onChoose(id) }}>
-              {name}
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button type="button" className="paper-word" data-quiet onClick={onCancel}>
-        Keep the shelf
-      </button>
-    </>
   )
 }
 

@@ -103,7 +103,7 @@ internal class EditionService(
         if (creator.accountId != accountId) {
             throw CatalogException(Kind.FORBIDDEN, "Only the account that created the edition can change it.")
         }
-        return editions.updateManual(uuid, data, findCover(coverKey))
+        return editions.updateManual(uuid, accountId, data, findCover(coverKey))
     }
 
     /** A friend sees the texts, and a copy of a friend's book has texts of that friend (T-101). */
@@ -112,7 +112,7 @@ internal class EditionService(
     )
 
     private suspend fun findCover(key: String?): Cover? = optionalText(key)?.let {
-        covers.find(it) ?: throw CatalogException(Kind.CONFLICT, "The cover doesn't exist. Upload it again.")
+        covers.find(it) ?: noCover()
     }
 
     /** Returns the editions in the order of [ids], and the IDs without an edition. */

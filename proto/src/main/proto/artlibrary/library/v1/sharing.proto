@@ -19,6 +19,9 @@ import "artlibrary/library/v1/library.proto";
 //
 // The answer for a library with hidden items is equal, byte for byte, to the answer after these items are deleted.
 //
+// The calls that a friend causes (GetShared... and GetSharingCounter) answer FAILED_PRECONDITION while the account is off. The caller
+// treats it as a pause.
+//
 // The sharing counter of an account increases by 1 with each of these changes, in the same transaction:
 // - Each successful call that returns a LibraryChange, also for a hidden item.
 // - UpdateSharingSettings and `AccountService.UpdateProfile`.
@@ -98,7 +101,7 @@ message SharingSettings {
   // The owner saved the switches at least one time. False: the app shows them before the first friend request, the first
   // acceptance, and the first invite link. No service enforces it.
   bool reviewed_by_owner = 2;
-  // The number of reviews of the items that aren't hidden. The switches don't change it.
+  // The number of reviews of the items that aren't hidden, in reads and in opinions. The switches don't change it.
   int32 review_count = 3;
   // The account is older than the friends of this app, and the owner didn't put the letter about them away.
   bool friends_letter = 4;
@@ -121,7 +124,7 @@ message SharedOutline {
   bytes edition_ids = 5;
   // 1 byte for each item: 0, or the index of its custom status plus 1.
   bytes custom_status_numbers = 6;
-  // 16 bytes for each item: a hash of the `SharedItem` without `edition_id`, with all its reads.
+  // 16 bytes for each item: a hash of the `SharedItem` without `edition_id`, with its opinion and all its reads.
   bytes item_hashes = 7;
 }
 
@@ -142,6 +145,16 @@ message SharedItem {
   optional BookFormat format = 4;
   // In the order of `Item.reads`, also when the dates are off. The number of reads is visible.
   repeated SharedRead reads = 5;
+  // Absent: no opinion, or the switches hide all its values. So nothing tells a friend that a hidden opinion exists.
+  optional SharedOpinion opinion = 6;
+}
+
+// At least one of the two values is present.
+message SharedOpinion {
+  // 4 to 40: the rating times 4. Absent: no rating, or the switch is off.
+  optional int32 rating_quarters = 1;
+  // Absent: no review, or the switch is off.
+  optional string review = 2;
 }
 
 message SharedRead {

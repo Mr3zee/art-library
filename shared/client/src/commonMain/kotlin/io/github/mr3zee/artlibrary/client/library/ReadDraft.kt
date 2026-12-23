@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.domain.DateOrder
@@ -14,14 +15,16 @@ import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 
 /**
- * @property readId `null` for a new line
+ * The line of a read or of the opinion.
+ *
+ * @property readId `null` for a new line and for the opinion
  * @property removedReadId the read that another device removed while the user changed it. The text is a new line then.
  */
-internal data class ReadKey(val itemId: String, val readId: String?, val removedReadId: String? = null)
+internal data class ReadKey(val itemId: String, val readId: String?, val removedReadId: String? = null, val isOpinion: Boolean = false)
 
 /**
- * @property date the text of the user. A blank text is a read without a date.
- * @property startDate the date that the app wrote in a new line, or `null`
+ * @property date the text of the user. A blank text is a read without a date. Always blank for an opinion.
+ * @property startDate the date that the app wrote in a new line, or `null`. Blank for a new opinion.
  * @property showsDateProblem the user left the date field or tried to save
  * @property attempt the last try to save a new line when its result is unknown
  */
@@ -39,6 +42,8 @@ internal data class ReadInput(
         review = read.review.orEmpty(),
     )
 
+    constructor(opinion: Opinion) : this(rating = opinion.rating, review = opinion.review.orEmpty())
+
     /** The user wrote nothing in the new line. It has only the date that it started with. */
     val isUntouched: Boolean
         get() = startDate != null && date == startDate && rating == null && review.isBlank() && attempt == null
@@ -54,6 +59,7 @@ internal data class ReadInput(
 /**
  * A line of the library card that the user writes.
  *
+ * @property isOpinion the line "Not finished": it has no date, and [readId] is `null`
  * @property readId the read that the line replaces, or `null` for a new read
  * @property date the text of the user
  * @property understoodDate the date in words, or `null` while the text is blank or isn't a date
@@ -63,6 +69,7 @@ internal data class ReadInput(
  * @property isSaving the line is on its way to the server, and the reads of the book already show it
  */
 data class ReadDraft(
+    val isOpinion: Boolean,
     val readId: String?,
     val date: String,
     val rating: Rating?,
@@ -78,11 +85,12 @@ data class ReadDraft(
     }
 }
 
-internal fun ReadInput.toDraft(readId: String?, isSaving: Boolean, order: DateOrder): ReadDraft {
+internal fun ReadInput.toDraft(key: ReadKey, isSaving: Boolean, order: DateOrder): ReadDraft {
     val parsedDate = optionalText(date)?.let { parseTypedDate(it, order) }
     val remaining = LibraryLimits.REVIEW_MAX_LENGTH - review.trim().length
     return ReadDraft(
-        readId = readId,
+        isOpinion = key.isOpinion,
+        readId = key.readId,
         date = date,
         rating = rating,
         review = review,

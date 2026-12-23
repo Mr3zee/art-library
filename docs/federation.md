@@ -221,12 +221,28 @@ A wrong, old, or revoked code becomes a normal request. The maker of the link se
 | Accept | `CONFIRMING`, then `ACTIVE` | `ConfirmFriendship` | The friendship is active |
 | Decline | `DECLINED` until the request expires | None | Nothing. The request stays "sent". |
 | Cancel a request | `ENDED` | `EndFriendship` | The request disappears |
-| Remove a friend | `ENDED` | `EndFriendship` | The friend disappears, without a reason |
+| Remove a friend | `ENDED`. The letter about the used invite of this friend goes too. | `EndFriendship` | The friend and the letter about the used invite disappear, without a reason |
 | Block | `ENDED`, and the address is on the block list of the user | `EndFriendship`, only when a sent request or a friendship exists | The same as for a removal. For a waiting request, the same as for a decline. |
+| An administrator turns the account off (P-079) | The records stay. The user can't sign in, and the messages in the outbox wait. | None | "Not open at the moment". A new request gets the usual answer and has no effect. |
+| An administrator deletes the account (P-079) | All records are gone. The end messages wait in the outbox until they arrive or 30 days are over. | `EndFriendship`, when a sent request or a friendship exists | The same as for a removal |
 | Unblock | The address leaves the block list. No friendship returns. | None | Nothing |
 | Revoke an invite link (P-057) | The link is deleted. A used link stays, with an error. | None | Nothing. A later request with this link is a normal request. |
 | Send a request with an invite link that has a wrong key (P-058) | `SENT` until two documents without the key, then `ENDED` with the mark "invite not valid". Only the sender sees the mark, until the sender puts it away or the 30 days end. | None | Nothing. No message leaves the instance. |
 | Paste an invite link while a request from its address waits | When the instance has the key of the link: the same as "Accept". Otherwise: `SENT` with the link, and the letter stays. | `ConfirmFriendship`, or `RequestFriendship` after the check of the link | The friendship is active, or a new request |
+
+For an account that is off or deleted:
+
+- `federation` asks `library` for the state at each call. It stores no copy, so the state has an effect at once.
+- An account that is off answers other instances as an account with a [rule](#messages-and-states). A new request is dropped, and a read
+  gets `FRIENDSHIP_PAUSED`. The other user can still end the friendship.
+- A friend on another instance can't tell an account that is off from a pause by a rule. Two users of one instance have no rule between
+  them, so there "not open at the moment" always means that the account is off.
+- A friend can't tell a deletion from a removal, on this instance and on another one. Every end of a friendship removes the letter about
+  the used invite. The cleanup removes such a letter from an older release.
+- A user can send a request to a name before or after its deletion. The own request stays "sent" in both cases. A block of the name stays
+  too. A change would show that the account existed (P-046).
+- An end message has the name of the deleted user, because the other instance needs it. So `federation` keeps this name for at most 30 days.
+- [Accounts of the instance](architecture.md#accounts-of-the-instance) has the routes and the steps of a deletion.
 
 ### Messages and states
 
@@ -250,7 +266,7 @@ replaces it with an unproven key.
 | `DECLINED` | `DECLINED` with the new ID and the old expiry. No new letter. With a valid invite proof: `CONFIRMING`. | `NOT_FOUND` | `DECLINED` stays and is marked as canceled, OK | `NOT_FRIENDS` |
 | `CONFIRMING` | `RECEIVED` with the new ID: the sender canceled the accepted request. With a valid invite proof: `CONFIRMING`. | Only when both requests crossed: `ACTIVE` with the smaller ID, OK. Otherwise `NOT_FOUND`. | `ENDED`, OK | `ACTIVE`, and the answer |
 | `ACTIVE` | The friendship stays. A letter says "asks again, this can be another person". See below. | OK with the active ID | `ENDED`, OK | The answer |
-| `ACTIVE`, paused by a rule for the account | Dropped, no letter. The user can't accept it during the pause. | OK with the active ID | `ENDED`, OK | `FRIENDSHIP_PAUSED` |
+| `ACTIVE`, paused by a rule for the account, or the account is off | Dropped, no letter. The user can't accept it during the pause. | OK with the active ID | `ENDED`, OK | `FRIENDSHIP_PAUSED` |
 | `SENT`, and the signature has another key than the record | No new state. The user gets a letter "this address has a new lock". | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `NOT_FRIENDS` |
 | `ACTIVE`, and the signature has another key than the record | The same as in the row above | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change |
 | `RECEIVED`, `DECLINED`, or `CONFIRMING`, and the signature has another key than the record | The same as in the row above | `NOT_FOUND`, no change | OK, no change | `NOT_FRIENDS`, no change |
@@ -441,6 +457,7 @@ hide this, and that is out of scope.
 | Reads: ratings, as a number of quarters from 4 to 40 (T-102) | Yes | One switch for the library (P-043) |
 | Reads: dates | Yes | One switch for the library (P-043) |
 | Reads: reviews | Yes | One switch for the library (P-043) |
+| Opinion of a book without a finished read (P-086): rating and review | Yes | The switches for the ratings and for the reviews |
 | Wishlist cart | Yes | One switch for the library (P-042) |
 | Metadata and cover of each visible book, also for a manual edition | Yes | Hide one book |
 | Display name | Yes | None |
@@ -460,6 +477,7 @@ library, account IDs, sessions, the account that made a manual edition, and othe
   social network.
 - When the owner hides the dates, the reads keep their order. A read without a date (P-069) then looks the same as each other
   read.
+- When the switches hide each value of an opinion, the item has no opinion. A friend can't tell that it exists.
 
 ## Discovery and trust
 
@@ -721,8 +739,8 @@ gateway. All other paths are closed by default, see [What is public by default](
 | Cloudflare Tunnel | No. A public host name [doesn't support gRPC][cf-tunnel]. | See [Reachable endpoint](#a-reachable-endpoint) for the two ways. The document can stay behind the tunnel. |
 | A proxy with HTTP/1.1 to the service | No | gRPC needs HTTP/2 and trailers. |
 
-A proxy must pass all trailers, because the signature of an answer is there. The nginx documentation says that it does.
-For the other proxies, F13 tests it.
+A proxy must pass all trailers, because the signature of an answer is there. `deploy/two-instances-test.sh` checks this for Caddy, nginx, and
+Traefik. [Proxies](proxies.md) has the settings and the result for each proxy.
 
 ### Request signing
 
@@ -938,7 +956,8 @@ and is responsible for the user name.
   shows a warning when all callers have one address.
 - With this setting, the total limit for failed signatures remains. A flood can delay the first contact of new
   instances. Friends with a known key keep working, as long as the server has the power for the checks.
-- The number of connections of one client is a limit of the reverse proxy. The service sees only the proxy.
+- No limit counts the connections of one client. The service sees only the proxy, and the proxy files of the project have no such limit. The limits for
+  each source address count calls. The firewall of the server can limit new connections, see [Proxies](proxies.md).
 - The number of messages has a limit, because the caller holds the complete answer. Otherwise 8 MiB of image can be 8
   million messages of one byte, and each one needs memory.
 - The 64 MiB limit of `services/common` stays for the internal interface only.
@@ -1180,7 +1199,7 @@ sequenceDiagram
   Note over B: Changes nothing
 ```
 
-The copy is a new book of the visitor (P-047). It has no rating, review, or status of the friend.
+The copy is a new book of the visitor (P-047). It has no rating, review, opinion, or status of the friend.
 
 ### Calls
 
@@ -1231,7 +1250,8 @@ The reader's instance doesn't trust the content:
   instances can have different releases.
 - It rejects the page only for an error in the structure: a size, an ID that exists two times in the page, or a count or a version that
   doesn't fit the pages before. For a wrong single value, it uses a fallback, for example a cut text or no date.
-  A rating outside 4 to 40 quarters becomes no rating.
+  A rating outside 4 to 40 quarters becomes no rating. An opinion without a valid value and an opinion of an item on the cart become no
+  opinion.
   The comments in `shared_library.proto` have the list.
 - It removes control characters, characters that change the text direction, and characters that nobody sees from all texts. A review keeps its
   line breaks. The rule is in `CleanText.kt` of `services/common`.
@@ -1250,7 +1270,8 @@ The rules P-042, P-043, and P-044 apply before the data leaves the instance of t
 
 1. `library` reads the library of the owner in one transaction.
 2. It removes the hidden items from the shelves, the cart, and the list of items.
-3. It removes the ratings, the dates, the reviews, and the cart when their switch is off.
+3. It removes the ratings, the dates, the reviews, and the cart when their switch is off. The switches for the ratings and the reviews
+   also apply to the opinions. An opinion without a value that is left goes away.
 4. It keeps only the custom statuses that a visible item has.
 5. It returns the type `SharedLibrary`. This type has no field for "hidden", a stored position, or a revision. So
    `federation` can't send these data by mistake. The answer also has a hash of the `SharedLibrary`. `federation` adds
@@ -1358,7 +1379,7 @@ The contract between instances needs no new call:
 - A source that the instance doesn't have is `SOURCE_NOT_CONFIGURED` and counts as "not found". So a book with only a Google Books key
   becomes a manual copy on an instance without an API key.
 - When the own catalog finds the book, the edition and the cover come from the public source, not from the friend.
-- The item is new. The status, the format, the reads, and the reviews of the friend aren't in the copy.
+- The item is new. The status, the format, the reads, and the opinion of the friend aren't in the copy.
 - The visitor's instance makes at most two reads of one cover at the owner's instance. No message says that they are for a copy.
 - The copy stays after the friendship ends, because it is data of the visitor. This is the only data that stays.
 
@@ -1469,8 +1490,8 @@ largest valid answer of v1 to the current reader.
   with the table in `proto/src/test/resources/federation/v1.txt`. No other instance depends on the contract yet. A change of
   an existing line needs an entry in the decision log. A new line doesn't need one.
 - The first release adds `buf breaking` with the category `WIRE_JSON` to CI. It compares the contract with the descriptor
-  of the last release. The [documentation][buf-breaking] recommends this level as the minimum. F13 makes the descriptor a part
-  of the release.
+  of the last release. The [documentation][buf-breaking] recommends this level as the minimum. The image of `federation` has
+  the descriptor in `contract/descriptor.binpb`, so each release has it.
 - The table stays after that, because it finds a changed line without the files of a release.
 - `artlibrary.friends.v1`, `artlibrary.library.v1`, and `artlibrary.catalog.v1` have no such check. Their callers are in the same
   release. The rule "only add" still applies, because the services of a cluster don't restart at the same moment.
@@ -1563,11 +1584,12 @@ Out of scope:
 | `FEDERATION_MODE`: `off`, `open`, or `allowlist` | `off`. Only for the first start with a domain. | federation |
 | `FEDERATION_PUBLIC_ENDPOINT` | `<FEDERATION_DOMAIN>:443` | federation |
 | `FEDERATION_KEY_FILE` | `./data/federation/instance.key` | federation |
-| `FEDERATION_TRUSTED_PROXIES` | None. A list of networks. | federation |
+| `FEDERATION_TRUSTED_PROXIES` | None. A list of addresses and networks. The largest network has the prefix `/8` for IPv4 and `/16` for IPv6, as for the gateway. | federation |
 | `FEDERATION_SOURCE_LIMITS` | `on` | federation |
 | `FEDERATION_ALLOW_PRIVATE_ADDRESSES` | `false`. For tests and for a private network. | federation |
+| `WEB_APP_PUBLIC` | `false`. With `true`, the web app is on the public address on purpose. It only changes the result of the self-test. The files in `deploy/proxies` read it too. | federation |
 | `FEDERATION_CA_FILE` | None. One more certificate authority for tests and private networks. | federation |
-| `FEDERATION_GRPC_HOST`, `FEDERATION_GRPC_PORT` | `127.0.0.1`, `8483` | federation |
+| `FEDERATION_GRPC_HOST`, `FEDERATION_GRPC_PORT` | `127.0.0.1`, `8483`. `compose.server.yaml` sets a name that exists only in the default network, so the proxy can't reach the port. | federation |
 | `FEDERATION_EXTERNAL_HOST`, `FEDERATION_EXTERNAL_PORT` | `127.0.0.1`, `8484` | federation |
 | `FEDERATION_DB_URL`, `FEDERATION_DB_USER`, `FEDERATION_DB_PASSWORD` | As for the other services | federation |
 | `FEDERATION_ADDRESS` | `127.0.0.1:8483` | gateway |
@@ -1589,16 +1611,18 @@ without a restart.
 
 ### Logs and metrics
 
-Only the metric for rejected signatures exists. The other ones come with F13. `METRIC_LABELS` in `services/common` is the list of
-labels that the export lets through, so a new metric needs its labels there.
+[Observability](observability.md#own-metrics) has the names. `METRIC_LABELS` in `services/common` is the list of labels that the export lets through,
+so a new metric needs its labels there.
 
 | Metric | Labels |
 |---|---|
 | Calls between instances: number and time | Direction, call, status, reason |
 | Rejected signatures | Step of the check |
+| Calls that a limit stopped | Limit |
+| The used part of the store for nonces | |
 | Outgoing messages: waiting, and the age of the oldest | |
-| Friendships | State |
-| Loads of documents | Result |
+| Friendships with other instances | State, and the cause of a pause |
+| Loads of documents | Cause, result |
 
 - A domain or a host isn't a label, because a stranger can create any number of them. The libraries for telemetry add the
   header `:authority` and the host of a friend. The service hides both, also in the traces.
@@ -1633,6 +1657,19 @@ has the implementation.
 | Restore of a database from before a rotation, with the new key file | `federation` doesn't start. | The command `accept-key` stores the public key of the file after a check that the key of the database signed the way to it in the published document. When this instance makes its document itself, nobody has the document while the service is stopped. Then the administrator confirms the key ID. |
 | Restore of all parts from before a rotation | `federation` starts. The friends reject the replaced key for good. | Look for a newer key file and use `accept-key`. Without one, a new identity. |
 
+### One process for one database
+
+`federation` keeps its key, its rules, and its limits in memory, so a second process on the same database would work with old values.
+
+- At the start, before the migration, the service takes an advisory lock of Postgres on its own connection. It waits at most 10 seconds for it. Then it
+  stops with the message "Another process of `federation` already uses the database".
+- The lock ends with the connection. Every 10 seconds, the service checks it and takes it again. When the database doesn't answer, the service waits.
+- When another process has the lock then, this process writes an error and stops. Otherwise it could keep the mode `open` or an old block list after a
+  change through the other process, or sign with a replaced key. The container `federation` ends with the code 1. The restart rule starts it again,
+  and it waits for the lock. In `all-in-one`, only `federation` stops, as with a wrong key: port 8484 closes, the own library works, and the friends
+  come back after a restart of the container.
+- The commands `new-identity`, `accept-key`, and `cancel-rotation` take the same lock.
+
 ### Upgrade of an existing instance
 
 - After the update from milestone 1, federation is off, and nothing is visible to others. A new container needs one more
@@ -1641,17 +1678,18 @@ has the implementation.
 
 ### Test with two local instances
 
-`deploy/compose.federation.yaml` starts:
+`deploy/two-instances-test.sh` starts two instances with the files for a real server, and removes them. CI runs it in its own job.
 
-| Container | Role |
+| Compose project | Role |
 |---|---|
-| `postgres` | One server with the databases of both instances |
-| `a`, `b` | Two all-in-one instances with the domains `a.test` and `b.test` |
-| `caddy` | TLS for both domains with its internal certificate authority. It has both names on the Compose network. |
+| `…-a` | `a.test` with one container for each service |
+| `…-b` | `b.test` with one container for all services, and with the web app on the public address |
+| `…-net` | The network between them, and a DNS server that knows only these two names |
 
-- Both instances have `FEDERATION_ALLOW_PRIVATE_ADDRESSES=true` and the certificate of Caddy in `FEDERATION_CA_FILE`.
-- The published web ports are `127.0.0.1:8490` and `127.0.0.1:8491`. A cookie doesn't depend on the port, so use two
-  browser profiles, or `localhost` for one instance and `127.0.0.1` for the other one.
+- Each instance has its own reverse proxy: an instance never calls its own public address, so one proxy for both doesn't work.
+- The script makes a certificate authority and deletes its key at once. Only the containers of the test trust it, with `FEDERATION_CA_FILE`.
+- The network is private, so both instances have `FEDERATION_ALLOW_PRIVATE_ADDRESSES=true`.
+- The option `--proxy` selects Caddy, nginx, or Traefik.
 - A test in `services/all-in-one` starts two instances in one process with a fake document source. It needs no Docker.
 
 ## Changes in the existing services
@@ -1666,7 +1704,7 @@ has the implementation.
 | `services/all-in-one` | It starts four services. |
 | `shared/api`, `shared/client` | The types for friends and the visited library, view models for friends and for a visit |
 | `web` | The room of a friend, the object for friends, the switches |
-| `deploy` | The image, the database role, the Caddy file, the Compose file for two instances |
+| `deploy` | The image, the database role, the files for a server and for three proxies, the test with two instances |
 
 Tables in the `federation` database:
 
@@ -1935,8 +1973,9 @@ Checklist for F11:
 
 Checklist for F13:
 
-- [ ] For Caddy, nginx, and Traefik: send headers of 12 KB and of 50 KB next to an open library stream of a friend on the same
-  connection. The stream must not end. Set the limit of the proxy for headers below 32 KiB.
+- [x] For Caddy, nginx, and Traefik: send headers of 12 KB and of 50 KB next to an open call of another caller. The call must not end. Set the
+  limit of the proxy for headers below 32 KiB. The test uses a waiting call and not a library stream. Without the limit of the proxy, the call of
+  the other caller doesn't end either: Caddy and Traefik follow the limit that `federation` announces, and nginx uses one connection for each call.
 
 ### F4: the search through all states
 
@@ -2057,7 +2096,7 @@ declined.
 | F11 | `FinishKeyRotation` needs a route. Its value is `InstanceKey.nextKeyId`. Show it only while a rotation waits, with a warning: when other instances can't load the new document, all contact with them stops until they can. |
 | F11 | An instance with an endpoint without a proof has the error `NO_DOCUMENT` in the list of known instances. |
 | F13 | The images have a volume at `/data/federation` and open the port 8484. The Compose file doesn't publish it, and it passes the variables `FEDERATION_*`. |
-| F13 | One process of `federation` for one database. A second process doesn't see the changes of the keys and of the rules in its memory. |
+| F13 | One process of `federation` for one database. `DatabaseLock` refuses a second one at the start, see [One process](#one-process-for-one-database). |
 
 ### F10: visits between instances
 
@@ -2208,7 +2247,7 @@ Rules of this implementation:
 | `SOURCE_ADDRESS` | The proxy is trusted and names its client | `FAILED`: `PROXY_NOT_TRUSTED`, `CLIENT_NOT_NAMED`, `SHARED_SOURCE`. `WARNING`: `SOURCE_LIMITS_OFF` |
 | `CLOCK` | No known instance answered with `CLOCK_SKEW` today or yesterday. The service stores only the day. | `FAILED`: `CLOCK_SKEW`. The clock of the other instance can be the wrong one, because its answer has no signature. |
 | `CAA_RECORD` | The closest record of both hosts names an ACME account for each allowed authority | `WARNING`: `NO_CAA_RECORD`, `CAA_WITHOUT_ACCOUNT`. The second one is also the result when the record allows no authority. |
-| `WEB_APP_PRIVATE` | `/api/v1/instance` isn't on the public address | `WARNING`: `WEB_APP_PUBLIC`. The service doesn't know if it is an opt-in. |
+| `WEB_APP_PRIVATE` | `/api/v1/instance` isn't on the public address: not on the port of the document, not on the one of the endpoint, and not on port 8443 of the host of the endpoint, where the files in `deploy` have the private web app | `WARNING`: `WEB_APP_PUBLIC`. With `WEB_APP_PUBLIC=true`, a public web app is `OK`. |
 
 Each check of the network can also be `NOT_CHECKED` with `NO_CONNECTION`, `TIMEOUT`, or `DNS_NOT_OK`, or with the reason of the check that it
 needs.
@@ -2232,7 +2271,7 @@ needs.
 | Web part of F11 | Show the mode next to the report. In the mode `OFF`, `SIGNED_CALL` can be `OK`, and the calls of other instances are still rejected. |
 | Web part of F11 | `StartKeyRotation` and the self-test take some seconds. A rotation can end with `CONFLICT`, and the text of the error has the reason for the administrator. |
 | F13 | The proxy for port 8484 must set `X-Forwarded-For`, and `FEDERATION_TRUSTED_PROXIES` must have its address. Otherwise `SOURCE_ADDRESS` fails. |
-| F13 | An opt-in for the public web app needs a setting that `federation` can read. Then `WEB_APP_PRIVATE` can be `OK` with it (D-064). |
+| F13 | `WEB_APP_PUBLIC` is the opt-in for the public web app. The proxy and `federation` read it. |
 | F13 | The container needs a DNS server that answers CAA questions. Otherwise `CAA_RECORD` is `NOT_CHECKED`. |
 
 Security review 2 (F14) looks at these parts of F11:
@@ -2470,7 +2509,8 @@ reaches the catalog.
 - A focus change and several tabs cause many reads. Answers with `unchanged` have their own limit.
 - `RESOURCE_EXHAUSTED` has two reasons: `LIBRARY_TOO_LARGE` and `RATE_LIMITED`.
 - The largest valid first message has 2,000 shelves and 100 statuses. The test with the largest valid answer checks it.
-- The service can't count the connections of a client behind a proxy. The Caddy file has this limit.
+- The service can't count the connections of a client behind a proxy, and no proxy file limits them (D-F13-8). The limits for each source address in
+  `federation` count the calls. The firewall of the server can limit the new connections.
 
 ### The suites of F1
 
@@ -2481,6 +2521,7 @@ The suites in `shared/client-testing` are the specification for F3, F4, F6, and 
 | `FriendsApiSuite` | The states on one instance, P-046, blocks, invite links | F6 |
 | `VisitApiSuite` | The visit, hidden books, the switches, the version, the copy to the wishlist | F6 |
 | `FederationAdminApiSuite` | The modes, the lists, the account switch, the backup of the key, the self-test | F11 |
+| `AccountAdminApiSuite` | An account that is off or deleted, the link for a new password | A1 |
 
 - The suites use one client and change the account with a sign-in. The first two need an instance without a domain.
 - They can't measure the time of an answer. F4 needs its own test for the rule that the time is equal too (P-046).

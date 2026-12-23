@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -76,6 +77,59 @@ class UndoViewModelTest {
         room.model.finish()
         assertTrue(book !in server.library.getLibrary().cart)
         assertNull(room.slip)
+    }
+
+    @Test
+    fun takesANewBookBackAtOnce() = runTest {
+        val room = Room(this).load()
+        val book = saved()[0]
+        val gate = api.stop("removeItem")
+        room.model.takeBack(listOf(book))
+        assertFalse(book in room.ids())
+        assertNull(room.slip)
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(book in saved())
+        assertNull(room.problem)
+    }
+
+    @Test
+    fun aRejectedTakeBackShowsTheBookAndTheReason() = runTest {
+        val room = Room(this).load()
+        val book = saved()[0]
+        api.reject("removeItem", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        room.model.takeBack(listOf(book))
+        runCurrent()
+        assertTrue(book in room.ids())
+        assertNotNull(room.problem)
+    }
+
+    @Test
+    fun takesAWholeListBack() = runTest {
+        val room = Room(this).load()
+        val books = saved()
+        // Another device was faster with one of them.
+        server.library.removeItem(books[1])
+        val gate = api.stop("removeItem")
+        room.model.takeBack(books.take(3))
+        assertEquals(books.drop(3), room.ids())
+        gate.complete(Unit)
+        runCurrent()
+        assertEquals(books.drop(3), saved())
+        assertEquals(books.drop(3), room.ids())
+        assertNull(room.problem)
+    }
+
+    @Test
+    fun aListThatIsOnlyPartlyBackShowsTheRest() = runTest {
+        val room = Room(this).load()
+        val books = saved()
+        api.lose("removeItem", noConnection)
+        room.model.takeBack(books.take(3))
+        runCurrent()
+        assertEquals(books.drop(1), saved())
+        assertEquals(books.drop(1), room.ids())
+        assertNotNull(room.problem)
     }
 
     @Test

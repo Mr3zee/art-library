@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
@@ -165,6 +166,18 @@ class LibraryStore(private val api: LibraryApi) {
     /** Tells the room where the user put a book. */
     internal fun markPlaced(itemId: String): PlacedItem =
         PlacedItem(itemId, ++placedNumber).also { mutableState.value = state.value.copy(lastPlaced = it) }
+
+    /** The catalog has new data for some editions, for example a cover. The other editions are ignored. */
+    internal suspend fun replaceEditions(editions: List<BookEdition>) {
+        if (editions.isEmpty()) return
+        val session = session
+        val byId = editions.associateBy { it.id }
+        turn.withLock {
+            if (session != this.session) return
+            saved = saved?.let { library -> library.copy(editions = library.editions.map { byId[it.id] ?: it }) }
+            publish()
+        }
+    }
 
     internal suspend fun sendHeld(change: HeldChange): ChangeResult {
         change.isFinal.complete(true)

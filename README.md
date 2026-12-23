@@ -16,14 +16,18 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 - [Library model 2](docs/library-model-2.md): the design of ratings in quarters, reads without a date, opinions, and private notes.
 - [Import and sync](docs/import-sync.md): the design of imports from other book services.
 - [Hosted instance](docs/cloud.md) and [Observability](docs/observability.md): the plan for a hosted instance and for telemetry.
-- [Backup, restore, and upgrade](docs/backup.md): the guide for administrators.
+- Guides for administrators, all drafts: [Run an instance](docs/run-an-instance.md), [Behind a home router or a tunnel](docs/home-network.md),
+  [Proxies](docs/proxies.md), and [Backup, restore, and upgrade](docs/backup.md).
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
 - [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
 - [Questions for the stakeholder](docs/questions.md): open product questions and the defaults in use.
 
 ## Run
 
-You need Docker. In the root of the repository, run:
+You need Docker. These commands are for a try on your own computer. For a server, follow [Run an instance](docs/run-an-instance.md): there, commands with
+`-f deploy/compose.yaml` are wrong, because they leave out the files for a server.
+
+In the root of the repository, run:
 
 ```sh
 docker compose -f deploy/compose.yaml up --build --detach --wait
@@ -36,9 +40,15 @@ First steps:
    has no page for it yet, so use the API:
 
    ```sh
-   curl --json '{"userName":"ann","password":"a long password","displayName":"Ann"}' \
-     http://localhost:8480/api/v1/auth/register
+   printf 'Password: ' && IFS= read -rs password
    ```
+
+   ```sh
+   printf '%s' "$password" | jq --raw-input --slurp '{userName: "ann", password: ., displayName: "Ann"}' |
+     curl --json @- http://localhost:8480/api/v1/auth/register
+   ```
+
+   The first command asks for the password, so run it alone. In this way, the password isn't in the history of the shell.
 3. All other accounts need an invite from the administrator, unless you change `REGISTRATION_MODE`.
 
 To change the ports, the passwords, and the other settings, copy [`deploy/.env.example`](deploy/.env.example) to
@@ -52,6 +62,7 @@ To change the ports, the passwords, and the other settings, copy [`deploy/.env.e
 | Save an instance to a new directory, and restore it | `deploy/backup.sh DIRECTORY`, `deploy/restore.sh DIRECTORY`. [Backup, restore, and upgrade](docs/backup.md) has the steps. |
 | Build the images, check a new instance on free ports, and remove it | `tools/smoke-stack.sh` |
 | Check a backup, a restore, and the upgrade with two new instances, and remove them | `deploy/backup-test.sh` |
+| Check two instances that talk through their reverse proxies, and remove them | `deploy/two-instances-test.sh`, which needs `openssl`. `--proxy` selects Caddy, nginx, or Traefik. |
 | Check a running instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the accounts `smoke` and `smoke-friend`. |
 
 Postgres creates the databases only for a new data volume. When the volume has no database for `federation`, create it:
@@ -154,6 +165,7 @@ The services read environment variables:
 | `FEDERATION_SOURCE_LIMITS`: `on` or `off`. Set `off` only for a tunnel that hides the addresses of the callers. | `on` | federation, all-in-one |
 | `FEDERATION_ALLOW_PRIVATE_ADDRESSES`: `true` or `false`. For tests and private networks. | `false` | federation, all-in-one |
 | `FEDERATION_CA_FILE`: a PEM file with more certificate authorities, for tests and private networks | None | federation, all-in-one |
+| `WEB_APP_PUBLIC`: `true` or `false`. Set `true` when the web app is on the public address on purpose. Then the self-test doesn't warn about it. The proxies in `deploy/proxies` read the variable too. | `false` | federation, all-in-one |
 | `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
@@ -191,6 +203,9 @@ free memory stops, and Docker starts the container again. Raise the limit when a
 container.
 
 #### Reverse proxy
+
+[Run an instance](docs/run-an-instance.md) has a complete setup with a reverse proxy, and it sets the variables of this section. This section is for
+your own setup.
 
 The gateway limits sign-ins for each source address. Behind a reverse proxy, all requests come from the address of the proxy.
 So **set `GATEWAY_TRUSTED_PROXIES` when you use a proxy**. Without it, all users share one limit, and one stranger can block the

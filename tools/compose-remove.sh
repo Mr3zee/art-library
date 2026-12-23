@@ -33,15 +33,20 @@ fi
 root=$(cd "$(dirname "$0")/.." && pwd)
 # The main checkout, also when this script is in a worktree.
 main=$(dirname "$(cd "$root" && cd "$(git rev-parse --git-common-dir)" && pwd)")
+# A project can have several files, with commas between them.
 files=$(docker ps --all --filter "label=com.docker.compose.project=$project" \
-  --format '{{.Label "com.docker.compose.project.config_files"}}' | sort -u)
+  --format '{{.Label "com.docker.compose.project.config_files"}}' | tr ',' '\n' | sort -u)
 for file in $files; do
   case $file in
-    "$main"/deploy/compose.yaml | "$main"/.worktrees/*/deploy/compose.yaml | "$root"/deploy/compose.yaml) ;;
-    *) echo "The project $project belongs to $file, not to this repository." >&2; exit 1 ;;
+    *..*) known= ;;
+    "$main"/deploy/*.yaml | "$main"/.worktrees/*/deploy/*.yaml | "$root"/deploy/*.yaml) known=1 ;;
+    *) known= ;;
   esac
+  [ -n "$known" ] || { echo "The project $project belongs to $file, not to this repository." >&2; exit 1; }
 done
 
-docker compose --project-name "$project" --file "$root/deploy/compose.yaml" --profile all-in-one --profile observability \
-  down --volumes --rmi local --remove-orphans
+# Without a file, Compose finds all parts of the project by their labels. The files for a server need variables.
+unset COMPOSE_FILE COMPOSE_PROFILES
+cd "$root"
+docker compose --project-name "$project" down --volumes --rmi local --remove-orphans
 echo "The project $project is removed."

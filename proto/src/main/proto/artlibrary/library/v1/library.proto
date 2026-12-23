@@ -63,7 +63,7 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the target has no place, or the index is negative.
   // - NOT_FOUND: no item or no shelf of the account has the ID.
-  // - FAILED_PRECONDITION: the target is the cart, and the item has reads.
+  // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion.
   rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
 
   // Sets the order of all items on a shelf. The tidy-up action uses it.
@@ -102,6 +102,17 @@ service LibraryService {
   // - INVALID_ARGUMENT: the format is present and unspecified.
   // - NOT_FOUND: no item of the account has the ID.
   rpc SetFormat(SetFormatRequest) returns (SetFormatResponse);
+
+  // Sets or deletes the rating and the review of a library item without a read. The reads and the status stay, and an item with
+  // reads can have an opinion too.
+  //
+  // Changes: the item.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the rating or the review is not valid.
+  // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item is on the cart, also when the request deletes the opinion.
+  rpc SetOpinion(SetOpinionRequest) returns (SetOpinionResponse);
 
   // Adds a read to a library item. When the status is UNREAD or READING, it becomes READ. Another status
   // stays.
@@ -235,6 +246,17 @@ message Item {
   google.protobuf.Timestamp added_at = 7;
   // True: no friend sees the item. SharingService has the call that changes it.
   bool hidden = 8;
+  // The rating and the review of a book that the user didn't finish. Absent for each item on the cart. Without reads, its rating is
+  // the one that the shelf shows. Otherwise only the latest read counts, also when it has no rating.
+  optional Opinion opinion = 9;
+}
+
+// At least one of the two values is present.
+message Opinion {
+  // 4 to 40: the rating times 4.
+  optional int32 rating_quarters = 1;
+  // At most 10,000 characters. The service trims it. A review without text becomes no review.
+  optional string review = 2;
 }
 
 // The list that an item is in.
@@ -398,6 +420,17 @@ message SetFormatRequest {
 }
 
 message SetFormatResponse {
+  LibraryChange change = 1;
+}
+
+message SetOpinionRequest {
+  string account_id = 1;
+  string item_id = 2;
+  // Absent, or without a rating and a review: deletes the opinion.
+  optional Opinion opinion = 3;
+}
+
+message SetOpinionResponse {
   LibraryChange change = 1;
 }
 

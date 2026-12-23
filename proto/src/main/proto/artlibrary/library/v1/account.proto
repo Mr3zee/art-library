@@ -31,11 +31,12 @@ service AccountService {
   // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name, for one source, and for the instance.
   // - PERMISSION_DENIED: the registration mode is CLOSED.
   // - NOT_FOUND: the registration mode is INVITE, and the invite code is missing, unknown, used, or expired.
-  // - ALREADY_EXISTS: another account has the user name. The invite code stays valid.
+  // - ALREADY_EXISTS: another account has the user name, or a deleted account had it. The description is the same. The invite code
+  //   stays valid.
   rpc Register(RegisterRequest) returns (RegisterResponse);
 
   // Creates an invite code for one registration. It works in every registration mode, but only the mode
-  // INVITE needs the code.
+  // INVITE needs the code. The code has no effect while its administrator is off.
   //
   // Errors:
   // - NOT_FOUND: no account has the ID.
@@ -50,8 +51,8 @@ service AccountService {
   // Errors:
   // - RESOURCE_EXHAUSTED: too many attempts, also for an unknown user name. The limits are for one user name, for one
   //   source, and for the instance. The description is the same for each limit.
-  // - UNAUTHENTICATED: the user name is unknown or the password is wrong. The description and the
-  //   response time are the same in both cases. A value that breaks the limits also gets this error.
+  // - UNAUTHENTICATED: the user name is unknown, the password is wrong, or the account is off. The description and the
+  //   response time are the same in all cases. A value that breaks the limits also gets this error.
   rpc Authenticate(AuthenticateRequest) returns (AuthenticateResponse);
 
   // Returns the account of a session and extends the session to 30 days after this call.
@@ -72,7 +73,7 @@ service AccountService {
   // - NOT_FOUND: no account has the ID.
   rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
 
-  // Changes the password and ends all sessions of the account except `session_token`.
+  // Changes the password, ends all sessions of the account except `session_token`, and deletes its open password link.
   //
   // Errors:
   // - INVALID_ARGUMENT: the new password is not valid.
@@ -82,8 +83,29 @@ service AccountService {
   // - PERMISSION_DENIED: the current password is wrong.
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
 
-  // Finds an account by its user name or its ID. Only the `federation` service calls it. The caller never shows another
-  // user if the account exists.
+  // Sets a new password with a link from AccountAdministrationService.CreatePasswordLink. The link then has no effect any more, all
+  // sessions of the account end, and `Account.password_link_used_at` and `last_password_link_use_at` get the time. The call starts
+  // no session.
+  //
+  // It has an own count of attempts, for one source and for the instance.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the new password is not valid. The check doesn't look at the code.
+  // - RESOURCE_EXHAUSTED: too many attempts. The description is the same for each limit.
+  // - NOT_FOUND: the code is unknown, used, replaced, canceled, or expired, or its account is off or deleted, or was off or got another
+  //   password since the creation of the link. The description and
+  //   the work are the same in all cases.
+  rpc UsePasswordLink(UsePasswordLinkRequest) returns (UsePasswordLinkResponse);
+
+  // Removes `Account.password_link_used_at`: the user read the letter about the link. `last_password_link_use_at` stays. A second call
+  // changes nothing.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  rpc RemovePasswordLetter(RemovePasswordLetterRequest) returns (RemovePasswordLetterResponse);
+
+  // Finds an account by its user name or its ID, also one that is off. Only the `federation` service calls it. The caller never
+  // shows another user if the account exists.
   //
   // Errors:
   // - INVALID_ARGUMENT: the request has no key.
@@ -104,6 +126,19 @@ message Account {
   string user_name = 2;
   string display_name = 3;
   AccountRole role = 4;
+  // Only FindAccount can return an account that is off.
+  AccountState state = 5;
+  // Somebody set the password with a link of an administrator, and the user didn't put the letter about it away. Only the calls for
+  // the user itself have it: FindAccount and ListAccounts never do.
+  optional google.protobuf.Timestamp password_link_used_at = 6;
+  // The last use of a password link. It stays after the letter, and no call removes it. Only the calls for the user itself have it.
+  optional google.protobuf.Timestamp last_password_link_use_at = 7;
+}
+
+enum AccountState {
+  ACCOUNT_STATE_UNSPECIFIED = 0;
+  ACCOUNT_STATE_ACTIVE = 1;
+  ACCOUNT_STATE_OFF = 2;
 }
 
 enum AccountRole {
@@ -213,6 +248,23 @@ message ChangePasswordRequest {
 }
 
 message ChangePasswordResponse {}
+
+message UsePasswordLinkRequest {
+  string code = 1;
+  // 10 to 200 characters. The service doesn't trim it.
+  string new_password = 2;
+  RequestSource source = 3;
+}
+
+message UsePasswordLinkResponse {}
+
+message RemovePasswordLetterRequest {
+  string account_id = 1;
+}
+
+message RemovePasswordLetterResponse {
+  Account account = 1;
+}
 
 message FindAccountRequest {
   oneof key {

@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
@@ -46,9 +47,11 @@ private val reads: Map<String, List<SeedRead>> = mapOf(
     "9780156453806" to listOf(SeedRead("2023-07-29", 40, "One city each evening.")),
     "9781590171998" to listOf(SeedRead("2024-12", 36, "A quiet life, told perfectly.")),
     "9780553380163" to listOf(SeedRead("2013", 28)),
-    "9780374533557" to listOf(SeedRead("2017", 16, "I stopped halfway and skimmed the rest.")),
     "9780465050659" to listOf(SeedRead("2020-10-11", 32, "I can't look at doors the same way.")),
 )
+
+/** The books that the user didn't finish. */
+private val opinions = mapOf("9780374533557" to Opinion(16, "I stopped halfway and skimmed the rest."))
 
 private val statuses: Map<String, StatusRef> = mapOf(
     "9780441569595" to StatusRef.BuiltIn(BuiltInStatus.READING),
@@ -117,6 +120,7 @@ private fun MemoryState.seedItem(account: MemoryAccount, book: SeedBook, place: 
         status = status,
         format = formats[book.isbn13],
         reads = bookReads.asReversed().toList(),
+        opinion = opinions[book.isbn13],
         addedAt = Instant.parse("2025-01-10T18:00:00Z") + number.days,
     )
 }

@@ -4,6 +4,8 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Drafts
@@ -637,6 +639,186 @@ class OpenBookViewModelTest {
         assertEquals(reads.drop(1), saved(id).reads)
         room.model.removeEntry("unknown")
         assertNull(room.undo.state.value.slip)
+    }
+
+    // The line "Not finished".
+
+    private fun Room.writeOpinion(quarters: Int?, review: String = "") {
+        model.writeOpinion()
+        model.stampRating(quarters)
+        model.typeReview(review)
+    }
+
+    @Test
+    fun writesChangesAndErasesTheOpinion() = runTest {
+        val id = itemWith(BuiltInStatus.POSTPONED)
+        val room = open(id)
+        assertTrue(room.state.offersOpinion)
+        room.writeOpinion(17, " Too slow. ")
+        // This line has no date.
+        room.model.typeDate("2015")
+        assertEquals(true to "", room.entry?.let { it.isOpinion to it.date })
+        val gate = api.stop("setOpinion")
+        room.model.saveEntry()
+        // The card and the sticker change before the server answers. The ribbon stays.
+        assertEquals(Opinion(17, "Too slow."), room.state.book?.opinion)
+        assertEquals("4.25", room.state.book?.shelfRating?.text)
+        assertEquals(Ribbon.BuiltIn(BuiltInStatus.POSTPONED), room.state.book?.ribbon)
+        assertTrue(room.entry!!.isSaving)
+        room.model.writeOpinion()
+        room.model.removeOpinion()
+        assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
+        gate.complete(Unit)
+        assertNull(room.entry)
+        assertFalse(room.state.offersOpinion)
+        assertEquals(Opinion(17, "Too slow."), saved(id).opinion)
+
+        room.model.writeOpinion()
+        assertEquals(17 to "Too slow.", room.entry?.let { it.rating?.quarters to it.review })
+        // Nothing changed, so nothing is sent.
+        room.model.saveEntry()
+        assertNull(room.entry)
+        assertEquals(1, api.count("setOpinion"))
+        room.writeOpinion(null, "Too slow.")
+        room.model.saveEntry()
+        assertEquals(Opinion(review = "Too slow."), saved(id).opinion)
+        assertNull(room.state.book?.shelfRating)
+
+        room.model.writeOpinion()
+        room.model.removeOpinion()
+        assertNull(room.entry)
+        assertNull(room.state.book?.opinion)
+        assertTrue(room.state.offersOpinion)
+        assertEquals(RemovedKind.OPINION, room.undo.state.value.slip?.removed)
+        room.undo.undo()
+        assertEquals(Opinion(review = "Too slow."), room.state.book?.opinion)
+        assertEquals(2, api.count("setOpinion"))
+        room.model.removeOpinion()
+        room.undo.finish()
+        assertNull(saved(id).opinion)
+        room.model.removeOpinion()
+        assertEquals(ProblemKind.NOT_FOUND, room.state.problem?.kind)
+        assertNull(room.undo.state.value.slip)
+    }
+
+    /** An empty line isn't an opinion. For a saved one, the user gets the slip to undo it. */
+    @Test
+    fun savingAnEmptyOpinionErasesIt() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeOpinion(null, " ")
+        room.model.saveEntry()
+        assertNull(room.entry)
+        assertNull(room.undo.state.value.slip)
+        assertEquals(0, api.count("setOpinion"))
+        room.writeOpinion(16)
+        room.model.saveEntry()
+        room.writeOpinion(null)
+        room.model.saveEntry()
+        assertNull(room.entry)
+        assertNull(room.state.book?.opinion)
+        room.undo.undo()
+        assertEquals(Opinion(16), room.state.book?.opinion)
+        assertEquals(Opinion(16), saved(id).opinion)
+    }
+
+    @Test
+    fun aNewOpinionWithoutAnyTextGoesAway() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.model.writeOpinion()
+        room.model.putBack()
+        room.model.pullOut(id)
+        assertNull(room.entry)
+        room.writeOpinion(16)
+        room.model.putBack()
+        room.model.pullOut(id)
+        assertEquals(true to 16, room.entry?.let { it.isOpinion to it.rating?.quarters })
+        // The line of a read and this line are two drafts.
+        room.model.writeEntry("22 December 2026")
+        assertEquals(false to null, room.entry?.let { it.isOpinion to it.rating })
+        room.model.cancelEntry()
+        room.model.writeOpinion()
+        assertEquals(16, room.entry?.rating?.quarters)
+        room.model.cancelEntry()
+        assertNull(room.entry)
+        assertNull(saved(id).opinion)
+    }
+
+    /** P-086: the opinion stays, and the sticker shows the latest read. */
+    @Test
+    fun aReadAfterTheOpinionKeepsIt() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeOpinion(16, "Too slow")
+        room.model.saveEntry()
+        room.write("2020", 36)
+        room.model.saveEntry()
+        assertEquals(Opinion(16, "Too slow"), room.state.book?.opinion)
+        assertEquals("9", room.state.book?.shelfRating?.text)
+        room.write("2021")
+        room.model.saveEntry()
+        assertNull(room.state.book?.shelfRating)
+        assertFalse(room.state.offersOpinion)
+        room.model.removeOpinion()
+        room.undo.finish()
+        // The card offers this line only for a book without a read.
+        assertFalse(room.state.offersOpinion)
+        assertNull(saved(id).opinion)
+        assertEquals(2, saved(id).reads.size)
+    }
+
+    @Test
+    fun keepsTheOpinionAfterAFailure() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeOpinion(16, "Text")
+        api.reject("setOpinion", apiError(400, ApiErrorCode.BAD_REQUEST))
+        room.model.saveEntry()
+        assertEquals("Text", room.entry?.review)
+        assertEquals(ProblemKind.REJECTED, room.state.problem?.kind)
+        assertNull(room.state.book?.opinion)
+        for (failure in failures) {
+            // The server has the line, or it doesn't have it.
+            api.lose("setOpinion", failure)
+            room.model.saveEntry()
+            assertNull(room.entry)
+            assertNull(room.state.problem)
+            room.writeOpinion(20, "Text of $failure")
+            api.reject("setOpinion", failure)
+            room.model.saveEntry()
+            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+            assertEquals(16, room.state.book?.opinion?.ratingQuarters)
+            room.model.saveEntry()
+            assertNull(room.entry)
+            assertEquals(20, saved(id).opinion?.ratingQuarters)
+            room.writeOpinion(16, "Text")
+        }
+        // The next load finds the line of a lost answer.
+        for (text in listOf("Text", "Newer text")) {
+            room.writeOpinion(24, "Text")
+            api.lose("setOpinion")
+            api.reject("getLibrary", noConnection)
+            room.model.saveEntry()
+            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+            room.model.typeReview(text)
+            room.store.refresh()
+            assertNull(room.state.problem)
+            assertEquals(text.takeIf { it != "Text" }, room.entry?.review)
+            room.model.cancelEntry()
+            server.library.setOpinion(id, OpinionRequest())
+            room.store.refresh()
+        }
+    }
+
+    @Test
+    fun aBookOnTheCartHasNoOpinion() = runTest {
+        val room = open(server.library.getLibrary().cart[0])
+        assertFalse(room.state.offersOpinion)
+        room.model.writeOpinion()
+        assertNull(room.entry)
+        assertEquals(Messages.PUT_ON_SHELF_FIRST, room.state.problem?.text)
+        assertEquals(listOf("getLibrary"), api.calls)
     }
 
     @Test

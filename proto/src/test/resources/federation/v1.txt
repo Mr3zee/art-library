@@ -72,6 +72,10 @@ message SharedItem
   3 optional SharedStatus status
   4 optional SharedBookFormat format
   5 repeated SharedRead reads
+  6 optional SharedOpinion opinion
+message SharedOpinion
+  1 optional int32 rating_quarters
+  2 optional string review
 message SharedStatus
   1 oneof kind SharedBuiltInStatus built_in
   2 oneof kind string custom_status_id

@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
@@ -17,6 +18,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
 
 /** How the client puts the pages of a visit together. The other instance can be hostile, and the gateway stores nothing about a visit. */
@@ -128,6 +130,11 @@ class VisitApiTest {
         val large = EndlessPages(1_000) { page -> listOf(VisitedItem("$page", VisitedEdition(""), reads = List(100) { VisitedRead(review = review) })) }
         assertTooLarge(large)
         assertEquals((VisitLimits.maxSize(1_000) / 1_005_000).toInt() + 1, large.pages)
+
+        // The review of an opinion counts too.
+        val opinions = EndlessPages(200_000) { page -> List(100) { VisitedItem("$page-$it", VisitedEdition(""), opinion = VisitedOpinion(review = review)) } }
+        assertTooLarge(opinions)
+        assertTrue(opinions.pages in 95..105, "${opinions.pages}")
     }
 
     /** Only the client sees all pages. The user interface needs different IDs. */

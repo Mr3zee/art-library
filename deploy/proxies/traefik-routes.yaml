@@ -1,0 +1,55 @@
+# The routes of proxies/traefik.yaml. Traefik replaces the text between the double braces.
+{{ if env "TLS_DIRECTORY" }}
+tls:
+  certificates:
+    - certFile: /tls/fullchain.pem
+      keyFile: /tls/privkey.pem
+{{ end }}
+http:
+  routers:
+    # For the internet: the document, and the calls of other instances.
+    document:
+      entryPoints: [public]
+      rule: Host(`{{ env "PUBLIC_HOST" }}`) && Path(`/.well-known/art-library`)
+      service: web-app
+      tls: &tls {{ if env "TLS_DIRECTORY" }}{}{{ else }}{ certResolver: acme }{{ end }}
+    federation:
+      entryPoints: [public]
+      rule: Host(`{{ env "PUBLIC_HOST" }}`) && PathPrefix(`/artlibrary.federation.v1.`)
+      service: federation
+      tls: *tls
+    # For the home network or the VPN: the web app. With WEB_APP_PUBLIC, also for the internet.
+    web-app:
+      entryPoints: [private{{ if eq (env "WEB_APP_PUBLIC") "true" }}, public{{ end }}]
+      # /api/v1/ready names the services.
+      rule: Host(`{{ env "PUBLIC_HOST" }}`) && !Path(`/api/v1/ready`)
+      # Lower than the other two.
+      priority: 1
+      middlewares: [https-only]
+      service: web-app
+      tls: *tls
+
+  middlewares:
+    https-only:
+      headers:
+        customResponseHeaders:
+          Strict-Transport-Security: max-age=31536000
+
+  services:
+    web-app:
+      loadBalancer:
+        serversTransport: art-library
+        servers:
+          - url: http://art-library-web:8480
+    federation:
+      loadBalancer:
+        serversTransport: art-library
+        servers:
+          # HTTP/2 without TLS. The signature of an answer is in the trailers.
+          - url: h2c://art-library-federation:8484
+
+  serversTransports:
+    art-library:
+      forwardingTimeouts:
+        # Shorter than the 75 seconds of the gateway.
+        idleConnTimeout: 60s

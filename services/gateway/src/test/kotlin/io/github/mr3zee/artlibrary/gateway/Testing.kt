@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
@@ -96,13 +97,14 @@ internal fun testGateway(
     friends: FriendsService = unused(),
     visits: VisitService = unused(),
     instanceSettings: InstanceSettingsService = unused(),
+    accountAdministration: AccountAdministrationService = unused(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
-        val backends = Backends(catalog, library, accounts, sharing, friends, visits, instanceSettings, health)
+        val backends = Backends(catalog, library, accounts, sharing, friends, visits, instanceSettings, accountAdministration, health)
         gatewayModule(backends, config, telemetry, limits, publicRequests = publicRequests)
         routing { extraRoutes() }
     }
@@ -112,7 +114,7 @@ internal fun testGateway(
 /** Returns each route of the gateway as `METHOD path`. [parameter] is the value of each path parameter. */
 internal fun gatewayRoutes(parameter: String): List<String> {
     lateinit var nodes: List<RoutingNode>
-    val backends = Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
+    val backends = Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
     testApplication {
         application {
             gatewayModule(backends, testConfig, OpenTelemetry.noop())
