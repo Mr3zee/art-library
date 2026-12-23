@@ -124,14 +124,14 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
 
     private fun GetLibraryResponse.place(position: Int): Place = if (position < 0) CART else shelf(shelves[position].id)
 
-    private data class Values(val date: String, val rating: Int?, val review: String?) {
-        fun toContent() = content(date, rating, review)
+    private data class Values(val date: String, val ratingQuarters: Int?, val review: String?) {
+        fun toContent() = content(date, ratingQuarters, review)
     }
 
     /** Few different values, so equal dates and changes without an effect are frequent. */
     private fun values() = Values(
         date = listOf("2020", "2020-03", "2021-01-05").random(random),
-        rating = listOf(null, 1, 10).random(random),
+        ratingQuarters = listOf(null, 4, 33, 34, 40).random(random),
         review = listOf(null, "Good", "Плохо 👎").random(random),
     )
 }

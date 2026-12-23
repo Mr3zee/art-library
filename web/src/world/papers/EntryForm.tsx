@@ -1,16 +1,20 @@
-import type { EntryView, OpenBookViewModel } from 'art-library-client'
+import type { EntryView, OpenBookViewModel, RatingView } from 'art-library-client'
 import { useId, useState, type KeyboardEvent } from 'react'
 import { playSound } from '../../sound/player.ts'
 
 const RATINGS = Array.from({ length: 10 }, (_, index) => index + 1)
 
-/** The printed numbers of a line with the ring of the stamp. */
-export function Numbers({ rating }: { rating: number }) {
+/** The printed number that has the stamp. For 8.75, the stamp is on the 8. */
+const stampedNumber = (rating: RatingView | null | undefined) => (rating ? Math.floor(rating.quarters / 4) : null)
+
+/** The printed numbers of a line with the ring of the stamp. A rating with a quarter has its complete text in the ring. */
+export function Numbers({ rating }: { rating: RatingView }) {
+  const stamped = stampedNumber(rating)
   return (
-    <span className="page-rating" role="img" aria-label={`Rated ${String(rating)} of 10`}>
+    <span className="page-rating" role="img" aria-label={`Rated ${rating.text} of 10`}>
       {RATINGS.map((value) => (
-        <i key={value} data-stamped={value === rating}>
-          {value}
+        <i key={value} data-stamped={value === stamped} data-quarter={value === stamped && rating.quarters % 4 !== 0}>
+          {value === stamped ? rating.text : value}
         </i>
       ))}
     </span>
@@ -67,7 +71,7 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
       <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
         {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, or a year')}
       </p>
-      <Stamps rating={entry.rating ?? null} model={model} onStamp={onStamp} />
+      <Stamps rating={entry.rating} model={model} onStamp={onStamp} />
       <div className="entry-review">
         {/* The same text without the field gives the height, and the picture of the page shows it. */}
         <span aria-hidden data-ink dir="auto">
@@ -116,20 +120,21 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
 }
 
 /** The ten numbers as places for the stamp. The arrow keys go from one to the next, and a digit stamps its number. */
-function Stamps({ rating, model, onStamp }: { rating: number | null; model: OpenBookViewModel; onStamp: (element: HTMLElement) => void }) {
-  const [active, setActive] = useState(rating ?? 1)
+function Stamps({ rating, model, onStamp }: { rating: EntryView['rating']; model: OpenBookViewModel; onStamp: (element: HTMLElement) => void }) {
+  const stamped = stampedNumber(rating)
+  const [active, setActive] = useState(stamped ?? 1)
   /** The number that the user stamped last. Its ink lands together with the stamp. */
   const [landing, setLanding] = useState<number | null>(null)
   const press = (value: number, element: HTMLElement | null) => {
     setActive(value)
-    if (value === rating) {
+    if (value === stamped) {
       setLanding(null)
       playSound('paper')
       model.stampRating(null)
       return
     }
     setLanding(value)
-    model.stampRating(value)
+    model.stampRating(value * 4)
     if (element) onStamp(element)
   }
   const onKeyDown = (event: KeyboardEvent<HTMLElement>) => {
@@ -143,7 +148,7 @@ function Stamps({ rating, model, onStamp }: { rating: number | null; model: Open
       buttonOf(next)?.focus({ preventScroll: true })
     } else if (digit !== null) {
       buttonOf(digit)?.focus({ preventScroll: true })
-      if (digit !== rating) press(digit, buttonOf(digit))
+      if (digit !== stamped) press(digit, buttonOf(digit))
     } else return
     event.preventDefault()
   }
@@ -155,10 +160,11 @@ function Stamps({ rating, model, onStamp }: { rating: number | null; model: Open
           <button
             key={value}
             type="button"
-            aria-label={`${String(value)} of 10`}
-            aria-pressed={value === rating}
+            aria-label={`${value === stamped && rating ? rating.text : String(value)} of 10`}
+            aria-pressed={value === stamped}
             tabIndex={value === active ? 0 : -1}
-            data-stamped={value === rating}
+            data-stamped={value === stamped}
+            data-quarter={value === stamped && !!rating && rating.quarters % 4 !== 0}
             data-landing={value === landing}
             onFocus={() => {
               setActive(value)
@@ -167,7 +173,7 @@ function Stamps({ rating, model, onStamp }: { rating: number | null; model: Open
               press(value, event.currentTarget)
             }}
           >
-            {value}
+            {value === stamped && rating ? rating.text : value}
           </button>
         ))}
       </span>

@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.Attempt
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.PartialDate
+import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.toWords
@@ -23,7 +24,7 @@ internal data class ReadKey(val itemId: String, val readId: String?, val removed
  */
 internal data class ReadInput(
     val date: String = "",
-    val rating: Int? = null,
+    val rating: Rating? = null,
     val review: String = "",
     val showsDateProblem: Boolean = false,
     val attempt: Attempt<ReadRequest>? = null,
@@ -38,7 +39,7 @@ internal data class ReadInput(
     fun toRequest(): ReadRequest? {
         val date = parseTypedDate(date).valueOrNull() ?: return null
         val review = validateReview(review).valueOrNull() ?: return null
-        return ReadRequest(date.toString(), rating, review.ifEmpty { null })
+        return ReadRequest(date.toString(), rating?.quarters, review.ifEmpty { null })
     }
 }
 
@@ -56,7 +57,7 @@ internal data class ReadInput(
 data class ReadDraft(
     val readId: String?,
     val date: String,
-    val rating: Int?,
+    val rating: Rating?,
     val review: String,
     val understoodDate: String?,
     val dateProblem: String?,

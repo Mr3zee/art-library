@@ -6,6 +6,8 @@ import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
 import io.github.mr3zee.artlibrary.client.library.UNSAVED_READ_ID
+import io.github.mr3zee.artlibrary.client.library.rating
+import io.github.mr3zee.artlibrary.domain.Rating
 
 /**
  * A book. The lengths are in millimeters and the colors are `#rrggbb`.
@@ -69,7 +71,17 @@ class RibbonView internal constructor(ribbon: Ribbon) {
 class ReadView internal constructor(read: BookRead) {
     val id: String = read.id
     val date: String = read.date
-    val rating: Int? = read.rating
+    val rating: RatingView? = read.rating?.let(::RatingView)
     val review: String? = read.review
     val isSaving: Boolean = read.id == UNSAVED_READ_ID
+}
+
+/**
+ * @property quarters 4 to 40: the rating times 4
+ * @property text the rating for the user, for example `8` or `8.75`
+ */
+@JsExport
+class RatingView internal constructor(rating: Rating) {
+    val quarters: Int = rating.quarters
+    val text: String = rating.text
 }

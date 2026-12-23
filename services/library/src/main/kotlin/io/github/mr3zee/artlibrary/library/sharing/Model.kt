@@ -46,7 +46,7 @@ data class SharedItem(
 )
 
 /** A value is `null` when it doesn't exist or when its switch is off. */
-data class SharedRead(val date: String?, val rating: Int?, val review: String?)
+data class SharedRead(val date: String?, val ratingQuarters: Int?, val review: String?)
 
 /**
  * A part of the visible items.

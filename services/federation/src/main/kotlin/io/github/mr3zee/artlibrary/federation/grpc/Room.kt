@@ -300,7 +300,7 @@ private fun BuiltInStatus.toShared(): SharedBuiltInStatus = when (this) {
 internal fun LibraryRead.toShared() = SharedRead {
     val read = this@toShared
     if (read.presence.hasDate) date = read.date
-    if (read.presence.hasRating) rating = read.rating
+    if (read.presence.hasRatingQuarters) ratingQuarters = read.ratingQuarters
     if (read.presence.hasReview) review = read.review
 }
 

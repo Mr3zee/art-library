@@ -219,7 +219,7 @@ class LargeLibraryTest {
             FROM generate_series(1, $count) number
             RETURNING id
         )
-        INSERT INTO read (id, item_id, date, rating, review)
-        SELECT gen_random_uuid(), id, '2020-03', 8, $review FROM new_item
+        INSERT INTO read (id, item_id, date, rating_quarters, review)
+        SELECT gen_random_uuid(), id, '2020-03', 32, $review FROM new_item
     """.trimIndent()
 }

@@ -203,6 +203,6 @@ private fun ResultRow.toItem(reads: List<Read>) = Item(
 private fun ResultRow.toRead() = Read(
     id = this[ReadTable.id],
     date = this[ReadTable.date],
-    rating = this[ReadTable.rating]?.toInt(),
+    ratingQuarters = this[ReadTable.ratingQuarters]?.toInt(),
     review = this[ReadTable.review],
 )

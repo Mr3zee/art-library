@@ -35,7 +35,7 @@ class VisitApiTest {
     }
 
     private fun item(id: String, status: StatusRef? = null, reads: Int = 0) =
-        VisitedItem(id, VisitedEdition(id), status, reads = List(reads) { VisitedRead(rating = 1) })
+        VisitedItem(id, VisitedEdition(id), status, reads = List(reads) { VisitedRead(ratingQuarters = 4) })
 
     private fun room(vararg shelves: Int, cart: Int? = null) = VisitedRoom(
         "Kim", shelves.mapIndexed { index, count -> VisitedShelf("s$index", "Shelf", count) }, cart, shelves.sum() + (cart ?: 0),
@@ -49,8 +49,8 @@ class VisitApiTest {
     fun putsThePagesTogether() = runTest {
         val api = Pages(
             { VisitPage("v", room(1, 0, 2, cart = 1), items = listOf(item("1"), item("2", reads = 2)), nextPage = "p1") },
-            { VisitPage("v", firstItem = 2, continuedReads = List(3) { VisitedRead(rating = 2) }, nextPage = "p2") },
-            { VisitPage("v", firstItem = 2, continuedReads = List(1) { VisitedRead(rating = 3) }, items = listOf(item("3"), item("4"))) },
+            { VisitPage("v", firstItem = 2, continuedReads = List(3) { VisitedRead(ratingQuarters = 8) }, nextPage = "p2") },
+            { VisitPage("v", firstItem = 2, continuedReads = List(1) { VisitedRead(ratingQuarters = 12) }, items = listOf(item("3"), item("4"))) },
         )
         val pages = mutableListOf<Int>()
         val library = assertNotNull(api.visit("f") { pages += it.firstItem }.library)
@@ -58,7 +58,7 @@ class VisitApiTest {
         assertEquals(listOf(0, 2, 2), pages)
         assertEquals(listOf(listOf("1"), emptyList(), listOf("2", "3")), library.shelves.map { it.itemIds })
         assertEquals(listOf("4"), library.cart)
-        assertEquals(listOf(1, 1, 2, 2, 2, 3), library.items[1].reads.map { it.rating })
+        assertEquals(listOf(4, 4, 8, 8, 8, 12), library.items[1].reads.map { it.ratingQuarters })
     }
 
     @Test

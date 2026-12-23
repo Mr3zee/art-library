@@ -111,7 +111,7 @@ private const val MAX_REVIEW = 10_000
 private const val MAX_COLORS = 5
 private val PAGES = 1..100_000
 private val MILLIMETERS = 1..2_000
-private val RATINGS = 1..10
+private val RATING_QUARTERS = 4..40
 internal val COVER_SIDE = 1..2_000
 
 private val ID = Regex("[A-Za-z0-9-]{1,36}")
@@ -264,7 +264,7 @@ private fun SharedStatus.isKnown(): Boolean = when (val kind = kind) {
 private fun SharedRead.cleaned() = SharedRead {
     val read = this@cleaned
     if (read.presence.hasDate && isDate(read.date)) date = read.date
-    if (read.presence.hasRating && read.rating in RATINGS) rating = read.rating
+    if (read.presence.hasRatingQuarters && read.ratingQuarters in RATING_QUARTERS) ratingQuarters = read.ratingQuarters
     if (read.presence.hasReview) cut(cleanLines(read.review), MAX_REVIEW)?.let { review = it }
 }
 

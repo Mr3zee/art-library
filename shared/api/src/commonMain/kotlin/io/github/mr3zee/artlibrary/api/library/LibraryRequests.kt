@@ -40,8 +40,8 @@ data class SetFormatRequest(val format: BookFormat?)
 data class ReadRequest(
     /** `2015`, `2015-03`, or `2015-03-14`. */
     val date: String,
-    /** 1 to 10. */
-    val rating: Int? = null,
+    /** 4 to 40: the rating times 4. */
+    val ratingQuarters: Int? = null,
     /** At most 10,000 characters. A blank review becomes `null`. */
     val review: String? = null,
 )

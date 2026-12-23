@@ -34,7 +34,7 @@ export function describeBook(book: BookView): string {
     book.authors.length > 0 ? `${book.title} by ${book.authors.join(', ')}` : book.title,
     book.ribbon && statusName(book.ribbon),
     read && `last read ${dateText(read.date)}`,
-    read?.rating && `rated ${String(read.rating)} of 10`,
+    read?.rating && `rated ${read.rating.text} of 10`,
   ]
     .filter(Boolean)
     .join(', ')

@@ -149,6 +149,6 @@ private fun SharedItem.toProto() = ProtoSharedItem {
 private fun SharedRead.toProto() = ProtoSharedRead {
     val read = this@toProto
     read.date?.let { date = it }
-    read.rating?.let { rating = it }
+    read.ratingQuarters?.let { ratingQuarters = it }
     read.review?.let { review = it }
 }
