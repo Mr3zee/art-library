@@ -19,7 +19,8 @@ import java.util.concurrent.atomic.AtomicInteger
  */
 object TestPostgres : PostgresServer({ withTmpFs(mapOf("/var/lib/postgresql" to "rw,size=$DATA_LIMIT")) })
 
-private const val DATA_LIMIT = "512m"
+/** `LargeLibraryTest` needs 360 MB, and all other tests need less than 200 MB. */
+private const val DATA_LIMIT = "1g"
 
 /** A Postgres container that keeps its port and its data between [stop] and [restart]. Its data is on the disk, because a stop clears the memory. */
 class RestartablePostgres : PostgresServer({ portBindings = listOf("${ServerSocket(0).use { it.localPort }}:5432") }), AutoCloseable {
