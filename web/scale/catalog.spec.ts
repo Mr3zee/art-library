@@ -309,7 +309,8 @@ test('the shelves go to the place of a new book, but a list does not pull them a
   await card(page).getByRole('button', { name: 'Shelf 12', exact: true }).click()
   await expect(slip(page)).toContainText('is on the shelf Shelf 12.')
   await rest(page)
-  const scroll = () => page.evaluate(() => Math.round(window.room.scroll.bookcase))
+  /** The stop of the travel. The shelves themselves settle for a while. */
+  const scroll = () => page.evaluate(() => window.room.engine.travels.bookcase.target)
   expect(await scroll()).toBeGreaterThan(0)
   expect(await findProblems(page)).toEqual([])
   await openDrawer(page)
