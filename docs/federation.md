@@ -1847,6 +1847,7 @@ Rules of this implementation:
 - **An ID belongs to an address.** Two instances can select the same ID. When two users have a record with one ID and one friend, a read
   with this ID gets `NOT_FRIENDS`.
 - **A held message stops nobody.** A message for an old key waits, and the messages of a later friendship go out before it.
+- **A rotation while a message waits in the inbox:** the message counts as one with the new key, because a proof connects the two keys.
 - **No message leaves during a recheck.** Otherwise a short attack on DNS gets the names and the IDs in a message, before any pause.
 - **Order of the locks:** the accounts, then the domains. A change of a key locks the domain and no account.
 - **Keys of the database** go through a cache. The check of a key takes about 1 ms, so a record with a key made an answer slower than no
@@ -1865,7 +1866,10 @@ Rules of this implementation:
 | The key file, also after a stop in the middle of a rotation | `InstanceKeyTest`, and `InstanceKeyFileTest` in `services/all-in-one` |
 
 `ModelExplorationTest` finds no state with two active friendships under different IDs. The unequal end states without an expiry and a
-block are a letter whose sender has no request any more, and declined requests, which nobody sees.
+block are a letter whose sender has no request any more, and declined requests, which nobody sees. In the random walks, both sides can
+also have a sent request: each request arrived while the other account was paused (P-052).
+
+`RemoteExplorationTest` starts with the seed 1. For other walks, set the variable `WALK_SEED` and run the test with `--rerun`.
 
 | For | Note |
 |---|---|
