@@ -197,7 +197,7 @@ class RemoteRoomTest {
     private fun readUntilTheEnd(itemCount: Int, page: (index: Int) -> ReadSharedLibraryResponse): Pair<Int, RemotePage?> {
         var place: RemotePlace? = null
         var pages = 0
-        while (pages < 100_000) {
+        while (pages < 1_000) {
             val start = if (place == null) first(itemCount, listOf(shelf("s", itemCount)), next = token) else start {
                 firstItem = place!!.sentItems
                 nextPageToken = token

@@ -21,6 +21,8 @@ import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterResponse
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
@@ -44,6 +46,9 @@ class RealLibraryTest {
     private class Visit(val shared: SharedLibraryServiceImpl, val sharing: SharingService, val eve: Stranger, val id: Uuid, val account: String) {
         val outlines = AtomicInteger()
         val editions = AtomicInteger()
+
+        /** Runs before each comparison of the sharing counter. */
+        var beforeCounter: suspend () -> Unit = {}
 
         suspend fun page(token: ByteString?): SharedPageStart {
             val request = ReadSharedLibraryRequest {
@@ -108,6 +113,11 @@ class RealLibraryTest {
                 val countingLibrary = object : SharingService by sharing {
                     override suspend fun getSharedOutline(message: GetSharedOutlineRequest) =
                         sharing.getSharedOutline(message).also { visit.outlines.incrementAndGet() }
+
+                    override suspend fun getSharingCounter(message: GetSharingCounterRequest): GetSharingCounterResponse {
+                        visit.beforeCounter()
+                        return sharing.getSharingCounter(message)
+                    }
                 }
                 val countingCatalog = object : CatalogService by catalog {
                     override suspend fun getEditions(message: GetEditionsRequest) =
@@ -156,6 +166,16 @@ class RealLibraryTest {
         assertEquals(5 * (items.size - 1), editions.get())
         // The first pages have their own limit.
         assertEquals(items.size - 1, page(null).library.itemCount)
+    }
+
+    /** The owner changes the library after the read of the items, so only the checks of the counter find it. */
+    @Test
+    fun aChangeDuringAPageCountsToo() = test {
+        val token = page(null).nextPageToken
+        beforeCounter = ::changeNothingVisible
+        val results = results(token, 40)
+        assertTrue(results.getValue(FederationError.RATE_LIMITED) >= 20, "$results")
+        assertEquals(30, outlines.get())
     }
 
     /** A token from before the change gives a token from after it. */
