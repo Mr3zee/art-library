@@ -52,7 +52,7 @@ The design is [Friends and federation](federation.md).
 | F10 | Library and covers from another instance, in signed pages | F6, F9 | Done |
 | F11 | Administrator routes, web UI, self-test | F5, F8 | The routes and the self-test are done. The web UI waits for F5. |
 | F12 | Key backup and restore, upgrade of existing instances | F5, F8 | The commands, the scripts, and the guide are done. The letter and the hints in the room come with the web packages. |
-| F13 | Deployment, two public paths, draft guides | F10, F11, F12 | Planned |
+| F13 | Deployment, two public paths, draft guides | F10, F11, F12 | The server setup, the test with two instances, the proxies, the metrics, and the guides are done on a branch. Security review 2 runs. |
 | F14 | Security review 2: exposed deployment, and F10 to F12 | F13 | Planned |
 | F15 | Internet trial, final guides | F14 | Planned |
 | F16 | End-to-end and compatibility tests | F7, F13 | Planned |
@@ -61,10 +61,10 @@ The design is [Friends and federation](federation.md).
 
 | ID | Package | Needs | State |
 |---|---|---|---|
-| L1 | Library model 2: ratings in steps of 0.25 (P-067), a read without a date (P-069), a rating and a review without a read (P-076), a private notes field (P-075), and the editing defaults of P-064. Contracts, database, `library`, the view models, and the filter for friends. Steps L1a to L1d in [Library model 2](library-model-2.md). | F10, WP5b-2 | L1a and L1b are done. L1c and L1d are planned. |
+| L1 | Library model 2: ratings in steps of 0.25 (P-067), a read without a date (P-069), a rating and a review without a read (P-076), a private notes field (P-075), and the editing defaults of P-064. Contracts, database, `library`, the view models, and the filter for friends. Steps L1a to L1d in [Library model 2](library-model-2.md). | F10, WP5b-2 | L1a, L1b, and L1c are done. L1d is in progress. |
 | L2 | Library model 2 in the room: the rating stamp and the sticker with steps of 0.25, the empty date line, the rating of a book without a read, the private notes on the library card, and the reads from the newest to the oldest (P-097) | L1, WP5b-2 | Planned |
 | F17 | Friends follow-ups: the list of open invite links with revoke (P-057), the notice for an invite with a wrong key (P-058), and the copy of a friend's book with the friend's data (P-060) | F10, F11 | The services and the client API are done. The address book in the room comes with F5 and F7. |
-| A1 | Administrator actions on an account: turn off, delete, a one-time link for a new password, and the letter in the room (P-079) | F11 | Planned |
+| A1 | Administrator actions on an account: turn off, delete, a one-time link for a new password, and the letter in the room (P-079) | F11 | The services and the client API are done on a branch. A security review runs. |
 | I0 | The delivery crate at the door and the state "waiting for a place" of a book. A list of ISBNs from the card catalog delivers into the crate (P-095). The import uses the same crate. | L1, WP5b-2 | Planned |
 | I1 | Import: the design with the answers P-068 to P-077, then the Goodreads file, the delivery crate, and the delivery book | I0, L1, L2 | Planned |
 | I2 | Continuous sync with Hardcover, with an app of each instance owner (P-074), and the slip in the book (P-073) | I1 | Planned |
