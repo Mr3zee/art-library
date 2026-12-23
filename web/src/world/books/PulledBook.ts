@@ -354,9 +354,11 @@ export class PulledBook {
     const middle = y + (0.5 - READING_Y) * (height / nearer)
     const { position, rotation } = this.group
     const size = mix(1, scale, turn)
+    // A book of the cart passes the crate at once.
+    const near = this.field.placeOf(book.itemId)?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
     // The book grows while it turns, and its back must not go into the shelf again.
-    const clear = mix(FRONT_MM, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + size * book.widthMm * Math.cos((Math.PI / 2) * turn)
-    const front = pose.z + out * (FRONT_MM + own - pose.z)
+    const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + size * book.widthMm * Math.cos((Math.PI / 2) * turn)
+    const front = pose.z + out * (near + own - pose.z)
     position.set(
       mix(pose.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
       mix(pose.y, middle - (book.heightMm * scale) / 2, turn),

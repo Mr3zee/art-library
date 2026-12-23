@@ -24,6 +24,8 @@ export interface Sides {
 const SLACK_MM = 0.3
 const SWEEPS = 3
 const LEAN_STEPS = 7
+/** The foot of a book that turns slides this much at most in one step. */
+const GIVE_MM = 2
 
 /** The right face of a book: its distance from `x` at a height. */
 function rightAt({ lean, thickness }: Standing, y: number): number {
@@ -76,24 +78,35 @@ function moveX(book: RowBook, before: RowBook | undefined, after: RowBook | unde
   else book.x = Math.min(book.x, Math.max(book.wantedX, low))
 }
 
+/**
+ * Turns a book as far as its neighbors let it. Its foot gives way a little for that: a book that leans on another one and
+ * has a third one at its foot can stand up only when it also slides.
+ */
 function moveLean(book: RowBook, before: RowBook | undefined, after: RowBook | undefined, sides: Sides | null) {
-  const start = book.lean
-  const inside = () => {
-    const left = before ? before.x + spaceBetween(before, book) - book.x : -Infinity
-    const right = after ? book.x + spaceBetween(book, after) - after.x : -Infinity
-    return Math.max(left, right, sides ? sides.left - headLeft(book) : -Infinity, sides ? headRight(book) - sides.right : -Infinity)
+  const { x, lean } = book
+  /** Puts the book at the nearest free place with this lean. @returns `false` when there is none */
+  const turn = (share: number): boolean => {
+    book.lean = lean + (book.wantedLean - lean) * share
+    book.x = x
+    const low = Math.max(before ? before.x + spaceBetween(before, book) : -Infinity, sides ? sides.left + x - headLeft(book) : -Infinity)
+    const high = Math.min(after ? after.x - spaceBetween(book, after) : Infinity, sides ? sides.right + x - headRight(book) : Infinity)
+    // A book that is in another one already doesn't go deeper.
+    book.x = Math.max(low - slack, Math.min(high + slack, x))
+    return book.x >= low - slack && book.x <= high + slack && Math.abs(book.x - x) <= GIVE_MM
   }
-  const most = Math.max(SLACK_MM, inside())
-  book.lean = book.wantedLean
-  if (inside() <= most) return
+  let slack = SLACK_MM
+  if (!turn(0)) {
+    const [left, right] = [before ? before.x + spaceBetween(before, book) - x : 0, after ? x + spaceBetween(book, after) - after.x : 0]
+    slack = Math.max(SLACK_MM, left, right)
+  }
+  if (turn(1)) return
   let [low, high] = [0, 1]
   for (let step = 0; step < LEAN_STEPS; step++) {
     const share = (low + high) / 2
-    book.lean = start + (book.wantedLean - start) * share
-    if (inside() <= most) low = share
+    if (turn(share)) low = share
     else high = share
   }
-  book.lean = start + (book.wantedLean - start) * low
+  if (!turn(low)) Object.assign(book, { x, lean })
 }
 
 /** The gap for a book is open: the books that belong to its left and to its right are there. */

@@ -136,7 +136,7 @@ export class BookInstances {
     // The furniture cuts only the books on its boards, and the ones that come from a hidden board or go there.
     const isCut = actor.mode === 'flight' && actor.isCut
     const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
-    const number = isCut ? AREAS.indexOf(area) + CUT : isOnBoard ? AREAS.indexOf(area) : FREE
+    const number = isCut ? AREAS.indexOf(actor.cutArea) + CUT : isOnBoard ? AREAS.indexOf(area) : FREE
     const variation = book.variation / 10_000
     this.cases[actor.binding].traits.setXYZW(actor.index, variation, wearOf(book), isGilded(book) ? 1 : 0, number + (actor.hasFocus ? FOCUS : 0))
     this.pages.traits.setW(actor.pageIndex, number)

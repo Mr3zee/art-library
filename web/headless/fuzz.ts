@@ -32,7 +32,7 @@ for (let seed = first; seed <= last; seed++) {
     const time = await room.rest()
     longest = Math.max(longest, time)
     const { collisions } = check.stop()
-    if (time === Infinity) { bad++; log(`STUCK ${String(books)}/${String(seed)}/${String(round)} ${trail.join()} ${engine.field.visible.filter((e) => e.mode !== 'shelf').map((e) => `${e.place.book.title.slice(0, 10)}: ${e.phase}`).join('; ')}`); break }
+    if (time === Infinity) { bad++; log(`STUCK ${String(books)}/${String(seed)}/${String(round)} ${trail.join()} ${engine.field.visible.filter((e) => e.mode !== 'shelf').map((e) => `${e.place.book.title.slice(0, 10)}: ${e.phase}`).join('; ')} next ${String((engine as never as { next: unknown[] }).next.length)} pulled ${String(engine.pulled.awayId)} motions ${[...(engine.motor as never as { motions: Map<{ toString: () => string }, boolean> }).motions.keys()].map((m) => m.toString().slice(0, 90).replace(/\s+/g, ' ')).join(' ## ')}`); break }
     if (collisions.length > 0) bad++
     for (const c of collisions.slice(0, 4)) log(`SOAK ${String(books)}/${String(seed)}/${String(round)} ${trail.join()} | ${c.first} | ${c.second}: ${c.depth.toFixed(1)} mm at ${c.at.toFixed(2)}, ${String(c.samples)} (${c.phases}) ${String(c.place)}`)
   }

@@ -88,6 +88,8 @@ export class Engine {
   private view: BookcaseView | null = null
   /** The next states of the library. They wait until the motions before them end. */
   private readonly next: BookcaseView[] = []
+  /** The motions play faster while a state of the library waits for them. */
+  private pace = 1
   /** The reader wants this book. It waits until its board has its last state. */
   private wanted: BookView | null = null
   private items: readonly Item[] = []
@@ -169,9 +171,7 @@ export class Engine {
     duster.isHookFree = () => !this.field.isInUse(room.duster.x - HOOK_MM, room.duster.x + HOOK_MM)
     doors.canClose = () => this.field.isFrontFree
     this.field.isWayFree = (depth, isGroup) => !doors.isTurning && (depth === 0 || duster.makeWay(depth, isGroup))
-    this.field.onHiddenDrop = ({ area, board }) => {
-      this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
-    }
+    this.field.isStill = (area) => !this.travels[area].isMoving
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
       body.group.name = name
@@ -320,7 +320,9 @@ export class Engine {
   }
 
   private move(seconds: number, frameMs: number) {
-    this.motor.tick(seconds, frameMs)
+    this.pace += ((this.next.length > 0 ? HURRY : 1) - this.pace) * Math.min(1, seconds / HURRY_SECONDS)
+    this.field.pace = this.pace
+    this.motor.tick(seconds * this.pace, frameMs)
     this.objects.doors.check()
     this.objects.duster.check()
     if (this.next.length > 0) this.takeNext()
@@ -389,7 +391,6 @@ export class Engine {
 
   private takeNext() {
     while (this.next[0] && this.show(this.next[0])) this.next.shift()
-    this.field.isInHurry = this.next.length > 0
   }
 
   /** @returns `false` when the state must wait */
@@ -407,14 +408,16 @@ export class Engine {
     for (const placed of view.cart.books) put({ book: placed.book, placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     const heldId = view.heldItemId ?? null
+    this.travels.bookcase.setLimit(room.row, plan.rows - room.visibleRows)
+    this.travels.cart.setLimit(room.row, planCart(view.cart.boards, room, tokens).boards - this.cart.rows)
+    // The user sees where the book from the hand or from the crate lands.
+    for (const place of this.field.landingsOf({ boards, heldId })) this.revealBoard(place)
     if (!this.field.canArrange({ boards, heldId })) return false
     this.plan = plan
     this.cart = planCart(view.cart.boards, room, tokens)
     this.buildBoards()
     this.objects.labels.arrange(this.plan.sections, view.shelves, this.density)
     this.objects.doors.arrange(this.plan.ends, this.plan.rows)
-    this.travels.bookcase.setLimit(room.row, this.plan.rows - room.visibleRows)
-    this.travels.cart.setLimit(room.row, this.cart.boards - this.cart.rows)
     for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
     this.field.arrange(
       {
@@ -459,9 +462,13 @@ export class Engine {
   reveal(itemId: string) {
     const place = this.field.placeOf(itemId)
     if (!place) return
-    const { board, area, x, book } = place
-    this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
+    const { x, book } = place
+    this.revealBoard(place)
     this.rig.reveal(x, x + book.thicknessMm)
+  }
+
+  private revealBoard({ area, board }: Pick<Place, 'area' | 'board'>) {
+    this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
   }
 
   /** The book nearest to another one on the visible boards at the end of the travel, or `null` when that one is visible. */
@@ -513,7 +520,7 @@ export class Engine {
     const place = this.field.placeOf(itemId)
     if (this.next.length > 0 || !this.field.isOnBoard(itemId)) return false
     if (!place) return true
-    this.travels[place.area].reveal(place.board, place.area === 'cart' ? this.cart.rows : this.room.visibleRows)
+    this.revealBoard(place)
     return !this.travels[place.area].isMoving
   }
 
@@ -704,6 +711,10 @@ export class Engine {
 }
 
 const VEIL_Z = 96
+/** While the next state of the library waits, the motions before it play this much faster. */
+const HURRY = 2
+/** The speed of the motions changes softly, in this part of a second. */
+const HURRY_SECONDS = 0.08
 /** The duster on its hook takes this much space to each side. */
 const HOOK_MM = 40
 

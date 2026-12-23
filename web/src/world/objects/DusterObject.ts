@@ -272,6 +272,8 @@ export class DusterObject implements Body {
   private stepSweep(seconds: number) {
     const box = this.sweepBox
     if (this.state !== 'sweep' || !box) return
+    // It comes in front of the books that are on their way first.
+    if (this.sweepTime === 0 && this.z.value < this.depth - NEAR_DEPTH_MM) return
     this.sweepTime += seconds / (tokens['motion.sweep'] / 1000)
     if (this.sweepTime >= 1) {
       this.goHome()
@@ -304,7 +306,7 @@ export class DusterObject implements Body {
    * @returns `true` when it isn't in their way
    */
   makeWay(depth: number, isDusted: boolean): boolean {
-    if (this.state === 'sweep') return isDusted
+    if (this.state === 'sweep') return isDusted && this.sweepTime > 0
     if (this.state === 'hook' && this.z.value - this.hook.z < 0.5 && !this.isWaiting) return true
     if (this.depth < depth) this.depth = depth
     this.motor.start(this.step)
@@ -330,7 +332,7 @@ export class DusterObject implements Body {
       this.depth = Math.max(this.depth, this.frontOf())
       this.z.aim(this.depth)
     }
-    const isFree = this.state === 'hook' ? isAtHook || this.z.value > this.depth - NEAR_DEPTH_MM : this.z.value > this.depth - NEAR_DEPTH_MM
+    const isFree = this.state === 'sweep' || (this.state === 'hook' && isAtHook) || this.z.value > this.depth - NEAR_DEPTH_MM
     for (const spring of isFree ? [this.x, this.y, this.z, this.angle, this.shown] : [this.z, this.shown]) isMoving = spring.step(seconds) || isMoving
     // The hook stops the handle, so it can't swing into the wall.
     if (this.z.value < this.hook.z) this.z.hold(this.hook.z, 0)

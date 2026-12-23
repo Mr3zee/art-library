@@ -172,6 +172,7 @@ export class Travel {
 
   /** A finger holds the shelves and moves them by this distance. */
   follow(distance: number) {
+    if (this.isStopped && this.isHeld()) return
     const now = performance.now()
     this.pull = 0
     this.finger ??= [{ at: now, position: this.spring.value }]
