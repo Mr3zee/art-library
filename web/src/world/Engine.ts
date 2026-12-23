@@ -17,6 +17,7 @@ import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, bu
 import { createBodies, type Bodies } from './objects/index.ts'
 import type { Body, Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/ShelfFittings.ts'
+import { outlineOf } from './papers/cutOut.ts'
 import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
 import type { Room } from './room.ts'
@@ -122,7 +123,13 @@ export class Engine {
       this.pulled.coversChanged()
     }
     const changed = this.changeShadows
-    this.field.onChange = changed
+    this.field.onChange = () => {
+      changed()
+      this.papers.uncover(this.field.carried.map((corners) => ({
+        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
+        z: Math.min(...corners.map(({ z }) => z)),
+      })))
+    }
     this.pulled.onChange = changed
     this.rig.onMove = () => {
       this.pulled.place()

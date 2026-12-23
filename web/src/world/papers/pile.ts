@@ -1,5 +1,5 @@
 /** The highest pile of cards on the paper of a list. */
-export const CARD_LIMIT = 40
+export const CARD_LIMIT = 30
 
 /** The cards of the pile: one for each book, or for several books of a long list. The first book has a card already. */
 export function cardsFor(books: number, total: number): number {

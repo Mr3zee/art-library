@@ -189,7 +189,7 @@ export class BookInstances {
     return hit(this.matricesOf(actor), actor.index * 16, ray, actor.place.book)
   }
 
-  /** The matrix and the size of the cover that the graphics card draws, for the tests. */
+  /** The matrix and the size of the cover that the graphics card draws. */
   drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number] } {
     const { sizes } = this.cases[actor.binding]
     return {

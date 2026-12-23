@@ -122,6 +122,8 @@ export class Load {
 }
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
+/** The way back is a little faster. */
+const STORE_SECONDS = (tokens['motion.emerge'] / 1000) * 0.85
 const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 
 /** A book near the view, with its motions. */
@@ -326,7 +328,12 @@ export class Actor {
     this.load?.readPose(aside, this, this.goal, this.way)
     for (const key of ['x', 'y', 'z', 'tip', 'lean', 'yaw'] as const) aside[key] = pose[key] - aside[key]
     this.fly('store', isOnWay ? 0 : delay)
-    if (this.flight) this.flight.duration = (tokens['motion.emerge'] / 1000) * 0.85
+    if (this.flight) this.flight.duration = STORE_SECONDS
+  }
+
+  /** The seconds that this book is ahead of one that leaves its board now for the same drawer. */
+  get lead(): number {
+    return (1 - this.way) * STORE_SECONDS
   }
 
   /** The library keeps the book after all, so it turns around. */
@@ -347,6 +354,11 @@ export class Actor {
   /** The book is on its way out of its row, and its neighbors must wait. */
   get isInGap(): boolean {
     return this.isStored && this.way > WAY.turned
+  }
+
+  /** The book is in the air in front of the furniture. */
+  get isCarried(): boolean {
+    return (this.isEmerging || this.isStored) && this.way < WAY.inside
   }
 
   /** The drawer must be open for this book. */
@@ -494,9 +506,11 @@ export class Actor {
   /** Moves the book on the way between its drawer and its board, in the one direction or in the other. */
   private stepCarry(seconds: number, flight: Flight): boolean {
     const { goal, pose, aside } = this
-    if (flight.time < flight.delay) return false
     const isBack = flight.kind === 'store'
-    const step = flight.time === Infinity ? 1 : seconds / flight.duration
+    const isWaiting = flight.time < flight.delay
+    if (isWaiting && !isBack) return false
+    // A book that waits for its turn stays on its board, also when the shelves move.
+    const step = isWaiting ? 0 : flight.time === Infinity ? 1 : seconds / flight.duration
     this.way = Math.min(1, Math.max(0, this.way + (isBack ? -step : step)))
     goal.lean = 0
     this.load?.readPose(pose, this, goal, this.way)

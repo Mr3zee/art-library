@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { open, press, rest, slip, test } from './room.ts'
+import { isbnOf, open, press, rest, slip, test } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRAWER = 2
@@ -98,5 +98,22 @@ test('Control Z takes a new book back into the open drawer', async ({ page }) =>
   const { frames, least, problems } = await back()
   expect(frames).toBeGreaterThan(ENOUGH)
   expect(least).toBeGreaterThan(OPEN)
+  expect(problems).toEqual({})
+})
+
+test('the stacks of a list go through nothing on their way to the cart and back', async ({ page }) => {
+  await open(page)
+  await press(page, `drawer-${String(DRAWER)}`)
+  await page.getByRole('button', { name: /a list/i }).first().click()
+  await page.locator('.catalog-card:not([inert]) textarea').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
+  const there = await watch(page)
+  await choice(page, /on the cart/i).click()
+  await expect(slip(page)).toContainText('40 new books', { timeout: 60_000 })
+  expect((await there()).problems).toEqual({})
+  const back = await watch(page)
+  await slip(page).getByRole('button', { name: 'Take the list back' }).click()
+  await rest(page)
+  const { frames, problems } = await back()
+  expect(frames).toBeGreaterThan(ENOUGH)
   expect(problems).toEqual({})
 })

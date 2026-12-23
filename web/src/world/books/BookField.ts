@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import type { Group, Ray } from 'three'
+import { Matrix4, Vector3, type Group, type Ray } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -237,6 +237,15 @@ export class BookField {
     return true
   }
 
+  /** The corners of each book on its way between a drawer and a board. */
+  get carried(): Vector3[][] {
+    return [...this.moving].filter((actor) => actor.isCarried).map((actor) => {
+      const { matrix, size: [thickness, height, width] } = this.instances.drawnOf(actor)
+      const transform = new Matrix4().fromArray(matrix)
+      return [0, thickness].flatMap((x) => [0, height].flatMap((y) => [-width, 0].map((z) => new Vector3(x, y, z).applyMatrix4(transform))))
+    })
+  }
+
   /** A book is in the drawer, or on its way out or in. */
   get hasBooksInDrawer(): boolean {
     if (this.queue.size > 0) return true
@@ -317,11 +326,20 @@ export class BookField {
     this.hadBooksInDrawer = true
     const byId = new Map(stored.map((actor) => [actor.place.book.itemId, actor]))
     const places = stored.map(({ place }) => place).sort((a, b) => a.area.localeCompare(b.area) || a.board - b.board || a.x - b.x)
-    inLoads(places).forEach((group, order) => {
+    // The books that are still on their way turn around at once. The other ones stay behind them.
+    const pause = tokens['motion.emerge-pause'] / 1000
+    const onWay = stored.filter((actor) => actor.isEmerging)
+    const start = Math.max(0, ...onWay.map((actor) => pause - actor.lead))
+    const isOnWay = new Set(onWay.map((actor) => actor.place))
+    const groups = [...inLoads(places.filter((place) => isOnWay.has(place))), ...inLoads(places.filter((place) => !isOnWay.has(place)))]
+    let order = 0
+    groups.forEach((group) => {
+      const [first] = group
+      const delay = first && isOnWay.has(first) ? 0 : start + order++ * pause
       const actors = group.flatMap(({ book }) => byId.get(book.itemId) ?? [])
       const load = new Load(drawer, actors)
       for (const actor of actors) {
-        actor.store(load, (order * tokens['motion.emerge-pause']) / 1000, this.floorOf(actor.place))
+        actor.store(load, delay, this.floorOf(actor.place))
         this.wake(actor)
       }
     })

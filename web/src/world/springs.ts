@@ -88,6 +88,8 @@ const FAST_FRAMES = 6
 export class Motor {
   /** The value is `true` for a small motion. */
   private readonly motions = new Map<Motion, boolean>()
+  /** Other motions follow these ones, so these ones are the first in each frame. */
+  private readonly leading = new Set<Motion>()
   private fastFrames = 0
   private isLimited = false
   private isTicking = false
@@ -99,6 +101,11 @@ export class Motor {
     const before = this.motions.get(motion)
     this.motions.set(motion, isSmall && before !== false)
     if (before === undefined && (!isSmall || this.timer === undefined)) this.redraw()
+  }
+
+  /** The motion comes before the other ones in each frame, because they read its value. */
+  lead(motion: Motion) {
+    this.leading.add(motion)
   }
 
   /** Draws the next frame without the limit. A change during a tick is in the frame of this tick. */
@@ -125,7 +132,8 @@ export class Motor {
     // Only the frames without the limit show how fast the screen is.
     if (frameMs > 0 && !this.isLimited) this.fastFrames = frameMs < FAST_FRAME_MS ? Math.min(FAST_FRAMES, this.fastFrames + 1) : Math.max(0, this.fastFrames - 1)
     this.isTicking = true
-    for (const motion of this.motions.keys()) if (!motion(seconds)) this.motions.delete(motion)
+    for (const motion of this.leading) if (this.motions.has(motion) && !motion(seconds)) this.motions.delete(motion)
+    for (const motion of this.motions.keys()) if (!this.leading.has(motion) && !motion(seconds)) this.motions.delete(motion)
     this.isTicking = false
     this.isLimited = this.fastFrames === FAST_FRAMES && this.motions.size > 0 && [...this.motions.values()].every(Boolean)
     if (this.motions.size === 0) return

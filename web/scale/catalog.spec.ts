@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
 import { findPaleWords, turnLampOff } from './contrast.ts'
-import { announced, BOOKS, expectStill, findProblems, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
+import { announced, BOOKS, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -18,13 +18,6 @@ const SHELF = 'On a shelf, unread'
 const SHELF_OF_LIST = 'On a shelf, as unread books'
 const word = (page: Page, name: string) => card(page).getByRole('button', { name })
 const line = (page: Page) => card(page).getByLabel('ISBN, title, or author')
-
-/** An ISBN of a book that only the lookup of a large library finds. */
-function isbnOf(number: number) {
-  const digits = `9798${String(number).padStart(8, '0')}`
-  const sum = Array.from(digits).reduce((all, digit, index) => all + Number(digit) * (index % 2 === 0 ? 1 : 3), 0)
-  return `${digits}${String((10 - (sum % 10)) % 10)}`
-}
 
 async function openDrawer(page: Page, drawer = 2) {
   await press(page, `drawer-${String(drawer)}`)
@@ -434,6 +427,28 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
     expect(await slip(page).evaluate((element) => [...element.querySelectorAll('button, p')].filter((part) => part.scrollHeight > part.clientHeight + 3 || part.getBoundingClientRect().bottom > element.getBoundingClientRect().bottom).length)).toBe(0)
   })
 }
+
+test('the words of a list on its way stay on the card with each title', async ({ page }) => {
+  await open(page, 300)
+  await openDrawer(page)
+  await page.getByRole('button', { name: /a list/i }).first().click()
+  await card(page).getByRole('textbox').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
+  await card(page).getByRole('button', { name: /on the cart/i }).click()
+  const stop = card(page).getByRole('button', { name: /stop here/i })
+  await expect(stop).toBeVisible()
+  await expect(card(page)).toHaveAttribute('data-still', 'true')
+  const lost = new Set<string>()
+  let looks = 0
+  while (await stop.isVisible()) {
+    for (const name of await findLostWords(page)) lost.add(name)
+    looks++
+    await page.waitForTimeout(120)
+  }
+  expect(looks).toBeGreaterThan(20)
+  // The card turns over at the end, and it has no words to press then.
+  lost.delete('There is no card.')
+  expect([...lost]).toEqual([])
+})
 
 test('1,000 lines without a book stay on their cards', async ({ page }) => {
   await open(page, 0)

@@ -863,6 +863,16 @@
   white-space: nowrap;
 }
 
+/* The pile of cards lies on the printed lines, and the text is over the 3D scene. So the lines have a gap there. */
+.catalog-text:has(.catalog-count) {
+  --rules: repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--color-paper-rule) calc(var(--line) - 1px) var(--line));
+  background:
+    linear-gradient(var(--color-paper-margin) 0 0) 0 calc(var(--head) - (var(--size-card-line) * 0.091)) / 100% calc(var(--size-card-line) * 0.068) no-repeat,
+    var(--rules) 0 var(--head) / calc(100% - var(--line) * 5.6) calc(var(--line) * 4) no-repeat,
+    var(--rules) 100% var(--head) / calc(var(--line) * 0.7) calc(var(--line) * 4) no-repeat,
+    var(--rules) 0 calc(var(--head) + var(--line) * 4) / 100% calc(var(--line) * 3) no-repeat;
+}
+
 /* The lines with their reasons don't stand on the printed lines. */
 .catalog-text:has(.catalog-failed) {
   background-size: 100% calc(var(--size-card-line) * 0.068), 100% var(--line);

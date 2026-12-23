@@ -3,6 +3,7 @@ import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { smooth } from '../books/pose.ts'
+import { cutOut, type Placement, type Point } from './cutOut.ts'
 import type { Rect } from './rect.ts'
 
 /** Where the middle of a paper is on the window, in CSS pixels. */
@@ -88,6 +89,11 @@ export class Papers {
     for (const paper of this.papers) paper.place()
   }
 
+  /** Cuts the things in front of the papers out of their texts. @param things their outlines on the window, and the depth of their backs */
+  uncover(things: readonly { outline: readonly Point[]; z: number }[]) {
+    for (const paper of this.papers) paper.uncover(things.filter(({ z }) => z > paper.depth).map(({ outline }) => outline))
+  }
+
   /** For the tests. */
   get all(): Paper[] {
     return [...this.papers]
@@ -111,6 +117,8 @@ export class Paper {
   private readonly shiftX = new Spring(0, 0.1, tokens['motion.paper'])
   private readonly shiftY = new Spring(0, 0.1, tokens['motion.paper'])
   private window = { width: window.innerWidth, height: window.innerHeight }
+
+  private at: Placement = { x: 0, y: 0, angle: 0, scaleX: 1, scaleY: 1 }
 
   constructor(spec: PaperSpec, stage: PaperStage) {
     this.spec = spec
@@ -192,6 +200,16 @@ export class Paper {
     return isMoving
   }
 
+  get depth(): number {
+    return this.group.position.z
+  }
+
+  uncover(outlines: readonly (readonly Point[])[]) {
+    const { element, rect } = this.spec
+    const path = cutOut(rect, this.at, outlines)
+    if (element.style.clipPath !== path) element.style.clipPath = path
+  }
+
   readonly place = () => {
     const { rect, element, z, home, unit, tilt = 0, stands } = this.spec
     const start = home()
@@ -219,6 +237,7 @@ export class Paper {
         ? tilt === 0 ? 'none' : `rotate(${tilt.toFixed(4)}rad)`
         : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * Math.cos(turn)).toFixed(4)})`
     element.dataset['still'] = String(isStill)
+    this.at = { x, y, angle, scaleX: scale, scaleY: Math.max(0.001, scale * Math.cos(turn)) }
     element.style.setProperty('--way', value.toFixed(3))
     this.spec.onWay?.(value)
     this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, depth)
