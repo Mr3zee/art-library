@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
 import io.github.mr3zee.artlibrary.catalog.storage.IsbnBatchRepository
 import io.github.mr3zee.artlibrary.catalog.storage.StoredBatch
 import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
+import io.github.mr3zee.artlibrary.common.logText
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.messageFor
@@ -179,7 +180,7 @@ internal class IsbnBatchService(
             val isOutage = failure.isOutage()
             val pause = if (isOutage) backoff.pauseAfter(failure) else backoff.pauseAfter(failure, LONGEST_GROUP_PAUSE)
             if (failure is IOException) {
-                log.warn("{} isn't available. The next attempt is in {}: {}", source.name, pause, failure.withCauses())
+                log.warn("{} isn't available. The next attempt is in {}: {}", source.name, pause, failure.logText())
             } else {
                 log.error("The batch of {} failed. The next attempt is in {}.", source.name, pause, failure)
             }

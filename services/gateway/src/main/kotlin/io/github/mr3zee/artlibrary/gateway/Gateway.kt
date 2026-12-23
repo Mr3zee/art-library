@@ -19,14 +19,12 @@ import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
-import io.ktor.server.request.path
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.netty.channel.ChannelHandlerContext
 import io.netty.handler.timeout.IdleStateEvent
 import io.netty.handler.timeout.IdleStateHandler
 import io.opentelemetry.api.OpenTelemetry
-import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.instrumentation.ktor.v3_0.KtorServerTelemetry
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
@@ -81,9 +79,6 @@ class Gateway private constructor(
     }
 }
 
-private val urlPath = AttributeKey.stringKey("url.path")
-private val urlQuery = AttributeKey.stringKey("url.query")
-
 /** @param config only [GatewayConfig.publicUrl] and [GatewayConfig.webDir] have an effect */
 internal fun Application.gatewayModule(
     backends: Backends,
@@ -98,17 +93,7 @@ internal fun Application.gatewayModule(
     timeLimits = limits
     limitRequestTime(limits)
     // The first plugin, so that the logs of the other plugins have the trace ID.
-    install(KtorServerTelemetry) {
-        setOpenTelemetry(telemetry)
-        attributesExtractor {
-            onStart {
-                val path = request.path()
-                attributes.put(urlPath, loggedPath(path))
-                // The version of a room is the same for all visitors, so it shows whose room it is.
-                if (isPathOfFriend(path)) attributes.put(urlQuery, "")
-            }
-        }
-    }
+    install(KtorServerTelemetry) { setOpenTelemetry(telemetry) }
     install(SecurityHeaders)
     installApiErrors(cookie)
     install(CrossSiteProtection)

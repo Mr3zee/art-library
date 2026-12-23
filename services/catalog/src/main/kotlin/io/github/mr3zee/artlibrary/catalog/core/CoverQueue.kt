@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.catalog.source.SourceRejectedException
 import io.github.mr3zee.artlibrary.catalog.source.SourceStatusException
 import io.github.mr3zee.artlibrary.catalog.storage.CoverDownloadRepository
 import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
+import io.github.mr3zee.artlibrary.common.logText
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import org.slf4j.LoggerFactory
@@ -57,12 +58,14 @@ internal class CoverQueue(
         } catch (e: Throwable) {
             currentCoroutineContext().ensureActive()
             if (e.isPermanent()) {
-                log.warn("The cover {} isn't usable: {}", url, e.message)
+                log.warn("A cover isn't usable: {}", e.logText())
+                log.debug("The address of this cover is {}", url)
                 downloads.remove(id)
                 return PAUSE
             }
             val pause = backoff.pauseAfter(e)
-            log.warn("The cover {} isn't available. The next download is in {}: {}", url, pause, e.withCauses())
+            log.warn("A cover isn't available. The next download is in {}: {}", pause, e.logText())
+            log.debug("The address of this cover is {}", url)
             downloads.fail(id, MAX_ATTEMPTS)
             pause
         }

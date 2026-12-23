@@ -36,6 +36,7 @@ class RealStack(
     mode: RegistrationMode = RegistrationMode.OPEN,
     private val clock: TestClock = TestClock(),
     private val postgres: PostgresServer = TestPostgres,
+    private val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
 ) : AutoCloseable {
     private val coverDir = Files.createTempDirectory("art-library-covers")
@@ -72,7 +73,7 @@ class RealStack(
     fun start() {
         app = AllInOne.start(
             config,
-            OpenTelemetry.noop(),
+            telemetry,
             { config, _ -> runCatalog(config) },
             { config, _ -> runLibrary(config) },
             { config, _ -> runFederation(config) },
@@ -81,19 +82,19 @@ class RealStack(
 
     private fun runCatalog(config: CatalogConfig): CatalogServer {
         web = FakeWeb().apply(sources)
-        catalog = startCatalog(config, OpenTelemetry.noop(), web)
+        catalog = startCatalog(config, telemetry, web)
         catalogConfig = config.copy(grpc = config.grpc.copy(port = catalog.port))
         return catalog
     }
 
     private fun runLibrary(config: LibraryConfig): GrpcService {
-        library = startLibrary(config, OpenTelemetry.noop(), clock)
+        library = startLibrary(config, telemetry, clock)
         libraryConfig = config.copy(grpc = config.grpc.copy(port = library.port))
         return library
     }
 
     private fun runFederation(config: FederationConfig): Federation {
-        federation = startFederation(config, OpenTelemetry.noop(), clock)
+        federation = startFederation(config, telemetry, clock)
         federationConfig = config.copy(grpc = config.grpc.copy(port = federation.port))
         return federation
     }
@@ -128,6 +129,9 @@ class RealStack(
     fun countEditions(): Int = catalogDatabase.connect { connection ->
         connection.createStatement().executeQuery("SELECT count(*) FROM edition").use { it.next(); it.getInt(1) }
     }
+
+    /** Runs [sql] in the database of the library. */
+    fun changeLibrary(sql: String): Unit = libraryDatabase.connect { it.createStatement().execute(sql) }
 
     /** Returns all rows of all tables in the three databases. */
     fun storedData(): Map<String, List<String>> =

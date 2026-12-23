@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.catalog.source
 
 import io.github.mr3zee.artlibrary.catalog.core.BackgroundWork
+import io.github.mr3zee.artlibrary.common.BOOK_SOURCE_ATTRIBUTE
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -45,7 +46,10 @@ internal class SourceHttp(
         followRedirects = false
         install(UserAgent) { agent = userAgent }
         install(HttpTimeout) { connectTimeoutMillis = 3_000 }
-        install(KtorClientTelemetry) { setOpenTelemetry(telemetry) }
+        install(KtorClientTelemetry) {
+            setOpenTelemetry(telemetry)
+            attributesExtractor { onStart { attributes.put(BOOK_SOURCE_ATTRIBUTE, sourceName(request.url.host)) } }
+        }
     }
 
     /** Follows only redirects to the same host. Returns `null` for the status 404. */
@@ -81,7 +85,7 @@ internal class SourceHttp(
         var url = start
         repeat(MAX_REDIRECTS + 1) {
             if (!url.isPlainHttps() || !isAllowedHost(url.host)) {
-                throw SourceRejectedException("The address $url isn't allowed")
+                throw SourceRejectedException("An address at the host ${url.host} isn't allowed")
             }
             if (url.host == OPEN_LIBRARY_HOST) waitForOpenLibrary()
             var result: Result<T>? = null
@@ -95,7 +99,7 @@ internal class SourceHttp(
             }
             result?.let { return it.getOrThrow() }
         }
-        throw SourceRejectedException("The address $start has too many redirects")
+        throw SourceRejectedException("An address at the host ${start.host} has too many redirects")
     }
 
     private suspend fun waitForOpenLibrary() =
@@ -134,6 +138,14 @@ internal class SourceHttp(
         // covers.openlibrary.org redirects to archive.org, and that redirects to a server such as
         // ia800603.us.archive.org.
         private val COVER_HOSTS = setOf("covers.openlibrary.org", "archive.org", "books.google.com")
+
+        /** The covers come from many hosts, so the name doesn't have the host. */
+        private fun sourceName(host: String) = when {
+            host == OPEN_LIBRARY_HOST -> "open_library"
+            host == "www.googleapis.com" -> "google_books"
+            isCoverHost(host) -> "covers"
+            else -> "other"
+        }
 
         private fun isCoverHost(host: String) = host in COVER_HOSTS || host.endsWith(".us.archive.org")
     }

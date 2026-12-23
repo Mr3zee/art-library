@@ -9,7 +9,6 @@ import io.grpc.health.v1.HealthCheckRequest
 import io.grpc.health.v1.HealthCheckResponse.ServingStatus
 import io.grpc.health.v1.invoke
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.application.log
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -19,6 +18,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlin.time.Duration.Companion.seconds
+import org.slf4j.LoggerFactory
+
+private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.Health")
 
 internal fun Route.healthRoutes(backends: Backends) {
     // The gateway process runs.
@@ -35,7 +37,7 @@ internal fun Route.healthRoutes(backends: Backends) {
         if (unavailable.isNotEmpty()) {
             val message = "These services aren't ready: ${unavailable.joinToString()}."
             // An ApiException logs its stack trace, and an orchestrator calls this route every few seconds.
-            call.application.log.warn(message)
+            log.warn(message)
             call.respond(HttpStatusCode.ServiceUnavailable, ApiError(ApiErrorCode.SERVICE_UNAVAILABLE, message))
             return@get
         }

@@ -43,11 +43,12 @@ class TestServer(
     limits: AttemptLimits = AttemptLimits(userName = NO_LIMITS, instance = NO_LIMITS),
     clock: Clock = Clock.System,
     passwords: PasswordHasher = Argon2PasswordHasher(),
+    telemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) : AutoCloseable {
     private val database = TestPostgres.createDatabase()
     private val server = startLibrary(
         LibraryConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), registrationMode = mode, attemptLimits = limits),
-        OpenTelemetry.noop(),
+        telemetry,
         clock,
         passwords,
     )

@@ -7,7 +7,7 @@ import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.QueueClock
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
 import io.github.mr3zee.artlibrary.catalog.core.withActiveTimeoutOrNull
-import io.github.mr3zee.artlibrary.catalog.core.withCauses
+import io.github.mr3zee.artlibrary.common.logText
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
 import io.github.mr3zee.artlibrary.domain.valueOrNull
@@ -63,7 +63,7 @@ internal class OpenLibrary(
         // The record of an edition that Open Library merged into another one.
         if (record.type() == "/type/redirect") {
             val target = record.editionKey("location")
-                ?: throw SourceException("The redirect of $path has no valid location")
+                ?: throw SourceException("The redirect of a merged edition has no valid location")
             edition = http.getJson("$SITE/books/$target.json") ?: return null
         }
         return edition.takeIf { it.type() == "/type/edition" }
@@ -125,7 +125,10 @@ internal class OpenLibrary(
      * only in the records that have it, so another record is an error, for example after a wrong merge.
      */
     private fun JsonObject.isEditionOf(isbn: Isbn13): Boolean = hasIsbn(isbn).also { has ->
-        if (!has) log.warn("The edition {} of Open Library doesn't have the requested ISBN {}", string("key"), isbn)
+        if (!has) {
+            log.warn("An edition of Open Library doesn't have the requested ISBN")
+            log.debug("The edition {} doesn't have the ISBN {}", string("key"), isbn)
+        }
     }
 
     private fun useSingleRequests(): Nothing {
@@ -204,7 +207,7 @@ internal class OpenLibrary(
         try {
             search("key:\"/works/$key\"", limit = 1, WORK_FIELDS).firstOrNull()
         } catch (e: IOException) {
-            log.warn("The search for the work {} failed: {}", key, e.withCauses())
+            log.warn("The search for a work failed: {}", e.logText())
             null
         }
     }

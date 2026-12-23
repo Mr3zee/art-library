@@ -93,7 +93,8 @@ private suspend fun readLibrary(library: LibraryService, catalog: CatalogService
     val editionIds = response.items.map { it.editionId }.distinct()
     val editions = catalog.editions(editionIds)
     if (editions.size < editionIds.size) {
-        log.error("The catalog doesn't have the editions {}", editionIds - editions.map { it.id }.toSet())
+        log.error("The catalog doesn't have {} editions of a library", editionIds.size - editions.size)
+        log.debug("The catalog doesn't have the editions {}", editionIds - editions.map { it.id }.toSet())
     }
     return Library(
         shelves = response.shelves.map { it.toApi() },

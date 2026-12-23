@@ -1,0 +1,185 @@
+package io.github.mr3zee.artlibrary.allinone
+
+import io.github.mr3zee.artlibrary.common.TelemetryRecorder
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import java.net.URI
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpRequest.BodyPublishers
+import java.net.http.HttpResponse.BodyHandlers
+import java.util.Base64
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+private const val AGENT = "canaryagent/1.0"
+private const val SECRET = "canary password"
+private const val SEARCH = "canarysearch"
+private const val STATE = "canarystate"
+
+/** Sends marked values through all services and looks for them in the export and on the console. */
+class TelemetryPrivacyTest {
+    private val http = HttpClient.newHttpClient()
+
+    /** The marked values by name. */
+    private val secrets = linkedMapOf("user agent" to AGENT, "password" to SECRET, "search text" to SEARCH, "trace state" to STATE)
+
+    private inner class Browser(private val url: String) {
+        var cookie = ""
+
+        fun send(method: String, path: String, body: Any? = null, type: String = "application/json", expected: IntRange = 200..299): JsonElement? {
+            val publisher = when (body) {
+                null -> BodyPublishers.noBody()
+                is ByteArray -> BodyPublishers.ofByteArray(body)
+                else -> BodyPublishers.ofString("$body")
+            }
+            val request = HttpRequest.newBuilder(URI("$url$path")).method(method, publisher)
+                .header("User-Agent", AGENT).header("traceparent", "00-${"ab".repeat(16)}-${"cd".repeat(8)}-01").header("tracestate", "a=$STATE")
+                .header("Cookie", cookie).header("Content-Type", type).build()
+            val response = http.send(request, BodyHandlers.ofByteArray())
+            response.header("Set-Cookie")?.let { cookie = it.substringBefore(';') }
+            val text = response.text
+            assertTrue(response.statusCode() in expected, "$method $path: ${response.statusCode()} $text")
+            return if (response.header("Content-Type").orEmpty().startsWith("application/json")) Json.parseToJsonElement(text) else null
+        }
+
+        fun register(name: String, display: String, invite: String? = null) {
+            val code = invite?.let { ""","inviteCode":"$it"""" }.orEmpty()
+            send("POST", "/api/v1/auth/register", """{"userName":"$name","password":"$SECRET","displayName":"$display"$code}""")
+            secrets += "user name $name" to name
+            secrets += "display name $display" to display
+            val token = cookie.substringAfter('=')
+            secrets += "session of $name" to token
+        }
+    }
+
+    private fun JsonElement?.text(vararg path: String): String {
+        var element = checkNotNull(this)
+        for (name in path) element = if (element is JsonArray) element[name.toInt()] else element.jsonObject.getValue(name)
+        return element.jsonPrimitive.content
+    }
+
+    /** Adds each ID, key, and version in an answer. */
+    private fun mark(element: JsonElement?) {
+        when (element) {
+            is JsonObject -> for ((name, value) in element) {
+                if (value is JsonPrimitive && value.isString && value.content.length > 12 &&
+                    (name.endsWith("Id") || name == "id" || name == "version" || name == "code" || name.contains("cover", ignoreCase = true))
+                ) {
+                    secrets["$name ${value.content}"] = value.content
+                }
+                mark(value)
+            }
+            is JsonArray -> element.forEach(::mark)
+            else -> Unit
+        }
+    }
+
+    /** Uses each part of the library, and returns the paths of all requests that a failure can repeat. */
+    private fun useLibrary(ann: Browser, kim: Browser): List<Pair<String, String>> {
+        ann.register("canaryann", "Canary Annabel")
+        kim.register("canarykim", "Canary Kimberly", ann.send("POST", "/api/v1/auth/invites").also(::mark).text("code"))
+        secrets += "ISBN" to MATILDA_ISBN
+        val matilda = ann.send("GET", "/api/v1/books/lookup?isbn=$MATILDA_ISBN").also(::mark).text("edition", "id")
+        ann.send("GET", "/api/v1/books/lookup?isbn=9780306406157", expected = 404..404)
+        secrets += "ISBN of an unknown book" to "9780306406157"
+        ann.send("GET", "/api/v1/books/search?query=$SEARCH")
+        val image = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==",
+        )
+        val cover = ann.send("POST", "/api/v1/covers", image, "image/png").also(::mark)
+        val key = checkNotNull(cover).jsonObject.values.first { it.jsonPrimitive.content.length > 30 }.jsonPrimitive.content
+        secrets += "cover key" to key
+        ann.send("GET", "/api/v1/covers/$key?size=small")
+        secrets += "title" to "Canarytitle"
+        ann.send("POST", "/api/v1/books/manual", """{"title":"Canarytitle","authors":["Canaryauthor"]}""").also(::mark)
+        val shelf = ann.send("GET", "/api/v1/library").also(::mark).text("shelves", "0", "id")
+        val item = ann.send(
+            "POST", "/api/v1/library/items",
+            """{"editionId":"$matilda","target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""",
+        ).also(::mark).text("itemId")
+        secrets += "review" to "Canaryreview"
+        ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","rating":7,"review":"Canaryreview"}""").also(::mark)
+        ann.send("GET", "/api/v1/library").also(::mark)
+
+        val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")
+        val code = link.substringAfter("code=")
+        secrets += "friend invite" to code
+        val friend = kim.send("POST", "/api/v1/friends/requests", """{"address":"canaryann","invite":{"code":"$code"}}""")
+            .also(::mark).text("friends", "0", "id")
+        val room = kim.send("GET", "/api/v1/friends/$friend/library").also(::mark)
+        val version = checkNotNull(room).jsonObject.getValue("library").jsonObject["version"]?.jsonPrimitive?.content ?: "AAECAwQFBgcICQoLDA0ODw"
+        kim.send("GET", "/api/v1/friends/$friend/library?version=$version")
+        kim.send("GET", "/api/v1/friends/$friend/items/$item/cover?size=small", expected = 200..404)
+        ann.send("GET", "/canarypath/unknown?canaryquery=1", expected = 200..404)
+        secrets += "unknown path" to "canarypath"
+        secrets += "query" to "canaryquery"
+        return listOf(
+            "GET" to "/api/v1/library", "GET" to "/api/v1/books/lookup?isbn=$MATILDA_ISBN", "GET" to "/api/v1/books/search?query=$SEARCH",
+            "GET" to "/api/v1/covers/$key?size=small", "DELETE" to "/api/v1/library/items/$item",
+            "GET" to "/api/v1/friends/$friend/library?version=$version", "GET" to "/api/v1/friends/$friend/items/$item/cover",
+            "DELETE" to "/api/v1/friends/$friend",
+        )
+    }
+
+    private fun record(test: (RealStack, TelemetryRecorder) -> Unit) = TelemetryRecorder("all-in-one").use { recorder ->
+        RealStack(telemetry = recorder.telemetry).use { test(it, recorder) }
+    }
+
+    @Test
+    fun noMarkedValueLeavesTheServices() = record { stack, recorder ->
+        val ann = Browser(stack.url)
+        val kim = Browser(stack.url)
+        val requests = useLibrary(ann, kim)
+
+        // The database rejects the second display name, and the message of the error has the name.
+        stack.changeLibrary("CREATE UNIQUE INDEX one_display_name ON account (display_name)")
+        ann.send("PUT", "/api/v1/auth/profile", """{"displayName":"Canary Kimberly"}""", expected = 500..500)
+        stack.changeLibrary("DROP INDEX one_display_name")
+
+        stack.web.down("https://openlibrary.org/*")
+        stack.web.down("https://www.googleapis.com/*")
+        ann.send("GET", "/api/v1/books/lookup?isbn=9780306406157", expected = 503..503)
+        ann.send("GET", "/api/v1/books/search?query=$SEARCH", expected = 503..503)
+
+        for (stop in listOf(stack::stopCatalog, stack::stopFederation, stack::stopLibrary)) {
+            stop()
+            for ((method, path) in requests) kim.send(method, path, expected = 200..599)
+        }
+        assertEquals("", recorder.leaks(secrets).joinToString("\n"))
+        assertUseful(recorder)
+    }
+
+    /** The telemetry must still show the route, the call, the source, the status, and the duration. */
+    private fun assertUseful(recorder: TelemetryRecorder) {
+        val spans = recorder.exported("traces")
+        val metrics = recorder.exported("metrics")
+        for (text in listOf(
+            "http.route", "/covers/{key}", "/items/{itemId}/cover", "http.response.status_code", "rpc.method", "UpdateProfile",
+            "ReadFriendLibrary", "source", "open_library", "google_books",
+        )) {
+            assertContains(spans, text)
+            assertContains(metrics, text)
+        }
+        assertContains(spans, "GET /api/v1/(session)/covers/{key}")
+        assertContains(spans, "artlibrary.library.v1.AccountService/UpdateProfile")
+        for (name in listOf("http.server.request.duration", "http.client.request.duration", "rpc.server.")) assertContains(metrics, name)
+
+        val console = recorder.console.joinToString("\n")
+        for (log in listOf(console, recorder.exported("logs"))) {
+            assertContains(log, "The call artlibrary.library.v1.AccountService/UpdateProfile failed")
+            assertContains(log, "PSQLException: SQL state 23505, constraint one_display_name")
+            assertContains(log, "GET /api/v1/(session)/covers/{key} failed: 503 Service Unavailable")
+            assertContains(log, "Open Library isn't available: java.io.IOException")
+        }
+        assertContains(console, Regex("""ERROR \[all-in-one] GrpcErrorInterceptor \[trace_id=[0-9a-f]{32} span_id=[0-9a-f]{16}] - """))
+    }
+}

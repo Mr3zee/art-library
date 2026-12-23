@@ -92,7 +92,7 @@ class ApiErrorsTest {
         }
         val warnings = events.filter { it.level == Level.WARN && "failed" in it.formattedMessage }
         assertEquals(
-            listOf("GET /fail/503 failed: 503 Service Unavailable", "GET /fail/504 failed: 504 Gateway Timeout"),
+            listOf("GET /fail/{status} failed: 503 Service Unavailable", "GET /fail/{status} failed: 504 Gateway Timeout"),
             warnings.map { it.formattedMessage },
         )
         assertEquals(listOf("cause", "cause"), warnings.map { it.throwableProxy.cause.message })

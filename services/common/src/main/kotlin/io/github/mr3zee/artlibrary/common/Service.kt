@@ -5,7 +5,7 @@ import org.slf4j.LoggerFactory
 import kotlin.system.exitProcess
 
 /** A service can't start and the message tells the operator what to fix. */
-class StartupException(message: String, cause: Throwable? = null) : Exception(message, cause)
+class StartupException(message: String, cause: Throwable? = null) : Exception(message, cause), SafeMessage
 
 /** Starts a service, then blocks until the process gets a stop signal. Exits with the code 1 when the start fails. */
 fun runService(name: String, start: (OpenTelemetry) -> AutoCloseable) {

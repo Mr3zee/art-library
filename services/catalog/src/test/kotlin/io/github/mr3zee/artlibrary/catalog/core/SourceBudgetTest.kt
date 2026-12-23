@@ -51,15 +51,6 @@ class SourceBudgetTest {
     }
 
     @Test
-    fun describesTheCause() {
-        val failure = IOException("no answer", IllegalStateException("closed"))
-        assertEquals(
-            "java.io.IOException: no answer, caused by java.lang.IllegalStateException: closed",
-            failure.withCauses(),
-        )
-    }
-
-    @Test
     fun failureIsNoAnswer() = runTest {
         val budget = SourceBudget(8.seconds, testTimeSource)
         for (failure in listOf(IOException("x"), IllegalStateException("x"))) {
