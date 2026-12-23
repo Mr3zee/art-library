@@ -109,8 +109,10 @@ internal class ReceivedMessages(
         val account = accounts.findRecipient(pair.recipient)
         val now = clock.nowInMicros()
         val isPaused = database.write {
+            // The key and the record must belong together.
+            shareDomains(setOf(pair.domain))
             val records = FriendStore.records(accountIdOf(pair, account), pair.from, now)
-            val isPaused = records.receiveEnd(id, caller.key, now) is EndResult.Paused
+            val isPaused = records.receiveEnd(id, currentKeyOf(pair.domain, caller.key), now) is EndResult.Paused
             if (!isPaused) add(InboxMessage(pair, InboxKind.END, id, displayName = null, inviteProof = null, caller.key, now))
             isPaused
         }
@@ -138,7 +140,7 @@ internal class ReceivedMessages(
             val accountId = accountIdOf(pair, account)
             FriendStore.endExpired(accountId, now)
             val records = FriendStore.records(accountId, pair.from, now)
-            records.receiveConfirm(id, superseded, caller.key, name, now)
+            records.receiveConfirm(id, superseded, currentKeyOf(pair.domain, caller.key), name, now)
                 .also { if (it is ConfirmResult.Active && it.rows.isNotEmpty()) FriendStore.save(records, it.rows) }
         }
         return when (result) {
@@ -172,7 +174,7 @@ internal class ReceivedMessages(
             val records = FriendStore.records(ownerId, reader, now)
             val isPaused = records.main?.isPausedByKey(PeerStore.get(domain)?.keys?.current) == true ||
                 !instance.allowsContact(ownerId, domain)
-            records.receiveRead(id, caller.key, isPaused).also { if (it.rows.isNotEmpty()) FriendStore.save(records, it.rows) }
+            records.receiveRead(id, currentKeyOf(domain, caller.key), isPaused).also { if (it.rows.isNotEmpty()) FriendStore.save(records, it.rows) }
         }
         return when (received.result) {
             ReadResult.NotFriends -> notFriends()
@@ -287,8 +289,14 @@ internal class ReceivedMessages(
 
     private fun accountIdOf(pair: InboxPair, account: LocalAccount?): Uuid = nobody(pair.recipient).let { account?.id ?: it }
 
-    /** The key of the instance can have changed with a proof after the arrival of the message. */
-    private fun InboxMessage.currentKey(): InstancePublicKey = PeerStore.get(pair.domain)?.keys?.successorOf(key) ?: key
+    /**
+     * The key of the instance can have changed with a proof after the check of the signature. Then the record has the new key, and the
+     * message counts as one with this key. Call it with the lock of the domain.
+     */
+    private fun currentKeyOf(domain: String, key: InstancePublicKey): InstancePublicKey =
+        PeerStore.get(domain)?.keys?.successorOf(key) ?: key
+
+    private fun InboxMessage.currentKey(): InstancePublicKey = currentKeyOf(pair.domain, key)
 
     /** The lock of the recipient has the user name, so it works for a name without an account too. */
     private fun JdbcTransaction.lockPair(pair: InboxPair) {

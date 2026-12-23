@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.federation.FederationError
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.friends.v1.FriendCondition
@@ -350,5 +351,46 @@ class RemoteKeyTest {
         clock.advance(31.days)
         a.server.friends.cleanUp()
         assertEquals(emptyList(), a.outbox())
+    }
+
+    /** The guard accepted the call with the old key. Then the document with the proof of the new key arrives, before the transaction. */
+    private fun TestFederation.rotateDuringTheNextLookup(stranger: Stranger, next: InstanceKey) {
+        library.duringLookup = {
+            library.duringLookup = {}
+            contact.peers.update(domain(stranger.domain), DocumentLoad.Loaded(documentOf(stranger.domain, stranger.key, next)))
+        }
+    }
+
+    @Test
+    fun aRotationDuringAConfirmationDoesNotEndTheFriendship() = federationTest(domain = "b.example") {
+        val eve = Stranger(this, "a.example").introduce()
+        person("kim").send("eve@a.example")
+        val own = friendshipId("eve@a.example")
+        val theirs = Uuid.random()
+        // The two requests cross.
+        eve.request("kim", theirs)
+        contact.messages.handleInbox()
+        assertEquals(listOf("CONFIRMING"), states())
+        rotateDuringTheNextLookup(eve, InstanceKey.generate())
+        assertNull(eve.confirm("kim", own, superseded = theirs))
+        assertEquals(listOf("ACTIVE"), states())
+    }
+
+    @Test
+    fun aRotationDuringAReadOrAnEndChangesNoAnswer() = federationTest(domain = "b.example") {
+        val eve = Stranger(this, "a.example").introduce()
+        val kim = person("kim")
+        kim.send("eve@a.example")
+        val id = friendshipId("eve@a.example")
+        assertNull(eve.confirm("kim", id))
+        val keys = List(2) { InstanceKey.generate() }
+
+        rotateDuringTheNextLookup(eve, keys[0])
+        assertNull(eve.read(id))
+        eve.key = keys[0]
+        rotateDuringTheNextLookup(eve, keys[1])
+        assertNull(eve.end("kim", id))
+        contact.messages.handleInbox()
+        assertEquals(emptyList(), states())
     }
 }
