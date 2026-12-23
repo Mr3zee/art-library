@@ -125,6 +125,24 @@ class SelfTestTest {
         }
     }
 
+    /** With a public address in `WEB_APP_ADDRESS`, only the port of the web app shows it. */
+    @Test
+    fun findsAWebAppOnItsOwnPort() = test { instance ->
+        val own = domain("a.example")
+        val (host, port) = instance.endpoint.host to instance.endpoint.port
+        suspend fun result(isWebAppPublic: Boolean = false) = instance.service.contact.keys.let { keys ->
+            val probes = instances.internet.addresses.createProbes(
+                own, port, host, port, OpenTelemetry.noop(), RequestSigner(own) { keys.current }, OwnCalls(), webAppPort = instance.site.documentPort,
+            )
+            SelfTest(keys, probes, Clock.System, mode = { FederationMode.OPEN }, skewDays = { emptyList() }, isWebAppPublic).run().getValue(Check.WEB_APP_PRIVATE)
+        }
+        val without = result()
+        assertTrue(without.reason != Reason.WEB_APP_PUBLIC, "$without")
+        instance.hasPublicWebApp = true
+        assertEquals(CheckResult(Outcome.WARNING, Reason.WEB_APP_PUBLIC), result())
+        assertEquals(without, result(isWebAppPublic = true))
+    }
+
     @Test
     fun findsAWrongProxy() {
         val proxy = listOf(checkNotNull(Network.parse("127.0.0.1")))

@@ -87,6 +87,7 @@ class OwnEndpointProbes internal constructor(
     private val signer: RequestSigner,
     private val ownCalls: OwnCalls,
     private val caa: CaaRecords,
+    private val webAppPort: Int = WEB_APP_PORT,
 ) {
     /**
      * @param domain the own domain from the configuration
@@ -247,8 +248,7 @@ class OwnEndpointProbes internal constructor(
     /** Asks for `/api/v1/instance`, which the gateway shows to everyone who reaches the web app. */
     suspend fun webApp(target: OwnHost): PublicState? {
         val (host, port) = hostOf(target)
-        val answer = HttpsDocumentLoader(resolver, authorities, port, 5.seconds).use { it.loadBytes(host, "/api/v1/instance") }
-        return when (answer) {
+        return when (val answer = askForWebApp(host, port)) {
             is HttpsDocumentLoader.Answer.Content -> if (isWebApp(answer.bytes)) PublicState.OPEN else PublicState.CLOSED
             is HttpsDocumentLoader.Answer.Problem -> when (answer.problem) {
                 DocumentLoad.Problem.STATUS, DocumentLoad.Problem.CONTENT -> PublicState.CLOSED
@@ -259,6 +259,16 @@ class OwnEndpointProbes internal constructor(
         }
     }
 
+    /**
+     * Looks for the web app on the port that `deploy/compose.server.yaml` uses for the private one. A port that doesn't answer is closed for this
+     * server, so there is no unknown state.
+     */
+    suspend fun hasWebAppOnItsPort(): Boolean =
+        (askForWebApp(host, webAppPort) as? HttpsDocumentLoader.Answer.Content)?.let { isWebApp(it.bytes) } ?: false
+
+    private suspend fun askForWebApp(host: FederationDomain, port: Int): HttpsDocumentLoader.Answer =
+        HttpsDocumentLoader(resolver, authorities, port, 5.seconds).use { it.loadBytes(host, "/api/v1/instance") }
+
     private fun isWebApp(content: ByteArray): Boolean = try {
         val json = Json.parseToJsonElement(content.decodeToString()) as? JsonObject
         json != null && "registrationMode" in json && "hasAccounts" in json
@@ -267,6 +277,7 @@ class OwnEndpointProbes internal constructor(
     }
 
     private companion object {
+        const val WEB_APP_PORT = 8443
         const val CONNECT_MILLIS = 2_000
         val HANDSHAKE_TIME = 5.seconds
         val CALL_TIME = 8.seconds

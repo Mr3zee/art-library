@@ -64,6 +64,8 @@ import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
 import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
@@ -95,12 +97,28 @@ class Federation internal constructor(
     /** The port for other instances, or `null` for an instance without a domain. */
     val externalPort: Int? get() = contact?.port
 
-    override fun close() = closeAll(resources)
+    private var isClosed = false
+
+    /** The service can close itself after the loss of the database, so a second call waits for the first one and does nothing. */
+    override fun close(): Unit = synchronized(this) {
+        if (isClosed) return
+        isClosed = true
+        closeAll(resources)
+    }
 }
 
-fun startFederation(config: FederationConfig, telemetry: OpenTelemetry, clock: Clock = Clock.System): Federation {
+/**
+ * @param onLostDatabase runs one time, when another process has the lock of the database. The service must stop then: its keys and its rules are
+ *   in memory, and it doesn't see the changes of the other process. By default, it closes both ports and its jobs.
+ */
+fun startFederation(
+    config: FederationConfig,
+    telemetry: OpenTelemetry,
+    clock: Clock = Clock.System,
+    onLostDatabase: (Federation) -> Unit = Federation::close,
+): Federation {
     val hosts = setOfNotNull(config.domain?.let(::domainOf), config.publicEndpoint?.host)
-    return startFederation(config, telemetry, clock, PublicNetwork(config, hosts, telemetry))
+    return startFederation(config, telemetry, clock, PublicNetwork(config, hosts, telemetry), onLostDatabase = onLostDatabase)
 }
 
 /**
@@ -118,6 +136,7 @@ internal fun startFederation(
     clock: Clock,
     network: InstanceNetwork,
     options: FederationOptions = FederationOptions(),
+    onLostDatabase: (Federation) -> Unit = Federation::close,
 ): Federation {
     // Each resource uses only the ones before it.
     val resources = mutableListOf<AutoCloseable>()
@@ -164,15 +183,20 @@ internal fun startFederation(
             firstAccount.start()
             resources += it.start(config, telemetry, isOpen = firstAccount::exists)
         }
+        val federation = Federation(grpc, resources, friends, contact, metrics)
         if (options.hasJobs) {
             val jobs = Background().also { resources += it }
             jobs.repeat("Cleanup", 1.hours) { friends.cleanUp() }
-            jobs.repeat("Lock of the database", 30.seconds) {
-                if (!lock.renew()) {
+            val isLost = AtomicBoolean()
+            jobs.repeat("Lock of the database", 10.seconds) {
+                // Without an answer of the database, `renew` throws, and the service waits for the database.
+                if (!lock.renew() && isLost.compareAndSet(false, true)) {
                     LoggerFactory.getLogger(Federation::class.java).error(
-                        "Another process of `federation` uses the database of this one. It started while Postgres or the connection was down. Stop one of them " +
-                            "at once: they don't see the changes of each other.",
+                        "Another process of `federation` uses the database of this one. It started while Postgres or the connection was down. This process " +
+                            "of `federation` stops now, because it doesn't see the changes of the other one. Run only one of them.",
                     )
+                    // The end of the service waits for this job, so it needs another thread.
+                    thread(name = "federation-stop") { onLostDatabase(federation) }
                 }
             }
             contact?.let {
@@ -181,7 +205,7 @@ internal fun startFederation(
                 jobs.repeat("Metrics", 5.minutes) { metrics.refresh() }
             }
         }
-        return Federation(grpc, resources, friends, contact, metrics)
+        return federation
     } catch (e: Throwable) {
         closeAll(resources)
         throw e

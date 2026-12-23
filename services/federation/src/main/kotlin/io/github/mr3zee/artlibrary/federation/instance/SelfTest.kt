@@ -213,7 +213,10 @@ internal class SelfTest(
                 PublicState.OPEN -> if (isWebAppPublic) CheckResult(Outcome.OK) else CheckResult(Outcome.WARNING, Reason.WEB_APP_PUBLIC)
                 null -> CheckResult(Outcome.NOT_CHECKED, Reason.NO_CONNECTION)
             }
-            return worst(check(OwnHost.DOCUMENT), withAddress(endpoint) { check(OwnHost.ENDPOINT) })
+            // Another port than the one for other instances, for example with a public address in WEB_APP_ADDRESS.
+            suspend fun checkPrivatePort() =
+                if (!isWebAppPublic && probes.hasWebAppOnItsPort()) CheckResult(Outcome.WARNING, Reason.WEB_APP_PUBLIC) else CheckResult(Outcome.OK)
+            return worst(check(OwnHost.DOCUMENT), withAddress(endpoint) { worst(check(OwnHost.ENDPOINT), checkPrivatePort()) })
         }
 
         /** [first] wins when both are equal. A failure or a warning is more useful than a check that didn't run. */

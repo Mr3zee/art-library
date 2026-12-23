@@ -27,6 +27,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 
 /** The telemetry of a service with a friend on another instance. The export and the console must not show who the friend is. */
@@ -56,10 +57,10 @@ class TelemetryPrivacyTest {
             val metrics = recorder.exported("metrics")
             // Without an entry in the list of `TelemetryRedaction.kt`, a label disappears without an error.
             for (name in listOf(
-                "rejected_requests", "calls", "document.loads", "outbox.waiting", "outbox.age", "friendships", "paused", "nonces.used",
+                "rejected_requests", "calls", "document.loads", "outbox.waiting", "outbox.age", "friendships", "paused", "nonces.used", "limited",
             )) assertContains(metrics, "artlibrary.federation.$name")
             for (label in listOf("step", "direction", "method", "status", "reason", "cause", "result", "state")) assertContains(metrics, label)
-            for (value in listOf("ReadSharedCover", "OUT", "UNAUTHENTICATED", "SIGNATURE", "SUCCESS", "NO_COVER")) assertContains(metrics, value)
+            for (value in listOf("ReadSharedCover", "OUT", "UNAUTHENTICATED", "SIGNATURE", "SUCCESS", "NO_COVER", "SOURCE")) assertContains(metrics, value)
         }
     }
 
@@ -124,7 +125,11 @@ class TelemetryPrivacyTest {
         // Somebody without the key uses the domain of the friend.
         val to = Destination(domain("own.example"), listOf(own.endpoint), app.key)
         val forged = InstanceKey.generate()
-        assertFailsWith<CallFailure> { tls.calls(RequestSigner(domain(friendDomain)) { forged }).getCapabilities(to) }
+        val calls = tls.calls(RequestSigner(domain(friendDomain)) { forged })
+        assertEquals(GrpcStatusCode.UNAUTHENTICATED, assertFailsWith<CallFailure> { calls.getCapabilities(to) }.code)
+        // It continues until its address reaches the limit.
+        val codes = generateSequence { runBlocking { assertFailsWith<CallFailure> { calls.getCapabilities(to) }.code } }
+        assertTrue(codes.take(100).any { it == GrpcStatusCode.RESOURCE_EXHAUSTED })
 
         // The gauges end with the service.
         app.server.metrics.refresh()

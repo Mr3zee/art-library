@@ -191,6 +191,7 @@ class InstanceSettingsServiceTest {
         // A mistake never opens more than the default.
         for ((name, value) in listOf(
             "FEDERATION_PUBLIC_ENDPOINT" to "books.example.org:80", "FEDERATION_PUBLIC_ENDPOINT" to "1.2.3.4", "FEDERATION_TRUSTED_PROXIES" to "caddy",
+            "FEDERATION_TRUSTED_PROXIES" to "0.0.0.0/0", "FEDERATION_TRUSTED_PROXIES" to "10.0.0.2,::/8",
             "FEDERATION_SOURCE_LIMITS" to "false", "FEDERATION_ALLOW_PRIVATE_ADDRESSES" to "yes", "FEDERATION_CA_FILE" to "/missing.pem",
             "FEDERATION_DOMAIN" to "a.1x",
         )) assertFailsWith<StartupException>("$name=$value") { config(name to value) }

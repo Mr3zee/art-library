@@ -74,21 +74,20 @@ class TrustedProxies(private val networks: List<Network>) {
          *
          * @throws StartupException when an entry isn't valid, or when its network is too large
          */
-        fun fromEnvironment(name: String, environment: Environment): TrustedProxies {
-            val entries = environment.optional(name)?.split(',')?.map { it.trim() } ?: return NONE
-            return TrustedProxies(
-                entries.map { entry ->
-                    val network = Network.parse(entry) ?: throw StartupException(
-                        "$name must be a list of addresses and networks such as 127.0.0.1,172.18.0.0/16, " +
-                            "but it has \"$entry\".",
-                    )
-                    val minimum = if (':' in entry) MIN_IPV6_PREFIX else MIN_IPV4_PREFIX
-                    if ('/' in entry && entry.substringAfter('/').toInt() < minimum) {
-                        throw StartupException("$name has the network \"$entry\", which is too large. Use /$minimum or a longer prefix.")
-                    }
-                    network
-                },
-            )
-        }
+        fun fromEnvironment(name: String, environment: Environment): TrustedProxies = TrustedProxies(networksFromEnvironment(name, environment))
+
+        /** The same rules for a service that uses the networks itself. */
+        fun networksFromEnvironment(name: String, environment: Environment): List<Network> =
+            environment.optional(name)?.split(',')?.map { it.trim() }.orEmpty().map { entry ->
+                val network = Network.parse(entry) ?: throw StartupException(
+                    "$name must be a list of addresses and networks such as 127.0.0.1,172.18.0.0/16, " +
+                        "but it has \"$entry\".",
+                )
+                val minimum = if (':' in entry) MIN_IPV6_PREFIX else MIN_IPV4_PREFIX
+                if ('/' in entry && entry.substringAfter('/').toInt() < minimum) {
+                    throw StartupException("$name has the network \"$entry\", which is too large. Use /$minimum or a longer prefix.")
+                }
+                network
+            }
     }
 }
