@@ -45,11 +45,7 @@ internal class OutboxMessage(
     val recordKey: InstancePublicKey?,
     val nextTryAt: Instant,
     val failures: Int,
-) {
-    fun withoutInvite() = OutboxMessage(
-        id, recordId, accountId, to, kind, friendshipId, supersededId, invite = null, recordKey, nextTryAt, failures,
-    )
-}
+)
 
 /** The messages to other instances. A message is in the transaction of the change that it tells. All functions need one. */
 internal object Outbox {

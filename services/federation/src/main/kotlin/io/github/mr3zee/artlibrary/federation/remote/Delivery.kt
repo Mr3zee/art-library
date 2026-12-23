@@ -120,18 +120,26 @@ internal class Delivery(
 
     private suspend fun askForFeatures(domain: FederationDomain) {
         val peer = peer(domain) ?: return
-        if (needsFeatures(peer)) loadFeatures(peer)
+        if (!needsFeatures(peer)) return
+        try {
+            loadFeatures(peer)
+        } catch (e: CallFailure) {
+            fail(peer, e)
+        }
     }
 
-    private suspend fun loadFeatures(peer: Peer): Set<String>? = try {
+    private suspend fun loadFeatures(peer: Peer): Set<String> {
         val answer = calls.getCapabilities(peer.destination())
         val features = answer.features.filter(FEATURE::matches).take(MAX_FEATURES).toSet()
         val now = clock.nowInMicros()
         succeed(peer) { it.copy(features = features, featuresAt = now) }
-        features
-    } catch (e: CallFailure) {
-        fail(peer, e)
-        null
+        return features
+    }
+
+    /** Only an instance with the feature gets the proof of an invite. */
+    private suspend fun hasInvites(peer: Peer): Boolean {
+        val isFresh = peer.featuresAt != null && clock.nowInMicros() - peer.featuresAt < DOCUMENT_LIFETIME
+        return FRIEND_INVITES in (peer.features.takeIf { isFresh } ?: loadFeatures(peer))
     }
 
     private fun Peer.destination() = Destination(domain, endpoints, checkNotNull(keys).current)
@@ -167,19 +175,14 @@ internal class Delivery(
             log.warn("A message to {} waits, because its account doesn't exist", peer.domain)
             return postpone(message, 1.hours)
         }
-        val invite = message.invite
-        if (invite != null) {
-            // The instance isn't the one in the invite link. The request stays "sent".
-            if (peer.keys?.hasInList(invite.keyId) != true) return postpone(message, 1.hours)
-            val isFresh = peer.featuresAt != null && clock.nowInMicros() - peer.featuresAt < DOCUMENT_LIFETIME
-            val features = peer.features.takeIf { isFresh } ?: loadFeatures(peer) ?: return postpone(message, 1.minutes)
-            if (FRIEND_INVITES !in features) return send(message.withoutInvite(), peer, key)
-        }
+        // The instance isn't the one in the invite link. The request stays "sent".
+        if (message.invite != null && peer.keys?.hasInList(message.invite.keyId) != true) return postpone(message, 1.hours)
         try {
             val to = peer.destination()
             when (message.kind) {
                 OutboxKind.REQUEST -> {
-                    calls.requestFriendship(to, message.toRequest(account))
+                    val hasProof = message.invite != null && hasInvites(peer)
+                    calls.requestFriendship(to, message.toRequest(account, hasProof))
                     finish(message)
                 }
 
@@ -285,13 +288,13 @@ internal class Delivery(
         if (!failure.isSigned) loadAfterFailure(peer.domain)
     }
 
-    private fun OutboxMessage.toRequest(account: LocalAccount) = RequestFriendshipRequest {
+    private fun OutboxMessage.toRequest(account: LocalAccount, hasProof: Boolean) = RequestFriendshipRequest {
         val message = this@toRequest
         friendshipId = message.friendshipId.toByteString()
         senderUserName = account.userName
         senderDisplayName = account.displayName
         recipientUserName = to.userName
-        message.invite?.let { inviteProof = ByteString(it.proof) }
+        if (hasProof) inviteProof = ByteString(checkNotNull(message.invite).proof)
     }
 
     private fun OutboxMessage.toConfirm(account: LocalAccount) = ConfirmFriendshipRequest {

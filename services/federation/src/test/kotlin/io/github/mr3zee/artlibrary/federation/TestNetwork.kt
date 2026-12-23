@@ -8,7 +8,6 @@ import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.FederationReason
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
-import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.common.federation.KeyRotation
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
@@ -21,8 +20,12 @@ import io.github.mr3zee.artlibrary.federation.v1.ConfirmFriendshipResponse
 import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesResponse
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
+import io.github.mr3zee.artlibrary.federation.v1.invoke
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Duration.Companion.seconds
+import kotlin.uuid.Uuid
 import kotlinx.coroutines.runBlocking
+import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
 
 internal fun domain(text: String): FederationDomain = checkNotNull(FederationDomain.parse(text)) { text }
@@ -166,7 +169,12 @@ internal class TwoInstances(val clock: TestClock = TestClock()) : AutoCloseable 
     val ann = a.person("ann")
     val kim = b.person("kim")
 
-    suspend fun settle() = network.settle()
+    /** The first call to an instance fails, because it doesn't know the key of the caller. The next one is 5 seconds later. */
+    suspend fun settle() {
+        network.settle()
+        clock.advance(6.seconds)
+        network.settle()
+    }
 
     suspend fun befriend() {
         ann.send("kim@b.example")
@@ -197,4 +205,60 @@ internal fun twoInstances(test: suspend TwoInstances.() -> Unit) = TwoInstances(
 internal fun TestFederation.states(): List<String> =
     select("SELECT state FROM friendship WHERE friend_domain IS NOT NULL AND state <> 'ENDED' ORDER BY sequence") { it.getString(1) }
 
-internal val InstancePublicKey.caller: (String) -> Caller get() = { Caller(domain(it), this) }
+/** Another instance that the test writes by hand. */
+internal class Stranger(private val app: TestFederation, val domain: String, var key: InstanceKey = InstanceKey.generate()) {
+    val caller get() = Caller(domain(domain), key.publicKey)
+
+    /** The receiver has the key of the stranger, as after the first failed signature. */
+    suspend fun introduce() = apply { app.contact.peers.update(domain(domain), DocumentLoad.Loaded(documentOf(domain, key))) }
+
+    /** Returns `null`, or the error of the answer. */
+    private suspend fun send(call: suspend () -> Unit): FederationError? = try {
+        call()
+        null
+    } catch (e: FederationException) {
+        e.error
+    }
+
+    suspend fun request(to: String, id: Uuid = Uuid.random(), from: String = "eve", proof: ByteArray? = null, name: String = "Eve") = send {
+        app.contact.messages.request(caller, RequestFriendshipRequest {
+            friendshipId = ByteString(id.toByteArray())
+            senderUserName = from
+            senderDisplayName = name
+            recipientUserName = to
+            proof?.let { inviteProof = ByteString(it) }
+        })
+    }
+
+    suspend fun confirm(to: String, id: Uuid, from: String = "eve", superseded: Uuid? = null) = send {
+        app.contact.messages.confirm(caller, ConfirmFriendshipRequest {
+            friendshipId = ByteString(id.toByteArray())
+            accepterUserName = from
+            accepterDisplayName = "Eve"
+            requesterUserName = to
+            superseded?.let { supersededFriendshipId = ByteString(it.toByteArray()) }
+        })
+    }
+
+    suspend fun end(to: String, id: Uuid, from: String = "eve") = send {
+        app.contact.messages.end(caller, EndFriendshipRequest {
+            friendshipId = ByteString(id.toByteArray())
+            senderUserName = from
+            recipientUserName = to
+        })
+    }
+
+    suspend fun read(id: Uuid, from: String = "eve") = send {
+        app.contact.messages.authorizeRead(caller, ByteString(id.toByteArray()), from)
+    }
+}
+
+/** The ID of the friendship that the other instance knows. */
+internal fun TestFederation.friendshipId(address: String): Uuid = select(
+    """
+    SELECT friendship_id FROM friendship WHERE state <> 'ENDED' AND NOT is_waiting
+        AND friend_user_name = '${address.substringBefore('@')}' AND friend_domain = '${address.substringAfter('@')}'
+    """,
+) { Uuid.parse(it.getString(1)) }.single()
+
+internal fun TestFederation.outbox(): List<String> = select("SELECT kind FROM outbox ORDER BY id") { it.getString(1) }
