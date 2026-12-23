@@ -131,7 +131,7 @@ class TelemetryPrivacyTest {
             """{"editionId":"$matilda","target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""",
         ).also(::mark).text("itemId")
         secrets += "review" to "Canaryreview"
-        ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","rating":7,"review":"Canaryreview"}""").also(::mark)
+        ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","ratingQuarters":28,"review":"Canaryreview"}""").also(::mark)
         ann.send("GET", "/api/v1/library").also(::mark)
 
         val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")

@@ -213,8 +213,8 @@ enum SharedBookFormat {
 message SharedRead {
   // `2015`, `2015-03`, or `2015-03-14`. Absent: the owner hides the dates.
   optional string date = 1;
-  // 1 to 10. Absent: no rating, or the owner hides the ratings.
-  optional int32 rating = 2;
+  // 4 to 40: the rating times 4. Absent: no rating, or the owner hides the ratings.
+  optional int32 rating_quarters = 2;
   // At most 10,000 characters. Absent: no review, or the owner hides the reviews.
   optional string review = 3;
 }

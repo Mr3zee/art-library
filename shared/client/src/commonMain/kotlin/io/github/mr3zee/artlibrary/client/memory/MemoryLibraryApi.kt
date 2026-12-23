@@ -298,7 +298,7 @@ private fun MemoryAccount.sortedReads(reads: List<BookRead>): List<BookRead> =
 private fun ReadRequest.toRead(id: String) = BookRead(
     id = id,
     date = PartialDate.parse(date).orBadRequest().toString(),
-    rating = rating?.let { Rating.of(it).orBadRequest().value },
+    ratingQuarters = ratingQuarters?.let { Rating.ofQuarters(it).orBadRequest().quarters },
     review = validateReview(review).orBadRequest().ifEmpty { null },
 )
 

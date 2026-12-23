@@ -233,7 +233,7 @@ private fun LibraryItem.toVisited(edition: BookEdition, switches: SharingSwitche
     reads = reads.map { read ->
         VisitedRead(
             date = read.date.takeIf { switches.showDates },
-            rating = read.rating.takeIf { switches.showRatings },
+            ratingQuarters = read.ratingQuarters.takeIf { switches.showRatings },
             review = read.review.takeIf { switches.showReviews },
         )
     },

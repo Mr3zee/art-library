@@ -87,9 +87,13 @@ data class VisitedItem(
     val reads: List<VisitedRead> = emptyList(),
 )
 
-/** An absent value isn't set, or the friend hides it. The client can't tell which. */
+/**
+ * An absent value isn't set, or the friend hides it. The client can't tell which.
+ *
+ * @property ratingQuarters 4 to 40: the rating times 4
+ */
 @Serializable
-data class VisitedRead(val date: String? = null, val rating: Int? = null, val review: String? = null)
+data class VisitedRead(val date: String? = null, val ratingQuarters: Int? = null, val review: String? = null)
 
 /** The edition of a friend. It has no ID, because it isn't in the catalog of the own instance. */
 @Serializable

@@ -137,7 +137,7 @@ class LibraryAnswerMemoryTest {
                     sourceKey = SharedEditionKey { key = "OL123M" }
                     cover = SharedCover { dominantColors = List(5) { "#123456" } }
                 }
-                reads = List(5) { SharedRead { date = "2020-01-01"; rating = 5 } }
+                reads = List(5) { SharedRead { date = "2020-01-01"; ratingQuarters = 20 } }
             }
         }
         val messages = listOf(

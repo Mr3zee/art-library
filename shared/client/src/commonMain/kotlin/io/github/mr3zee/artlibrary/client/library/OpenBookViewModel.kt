@@ -114,10 +114,13 @@ class OpenBookViewModel(
         if (key !in drafts.savingReads) changeEntry { it.copy(showsDateProblem = it.date.isNotBlank()) }
     }
 
-    /** @param rating 1 to 10, or `null` to remove the stamp */
-    fun stampRating(rating: Int?) {
-        val problem = rating?.let(Rating::of) as? Validation.Invalid
-        if (problem != null) refuse(problem.message) else changeEntry { it.copy(rating = rating) }
+    /** @param quarters 4 to 40: the rating times 4, or `null` to remove the stamp */
+    fun stampRating(quarters: Int?) {
+        when (val rating = quarters?.let(Rating::ofQuarters)) {
+            null -> changeEntry { it.copy(rating = null) }
+            is Validation.Valid -> changeEntry { it.copy(rating = rating.value) }
+            is Validation.Invalid -> refuse(rating.message)
+        }
     }
 
     fun typeReview(text: String) {

@@ -76,7 +76,7 @@ that adds an object or a motion passes the collision tests of V1 before its merg
 | ID | Package | Needs | State |
 |---|---|---|---|
 | V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | In progress |
-| V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | In progress |
+| V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | Done |
 | V3 | One planner for the paths of books: lanes in depth, the order of motions, interruptions. The motions of all packages use it. | V1 | Planned |
 | V4 | The collision scenarios run in CI for each change of the scene, with the pictures of the worst frames as build output | V1, WP6b | Planned |
 | V5 | Review of the whole room by an independent agent after each milestone: clipping, detail, sharpness, cost at rest. The stakeholder gets the list before the demo. | V1, V2 | Planned |
@@ -101,5 +101,5 @@ A round does these tasks:
 |---|---|---|
 | M1 | WP2, WP3, WP4, WP6a | Done |
 | M2 | S2, F1 to F6 | Backend part done. The web part waits for WP5b-2: D-005, D-007, D-016, and the `ws` override in `web`. |
-| M3 | The development process: a quick and a full tier of the browser tests, free ports, one command for a new worktree, unique debt IDs with a check, cleanup of Docker resources of one project, `CLAUDE.md` with the rules for agents | In progress |
+| M3 | The development process: a quick and a full tier of the browser tests, free ports, one command for a new worktree, unique debt IDs with a check, cleanup of Docker resources of one project, `CLAUDE.md` with the rules for agents | Done. Open: the fixed waits in the browser specs that can hide races, and a nightly run of the three browsers (D-028). |
 

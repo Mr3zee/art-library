@@ -304,13 +304,13 @@ class LibraryRoutesTest {
         ),
         Change(
             "POST /items/i/reads",
-            """{"date":"2015-03","rating":7,"review":" Good.\n"}""",
+            """{"date":"2015-03","ratingQuarters":35,"review":" Good.\n"}""",
             AddReadRequest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
                 content = ReadContent {
                     date = "2015-03"
-                    rating = 7
+                    ratingQuarters = 35
                     review = "Good."
                 }
             },
@@ -473,7 +473,10 @@ class LibraryRoutesTest {
             "PUT /items/i/format" to "{}",
             "PUT /items/i/format" to """{"format":"SCROLL"}""",
             "POST /items/i/reads" to """{"date":"2015-13"}""",
-            "POST /items/i/reads" to """{"date":"2015","rating":11}""",
+            "POST /items/i/reads" to """{"date":"2015","ratingQuarters":3}""",
+            "POST /items/i/reads" to """{"date":"2015","ratingQuarters":41}""",
+            "POST /items/i/reads" to """{"date":"2015","ratingQuarters":8.75}""",
+            "PUT /reads/r" to """{"date":"2015","ratingQuarters":-4}""",
             "PUT /reads/r" to """{"date":"2015","review":"${"a".repeat(10_001)}"}""",
             "POST /shelves" to """{"name":" ","index":0}""",
             "POST /shelves" to """{"name":"a","index":-1}""",
@@ -665,7 +668,7 @@ class LibraryRoutesTest {
                 id = "r2"
                 content = ReadContent {
                     date = "2016"
-                    rating = 10
+                    ratingQuarters = 40
                     review = "Good."
                 }
             },
@@ -682,7 +685,7 @@ class LibraryRoutesTest {
         place = ItemPlace.OnShelf("s"),
         status = StatusRef.Custom("c"),
         format = ApiBookFormat.AUDIOBOOK,
-        reads = listOf(BookRead("r2", "2016", 10, "Good."), BookRead("r1", "2015-03-14")),
+        reads = listOf(BookRead("r2", "2016", 40, "Good."), BookRead("r1", "2015-03-14")),
         addedAt = addedAt,
     )
     private val cartItem = Item {

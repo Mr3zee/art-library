@@ -156,7 +156,7 @@ class JsonFormatTest {
         assertEquals(setOf("ownerDisplayName", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
         assertEquals(setOf("id", "name", "itemCount"), names(VisitedShelf.serializer()))
         assertEquals(setOf("id", "edition", "status", "format", "reads"), names(VisitedItem.serializer()))
-        assertEquals(setOf("date", "rating", "review"), names(VisitedRead.serializer()))
+        assertEquals(setOf("date", "ratingQuarters", "review"), names(VisitedRead.serializer()))
         assertEquals(
             setOf("width", "height", "dominantColors", "smallUrl", "mediumUrl", "largeUrl"),
             names(VisitedCover.serializer()),

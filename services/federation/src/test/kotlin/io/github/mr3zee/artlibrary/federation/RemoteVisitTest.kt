@@ -66,15 +66,15 @@ class RemoteVisitTest {
 
     @Test
     fun showsExactlyWhatTheOwnerAllows() = test {
-        val shown = FakeBook(rating = 7, reviews = listOf("Good\nbook"))
-        val hidden = FakeBook(rating = 3, reviews = listOf("secret"))
+        val shown = FakeBook(ratingQuarters = 28, reviews = listOf("Good\nbook"))
+        val hidden = FakeBook(ratingQuarters = 12, reviews = listOf("secret"))
         val onCart = FakeBook(isOnCart = true)
         owner.setBooks { listOf(shown, hidden, onCart) }
         val all = visit()
         assertEquals(listOf(shown.id, hidden.id, onCart.id), all.items().map { it.id })
         assertEquals("KIM", all.header().ownerDisplayName)
         assertEquals(1, all.header().cart.itemCount)
-        assertEquals("Good\nbook" to 7, all.items().first().reads.single().let { it.review to it.rating })
+        assertEquals("Good\nbook" to 28, all.items().first().reads.single().let { it.review to it.ratingQuarters })
 
         owner.hide(hidden)
         val without = visit()
@@ -84,7 +84,7 @@ class RemoteVisitTest {
         owner.setSwitches(ratings = false, cart = false)
         val less = visit()
         assertFalse(less.header().presence.hasCart)
-        assertFalse(less.items().single().reads.single().presence.hasRating)
+        assertFalse(less.items().single().reads.single().presence.hasRatingQuarters)
         assertEquals(3, setOf(all, without, less).map { it.version }.toSet().size)
     }
 
@@ -406,7 +406,7 @@ class RemoteVisitTest {
     /** T-082 and P-049: the visitor's side stores nothing and shows no visit to its administrator. */
     @Test
     fun aVisitStoresNothing() = test {
-        val book = FakeBook(rating = 9, reviews = listOf("A review"))
+        val book = FakeBook(ratingQuarters = 36, reviews = listOf("A review"))
         owner.setBooks { listOf(book) }
         visit()
         val before = a.dump() to b.dump()
