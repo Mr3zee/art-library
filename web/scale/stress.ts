@@ -16,6 +16,10 @@ export interface Player {
   wheel: (pixels: number) => Promise<void>
   escape: () => Promise<void>
   failNextChange: () => Promise<void>
+  /** Adds new books from a drawer: one with the card of one book, more of them as a list. */
+  add: (count: number, to: 'cart' | 'shelf') => Promise<void>
+  /** Puts the last new books back into their drawer. */
+  takeNewBack: () => Promise<void>
   wait: (seconds: number) => Promise<void>
 }
 
@@ -32,7 +36,7 @@ const MODULUS = 2147483647
 
 /** One of a few names, with the share of each. */
 const ACTIONS = [
-  ['move', 0.4], ['give', 0.2], ['take back', 0.1], ['open', 0.13], ['wheel', 0.07], ['tidy', 0.1],
+  ['move', 0.32], ['give', 0.16], ['take back', 0.08], ['open', 0.11], ['wheel', 0.07], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['take new back', 0.06],
 ] as const
 
 /**
@@ -84,6 +88,12 @@ export async function playRound(player: Player, random: () => number, haste?: nu
       await player.wait(random() * 1.5 * pace)
       await player.escape()
       await player.wait(random() * 0.7 * pace)
+    } else if (action === 'add') {
+      await player.add(1, random() < 0.5 ? 'cart' : 'shelf')
+    } else if (action === 'add a list') {
+      await player.add(3 + Math.floor(random() * 5), random() < 0.5 ? 'cart' : 'shelf')
+    } else if (action === 'take new back') {
+      await player.takeNewBack()
     } else if (action === 'wheel') {
       await player.move(from)
       await player.wheel(random() < 0.5 ? 240 : -240)
@@ -108,6 +118,23 @@ export function seedsFrom(text: string | undefined, otherwise: readonly number[]
   const [first = 1, last = first] = text.split('-').map(Number)
   return Array.from({ length: last - first + 1 }, (_, index) => first + index)
 }
+
+/** The books that the catalog knows and the small library doesn't have. */
+const NEW_ISBNS = [
+  '9780140328721', '9780142410370', '9780156012195', '9780064404990', '9780747532699', '9780439023481', '9780141439471',
+  '9780141439846', '9780141439570', '9780140449136', '9780140268867', '9780140275360', '9780385333849', '9780345342966',
+  '9780143039433', '9780684801223', '9780141182803', '9780812550702', '9780345404473', '9780156030083',
+]
+/** An ISBN of a book that only the lookup of a large library finds. */
+export function isbnOf(number: number) {
+  const digits = `9798${String(number).padStart(8, '0')}`
+  const sum = Array.from(digits).reduce((all, digit, index) => all + Number(digit) * (index % 2 === 0 ? 1 : 3), 0)
+  return `${digits}${String((10 - (sum % 10)) % 10)}`
+}
+
+/** @param after the number of the books that the user added before */
+export const newIsbns = (books: number, after: number, count: number) =>
+  Array.from({ length: count }, (_, index) => (books > 0 ? isbnOf(after + index) : NEW_ISBNS[(after + index) % NEW_ISBNS.length] ?? ''))
 
 interface Contact { first: string; second: string; depth: number; at: number; samples: number; phases: string; place: readonly number[] }
 

@@ -3,7 +3,7 @@ import { Box3, Group, Mesh, PlaneGeometry, Raycaster, Vector2, Vector3, type Buf
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
-import type { Area, Place } from './books/Actor.ts'
+import type { Area, DrawerSpace, Place } from './books/Actor.ts'
 import { BookField } from './books/BookField.ts'
 import { AREAS } from './books/Boards.ts'
 import { CoverShelf } from './books/CoverShelf.ts'
@@ -17,6 +17,8 @@ import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, bu
 import { createBodies, type Bodies } from './objects/index.ts'
 import type { Body, Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/ShelfFittings.ts'
+import { outlineOf } from './papers/cutOut.ts'
+import { CARD_Z } from './papers/catalogRect.ts'
 import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
 import type { Room } from './room.ts'
@@ -38,7 +40,24 @@ export interface EngineListeners {
   onReturned: (itemId: string) => void
   onLanded: (itemId: string) => void
   onShown: () => void
+  /** The last new book left its drawer, or a book is back in it. */
+  onDrawerFree: () => void
 }
+
+/** Where new books come from, and which books go back into a drawer. */
+interface Source {
+  list: DrawerSpace | null
+  book: { book: BookView; drawer: DrawerSpace } | null
+  back: { itemIds: readonly string[]; drawer: DrawerSpace } | null
+}
+
+/** A change of the library that waits for the motions before it. */
+interface Change {
+  view: BookcaseView
+  source: Source
+}
+
+const idsOf = ({ cart, shelves }: BookcaseView) => new Set([cart, ...shelves].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
 
 /**
  * Pixels for one millimeter in the pictures of the texts, for one device pixel in a CSS pixel. The number doesn't depend
@@ -87,7 +106,9 @@ export class Engine {
   plan: Shelving = { sections: [], ends: [], rows: 0 }
   private view: BookcaseView | null = null
   /** The next states of the library. They wait until the motions before them end. */
-  private readonly next: BookcaseView[] = []
+  private readonly next: Change[] = []
+  /** The drawer of the new books and of the books that go back. A change of the library keeps it while it waits. */
+  private readonly source: Source = { list: null, book: null, back: null }
   /** The motions play faster while a state of the library waits for them. */
   private pace = 1
   /** The reader wants this book. It waits until its board has its last state. */
@@ -105,6 +126,8 @@ export class Engine {
   /** Called in each frame in which the boards or the camera move, and when they come to rest. */
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
+  /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
+  private followed: { target: number; x: number } | null = null
   private watcher: FrameWatcher | null = null
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
@@ -123,7 +146,10 @@ export class Engine {
     this.covers = new CoverShelf(renderer)
     this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row, { bookcase: room.bays, cart: [{ left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth }] })
     this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
-    this.papers = new Papers({ motor: this.motor, materials, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: this.changeShadows })
+    this.papers = new Papers({ motor: this.motor, materials, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: () => {
+      this.changeShadows()
+      this.field.tipOutAgain()
+    } })
     this.stamp = new StampTool(this.papers.stage)
     this.papers.group.add(this.stamp.group)
     this.cart = planCart(1, room, tokens)
@@ -133,7 +159,13 @@ export class Engine {
       this.pulled.coversChanged()
     }
     const changed = this.changeShadows
-    this.field.onChange = changed
+    this.field.onChange = () => {
+      changed()
+      this.papers.uncover(this.field.carried.map((corners) => ({
+        outline: outlineOf(corners.map(({ x, y, z }) => this.project(x, y, z))),
+        z: Math.min(...corners.map(({ z }) => z)),
+      })))
+    }
     this.pulled.onChange = changed
     this.rig.onMove = () => {
       this.pulled.place()
@@ -193,6 +225,23 @@ export class Engine {
     this.field.onGiven = (weight) => {
       this.objects.crate.land(weight)
     }
+    this.field.onEmerge = (place, isMany) => this.showNew(place, isMany)
+    this.field.isBehindCard = ({ pose, place: { book } }) => {
+      const low = this.project(pose.x, pose.y, 0)
+      const high = this.project(pose.x + book.thicknessMm, pose.y + book.heightMm, 0)
+      return this.papers.all.some((paper) => paper.isStanding && paper.covered.some(({ left, top, width, height }) => left < high.x + NEAR_CARD && left + width > low.x - NEAR_CARD && top < low.y + NEAR_CARD && top + height > high.y - NEAR_CARD))
+    }
+    this.field.isCovered = ({ x, top }) => {
+      const point = this.project(x, top, CARD_Z)
+      const [side, height] = [BOOK_IN_DRAWER_MM * point.scale, 40 * point.scale]
+      return this.papers.all.some((paper) => paper.isStanding && paper.covered.slice(0, 1).some(({ left, top, width, height: tall }) => left < point.x + side && left + width > point.x - side && top < point.y && top + tall > point.y - height))
+    }
+    this.field.isOut = ({ x }) => this.objects.drawers.isOut(x)
+    this.field.onHidden = (place) => {
+      this.revealBoard(place)
+      return false
+    }
+    this.field.isPaused = () => this.next.length > 0 || this.wanted !== null
     this.buildFurniture()
     this.focusLine = this.add(new PlaneGeometry(1, 1), materials.focus, false)
     this.focusLine.visible = false
@@ -292,8 +341,8 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, crate, twine, padFelt, padTin, roll } = this.materials
-    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, crate, twine, padFelt, padTin, roll]) {
+    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll } = this.materials
+    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)
@@ -333,7 +382,7 @@ export class Engine {
   }
 
   /** Sets the listeners for the ends of the motions. */
-  listen({ onRead, onReturned, onLanded, onShown }: EngineListeners) {
+  listen({ onRead, onReturned, onLanded, onShown, onDrawerFree }: EngineListeners) {
     this.onShown = onShown
     // An engine that is on the screen already doesn't tell it again.
     if (this.frames >= SHOWN_FRAMES) onShown()
@@ -343,6 +392,10 @@ export class Engine {
       onReturned(itemId)
     }
     this.field.onLanded = onLanded
+    this.field.onDrawerFree = () => {
+      // A change that waits can still need the drawer.
+      if (!this.hasBooksInDrawer) onDrawerFree()
+    }
   }
 
   /** Calls the listener for each new stop of the shelves. */
@@ -387,8 +440,14 @@ export class Engine {
     if (this.density === 0) return
     const last = this.next.at(-1)
     // Only the last place of a book in the hand counts. Each other action has its own motion.
-    if (last?.heldItemId && last.heldItemId === view.heldItemId) this.next.pop()
-    this.next.push(view)
+    const isSameHand = last !== undefined && last.view.heldItemId === view.heldItemId
+    const source = { ...this.source }
+    const { back } = source
+    // The books of a list that can't start yet come together.
+    if (isSameHand && (view.heldItemId || (last.source.list && source.list && !last.source.back))) this.next.pop()
+    this.next.push({ view, source })
+    const ids = idsOf(view)
+    if (back?.itemIds.every((itemId) => !ids.has(itemId))) this.source.back = null
     this.takeNext()
   }
 
@@ -396,8 +455,13 @@ export class Engine {
     while (this.next[0] && this.show(this.next[0])) this.next.shift()
   }
 
+  /** New books are in the drawer, or a change that waits brings some. */
+  get hasBooksInDrawer(): boolean {
+    return this.field.hasBooksInDrawer || this.next.some(({ view, source }) => source.back !== null || ((source.list ?? source.book) !== null && [...idsOf(view)].some((itemId) => !this.field.placeOf(itemId))))
+  }
+
   /** @returns `false` when the state must wait */
-  private show(view: BookcaseView): boolean {
+  private show({ view, source: { list, book, back } }: Change): boolean {
     const { room } = this
     const plan = planShelving(view, room)
     const boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
@@ -411,11 +475,16 @@ export class Engine {
     for (const placed of view.cart.books) put({ book: placed.book, placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     const heldId = view.heldItemId ?? null
-    this.travels.bookcase.setLimit(room.row, plan.rows - room.visibleRows)
-    this.travels.cart.setLimit(room.row, planCart(view.cart.boards, room, tokens).boards - this.cart.rows)
+    const ids = idsOf(view)
+    const isBack = back?.itemIds.every((itemId) => !ids.has(itemId)) === true
+    // The boards stay until the books that go back into the drawer are out of their rows.
+    if (!isBack && !this.field.isReturning) this.limitTravels(plan, planCart(view.cart.boards, room, tokens))
+    this.field.expectBook(book)
+    this.field.expectList(list)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
     for (const place of this.field.stopsOf({ boards, heldId })) this.revealBoard(place)
     if (!this.field.canArrange({ boards, heldId })) return false
+    if (isBack) this.field.sendBack(back.itemIds, back.drawer)
     this.plan = plan
     this.cart = planCart(view.cart.boards, room, tokens)
     this.buildBoards()
@@ -474,6 +543,46 @@ export class Engine {
     this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
   }
 
+  /** The books of a list come out of this drawer, or `null` when none come. The view follows them until the user moves it. */
+  expectList(drawer: number | null) {
+    // The last books leave the drawer after the end of the list. The user can still be at other shelves then.
+    if (drawer !== null) this.followed = null
+    this.source.list = drawer === null ? null : this.objects.drawers.spaceOf(drawer)
+  }
+
+  /** This new book comes out of a drawer, or `null` when it doesn't come. */
+  expectBook(book: BookView | null, drawer: number) {
+    this.source.book = book && { book, drawer: this.objects.drawers.spaceOf(drawer) }
+  }
+
+  /** The next change of the library takes the books away. Returns `true` when the reader sees how they go into the drawer. */
+  sendBack(itemIds: readonly string[], drawer: number): boolean {
+    this.field.onOut = () => {
+      this.limitTravels()
+      this.revealDrawer(drawer)
+    }
+    this.source.back = { itemIds, drawer: this.objects.drawers.spaceOf(drawer) }
+    return this.field.isNear(itemIds)
+  }
+
+  /** Moves the camera to an open drawer. */
+  revealDrawer(drawer: number) {
+    this.rig.goTo(this.objects.drawers.spaceOf(drawer).x)
+  }
+
+  private showNew({ area, board, x, book }: Place, isMany: boolean): boolean {
+    const travel = this.travels[area]
+    const rows = area === 'cart' ? this.cart.rows : this.room.visibleRows
+    const { followed } = this
+    if (isMany && followed && (followed.target !== travel.target || followed.x !== this.rig.targetX)) {
+      return board >= travel.shelf && board < travel.shelf + rows
+    }
+    travel.reveal(board, rows)
+    this.rig.reveal(x, x + book.thicknessMm)
+    this.followed = { target: travel.target, x: this.rig.targetX }
+    return true
+  }
+
   /** The book nearest to another one on the visible boards at the end of the travel, or `null` when that one is visible. */
   nearestInView(itemId: string): string | null {
     const from = this.field.placeOf(itemId)
@@ -503,6 +612,12 @@ export class Engine {
     return this.aim(x, y).intersectBox(this.objects.crate.reach, this.touchPoint) !== null
   }
 
+  private limitTravels(plan = this.plan, cart = this.cart) {
+    const { room } = this
+    this.travels.bookcase.setLimit(room.row, plan.rows - room.visibleRows)
+    this.travels.cart.setLimit(room.row, cart.boards - this.cart.rows)
+  }
+
   /** The next change of the library removes the book, and the crate gets it. */
   give(itemId: string) {
     const place = this.field.lastPlaceOf(itemId)
@@ -521,7 +636,7 @@ export class Engine {
   /** The book stands at its place, and its board is in the view and doesn't move. */
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
-    if (this.next.length > 0 || !this.field.isOnBoard(itemId)) return false
+    if (this.next.length > 0 || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
     if (!place) return true
     this.revealBoard(place)
     return !this.travels[place.area].isMoving
@@ -720,6 +835,10 @@ const HURRY = 2
 const HURRY_SECONDS = 0.08
 /** The duster on its hook takes this much space to each side. */
 const HOOK_MM = 40
+/** A card so near to a book, in CSS pixels, leaves no space for its head. */
+const NEAR_CARD = 12
+/** Half of the width of a book in a drawer. */
+const BOOK_IN_DRAWER_MM = 34
 
 /** A wall of shade in front of the furniture, and a part that lies on the floor in front of it. */
 function createVeil(room: Room): BufferGeometry {

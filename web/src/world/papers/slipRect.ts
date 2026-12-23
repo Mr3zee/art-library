@@ -36,10 +36,14 @@ export function slipRect(width: number, height: number, { bookRight, crate, canP
   return { left: width - size - margin, top: Math.max(margin, crate.top - tall - margin), width: size, height: tall }
 }
 
-/** A box of the room on the window, in CSS pixels, when the camera is at its first stop. @param z the depth of its front */
-export function placeOnWindow({ width, height, scale, y, stops }: Framing, box: { left: number; right: number; bottom: number; top: number }, z: number): Rect {
+/**
+ * A box of the room on the window, in CSS pixels.
+ *
+ * @param z the depth of its front
+ * @param stop the place of the camera
+ */
+export function placeOnWindow({ width, height, scale, y, stops }: Framing, box: { left: number; right: number; bottom: number; top: number }, z: number, stop = stops[0] ?? 0): Rect {
   const distance = height / scale / 2 / LENS
   const nearer = (scale * distance) / (distance - z)
-  const x = stops[0] ?? 0
-  return { left: width / 2 + (box.left - x) * nearer, top: height / 2 - (box.top - y) * nearer, width: (box.right - box.left) * nearer, height: (box.top - box.bottom) * nearer }
+  return { left: width / 2 + (box.left - stop) * nearer, top: height / 2 - (box.top - y) * nearer, width: (box.right - box.left) * nearer, height: (box.top - box.bottom) * nearer }
 }

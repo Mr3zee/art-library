@@ -3,7 +3,7 @@ import type { BookView } from 'art-library-client'
 import type { GivenBook, RoomState } from '../src/world/objects/RoomObject.ts'
 
 // The fake browser must be there before the code of the room loads.
-const { createBookcaseViewModel, createInMemoryGateway, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, failNextChange } = await import('art-library-client')
+const { createBookcaseViewModel, createCardCatalogViewModel, createInMemoryGateway, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, failNextChange } = await import('art-library-client')
 const { BoxGeometry, Group, Mesh } = await import('three')
 const { tokens } = await import('../src/design/design.ts')
 const { CollisionCheck } = await import('../src/world/collisions.ts')
@@ -16,6 +16,8 @@ const { createRoom } = await import('../src/world/room.ts')
 
 const FRAME = 1 / 60
 const [WIDTH, HEIGHT] = [1150, 650]
+/** The drawer of all new books. */
+const DRAWER = 2
 type Listener = (event: object) => void
 
 /**
@@ -28,9 +30,10 @@ export async function createHeadlessRoom(books: number) {
   const undoModel = createUndoViewModel(gateway)
   const shelvesModel = createShelvesViewModel(gateway)
   const settingsModel = createSettingsViewModel()
+  const catalogModel = createCardCatalogViewModel(gateway, 'DAY_FIRST')
   let hasNews = true
   const news = () => { hasNews = true }
-  for (const each of [model, undoModel, shelvesModel, settingsModel]) each.subscribe(news)
+  for (const each of [model, undoModel, shelvesModel, settingsModel, catalogModel]) each.subscribe(news)
   while (!model.getSnapshot().isLoaded) await advance(20)
   const room = createRoom(model.getSnapshot().shape, tokens)
   const engine = new Engine(createRenderer() as never, room)
@@ -47,26 +50,53 @@ export async function createHeadlessRoom(books: number) {
   let reading: BookView | null = null
   let given: GivenBook | null = null
   let state: RoomState
+  let [placing, isListRunning, isDrawerInUse, placedNumber] = [null as BookView | null, false, false, 0]
+  /** The books that the user added last. */
+  let added: readonly string[] = []
   const none = () => undefined
+  /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
+  const followCatalog = () => {
+    const { inHand, lastPlaced, list } = catalogModel.getSnapshot()
+    const next = inHand?.isPlacing ? inHand.book : null
+    if (next !== placing) {
+      placing = next
+      engine.expectBook(placing, DRAWER)
+      if (placing) isDrawerInUse = true
+    }
+    if (lastPlaced && lastPlaced.number !== placedNumber) {
+      placedNumber = lastPlaced.number
+      added = [lastPlaced.itemId]
+    }
+    if ((list?.isRunning === true) === isListRunning) return
+    isListRunning = !isListRunning
+    engine.expectList(isListRunning ? DRAWER : null)
+    isDrawerInUse = isListRunning || engine.hasBooksInDrawer
+    if (!isListRunning) added = list?.lines.flatMap(({ itemId }) => itemId ?? []) ?? []
+  }
   const render = () => {
     const view = model.getSnapshot()
     const undo = undoModel.getSnapshot()
     state = {
-      engine, view, model, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: {} as RoomState['labelActions'], undo, undoModel,
+      engine, view, model, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: {} as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
       given: undo.slip?.removed === 'BOOK' ? given : null, isReady: true, announce: none, refresh: none, focusItem: none, lastFocusedId: () => null,
     }
     engine.arrange(view)
+    followCatalog()
     engine.setItems(describeItems(state))
     updateBodies(engine.objects, state)
     if (!pointer.isDragging) engine.holdInFront(view.heldItemId ?? null)
   }
-  engine.listen({ onRead: none, onReturned: () => { reading = null }, onLanded: none, onShown: none })
+  engine.listen({ onRead: none, onReturned: () => { reading = null }, onLanded: none, onShown: none, onDrawerFree: () => {
+    isDrawerInUse = isListRunning
+    hasNews = true
+  } })
   const pointer = new PointerControl(engine, {
     isReading: () => reading !== null,
     isDusterInHand: () => state.view.isDusterInHand,
     isHeld: () => !!state.view.heldItemId,
     open: (itemId) => { const book = engine.field.bookOf(itemId); if (book) { reading = book; engine.open(book) } },
     closeBook: () => { engine.close() },
+    leave: none,
     pickUp: (itemId) => { model.pickUp(itemId) },
     carryOver: (rowId, board, offset) => { model.carryOver(rowId, board, offset) },
     carryAway: () => { model.carryAway() },
@@ -108,6 +138,30 @@ export async function createHeadlessRoom(books: number) {
     send,
     failNextChange: () => { failNextChange(gateway) },
     get isReading() { return reading !== null },
+    /** Puts a new book into the hand of the reader of the card. It goes nowhere when the library doesn't find it. @param rowId a shelf, or `null` for the cart */
+    addBook: async (isbn: string, rowId: string | null) => {
+      catalogModel.type(isbn)
+      for (let count = 0; count < 60 && !catalogModel.getSnapshot().inHand; count++) await run(0.05)
+      const { inHand } = catalogModel.getSnapshot()
+      if (!inHand || inHand.isPlacing) return false
+      if (rowId === null) catalogModel.placeOnCart()
+      else catalogModel.placeOnShelf(rowId)
+      return true
+    },
+    addList: (isbns: readonly string[], rowId: string) => {
+      if (!isListRunning) catalogModel.addList(isbns.join('\n'), rowId)
+    },
+    takeNewBack: () => {
+      const { view } = state
+      const there = new Set([view.cart, ...view.shelves].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
+      const itemIds = added.filter((itemId) => there.has(itemId))
+      added = []
+      if (itemIds.length === 0) return false
+      if (engine.sendBack(itemIds, DRAWER)) isDrawerInUse = true
+      hasNews = true
+      undoModel.takeBack([...itemIds])
+      return true
+    },
     /** Escape: it ends the action of the hand, or closes the book. */
     escape: () => {
       if (reading) engine.close()
@@ -127,7 +181,7 @@ export async function createHeadlessRoom(books: number) {
     /** The middle of an object or of a book on the window. */
     screen: (x: number, y: number, z: number) => engine.project(x, y, z),
     close: async () => {
-      for (const each of [model, undoModel, shelvesModel, settingsModel]) each.close()
+      for (const each of [model, undoModel, shelvesModel, settingsModel, catalogModel]) each.close()
       await settle()
     },
   }

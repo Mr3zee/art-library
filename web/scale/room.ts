@@ -8,6 +8,7 @@ declare global {
 }
 
 export { test } from './silent.ts'
+export { isbnOf } from './stress.ts'
 
 /** `pnpm test:scale:full` checks all sizes of the window and all stops of the shelves. */
 export const IS_FULL = Boolean(process.env['SCALE_FULL'])

@@ -136,6 +136,11 @@ export function drawersOf(room: Room, tokens: Tokens): DrawerPlace[] {
 }
 
 const DRAWER_DEPTH = 130
+/** The free space between the first index card of a drawer and its front, where a hand takes the cards out. */
+export const DRAWER_FREE_MM = 42
+const NEW_CARDS_MM = 14
+/** How far the brass of a post is in the space of the books. */
+const RIM_BESIDE_MM = 0.3
 
 /** One drawer with its index cards. The origin is the lower left corner of its front. */
 export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
@@ -149,7 +154,9 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   const side = h * 0.72
   for (const x of [3, w - 6]) wood.block({ x, y: 1.5, z: -DRAWER_DEPTH, width: 4, height: side, depth: DRAWER_DEPTH - 12, bevel: 0.6, grain: 'z', seed: 43, tint: 0.95 })
   wood.block({ x: 3, y: 1.5, z: -DRAWER_DEPTH, width: w - 5, height: 2.5, depth: DRAWER_DEPTH - 12, bevel: 0.4, grain: 'z', seed: 44, tint: 0.9 })
-  for (let card = 0; card < 26; card++) {
+  // The new index cards and their guide stand in front of the old ones.
+  const cards = Math.floor((DRAWER_DEPTH - 6 - 13 - DRAWER_FREE_MM - NEW_CARDS_MM) / 4.2)
+  for (let card = 0; card < cards; card++) {
     const isGuide = card % 7 === 3
     paper.block({ x: 8.5, y: 4, z: -DRAWER_DEPTH + 6 + card * 4.2, width: w - 16, height: side + (isGuide ? 3.4 : -1.2) + ((card * 37) % 5) * 0.16, depth: isGuide ? 0.9 : 2.6, bevel: 0.12, grain: 'x', seed: card, tint: isGuide ? 0.72 : 0.98 })
   }
@@ -277,7 +284,7 @@ const HUB = [[0.54, 0], [0.54, 0.24], [0.5, 0.29], [0.45, 0.26], [0.4, 0.16], [0
 
 /** The library cart: two posts at each side, rails of brass, and casters with rubber tires. */
 /** The posts of the cart end this far above the books. The rail between them is above the books too, so a high book comes out under it. */
-export const CART_POST_MM = 20
+export const CART_POST_MM = 11
 
 export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   const wood = new SolidBuilder()
@@ -314,11 +321,11 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
       wood.block({ x, y: low, z, width: post, height: top - low, depth: post, bevel: 2, grain: 'y', seed: 401 + Math.round(x + z) })
       // Brass at both ends of a post, and a turned ball on it.
       for (const [y, rim] of [[low - 0.2, 7], [top - 9, 0]] as const) {
-        // The inner side is flat, because the boards with their books travel past it.
-        const outside = (width: number) => ({ x: x === cart.left ? x - width : x, width: post + width })
-        brass.block({ ...outside(0.7), y, z: z - 0.7, height: 9, depth: post + 1.4, bevel: 1.7, grain: 'x', seed: 7, crown: 0.24 })
+        // Beside the post, the first book of a board touches it, so the brass is only a little wider there.
+        const [beside, wide] = [x === cart.left ? 0 : RIM_BESIDE_MM, RIM_BESIDE_MM]
+        brass.block({ x: x - (beside || 0.7), y, z: z - 0.7, width: post + 0.7 + wide, height: 9, depth: post + 1.4, bevel: 1.7, grain: 'x', seed: 7, crown: 0.24 })
         // The rolled rim where the cap ends on the wood.
-        brass.block({ ...outside(1.5), y: y + rim, z: z - 1.5, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
+        brass.block({ x: x - (beside || 1.5), y: y + rim, z: z - 1.5, width: post + 1.5 + wide, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
       }
       brass.add(turned([[0, 0], [5.8, 0], [5.6, 1.2], [2.8, 2], [2.3, 2.8], [2.8, 3.6], [4.6, 5], [5.5, 7.4], [5, 10], [3, 12.2], [0, 13]], 32), at(x + post / 2, top, z + post / 2))
     }
@@ -338,8 +345,9 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
     brass.add(flange(), lying(cart.right - post, y, z))
     brass.add(flange(), at(cart.left + post, y, z).multiply(new Matrix4().makeRotationZ(-Math.PI / 2)))
   }
-  bar(top - 14, -post / 2)
-  bar(top - 14, -depth + post / 2)
+  // The books pass below the rails.
+  bar(plan.top + 5.2, -post / 2)
+  bar(plan.top + 5.2, -depth + post / 2)
   return { wood: wood.build(), brass: brass.build(), rubber: rubber.build() }
 }
 

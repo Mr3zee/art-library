@@ -1,68 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { ALONE, announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, press, rest, slip, test, WINDOWS } from './room.ts'
-
-const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .paper *'
-const READABLE = 4.5
-
-async function turnLampOff(page: Page) {
-  await press(page, 'lamp')
-  await expect.poll(() => page.evaluate(() => window.room.isLampOn)).toBe(false)
-  await rest(page)
-}
-
-/**
- * The words with too little contrast. The color of a word comes from its style, and the paper is the brightest usual color
- * of the pixels around it on a screenshot without the words.
- */
-async function findPaleWords(page: Page, name: string) {
-  const texts = await page.evaluate((selector) => {
-    const words = [...document.querySelectorAll<HTMLElement>(selector)].flatMap((element) => {
-      const box = element.getBoundingClientRect()
-      const isField = element instanceof HTMLInputElement || element instanceof HTMLTextAreaElement
-      const own = isField ? element.value || element.placeholder : [...element.childNodes].filter((node) => node instanceof Text).map((node) => node.data).join('').trim()
-      const style = getComputedStyle(element)
-      if (!own || box.width < 4 || box.height < 4 || style.visibility === 'hidden' || element.closest('.visually-hidden')) return []
-      const isHint = isField && element.value === ''
-      const { color, opacity } = isHint ? getComputedStyle(element, '::placeholder') : style
-      return [{ text: own.slice(0, 30), color, opacity: Number(opacity), box: { left: box.left, top: box.top, width: box.width, height: box.height } }]
-    })
-    const hidden = document.createElement('style')
-    hidden.id = 'no-words'
-    // The papers are on the canvas.
-    hidden.textContent = '.page, .paper { visibility: hidden }'
-    document.head.append(hidden)
-    return words
-  }, PAPER_TEXT)
-  const image = (await page.screenshot({ scale: 'css' })).toString('base64')
-  return page.evaluate(
-    async ({ image, texts, name, least }) => {
-      document.querySelector('#no-words')?.remove()
-      const picture = new Image()
-      picture.src = `data:image/png;base64,${image}`
-      await picture.decode()
-      const canvas = document.createElement('canvas')
-      canvas.width = picture.width
-      canvas.height = picture.height
-      const context = canvas.getContext('2d', { willReadFrequently: true })
-      if (!context) return ['There is no canvas.']
-      context.drawImage(picture, 0, 0)
-      const linear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
-      const luminance = (red: number, green: number, blue: number) => 0.2126 * linear(red / 255) + 0.7152 * linear(green / 255) + 0.0722 * linear(blue / 255)
-      return texts.flatMap(({ text, color, opacity, box }) => {
-        const [red = 0, green = 0, blue = 0] = (color.match(/[\d.]+/g) ?? []).map(Number)
-        const { data } = context.getImageData(box.left, box.top, Math.max(1, box.width), Math.max(1, box.height))
-        const tones: number[] = []
-        for (let at = 0; at < data.length; at += 4) tones.push(luminance(data[at] ?? 0, data[at + 1] ?? 0, data[at + 2] ?? 0))
-        tones.sort((a, b) => a - b)
-        const paper = tones[Math.floor(tones.length / 2)] ?? 0
-        const ink = luminance(red, green, blue)
-        const ratio = (Math.max(paper, ink) + 0.05) / (Math.min(paper, ink) + 0.05)
-        return ratio < least || opacity < 0.99 ? [`${name}: "${text}" has ${ratio.toFixed(2)}`] : []
-      })
-    },
-    { image, texts, name, least: READABLE },
-  )
-}
+import { findPaleWords, turnLampOff } from './contrast.ts'
 
 /** Winds own ribbons until the card says that there are enough. */
 async function windRibbons(page: Page, count: number, first = 1) {
@@ -143,7 +81,7 @@ for (const isOn of [true, false]) {
     await expect(slip(page)).toContainText('The book is removed.')
     await page.waitForTimeout(700)
     pale.push(...(await findPaleWords(page, 'slip')))
-    await slip(page).getByRole('button', { name: 'Let it go' }).click()
+    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
     const book = await openBook(page, 'Foundation')
     await look('book')
     await book.getByRole('button', { name: 'Write a line' }).click()

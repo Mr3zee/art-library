@@ -1,0 +1,2 @@
+# Each branch adds rows at the end of this table. A union merge keeps the rows of both sides.
+docs/tech-debt.md merge=union

@@ -1,11 +1,12 @@
-import { createRandom, describe, playRound, type Player } from '../scale/stress.ts'
+import { createRandom, describe, newIsbns, playRound, type Player } from '../scale/stress.ts'
 import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
 
 const [WIDTH, HEIGHT] = [1150, 650]
 /** The books at the edge of the window are hard to press. */
 const EDGE = 6
 
-function createPlayer(room: HeadlessRoom): Player {
+function createPlayer(room: HeadlessRoom, books: number): Player {
+  let count = 0
   const { engine } = room
   let at = { x: 0, y: 0 }
   let isDown = false
@@ -48,6 +49,19 @@ function createPlayer(room: HeadlessRoom): Player {
       room.failNextChange()
       return Promise.resolve()
     },
+    add: async (number, to) => {
+      const isbns = newIsbns(books, count, number)
+      count += number
+      const { shelves, cart } = room.model.getSnapshot()
+      const rowId = to === 'cart' ? cart.id : (shelves[count % Math.min(shelves.length, 3)]?.id ?? cart.id)
+      if (number > 1) room.addList(isbns, rowId)
+      else await room.addBook(isbns[0] ?? '', to === 'cart' ? null : rowId)
+      await room.run(0.1)
+    },
+    takeNewBack: async () => {
+      room.takeNewBack()
+      await room.run(0.1)
+    },
     wait: (seconds) => room.run(seconds),
   }
 }
@@ -66,7 +80,7 @@ export interface StressOptions {
  */
 export async function playRounds({ books, seed, rounds, haste }: StressOptions): Promise<{ problems: string[]; longest: number }> {
   const room = await createHeadlessRoom(books)
-  const player = createPlayer(room)
+  const player = createPlayer(room, books)
   const random = createRandom(seed)
   const problems: string[] = []
   let longest = 0
