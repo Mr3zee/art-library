@@ -89,7 +89,7 @@ class LargeLibraryTest {
             }
         }
         // The outline has one more query for each 1,000 items.
-        assertEquals(listOf(Triple(4, 5, 4), Triple(4, 7, 3)), counts)
+        assertEquals(listOf(Triple(4, 5, 5), Triple(4, 7, 4)), counts)
     }
 
     @Test
@@ -184,6 +184,34 @@ class LargeLibraryTest {
             assertEquals(3_353 / 19 + 1, visit.pages)
             sharing.setSwitches(switches(reviews = false))
             assertEquals(7, sharing.visit().pages)
+        }
+    }
+
+    /** The review of an opinion needs the same place as the one of a read. */
+    @Test
+    fun longOpinionsNeedMoreParts() = TestServer().use { server ->
+        runBlocking {
+            val account = server.register("ann").account.id
+            val sharing = SharingCalls(server.sharing, account)
+            server.execute(insertItems(account, count = 40, "NULL"))
+            server.execute("UPDATE item SET opinion_rating_quarters = 8, opinion_review = repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})")
+            val visit = sharing.visit()
+            assertEquals(40, visit.library.items.count { it.opinion.review.length == LibraryLimits.REVIEW_MAX_LENGTH && it.reads.size == 1 })
+            assertEquals(40 / 19 + 1, visit.pages)
+            sharing.setSwitches(switches(reviews = false))
+            assertEquals(1, sharing.visit().pages)
+
+            // The first item with its opinion doesn't fit into one part.
+            server.execute(
+                "INSERT INTO read (id, item_id, date, review) SELECT gen_random_uuid(), (SELECT id FROM item WHERE position = 0), '2020', " +
+                    "n || repeat('ж', 5000) FROM generate_series(1, 100) n",
+            )
+            sharing.setSwitches(switches())
+            val first = sharing.items()
+            assertEquals(1, first.items.size)
+            assertTrue(first.hasMoreReads)
+            assertEquals(LibraryLimits.REVIEW_MAX_LENGTH, first.items.single().opinion.review.length)
+            assertEquals(101, sharing.visit().library.items.first().reads.size)
         }
     }
 

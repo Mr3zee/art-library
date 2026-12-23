@@ -78,7 +78,7 @@ test('a pointer carries a book to another shelf, and the cart refuses a book wit
   await page.mouse.move(read.x, read.y)
   await page.mouse.down()
   await page.mouse.move(cart.x, cart.y, { steps: 12 })
-  await expect(page.locator('[aria-live]')).toContainText('You have read this book')
+  await expect(page.locator('[aria-live]')).toContainText('This book has a line on its card')
   await page.mouse.up()
   await rest(page)
   expect(await rowOf(page, 'Dune')).toBe('Other worlds, 11 books')

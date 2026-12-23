@@ -100,6 +100,26 @@ class SharedLibraryPropertyTest {
         assertTrue(changed > 10, "$changed")
     }
 
+    /** With both switches off, the answer for a library with opinions equals the answer after the delete of all opinions. */
+    @Test
+    fun answerWithoutRatingsAndReviewsDoesNotShowAnOpinion() = runBlocking {
+        var deleted = 0
+        for (seed in 1..10) with(owner("opinions", seed)) {
+            repeat(80) { actions.act() }
+            sharing.setSwitches(switches(ratings = false, reviews = false))
+            val before = sharing.visit()
+            for (item in calls.get().itemsInOrder().filter { it.presence.hasOpinion }) {
+                calls.setOpinion(item.id, null)
+                deleted++
+            }
+            val after = sharing.visit()
+            assertEquals(before.library.itemBytes, after.library.itemBytes, "seed $seed")
+            assertEquals(before.outline.outline, after.outline.outline, "seed $seed")
+            assertEquals(before.version, after.version, "seed $seed")
+        }
+        assertTrue(deleted > 10, "$deleted")
+    }
+
     @Test
     fun versionChangesExactlyWhenTheVisibleLibraryChanges() = runBlocking {
         val counts = mutableMapOf<Pair<String, Boolean>, Int>()
@@ -126,9 +146,9 @@ class SharedLibraryPropertyTest {
             assertEquals(seen.size, seen.values.toSet().size)
         }
         println("Changes by the action and by \"the friend sees no difference\": ${counts.toSortedMap(compareBy { "$it" })}")
-        for (action in listOf("add", "move", "hide", "switch", "remove", "read")) {
+        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion")) {
             assertTrue(action to false in counts, action)
         }
-        for (action in listOf("move", "hide", "switch", "remove", "read")) assertTrue(action to true in counts, action)
+        for (action in listOf("move", "hide", "switch", "remove", "read", "opinion")) assertTrue(action to true in counts, action)
     }
 }

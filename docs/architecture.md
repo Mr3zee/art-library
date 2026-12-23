@@ -414,6 +414,7 @@ All these routes need a session.
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND` |
+| `PUT /library/items/{itemId}/opinion` | `OpinionRequest`: the rating and the review of a book without a finished read (P-086). A request without a value deletes the opinion. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND` |
@@ -618,11 +619,12 @@ for shelves:
 | Add an item to a shelf | Unread |
 | Add an item to the cart | None |
 | Move from the cart to a shelf | Unread |
-| Move from a shelf to the cart | None. Rejected when the item has reads (T-041). |
+| Move from a shelf to the cart | None. Rejected when the item has a read or an opinion (T-041, T-103). |
 | Move between shelves or inside a list | No change |
 | Add a read when the status is unread or reading | Read |
 | Add a read when the status is another one | No change |
 | Change or delete a read | No change |
+| Set, change, or delete the opinion | No change |
 | Delete a custom status | The built-in status that the user selects |
 
 The format stays in all these actions.
@@ -653,6 +655,8 @@ list. The client applies it with `Library.with`.
 - Reads: newest date first, then the reads without a date (P-085). For equal dates and for reads without a date, the read that
   was added last is first. `ReadTable.newestFirst` has this order for all queries of `library`, and `newestDateFirst` in
   `shared/domain` has it for the clients and the tidy-up.
+- The rating of a book on its sticker and in the tidy-up is `shelfRating` in `shared/domain` (P-086). A book without a read has the
+  rating of its opinion. Otherwise only the latest read counts, also when it has no rating.
 - Dates: a date without a month or a day is before the dates in the same year or month. The texts have
   the same order in Postgres with `COLLATE "C"`.
 - Custom statuses: the oldest is first.
@@ -778,11 +782,11 @@ Rules for the modules:
 | `invite` | Invite code hash, expiry. A registration deletes the invite that it uses. |
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
-| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
+| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends, rating and review of the opinion |
 | `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
-- An item on a shelf has one status, built-in or custom. An item on the cart has no status.
+- An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
   the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
