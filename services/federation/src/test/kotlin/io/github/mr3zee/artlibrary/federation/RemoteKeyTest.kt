@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.federation.FederationError
+import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.friends.v1.FriendCondition
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
@@ -17,6 +18,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
 
 /** Changes of the key of another instance, with two services. */
@@ -59,6 +61,42 @@ class RemoteKeyTest {
         settle()
         assertEquals(emptyList(), ann.view().friends)
         assertEquals(emptyList(), b.outbox())
+    }
+
+    /** The service answered the messages and handles them after the rotation. */
+    @Test
+    fun rotationKeepsTheMessagesInTheInbox() = twoInstances {
+        befriend()
+        val oldKey = b.contact.keys.current
+        val lee = Stranger(a, "b.example", oldKey)
+        assertNull(lee.request("ann", from = "lee"))
+        assertNull(lee.end("ann", a.friendshipId("kim@b.example"), from = "kim"))
+        b.settings.startKeyRotation(StartKeyRotationRequest {})
+        a.contact.peers.update(domain("b.example"), loaded(checkNotNull(documentOfB()))())
+        a.contact.messages.handleInbox()
+        val view = ann.view()
+        assertEquals(emptyList(), view.friends)
+        assertFalse(view.letters.single().presence.hasNewLock)
+        ann.accept(view.letters.single().id)
+    }
+
+    private suspend fun TwoInstances.documentOfB() =
+        InstanceDocument.parse(b.contact.keys.view().document.encodeToByteArray(), domain("b.example"))
+
+    @Test
+    fun linkWithANewKeyLoadsTheDocument() = twoInstances {
+        befriend()
+        b.settings.startKeyRotation(StartKeyRotationRequest {})
+        clock.advance(10.minutes)
+        val ticket = b.person("lee").createInvite().ticket
+        assertEquals(b.key.id, ticket.keyId)
+        // The instance didn't hear about the rotation yet.
+        val bob = a.person("bob")
+        bob.send("lee@b.example", ticket.code, ticket.keyId)
+        repeat(3) { a.contact.delivery.run() }
+        b.contact.messages.handleInbox()
+        settle()
+        assertEquals(FriendCondition.OPEN, bob.friend("lee").condition)
     }
 
     @Test

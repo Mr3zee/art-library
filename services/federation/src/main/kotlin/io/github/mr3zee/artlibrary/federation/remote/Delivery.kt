@@ -186,7 +186,12 @@ internal class Delivery(
             return postpone(message, 1.hours)
         }
         // The instance isn't the one in the invite link. The request stays "sent".
-        if (message.invite != null && peer.keys?.hasInList(message.invite.keyId) != true) return postpone(message, 1.hours)
+        if (message.invite != null && peer.keys?.hasInList(message.invite.keyId) != true) {
+            // The link can also be newer than the last loaded document.
+            loadAfterFailure(peer.domain)
+            val isKnownNow = peer(peer.domain)?.keys?.hasInList(message.invite.keyId) == true
+            return postpone(message, if (isKnownNow) Duration.ZERO else 1.hours)
+        }
         try {
             val to = peer.destination()
             when (message.kind) {

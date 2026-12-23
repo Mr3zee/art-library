@@ -41,6 +41,7 @@ import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.opentelemetry.api.OpenTelemetry
 import java.io.IOException
+import kotlin.random.Random
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
@@ -74,16 +75,20 @@ fun startFederation(config: FederationConfig, telemetry: OpenTelemetry, clock: C
 }
 
 /**
- * @param hasJobs a test runs the jobs itself
- * @param hasLoadLimit the limit for the loads of own users uses the real time, also with another [clock]
+ * What only a test changes.
+ *
+ * @property hasJobs a test can run the jobs itself
+ * @property hasLoadLimit the limit for the loads of own users uses the real time, also with another clock
+ * @property random the random part of the delays
  */
+internal class FederationOptions(val hasJobs: Boolean = true, val hasLoadLimit: Boolean = true, val random: Random = Random.Default)
+
 internal fun startFederation(
     config: FederationConfig,
     telemetry: OpenTelemetry,
     clock: Clock,
     network: InstanceNetwork,
-    hasJobs: Boolean = true,
-    hasLoadLimit: Boolean = true,
+    options: FederationOptions = FederationOptions(),
 ): Federation {
     // Each resource uses only the ones before it.
     val resources = mutableListOf<AutoCloseable>()
@@ -98,7 +103,7 @@ internal fun startFederation(
             val accounts = LibraryAccounts(library.withService<AccountService>())
             val peers = KnownPeers(database, instance, clock)
             contact = config.domain?.let { 
-                InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, clock, network, hasLoadLimit)
+                InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, clock, network, options)
             }
             friends = Friends(
                 database, accounts, instance,
@@ -117,7 +122,7 @@ internal fun startFederation(
             }
         }.also { resources += it }
         contact?.start(config, telemetry)?.let { resources += it }
-        if (hasJobs) {
+        if (options.hasJobs) {
             val jobs = Background().also { resources += it }
             jobs.repeat("Cleanup", 1.hours) { friends.cleanUp() }
             contact?.repeatJobs(jobs)
@@ -142,7 +147,7 @@ internal class InstanceContact private constructor(
     instance: Instance,
     database: ServiceDatabase,
     clock: Clock,
-    hasLoadLimit: Boolean,
+    options: FederationOptions,
 ) {
     val onNewMessage = Background.Signal()
     private val onReceived = Background.Signal()
@@ -151,7 +156,7 @@ internal class InstanceContact private constructor(
     val capabilities = InstanceServiceImpl(database, clock)
     val delivery = Delivery(
         database, accounts, instance, peers, network.createCalls(RequestSigner(domain) { keys.current }), clock,
-        load = if (hasLoadLimit) loads::loadForUser else network.createLoader()::load,
+        options.random, load = if (options.hasLoadLimit) loads::loadForUser else network.createLoader()::load,
     )
     private var server: GrpcServer? = null
     val port: Int? get() = server?.port
@@ -215,13 +220,13 @@ internal class InstanceContact private constructor(
             peers: KnownPeers,
             clock: Clock,
             network: InstanceNetwork,
-            hasLoadLimit: Boolean,
+            options: FederationOptions,
         ): InstanceContact = runBlocking {
             val endpoint = config.publicEndpoint ?: PublicEndpoint(domain, HTTPS_PORT)
             val keys = OwnKeys.open(database, domain, endpoint, KeyFile(config.keyFile))
             peers.open()
             network.refreshOwnAddresses()
-            InstanceContact(domain, keys, peers, network, accounts, instance, database, clock, hasLoadLimit)
+            InstanceContact(domain, keys, peers, network, accounts, instance, database, clock, options)
         }
     }
 }

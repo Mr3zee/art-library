@@ -51,6 +51,7 @@ import java.nio.file.Path
 import java.sql.DriverManager
 import java.sql.ResultSet
 import kotlin.io.path.createTempDirectory
+import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Clock
@@ -99,8 +100,7 @@ class TestFederation internal constructor(
         telemetry,
         clock ?: Clock.System,
         realNetwork ?: network.of(domain.orEmpty()),
-        hasJobs,
-        hasLoadLimit = false,
+        FederationOptions(hasJobs, hasLoadLimit = false, Random(1)),
     ).also { if (domain != null) network.instances[domain] = this }
 
     /** The part with contact to other instances. */

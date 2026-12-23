@@ -255,7 +255,7 @@ internal class ReceivedMessages(
             waitingOfOwner = waitingOwners.count { it == ownerOf(message.pair.domain) },
         )
         val name = checkNotNull(message.displayName)
-        val received = recipient.receive(FriendRequest(message.friendshipId, from, name, senderId = null, message.key, now))
+        val received = recipient.receive(FriendRequest(message.friendshipId, from, name, senderId = null, message.currentKey(), now))
         FriendStore.save(records, received.rows)
         FriendStore.addSeen(accountId, from, message.friendshipId, now)
         if (received.agreed == null) return
@@ -272,7 +272,7 @@ internal class ReceivedMessages(
         val from = message.pair.from
         FriendStore.endExpired(accountId, now)
         val records = FriendStore.records(accountId, from, now)
-        when (val result = records.receiveEnd(message.friendshipId, message.key, now)) {
+        when (val result = records.receiveEnd(message.friendshipId, message.currentKey(), now)) {
             is EndResult.Done -> FriendStore.save(records, result.rows)
             // The key changed after the answer. The end has no effect.
             EndResult.Paused -> Unit
@@ -282,6 +282,9 @@ internal class ReceivedMessages(
             }
         }
     }
+
+    /** The key of the instance can have changed with a proof after the arrival of the message. */
+    private fun InboxMessage.currentKey(): InstancePublicKey = PeerStore.get(pair.domain)?.keys?.successorOf(key) ?: key
 
     /** The lock of the recipient has the user name, so it works for a name without an account too. */
     private fun JdbcTransaction.lockPair(pair: InboxPair) {

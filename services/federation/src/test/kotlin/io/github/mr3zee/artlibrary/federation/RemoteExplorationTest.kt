@@ -139,8 +139,11 @@ class RemoteExplorationTest {
         for (side in sides) {
             val view = side.person.view()
             assertTrue(view.friends.size + view.sentRequests.size <= 1, "$view")
-            val agrees = side.agrees || side.invites.values.any { it > now - 7.days }
-            assertTrue(view.friends.isEmpty() || agrees && !side.isBlocking, "${side.person.name} has a friend without an agreement")
+            if (view.friends.isEmpty()) continue
+            // The invite was open when the request arrived, and that can be some days before this check.
+            val usedInvite = side.invites.values.any { it > now - 12.days }
+            assertTrue((side.agrees || usedInvite) && !side.isBlocking, "${side.person.name} has a friend without an agreement")
+            side.agrees = true
         }
         for (side in sides) {
             val owner = other(side)
@@ -194,8 +197,20 @@ class RemoteExplorationTest {
             world.clock.advance(8.hours)
             world.settle()
         }
-        for (side in sides) assertEquals(0, side.app.select("SELECT 1 FROM outbox UNION ALL SELECT 1 FROM inbox") { 1 }.size, "Messages remain")
+        // The hourly job deletes the messages that are older than 30 days.
+        for (side in sides) side.app.server.friends.cleanUp()
+        for (side in sides) assertEquals(emptyList(), side.app.waitingMessages(), "Messages remain at ${world.clock.now()}")
     }
+
+    private fun TestFederation.waitingMessages(): List<String> = select(
+        """
+        SELECT concat_ws(' ', o.kind, o.friend_user_name, 'failures', o.failures, 'next', o.next_try_at, 'invite', o.invite_key_id, 'record', f.state,
+            'keys', left(encode(f.friend_key, 'hex'), 6), left(encode(p.pinned_key, 'hex'), 6), left(encode(p.offered_key, 'hex'), 6),
+            left(encode(p.candidate_key, 'hex'), 6), 'peer', p.call_failures, p.call_at, p.load_at, p.last_error)
+        FROM outbox o JOIN friendship f ON f.id = o.record_id JOIN peer p ON p.domain = o.friend_domain
+        UNION ALL SELECT concat_ws(' ', 'inbox', kind, failures) FROM inbox
+        """,
+    ) { it.getString(1) }
 
     private fun Friends.state(): String = when {
         friends.isNotEmpty() -> "FRIEND"
@@ -225,17 +240,20 @@ class RemoteExplorationTest {
         for (side in sides) side.person.view().letters.forEach { side.person.decline(it.id) }
         sides[0].person.send(sides[1].address)
         calmDown()
+        // The first try can accept a declined request that the sender doesn't have any more. Then nothing is left, and a second try works.
+        if (sides[0].person.view().state() == "-") sides[0].person.send(sides[1].address)
+        calmDown()
         // It accepts the request also when the user declined an earlier one.
         sides[1].person.send(sides[0].address)
         calmDown()
-        assertEquals("FRIEND/FRIEND", checkEnd(), "After the recovery")
+        assertEquals("FRIEND/FRIEND", checkEnd(), "After the recovery: ${sides.map { it.person.view() }}")
     }
 
     @Test
     fun recordsConvergeAndAccessNeedsBothUsers() = twoInstances {
         val ends = sortedMapOf<String, Int>()
         var reads = 0
-        for (seed in 1..WALKS) {
+        for (seed in FIRST..FIRST + WALKS - 1) {
             val walk = Walk(this, seed)
             try {
                 network.fate = { FATES.random(walk.random) }
@@ -260,6 +278,7 @@ class RemoteExplorationTest {
     }
 
     private companion object {
+        val FIRST = (System.getenv("WALK_SEED") ?: "1").toInt()
         const val WALKS = 25
         const val STEPS = 30
         val FATES = Fate.entries + List(3) { Fate.ARRIVES }
@@ -274,6 +293,10 @@ class RemoteExplorationTest {
         )
 
         /** Equal, or one of the states in "What remains" of `docs/federation.md`. */
-        val KNOWN = setOf("-/-", "FRIEND/FRIEND", "LETTER/SENT", "-/SENT", "-/LETTER", "-/FRIEND")
+        val KNOWN = setOf(
+            "-/-", "FRIEND/FRIEND", "LETTER/SENT", "-/SENT", "-/LETTER", "-/FRIEND",
+            // Each request arrived while the other side was paused, and a paused account gets no requests (P-052).
+            "SENT/SENT",
+        )
     }
 }

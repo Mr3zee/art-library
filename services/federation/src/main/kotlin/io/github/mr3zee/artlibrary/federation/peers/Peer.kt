@@ -39,6 +39,16 @@ internal data class PeerKeys(val pin: PinnedKey, val offered: PinnedKey? = null,
     /** The keys that can sign a call. */
     fun find(keyId: String): InstancePublicKey? = listOfNotNull(pin.key, offered?.key).find { it.id == keyId }
 
+    /**
+     * Returns the key that replaced [key] with a proof, or [key]. A message that waited during a rotation has the signature of the old key,
+     * and it counts as a message with the new one.
+     */
+    fun successorOf(key: InstancePublicKey): InstancePublicKey = when {
+        key in pin.olderKeys -> pin.key
+        key != pin.key && offered != null && key in offered.olderKeys -> offered.key
+        else -> key
+    }
+
     /** The key ID is in the key list of the current document. */
     fun hasInList(keyId: String): Boolean = (offered ?: pin).let { pinned -> pinned.key.id == keyId || pinned.olderKeys.any { it.id == keyId } }
 
