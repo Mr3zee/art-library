@@ -71,6 +71,25 @@ internal data class Records(val main: Friendship?, val waiting: Friendship? = nu
     init {
         require(main != null || waiting == null) { "Without a live record, a request isn't a waiting one" }
     }
+
+    val all: List<Friendship> get() = listOfNotNull(main, waiting)
+
+    /** The records after the change that stores [rows]. */
+    fun after(rows: List<Friendship>): Records = (all.associateBy { it.id } + rows.associateBy { it.id }).values
+        .filter { it.state != FriendshipState.ENDED }.toRecords()
+
+    /** The IDs that no live record has after the change that stores [rows]. */
+    fun idsThatEndWith(rows: List<Friendship>): Set<Uuid> {
+        fun ids(records: Records) = records.all.flatMap { listOfNotNull(it.friendshipId, it.supersededId) }.toSet()
+        return ids(this) - ids(after(rows))
+    }
+}
+
+/** Without a main record, the waiting request is the main record. Its next change stores that. */
+internal fun List<Friendship>.toRecords(): Records {
+    val main = singleOrNull { !it.isWaiting }
+    val waiting = singleOrNull { it.isWaiting }
+    return if (main == null) Records(waiting?.copy(isWaiting = false)) else Records(main, waiting)
 }
 
 /** @property known the key ID of the friendship, or the one that this instance trusted before */

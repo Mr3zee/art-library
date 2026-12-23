@@ -48,13 +48,6 @@ internal object FriendStore {
         .where { (FriendshipTable.accountId eq accountId) and isFrom(address) and isLive(now) }
         .map { it.toFriendship() }.toRecords()
 
-    /** Without a main record, the waiting request is the main record. Its next change stores that. */
-    private fun List<Friendship>.toRecords(): Records {
-        val main = singleOrNull { !it.isWaiting }
-        val waiting = singleOrNull { it.isWaiting }
-        return if (main == null) Records(waiting?.copy(isWaiting = false)) else Records(main, waiting)
-    }
-
     fun liveById(accountId: Uuid, id: Uuid, now: Instant): Friendship? = FriendshipTable.selectAll()
         .where { (FriendshipTable.id eq id) and (FriendshipTable.accountId eq accountId) and isLive(now) }
         .singleOrNull()?.toFriendship()
@@ -99,10 +92,7 @@ internal object FriendStore {
      */
     fun save(before: Records, rows: List<Friendship>) {
         rows.forEach(::save)
-        val old = listOfNotNull(before.main, before.waiting)
-        val new = (old.associateBy { it.id } + rows.associateBy { it.id }).values.filter { it.state != FriendshipState.ENDED }
-        fun ids(records: Collection<Friendship>) = records.flatMap { listOfNotNull(it.friendshipId, it.supersededId) }.toSet()
-        Outbox.removeRequestsAndConfirms(old.map { it.id }, ids(old) - ids(new))
+        Outbox.removeRequestsAndConfirms(before.all.map { it.id }, before.idsThatEndWith(rows))
     }
 
     /** Stores a new or a changed record. */
