@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.auth.Account
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.limitUnknownSession
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -72,13 +73,13 @@ internal fun Route.withSession(accounts: AccountService, cookie: SessionCookie, 
     val route = createChild(SessionRouteSelector())
     route.install(
         createRouteScopedPlugin("Session") {
-            onCall { call -> call.attributes.put(sessionKey, resolveSession(accounts, cookie.read(call))) }
+            onCall { call -> call.attributes.put(sessionKey, call.resolveSession(accounts, cookie.read(call))) }
         },
     )
     route.build()
 }
 
-private suspend fun resolveSession(accounts: AccountService, token: String?): Session {
+private suspend fun ApplicationCall.resolveSession(accounts: AccountService, token: String?): Session {
     if (token == null) {
         throw ApiException(
             HttpStatusCode.Unauthorized,
@@ -86,7 +87,9 @@ private suspend fun resolveSession(accounts: AccountService, token: String?): Se
             defaultMessage(ApiErrorCode.UNAUTHENTICATED),
         )
     }
-    val response = grpcCall { accounts.resolveSession(ResolveSessionRequest { sessionToken = token }) }
+    val response = limitUnknownSession(token) {
+        grpcCall { accounts.resolveSession(ResolveSessionRequest { sessionToken = token }) }
+    }
     return Session(token, response.account.toApi())
 }
 

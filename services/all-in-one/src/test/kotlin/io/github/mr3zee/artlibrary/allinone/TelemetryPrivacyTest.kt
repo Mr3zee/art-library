@@ -166,7 +166,11 @@ class TelemetryPrivacyTest {
         val requests = useLibrary(ann, kim)
 
         // The failures of the limit have the source too.
-        repeat(31) { kim.send("POST", "/api/v1/auth/login", """{"userName":"canarykim","password":"$SECRET$it"}""", expected = 401..429) }
+        for (number in 1..31) {
+            // Another user name each time, so the limit of the source comes first.
+            val expected = if (number <= 30) 401 else 429
+            kim.send("POST", "/api/v1/auth/login", """{"userName":"canary$number","password":"$SECRET"}""", expected = expected..expected)
+        }
 
         // The database rejects the second display name, and the message of the error has the name.
         stack.changeLibrary("CREATE UNIQUE INDEX one_display_name ON account (display_name)")

@@ -17,9 +17,10 @@ import io.github.mr3zee.artlibrary.domain.validateDisplayName
 import io.github.mr3zee.artlibrary.domain.validatePassword
 import io.github.mr3zee.artlibrary.domain.validateUserName
 import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.limitPublicRequest
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
+import io.github.mr3zee.artlibrary.gateway.passwordSource
 import io.github.mr3zee.artlibrary.gateway.receiveJson
-import io.github.mr3zee.artlibrary.gateway.source
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
@@ -50,6 +51,7 @@ private const val MAX_AUTH_BYTES = 16L * 1024
 
 internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
     get("/instance") {
+        call.limitPublicRequest()
         val info = grpcCall { accounts.getInstanceInfo(GetInstanceInfoRequest {}) }
         call.respond(InstanceInfo(info.name, info.registrationMode.toApi(), info.hasAccounts))
     }
@@ -57,7 +59,8 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
         install(RequestBodyLimit) { bodyLimit { MAX_AUTH_BYTES } }
 
         post("/register") {
-            val message = call.receiveJson<RegisterRequest>().toProto(call.source)
+            call.limitPublicRequest()
+            val message = call.receiveJson<RegisterRequest>().toProto(call.passwordSource())
             val codes = mapOf(
                 GrpcStatusCode.PERMISSION_DENIED to ApiErrorCode.REGISTRATION_CLOSED,
                 GrpcStatusCode.NOT_FOUND to ApiErrorCode.INVALID_INVITE,
@@ -68,6 +71,7 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
             call.respond(HttpStatusCode.Created, response.account.toApi())
         }
         post("/login") {
+            call.limitPublicRequest()
             val request = call.receiveJson<LoginRequest>()
             val codes = mapOf(GrpcStatusCode.UNAUTHENTICATED to ApiErrorCode.INVALID_CREDENTIALS)
             val response = grpcCall(codes) {
@@ -75,7 +79,7 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
                     AuthenticateRequest {
                         userName = request.userName
                         password = request.password
-                        source = call.source.toProto()
+                        source = call.passwordSource().toProto()
                     },
                 )
             }
@@ -83,6 +87,7 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
             call.respond(response.account.toApi())
         }
         post("/logout") {
+            call.limitPublicRequest()
             cookie.read(call)?.let { token ->
                 grpcCall { accounts.endSession(EndSessionRequest { sessionToken = token }) }
             }
@@ -124,7 +129,7 @@ private fun Route.accountRoutes(accounts: AccountService, cookie: SessionCookie)
                     sessionToken = call.session.token
                     currentPassword = request.currentPassword
                     newPassword = validPassword
-                    source = call.source.toProto()
+                    source = call.passwordSource().toProto()
                 },
             )
         }

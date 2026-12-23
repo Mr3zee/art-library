@@ -15,22 +15,25 @@ import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.opentelemetry.api.OpenTelemetry
 import kotlin.time.Clock
+import kotlin.time.TimeSource
 import kotlinx.rpc.registerService
 
+/** @param time for the limits of attempts. A change of [clock] must not make a block longer. */
 fun startLibrary(
     config: LibraryConfig,
     telemetry: OpenTelemetry,
     clock: Clock = Clock.System,
     passwords: PasswordHasher = Argon2PasswordHasher(),
+    time: TimeSource = TimeSource.Monotonic,
 ): GrpcService = GrpcService.start("library", config.grpc, telemetry) { database ->
     val accounts = Accounts(
         database = database,
         instanceName = config.instanceName,
         registrationMode = config.registrationMode,
         passwords = passwords,
-        signInLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
-        passwordChangeLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
-        registrationLimiter = InMemoryAttemptLimiter(config.registrationLimits, clock),
+        signInLimiter = InMemoryAttemptLimiter(config.attemptLimits, time),
+        passwordChangeLimiter = InMemoryAttemptLimiter(config.attemptLimits, time),
+        registrationLimiter = InMemoryAttemptLimiter(config.registrationLimits, time),
         clock = clock,
     )
     val libraries = Libraries(database, clock)

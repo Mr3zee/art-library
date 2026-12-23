@@ -470,6 +470,30 @@ class AccountServiceTest {
         assertEquals(30, codes.count { it == GrpcStatusCode.UNAUTHENTICATED })
     }
 
+    /** D-054: wrong passwords of a stranger must not lock a user out. */
+    @Test
+    fun strangerDoesNotLockAUserOut() = test(limits = AttemptLimits()) {
+        register("ann", from = "home")
+        signIn("ann", from = "home")
+        repeat(10) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "stranger") } }
+        signIn("ann", from = "home")
+        val stranger = assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "stranger") }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "hotel") }
+        // The remembered source has a limit too, and the answer is the same.
+        repeat(10) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "home") } }
+        assertEquals(stranger, assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "home") })
+    }
+
+    @Test
+    fun brokenAttemptsDoNotCount() = test(limits = AttemptLimits(userName = AttemptLimit(3, 15.minutes))) {
+        register("ann", from = "home")
+        execute("ALTER TABLE session RENAME TO session_away")
+        repeat(5) { assertStatus(GrpcStatusCode.INTERNAL) { signIn("ann", from = "home") } }
+        execute("ALTER TABLE session_away RENAME TO session")
+        repeat(3) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "home") } }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "home") }
+    }
+
     @Test
     fun limitsPasswordChangesOfOneSource() = test(limits = AttemptLimits(failures = SourceLimit(2, 15.minutes))) {
         val ann = register("ann", from = "a")

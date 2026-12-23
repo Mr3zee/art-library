@@ -29,6 +29,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.status
@@ -59,6 +61,7 @@ class TestServer(
         telemetry,
         clock,
         passwords,
+        ClockTime(clock),
     )
     val client = grpcClient("$LOOPBACK:${server.port}", OpenTelemetry.noop())
     val accounts = client.withService<AccountService>()
@@ -132,5 +135,13 @@ class TestClock(private var now: Instant = Instant.parse("2026-12-22T10:00:00Z")
     @Synchronized
     fun advance(duration: Duration) {
         now += duration
+    }
+}
+
+/** The time of [clock], for the limits of attempts. */
+class ClockTime(private val clock: Clock) : TimeSource {
+    override fun markNow(): TimeMark = object : TimeMark {
+        private val start = clock.now()
+        override fun elapsedNow(): Duration = clock.now() - start
     }
 }

@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.library.AccountTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.InviteTable
+import io.github.mr3zee.artlibrary.library.RequestException
 import io.github.mr3zee.artlibrary.library.SessionTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
@@ -78,16 +79,7 @@ class Accounts(
         validatePassword(password).orInvalid()
         val display = validateDisplayName(displayName).orInvalid()
         val codeHash = optionalText(inviteCode)?.let(Secrets::hash)
-        val attempt = registrationLimiter.acquire(name, source)
-        try {
-            return createAccount(name, password, display, codeHash).also { attempt.succeeded() }
-        } catch (e: CancellationException) {
-            // The account can exist.
-            throw e
-        } catch (e: Exception) {
-            attempt.failed()
-            throw e
-        }
+        return registrationLimiter.attempt(name, source) { createAccount(name, password, display, codeHash) }
     }
 
     private suspend fun createAccount(name: String, password: String, displayName: String, codeHash: ByteArray?): SignedIn {
@@ -177,8 +169,10 @@ class Accounts(
         AccountTable.selectAll().orderBy(AccountTable.createdAt).orderBy(AccountTable.id).map { it.toAccount() }
     }
 
-    suspend fun authenticate(userName: String, password: String, source: RequestSource): SignedIn {
-        val attempt = signInLimiter.acquire(userName, source)
+    suspend fun authenticate(userName: String, password: String, source: RequestSource): SignedIn =
+        signInLimiter.attempt(userName, source) { authenticate(userName, password) }
+
+    private suspend fun authenticate(userName: String, password: String): SignedIn {
         val name = validateUserName(userName).valueOrNull()
         // No account has such values, so the fast answer tells nothing about the accounts.
         if (name == null || password.length > AccountLimits.PASSWORD_MAX_LENGTH) wrongCredentials()
@@ -196,7 +190,6 @@ class Accounts(
             session to account[AccountTable.passwordHash]
         }
         if (passwords.isOutdated(hash)) replaceHash(signedIn.account.id, hash, passwords.hash(password))
-        attempt.succeeded()
         return signedIn
     }
 
@@ -291,9 +284,13 @@ class Accounts(
     ) {
         validatePassword(newPassword).orInvalid()
         val found = database.query { findAccount(accountId) } ?: accountNotFound()
-        val id = found[AccountTable.id]
-        val attempt = passwordChangeLimiter.acquire(found[AccountTable.userName], source)
+        passwordChangeLimiter.attempt(found[AccountTable.userName], source) {
+            changePassword(found, token, currentPassword, newPassword)
+        }
+    }
 
+    private suspend fun changePassword(found: ResultRow, token: String, currentPassword: String, newPassword: String) {
+        val id = found[AccountTable.id]
         val tokenHash = Secrets.hash(token)
         database.query { checkSession(tokenHash, id) }
         if (currentPassword.length > AccountLimits.PASSWORD_MAX_LENGTH) wrongPassword()
@@ -303,7 +300,6 @@ class Accounts(
             AccountTable.update({ AccountTable.id eq id }) { it[passwordHash] = newHash }
             SessionTable.deleteWhere { (SessionTable.accountId eq id) and (SessionTable.tokenHash neq tokenHash) }
         }
-        attempt.succeeded()
     }
 
     private fun wrongPassword(): Nothing = fail(ErrorKind.FORBIDDEN, "The current password is wrong.")
@@ -341,11 +337,26 @@ class Accounts(
         }
     }
 
-    private suspend fun AttemptLimiter.acquire(userName: String, source: RequestSource): Attempt {
+    /** Runs [action] when no limit is reached, and counts its result. */
+    private suspend fun <T> AttemptLimiter.attempt(userName: String, source: RequestSource, action: suspend () -> T): T {
         // The limiter keeps the text, so a long text that isn't a user name must not fill the memory.
         val key = userName.take(AccountLimits.USER_NAME_MAX_LENGTH + 1)
         // One text for all limits, so it doesn't show which one is reached.
-        return start(key, source) ?: fail(ErrorKind.LIMIT_REACHED, "Too many attempts. Try again later.")
+        val attempt = start(key, source) ?: fail(ErrorKind.LIMIT_REACHED, "Too many attempts. Try again later.")
+        val result = try {
+            action()
+        } catch (e: CancellationException) {
+            // The caller selects the time of the cancellation, so this attempt still counts.
+            throw e
+        } catch (e: RequestException) {
+            attempt.failed()
+            throw e
+        } catch (e: Exception) {
+            attempt.broke()
+            throw e
+        }
+        attempt.succeeded()
+        return result
     }
 
     private companion object {

@@ -25,6 +25,10 @@ import io.opentelemetry.api.OpenTelemetry
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode as LibraryRegistrationMode
@@ -91,7 +95,7 @@ class RealStack(
     }
 
     private fun runLibrary(config: LibraryConfig): GrpcService {
-        library = startLibrary(config, telemetry, clock)
+        library = startLibrary(config, telemetry, clock, time = ClockTime(clock))
         libraryConfig = config.copy(grpc = config.grpc.copy(port = library.port))
         return library
     }
@@ -159,5 +163,13 @@ class RealStack(
     @OptIn(ExperimentalPathApi::class)
     override fun close() {
         closeAll(listOf(AutoCloseable { coverDir.deleteRecursively() }, catalog, library, federation, app) + clients)
+    }
+}
+
+/** The time of [clock], for the limits of attempts. */
+private class ClockTime(private val clock: Clock) : TimeSource {
+    override fun markNow(): TimeMark = object : TimeMark {
+        private val start = clock.now()
+        override fun elapsedNow(): Duration = clock.now() - start
     }
 }

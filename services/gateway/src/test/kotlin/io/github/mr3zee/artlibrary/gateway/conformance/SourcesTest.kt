@@ -1,12 +1,13 @@
 package io.github.mr3zee.artlibrary.gateway.conformance
 
+import ch.qos.logback.classic.Level
 import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
-import io.github.mr3zee.artlibrary.gateway.ProxyWarning
+import io.github.mr3zee.artlibrary.gateway.ProxyCheck
 import io.github.mr3zee.artlibrary.gateway.TOKEN
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.github.mr3zee.artlibrary.gateway.loggedEvents
@@ -34,6 +35,9 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TestTimeSource
 
 private const val CLIENT = "203.0.113.9"
 
@@ -122,27 +126,67 @@ class SourcesTest {
         assertEquals(setOf(CLIENT to CLIENT), sources(proxies(LOOPBACK), "X-Forwarded-For" to CLIENT, *headers))
     }
 
-    @Test
-    fun warnsOneTimeAboutProxyWithoutConfiguration() {
-        fun warnings(proxies: TrustedProxies, vararg headers: Pair<String, String>) =
-            loggedEvents { sources(proxies, *headers) }.map { it.formattedMessage }.filter { "GATEWAY_TRUSTED_PROXIES" in it }
-
-        // `sources` sends three requests.
-        val message = warnings(TrustedProxies.NONE, "X-Forwarded-For" to CLIENT).single()
-        assertFalse(CLIENT in message || LOOPBACK in message, message)
-        assertEquals(emptyList(), warnings(TrustedProxies.NONE))
-        assertEquals(emptyList(), warnings(proxies(LOOPBACK), "X-Forwarded-For" to CLIENT))
+    /** Returns the errors about the proxy for three requests with a password. */
+    private fun errors(proxies: TrustedProxies, vararg headers: Pair<String, String>): List<String> {
+        val events = loggedEvents { sources(proxies, *headers) }.filter { "GATEWAY_TRUSTED_PROXIES" in it.formattedMessage }
+        assertTrue(events.all { it.level == Level.ERROR })
+        return events.map { it.formattedMessage }
     }
 
     @Test
-    fun warnsOnlyAboutPrivateAddresses() {
-        fun warnings(vararg peers: String) = loggedEvents {
-            val warning = ProxyWarning(TrustedProxies.NONE)
-            peers.forEach { warning.check(InetAddress.getByName(it)) }
+    fun reportsProxyThatTheConfigurationDoesNotHave() {
+        val message = errors(TrustedProxies.NONE, "X-Forwarded-For" to CLIENT).single()
+        assertContains(message, "doesn't have this address")
+        assertFalse(CLIENT in message || LOOPBACK in message, message)
+        assertEquals(emptyList(), errors(TrustedProxies.NONE))
+        assertEquals(emptyList(), errors(proxies(LOOPBACK), "X-Forwarded-For" to CLIENT))
+    }
+
+    @Test
+    fun reportsProxyThatDoesNotNameItsClient() {
+        for (headers in listOf(emptyArray(), arrayOf("X-Forwarded-For" to "$CLIENT:4711"))) {
+            val message = errors(proxies(LOOPBACK), *headers).single()
+            assertContains(message, "no valid address of its client")
+            assertFalse(CLIENT in message || LOOPBACK in message, message)
+        }
+    }
+
+    /** The health check of the container comes from the same host, without the header. */
+    @Test
+    fun healthCheckIsNoProblemOfTheProxy() {
+        val events = loggedEvents {
+            RunningGateway(unused(), unused(), Accounts(), trustedProxies = proxies(LOOPBACK)).use { gateway ->
+                assertContains(URI("${gateway.url}/api/v1/health").toURL().readText(), "ok")
+            }
+        }
+        assertEquals(emptyList(), events.filter { it.level == Level.ERROR })
+    }
+
+    @Test
+    fun repeatsTheErrorWhileTheProblemLasts() {
+        val time = TestTimeSource()
+        val check = ProxyCheck(TrustedProxies.NONE, time)
+        fun count() = loggedEvents {
+            repeat(3) {
+                check.reportUnknownProxy(InetAddress.getByName("10.0.0.1"))
+                check.reportMissingClient()
+            }
         }.size
-        assertEquals(0, warnings("203.0.113.1", "2001:db8::1", "172.32.0.1"))
+        assertEquals(2, count())
+        assertEquals(0, count())
+        time += 10.minutes
+        assertEquals(2, count())
+    }
+
+    @Test
+    fun reportsOnlyPrivateAddresses() {
+        fun errors(vararg peers: String) = loggedEvents {
+            val check = ProxyCheck(TrustedProxies.NONE)
+            peers.forEach { check.reportUnknownProxy(InetAddress.getByName(it)) }
+        }.size
+        assertEquals(0, errors("203.0.113.1", "2001:db8::1", "172.32.0.1"))
         for (peer in listOf("127.0.0.1", "10.1.1.1", "172.18.0.1", "192.168.1.1", "100.64.0.1", "::1", "fd00::1", "fe80::1")) {
-            assertEquals(1, warnings("203.0.113.1", peer, peer), peer)
+            assertEquals(1, errors("203.0.113.1", peer, peer), peer)
         }
     }
 

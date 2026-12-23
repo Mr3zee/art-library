@@ -11,23 +11,43 @@ import io.ktor.util.AttributeKey
 import org.slf4j.LoggerFactory
 import java.net.InetAddress
 import java.net.InetSocketAddress
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.Sources")
 
-private val sourceKey = AttributeKey<RequestSource>("RequestSource")
+private class CallSource(val result: TrustedProxies.Result, val check: ProxyCheck, val limits: PublicRequestLimits)
 
-/** The source of the request, for limits only. */
-internal val ApplicationCall.source: RequestSource get() = attributes[sourceKey]
+private val sourceKey = AttributeKey<CallSource>("RequestSource")
 
-/** Finds the source of each call. The rules are in [TrustedProxies.sourceOf]. */
-internal fun requestSources(proxies: TrustedProxies) = createApplicationPlugin("RequestSources") {
-    val warning = ProxyWarning(proxies)
+/** The source of a request that has a password, for limits only. Reports a proxy that doesn't name its clients. */
+internal fun ApplicationCall.passwordSource(): RequestSource {
+    val source = attributes[sourceKey]
+    if (!source.result.isComplete) source.check.reportMissingClient()
+    return source.result.source
+}
+
+/** Counts a request that needs no session. Each route without a session calls it first, except the health routes. */
+internal fun ApplicationCall.limitPublicRequest() {
+    val source = attributes[sourceKey]
+    if (!source.limits.tryAcquire(source.result.source)) throw tooManyRequests()
+}
+
+/** Runs [resolve] for the session [token]. Counts an unknown token, because each one costs a transaction. */
+internal suspend fun <T> ApplicationCall.limitUnknownSession(token: String, resolve: suspend () -> T): T {
+    val source = attributes[sourceKey]
+    return source.limits.limitUnknownSession(source.result.source, token, resolve)
+}
+
+/** Finds the source of each call. The rules are in [TrustedProxies.find]. */
+internal fun requestSources(proxies: TrustedProxies, limits: PublicRequestLimits) = createApplicationPlugin("RequestSources") {
+    val check = ProxyCheck(proxies)
     onCall { call ->
         val peer = call.peer()
         val forwardedFor = call.request.headers.getAll(HttpHeaders.XForwardedFor).orEmpty()
-        call.attributes.put(sourceKey, proxies.sourceOf(peer, forwardedFor))
-        if (forwardedFor.isNotEmpty() && peer != null) warning.check(peer)
+        call.attributes.put(sourceKey, CallSource(proxies.find(peer, forwardedFor), check, limits))
+        if (forwardedFor.isNotEmpty() && peer != null) check.reportUnknownProxy(peer)
     }
 }
 
@@ -35,16 +55,42 @@ internal fun requestSources(proxies: TrustedProxies) = createApplicationPlugin("
 private fun ApplicationCall.peer(): InetAddress? =
     ((this as? NettyApplicationCall)?.context?.channel()?.remoteAddress() as? InetSocketAddress)?.address
 
-/** Warns one time when a request seems to come through a proxy that the configuration doesn't have. */
-internal class ProxyWarning(private val proxies: TrustedProxies) {
-    private val isDone = AtomicBoolean()
+/**
+ * Reports a wrong configuration of the proxy, because then one stranger can block the sign-in of all users. While requests show the
+ * problem, the error comes again every 10 minutes.
+ */
+internal class ProxyCheck(private val proxies: TrustedProxies, time: TimeSource = TimeSource.Monotonic) {
+    private val unknownProxy = Reminder(time)
+    private val missingClient = Reminder(time)
 
-    fun check(peer: InetAddress) {
-        if (peer in proxies || PRIVATE_NETWORKS.none { peer in it } || !isDone.compareAndSet(false, true)) return
-        log.warn(
+    /** Call it for a request with `X-Forwarded-For`. */
+    fun reportUnknownProxy(peer: InetAddress) {
+        if (peer in proxies || PRIVATE_NETWORKS.none { peer in it } || !unknownProxy.isDue()) return
+        log.error(
             "A request from a private address has the header X-Forwarded-For, but GATEWAY_TRUSTED_PROXIES doesn't have this " +
-                "address. If it is your reverse proxy, add it. Until then, all users behind it share one limit for sign-in.",
+                "address. If it is your reverse proxy, add it. Until then, all users behind it share one limit, and one stranger " +
+                "can block the sign-in of all of them.",
         )
+    }
+
+    fun reportMissingClient() {
+        if (!missingClient.isDue()) return
+        log.error(
+            "A proxy in GATEWAY_TRUSTED_PROXIES sent a request with a password, but no valid address of its client in " +
+                "X-Forwarded-For. Set this header in the proxy, with an address and without a port. Until then, all users behind " +
+                "it share one limit, and one stranger can block the sign-in of all of them.",
+        )
+    }
+
+    private class Reminder(private val time: TimeSource) {
+        private var last: TimeMark? = null
+
+        @Synchronized
+        fun isDue(): Boolean {
+            if (last?.let { it.elapsedNow() < 10.minutes } == true) return false
+            last = time.markNow()
+            return true
+        }
     }
 
     private companion object {

@@ -149,6 +149,23 @@ class AccountFlowTest {
     }
 
     @Test
+    fun strangerDoesNotLockAUserOut() {
+        val proxies = TrustedProxies.fromEnvironment("PROXIES", Environment(mapOf("PROXIES" to LOOPBACK)))
+        RealStack(clock = clock, trustedProxies = proxies).use { stack ->
+            RawBrowser(stack).use { browser ->
+                fun signIn(password: String, address: String) = browser.post(
+                    "/api/v1/auth/login", """{"userName":"ann","password":"$password"}""", "X-Forwarded-For" to address,
+                ).statusCode()
+                runBlocking { stack.client().register("ann") }
+                assertEquals(200, signIn(PASSWORD, "203.0.113.2"))
+                assertEquals(List(10) { 401 } + 429, List(11) { signIn("wrong password", "203.0.113.1") })
+                assertEquals(200, signIn(PASSWORD, "203.0.113.2"))
+                assertEquals(429, signIn(PASSWORD, "203.0.113.3"))
+            }
+        }
+    }
+
+    @Test
     fun accountsHaveSeparateLibraries() = stackTest { ann ->
         val bob = client()
         bob.register("bob")

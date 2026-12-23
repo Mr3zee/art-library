@@ -89,13 +89,14 @@ internal fun Application.gatewayModule(
     // Two limits, because a slow friend must not block the own library.
     libraryAnswers: AnswerLimits = AnswerLimits(),
     visitAnswers: AnswerLimits = AnswerLimits(),
+    publicRequests: PublicRequestLimits = PublicRequestLimits(),
 ) {
     val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
     timeLimits = limits
     limitRequestTime(limits)
     // The first plugin, so that the logs of the other plugins have the trace ID.
     install(KtorServerTelemetry) { setOpenTelemetry(telemetry.withoutPropagation()) }
-    install(requestSources(config.trustedProxies))
+    install(requestSources(config.trustedProxies, publicRequests))
     install(SecurityHeaders)
     installApiErrors(cookie)
     install(CrossSiteProtection)
