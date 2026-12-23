@@ -1,6 +1,12 @@
 package io.github.mr3zee.artlibrary.common.federation
 
 /**
+ * Returns the memory for all answers of one direction: 256 MiB, but not more than an eighth of the heap. Together with the visits of the own users,
+ * both directions then fit into the heap of a small container, also when several other instances are hostile.
+ */
+fun answerMemory(heapBytes: Long = Runtime.getRuntime().maxMemory()): Long = minOf(256L * 1024 * 1024, heapBytes / 8)
+
+/**
  * A limit for the memory of all calls together, in bytes.
  *
  * @param share the limit for one owner, so a hostile instance can't use all memory

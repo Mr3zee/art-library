@@ -857,8 +857,8 @@ and is responsible for the user name.
 | Library reads with a complete answer, for one friendship | 30 in 10 minutes |
 | Library reads with `unchanged`, for one friendship | 120 in 10 minutes |
 | Covers for one friendship | 300 in 1 minute |
-| Library streams at the same time, sent | 4 for one instance. 256 MiB of memory in total, and 128 MiB for one registrable domain. |
-| Answers at the same time, received | 256 MiB of memory in total, and 96 MiB for one registrable domain. The memory of the parsed objects counts too. |
+| Library streams at the same time, sent | 4 for one instance. 256 MiB of memory in total, but at most an eighth of the heap. Half of it for one registrable domain. |
+| Answers at the same time, received | 256 MiB of memory in total, but at most an eighth of the heap. 96 MiB for one registrable domain, but at most three quarters of the total. The memory of the parsed objects counts too. |
 | Calls at the same time for visits, to the instances of one registrable domain | 4 libraries and 8 covers |
 | Covers of friends on other instances at the same time, for one account | 6 |
 | Friend requests from one registrable domain | 60 in 1 hour |
@@ -2012,7 +2012,7 @@ Rules of this implementation:
 | F11 | The error `NO_DOCUMENT` of an instance now also means: the document has an endpoint without a proof, and the calls still work. Reachable and an error at the same time is normal. |
 | F11 | The settings must show no number and no time of a visit. The service has no such value. |
 | F12 | A visit needs no backup. `instance.endpoints_version` is a part of the database. |
-| F13 | `federation` has three limits for memory: 256 MiB for visits (`FEDERATION_VISIT_MEMORY_MIB`), 256 MiB for received answers, and 256 MiB for sent libraries. In the worst case, the heap needs about 1 GiB. A home instance stays far below it. |
+| F13 | `federation` has three limits for memory: 256 MiB for visits (`FEDERATION_VISIT_MEMORY_MIB`), and an eighth of the heap each for received answers and for sent libraries, at most 256 MiB. With the default container of 768 MiB, that is 57 MiB each. A visit to a friend on another instance with more than about 10,000 books then ends with `OFFLINE`. For the largest library of 20,000 books, set `FEDERATION_MEMORY` to `1500m`. |
 | F13 | A reverse proxy must pass a stream without a buffer for the complete answer, and it must allow 30 seconds for a call. |
 | F13 | `TestInternet` in the test fixtures of `services/federation` connects complete instances with TLS in one process. |
 

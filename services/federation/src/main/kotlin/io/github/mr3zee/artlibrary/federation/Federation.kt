@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.FederationServerConfiguration
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
+import io.github.mr3zee.artlibrary.common.federation.answerMemory
 import io.github.mr3zee.artlibrary.common.federation.federationServer
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
@@ -180,7 +181,7 @@ internal class InstanceContact private constructor(
     val capabilities = InstanceServiceImpl(database, clock)
     val sharedLibraries = SharedLibraryServiceImpl(
         messages, libraries,
-        VisitMemory(SENT_MEMORY_MIB, SENT_MEMORY_MIB_OF_OWNER, config.visitMaxWait) { throw FederationException(FederationError.RATE_LIMITED) },
+        VisitMemory(sentMemoryMib, shareMib = (sentMemoryMib / 2).coerceAtLeast(1), config.visitMaxWait) { throw FederationException(FederationError.RATE_LIMITED) },
     )
     private val connections = InstanceConnections()
     private val calls = network.createCalls(RequestSigner(domain) { keys.current }, connections)
@@ -274,9 +275,8 @@ internal class InstanceContact private constructor(
     private val documentAddress get() = "https://$domain/.well-known/art-library"
 
     companion object {
-        /** The memory for the libraries that this instance sends, and the part for the instances of one registrable domain. */
-        private const val SENT_MEMORY_MIB = 256
-        private const val SENT_MEMORY_MIB_OF_OWNER = 128
+        /** The memory for the libraries that this instance sends. The instances of one registrable domain have half of it. */
+        private val sentMemoryMib = (answerMemory() / (1024 * 1024)).toInt().coerceAtLeast(1)
         private val log = LoggerFactory.getLogger(InstanceContact::class.java)
 
         /** Fills the copy of the keys in memory, so the port can open after it. */

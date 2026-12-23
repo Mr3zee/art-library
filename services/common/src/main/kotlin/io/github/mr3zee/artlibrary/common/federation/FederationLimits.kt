@@ -48,10 +48,7 @@ internal object FederationLimits {
     const val CALLS_PER_CONNECTION = 32
     const val READ_LIBRARY = "$FEDERATION_PACKAGE.SharedLibraryService/ReadSharedLibrary"
 
-    /** All answers together that the clients hold. */
-    const val HELD_ANSWER_BYTES = 256L * 1024 * 1024
-
-    /** The part of [HELD_ANSWER_BYTES] for the instances of one registrable domain. A library of 20,000 books needs up to 80 MiB. */
+    /** The part of [answerMemory] for the instances of one registrable domain. A library of 20,000 books needs up to 80 MiB. With a small heap, one owner has at most three quarters. */
     const val HELD_ANSWER_BYTES_OF_OWNER = 96L * 1024 * 1024
 
     val CONNECTION = ConnectionLimits(idle = 5.minutes, age = 30.minutes, grace = 1.minutes)

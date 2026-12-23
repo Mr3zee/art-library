@@ -60,7 +60,8 @@ class FederationClients internal constructor(
 }
 
 /** The memory for the answers that the clients of one process hold. */
-internal fun heldAnswers() = MemoryBudget(FederationLimits.HELD_ANSWER_BYTES, FederationLimits.HELD_ANSWER_BYTES_OF_OWNER)
+internal fun heldAnswers(total: Long = answerMemory()) =
+    MemoryBudget(total, share = minOf(FederationLimits.HELD_ANSWER_BYTES_OF_OWNER, total * 3 / 4))
 
 /** Trusts the certificate authorities of the JDK and [extraAuthorities]. */
 internal fun trustManager(extraAuthorities: List<X509Certificate>): X509TrustManager {

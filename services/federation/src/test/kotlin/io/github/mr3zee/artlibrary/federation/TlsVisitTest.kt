@@ -208,9 +208,15 @@ class TlsVisitTest {
         proxy.use {
             b.site.otherPort = it.port
             a.service.contact.closeConnections()
-            assertEquals(RoomClosedReason.OFFLINE, visit().closed())
-            assertTrue(b.service.contact.sharedLibraries.heldMemoryMib > 0)
-            withTimeout(40.seconds) { while (b.service.contact.sharedLibraries.heldMemoryMib > 0) delay(200.milliseconds) }
+            val libraries = b.service.contact.sharedLibraries
+            coroutineScope {
+                val stuck = async { visit().closed() }
+                withTimeout(20.seconds) { while (libraries.heldMemoryMib == 0) delay(10.milliseconds) }
+                delay(5.seconds)
+                assertTrue(libraries.heldMemoryMib > 0, "The stream must wait for the peer")
+                assertEquals(RoomClosedReason.OFFLINE, stuck.await())
+            }
+            withTimeout(40.seconds) { while (libraries.heldMemoryMib > 0) delay(200.milliseconds) }
         }
         b.site.otherPort = null
         a.service.contact.closeConnections()

@@ -53,10 +53,21 @@ class LibraryAnswerMemoryTest {
             signer.signerFor(domain(name), ownKey.publicKey).sign("/path", ByteArray(0)).owner
         }
         assertEquals(listOf("evil.example", "evil.example", "b.example"), owners)
-        val memory = heldAnswers()
-        assertTrue(memory.tryReserve(FederationLimits.HELD_ANSWER_BYTES_OF_OWNER, "evil.example"))
-        assertFalse(memory.tryReserve(1, "evil.example"))
-        assertTrue(memory.tryReserve(FederationLimits.HELD_ANSWER_BYTES_OF_OWNER, "b.example"))
+        val mib = 1024L * 1024
+        for ((total, share) in listOf(256 * mib to 96 * mib, 60 * mib to 45 * mib)) {
+            val memory = heldAnswers(total)
+            assertTrue(memory.tryReserve(share, "evil.example"))
+            assertFalse(memory.tryReserve(1, "evil.example"))
+            assertTrue(memory.tryReserve(minOf(share, total - share), "b.example"))
+        }
+    }
+
+    /** The heap of a container with 768 MiB is 460 MiB. The visits of the own users have 256 MiB of it. */
+    @Test
+    fun theLimitsFitIntoASmallHeap() {
+        val mib = 1024L * 1024
+        assertTrue(256 * mib + 2 * answerMemory(460 * mib) < 400 * mib)
+        assertEquals(256 * mib, answerMemory(4_096 * mib))
     }
 
     private val ownKey = InstanceKey.generate()

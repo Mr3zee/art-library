@@ -319,7 +319,7 @@ internal fun testClient(
     port: Int,
     root: X509Certificate? = endpointCertificate.certificate,
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
-    memory: MemoryBudget = MemoryBudget(FederationLimits.HELD_ANSWER_BYTES),
+    memory: MemoryBudget = MemoryBudget(256L * 1024 * 1024),
     clock: FederationClock = FederationClock.System,
     limits: (String) -> CallLimits = FederationLimits::of,
 ): GrpcClient = FederationClients(telemetry, listOfNotNull(root), limits, memory, clock).create(testEndpoint(port))
