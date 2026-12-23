@@ -127,7 +127,11 @@ class BookcaseViewModelTest {
             assertTrue(books.all { it.face.look.heightMm < model.state.value.shape.spaceMm })
         }
         val face = BookLook.of(thicknessMm = null, pageCount = 100, heightMm = 2_000, dominantColors = emptyList(), seed = "a")
-        assertTrue(face.onABoard().heightMm < BookcaseShape().spaceMm)
+        for (spaceMm in listOf(180, 220, 268)) {
+            val shape = BookcaseShape(spaceMm = spaceMm)
+            assertEquals(shape.tallestBookMm, face.onABoard(shape).heightMm)
+            assertTrue(shape.tallestBookMm < spaceMm)
+        }
     }
 
     @Test

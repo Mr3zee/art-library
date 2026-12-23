@@ -39,7 +39,14 @@ data class BookcaseShape(
     val visibleBoards: Int = 2,
     val spaceMm: Int = 268,
     val cartBoardMm: Double = 186.0,
-)
+) {
+    /** A book needs some free space above it, so that a hand can take it out. */
+    val tallestBookMm: Int get() = spaceMm - HAND_MM
+
+    private companion object {
+        const val HAND_MM = 6
+    }
+}
 
 /**
  * The books of a named shelf or of the cart, on one or more boards.

@@ -8,10 +8,15 @@ import kotlinx.coroutines.launch
 /** @property book the book that the user pulled out, or `null` */
 data class OpenBookState(val book: BookFace? = null)
 
-/** The book that the user pulled out of the shelf to read its library card. */
+/**
+ * The book that the user pulled out of the shelf to read its library card.
+ *
+ * @param shape the bookcase that the book comes from. The book has the same size in the hand and on its board.
+ */
 class OpenBookViewModel(
     private val store: LibraryStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
+    private val shape: BookcaseShape = BookcaseShape(),
 ) : ViewModel<OpenBookState>(OpenBookState(), dispatcher) {
     override fun onFirstSubscribe() {
         scope.launch {
@@ -29,6 +34,6 @@ class OpenBookViewModel(
     }
 
     private fun show(itemId: String) {
-        mutableState.value = OpenBookState(store.state.value.library?.bookFace(itemId))
+        mutableState.value = OpenBookState(store.state.value.library?.bookFace(itemId, shape))
     }
 }

@@ -22,7 +22,7 @@ class BookcaseViewModel(
     private val shape: BookcaseShape = BookcaseShape(),
 ) : ViewModel<BookcaseState>(BookcaseState(shape = shape), dispatcher) {
     private var library: Library? = null
-    private var faces = BookFaces()
+    private var faces = BookFaces(shape)
     private var rows: Map<ItemPlace, ComputedRow> = emptyMap()
 
     /** The boards don't disappear while the user holds a book. Otherwise the shelves move under the hand. */
