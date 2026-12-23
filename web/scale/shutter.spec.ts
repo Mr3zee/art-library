@@ -18,6 +18,8 @@ interface Log {
   /** The camera at the start of the lift. */
   camera: number[] | null
   runningAtLift: string[]
+  /** A motion of the scene ran at the start of the lift. */
+  isMovingAtLift: boolean
   status: string[]
   announcedEarly: string
   focusEarly: string
@@ -31,7 +33,7 @@ declare global {
 
 /** Writes down each change of the shutter, from the start of the page. */
 function watch() {
-  const log: Log = { progress: [], lifts: [], rail: [], knobRests: [], knob: [], fillError: 0, opacity: 1, camera: null, runningAtLift: [], status: [], announcedEarly: '', focusEarly: '' }
+  const log: Log = { progress: [], lifts: [], rail: [], knobRests: [], knob: [], fillError: 0, opacity: 1, camera: null, runningAtLift: [], isMovingAtLift: false, status: [], announcedEarly: '', focusEarly: '' }
   window.log = log
   const animate = Reflect.get(Element.prototype, 'animate')
   Element.prototype.animate = function (this: Element, frames, options) {
@@ -57,6 +59,7 @@ function watch() {
       }
       if (!log.camera && 'room' in window) {
         log.camera = window.room.engine.rig.camera.position.toArray()
+        log.isMovingAtLift = window.room.isMoving
         log.runningAtLift = document.getAnimations().flatMap(({ effect }) => (effect instanceof KeyframeEffect && effect.target?.closest('#root') ? [`${effect.target.localName} ${effect.target.className}`] : []))
       }
     }
@@ -95,6 +98,12 @@ const log = (page: Page) => page.evaluate(() => window.log)
 const share = (page: Page) => page.evaluate(() => Number(document.getElementById('first')?.style.getPropertyValue('--first-progress')))
 const isWorld = (url: URL) => /\/assets\/World-.*\.js$/.test(url.pathname)
 
+/** The page thinks that its first paint was this time ago, because the speed of the machine must not choose the lift. */
+const setFirstPaint = (page: Page, milliseconds: number) =>
+  page.addInitScript((time) => {
+    Object.defineProperty(performance, 'getEntriesByName', { value: () => [{ startTime: performance.now() - time }] })
+  }, milliseconds)
+
 test.beforeEach(async ({ page }) => {
   // The room must not need another server.
   await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
@@ -118,9 +127,12 @@ function expectLift({ lifts, rail, opacity, fillError }: Log, duration: number, 
   expect(rail).toEqual([...rail].sort((a, b) => b - a))
 }
 
-for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '&signedOut=1']] as const) {
+for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?signedOut=1']] as const) {
   test(`the shutter rolls up for ${name} when the room is ready and still`, async ({ page }) => {
-    await page.goto(`/?hold=1500${query}`)
+    // The first paint of a slow load.
+    await setFirstPaint(page, 1000)
+    // Without a hold, the motions of the room and the shutter start as near together as they can.
+    await page.goto(`/${query}`)
     await rest(page)
     await expect(shutter(page)).toHaveCount(0)
     const result = await log(page)
@@ -128,6 +140,7 @@ for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '&si
     // The room was at its last place already when the shutter started.
     expect(result.camera).toEqual(await page.evaluate(() => window.room.engine.rig.camera.position.toArray()))
     expect(result.runningAtLift).toEqual([])
+    expect(result.isMovingAtLift).toBe(false)
     expect(result.knob.at(-1)).toBeCloseTo(1, 2)
   })
 }
@@ -151,7 +164,8 @@ test('the sign of progress follows the real load and never goes backward', async
   const { progress } = await log(page)
   expect(progress.length).toBeGreaterThan(3)
   expect(progress).toEqual([...progress].sort((a, b) => a - b))
-  expect(progress.at(-2)).toBeLessThanOrEqual(0.85)
+  // The library is held, so everything else is there before it.
+  expect(progress.at(-2)).toBe(0.85)
   expect(progress.at(-1)).toBe(1)
 })
 
@@ -164,9 +178,7 @@ test('the light between the slats is the sign of progress in the other form', as
 
 test('a fast load has the same whole lift in less time', { tag: ALONE }, async ({ page }) => {
   // No test machine is always fast enough, so the page gets a first paint that was a moment ago.
-  await page.addInitScript(() => {
-    Object.defineProperty(performance, 'getEntriesByName', { value: () => [{ startTime: performance.now() - 100 }] })
-  })
+  await setFirstPaint(page, 100)
   await page.goto('/')
   await rest(page)
   const result = await log(page)
