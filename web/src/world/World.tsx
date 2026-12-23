@@ -97,6 +97,12 @@ export default function World() {
   useLayoutEffect(() => {
     if (isReady) engine?.arrange(view)
   }, [engine, isReady, view])
+  const { isClosing, setIsReading } = openBook
+  /** The element that had the focus when the book started to return. */
+  const focusAtClose = useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    if (isClosing) focusAtClose.current = document.activeElement
+  }, [isClosing])
   const { onReturned, onLanded, onLabelClosed } = useLatest({
     onLabelClosed: (item: string) => {
       // The item of a new shelf comes with the next render.
@@ -106,14 +112,15 @@ export default function World() {
     },
     onReturned: (itemId: string) => {
       openBook.forget()
-      // The mirror is active again after the next render.
+      // The mirror is active again after the next render. The user can already be in a label or on the slip then.
       requestAnimationFrame(() => {
-        focus.focusBook(itemId)
+        focus.offerFocus(itemId, focusAtClose.current)
       })
     },
-    onLanded: focus.offerFocus,
+    onLanded: (itemId: string) => {
+      focus.offerFocus(itemId)
+    },
   })
-  const { setIsReading } = openBook
   useEffect(() => {
     engine?.listen({
       onRead: setIsReading,
@@ -288,7 +295,7 @@ export default function World() {
           engine={engine}
           book={shown}
           view={shownView}
-          isClosing={openBook.isClosing}
+          isClosing={isClosing}
           model={openBook.model}
           spread={spread}
           pixelRatio={settledRatio}
