@@ -66,3 +66,4 @@ A maintenance round takes items from this list. See [Roadmap](roadmap.md#mainten
 | D-059 | The self-test shows a warning for each public web app, also when the administrator wants it. `federation` has no setting that tells it. | Federation, deployment | F11 | Open, with the opt-in of F13 |
 | D-060 | The self-test uses the first address with a connection. A host with an IPv4 and an IPv6 address can have one that doesn't work, and the report doesn't show it. | Federation | F11 | Open |
 | D-061 | The limit of the self-test is in memory. A restart clears it. | Federation | F11 | Note |
+| D-062 | "What is public by default" in [Friends and federation](federation.md) says that port 8484 answers `UNAVAILABLE` while the instance has no account. `services/federation` has no such check. Only the document returns 404, and only through the gateway. | Federation | F11 | Open, before F15 |
