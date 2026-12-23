@@ -18,3 +18,5 @@
 **/dist
 **/.env*
 !**/.env.example
+# The Gradle dependency cache that CI gives to the image build. At the end, so that no rule above removes a part of it.
+!deploy/gradle-deps

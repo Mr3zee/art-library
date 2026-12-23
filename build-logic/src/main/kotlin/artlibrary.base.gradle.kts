@@ -1,3 +1,5 @@
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+
 plugins {
     base
 }
@@ -17,4 +19,19 @@ tasks.withType<AbstractArchiveTask>().configureEach {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+}
+
+// CI runs this task in one job before all others, so that only that job downloads from the repositories. Compilation
+// alone doesn't download the runtime dependencies. A failed download fails the task.
+tasks.register("resolveDependencies") {
+    description = "Downloads the external dependencies of all configurations of this project."
+    val external = objects.fileCollection()
+    configurations.filter { it.isCanBeResolved }.forEach { configuration ->
+        external.from(
+            configuration.incoming.artifactView {
+                componentFilter { it is ModuleComponentIdentifier }
+            }.files,
+        )
+    }
+    doLast { external.files }
 }

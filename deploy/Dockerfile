@@ -13,7 +13,11 @@ COPY build-logic build-logic
 COPY shared shared
 COPY proto proto
 COPY services services
+# `deploy/gradle-deps` is empty, except in CI, which puts the Gradle dependency cache there (`modules-2`). Gradle reads
+# it as a read-only cache and downloads only what isn't there.
 RUN --mount=type=cache,target=/root/.gradle \
+    --mount=type=bind,source=deploy/gradle-deps,target=/gradle-deps \
+    if [ -d /gradle-deps/modules-2 ]; then export GRADLE_RO_DEP_CACHE=/gradle-deps; fi && \
     ./gradlew --no-daemon --console=plain \
       :services:catalog:installDist \
       :services:library:installDist \
@@ -25,6 +29,8 @@ RUN --mount=type=cache,target=/root/.gradle \
 FROM build AS client
 COPY kotlin-js-store kotlin-js-store
 RUN --mount=type=cache,target=/root/.gradle \
+    --mount=type=bind,source=deploy/gradle-deps,target=/gradle-deps \
+    if [ -d /gradle-deps/modules-2 ]; then export GRADLE_RO_DEP_CACHE=/gradle-deps; fi && \
     ./gradlew --no-daemon --console=plain :shared:client:jsBrowserProductionLibraryDistribution
 
 FROM node:26-slim AS web

@@ -13,7 +13,79 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Maven Central answers 429 when several jobs download all dependencies at the same time. This job alone downloads
+  # them and saves them in the cache, and the other jobs wait for it. When the cache exists, it does nothing else.
+  #
+  # A pull request saves its cache for itself only: GitHub doesn't let `main` or another pull request read it.
+  dependencies:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      cache-key: ${{ steps.lookup.outputs.cache-primary-key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Look for the dependency cache
+        id: lookup
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: gradle-deps-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', 'gradle/*.versions.toml') }}
+          lookup-only: true
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        if: steps.lookup.outputs.cache-hit != 'true'
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        if: steps.lookup.outputs.cache-hit != 'true'
+        with:
+          cache-provider: external
+
+      # An older cache has most of the dependencies.
+      - name: Restore an older dependency cache
+        if: steps.lookup.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.lookup.outputs.cache-primary-key }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Download the dependencies
+        id: resolve
+        if: steps.lookup.outputs.cache-hit != 'true'
+        run: ./gradlew resolveDependencies --max-workers=4
+
+      # For the build cache: the other jobs take the compiled classes from it. The job `build` reports a compile error,
+      # so an error here doesn't stop the other jobs.
+      - name: Compile
+        if: steps.lookup.outputs.cache-hit != 'true'
+        continue-on-error: true
+        run: ./gradlew testClasses --continue --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+
+      - name: Stop Gradle
+        if: ${{ !cancelled() && steps.resolve.outcome != 'skipped' }}
+        run: ./gradlew --stop
+
+      # Only a complete download gets the key of this commit, because nothing can replace a saved entry. After a failed
+      # download, the entry has another name, and the next run starts from it.
+      - name: Save the dependency cache
+        if: ${{ !cancelled() && steps.resolve.outcome != 'skipped' }}
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ steps.resolve.outcome == 'success' && steps.lookup.outputs.cache-primary-key || format('{0}-partial-{1}-{2}', steps.lookup.outputs.cache-primary-key, github.run_id, github.run_attempt) }}
+
   build:
+    needs: dependencies
     runs-on: ubuntu-latest
     # The browser draws the room without a graphics card, which needs more than ten minutes.
     timeout-minutes: 60
@@ -30,8 +102,16 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          # The default provider "enhanced" is a commercial library.
-          cache-provider: basic
+          # The job `dependencies` saves the cache, and the next step restores it.
+          cache-provider: external
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ needs.dependencies.outputs.cache-key }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
 
       # The web build below uses the Kotlin/JS package that this step creates.
       # The runner has 4 processors and 16 GB. The limits are for Gradle, for its two Kotlin daemons, which get the
@@ -94,6 +174,7 @@ jobs:
   # The tests that measure real time. Here, nothing else uses the processors at the same time, and a failure doesn't hide the
   # results of the job `build`.
   timing:
+    needs: dependencies
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -106,7 +187,15 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
         with:
-          cache-provider: basic
+          cache-provider: external
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ needs.dependencies.outputs.cache-key }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
 
       - name: Compile the tests
         run: ./gradlew testClasses --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
@@ -123,6 +212,7 @@ jobs:
           path: '**/build/reports/tests/timingTest/'
 
   images:
+    needs: dependencies
     runs-on: ubuntu-latest
     timeout-minutes: 30
     env:
@@ -131,6 +221,22 @@ jobs:
       FEDERATION_DOMAIN: smoke.invalid
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ needs.dependencies.outputs.cache-key }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      # See `deploy/Dockerfile`. The two removed files belong to the Gradle that wrote the cache.
+      - name: Give the dependencies to the image build
+        run: |
+          if [ -d ~/.gradle/caches/modules-2 ]; then
+            rm -f ~/.gradle/caches/modules-2/modules-2.lock ~/.gradle/caches/modules-2/gc.properties
+            mv ~/.gradle/caches/modules-2 deploy/gradle-deps/
+          fi
 
       - name: Build the images and wait until all services are healthy
         run: docker compose up --build --detach --wait --wait-timeout 180
