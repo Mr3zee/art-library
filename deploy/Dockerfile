@@ -6,7 +6,7 @@
 FROM eclipse-temurin:21-jdk AS build
 WORKDIR /src
 # Without `web`, so that a change of the web app doesn't build the services again.
-COPY gradlew gradle.properties settings.gradle.kts ./
+COPY gradlew gradle.properties settings.gradle.kts build.gradle.kts ./
 COPY gradle gradle
 COPY build-settings build-settings
 COPY build-logic build-logic
