@@ -1,5 +1,6 @@
 import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
 import type { Engine } from './Engine.ts'
+import { CRATE_BOTTOM_MM } from './objects/CrateObject.ts'
 import type { Body } from './objects/RoomObject.ts'
 import type { SolidPart } from './objects/SolidBuilder.ts'
 import { box, depthBetween, type Bounds, type Solid } from './solids.ts'
@@ -15,6 +16,8 @@ export interface Collision {
   samples: number
   /** `neighbor`: a moving book is where the book beside its place is drawn. */
   kind: 'solid' | 'neighbor'
+  /** What the two things do in the deepest sample. */
+  phases: string
   /** The place of the deepest sample in the room. */
   place: [number, number, number]
 }
@@ -44,6 +47,8 @@ interface Volume extends Solid {
   kind: Kind
   /** Parts of one owner never collide. */
   owner: string
+  /** What a book does now. */
+  phase: string
   /** The shader cuts the thing outside of this range of heights. */
   clip: Bounds | null
   /** The number of the sample in which the volume moved last. */
@@ -139,7 +144,7 @@ export class CollisionCheck {
     const high = Math.min(a.max[1], b.max[1])
     for (const { clip } of [a, b]) if (clip && Math.min(high, clip[1]) - Math.max(low, clip[0]) <= TOLERANCE_MM) return null
     const depth = depthBetween(a, b)
-    if (depth <= TOLERANCE_MM) return null
+    if (depth <= TOLERANCE_MM || !this.isInWindow(a, b)) return null
     const [first, second] = [a.name, b.name].sort() as [string, string]
     const key = `${first} | ${second}`
     const old = this.found.get(key)
@@ -150,12 +155,29 @@ export class CollisionCheck {
       depth,
       at: this.time,
       samples: (old?.samples ?? 0) + 1,
+      phases: [a, b].map((each) => each.phase).filter(Boolean).join(', '),
       kind: isNeighbor ? 'neighbor' : 'solid',
       place: [0, 1, 2].map((axis) => Math.round((Math.max(a.min[axis as 0], b.min[axis as 0]) + Math.min(a.max[axis as 0], b.max[axis as 0])) / 2)) as [number, number, number],
     }
     if (old && old.depth >= depth) old.samples++
     else this.found.set(key, collision)
     return collision
+  }
+
+  /** A part of the place where two things meet is in the window. The papers come from outside of it. */
+  private isInWindow(a: Volume, b: Volume): boolean {
+    const { camera } = this.engine.rig
+    const point = new Vector3()
+    const inside = [false, false, false, false]
+    for (let corner = 0; corner < 8; corner++) {
+      const [x, y, z] = ([0, 1, 2] as const).map((axis) => ((corner >> axis) & 1 ? Math.min(a.max[axis], b.max[axis]) : Math.max(a.min[axis], b.min[axis])))
+      point.set(x ?? 0, y ?? 0, z ?? 0).project(camera)
+      if (point.x > -1) inside[0] = true
+      if (point.x < 1) inside[1] = true
+      if (point.y > -1) inside[2] = true
+      if (point.y < 1) inside[3] = true
+    }
+    return inside.every(Boolean)
   }
 
   private *sources(): Generator<Source> {
@@ -218,7 +240,7 @@ export class CollisionCheck {
       parts.flatMap(([low, high]): Volume[] => {
         const solid = box(matrix.elements, [low.x, low.y, low.z], [high.x, high.y, high.z])
         if (range && (solid.max[1] < range[0] || solid.min[1] > range[1])) return []
-        return [{ ...solid, name, kind, owner, clip: range, moved: this.samples, isFlying: false }]
+        return [{ ...solid, name, kind, owner, clip: range, moved: this.samples, isFlying: false, phase: '' }]
       }),
     )
     this.cache.set(mesh.uuid, volumes)
@@ -250,24 +272,26 @@ export class CollisionCheck {
 
   private addBooks(target: Volume[]) {
     const { field, room, cart } = this.engine
-    for (const { place, mode, isAway, matrix, size, cut } of field.visible) {
+    for (const { place, mode, isAway, matrix, size, cut, isSinking, phase } of field.visible) {
       const id = place.book.itemId
       const key = `book ${id}`
       if (isAway) {
         this.marks.delete(key)
         continue
       }
-      const clip: Bounds | null = cut === FREE ? null : cut === 0 ? [room.opening.bottom, room.opening.top] : [cart.bottom, cart.top]
+      // A book that sinks is out of sight below the bottom of the crate.
+      const clip: Bounds | null = isSinking ? [room.floor + CRATE_BOTTOM_MM, Infinity] : cut === FREE ? null : cut === 0 ? [room.opening.bottom, room.opening.top] : [cart.bottom, cart.top]
       const mark = `${matrix.join()} ${String(cut)} ${mode}`
       let volumes = this.cache.get(key)
       if (!volumes || this.marks.get(key) !== mark) {
         const [thickness, height, width] = size
         const name = `book ${place.book.title.slice(0, 28)} (${id.slice(-4)})`
-        volumes = [{ ...box(matrix, [0, 0, -width], [thickness, height, 0]), name, kind: 'book', owner: id, clip, moved: this.samples, isFlying: mode !== 'shelf' }]
+        volumes = [{ ...box(matrix, [0, 0, -width], [thickness, height, 0]), name, kind: 'book', owner: id, clip, moved: this.samples, isFlying: mode !== 'shelf', phase }]
         this.cache.set(key, volumes)
         this.marks.set(key, mark)
       }
       const [volume] = volumes
+      if (volume) volume.phase = phase
       if (volume && (!clip || (volume.max[1] > clip[0] && volume.min[1] < clip[1]))) target.push(volume)
     }
   }
@@ -278,7 +302,7 @@ export class CollisionCheck {
     const { parts, book } = pulled.solids
     if (!book) return
     for (const { object, low, high } of parts) {
-      target.push({ ...box(object.matrixWorld.elements, low, high), name: `pulled ${book.title.slice(0, 28)}`, kind: 'book', owner: book.itemId, clip: null, moved: this.samples, isFlying: true })
+      target.push({ ...box(object.matrixWorld.elements, low, high), name: `pulled ${book.title.slice(0, 28)}`, kind: 'book', owner: book.itemId, clip: null, moved: this.samples, isFlying: true, phase: 'pulled' })
     }
   }
 

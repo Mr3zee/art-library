@@ -116,7 +116,7 @@ export class Engine {
     this.materials = materials
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
-    this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row)
+    this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row, { bookcase: room.bays, cart: [{ left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth }] })
     this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
     this.papers = new Papers({ motor: this.motor, materials, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: this.changeShadows })
     this.stamp = new StampTool(this.papers.stage)
@@ -360,7 +360,6 @@ export class Engine {
     this.view = view
     if (this.density === 0) return
     const { room } = this
-    const before = this.plan.sections.map(({ row }) => row.id)
     this.plan = planShelving(view, room)
     this.cart = planCart(view.cart.boards, room, tokens)
     this.buildBoards()
@@ -388,7 +387,7 @@ export class Engine {
         openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
         heldId: view.heldItemId ?? null,
         tidyRow: isTidy ? tidyUp.shelfId : null,
-        hasOtherShelves: before.length > 0 && isOtherOrder(before, this.plan.sections.map(({ row }) => row.id)),
+        dustedAt: this.objects.duster.passesAt,
       },
       this.density,
     )
@@ -459,7 +458,11 @@ export class Engine {
   /** The next change of the library removes the book, and the crate gets it. */
   give(itemId: string) {
     const place = this.field.lastPlaceOf(itemId)
-    if (place) this.field.give(place, this.objects.crate.poseOf(place.book))
+    if (!place) return
+    const { crate } = this.objects
+    const { pose, leaving } = crate.placeFor(place.book, this.field.inCrate.filter((book) => book.itemId !== itemId))
+    for (const each of leaving) this.field.sink(each, true)
+    this.field.give(place, pose, crate.rim)
   }
 
   open(book: BookView) {
@@ -637,11 +640,6 @@ export class Engine {
     this.materials.dispose()
     this.motor.dispose()
   }
-}
-
-/** The shelves changed their places. A new shelf at the end changes no place. */
-function isOtherOrder(before: readonly string[], now: readonly string[]): boolean {
-  return before.some((id, index) => now[index] !== id)
 }
 
 const VEIL_Z = 96

@@ -209,7 +209,7 @@
     "motion.strike": 720,
     "motion.sink": 1100,
     "motion.shake": 500,
-    "motion.sweep": 1440,
+    "motion.sweep": 1100,
     "motion.arrival": 900,
     "motion.lamp": 4200,
     "motion.weight": 0.75,

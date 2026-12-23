@@ -12,13 +12,33 @@ import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
 /** The crate stands between the bookcase and the cart. Its front is behind the veil of an open book, so it gets dark too. */
-const BACK = -108
-const DEPTH = 184
+const BACK = -122
+const DEPTH = 198
 const BOARD = 5
 const POST = 9
 const TAG = { width: 62, height: 25 }
 /** The hand finds the crate also a little above and beside it. */
 const REACH = { beside: 26, above: 210 }
+
+/** The books lean a little to the right, on the side of the crate or on each other. */
+const LEAN = -0.045
+const BETWEEN_BOOKS = 0.3
+/** The upper side of the bottom, from the floor of the room. */
+export const CRATE_BOTTOM_MM = 0.8 + 2 + BOARD
+/** A book that is wider than this stands between the posts and not in front of them. */
+const BETWEEN_POSTS = DEPTH - 2 * (BOARD + POST) - 2
+
+/** The right and the lower edge of the counter and of the arm of the lever, from its axis. */
+const LEVER_PARTS = [{ x: 43, y: -65 }, { x: 62, y: -45 }] as const
+
+/** A book in the crate. */
+export interface CrateBook {
+  itemId: string
+  thickness: number
+  /** The left end of its foot. */
+  x: number
+  isSinking: boolean
+}
 
 /** The front of the crate with its tag, for the papers that must not cover it. */
 export function crateFront({ crate, floor }: Room) {
@@ -26,7 +46,7 @@ export function crateFront({ crate, floor }: Room) {
   return { box: { left: crate.x - half, right: crate.x + half, bottom: floor, top: floor + tokens['size.crate-height'] }, z: BACK + DEPTH + 4 }
 }
 
-/** A wooden crate for the books that the user gives away. A book stands in it until the user can't take it back. */
+/** A wooden crate for the books that the user gives away. Each book stands in it for its 8 seconds. */
 export class CrateObject implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
@@ -117,16 +137,55 @@ export class CrateObject implements Body {
     this.tag.add(this.paper)
   }
 
-  /** The place of a book in the crate. It leans a little, and a high book looks out of it. */
-  poseOf(book: BookView): Pose {
-    return Object.assign(createPose(), {
-      x: this.room.crate.x - book.thicknessMm / 2 + 3,
-      y: this.room.floor + 9,
-      z: BACK + DEPTH - BOARD - POST - 3,
-      lean: 0.045,
-      yaw: -0.05,
-      tip: 0,
+  /**
+   * Finds the place for one more book. The books stand side by side from the right to the left, like in a box of records,
+   * and a high book looks out of the crate. Without space for all, the oldest ones must go.
+   *
+   * @param inside the books that are there, from the oldest to the newest one
+   */
+  placeFor(book: BookView, inside: readonly CrateBook[]): { pose: Pose; leaving: string[] } {
+    const { thicknessMm: thickness, widthMm } = book
+    const isWide = widthMm > BETWEEN_POSTS
+    const half = tokens['size.crate-width'] / 2 - BOARD
+    const rim = tokens['size.crate-height'] - CRATE_BOTTOM_MM
+    const right = this.room.crate.x + half - (isWide ? POST + 1 : 0) - rim * Math.tan(-LEAN) - BETWEEN_BOOKS
+    const foot = this.room.floor + CRATE_BOTTOM_MM
+    // A high book passes beside the lever on its way over the edge of the crate, and its head leans away from it.
+    const top = this.rim + book.heightMm + 4
+    const left = Math.max(
+      this.room.crate.x - half + (isWide ? POST + 1 : 1),
+      ...LEVER_PARTS.filter(({ y }) => top > this.room.lever.y + y).map(({ x, y }) => this.room.lever.x + x - (this.room.lever.y + y - foot) * Math.tan(-LEAN)),
+    )
+    const leaving: string[] = []
+    let staying = inside.filter(({ isSinking }) => !isSinking)
+    const findPlace = (others: readonly CrateBook[]) => {
+      let end = right
+      for (const other of [...others].sort((a, b) => b.x - a.x)) {
+        if (end - other.x - other.thickness >= thickness + 2 * BETWEEN_BOOKS) break
+        end = Math.min(end, other.x - BETWEEN_BOOKS)
+      }
+      return end - thickness >= left ? end - thickness : null
+    }
+    let x = findPlace(inside)
+    // A book that goes down already makes room soon.
+    if (x === null) x = findPlace(staying)
+    while (x === null && staying.length > 0) {
+      leaving.push(staying[0]?.itemId ?? '')
+      staying = staying.slice(1)
+      x = findPlace(staying)
+    }
+    const pose = Object.assign(createPose(), {
+      x: (x ?? left) + thickness * (1 - Math.cos(LEAN)),
+      y: this.room.floor + CRATE_BOTTOM_MM + 0.2 - thickness * Math.sin(LEAN),
+      z: BACK + DEPTH - BOARD - (isWide ? 1 : POST + 1),
+      lean: LEAN,
     })
+    return { pose, leaving }
+  }
+
+  /** The height where a book passes the upper edge of the crate. */
+  get rim(): number {
+    return this.room.floor + tokens['size.crate-height'] + 3
   }
 
   /** Where the hand holds a book over the crate: the left end of its foot. */
@@ -137,7 +196,7 @@ export class CrateObject implements Body {
   /** The crate together with the book that looks out of it. */
   spotWith(book: BookView): Hotspot {
     const box = this.hotspot.box.clone()
-    box.max.y = Math.max(box.max.y, this.poseOf(book).y + book.heightMm)
+    box.max.y = Math.max(box.max.y, this.room.floor + CRATE_BOTTOM_MM + book.heightMm)
     return { ...this.hotspot, box }
   }
 
@@ -183,7 +242,7 @@ export const crate = defineObject({
   update: (body, { engine, undo, given, isReady }) => {
     // The time to take the book back is over, or the user removed something else.
     if (undo.slip?.removed !== 'BOOK') engine?.field.sinkGiven()
-    else if (isReady && given?.place && !engine?.field.given) engine?.field.standInCrate(given.place, body.poseOf(given.place.book))
+    else if (isReady && given?.place && !engine?.field.given) engine?.field.standInCrate(given.place, body.placeFor(given.place.book, []).pose, body.rim)
   },
   describe: (body, { undo, undoModel, given, announce, isReady }) => {
     if (!isReady) return []

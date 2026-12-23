@@ -20,6 +20,7 @@ import type { CameraRig } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import type { Rect } from '../papers/rect.ts'
+import { drawnWidth } from './Actor.ts'
 import type { BookField } from './BookField.ts'
 import { HEAD_STIFFNESS, ribbonPlace } from './BookInstances.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
@@ -28,12 +29,15 @@ import { CoverPicture } from './coverPicture.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
+import { FRONT_MM } from './shuffle.ts'
 import { createSheet } from './sheetGeometry.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 import { foldOf, pagesOf, READING_Y, readingScale, type Sheet } from './spread.ts'
 
 /** The depth of the pages in front of the reader. */
 const READING_Z = 250
+/** The part of the way until the book is out of its row. */
+const OUT_WAY = 0.4
 /** The angle of the open cover. A real one doesn't become fully flat. */
 const OPEN_ANGLE = Math.PI * 0.994
 /** The way has two parts: out of the shelf, and to the reader. A book in a hand doesn't bounce. */
@@ -93,6 +97,9 @@ export class PulledBook {
   private isOpen = false
   private isCoverMoving = false
   private isLanding = false
+  private isMoving = false
+  /** The book is on the last part of its way back, straight into its gap. */
+  private isEntering = false
   private isReading = false
   private lastX = 0
   private speed = 0
@@ -133,12 +140,17 @@ export class PulledBook {
     return this.group.localToWorld(new Vector3(book.thicknessMm - BOARD_MM[bindingOf(book)], book.heightMm, -foldOf(book)))
   }
 
+  /** How far the cover is open. It is shut before the book goes into its gap, also when its spring still swings. */
+  private get opened(): number {
+    return this.cover.value * smooth(OUT_WAY, OUT_WAY + 0.2, this.way.value)
+  }
+
   /** The solid parts of the book, for the collision check of the tests. */
   get solids() {
     const { book, group, front } = this
     if (!book) return { book, parts: [] }
     const { thicknessMm: thickness, heightMm: height, widthMm: width } = book
-    if (this.cover.value < 0.0005) return { book, parts: [{ object: group, low: [0, 0, -width], high: [thickness, height, 0] }] as SolidPlace[] }
+    if (this.opened < 0.0005) return { book, parts: [{ object: group, low: [0, 0, -width], high: [thickness, height, 0] }] as SolidPlace[] }
     const board = BOARD_MM[bindingOf(book)]
     const parts: SolidPlace[] = [
       { object: group, low: [0, 0, -width], high: [thickness - board, height, 0] },
@@ -166,7 +178,7 @@ export class PulledBook {
     } else this.update(book)
     this.isOpen = true
     this.isLanding = false
-    this.way.aim(1)
+    this.isEntering = false
     this.motor.start(this.step)
   }
 
@@ -198,6 +210,8 @@ export class PulledBook {
     if (!this.book || !this.isOpen) return
     this.isOpen = false
     this.isCoverMoving = false
+    // A book that didn't leave its row yet goes back at once.
+    this.isEntering = this.way.value < OUT_WAY
     this.cover.aim(0)
     this.setReading(false)
     this.motor.start(this.step)
@@ -266,6 +280,8 @@ export class PulledBook {
   private readonly step = (seconds: number): boolean => {
     const { book } = this
     if (!book) return false
+    this.isMoving = true
+    if (this.isOpen && this.way.target !== 1 && (this.way.value > 0 || this.field.isPulledFree(book.itemId, false))) this.way.aim(1)
     this.way.step(seconds)
     this.cover.step(seconds)
     const weight = weightOf(book)
@@ -279,8 +295,15 @@ export class PulledBook {
       }
       if (this.isCoverMoving && this.cover.value > 0.992) this.setReading(true)
     } else {
-      if (this.cover.value < 0.1) this.way.aim(0)
-      if (this.way.target === 0 && this.way.value < 0.3 && !this.isLanding) {
+      // It waits in front of its gap until the books beside it made room.
+      if (this.cover.value < 0.1 && !this.isEntering) {
+        this.way.aim(0)
+        if (this.way.value < OUT_WAY + 0.02) {
+          this.isEntering = this.field.isPulledFree(book.itemId, true)
+          if (!this.isEntering) this.way.hold(Math.max(this.way.value, OUT_WAY), 0)
+        }
+      }
+      if (this.way.target === 0 && this.way.value < OUT_WAY * 0.8 && !this.isLanding) {
         this.isLanding = true
         playSound('put-back', { weight })
       }
@@ -293,11 +316,13 @@ export class PulledBook {
     this.place()
     const isDropping = this.drop.step(seconds)
     const isSwinging = this.swing(seconds) || isDropping
-    // The neighbors follow the book in each frame, also on its way back.
-    this.field.setOpenness(smooth(0.03, 0.5, this.way.value))
+    // The books beside the gap lean into it, and they stand up when the book comes back.
+    this.field.setOpenness(this.isOpen ? smooth(OUT_WAY * 0.6, OUT_WAY * 1.6, this.way.value) : 0)
     this.onChange()
     const isAtRest = this.way.isAtRest && this.cover.isAtRest && !isSwinging
-    return !isAtRest || (this.isOpen ? this.cover.value < 1 : true)
+    this.isMoving = !isAtRest || (this.isOpen ? this.cover.value < 1 : true)
+    if (!this.isMoving) this.place()
+    return this.isMoving
   }
 
   private end() {
@@ -314,10 +339,12 @@ export class PulledBook {
     const pose = this.field.poseOf(book.itemId) ?? this.start
     if (!pose) return
     const { x, y, width, height, distance } = this.rig.view
+    const own = drawnWidth(book)
     const nearer = distance / (distance - READING_Z)
-    const out = smooth(0, 0.36, this.way.value)
-    const turn = smooth(0.22, 1, this.way.value)
-    const opened = smooth(0, 1, this.cover.value)
+    // Straight out of the row first, and then to the reader.
+    const out = smooth(0, OUT_WAY, this.way.value)
+    const turn = smooth(OUT_WAY, 1, this.way.value)
+    const opened = smooth(0, 1, this.opened)
     const scale = readingScale(book, width, height) / nearer
     const fold = foldOf(book)
     const pages = pagesOf(book)
@@ -325,28 +352,39 @@ export class PulledBook {
     // The lens moves a near point away from the middle of the view.
     const middle = y + (0.5 - READING_Y) * (height / nearer)
     const { position, rotation } = this.group
+    const size = mix(1, scale, turn)
+    // The book grows while it turns, and its back must not go into the shelf again.
+    const clear = FRONT_MM + size * book.widthMm * Math.cos((Math.PI / 2) * turn)
+    const front = pose.z + out * (FRONT_MM + own - pose.z)
     position.set(
       mix(pose.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
-      mix(pose.y + out * 4, middle - (book.heightMm * scale) / 2, turn),
-      mix(pose.z + out * book.widthMm * 0.8, READING_Z - (book.thicknessMm - board) * scale, turn),
+      mix(pose.y, middle - (book.heightMm * scale) / 2, turn),
+      Math.max(mix(front, READING_Z - (book.thicknessMm - board) * scale, turn), turn > 0 ? Math.min(clear, front + (clear - front) * turn * 8) : 0),
     )
-    rotation.set((this.start?.tip ?? 0) * (1 - out), (-Math.PI / 2) * turn, pose.lean * (1 - out))
-    this.group.scale.setScalar(mix(1, scale, turn))
-    this.front.rotation.y = -OPEN_ANGLE * this.cover.value
+    rotation.set((this.start?.tip ?? 0) * (1 - out), (-Math.PI / 2) * turn, pose.lean * (1 - turn))
+    this.group.scale.setScalar(size)
+    this.front.rotation.y = -OPEN_ANGLE * this.opened
     // The cover takes some pages with it. They fall back, the last one first.
     this.loose.forEach((sheet, index) => {
-      const rise = Math.sin(Math.PI * smooth(0.08 + index * 0.05, 0.96 - index * 0.1, this.cover.value))
+      const rise = Math.sin(Math.PI * smooth(0.08 + index * 0.05, 0.96 - index * 0.1, this.opened))
       sheet.rotation.y = -tokens['motion.pages-angle'] * RADIANS * (1 - index * 0.24) * rise
       sheet.visible = rise > 0.01
     })
     // The card comes out of its pocket when the cover is open.
-    this.card.position.y = -pages.card.height * CARD_IN_POCKET * (1 - smooth(0.62, 1, this.cover.value))
+    this.card.position.y = -pages.card.height * CARD_IN_POCKET * (1 - smooth(0.62, 1, this.opened))
     if (this.tail) {
-      const length = smooth(0.55, 1, this.cover.value) * Math.max(0, this.drop.value)
+      const length = smooth(0.55, 1, this.opened) * Math.max(0, this.drop.value)
       this.tail.scale.y = Math.max(0.001, length)
       this.tail.visible = length > 0.01
     }
     this.group.updateMatrixWorld()
+    // On its way back, the book keeps its gap free, so no book beside it swings into the gap again.
+    const isInRow = (turn === 0 && position.z - own < 0) || (!this.isOpen && this.way.value < OUT_WAY + 0.1)
+    this.field.setPulled({
+      inRow: isInRow ? { x: pose.x, lean: pose.lean, wantedX: pose.x, wantedLean: pose.lean, thickness: book.thicknessMm, height: book.heightMm, isFixed: true } : null,
+      y: pose.y,
+      isMoving: this.isMoving,
+    })
   }
 
   /** The ribbons are pendulums: the motion of the book swings them, and they come to rest late. */

@@ -24,8 +24,8 @@ interface UndoSlipProps {
 }
 
 const UNIT = tokens['size.slip-grain']
-/** In front of the open book and its papers. */
-const SLIP_Z = 300
+/** In front of the open book with its papers, and of the last lane where a hand moves a book. */
+const SLIP_Z = 900
 
 /** One slip of paper for everything that the user can take back, and for the problems. */
 export function UndoSlip({ engine, note, rect, onUndo, onLeave }: UndoSlipProps) {
