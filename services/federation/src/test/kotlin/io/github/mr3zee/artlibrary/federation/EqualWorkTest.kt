@@ -408,15 +408,16 @@ class EqualWorkTest {
         compare(times)
     }
 
-    // The fixed time. These tests have only a lower limit, so a slow machine doesn't matter.
+    // The fixed time. These tests have only a lower limit, so a slow machine can't make them fail. The time is LONG_TIME: on a busy machine, the
+    // work alone can take longer than EQUAL_TIME, and then a test would pass without the rule.
 
     private suspend fun assertFixedTime(count: Int, what: String, call: suspend () -> Unit) {
         val time = measureTime { call() }
-        assertTrue(time >= EQUAL_TIME * count, "$what: $time")
+        assertTrue(time >= LONG_TIME * count, "$what: $time")
     }
 
     @Test
-    fun eachActionTakesTheFixedTime() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
+    fun eachActionTakesTheFixedTime() = federationTest(domain = "b.example", equalTime = LONG_TIME) {
         val ann = person("ann")
         person("waiting")
         val eve = Stranger(this, "evil.example").introduce()
@@ -436,7 +437,7 @@ class EqualWorkTest {
 
     /** One time for all messages would be too short for many of them, and then the sum of the small differences is visible. */
     @Test
-    fun eachWaitingMessageHasItsOwnTime() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
+    fun eachWaitingMessageHasItsOwnTime() = federationTest(domain = "b.example", equalTime = LONG_TIME) {
         val names = listOf("unknown") + listOf("waiting", "third").map { person(it).name }
         val eve = Stranger(this, "evil.example").introduce()
         for (name in names) {
@@ -452,7 +453,7 @@ class EqualWorkTest {
      * not show that, also when another call handled the message and the other instance canceled it.
      */
     @Test
-    fun aCallWaitsForTheFixedTimeOfTheJob() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
+    fun aCallWaitsForTheFixedTimeOfTheJob() = federationTest(domain = "b.example", equalTime = LONG_TIME) {
         person("waiting")
         val eve = Stranger(this, "evil.example").introduce()
         for (name in listOf("unknown", "waiting")) for (isCanceled in listOf(false, true)) {
@@ -540,6 +541,9 @@ class EqualWorkTest {
         const val ROUNDS = 200
         const val CONTROL = "control"
         const val DELETED = "deleted"
+
+        /** Much longer than the work for one message on a busy machine. */
+        val LONG_TIME = 500.milliseconds
 
         /** Much longer than the noise. An end has a lookup and up to three calls of the trigger. Their sum must stay below [EQUAL_TIME]. */
         val SLOW_STEP = 4.milliseconds
