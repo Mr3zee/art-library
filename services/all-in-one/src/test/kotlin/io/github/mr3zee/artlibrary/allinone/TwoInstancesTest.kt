@@ -30,6 +30,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTimedValue
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -59,8 +60,8 @@ class TwoInstancesTest {
     private suspend fun GatewayClient.waitFor(isDone: (Friends) -> Boolean) =
         withTimeout(40.seconds) { while (!isDone(friends.getFriends())) delay(100.milliseconds) }
 
-    @Test
-    fun visitsAFriendOnAnotherInstance() = Instance("a.example").use { a ->
+    /** Kim is on another instance than Ann, and they are friends. */
+    private fun test(block: suspend (own: RealStack, other: RealStack, ann: GatewayClient, kim: GatewayClient) -> Unit) = Instance("a.example").use { a ->
         Instance("b.example").use { b ->
             runBlocking {
                 val ann = a.stack.client().also { it.register("ann") }
@@ -68,9 +69,46 @@ class TwoInstancesTest {
                 val link = assertNotNull(InviteLink.parse(kim.friends.createInvite().link, ownDomain = "a.example").valueOrNull())
                 ann.friends.sendRequest(link.address.toString(), InviteTicket(link.code, link.keyId))
                 for (client in listOf(ann, kim)) client.waitFor { it.friends.singleOrNull()?.condition == FriendCondition.OPEN }
-                visit(a.stack, ann, kim)
+                block(a.stack, b.stack, ann, kim)
             }
         }
+    }
+
+    @Test
+    fun visitsAFriendOnAnotherInstance() = test { own, _, ann, kim -> visit(own, ann, kim) }
+
+    /** The size of a library never stops a visit. One process has all services of both instances here. */
+    @Test
+    fun visitsALargeLibrary() = test { _, other, ann, kim ->
+        val template = kim.books.createManual(ManualBookRequest("Template", authors = listOf("Author")))
+        val shelf = kim.library.getLibrary().shelves.single().id
+        val first = kim.library.addItem(template.id, ItemTarget(ItemPlace.OnShelf(shelf), 0)).itemId
+        // The same IDs in both databases.
+        fun id(kind: Int) = "('$kind'||lpad(n::text, 7, '0')||'-0000-4000-8000-000000000000')::uuid"
+        other.changeCatalog(
+            """
+            INSERT INTO edition (id, work_id, source, source_key, created_by_account_id, title, authors)
+            SELECT ${id(1)}, work_id, source, ${id(1)}::text, created_by_account_id, 'Book '||n, authors
+            FROM edition, generate_series(1, 49999) n WHERE id = '${template.id}'
+            """,
+        )
+        other.changeLibrary(
+            """
+            INSERT INTO item (id, account_id, edition_id, shelf_id, position, built_in_status, added_at)
+            SELECT ${id(2)}, account_id, ${id(1)}, shelf_id, n, 'READ', now() FROM item, generate_series(1, 49999) n WHERE id = '$first';
+            INSERT INTO read (id, item_id, date, rating, review)
+            SELECT ${id(3)}, ${id(2)}, '2020-03', 8, 'Review '||n FROM generate_series(1, 49999) n
+            """,
+        )
+        val friend = ann.friends.getFriends().friends.single().id
+        var pages = 0
+        val (visit, time) = measureTimedValue { ann.visits.visit(friend) { pages++ } }
+        println("A visit of 50,000 books on another instance: $time, $pages pages, a heap of ${Runtime.getRuntime().maxMemory() / 1_048_576} MiB")
+        val library = assertNotNull(visit.library)
+        assertEquals(listOf("Template") + List(49_999) { "Book ${it + 1}" }, library.items.map { it.edition.title })
+        assertEquals(library.items.map { it.id }, library.shelves.single().itemIds)
+        assertEquals("Review 49999", library.items.last().reads.single().review)
+        assertNull(ann.visits.visit(friend, visit.version).library)
     }
 
     private suspend fun visit(own: RealStack, ann: GatewayClient, kim: GatewayClient) {

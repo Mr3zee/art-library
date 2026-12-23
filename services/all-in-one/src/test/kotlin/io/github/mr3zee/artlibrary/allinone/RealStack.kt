@@ -31,6 +31,7 @@ import kotlin.time.TimeMark
 import kotlin.time.TimeSource
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
+import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode as LibraryRegistrationMode
 
 /**
@@ -44,6 +45,7 @@ class RealStack(
     private val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     private val urlParameters: String = "",
     trustedProxies: TrustedProxies = TrustedProxies.NONE,
+    registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION,
     configureFederation: (FederationConfig) -> FederationConfig = { it },
     private val startsFederation: (FederationConfig) -> Federation = { startFederation(it, telemetry, clock) },
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
@@ -54,7 +56,7 @@ class RealStack(
     private val federationDatabase = postgres.createDatabase()
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
-        library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name)),
+        library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name), registrationLimits = registrationLimits),
         federation = configureFederation(FederationConfig(grpc(federationDatabase))),
         gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", trustedProxies = trustedProxies),
     )
@@ -144,6 +146,9 @@ class RealStack(
 
     /** Runs [sql] in the database of the library. */
     fun changeLibrary(sql: String): Unit = libraryDatabase.connect { it.createStatement().execute(sql) }
+
+    /** Runs [sql] in the database of the catalog. */
+    fun changeCatalog(sql: String): Unit = catalogDatabase.connect { it.createStatement().execute(sql) }
 
     /** Returns the paths of all stored covers. */
     fun storedCovers(): Set<String> =
