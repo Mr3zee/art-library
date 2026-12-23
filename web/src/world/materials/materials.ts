@@ -47,7 +47,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     createSolidMaterial(
       {
         color: tokens['color.brass.base'],
-        metalness: 1,
+        metalness: tokens['material.brass.metalness'],
         roughness: tokens['material.brass.roughness'],
         normalMap: surfaces.brass.normal,
       },
@@ -56,7 +56,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
   /** Paper with a printed text. Each sheet shows its own part of the picture. */
   const paper = (shelf?: ShelfUniforms) =>
     createSolidMaterial(
-      { color: tokens['color.paper.base'], roughness: 0.95, normalMap: surfaces.paper.normal, side: DoubleSide },
+      { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, ...(shelf ? { shelf } : {}) },
     )
 
@@ -64,7 +64,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     wood: wood(),
     shelfWood: { bookcase: wood(shelves.bookcase), cart: wood(shelves.cart) },
     brass: brass(),
-    darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: 0.85, roughness: 0.5 }),
+    darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
     shelfBrass: brass(shelves.bookcase),
     label: paper(shelves.bookcase),
     tag: paper(),
@@ -74,16 +74,16 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     sign: paper(),
     note: paper(),
     indexCard: createSolidMaterial(
-      { color: tokens['color.paper.light'], roughness: 0.95, normalMap: surfaces.paper.normal },
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
     ),
     shelfShadow: { bookcase: createShelfShadow(shelves.bookcase), cart: createShelfShadow(shelves.cart) },
     wall: createSolidMaterial(
-      { color: tokens['color.wall.base'], roughness: 0.96, normalMap: surfaces.wallpaper.normal },
+      { color: tokens['color.wall.base'], roughness: tokens['material.wallpaper.roughness'], normalMap: surfaces.wallpaper.normal },
       { detail: surfaces.wallpaper.detail, tile: surfaces.wallpaper.tile },
     ),
     wainscot: createSolidMaterial(
-      { color: tokens['color.wall.dark'], roughness: 0.82, normalMap: surfaces.paint.normal },
+      { color: tokens['color.wall.dark'], roughness: tokens['material.paint.roughness'], normalMap: surfaces.paint.normal },
       { detail: surfaces.paint.detail, tile: surfaces.paint.tile },
     ),
     floor: createSolidMaterial(
@@ -96,16 +96,16 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       { hasRoots: true, wear: tokens['texture.wear.strength'] },
     ),
     endpaper: createSolidMaterial(
-      { color: tokens['color.paper.light'], roughness: 0.95, normalMap: surfaces.paper.normal, side: DoubleSide },
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink },
     ),
     /** The paper on the inner side of the cover. */
     pastedown: createSolidMaterial(
-      { color: tokens['color.paper.dark'], roughness: 0.95, normalMap: surfaces.paper.normal, side: DoubleSide },
+      { color: tokens['color.paper.dark'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
     ),
     card: createSolidMaterial(
-      { color: tokens['color.paper.card'], roughness: 0.9, normalMap: surfaces.paper.normal, side: DoubleSide },
+      { color: tokens['color.paper.card'], roughness: tokens['material.card.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink },
     ),
     shade: createShadeMaterial(tokens['color.shadow'], tokens['shadow.strength'] * 0.42),
@@ -116,37 +116,37 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     enamel: new MeshPhysicalMaterial({
       color: tokens['color.shade.base'],
       roughness: tokens['material.enamel.roughness'] * 1.4,
-      clearcoat: 1,
+      clearcoat: tokens['material.enamel.clearcoat'],
       clearcoatRoughness: tokens['material.enamel.roughness'] * 0.4,
       side: DoubleSide,
     }),
     enamelRim: new MeshPhysicalMaterial({
       color: tokens['color.paper.light'],
       roughness: tokens['material.enamel.roughness'],
-      clearcoat: 1,
-      clearcoatRoughness: 0.12,
+      clearcoat: tokens['material.enamel.clearcoat'],
+      clearcoatRoughness: tokens['material.enamel.clearcoat-roughness'],
       emissive: tokens['color.light'],
     }),
     enamelInside: new MeshStandardMaterial({
       color: tokens['color.paper.light'],
-      roughness: 0.5,
+      roughness: tokens['material.shade-inside.roughness'],
       side: DoubleSide,
       emissive: tokens['color.light'],
     }),
-    bulb: new MeshStandardMaterial({ color: tokens['color.paper.light'], roughness: 0.2, emissive: tokens['color.light'] }),
+    bulb: new MeshStandardMaterial({ color: tokens['color.paper.light'], roughness: tokens['material.bulb.roughness'], emissive: tokens['color.light'] }),
     halo: createHaloMaterial(tokens['color.light']),
-    brassRing: new MeshStandardMaterial({ color: tokens['color.brass.base'], metalness: 1, roughness: tokens['material.brass.roughness'] }),
-    cord: new MeshStandardMaterial({ color: tokens['color.cord'], roughness: 0.95 }),
-    rubber: new MeshStandardMaterial({ color: tokens['color.rubber'], roughness: 0.85 }),
+    brassRing: new MeshStandardMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] }),
+    cord: new MeshStandardMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
+    rubber: new MeshStandardMaterial({ color: tokens['color.rubber'], roughness: tokens['material.rubber.roughness'] }),
     felt: new MeshStandardMaterial({
       color: tokens['color.ribbon.dropped'],
-      roughness: 1,
+      roughness: tokens['material.felt.roughness'],
       normalMap: surfaces.cloth.normal,
       normalScale: new Vector2(0.5, 0.5),
     }),
     feather: new MeshStandardMaterial({
       map: featherPicture,
-      roughness: 0.9,
+      roughness: tokens['material.feather.roughness'],
       side: DoubleSide,
       vertexColors: true,
       alphaTest: 0.4,
@@ -158,7 +158,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       PAPER: createCoverMaterial('PAPER', surfaces.paper, book, tokens, covers),
     },
     pages: createPagesMaterial(surfaces.pages, book, tokens),
-    ribbon: createRibbonMaterial(book),
+    ribbon: createRibbonMaterial(book, tokens),
     bookShadow: createBookShadow(book),
   }
   /** A cover for the book in front of the reader, which has its own picture. */

@@ -2,7 +2,8 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseDesign } from '../../design/validate.ts'
-import { colorsOfSpine, contrast, READABLE_CONTRAST } from './spineColors.ts'
+import { contrast, READABLE_CONTRAST } from '../../design/contrast.ts'
+import { colorsOfSpine } from './spineColors.ts'
 
 const file = new URL('../../design/warm-study.design.json', import.meta.url)
 const { tokens } = parseDesign(JSON.parse(readFileSync(file, 'utf8')))

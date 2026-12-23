@@ -1,13 +1,13 @@
 /**
  * The type and the range of each design token. A design (`*.design.json`) has a value for each token.
  *
- * - `color`: `#rrggbb`.
+ * - `color`: `#rrggbb`. The color of a light can't be darker than its minimum, because a black light makes a black room.
  * - `number`: a number in [min, max]. `mm` is a millimeter of the room.
  * - `font`: one of the self-hosted families in `fonts.ts`.
  * - `spring`: a spring. The duration is the time until the object looks settled.
  */
 export type TokenSpec =
-  | { type: 'color' }
+  | { type: 'color'; minLuminance?: number }
   | { type: 'number'; unit: Unit; min: number; max: number }
   | { type: 'font' }
   | { type: 'spring'; maxDuration: number; maxBounce: number }
@@ -20,6 +20,7 @@ export interface Spring {
 }
 
 const color = { type: 'color' } as const
+const lightColor = (minLuminance: number) => ({ type: 'color', minLuminance }) as const
 const font = { type: 'font' } as const
 const spring = { type: 'spring', maxDuration: 1.5, maxBounce: 0.6 } as const
 
@@ -69,9 +70,9 @@ export const tokenSchema = {
   'color.ribbon.postponed': color,
   'color.ribbon.dropped': color,
   // Light.
-  'color.light': color,
+  'color.light': lightColor(0.4),
   /** The light of the night, when the lamp is off. */
-  'color.moon': color,
+  'color.moon': lightColor(0.2),
   'color.night': color,
   'color.shadow': color,
   'color.dusk': color,
@@ -82,12 +83,20 @@ export const tokenSchema = {
   'light.bounce': number('ratio', 0, 0.6),
   'light.sway': number('mm', 0, 80),
 
-  /** The brightness of the lamp on the middle of the bookcase, and of the light from the room around it. */
-  'light.lamp': number('ratio', 0.5, 8),
-  'light.environment': number('ratio', 0.05, 1.5),
-  'light.moon': number('ratio', 0.2, 3),
-  'light.night': number('ratio', 0.1, 1.5),
-  'light.exposure': number('ratio', 0.4, 2),
+  /**
+   * The brightness of the lamp on the middle of the bookcase, and of the light from the room around it. With all minimums
+   * together, a reader can still read the spines, also at night.
+   */
+  'light.lamp': number('ratio', 2.4, 8),
+  'light.environment': number('ratio', 0.4, 1.5),
+  'light.moon': number('ratio', 0.6, 3),
+  'light.night': number('ratio', 0.5, 1.5),
+  'light.exposure': number('ratio', 0.75, 2),
+  /** The light of the parts of the lamp itself: the bulb, the inner side and the rim of the shade, and the air around it. */
+  'light.bulb': number('ratio', 1, 12),
+  'light.shade-inside': number('ratio', 0.1, 3),
+  'light.shade-rim': number('ratio', 0, 1.5),
+  'light.halo': number('ratio', 0, 1),
   /** The place of the light: in front of the bookcase and above the floor, in parts of the size of the view. */
   'light.lamp-distance': number('ratio', 0.4, 1.2),
   'light.lamp-height': number('ratio', 0.8, 1.8),
@@ -104,6 +113,25 @@ export const tokenSchema = {
   'material.foil.roughness': number('ratio', 0.2, 0.7),
   'material.foil.metalness': number('ratio', 0, 0.9),
   'material.enamel.roughness': number('ratio', 0.1, 0.8),
+  'material.cloth.sheen-roughness': number('ratio', 0.3, 1),
+  'material.cover.roughness': number('ratio', 0.25, 0.9),
+  'material.ribbon.roughness': number('ratio', 0.25, 1),
+  'material.pages.roughness': number('ratio', 0.6, 1),
+  'material.paper.roughness': number('ratio', 0.6, 1),
+  'material.card.roughness': number('ratio', 0.6, 1),
+  'material.wallpaper.roughness': number('ratio', 0.6, 1),
+  'material.paint.roughness': number('ratio', 0.4, 1),
+  'material.brass.metalness': number('ratio', 0.5, 1),
+  'material.tarnish.roughness': number('ratio', 0.25, 0.9),
+  'material.tarnish.metalness': number('ratio', 0.4, 1),
+  'material.enamel.clearcoat': number('ratio', 0, 1),
+  'material.enamel.clearcoat-roughness': number('ratio', 0.05, 0.6),
+  'material.shade-inside.roughness': number('ratio', 0.3, 1),
+  'material.bulb.roughness': number('ratio', 0.1, 1),
+  'material.felt.roughness': number('ratio', 0.7, 1),
+  'material.feather.roughness': number('ratio', 0.5, 1),
+  'material.cord.roughness': number('ratio', 0.6, 1),
+  'material.rubber.roughness': number('ratio', 0.5, 1),
   'material.stamp-depth': number('ratio', 0, 1),
 
   // Textures.

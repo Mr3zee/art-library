@@ -132,13 +132,14 @@ export function createCoverMaterial(
   })
   if (binding === 'CLOTH' && tokens['material.cloth.sheen'] > 0) {
     material.sheen = tokens['material.cloth.sheen']
-    material.sheenRoughness = 0.55
+    material.sheenRoughness = tokens['material.cloth.sheen-roughness']
     material.sheenColor = new Color(tokens['color.light'])
   }
   const own = {
     uDetail: { value: surface.detail },
     uTile: { value: [surface.tile.width, surface.tile.height] },
     uFoil: { value: [tokens['material.foil.metalness'], tokens['material.foil.roughness']] },
+    uPrint: { value: tokens['material.cover.roughness'] },
     uGold: { value: new Color(tokens['color.ink.gold']) },
     uStamp: { value: tokens['material.stamp-depth'] * (binding === 'PAPER' ? 0.1 : 1) },
     uTone: { value: binding === 'PAPER' ? 0.6 : 1 },
@@ -183,6 +184,7 @@ export function createCoverMaterial(
         uniform vec2 uAtlasTexel;
         uniform sampler2D uDetail;
         uniform vec2 uFoil;
+        uniform float uPrint;
         uniform vec3 uGold;
         uniform float uStamp;
         uniform float uTone;
@@ -246,7 +248,7 @@ export function createCoverMaterial(
         /* glsl */ `
         float roughnessFactor = mix(roughness * detail.g, 1.0, rubbed * 0.5);
         roughnessFactor = mix(roughnessFactor, uFoil.y, foil);
-        roughnessFactor = mix(roughnessFactor, 0.42, print * (1.0 - foil));`,
+        roughnessFactor = mix(roughnessFactor, uPrint, print * (1.0 - foil));`,
       )
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = foil * uFoil.x;')
       .replace(
@@ -294,7 +296,7 @@ export function createCoverMaterial(
 export function createPagesMaterial(surface: Surface, uniforms: BookUniforms, tokens: Tokens): MeshStandardMaterial {
   const material = new MeshStandardMaterial({
     color: tokens['color.pages.base'],
-    roughness: 0.94,
+    roughness: tokens['material.pages.roughness'],
     normalMap: surface.normal,
     shadowSide: DoubleSide,
   })
@@ -336,8 +338,8 @@ export function createPagesMaterial(surface: Surface, uniforms: BookUniforms, to
 }
 
 /** The status ribbon. In `traits`, X is the stiffness, Y is the swing to the side, and Z is the swing to the front. */
-export function createRibbonMaterial(uniforms: BookUniforms): MeshStandardMaterial {
-  const material = new MeshStandardMaterial({ roughness: 0.48, side: DoubleSide })
+export function createRibbonMaterial(uniforms: BookUniforms, tokens: Tokens): MeshStandardMaterial {
+  const material = new MeshStandardMaterial({ roughness: tokens['material.ribbon.roughness'], side: DoubleSide })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     patchVertex(

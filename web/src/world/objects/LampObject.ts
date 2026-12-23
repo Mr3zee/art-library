@@ -224,11 +224,11 @@ export class LampObject implements Body {
     this.string.rotation.z = -this.swing.value * 0.4 - this.swing.velocity * 0.12
     this.string.position.y = -this.drop - SHADE.height * 0.72 - this.pull.value
     const { enamelInside, enamelRim, bulb, halo } = this.materials
-    enamelInside.emissiveIntensity = lamp * 1.25
-    enamelRim.emissiveIntensity = lamp * 0.35
-    bulb.emissiveIntensity = lamp * 7
+    enamelInside.emissiveIntensity = lamp * tokens['light.shade-inside']
+    enamelRim.emissiveIntensity = lamp * tokens['light.shade-rim']
+    bulb.emissiveIntensity = lamp * tokens['light.bulb']
     const strength = halo.uniforms['uStrength']
-    if (strength) strength.value = lamp * 0.5
+    if (strength) strength.value = lamp * tokens['light.halo']
     if (!this.scene) return
     const { environment } = this.materials
     this.scene.environment = isLamp ? environment.day : environment.night

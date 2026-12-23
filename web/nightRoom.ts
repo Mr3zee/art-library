@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import type { Tokens } from './src/design/schema.ts'
+import { parseDesign } from './src/design/validate.ts'
 import { createRoom } from './src/world/room.ts'
 
 /** The default of `BookcaseShape` in `shared/client`. A wrong copy is only a small jump when the 3D room appears. */
@@ -11,8 +12,8 @@ const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, cartBoard
  * the first paint, before the scripts, and the 3D room appears over it at the same place.
  */
 export function nightRoom(): Plugin {
-  const design = JSON.parse(readFileSync(new URL('src/design/warm-study.design.json', import.meta.url), 'utf8')) as { tokens: Tokens }
-  const { tokens } = design
+  // The values go into the HTML of the page, so only a valid design is safe.
+  const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('src/design/warm-study.design.json', import.meta.url), 'utf8')))
   return {
     name: 'night-room',
     transformIndexHtml: (html) => html.replace('<!-- night-room -->', `${styles(tokens)}\n    ${picture(tokens, 'wide')}\n    ${picture(tokens, 'narrow')}`),
