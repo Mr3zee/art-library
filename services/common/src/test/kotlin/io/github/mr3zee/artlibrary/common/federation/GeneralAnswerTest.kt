@@ -4,6 +4,7 @@ import io.grpc.CallOptions
 import io.grpc.ManagedChannel
 import io.grpc.Metadata
 import io.opentelemetry.api.OpenTelemetry
+import org.junit.jupiter.api.Tag
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.TimeUnit
@@ -32,8 +33,11 @@ import kotlin.time.Duration.Companion.minutes
  * excludes a difference above about 33 microseconds on each machine. One check has 280 on a laptop. On a quiet laptop, the
  * width is 4 to 9 microseconds. [findsAGuardThatSkipsTheCheck] proves on each run that the statistics find a missing check.
  *
+ * The task `timingTest` runs it alone, because other tests in the same process make the interval wider.
+ *
  * The clock of the guard moves with the calls. So the limits for failures don't end the loads in a part of the test.
  */
+@Tag("timing")
 class GeneralAnswerTest {
     private val stranger = InstanceKey.generate()
     private val known = domain("aaaaaaa.example")

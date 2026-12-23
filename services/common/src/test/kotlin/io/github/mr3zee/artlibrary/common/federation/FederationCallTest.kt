@@ -661,6 +661,28 @@ class FederationCallTest {
         }
     }
 
+    /** The first call gets a signed NOT_FOUND. It must not look like the answer to the second one. */
+    @Test
+    fun allowsOneCallInABlock() {
+        val services = TestServices(capabilities = { throw FederationException(FederationError.NO_REQUEST) })
+        visit(instance(services)) { client ->
+            var first: Exception? = null
+            val failure = assertFailsWith<Exception> {
+                signer.call(RECEIVER, receiverKey.publicKey) {
+                    try {
+                        client.withService<InstanceService>().getCapabilities(GetCapabilitiesRequest {})
+                    } catch (e: io.grpc.StatusException) {
+                        first = e
+                    }
+                    client.withService<SharedLibraryService>().readSharedLibrary(request).toList()
+                }
+            }
+            assertNotNull(first)
+            assertFalse(failure is FederationCallException && failure.isSigned, failure.toString())
+        }
+        assertEquals(1, services.handled.size)
+    }
+
     /** With a window of one byte, the end of the answer waits behind its message. */
     @Test
     fun takesThePlaceOfAPeerThatDoesNotRead() {

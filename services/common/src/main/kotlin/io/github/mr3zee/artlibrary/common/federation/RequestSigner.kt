@@ -7,6 +7,7 @@ import kotlinx.rpc.grpc.GrpcStatusException
 import java.security.SecureRandom
 import java.time.Instant
 import java.util.Base64
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration
 
 /**
@@ -24,15 +25,16 @@ class RequestSigner internal constructor(
     private val random = SecureRandom()
 
     /**
-     * Runs the call of another instance in [block]. Use the client from [FederationClients] in it, and collect a stream
-     * inside it.
+     * Runs one call of another instance in [block]. Use the client from [FederationClients] in it, and collect a stream
+     * inside it. A second call in the same block fails before it is sent. Otherwise nobody can tell which of the two calls
+     * the other instance answered. For another try, use this function again.
      *
      * @param expectedKey the key that must sign the answer: the key of the friendship, or without a friendship the key that
      *   this instance trusts for [destination]
      * @throws FederationCallException when the call fails
      */
     suspend fun <T> call(destination: FederationDomain, expectedKey: InstancePublicKey, block: suspend () -> T): T {
-        val signer = signerFor(destination, expectedKey)
+        val signer = OneCallSigner(signerFor(destination, expectedKey))
         try {
             return withContext(signer.asContextElement()) { block() }
         } catch (e: GrpcStatusException) {
@@ -58,6 +60,16 @@ class RequestSigner internal constructor(
 
     private companion object {
         const val NONCE_BYTES = 16
+    }
+}
+
+/** Signs only one request, so the proof of an error belongs to one call. */
+private class OneCallSigner(private val signer: CallSigner) : CallSigner {
+    private val isUsed = AtomicBoolean()
+
+    override fun sign(path: String, message: ByteArray): SignedRequest {
+        check(!isUsed.getAndSet(true)) { "A block can have only one call of another instance." }
+        return signer.sign(path, message)
     }
 }
 

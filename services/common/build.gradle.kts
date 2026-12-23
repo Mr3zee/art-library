@@ -40,7 +40,22 @@ dependencies {
 }
 
 tasks.test {
+    useJUnitPlatform { excludeTags("timing") }
     val contract = rootProject.layout.projectDirectory.dir("proto/src/main/proto/artlibrary/federation/v1")
     inputs.dir(contract).withPropertyName("federationContract").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("federation.contract", contract.asFile.path)
+}
+
+// A measurement of times. On a busy machine, run it alone: `build -x timingTest`, and then `timingTest`.
+val timingTest = tasks.register<Test>("timingTest") {
+    description = "Compares the response times of the federation server for known and unknown domains."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("timing") }
+    mustRunAfter(tasks.test)
+}
+
+tasks.check {
+    dependsOn(timingTest)
 }
