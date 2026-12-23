@@ -6,7 +6,7 @@ data class ShelfBook(
     val title: String,
     /** In the order of the title page. */
     val authors: List<String>,
-    /** The date of the latest read, or `null` when the item has no reads. */
+    /** The date of the latest read, or `null` when the item has no read with a date. */
     val latestReadDate: PartialDate?,
     /** The rating of the latest read, or `null` when this read has no rating. Don't use an older read. */
     val latestRating: Rating?,
@@ -30,7 +30,7 @@ enum class ShelfSort(private val comparator: Comparator<SortableBook>) {
     TITLE(compareBy { it.title }),
 
     /** Latest read first. */
-    DATE(compareBy(nullsLast(reverseOrder())) { it.book.latestReadDate }),
+    DATE(compareBy(newestDateFirst) { it.book.latestReadDate }),
 
     /** Highest rating of the latest read first. */
     RATING(compareBy(nullsLast(reverseOrder())) { it.book.latestRating }),

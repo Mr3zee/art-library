@@ -23,15 +23,18 @@ import io.github.mr3zee.artlibrary.client.js.library.BookViewCache
 import io.github.mr3zee.artlibrary.client.js.library.getCartRowId
 import io.github.mr3zee.artlibrary.client.js.toViewSource
 import io.github.mr3zee.artlibrary.domain.CatalogText
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import org.khronos.webgl.ArrayBuffer
 import org.khronos.webgl.Int8Array
 import org.khronos.webgl.Uint8Array
 
+/** @param dateOrder `DAY_FIRST` or `MONTH_FIRST`: the order of the locale of the user, for a date such as `3/4/2015` */
 @JsExport
 @JsName("createCardCatalogViewModel")
-fun createJsCardCatalogViewModel(gateway: JsGateway): JsCardCatalogViewModel =
+fun createJsCardCatalogViewModel(gateway: JsGateway, dateOrder: String): JsCardCatalogViewModel =
     JsCardCatalogViewModel(CardCatalogViewModel(
         gateway.session.api.books, gateway.library, gateway.session.undo, gateway.session.drafts,
+        DateOrder.valueOf(dateOrder),
     ))
 
 /** See `CardCatalogViewModel` in `shared/client` for the rules of the actions. */

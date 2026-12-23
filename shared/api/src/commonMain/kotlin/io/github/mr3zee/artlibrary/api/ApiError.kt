@@ -37,6 +37,8 @@ enum class ApiErrorCode {
     INVALID_COVER,
     /** A manual edition has the key of a cover that doesn't exist. */
     COVER_NOT_FOUND,
+    /** The own instance doesn't use the source of the book. A retry doesn't help. */
+    SOURCE_NOT_CONFIGURED,
 
     /** The account has an item with this edition, in the library or on the cart. */
     ALREADY_IN_LIBRARY,
@@ -60,6 +62,8 @@ enum class ApiErrorCode {
     FEDERATION_NOT_ALLOWED,
     /** The key ID in the confirmation isn't the one that the other instance has now. Load the friends again. */
     LOCK_CHANGED,
+    /** A person used the invite link before, so the account can't revoke it. The friendship stays. */
+    INVITE_USED,
 
     /** The visit isn't possible: no active friendship. The same for an unknown friend and an ended friendship. */
     NOT_FRIENDS,

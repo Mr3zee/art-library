@@ -27,7 +27,7 @@ internal class SourceQueries(private val sources: List<BookSource>) {
 
     suspend fun findByKey(source: EditionSource, key: String, budget: SourceBudget): SourceEdition {
         val client = sources.find { it.source == source }
-            ?: unavailable("This source isn't set up on this instance.")
+            ?: throw CatalogException(Kind.CONFLICT, "This instance doesn't use this book source.")
         return when (val answer = budget.ask(client.name) { client.findByKey(key) }) {
             is Answer.Value -> answer.value ?: notFound("The source doesn't have this edition.")
             Answer.Unavailable -> unavailable("${client.name} doesn't answer. Try again later.")

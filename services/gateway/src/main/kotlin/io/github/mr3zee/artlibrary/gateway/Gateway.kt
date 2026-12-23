@@ -112,7 +112,7 @@ internal fun Application.gatewayModule(
                 coverRoutes(backends.catalog)
                 sharingRoutes(backends.sharing)
                 friendsRoutes(backends.friends, config.publicUrl)
-                visitRoutes(backends.visits, visitAnswers)
+                visitRoutes(backends.visits, backends.catalog, visitAnswers)
                 federationAdminRoutes(backends.instanceSettings, backends.accounts)
             }
         }

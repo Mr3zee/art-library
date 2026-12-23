@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.client.library.save
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.CatalogText
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.parseAuthors
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.readCatalogText
@@ -61,6 +62,7 @@ class CardCatalogViewModel(
     private val store: LibraryStore,
     private val undo: UndoStore,
     private val drafts: Drafts,
+    private val dateOrder: DateOrder,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val pause: Duration = 400.milliseconds,
     private val shape: BookcaseShape = BookcaseShape(),
@@ -299,9 +301,9 @@ class CardCatalogViewModel(
     }
 
     private fun newManual(text: String): ManualInput = when (val meaning = readCatalogText(text)) {
-        is CatalogText.Isbn -> ManualInput(texts = mapOf(ManualField.ISBN to meaning.isbn.value))
-        is CatalogText.WrongIsbn -> ManualInput(texts = mapOf(ManualField.ISBN to text.trim()))
-        else -> ManualInput(texts = mapOf(ManualField.TITLE to text.trim()))
+        is CatalogText.Isbn -> ManualInput(dateOrder, texts = mapOf(ManualField.ISBN to meaning.isbn.value))
+        is CatalogText.WrongIsbn -> ManualInput(dateOrder, texts = mapOf(ManualField.ISBN to text.trim()))
+        else -> ManualInput(dateOrder, texts = mapOf(ManualField.TITLE to text.trim()))
     }
 
     fun typeManual(field: ManualField, text: String) {
@@ -690,7 +692,7 @@ class CardCatalogViewModel(
                 texts = input.texts,
                 problems = input.problems().filterKeys { it in input.checked },
                 understoodAuthors = parseAuthors(input.texts[ManualField.AUTHORS].orEmpty()),
-                understoodDate = parseTypedDate(input.texts[ManualField.PUBLISH_DATE].orEmpty()).valueOrNull()?.toWords(),
+                understoodDate = parseTypedDate(input.texts[ManualField.PUBLISH_DATE].orEmpty(), dateOrder).valueOrNull()?.toWords(),
                 cover = drafts.cover,
                 isSaving = drafts.isManualSaving,
                 problem = drafts.manualProblem,

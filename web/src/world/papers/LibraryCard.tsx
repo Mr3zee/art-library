@@ -4,6 +4,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { dateText, surnames } from '../books/text.ts'
+import { localDay } from '../dates.ts'
 import { EntryForm, Numbers } from './EntryForm.tsx'
 import { firstLines, nextLines, type Line } from './lines.ts'
 
@@ -61,7 +62,12 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
     lastKey.current = openKey
     if (before === openKey) return
     if (openKey !== null) {
-      if (wantsFocus.current || document.activeElement === document.body) list.current?.querySelector<HTMLElement>('.entry input')?.focus({ preventScroll: true })
+      if (wantsFocus.current || document.activeElement === document.body) {
+        const field = list.current?.querySelector<HTMLInputElement>('.entry input')
+        field?.focus({ preventScroll: true })
+        // The user types over the date of today.
+        if (openKey === 'new') field?.select()
+      }
     } else if (document.activeElement === document.body || document.activeElement?.closest('.page')) {
       const line = before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"]:not([data-state="leaving"]) button:enabled`)
       ;(line || free.current)?.focus({ preventScroll: true })
@@ -154,7 +160,7 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
                 if (shelfOnlyReason) setIsRefused(true)
                 else
                   start(() => {
-                    model.writeEntry()
+                    model.writeEntry(dateText(localDay(new Date())))
                   })
               }}
             >
@@ -198,8 +204,8 @@ function ReadLine({ line: { key, read, state }, isWet, onEdit, onGone }: ReadLin
       }}
     >
       <div className="page-line">
-        <button type="button" className="page-line-edit" aria-label={`Change the line of ${dateText(read.date)}`} disabled={isWet || state === 'leaving'} onClick={onEdit} />
-        <span className="page-date">{dateText(read.date, 'short')}</span>
+        <button type="button" className="page-line-edit" aria-label={read.date ? `Change the line of ${dateText(read.date)}` : 'Change the line without a date'} disabled={isWet || state === 'leaving'} onClick={onEdit} />
+        <span className="page-date">{read.date && dateText(read.date, 'short')}</span>
         {read.rating && <Numbers rating={read.rating} />}
         {read.review && <p dir="auto">{read.review}</p>}
       </div>

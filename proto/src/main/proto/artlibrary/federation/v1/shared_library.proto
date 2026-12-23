@@ -180,7 +180,7 @@ message SharedItem {
   // Present for each item on a shelf. Absent for each item on the cart.
   optional SharedStatus status = 3;
   optional SharedBookFormat format = 4;
-  // Newest date first, as the owner sees them. A field that the owner hides is absent. The number of reads is
+  // Newest date first, then the reads without a date, as the owner sees them. A field that the owner hides is absent. The number of reads is
   // visible also when all fields are hidden. At most 1,000 for one item, with `more_reads`.
   repeated SharedRead reads = 5;
 }
@@ -211,7 +211,7 @@ enum SharedBookFormat {
 }
 
 message SharedRead {
-  // `2015`, `2015-03`, or `2015-03-14`. Absent: the owner hides the dates.
+  // `2015`, `2015-03`, or `2015-03-14`. Absent: no date, or the owner hides the dates.
   optional string date = 1;
   // 4 to 40: the rating times 4. Absent: no rating, or the owner hides the ratings.
   optional int32 rating_quarters = 2;

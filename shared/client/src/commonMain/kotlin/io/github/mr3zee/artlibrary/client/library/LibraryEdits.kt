@@ -14,9 +14,8 @@ import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
-import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.afterNewRead
-import io.github.mr3zee.artlibrary.domain.valueOrNull
+import io.github.mr3zee.artlibrary.domain.newestDateFirst
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
@@ -78,9 +77,12 @@ internal fun Library.withoutRead(readId: String): Library {
 
 private fun ReadRequest.toRead(id: String) = BookRead(id, date, ratingQuarters, review)
 
+/**
+ * Adds a read as the last added one. A changed read can be older than another read with the same date. Then the answer of the
+ * server puts it one or more places lower.
+ */
 private fun List<BookRead>.withRead(read: BookRead): List<BookRead> {
-    val date = PartialDate.parse(read.date).valueOrNull() ?: return listOf(read) + this
-    val newer = takeWhile { other -> PartialDate.parse(other.date).valueOrNull()?.let { it > date } == true }
+    val newer = takeWhile { newestDateFirst.compare(it.partialDate, read.partialDate) < 0 }
     return newer + read + drop(newer.size)
 }
 

@@ -52,7 +52,11 @@ internal data class PeerKeys(val pin: PinnedKey, val offered: PinnedKey? = null,
     }
 
     /** The key ID is in the key list of the current document. */
-    fun hasInList(keyId: String): Boolean = (offered ?: pin).let { pinned -> pinned.key.id == keyId || pinned.olderKeys.any { it.id == keyId } }
+    fun hasInList(keyId: String): Boolean = keyId in (offered ?: pin).keyIds
+
+    /** The key ID belongs to [key], or to a key that [key] replaced with a proof. */
+    fun confirms(key: InstancePublicKey, keyId: String): Boolean =
+        listOfNotNull(pin, offered).any { it.key == key && keyId in it.keyIds }
 
     /** @property replaced each friendship with one of these keys gets the current key: a proof connects them */
     class Update(val keys: PeerKeys, val replaced: Set<InstancePublicKey>)
@@ -83,6 +87,9 @@ internal data class PeerKeys(val pin: PinnedKey, val offered: PinnedKey? = null,
         fun first(document: InstanceDocument) = PeerKeys(PinnedKey.first(document))
     }
 }
+
+/** The IDs of the key list. */
+internal val PinnedKey.keyIds: Set<String> get() = (olderKeys + key).map { it.id }.toSet()
 
 /** What the administrator sees about a failed call. */
 internal enum class PeerError { NO_CONNECTION, NO_DOCUMENT, NO_VALID_SIGNATURE, CLOCK_SKEW, NOT_ALLOWED, INCOMPATIBLE }

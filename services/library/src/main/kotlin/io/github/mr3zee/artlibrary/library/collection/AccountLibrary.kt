@@ -13,7 +13,6 @@ import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.ArrayColumnType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
-import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.UuidColumnType
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.anyFrom
@@ -63,7 +62,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         val rows = ItemTable.selectAll().where { condition }.orderBy(ItemTable.position).toList()
         val reads = ReadTable.selectAll()
             .where { ReadTable.itemId eq anyFrom(rows.map { it[ItemTable.id] }) }
-            .orderBy(ReadTable.date to SortOrder.DESC, ReadTable.sequence to SortOrder.DESC)
+            .orderBy(*ReadTable.newestFirst)
             .groupBy({ it[ReadTable.itemId] }, { it.toRead() })
         return rows.map { it.toItem(reads[it[ItemTable.id]].orEmpty()) }
     }

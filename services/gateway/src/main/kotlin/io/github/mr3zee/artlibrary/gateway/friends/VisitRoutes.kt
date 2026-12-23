@@ -2,6 +2,11 @@ package io.github.mr3zee.artlibrary.gateway.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
+import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.domain.BookLimits
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
@@ -14,6 +19,7 @@ import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.gateway.AnswerLimits
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
+import io.github.mr3zee.artlibrary.gateway.books.toApi
 import io.github.mr3zee.artlibrary.gateway.covers.coverSizeName
 import io.github.mr3zee.artlibrary.gateway.covers.respondImage
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
@@ -29,13 +35,18 @@ import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
 import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.response.header
+import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
+import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.util.getOrFail
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration
+import kotlinx.io.Buffer
 import kotlinx.io.bytestring.ByteString
+import kotlinx.io.readByteString
+import kotlinx.io.write
 import kotlinx.rpc.grpc.GrpcStatusCode
 
 /** The format of a version and of a page. */
@@ -50,7 +61,7 @@ private val COVER_ERRORS = mapOf(
 )
 
 /** The room of a friend. No message of an exception here has an ID, because a log line must not show who visits whom (P-049). */
-internal fun Route.visitRoutes(visits: VisitService, answers: AnswerLimits) {
+internal fun Route.visitRoutes(visits: VisitService, catalog: CatalogService, answers: AnswerLimits) {
     route("/friends/{friendId}/library") {
         stopWhenBrowserLeaves()
         get {
@@ -80,6 +91,25 @@ internal fun Route.visitRoutes(visits: VisitService, answers: AnswerLimits) {
                 size = COVER_SIZES.getValue(call.coverSizeName())
             }
             call.respondCover(visits, request)
+        }
+        post("/copy") {
+            setRequestLimit(call.application.timeLimits.upload)
+            val image = visits.readCover(
+                account = call.accountId,
+                friend = call.parameters.getOrFail("friendId"),
+                item = call.parameters.getOrFail("itemId"),
+                timeout = call.application.timeLimits.friendCover,
+            )
+            // The catalog makes the same checks as for the upload of a user, and builds the image again.
+            val response = grpcCall(mapOf(GrpcStatusCode.INVALID_ARGUMENT to ApiErrorCode.INVALID_COVER)) {
+                catalog.uploadCover(
+                    UploadCoverRequest {
+                        content = image
+                        contentType = ContentType.Image.JPEG.toString()
+                    },
+                )
+            }
+            call.respond(HttpStatusCode.Created, response.cover.toApi())
         }
     }
 }
@@ -124,18 +154,43 @@ private fun closedRoom(reason: RoomClosedReason): ApiException {
     return ApiException(status, code, defaultMessage(code))
 }
 
+/** Reads the largest image that the catalog accepts as an upload. */
+private suspend fun VisitService.readCover(account: String, friend: String, item: String, timeout: Duration): ByteString {
+    for (coverSize in listOf(SharedCoverSize.LARGE, SharedCoverSize.MEDIUM)) {
+        val request = ReadFriendCoverRequest {
+            accountId = account
+            friendId = friend
+            itemId = item
+            size = coverSize
+        }
+        val image = grpcStream(readFriendCover(request), COVER_ERRORS, timeout) { next ->
+            val header = next()?.coverHeader() ?: error("A friend's cover has no message.")
+            if (header.totalBytes > BookLimits.COVER_MAX_BYTES) return@grpcStream null
+            val content = Buffer()
+            while (true) {
+                content.write(next()?.coverChunk() ?: break)
+                check(content.size <= header.totalBytes) { "A friend's cover is larger than ${header.totalBytes} bytes." }
+            }
+            check(content.size == header.totalBytes) { "A friend's cover has ${content.size} of ${header.totalBytes} bytes." }
+            content.readByteString()
+        }
+        if (image != null) return image
+    }
+    throw ApiException(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_COVER, "The cover of the friend is too large.")
+}
+
+private fun ReadFriendCoverResponse.coverHeader(): SharedCoverHeader = (part as? ReadFriendCoverResponse.Part.Header)?.value
+    ?: error("The first message of a friend's cover isn't the header.")
+
+private fun ReadFriendCoverResponse.coverChunk(): ByteString = (part as? ReadFriendCoverResponse.Part.Chunk)?.value
+    ?: error("A friend's cover has a message without a chunk.")
+
 /** The answer has no tag, because a tag with the key is a hash of the image. */
 private suspend fun ApplicationCall.respondCover(visits: VisitService, request: ReadFriendCoverRequest) {
     // The federation service holds the complete image before the first message, so this message needs more time.
     grpcStream(visits.readFriendCover(request), COVER_ERRORS, application.timeLimits.friendCover) { next ->
-        val header = (next()?.part as? ReadFriendCoverResponse.Part.Header)?.value
-            ?: error("The first message of a friend's cover isn't the header.")
+        val header = next()?.coverHeader() ?: error("A friend's cover has no message.")
         response.header(HttpHeaders.CacheControl, if (header.fallback) "private, max-age=60" else "private, max-age=900")
-        respondImage(ContentType.Image.JPEG, header.totalBytes, name = "of a friend") {
-            next()?.let { message ->
-                (message.part as? ReadFriendCoverResponse.Part.Chunk)?.value
-                    ?: error("A friend's cover has a message without a chunk.")
-            }
-        }
+        respondImage(ContentType.Image.JPEG, header.totalBytes, name = "of a friend") { next()?.coverChunk() }
     }
 }

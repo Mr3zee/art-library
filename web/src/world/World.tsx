@@ -7,6 +7,7 @@ import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
 import type { Engine } from './Engine.ts'
+import { dateOrderOf } from './dates.ts'
 import { frameRoom } from './framing.ts'
 import { hasWebGl } from './hasWebGl.ts'
 import { findBook, findNeighbor } from './library.ts'
@@ -43,7 +44,7 @@ const fonts = loadFonts()
 
 const createBookcase = () => createBookcaseViewModel(gateway)
 const createShelves = () => createShelvesViewModel(gateway)
-const createCatalog = () => createCardCatalogViewModel(gateway)
+const createCatalog = () => createCardCatalogViewModel(gateway, dateOrderOf(navigator.language))
 const createUndo = () => createUndoViewModel(gateway)
 
 /**

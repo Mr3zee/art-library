@@ -328,6 +328,27 @@ class LibraryRoutesTest {
             mapOf(notFound),
         ),
         Change(
+            "PUT /reads/r",
+            """{"date":null,"ratingQuarters":4}""",
+            UpdateReadRequest {
+                accountId = ACCOUNT_ID
+                readId = "r"
+                content = ReadContent { ratingQuarters = 4 }
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "POST /items/i/reads",
+            "{}",
+            AddReadRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                content = ReadContent {}
+            },
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+            created = true,
+        ),
+        Change(
             "DELETE /reads/r",
             null,
             DeleteReadRequest {
@@ -473,6 +494,7 @@ class LibraryRoutesTest {
             "PUT /items/i/format" to "{}",
             "PUT /items/i/format" to """{"format":"SCROLL"}""",
             "POST /items/i/reads" to """{"date":"2015-13"}""",
+            "POST /items/i/reads" to """{"date":""}""",
             "POST /items/i/reads" to """{"date":"2015","ratingQuarters":3}""",
             "POST /items/i/reads" to """{"date":"2015","ratingQuarters":41}""",
             "POST /items/i/reads" to """{"date":"2015","ratingQuarters":8.75}""",
@@ -676,6 +698,10 @@ class LibraryRoutesTest {
                 id = "r1"
                 content = ReadContent { date = "2015-03-14" }
             },
+            Read {
+                id = "r0"
+                content = ReadContent { review = "Long ago." }
+            },
         )
         addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
     }
@@ -685,7 +711,7 @@ class LibraryRoutesTest {
         place = ItemPlace.OnShelf("s"),
         status = StatusRef.Custom("c"),
         format = ApiBookFormat.AUDIOBOOK,
-        reads = listOf(BookRead("r2", "2016", 40, "Good."), BookRead("r1", "2015-03-14")),
+        reads = listOf(BookRead("r2", "2016", 40, "Good."), BookRead("r1", "2015-03-14"), BookRead("r0", review = "Long ago.")),
         addedAt = addedAt,
     )
     private val cartItem = Item {

@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.catalog.source.SourceException
 import io.github.mr3zee.artlibrary.catalog.source.SourceHttp
 import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
 import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
+import io.github.mr3zee.artlibrary.common.cleanName
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.ManualEdition
@@ -91,12 +92,12 @@ internal class EditionService(
 
     suspend fun createManual(accountId: String, values: ManualEdition, coverKey: String?): Edition {
         checkAccount(accountId)
-        val data = validateManualEdition(values).orInvalid().toData()
+        val data = validateManualEdition(values.cleaned()).orInvalid().toData()
         return editions.createManual(accountId, data, findCover(coverKey))
     }
 
     suspend fun updateManual(id: String, accountId: String, values: ManualEdition, coverKey: String?): Edition {
-        val data = validateManualEdition(values).orInvalid().toData()
+        val data = validateManualEdition(values.cleaned()).orInvalid().toData()
         val uuid = parseUuid(id)
         val creator = uuid?.let { editions.findCreator(it) } ?: notFound("This edition doesn't exist.")
         if (creator.accountId != accountId) {
@@ -104,6 +105,11 @@ internal class EditionService(
         }
         return editions.updateManual(uuid, data, findCover(coverKey))
     }
+
+    /** A friend sees the texts, and a copy of a friend's book has texts of that friend (T-101). */
+    private fun ManualEdition.cleaned() = copy(
+        title = cleanName(title), subtitle = subtitle?.let(::cleanName), authors = authors.map(::cleanName), publisher = publisher?.let(::cleanName),
+    )
 
     private suspend fun findCover(key: String?): Cover? = optionalText(key)?.let {
         covers.find(it) ?: throw CatalogException(Kind.CONFLICT, "The cover doesn't exist. Upload it again.")

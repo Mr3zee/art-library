@@ -12,12 +12,14 @@ import io.github.mr3zee.artlibrary.client.library.OpenBookState
 import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.clothPalette
 
+/** @param dateOrder `DAY_FIRST` or `MONTH_FIRST`: the order of the locale of the user, for a date such as `3/4/2015` */
 @JsExport
 @JsName("createOpenBookViewModel")
-fun createJsOpenBookViewModel(gateway: JsGateway): JsOpenBookViewModel =
-    JsOpenBookViewModel(OpenBookViewModel(gateway.library, gateway.session.undo, gateway.session.drafts))
+fun createJsOpenBookViewModel(gateway: JsGateway, dateOrder: String): JsOpenBookViewModel =
+    JsOpenBookViewModel(OpenBookViewModel(gateway.library, gateway.session.undo, gateway.session.drafts, DateOrder.valueOf(dateOrder)))
 
 /** The colors for the ribbons of the user, for [JsOpenBookViewModel.chooseStatusColor]. */
 @JsExport

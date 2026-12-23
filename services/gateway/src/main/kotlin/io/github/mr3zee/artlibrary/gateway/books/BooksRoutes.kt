@@ -54,6 +54,11 @@ private val editionCodes = mapOf(
     GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.COVER_NOT_FOUND,
 )
 
+private val importCodes = mapOf(
+    GrpcStatusCode.NOT_FOUND to ApiErrorCode.EDITION_NOT_FOUND,
+    GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.SOURCE_NOT_CONFIGURED,
+)
+
 internal fun Route.booksRoutes(catalog: CatalogService) {
     route("/books") {
         get("/lookup") {
@@ -70,7 +75,7 @@ internal fun Route.booksRoutes(catalog: CatalogService) {
         }
         post("/import") {
             val message = call.receiveJson<ImportBookRequest>().toProto()
-            val response = grpcCall(editionCodes) { catalog.importEdition(message) }
+            val response = grpcCall(importCodes) { catalog.importEdition(message) }
             call.respond(BookResponse(response.edition.toApi()))
         }
         post("/manual") {
