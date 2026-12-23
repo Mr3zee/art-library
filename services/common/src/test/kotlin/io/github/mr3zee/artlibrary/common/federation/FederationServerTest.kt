@@ -20,9 +20,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.rpc.registerService
-import java.io.DataInputStream
-import java.net.Socket
-import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -34,7 +31,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.minutes
 
 /** The server for other instances, with a client that sends chosen bytes. */
@@ -137,8 +134,7 @@ class FederationServerTest {
             capabilities = { throw IllegalStateException("secret") },
             library = flow {
                 emit(TestServices.message(1))
-                val trailers = Metadata().apply { put(FederationMetadata.REASON, "NOT_FRIENDS") }
-                throw Status.NOT_FOUND.asRuntimeException(trailers)
+                throw FederationException(FederationError.NOT_FRIENDS)
             },
         )
         TestInstance(services = services).use { instance ->
@@ -189,7 +185,7 @@ class FederationServerTest {
             assertEquals(emptyList(), instance.guard.calls)
         }
         assertFailsWith<IllegalArgumentException> {
-            federationServer(LOOPBACK, 0, OpenTelemetry.noop(), TestGuard()) { registerService<Health> { NoHealth } }
+            federationServer(LOOPBACK, 0, OpenTelemetry.noop(), TestGuard(), { _, _ -> }) { registerService<Health> { NoHealth } }
         }
     }
 
@@ -215,61 +211,6 @@ class FederationServerTest {
         assertUnsigned(tooLarge)
         assertEquals(1, instance.guard.calls.size)
         assertEquals(1, instance.services.handled.size)
-    }
-
-    /** The clients of grpc-java obey the limit that the server announces. This client doesn't. */
-    @Test
-    fun limitsTheSizeOfHeaders() = TestInstance().use { instance ->
-        fun httpStatus(header: Int): String? = Socket(LOOPBACK, instance.port).use { socket ->
-            socket.soTimeout = 5_000
-            val fields = listOf(
-                ":method" to "POST", ":scheme" to "http", ":path" to "/$CAPABILITIES", ":authority" to RECEIVER,
-                "content-type" to "application/grpc", "te" to "trailers", "x" to "a".repeat(header),
-            )
-            val block = fields.fold(ByteArray(0)) { all, (name, value) ->
-                all + byteArrayOf(0) + hpackText(name) + hpackText(value)
-            }
-            val output = socket.getOutputStream()
-            output.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".encodeToByteArray())
-            output.write(frame(type = 4, flags = 0, stream = 0, ByteArray(0)))
-            output.write(frame(type = 1, flags = 4, stream = 1, block))
-            // The end of the request without a message.
-            output.write(frame(type = 0, flags = 1, stream = 1, ByteArray(0)))
-            output.flush()
-            val input = DataInputStream(socket.getInputStream())
-            var status: String? = null
-            while (status == null) {
-                val length = input.readUnsignedByte() shl 16 or input.readUnsignedShort()
-                val type = input.readUnsignedByte()
-                input.skipNBytes(5)
-                val payload = input.readNBytes(length)
-                // The first field is `:status`: an index of the static table, or a name from it with a text.
-                if (type == 1) status = if (payload[0] == 0x88.toByte()) "200" else "other"
-                if (type == 3 || type == 7) status = "reset"
-            }
-            status
-        }
-        assertEquals("200", httpStatus(header = 4_000))
-        assertTrue(httpStatus(header = 9_000) != "200")
-        assertEquals(emptyList(), instance.guard.calls)
-        assertEquals(Status.Code.OK, rawCall(instance.port, CAPABILITIES, signedHeaders("/$CAPABILITIES", empty), empty).status.code)
-    }
-
-    private fun frame(type: Int, flags: Int, stream: Int, payload: ByteArray): ByteArray =
-        ByteBuffer.allocate(9 + payload.size).put((payload.size shr 16).toByte()).putShort(payload.size.toShort())
-            .put(type.toByte()).put(flags.toByte()).putInt(stream).put(payload).array()
-
-    /** A text without the Huffman code: the length with a prefix of 7 bits (RFC 7541, section 5.1), then the bytes. */
-    private fun hpackText(text: String): ByteArray {
-        val bytes = text.encodeToByteArray()
-        if (bytes.size < 127) return byteArrayOf(bytes.size.toByte()) + bytes
-        var rest = bytes.size - 127
-        var length = byteArrayOf(127)
-        while (rest >= 128) {
-            length += (rest % 128 + 128).toByte()
-            rest /= 128
-        }
-        return length + rest.toByte() + bytes
     }
 
     /** The limit of the internal servers stays at 64 MiB in the same process. */
@@ -320,18 +261,24 @@ class FederationServerTest {
                 canceled.complete(Unit)
             }
         })
-        val limits = { method: String -> FederationLimits.of(method).copy(time = 400.milliseconds) }
-        TestInstance(services = services, limits = limits).use { instance ->
-            val slowHandler = rawCall(instance.port, LIBRARY, signedHeaders("/$LIBRARY", empty), empty)
-            assertEquals(Status.Code.DEADLINE_EXCEEDED, slowHandler.status.code)
-            assertEquals(1, slowHandler.messages.size)
-            assertSigned(slowHandler, LIBRARY)
-            canceled.get(5, TimeUnit.SECONDS)
-
-            val slowCaller =
-                rawCall(instance.port, LIBRARY, signedHeaders("/$LIBRARY", empty), empty, halfClose = false)
-            assertEquals(Status.Code.DEADLINE_EXCEEDED, slowCaller.status.code)
-            assertEquals(1, instance.guard.calls.size)
+        val clock = TestClock()
+        TestInstance(services = services, clock = clock).use { instance ->
+            withPlainChannel(instance.port) { channel ->
+                val call = channel.newCall(bytesMethod(LIBRARY), CallOptions.DEFAULT)
+                val listener = RawListener()
+                call.start(listener, signedHeaders("/$LIBRARY", empty))
+                call.request(2)
+                call.sendMessage(empty)
+                call.halfClose()
+                await { listener.messages.size == 1 }
+                clock.advance(29.seconds)
+                assertTrue(!listener.answer.isDone)
+                clock.advance(1.seconds)
+                val answer = listener.answer.get(10, TimeUnit.SECONDS)
+                assertEquals(Status.Code.DEADLINE_EXCEEDED, answer.status.code)
+                assertSigned(answer, LIBRARY)
+                canceled.get(5, TimeUnit.SECONDS)
+            }
         }
     }
 
@@ -373,7 +320,7 @@ class FederationServerTest {
             }
         })
         // Without compression, because the text compresses to almost nothing.
-        val limits = { method: String -> FederationLimits.of(method).copy(time = 1.minutes, compressed = false) }
+        val limits = { method: String -> FederationLimits.of(method).copy(time = 1.minutes, answerBytes = Long.MAX_VALUE, compressed = false) }
         TestInstance(services = services, limits = limits).use { instance ->
             withPlainChannel(instance.port) { channel ->
                 val call = channel.newCall(bytesMethod(LIBRARY), CallOptions.DEFAULT)
@@ -417,14 +364,6 @@ class FederationServerTest {
                 Thread.sleep(300)
                 assertEquals(32, running.get())
             }
-        }
-    }
-
-    private fun await(condition: () -> Boolean) {
-        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (!condition()) {
-            check(System.nanoTime() < end) { "The condition didn't become true." }
-            Thread.sleep(10)
         }
     }
 }

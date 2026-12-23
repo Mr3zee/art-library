@@ -17,7 +17,13 @@ internal object Ed25519Group {
     private val SQRT_OF_MINUS_ONE = TWO.modPow((P - ONE) / BigInteger.valueOf(4), P)
 
     /** The extended coordinates: x = X/Z, y = Y/Z, xy = T/Z. */
-    private class Point(val x: BigInteger, val y: BigInteger, val z: BigInteger, val t: BigInteger) {
+    private class Point(
+        val x: BigInteger,
+        val y: BigInteger,
+        val z: BigInteger,
+        val t: BigInteger,
+        val needsSecondRoot: Boolean = false,
+    ) {
         val isNeutral: Boolean get() = x.signum() == 0 && y == z
 
         operator fun plus(other: Point): Point {
@@ -41,6 +47,12 @@ internal object Ed25519Group {
         return !point.isNeutral && multiply(point, ORDER).isNeutral
     }
 
+    /**
+     * Tells if the first candidate for the square root of a valid key is wrong. This is true for half of the keys. The JDK
+     * then needs more time to read the key.
+     */
+    fun needsSecondRoot(encoded: ByteArray): Boolean = checkNotNull(decode(encoded)).needsSecondRoot
+
     private fun decode(encoded: ByteArray): Point? {
         if (encoded.size != KEY_BYTES) return null
         val number = BigInteger(1, encoded.reversedArray())
@@ -52,11 +64,13 @@ internal object Ed25519Group {
         val xIsOdd = number.testBit(255)
         if (root.signum() == 0 && xIsOdd) return null
         val x = if (root.testBit(0) == xIsOdd) root else P - root
-        return Point(x, y, ONE, (x * y).mod(P))
+        return Point(x, y, ONE, (x * y).mod(P), needsSecondRoot = root != firstRoot(x2))
     }
 
+    private fun firstRoot(square: BigInteger): BigInteger = square.modPow((P + BigInteger.valueOf(3)) / BigInteger.valueOf(8), P)
+
     private fun squareRoot(square: BigInteger): BigInteger? {
-        val candidate = square.modPow((P + BigInteger.valueOf(3)) / BigInteger.valueOf(8), P)
+        val candidate = firstRoot(square)
         return listOf(candidate, (candidate * SQRT_OF_MINUS_ONE).mod(P)).find { (it * it).mod(P) == square }
     }
 

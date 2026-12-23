@@ -459,6 +459,7 @@ The document has the keys and the host of the interface:
 | At most 16 KiB, at most 5 seconds, at most 20 keys and 4 endpoints | The other side can be hostile. |
 | `domain` must equal the requested domain | A copied document must not work for another domain. |
 | The last key is the current key. Only the current key is valid. | A replaced key stops at once for each peer that loaded the document. |
+| Each key after the first one has a valid signature by the key before it | A false list must not make a real key look old. |
 | The caller tries the endpoints in order | An instance can have a second address, for example during a move. |
 | The document has no users | [WebFinger][rfc7033] answers for single users, and its section 9.3 names the discovery of valid addresses as an abuse. |
 
@@ -470,14 +471,18 @@ The document has the keys and the host of the interface:
 
 ### Pinning a key
 
+In a valid document, each key after the first one has a signature by the key before it. A document with a missing or wrong
+signature isn't valid. So nobody can add the key of another owner to a list, and an instance stores only keys with this
+proof as older keys.
+
 The first contact uses the key from the document. The certificate of the domain protects it. Then the instance stores
 the key for the domain (a pin). These are the cases for a later document:
 
 | The document has | Action |
 |---|---|
 | The pinned key as the last key | No change. A pause because of the key ends. |
-| The pinned key at any place, then newer keys, and each signature after the pinned key is valid | A rotation. The instance stores the new list. No user sees it. The list doesn't need the oldest keys: with the limit of 20 keys, an instance drops them. |
-| A list that ends with a key that the instance stored as older than the pinned key | Old data, for example from a cache, a static host, or a backup. The instance ignores it, as a failed load. |
+| The pinned key at any place, then newer keys | A rotation. The instance stores the new list. No user sees it. The list doesn't need the oldest keys: with the limit of 20 keys, an instance drops them. |
+| A list that ends with an older key: a key with a proof that a later key replaced it | Old data, for example from a cache, a static host, or a backup. The instance ignores it, as a failed load. This row applies before the row for a rotation, also when the pinned key signed the older key: an instance never goes back to a replaced key. |
 | Any other list of keys | The key changed, and there is no proof. The instance starts a recheck. |
 | Nothing: an error, a timeout, a 404, or a document that isn't valid | A failed load and never a key change. The pinned key stays valid. |
 
@@ -503,10 +508,11 @@ The recheck protects against a short attack on DNS or on the web host:
 The instance loads the document again in these cases:
 
 - The cache time is over.
-- A signature has an unknown key ID. The limit is one load in 5 minutes for each domain.
+- A signature has an unknown key ID. The limit is one load in 5 minutes for each domain. The limits for all these loads hide
+  which domains the instance knows, see [Limits](#limits).
 - A connection fails for all endpoints.
 
-A load never happens inside a call of another instance. The service puts the domain into a queue and answers at once. A
+A load never happens inside a call of another instance. The service answers first and then starts the load. A
 failed load doesn't stop the checks with the pinned key.
 
 ### Safe connections
@@ -516,6 +522,8 @@ to the document and to the endpoints:
 
 - The document: only port 443. An endpoint: port 443, or a port from 1024 to 65535.
 - The service resolves the name one time and checks every address in the answer. One forbidden address rejects the name.
+- An answer with more than 64 addresses isn't valid. The service tries at most 2 addresses of each IP version. Otherwise one
+  document makes it open thousands of connections to a third party.
 - The service connects to a checked address, and uses the name for SNI and for the check of the certificate. It doesn't
   ask DNS again.
 - No redirects.
@@ -530,9 +538,11 @@ Forbidden addresses:
 | Shared by a provider (CGNAT) | `100.64.0.0/10` | |
 | Link | `169.254.0.0/16` | `fe80::/10` |
 | Multicast, reserved, broadcast | `224.0.0.0/4`, `240.0.0.0/4` | `ff00::/8` |
-| Protocols, tests, documentation | `192.0.0.0/24`, `192.0.2.0/24`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `192.88.99.0/24` | `2001::/23`, `2001:db8::/32`, `100::/64` |
+| Protocols, tests, documentation | `192.0.0.0/24`, `192.0.2.0/24`, `198.18.0.0/15`, `198.51.100.0/24`, `203.0.113.0/24`, `192.88.99.0/24` | `2001::/23`, `2001:db8::/32`, `3fff::/20`, `100::/64` |
 | IPv4 inside IPv6 | | `::ffff:0:0/96`, `::/96`, `64:ff9b::/96`, `64:ff9b:1::/48`, `2002::/16` |
-| The own public address | As resolved for the own domain and endpoint. Only the self-test can use it. | The same |
+| All other addresses that aren't global | | All outside `2000::/3` |
+| Metadata services of a cloud, also with the setting for private addresses | `169.254.169.254`, `169.254.170.2`, `169.254.170.23`, `100.100.100.200`, `192.0.0.192`, `168.63.129.16` | `fd00:ec2::254`, `fd00:ec2::23`, `fd20:ce::254`, `fd00:c1::a9fe:a9fe`, `fd00:42::42` |
+| The own public address | As resolved for the own domain and endpoint. Only the self-test can use it. While the instance doesn't know it, each address is forbidden. | The same |
 
 `FEDERATION_ALLOW_PRIVATE_ADDRESSES` allows only the rows "Private" and "Shared by a provider", and local addresses in
 tests.
@@ -546,7 +556,7 @@ tests.
 4. The service deletes the old key.
 
 The signed text of a rotation is `art-library-key-rotation-v1`, the domain, and the two public keys in base64url,
-each on its own line.
+each on its own line. Each line has a line feed at the end, also the last one.
 
 There is no separate revocation. A rotation is the revocation:
 
@@ -679,28 +689,29 @@ The verifier does these checks in this order:
 3. `created` is at most 5 minutes away from the own clock.
 4. The digest, and the signature with the stored key of the domain. Without a stored key, or with another key ID, the
    service checks the signature with a fixed dummy key and then fails. So the work is the same.
-5. The nonce. The service keeps it for 10 minutes. The store has a limit, and a full store rejects calls with
-   `RATE_LIMITED`.
+5. The rate limit for the domain. Each call with a valid signature counts, also when a later check rejects it.
 6. The rules of the administrator for the domain.
-7. The rate limits for the domain and the user.
+7. The nonce. The service keeps it for 10 minutes. The store has a limit, and a full store rejects calls with
+   `RATE_LIMITED`. A rejected call before this check takes no place in the store.
+8. The free places, and the rate limits for the user and the friendship.
 
 What the caller learns:
 
 | Failure in | Answer |
 |---|---|
 | 1, message | `RESOURCE_EXHAUSTED` from the transport |
-| 1, headers | An error of the HTTP/2 connection. The gRPC status isn't fixed: a client of grpc-java stops the call itself with `INTERNAL`. |
+| 1, headers | `RESOURCE_EXHAUSTED` without a reason. Far above the limit, the transport ends the connection. The gRPC status isn't fixed: a client of grpc-java stops the call itself with `INTERNAL`. |
 | 2, destination | `UNAUTHENTICATED` with `WRONG_DESTINATION` |
 | 3 | `UNAUTHENTICATED` with `CLOCK_SKEW`, and the time of the receiver in the trailer `art-library-time` |
 | 2 (all others) and 4 | One `UNAUTHENTICATED` without a reason |
-| 5 to 7 | The exact reason, with a signature |
+| 5 to 8 | The exact reason, with a signature. A second use of a nonce gets `UNAUTHENTICATED` without a reason, but with a signature. |
 
 - **The general answer is always the same**, for a wrong signature, an unknown domain, a blocked domain, and a changed
   key in the time of the recheck. Otherwise a stranger could send a request in the name of another instance, and learn
   from the reason or from the time whether the two instances know each other. On instances with one user, this is the
   list of friends.
-- After the answer, the service puts an unknown domain or key ID into the queue for loads. The queue has limits. A full
-  queue changes nothing in the answer.
+- After the answer, the service loads the document for an unknown domain or key ID. The loads have limits. They change
+  nothing in the answer.
 - All work before a valid signature uses one shared pool, for known and unknown domains. The domain in `keyid` is only a
   claim. A reserved place for a known domain would show a stranger who is known. Reserved capacity exists only after a
   valid signature.
@@ -746,7 +757,8 @@ Rules for the caller:
   memory first. The limits for the memory apply.
 - An answer without a valid signature counts as `UNAVAILABLE`. It changes no record. An unknown key ID starts a load
   of the document, and the caller tries again.
-- `UNAUTHENTICATED` and the errors of a proxy have no signature. They never change a record.
+- `UNAUTHENTICATED` before a valid signature and the errors of a proxy have no signature. A second use of a request gets a
+  signed `UNAUTHENTICATED`. None of them changes a record, and the outbox tries again with a new signature.
 - `UNIMPLEMENTED` has a signature for each path in the package `artlibrary.federation.v1`. So the caller can tell an older
   release from a failure. A path outside the package gets it without a signature.
 - The trailer `art-library-retry-after` and the text of a gRPC status aren't signed. The caller waits at most 1 hour because
@@ -787,7 +799,7 @@ and is responsible for the user name.
 
 | Limit | Default |
 |---|---|
-| Headers of a request | 8 KiB |
+| Headers of a request | 8 KiB. The transport accepts 32 KiB, so larger headers end only their own call. |
 | Message of a request | 64 KiB |
 | Message of a response | 1 MiB |
 | Shared library, complete stream | 64 MiB, and 4,096 messages |
@@ -804,14 +816,24 @@ and is responsible for the user name.
 | Friends and sent requests of one user, together | 500 |
 | Open invite links of one user | 20 |
 | Blocks of one user | 1,000 |
-| Loads of documents, unknown domains | 30 in 1 minute, and 5 for one source address |
-| Loads of documents, reserved | 30 more in 1 minute, only for known domains and for domains that an own user wants to contact |
-| Failed signatures from one source address | 60 in 1 minute. Then the answer is `RATE_LIMITED`, before the service reads `keyid`. |
+| Loads of documents because of failed signatures | 30 in 1 minute, and 5 for one source. Each failed signature counts, also when no load is necessary. |
+| Loads of documents for known domains, when the limit above is reached | 1 in 5 minutes for each domain. The friends have no common limit. |
+| Loads of documents for own users | 30 in 1 minute |
+| Failed signatures from one source address | 60 in 1 minute, and 300 for one IPv6 network with 48 bits. Then the answer is `RATE_LIMITED`, before the service reads `keyid`. |
 | Failed signatures in total | 600 in 1 minute. Then a failed signature starts no load. The checks and the answer stay the same. |
 
 - A registrable domain is the name under a public suffix, for example `example.org` for `a.b.example.org`. Otherwise one
   owner has any number of senders. The list is the [Public Suffix List][psl], with its private part, so two users of one
   dynamic DNS service count separately. The release contains a copy.
+- **The loads show nothing about other domains.** A stranger can watch the loads of an own domain on an own web server.
+  So a failed signature uses the limits before the service looks at the key, the friendships, and the block list. Each load
+  starts at once and next to the others, because a queue shows a load by the delay of the next one. A common limit for
+  known domains would show the friends of other users to an account with many own friend domains. Strangers, friends,
+  and own users have separate connections and separate threads for DNS.
+- Without a friendship, one registrable domain has at most 200 nonces and 8 calls at the same time. So one owner can't
+  take the places of all new contacts.
+- At the time limit, the service ends a call. When the peer doesn't read the end in 2 seconds, the service resets the
+  stream. A connection ends after 5 minutes without a call, and after 30 minutes in any case.
 - After a valid signature, known domains have half of the threads and of the calls for themselves. Before it, all callers
   share one pool.
 - The source address comes from `X-Forwarded-For` only when the request comes from a configured proxy.
@@ -1416,7 +1438,8 @@ without a restart.
 | Friendships | State |
 | Loads of documents | Result |
 
-- A domain isn't a label, because a stranger can create any number of them.
+- A domain or a host isn't a label, because a stranger can create any number of them. The libraries for telemetry add the
+  header `:authority` and the host of a friend. The service hides both, also in the traces.
 - A log line has the call, the status, and the trace ID. The domain is in the line only for an error, a friendship
   message, and a rejected signature. A successful read has no domain in the log and in the trace (P-049). A log line
   doesn't have user names, friendship IDs, titles, or signatures.
@@ -1575,7 +1598,7 @@ These notes come from the review of this design and from the trial of the transp
 
 ### F1: the transport
 
-Build 191 of kotlinx-rpc carries the complete design. No fallback is necessary. The code is in the package
+Build 191 of kotlinx-rpc carries the transport of the design. No fallback is necessary. The code is in the package
 `common.federation` of `services/common`, and its tests are the proof. It uses the grpc-java builder that kotlinx-rpc
 gets from the provider of T-033.
 
@@ -1592,31 +1615,155 @@ gets from the provider of T-033.
 | Time limits | The server ends the call and cancels the handler, also when the caller never completes the request. | `endsCallsAtTheTimeLimitOfTheServer` |
 | Cancellation | It reaches the handler of the other instance, also through a proxy. | `cancelsTheHandlerOfTheOtherInstance` |
 | Slow reader | The handler waits when the windows of the connection are full. | `stopsTheHandlerForASlowReader` |
-| Limits | The server has its own limits. The internal servers in the same process keep 64 MiB. | `limitsTheSizeOfRequests`, `limitsTheSizeOfHeaders`, `keepsTheLimitOfInternalServers`, `limitsTheCallsOfAConnection` |
+| Limits | The server has its own limits. The internal servers in the same process keep 64 MiB. | `limitsTheSizeOfRequests`, `rejectsHeadersAboveTheLimitOfTheContract`, `keepsTheLimitOfInternalServers`, `limitsTheCallsOfAConnection` |
 | Services of the port | The server accepts only services of `artlibrary.federation.v1` and has no health service. | `servesOnlyTheContract` |
-| Traces | Another instance doesn't get the trace IDs. The server doesn't use the trace IDs of a request. | `sendsNoTraceToOtherInstances` |
+| Traces | Another instance doesn't get the trace IDs. The server doesn't use the trace IDs of a request. | `sendsNoTraceToOtherInstances`, `givesTheTelemetryNothingFromAStranger` |
 
 Known limits:
 
 - The proxy in the tests is a program of grpc-java. F13 tests Caddy, nginx, and Traefik.
-- The client doesn't measure the time between two messages. The limit of the complete call applies. F2 adds the limit of 10
-  seconds.
-- The two memory limits for all answers together are in F2 and F10. The limits in F1 are for one call.
+- The client counts the bytes of the messages. The objects that the code makes from them need memory too. F10 counts it.
 
-### F2: cryptography
+### F2: signatures, limits, and safe connections
 
-- The keys, the signature base, and the texts of both signatures exist in `services/common`. The tests have the vector B.2.6
-  of RFC 9421 and own vectors from OpenSSL, and compute each one a second time with Bouncy Castle.
+The code is in the package `common.federation` of `services/common`. The public types are the interface for the
+`federation` service. All other types are internal.
+
+What the service calls, in this order:
+
+| Step | Package | Call |
+|---|---|---|
+| 1. Read the domain and the key | F8 | `FederationDomain.parse`, `InstanceKey.load`. A `SigningKey` can also use another store. |
+| 2. Know the other instances | F8 | Implement `Peers`: the keys, the friendships, and the rules of the administrator, all from memory. `InMemoryPeers` is for tests. |
+| 3. Load documents | F8 | One `DocumentLoadScheduler`. It makes three `HttpsDocumentLoader` and gives each result to `onLoad`. For an own user, call `loadForUser`. |
+| 4. Compare the keys | F8 | `InstanceDocument.compareWith(pin)` gives one of the cases in [Pinning a key](#pinning-a-key). |
+| 5. Check the friendship of a request | F4, F8 | Implement `CallAuthorization` with the order in [Authorization](#authorization). It runs before each handler and can use the database. |
+| 6. Start the port 8484 | F8 | `federationServer` with a `FederationServerConfiguration` |
+| 7. Answer a call | F8, F10 | A handler gets the caller with `VerifiedCaller.current()`. It throws only `FederationException` for an error of the contract. |
+| 8. Call another instance | F8, F10 | `EndpointResolver.resolve`, `FederationClients.create`, then `RequestSigner.call` |
+
+```kotlin
+val peers = StoredPeers(database) // F8
+val resolver = EndpointResolver(allowPrivateAddresses) { ownAddresses.current }
+val loads = DocumentLoadScheduler(
+    peers,
+    createLoader = { HttpsDocumentLoader(resolver, extraAuthorities) },
+    onLoad = { domain, load -> pins.update(domain, load) },
+)
+val server = federationServer(
+    host, port, telemetry,
+    FederationServerConfiguration(
+        domain, key = { keys.current }, peers, loads,
+        authorization = { caller, request ->
+            if (request is ReadSharedLibraryRequest) {
+                val friendship = friendships.find(request.friendshipId, caller.domain, request.readerUserName)
+                    ?: throw FederationException(FederationError.NOT_FRIENDS)
+                if (friendship.key != caller.key) throw FederationException(FederationError.FRIENDSHIP_PAUSED)
+            }
+        },
+        trustedProxies, sourceLimits,
+    ),
+) { registerService<SharedLibraryService> { sharedLibrary } }
+
+val signer = RequestSigner(domain) { keys.current }
+val clients = FederationClients(telemetry, extraAuthorities)
+for (endpoint in resolver.resolve(document.endpoints.first().host, document.endpoints.first().port)) {
+    val client = clients.create(endpoint)
+    try {
+        val answer = signer.call(friend.domain, friendship.key) {
+            client.withService<FriendshipService>().confirmFriendship(request)
+        }
+    } catch (e: FederationCallException) {
+        // Only an error with `isSigned` can change a record.
+    }
+}
+```
+
+The real authorization also checks the state before the key.
+
+| Topic | How it works | Test |
+|---|---|---|
+| Checks of a request | `RequestVerifier` does all checks in one function. No other code can accept a request. | `FederationGuardTest`, and `rejectsEachChangedByteOfARequest` with changed HTTP/2 frames |
+| General answer | One status without text and trailers for each failure before a valid signature, also for an exception | `givesOneGeneralAnswer`, `hidesAFailureOfTheKeyStore`, `hidesAFailureOfTheGuard` |
+| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: 10,000 calls on an idle and 10,000 on a full server, with loads. On each machine, it excludes a difference above about 33 microseconds. One check has about 280. On a quiet laptop, it finds about 12. |
+| Equal loads | See [Limits](#limits). | `hidesTheVictimFromTheOwnerOfACanary` |
+| Proof of an error | `isSigned` is true only for an error whose signature this call checked. An error of the own code in the block, or of another call, isn't signed. A block can have only one call. | `countsOnlyTheAnswerOfThisCallAsSigned`, `allowsOneCallInABlock` |
+| A peer that doesn't read | The server resets the stream 2 seconds after the time limit. | `takesThePlaceOfAPeerThatDoesNotRead`, `closesIdleAndOldConnections` |
+| Large headers | Up to 32 KiB, only the call ends. | `endsOnlyTheCallWithLargeHeaders`, `rejectsHeadersAboveTheLimitOfTheContract` |
+| Second use | A request works one time. An old answer doesn't match a new request. | `acceptsEachRequestOnlyOneTime`, `rejectsASecondUseOfARequest`, `rejectsAnOldAnswer` |
+| Nonces | 100,000 in total, half of them only for domains with a friendship. 10,000 for each domain with a friendship, and 200 for each other registrable domain. The service keeps a nonce for 10 minutes and 10 seconds, because the clock of the caller can be 5 minutes ahead. | `boundsTheNonceStore`, `letsNoStrangerTakeTheNoncesOfOthers`, `storesNoNonceOfARefusedCall` |
+| Limit for a source | Each call counts as a failure until its signature is valid. So calls without an end count too. | `limitsTheFailuresOfASource`, `countsCallsThatNeverEndAsFailures` |
+| Incomplete requests | 5 seconds, and 256 places for all callers. A new call ends the oldest incomplete one. | `endsIncompleteRequestsAfterAShortTime`, `endsTheOldestIncompleteRequestForANewOne` |
+| Places after a valid signature | 128 calls, half of them only for domains with a friendship. 32 calls and 4 library streams for each of these domains, and 8 calls for each other registrable domain. | `reservesPlacesForFriends` |
+| Threads | The checks have their own 2 to 8 threads. The handlers of kotlinx-rpc run on the threads of `Dispatchers.Default`. | |
+| Errors of a handler | Only `FederationException` passes. Each other error, also the status of an internal service, becomes `INTERNAL` or `UNAVAILABLE` without a text. | `hidesInternalErrors` |
+| Failure of the own signature | The call ends with `INTERNAL` without a signature. | `closesTheCallWhenTheSignatureFails` |
+| Telemetry | No label has a path, a domain, or a host that another side selected. Unknown calls have one name. | `givesTheTelemetryNothingFromAStranger` |
+| Limits of an answer | 256 MiB for all held answers, and 10 seconds between two messages | `limitsTheMemoryOfAllAnswers`, `endsAnAnswerWithALongPause` |
+| Addresses | One forbidden address rejects the name. The client gets only checked addresses. | `EndpointResolverTest`: the first and the last address of each range |
+| Document | A strict parser: no second value for a name, no bytes that aren't UTF-8, only canonical keys. The loader uses HTTP/1.1. | `InstanceDocumentTest`, `DocumentLoaderTest` |
+
+Rules for the keys and the signatures:
+
+- The tests have the vector B.2.6 of RFC 9421 and own vectors from OpenSSL, and compute each one a second time with Bouncy
+  Castle.
 - The code names the provider `SunEC`, so another library can't replace it.
 - JDK 21 accepts a public key at the identity point with `S = 0` for each message. It rejects `S + L`. So
   `InstancePublicKey.parse` accepts only the canonical form of a point in the group of prime order. This rejects the
   eight keys of small order, and also keys with a part of small order.
-- F2 adds the policy: the clock, the nonces, the general answer, the rules, and the limits. It implements `CallGuard` and
-  `CallSigner`.
-- Reject a request with two signature headers, and a caller with the own domain except in the self-test.
+- `KeyRotation` signs the text of a rotation. Each line has a line feed at the end, also the last one.
 - Don't use the HTTP header `date`. A proxy can set it. The time is in the trailer `art-library-time`.
-- The nonce store has a limit for all callers and one for each domain.
 - Compare hashes and proofs in constant time.
+
+Other facts:
+
+- A rate limit counts in a window that starts with the first call. Two windows next to each other can have twice the limit in
+  a short time.
+- The registrable domain comes from the [Public Suffix List][psl] in Guava, with its private part. Guava has the Apache
+  License 2.0, and the list has the Mozilla Public License 2.0. An update of Guava updates the list. For a suffix that isn't
+  in the list, the last label is the suffix.
+- The log has at most 10 entries in 1 minute for the errors that a stranger can cause.
+
+Checklist for F8:
+
+- [ ] Store the pin with `PinnedKey`: the key and its older keys. Change it only with `replaceWith`. An older key needs a proof:
+  it is in `provenOlderKeys`, or it was the pin before a `PROVEN` change. After an `UNPROVEN` change, the replaced pin isn't
+  an older key. The new key can belong to an attacker, and the return of the real key must start the recheck.
+- [ ] A document alone never changes a pin. Only `NONE` and `PROVEN` apply at once. `UNPROVEN` needs the loads after 1, 3,
+  and 6 hours with the same key each time.
+- [ ] `Peers` answers from memory. Load the data before the port opens.
+- [ ] The new key of a recheck is valid only for `GetCapabilities` and new requests. Compare `caller.key` with the key of the
+  friendship for all other calls.
+- [ ] Find the own addresses with `OwnAddresses.lookUp` for the own domain and the own endpoint, at the start and then again
+  from time to time. It allows a private address, because the own network can have split DNS. Keep the last `Known` value when
+  a later lookup fails. In the state `NotKnown`, no contact is possible, and the log has a warning.
+- [ ] Limit the number of stored keys for strangers.
+- [ ] Limit the friend requests by `FederationDomain.registrable`, and the reads of each friendship.
+- [ ] Limit the loads because of `hasUnknownKey`. An attacker on the network can set it.
+- [ ] Only an error with `isSigned` changes a record. A signed `UNAUTHENTICATED`, `INTERNAL`, `RATE_LIMITED`, or
+  `INSTANCE_NOT_ALLOWED` never does. The outbox tries again.
+- [ ] A trusted proxy is the address of the proxy, not a complete container network. Show a warning when all callers have one
+  address.
+- [ ] Resolve the endpoint again after a failed connection. A client always connects to the same address.
+
+Checklist for F10:
+
+- [ ] Count the memory of prepared answers with a `MemoryBudget`.
+- [ ] Give each destination only a part of the 256 MiB for received answers. Otherwise one hostile friend can hold all of it
+  with 4 streams.
+- [ ] Test a library stream with a peer that doesn't read.
+- [ ] Prefer no internal call inside `RequestSigner.call`. Its error isn't signed, but the code is simpler without it.
+
+Checklist for F11:
+
+- [ ] The self-test has its own resolver from `EndpointResolver.forSelfTest`, and its own way for a request with the own domain. It
+  never weakens `RequestVerifier`, which rejects each such request.
+- [ ] It checks the trailers, the source address, and a request with headers above the limit through the real proxy.
+
+Checklist for F13:
+
+- [ ] For Caddy, nginx, and Traefik: send headers of 12 KB and of 50 KB next to an open library stream of a friend on the same
+  connection. The stream must not end. Set the limit of the proxy for headers below 32 KiB.
 
 ### F4: the search through all states
 

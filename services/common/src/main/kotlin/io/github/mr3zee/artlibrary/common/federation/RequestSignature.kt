@@ -13,7 +13,12 @@ import java.util.Base64
  * @property nonce 16 random bytes in base64
  * @property domain the domain that the caller claims. Only a valid signature proves it.
  */
-internal data class SignatureParameters(val created: Long, val nonce: String, val domain: String, val keyId: String) {
+internal data class SignatureParameters(
+    val created: Long,
+    val nonce: String,
+    val domain: FederationDomain,
+    val keyId: String,
+) {
     /** The value of `@signature-params`. */
     override fun toString(): String =
         """$COMPONENTS;created=$created;nonce="$nonce";keyid="$domain#$keyId";alg="ed25519";tag="$TAG""""
@@ -31,9 +36,9 @@ internal data class SignatureParameters(val created: Long, val nonce: String, va
         )
 
         /** Accepts only the exact text that [toString] makes. */
-        fun parse(text: String): SignatureParameters? = FORMAT.matchEntire(text)?.destructured?.let {
-            val (created, nonce, domain, keyId) = it
-            SignatureParameters(created.toLong(), nonce, domain, keyId)
+        fun parse(text: String): SignatureParameters? {
+            val (created, nonce, domain, keyId) = FORMAT.matchEntire(text)?.destructured ?: return null
+            return SignatureParameters(created.toLong(), nonce, FederationDomain.parse(domain) ?: return null, keyId)
         }
     }
 }
@@ -45,11 +50,16 @@ internal class RequestSignature(
     val destination: String,
     val signature: ByteArray,
 ) {
-    fun matches(message: ByteArray): Boolean =
-        MessageDigest.isEqual(contentDigest.encodeToByteArray(), contentDigest(message).encodeToByteArray())
-
-    fun isSignedBy(key: InstancePublicKey, path: String): Boolean =
-        key.verify(signatureBase(path, contentDigest, destination, parameters), signature)
+    /**
+     * Checks the content, the path, and the signature. It does all the work also when one part is wrong. Only
+     * [RequestVerifier] uses it, because a request needs more checks.
+     */
+    fun isSignedBy(key: InstancePublicKey, path: String, message: ByteArray): Boolean {
+        val expected = contentDigest(message).encodeToByteArray()
+        val hasContent = MessageDigest.isEqual(contentDigest.encodeToByteArray(), expected)
+        val hasSignature = key.verify(signatureBase(path, contentDigest, destination, parameters), signature)
+        return hasContent and hasSignature
+    }
 
     fun toMetadata(): Metadata = Metadata().apply {
         put(FederationMetadata.CONTENT_DIGEST, contentDigest)
@@ -64,15 +74,15 @@ internal class RequestSignature(
 
         /** Signs [message], which must be the bytes that the caller sends. [path] starts with `/`. */
         fun create(
-            key: InstanceKey,
+            key: SigningKey,
             path: String,
             message: ByteArray,
-            destination: String,
+            destination: FederationDomain,
             parameters: SignatureParameters,
         ): RequestSignature {
             val digest = contentDigest(message)
-            val signature = key.sign(signatureBase(path, digest, destination, parameters))
-            return RequestSignature(parameters, digest, destination, signature)
+            val signature = key.sign(signatureBase(path, digest, destination.toString(), parameters))
+            return RequestSignature(parameters, digest, destination.toString(), signature)
         }
 
         /** Returns `null` when a header is missing, is there two times, or has another form than the profile. */

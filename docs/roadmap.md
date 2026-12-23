@@ -40,13 +40,13 @@ The design is [Friends and federation](federation.md).
 | ID | Work package | Depends on | Status |
 |---|---|---|---|
 | F1 | Contracts in `proto`, and a trial of the transport with kotlinx-rpc | | Done |
-| F2 | Signing of requests and answers, limits, safe TLS client | F1 | In progress |
+| F2 | Signing of requests and answers, limits, safe TLS client | F1 | Done |
 | F3 | `library`: `FindAccount`, sharing switches, hidden books, filter | F1 | Done |
 | F4 | Friendships on one instance, state table, invites | F1, F3 | Done |
 | F5 | Web: door, address book, invites, blocks, switches | F1, WP5d | Planned |
 | F6 | Gateway and HTTP client, visits on one instance | F4 | In progress |
 | F7 | Web: visit, copy to the wishlist | F5 | Planned |
-| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | Planned |
+| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | In progress |
 | F9 | Security review 1: verifier and state machine | F8 | Planned |
 | F10 | Library and covers from another instance | F6, F9 | Planned |
 | F11 | Administrator routes, web UI, self-test | F5, F8 | Planned |

@@ -48,7 +48,7 @@ internal object GrpcErrorInterceptor : GrpcServerInterceptor {
 private val SERVER_STOP_STATES = setOf("57P01", "57P02", "57P03")
 
 /** Checks the causes too, because Exposed wraps the exception of the driver. */
-private fun Throwable.isDatabaseOutage(): Boolean = generateSequence(this) { it.cause }.take(10).any {
+internal fun Throwable.isDatabaseOutage(): Boolean = generateSequence(this) { it.cause }.take(10).any {
     // The connection pool throws a SQLTransientConnectionException when it has no connection in time.
     it is SQLTransientConnectionException || it is SQLNonTransientConnectionException ||
         it is SQLException && it.sqlState.orEmpty().let { state -> state.startsWith("08") || state in SERVER_STOP_STATES }

@@ -87,7 +87,7 @@ class FederationClientTest {
         }
         val method = bytesMethod(CAPABILITIES).toBuilder(unstable, unstable).build()
         withPlainChannel(instance.port) { plain ->
-            val channel = ClientInterceptors.intercept(plain, SignedCallInterceptor(FederationLimits::of))
+            val channel = ClientInterceptors.intercept(plain, SignedCallInterceptor(FederationLimits::of, MemoryBudget(1_000), FederationClock.System))
             val closed = CompletableFuture<Status>()
             val signer = TestSigner()
             runBlocking(signer.asContextElement()) {
@@ -109,8 +109,7 @@ class FederationClientTest {
 
     @Test
     fun givesSignedErrorsWithTheirTrailers() {
-        val trailers = Metadata().apply { put(FederationMetadata.REASON, "NOT_FRIENDS") }
-        val error = Status.NOT_FOUND.withDescription("text without a signature").asRuntimeException(trailers)
+        val error = FederationException(FederationError.NOT_FRIENDS)
         val services = TestServices(capabilities = { throw error }, library = flow { throw error })
         visit(TestInstance(services = services)) { library, other ->
             val failures = listOf(
@@ -193,7 +192,10 @@ class FederationClientTest {
     @Test
     fun rejectsAnswersAboveTheLimits() {
         fun library(messages: Int, padding: Int) =
-            TestInstance(services = TestServices(library = flow { repeat(messages) { emit(TestServices.message(it, padding)) } }))
+            TestInstance(
+                services = TestServices(library = flow { repeat(messages) { emit(TestServices.message(it, padding)) } }),
+                limits = { FederationLimits.of(it).copy(answerBytes = Long.MAX_VALUE, answerMessages = Int.MAX_VALUE) },
+            )
 
         fun check(messages: Int, padding: Int, limits: (String) -> CallLimits = FederationLimits::of): Int? =
             visit(library(messages, padding), limits = limits) { library, _ ->
@@ -205,7 +207,9 @@ class FederationClientTest {
                 }
             }
         assertEquals(1, check(messages = 1, padding = 1024 * 1024 - 100))
-        assertNull(check(messages = 1, padding = 1024 * 1024))
+        visit(change = { a -> ProxiedAnswer(listOf(ByteArray(1024 * 1024 + 1)), a.status, a.trailers) }) { library, _ ->
+            assertEquals(Status.Code.RESOURCE_EXHAUSTED, unverified { library.readSharedLibrary(request).toList() }.status.code)
+        }
         assertEquals(63, check(messages = 63, padding = 1024 * 1024 - 100))
         assertNull(check(messages = 65, padding = 1024 * 1024 - 100))
         assertEquals(4_096, check(messages = 4_096, padding = 0))
