@@ -478,8 +478,9 @@ export class BookField {
   isAwaited(area: Area): boolean {
     if (this.pulled?.inRow && this.awayId !== null && this.boards.of(this.awayId)?.area === area) return true
     return [...this.moving].some((actor) => {
-      if (actor.isRiding) return actor.cutArea === area || actor.place.area === area
-      return ((actor.isDropping || actor.isArriving) && actor.place.area === area) || (actor.isBehind && this.standOf(actor).area === area)
+      if (actor.isBehind) return this.standOf(actor).area === area
+      if (actor.mode !== 'flight' || actor.isLeaving) return false
+      return actor.place.area === area || (actor.isRiding && actor.cutArea === area)
     })
   }
 
@@ -900,7 +901,7 @@ export class BookField {
       if (!other) continue
       const target = other.owner?.mode === 'shelf' ? other.owner.lean.target : other.lean
       const isOver = other.height * Math.cos(target) >= own.height
-      const lean = Math.max(-actor.lean.target * step, isOver ? Math.max(target * step, other.lean * step, other.wantedLean * step) : 0)
+      const lean = Math.max(-actor.lean.target * step, -actor.pose.lean * step, isOver ? Math.max(target * step, other.lean * step, other.wantedLean * step) : 0)
       if (lean > 0) actor.tipLimit = Math.min(actor.tipLimit, Math.asin(Math.min(1, TIP_SLACK_MM / (actor.width * Math.tan(lean)))))
     }
   }
