@@ -27,6 +27,7 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.DurationUnit
 import kotlin.time.measureTime
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
 import kotlinx.io.bytestring.ByteString
 import org.junit.jupiter.api.Tag
@@ -80,16 +81,19 @@ class EqualWorkTest {
     }
 
     /**
-     * Makes the work for the accounts of [names] longer: each change of a row of `friendship` takes [SLOW_ROW] more. The unknown name has no
-     * account, so its work stays short. For [CONTROL], a change takes longer than [EQUAL_TIME], so its answer must be later.
+     * Makes the work for the accounts of [names] longer: the lookup of the name and each change of a row of `friendship` take [SLOW_STEP]
+     * more. The unknown name has no account, so its work stays short. For [CONTROL], a change takes longer than [EQUAL_TIME], so its answer
+     * must be later.
      *
      * Without this, the difference between two recipients is about 0.1 ms, because PostgreSQL inserts a row for one and changes a row for
      * the other one. That is as small as the noise of [ROUNDS] rounds, so the test would find a leak only sometimes.
      */
     private fun TestFederation.slowDown(names: Collection<String>) {
+        val accounts = names - "unknown"
+        library.duringLookup = { if (it in accounts) delay(SLOW_STEP) }
         execute("CREATE TABLE slow_account (account_id uuid PRIMARY KEY, seconds float8 NOT NULL)")
-        for (name in names - "unknown") {
-            val time = if (name == CONTROL) EQUAL_TIME + CONTROL_EXTRA else SLOW_ROW
+        for (name in accounts) {
+            val time = if (name == CONTROL) EQUAL_TIME + CONTROL_EXTRA else SLOW_STEP
             execute("INSERT INTO slow_account VALUES ('${library.owner(name).id}', ${time.toDouble(DurationUnit.SECONDS)})")
         }
         execute(
@@ -230,9 +234,8 @@ class EqualWorkTest {
     }
 
     /**
-     * The same comparison as in [takesTheSameTime], for a request, a read with its ID, and its end. A confirmation with an unknown ID first
-     * handles the waiting messages, so its time has the complete work for the recipient. For a read, the control is a read that a friendship
-     * allows.
+     * The same comparison as in [takesTheSameTime], for a request, a read with its ID, and its end. The next call handles the waiting
+     * message, so its time has the complete work for the recipient. For a read, the control is a read that a friendship allows.
      */
     @Test
     @Tag("timing")
@@ -264,8 +267,10 @@ class EqualWorkTest {
                 }
             }
 
+            // A confirmation and a read with an unknown ID first handle the waiting messages of the sender.
             suspend fun handle(name: String) =
-                assertEquals(FederationError.NO_REQUEST, eve.confirm(name, Uuid.random(), from = sender))
+                if (round % 4 < 2) assertEquals(FederationError.NO_REQUEST, eve.confirm(name, Uuid.random(), from = sender))
+                else assertEquals(FederationError.NOT_FRIENDS, eve.read(Uuid.random(), from = sender))
             measure(requests) {
                 assertNull(eve.request(it, ids.getValue(it), from = sender))
                 handle(it)
@@ -436,8 +441,8 @@ class EqualWorkTest {
         const val ROUNDS = 200
         const val CONTROL = "control"
 
-        /** Much longer than the noise. An end changes two rows, with up to three calls of the trigger, and must stay below [EQUAL_TIME]. */
-        val SLOW_ROW = 4.milliseconds
+        /** Much longer than the noise. An end has a lookup and up to three calls of the trigger. Their sum must stay below [EQUAL_TIME]. */
+        val SLOW_STEP = 4.milliseconds
         val CONTROL_EXTRA = 20.milliseconds
         val CLOSED_LINKS = listOf("unknown", "none", "revoked", "used", "expired")
         const val EARLIER_REQUESTS = 40_000

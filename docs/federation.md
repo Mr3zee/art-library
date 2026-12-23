@@ -2032,7 +2032,7 @@ Rules of this implementation:
 | Delivery, restart, invites, rules of the administrator | `RemoteFriendsTest` |
 | Hostile instances | `RemoteLimitsTest` |
 | Attacks that look for a user (P-046) | `RecipientSecrecyTest`: known sequences. `SecrecyExplorationTest`: the same random calls to a service with the user and to one without. All answers and loads must be equal. |
-| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, a trigger makes each change of a row of an existing account 4 ms slower, so a small leak becomes a large one. |
+| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, the lookup and each change of a row take 4 ms more for an existing account, so a small leak becomes a large one. |
 | The log, the traces, and the metrics | `TelemetryPrivacyTest` |
 | Two services over TLS with real signatures | `TlsTest` |
 | The key file, also after a stop in the middle of a rotation | `InstanceKeyTest`, and `InstanceKeyFileTest` in `services/all-in-one` |
