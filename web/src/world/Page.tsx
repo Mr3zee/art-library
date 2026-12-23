@@ -192,7 +192,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const pages = pagesOf(book)
   const at = ({ left, top, width, height }: Sheet): CSSProperties => ({ left: mm(left + pages.width), top: mm(top), width: mm(width), height: mm(height) })
   const place: CSSProperties = spread
-    ? { left: spread.x - pages.width * spread.scale, top: spread.y, width: mm(pages.width * 2), height: mm(pages.fullHeight) }
+    ? { left: spread.x - pages.width * spread.scale, top: spread.y, width: mm(pages.width * 2), height: mm(pages.height) }
     : {}
   const text = { ...pages.card, height: pages.pocket.top - pages.card.top }
   /** The place of a sheet on the window. */
@@ -261,10 +261,11 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
             {!hasScene && 'Change the ribbon'}
           </button>
         )}
-        <button type="button" className="page-tab" style={at(pages.tab)} onClick={onClose}>
-          Put back
-        </button>
       </div>
+      {/* A press beside the book does the same, so only the keyboard and a screen reader need the button (P-081). */}
+      <button type="button" className="page-back" inert={isChoosing || isClosing} onClick={onClose}>
+        Put back
+      </button>
     </div>
     {engine && hasScene && <InkPad engine={engine} isOpen={isWriting && isReading} pocket={onWindow(pages.pocket)} unit={scale} />}
     <RibbonCard

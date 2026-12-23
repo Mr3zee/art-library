@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, press, rest, slip, test, WINDOWS } from './room.ts'
 
-const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .page-tab, .paper *'
+const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .paper *'
 const READABLE = 4.5
 
 async function turnLampOff(page: Page) {

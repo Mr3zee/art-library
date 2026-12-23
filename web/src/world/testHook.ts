@@ -257,6 +257,10 @@ function createProbe(engine: Engine) {
         return { name: paper.element.className, sheet: boxOf(min.x, min.y, (min.z + max.z) / 2, max.x - min.x, max.y - min.y), text: { left, right, top, bottom } }
       })
     },
+    /** The empty place of the open book has a line of light around it. */
+    get isGapMarked() {
+      return engine.hasGapMark
+    },
     /** The book in the crate, or `null`. */
     get given() {
       return engine.field.given?.title ?? null

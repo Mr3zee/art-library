@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { expectStill, findProblems, item, lift, NIGHTLY, open, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
+import { expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -333,4 +333,108 @@ test('the book of the keyboard stays in the view, and a page step moves the focu
   await page.keyboard.press('Escape')
   await rest(page)
   expect(await findProblems(page)).toEqual([])
+})
+
+test('the open book goes back with a press on the room and with Escape', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const before = await places(page)
+  for (const [width, height] of [[1150, 650], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await rest(page)
+    for (const way of ['room', 'Escape'] as const) {
+      // In a narrow window, the focus moves the camera to the book.
+      await item(page, 'Foundation').focus()
+      await page.keyboard.press('Enter')
+      const book = page.getByRole('dialog', { name: 'Foundation' })
+      await expect(book).toHaveAttribute('data-ready', 'true')
+      await rest(page)
+      // No control is beside the book.
+      const outside = await page.evaluate(() => {
+        const { left, right, top, bottom } = document.querySelector('.page')?.getBoundingClientRect() ?? new DOMRect()
+        return [...document.querySelectorAll('.page button')].filter((each) => {
+          const box = each.getBoundingClientRect()
+          return box.width > 0 && !each.matches('.page-ribbon') && (box.left < left - 1 || box.right > right + 1 || box.top < top - 1 || box.bottom > bottom + 1)
+        }).length
+      })
+      expect(outside).toBe(0)
+      if (way === 'room') await page.mouse.click(width / 2, height - 6)
+      else await page.keyboard.press('Escape')
+      await expect(book).toHaveCount(0)
+      await expect(item(page, 'Foundation')).toBeFocused()
+      await expectStill(page)
+      expect(await places(page)).toEqual(before)
+    }
+  }
+})
+
+test('the empty place of the open book lights up under the mouse and takes the book back', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  // The open book must not cover its own place.
+  const { x, y, title } = await page.evaluate(() => {
+    const { left, top, bottom } = window.room.openings.bookcase
+    const book = window.room.books.filter((each) => each.area === 'bookcase' && each.top > top && each.bottom < bottom && each.thickness > 14).sort((a, b) => a.left - b.left)[0]
+    return { x: book ? (book.left + book.right) / 2 : left, y: book ? (book.top + book.bottom) / 2 : top, title: book?.title ?? '' }
+  })
+  await page.mouse.click(x, y)
+  const book = page.getByRole('dialog', { name: title })
+  await expect(book).toHaveAttribute('data-ready', 'true')
+  await page.mouse.move(6, 6)
+  await rest(page)
+  expect(await page.evaluate(() => window.room.isGapMarked)).toBe(false)
+  await page.mouse.move(x, y, { steps: 3 })
+  await expect.poll(() => page.evaluate(() => window.room.isGapMarked)).toBe(true)
+  await expectStill(page)
+  await page.mouse.click(x, y)
+  await expect(book).toHaveCount(0)
+  expect(await page.evaluate(() => window.room.isGapMarked)).toBe(false)
+  await expectStill(page)
+})
+
+test('a press on the book, its card, its ribbons, or the ink pad keeps the book open', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  const pressMiddle = async (selector: string) => {
+    const box = await page.locator(selector).first().boundingBox()
+    if (!box) throw new Error(`There is no ${selector}.`)
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+    await rest(page)
+    await expect(book).toHaveCount(1)
+    await expect(book).toHaveAttribute('data-ready', 'true')
+  }
+  await pressMiddle('.page-title h2')
+  await pressMiddle('.page-pocket')
+  await pressMiddle('.page-card header')
+  await book.getByRole('button', { name: 'Write a line' }).click()
+  await page.keyboard.type('May 2024')
+  await rest(page)
+  await pressMiddle('.ink-pad')
+  await expect(book.getByRole('textbox', { name: 'Date read' })).toHaveValue('May 2024')
+  await book.getByRole('button', { name: /^Status/ }).click()
+  await rest(page)
+  await pressMiddle('.ribbon-card h3')
+  await expect(page.locator('.ribbon-card')).toHaveCount(1)
+  // The first press beside the book closes only the ribbon card.
+  await page.mouse.click(12, 320)
+  await expect(page.locator('.ribbon-card')).toHaveCount(0)
+  await expect(book).toHaveCount(1)
+})
+
+test('the invisible button puts the book back, and its focus mark goes around the book', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Dune')
+  await page.keyboard.press('Shift+Tab')
+  const button = book.getByRole('button', { name: 'Put back' })
+  await expect(button).toBeFocused()
+  const { mark, dialog, style } = await page.evaluate(() => {
+    const boxOf = (selector: string) => {
+      const { left, right, top, bottom } = document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect()
+      return [left, right, top, bottom].map(Math.round)
+    }
+    return { mark: boxOf('.page-back'), dialog: boxOf('.page'), style: getComputedStyle(document.querySelector('.page-back') ?? document.body).outlineStyle }
+  })
+  expect(mark).toEqual(dialog)
+  expect(style).toBe('solid')
+  await page.keyboard.press('Enter')
+  await expect(book).toHaveCount(0)
+  await expect(item(page, 'Dune')).toBeFocused()
 })

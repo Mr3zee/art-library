@@ -256,7 +256,7 @@ test.describe('with a finger and calm motion', () => {
     await book.getByRole('button', { name: 'Cross out' }).tap()
     await slip(page).getByRole('button', { name: 'Take it back' }).tap()
     await expect(book.getByRole('button', { name: 'Change the line of 2021' })).toHaveCount(1)
-    await book.getByRole('button', { name: 'Put back' }).tap()
+    await page.touchscreen.tap(12, 320)
     await expect(book).toHaveCount(0)
     const label = await objectOf(page, await labelOf(page, 'Classics'))
     await page.touchscreen.tap(label.x, label.y)

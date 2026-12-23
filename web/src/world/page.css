@@ -46,8 +46,7 @@
 
 .page-card,
 .page-pocket,
-.page-title,
-.page-tab {
+.page-title {
   position: absolute;
   box-sizing: border-box;
 }
@@ -60,7 +59,7 @@
 }
 
 .page .page-card:focus-visible,
-.page .page-tab:focus-visible {
+.page .page-back:focus-visible {
   outline: calc(var(--mm) * 0.7) solid var(--color-focus);
   outline-offset: calc(var(--mm) * 0.8);
 }
@@ -537,15 +536,19 @@
   padding: 0;
 }
 
-.page-tab {
-  padding: calc(var(--mm) * 1.4) 0 0;
+/* The words are invisible. The button is as large as the book, so its focus mark goes around the book. */
+.page-back {
+  position: absolute;
+  inset: 0;
+  padding: 0;
   border: none;
   background: none;
-  font-family: var(--font-typewriter);
-  font-size: calc(var(--size-page-type) * 1.15);
-  line-height: 1;
-  color: var(--color-ink-stamp);
-  cursor: pointer;
+  color: transparent;
+  pointer-events: none;
+}
+
+.page .page-back:focus-visible {
+  outline-width: calc(var(--mm) * 1.3);
 }
 
 /* Without the 3D scene, the book is a plain sheet. */
@@ -567,9 +570,17 @@
   display: none;
 }
 
-.page[data-plain='true'] .page-ribbon {
+.page[data-plain='true'] .page-ribbon,
+.page[data-plain='true'] .page-back {
   margin: calc(var(--mm) * 3);
   color: var(--color-ink-stamp);
   font-family: var(--font-typewriter);
   font-size: calc(var(--size-page-type) * 1.15);
+}
+
+/* There is no room beside a plain sheet, so its words are on the sheet. */
+.page[data-plain='true'] .page-back {
+  position: static;
+  pointer-events: auto;
+  cursor: pointer;
 }

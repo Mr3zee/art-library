@@ -83,6 +83,7 @@ export class Engine {
   private hovered: Item | null = null
   private focusedItem: string | null = null
   private landing: string | null = null
+  private isGapMarked = false
   private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
@@ -296,7 +297,10 @@ export class Engine {
     // An engine that is on the screen already doesn't tell it again.
     if (this.frames >= SHOWN_FRAMES) onShown()
     this.pulled.onRead = onRead
-    this.pulled.onReturned = onReturned
+    this.pulled.onReturned = (itemId) => {
+      this.markGap(false)
+      onReturned(itemId)
+    }
     this.field.onLanded = onLanded
   }
 
@@ -508,7 +512,7 @@ export class Engine {
   /** The line stays around its object while the boards move. */
   private placeFocusLine() {
     const name = this.focusedItem
-    const hotspot = this.landing !== null ? this.labelSpot(this.landing) : name === null ? null : this.itemOf(name)?.hotspot()
+    const hotspot = this.isGapMarked ? this.gapSpot() : this.landing !== null ? this.labelSpot(this.landing) : name === null ? null : this.itemOf(name)?.hotspot()
     this.focusLine.visible = !!hotspot
     if (hotspot) {
       const { min, max } = hotspot.box
@@ -555,6 +559,36 @@ export class Engine {
     const id = index === null ? null : (this.plan.sections[index]?.row.id ?? null)
     if (this.landing === id) return
     this.landing = id
+    this.placeFocusLine()
+    this.motor.redraw()
+  }
+
+  /** The empty place of the open book on its board, or `null` when the boards hide it. */
+  private gapSpot(): Hotspot | null {
+    const { awayId } = this.pulled
+    const place = awayId === null ? undefined : this.field.placeOf(awayId)
+    if (!place) return null
+    const { x, area, book } = place
+    const floor = this.field.floorOf(place)
+    const { top, bottom } = area === 'cart' ? this.cart : this.room.opening
+    if (floor < bottom - 1 || floor + book.heightMm > top) return null
+    return { order: 0, box: new Box3(new Vector3(x, floor, -2), new Vector3(x + book.thicknessMm, floor + book.heightMm, 4)) }
+  }
+
+  /** The pointer is over the empty place of the open book. */
+  isOverGap(x: number, y: number): boolean {
+    const spot = this.gapSpot()
+    return spot !== null && this.aim(x, y).intersectBox(spot.box.expandByScalar(FOCUS_MARGIN), this.touchPoint) !== null
+  }
+
+  get hasGapMark(): boolean {
+    return this.isGapMarked && this.focusLine.visible
+  }
+
+  /** The line of light around the empty place of the open book. */
+  markGap(isMarked: boolean) {
+    if (this.isGapMarked === isMarked) return
+    this.isGapMarked = isMarked
     this.placeFocusLine()
     this.motor.redraw()
   }
