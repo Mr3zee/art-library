@@ -1,0 +1,136 @@
+# An instance on a server: a reverse proxy with TLS in front of the services of compose.yaml. docs/run-an-instance.md has the steps.
+#
+# In deploy/.env: COMPOSE_FILE=compose.yaml:compose.server.yaml
+# Then, in the directory deploy/:
+#   docker compose up --build --detach --wait                     the four services
+#   docker compose up --build --detach --wait all-in-one proxy    one container for all services, for a small server
+#
+# The proxy is Caddy. For nginx or Traefik, add proxies/nginx.yaml or proxies/traefik.yaml to COMPOSE_FILE.
+
+# `on-failure` doesn't start a container after a restart of the server.
+x-server: &server
+  restart: unless-stopped
+
+# Both setups have the same names for the proxy.
+x-trust: &trust
+  GATEWAY_TRUSTED_PROXIES: ${PROXY_ADDRESS:-172.30.0.250}
+  FEDERATION_TRUSTED_PROXIES: ${PROXY_ADDRESS:-172.30.0.250}
+  GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-https://${PUBLIC_HOST:-${FEDERATION_DOMAIN:-}}:8443}
+
+# A server has no default passwords. `check-passwords` refuses the empty ones.
+x-passwords: &passwords
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+  CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-}
+  LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-}
+  FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-}
+
+services:
+  # It runs before Postgres, and ends with an error when a password is empty or a known one of development. Then nothing
+  # starts, and `docker compose logs check-passwords` has the reason.
+  check-passwords:
+    image: postgres:18-alpine
+    entrypoint: ["sh", "/check-passwords.sh"]
+    environment: *passwords
+    network_mode: none
+    volumes:
+      - ./postgres/check-passwords.sh:/check-passwords.sh:ro
+    # The image has a volume here, and this container needs none.
+    tmpfs: [/var/lib/postgresql]
+
+  postgres:
+    <<: *server
+    ports: !reset []
+    environment: *passwords
+    depends_on:
+      check-passwords:
+        condition: service_completed_successfully
+
+  catalog:
+    <<: *server
+
+  library:
+    <<: *server
+
+  # Port 8483 trusts each caller, so it listens only on the address in the default network. `federation-internal` is a name only there. The
+  # network of the proxy has only port 8484.
+  federation:
+    <<: *server
+    environment:
+      <<: *trust
+      FEDERATION_GRPC_HOST: federation-internal
+    networks:
+      default:
+        aliases: [federation-internal]
+      proxy:
+        aliases: [art-library-federation]
+    healthcheck:
+      test: ["CMD", "grpc-health-probe", "-addr=federation-internal:8483", "-service=readiness"]
+
+  gateway:
+    <<: *server
+    environment:
+      <<: *trust
+      FEDERATION_ADDRESS: federation-internal:8483
+    networks:
+      default:
+      proxy:
+        aliases: [art-library-web]
+
+  all-in-one:
+    <<: *server
+    environment: *trust
+    networks:
+      default:
+      proxy:
+        aliases: [art-library-web, art-library-federation]
+
+  # It doesn't wait for the services, because there are two setups. Until they are ready, it answers with an error.
+  proxy:
+    <<: *server
+    image: caddy:2.11-alpine
+    mem_limit: ${PROXY_MEMORY:-128m}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    environment:
+      PUBLIC_HOST: ${PUBLIC_HOST:-${FEDERATION_DOMAIN:?Set it in deploy/.env}}
+      WEB_APP_PUBLIC: ${WEB_APP_PUBLIC:-false}
+    ports:
+      # For the internet.
+      - "443:443"
+      - "80:80"
+      # The web app, only for this address of the server: the one in your home network or in your VPN.
+      - "${WEB_APP_ADDRESS:-127.0.0.1}:8443:8443"
+    volumes:
+      - ./proxies/Caddyfile:/etc/caddy/Caddyfile:ro
+      # The certificate, its private key, and the ACME account.
+      - proxy-data:/data
+    networks:
+      public:
+      proxy:
+        ipv4_address: ${PROXY_ADDRESS:-172.30.0.250}
+    healthcheck:
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 30s
+      start_interval: 1s
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+
+networks:
+  # The services trust exactly one address, the one of the proxy, so its network needs a fixed subnet. It has no way out.
+  proxy:
+    internal: true
+    ipam:
+      config:
+        - subnet: ${PROXY_SUBNET:-172.30.0.0/24}
+          # Docker gives the other containers only these addresses, so none of them gets the trusted one while the proxy is down.
+          ip_range: ${PROXY_RANGE:-172.30.0.0/25}
+  # Without IPv6 here, Docker hides the address of each IPv6 client, and all of them share one limit.
+  public:
+    enable_ipv6: ${PROXY_IPV6:-false}
+
+volumes:
+  proxy-data:

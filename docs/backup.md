@@ -1,6 +1,9 @@
 # Backup, restore, and upgrade
 
-This draft guide is for the administrator of a self-hosted instance. All commands run in the root of the repository.
+This draft guide is for the administrator of a self-hosted instance. All commands run in the directory `deploy`.
+
+**Don't add the option `-f` to a command.** Without it, Compose uses the files of `COMPOSE_FILE` in `.env`. On [a server](run-an-instance.md), a command
+with `-f compose.yaml` disconnects `federation` from the proxy, publishes the port of Postgres on the server, and drops the start after a reboot.
 
 An instance has three parts. A backup needs all of them, from the same moment:
 
@@ -20,7 +23,7 @@ The backup doesn't have your settings: `deploy/.env` and your changes of `deploy
 ## Make a backup
 
 ```sh
-deploy/backup.sh /srv/backup/2026-12-24
+./backup.sh /srv/backup/2026-12-24
 ```
 
 - The directory must be new, and its path must not have a colon.
@@ -30,6 +33,8 @@ deploy/backup.sh /srv/backup/2026-12-24
   instance key failed, the databases and the covers in the directory are complete, and [the key needs a repair](#when-the-parts-dont-match).
 - For an instance in one container, add `all-in-one` as the second argument.
 - For another Compose project than `art-library`, set `COMPOSE_PROJECT_NAME`.
+- For [a server with a reverse proxy](run-an-instance.md), the script works in the same way. The proxy runs on, and its certificate isn't in the
+  backup, because the proxy can get a new one.
 
 Then confirm the backup in the settings of the administrator. Until this confirmation, the settings show that the current key has no backup.
 
@@ -43,7 +48,7 @@ To save only the key, use the command `backup-keys`. The service can run, and th
 
 ```sh
 mkdir -p /srv/backup/key-2026-12-24
-docker compose -f deploy/compose.yaml run --rm --no-deps --user root \
+docker compose run --rm --no-deps --user root \
   --volume /srv/backup/key-2026-12-24:/backup federation backup-keys /backup
 ```
 
@@ -52,11 +57,11 @@ docker compose -f deploy/compose.yaml run --rm --no-deps --user root \
 Restore only to an instance without data. On a new server:
 
 1. Copy the repository in the version of the backup or a newer one, `deploy/.env`, and the backup.
-2. Run `docker compose -f deploy/compose.yaml build`.
-3. Run `deploy/restore.sh /srv/backup/2026-12-24`. It checks all files first. It stops when a database or the key volume has data already.
-4. Start the services: `docker compose -f deploy/compose.yaml up --detach --wait`.
+2. Run `docker compose build`.
+3. Run `./restore.sh /srv/backup/2026-12-24`. It checks all files first. It stops when a database or the key volume has data already.
+4. Start the services: `docker compose up --detach --wait`. On a server, this starts the proxy too.
 
-For an instance in one container, add `all-in-one` to the three commands.
+For an instance in one container, add `all-in-one` to the three commands. On a server, also add `proxy` to the command of step 4.
 
 **Keep the old server off.** Two servers with one key and one domain confuse all friends: a message arrives at only one of them.
 
@@ -64,10 +69,11 @@ For an instance in one container, add `all-in-one` to the three commands.
 instance and start again with step 3:
 
 ```sh
-docker compose -f deploy/compose.yaml down --volumes
+docker compose down --volumes
 ```
 
-This command deletes the databases, the covers, **and the instance key** of the project. Use it only for the new instance, and only while you have
+This command deletes the databases, the covers, **and the instance key** of the project, and on a server also
+the certificate and the ACME account of the proxy. Use it only for the new instance, and only while you have
 the backup.
 
 ### After a restore
@@ -93,7 +99,7 @@ A restore brings back the old state on your side only. Check these points:
 When the key and the database don't match, `federation` doesn't start. Its log names the expected key and the repair:
 
 ```sh
-docker compose -f deploy/compose.yaml logs federation
+docker compose logs federation
 ```
 
 The own library works without `federation`.
@@ -123,10 +129,10 @@ A new rotation doesn't delete the file. It moves it to `instance.key.next.replac
 file, they reject the key of the new rotation. Then put the key back:
 
 ```sh
-docker compose -f deploy/compose.yaml stop federation
-docker compose -f deploy/compose.yaml run --rm --no-deps --entrypoint sh federation -c \
+docker compose stop federation
+docker compose run --rm --no-deps --entrypoint sh federation -c \
   'cd /data/federation && cp -p instance.key instance.key.unused && cp -p instance.key.next.replaced-1 instance.key'
-docker compose -f deploy/compose.yaml run --rm --no-deps federation accept-key books.example.org
+docker compose run --rm --no-deps federation accept-key books.example.org
 ```
 
 ## Repair the key
@@ -134,11 +140,11 @@ docker compose -f deploy/compose.yaml run --rm --no-deps federation accept-key b
 Three commands change the key. They need a stopped service, and they have the domain as an argument:
 
 ```sh
-docker compose -f deploy/compose.yaml stop federation
-docker compose -f deploy/compose.yaml run --rm --no-deps federation accept-key books.example.org
-docker compose -f deploy/compose.yaml run --rm --no-deps federation cancel-rotation books.example.org
-docker compose -f deploy/compose.yaml run --rm --no-deps federation new-identity books.example.org
-docker compose -f deploy/compose.yaml up --detach federation
+docker compose stop federation
+docker compose run --rm --no-deps federation accept-key books.example.org
+docker compose run --rm --no-deps federation cancel-rotation books.example.org
+docker compose run --rm --no-deps federation new-identity books.example.org
+docker compose up --detach --wait federation
 ```
 
 For an instance in one container, write `all-in-one` in place of `federation`. The commands are the same.
@@ -170,7 +176,7 @@ Otherwise the command prints the ID of the key and stops. **Make sure that this 
 printed key ID, or a friend who sees it in the address book. Then run the command that it prints:
 
 ```sh
-docker compose -f deploy/compose.yaml run --rm --no-deps federation accept-key books.example.org --confirm <ID>
+docker compose run --rm --no-deps federation accept-key books.example.org --confirm <ID>
 ```
 
 - Friends who know this key notice nothing.
@@ -216,16 +222,16 @@ An instance of the first version has no database, no image, and no key for `fede
 
 1. Get the files of the new version, and don't build the images yet. Set `FEDERATION_DB_PASSWORD` in `deploy/.env`. Don't set
    `FEDERATION_DOMAIN`.
-2. Make a backup with `deploy/backup.sh`. It uses the images of the old version. It says that the instance has no database for `federation`,
+2. Make a backup with `./backup.sh`. It uses the images of the old version. It says that the instance has no database for `federation`,
    which is correct. Continue only when the last line says that the backup is complete.
 3. Create the missing database. The script changes no existing data, and it can run again:
 
    ```sh
-   docker compose -f deploy/compose.yaml up --detach --wait postgres
-   docker compose -f deploy/compose.yaml exec postgres sh /docker-entrypoint-initdb.d/init-databases.sh
+   docker compose up --detach --wait postgres
+   docker compose exec postgres sh /docker-entrypoint-initdb.d/init-databases.sh
    ```
 
-4. Start the new version: `docker compose -f deploy/compose.yaml up --build --detach --wait`.
+4. Start the new version: `docker compose up --build --detach --wait`.
 
 The accounts and the books stay as they are. Contact with other instances is off, and the instance has no key.
 

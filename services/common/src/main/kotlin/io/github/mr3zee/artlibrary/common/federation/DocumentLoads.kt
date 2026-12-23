@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.common.federation
 
+import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -44,13 +45,17 @@ class DocumentLoadScheduler internal constructor(
     clock: FederationClock,
     createLoader: () -> DocumentLoader,
     dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    telemetry: OpenTelemetry = OpenTelemetry.noop(),
     private val onLoad: suspend (FederationDomain, DocumentLoad) -> Unit,
 ) : DocumentLoads, AutoCloseable {
     constructor(
         peers: Peers,
         createLoader: () -> DocumentLoader,
+        telemetry: OpenTelemetry = OpenTelemetry.noop(),
         onLoad: suspend (FederationDomain, DocumentLoad) -> Unit,
-    ) : this(peers, FederationClock.System, createLoader, onLoad = onLoad)
+    ) : this(peers, FederationClock.System, createLoader, telemetry = telemetry, onLoad = onLoad)
+
+    private val metric = LoadMetric(telemetry)
 
     private val strangers = createLoader()
     private val friends = createLoader()
@@ -69,11 +74,11 @@ class DocumentLoadScheduler internal constructor(
             loadsInTotal.tryAcquire(Unit) == null
         if (!isKeyMissing || !peers.isAllowed(domain)) return
         val isKnown = peers.isKnown(domain)
-        if (!isWithinLimits && !isKnown || loadsOfDomain.tryAcquire(domain) != null) return
+        if (!isWithinLimits && !isKnown || loadsOfDomain.tryAcquire(domain) != null) return metric.count(LoadCause.SIGNATURE, null)
         val loader = if (isKnown) friends else strangers
         scope.launch {
             try {
-                onLoad(domain, loader.load(domain))
+                onLoad(domain, loader.load(domain).also { metric.count(LoadCause.SIGNATURE, it) })
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -86,8 +91,12 @@ class DocumentLoadScheduler internal constructor(
      * Loads the document of a domain that an own user wants to contact. Returns `null` when the administrator doesn't allow
      * the domain, or when the users of this instance reached their limit of 30 loads in 1 minute.
      */
-    suspend fun loadForUser(domain: FederationDomain): DocumentLoad? =
-        if (peers.isAllowed(domain) && loadsOfUsers.tryAcquire(Unit) == null) ownUsers.load(domain) else null
+    suspend fun loadForUser(domain: FederationDomain): DocumentLoad? {
+        if (!peers.isAllowed(domain)) return null
+        val load = if (loadsOfUsers.tryAcquire(Unit) == null) ownUsers.load(domain) else null
+        metric.count(LoadCause.OWN, load)
+        return load
+    }
 
     override fun close() {
         scope.cancel()

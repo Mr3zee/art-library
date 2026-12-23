@@ -129,14 +129,17 @@ class ServiceDatabase private constructor(
             try {
                 return HikariDataSource(hikari)
             } catch (e: PoolInitializationException) {
-                val prefix = "${service.uppercase()}_DB"
-                throw StartupException(
-                    "Can't connect to the database ${config.safeUrl} as the user \"${config.user}\": " +
-                        "${(e.cause ?: e).logText()}. " +
-                        "Check that Postgres is running, and check ${prefix}_URL, ${prefix}_USER, and ${prefix}_PASSWORD.",
-                    e,
-                )
+                throw cannotConnect(service, config, e, e.cause ?: e)
             }
         }
     }
+}
+
+internal fun cannotConnect(service: String, config: DatabaseConfig, e: Exception, reason: Throwable = e): StartupException {
+    val prefix = "${service.uppercase()}_DB"
+    return StartupException(
+        "Can't connect to the database ${config.safeUrl} as the user \"${config.user}\": ${reason.logText()}. " +
+            "Check that Postgres is running, and check ${prefix}_URL, ${prefix}_USER, and ${prefix}_PASSWORD.",
+        e,
+    )
 }

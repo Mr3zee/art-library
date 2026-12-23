@@ -50,6 +50,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Room, all three browsers: one time, before you report | `pnpm test:scale`. It waits for other heavy runs on this machine. |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
 | IDs in the docs | `node tools/check-ids.mjs` |
+| Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
 | Images and a new instance | `tools/smoke-stack.sh`. It removes its containers, volumes, and images at the end. |
 
 - Never add a wait, a retry, or a longer timeout to hide a failure. Find the cause: a flaky test often shows a real bug.

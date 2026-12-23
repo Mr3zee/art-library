@@ -1,0 +1,1 @@
+tls /tls/fullchain.pem /tls/privkey.pem

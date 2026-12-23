@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.StartupException
+import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.Network
 import io.github.mr3zee.artlibrary.domain.Validation
@@ -36,6 +37,7 @@ import kotlin.time.Duration.Companion.seconds
  * @property trustedProxies only the addresses of the reverse proxy. The header `X-Forwarded-For` of all others doesn't count.
  * @property hasSourceLimits `false` when a tunnel hides the addresses of all callers
  * @property allowsPrivateAddresses for tests and for a private network
+ * @property isWebAppPublic the administrator wants the web app on the public address. It only changes the result of the self-test.
  * @property extraAuthorities certificate authorities in addition to the ones of the JDK
  */
 data class FederationConfig(
@@ -53,6 +55,7 @@ data class FederationConfig(
     val trustedProxies: List<Network> = emptyList(),
     val hasSourceLimits: Boolean = true,
     val allowsPrivateAddresses: Boolean = false,
+    val isWebAppPublic: Boolean = false,
     val extraAuthorities: List<X509Certificate> = emptyList(),
 ) {
     companion object {
@@ -71,11 +74,13 @@ data class FederationConfig(
                 keyFile = environment.optional("FEDERATION_KEY_FILE")?.let(::Path) ?: default.keyFile,
                 externalHost = environment.string("FEDERATION_EXTERNAL_HOST", default.externalHost),
                 externalPort = environment.port("FEDERATION_EXTERNAL_PORT", default.externalPort),
-                trustedProxies = environment.optional("FEDERATION_TRUSTED_PROXIES")?.split(',')?.map(::parseNetwork).orEmpty(),
+                trustedProxies = TrustedProxies.networksFromEnvironment("FEDERATION_TRUSTED_PROXIES", environment),
                 hasSourceLimits = environment.optional("FEDERATION_SOURCE_LIMITS")
                     ?.let { parseSwitch("FEDERATION_SOURCE_LIMITS", it, "on", "off") } ?: default.hasSourceLimits,
                 allowsPrivateAddresses = environment.optional("FEDERATION_ALLOW_PRIVATE_ADDRESSES")
                     ?.let { parseSwitch("FEDERATION_ALLOW_PRIVATE_ADDRESSES", it, "true", "false") } ?: default.allowsPrivateAddresses,
+                isWebAppPublic = environment.optional("WEB_APP_PUBLIC")?.let { parseSwitch("WEB_APP_PUBLIC", it, "true", "false") }
+                    ?: default.isWebAppPublic,
                 extraAuthorities = environment.optional("FEDERATION_CA_FILE")?.let(::readCertificates).orEmpty(),
             )
         }
@@ -99,11 +104,6 @@ data class FederationConfig(
             }
             return PublicEndpoint(host, port)
         }
-
-        private fun parseNetwork(text: String): Network = Network.parse(text.trim())
-            ?: throw StartupException(
-                "FEDERATION_TRUSTED_PROXIES must have IP addresses or networks such as 10.0.0.0/8, but it has \"${text.trim()}\".",
-            )
 
         private fun parseSwitch(name: String, text: String, on: String, off: String): Boolean = when (text) {
             on -> true

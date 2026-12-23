@@ -80,6 +80,11 @@ internal object FriendStore {
         .map { it.toFriendship() }
         .groupBy { it.friend }.values.map { it.toRecords() }
 
+    /** Returns the live records of all accounts with a user of another instance. */
+    fun liveWithOtherInstances(now: Instant): List<Friendship> = FriendshipTable.selectAll()
+        .where { FriendshipTable.friendDomain.isNotNull() and isLive(now) }
+        .map { it.toFriendship() }
+
     /** The numbers of the live records in the common order of records and letters. */
     fun sequences(accountId: Uuid): Map<Uuid, Long> =
         FriendshipTable.select(FriendshipTable.id, FriendshipTable.sequence)

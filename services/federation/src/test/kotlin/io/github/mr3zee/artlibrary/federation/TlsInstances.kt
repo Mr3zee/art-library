@@ -36,7 +36,16 @@ internal class TlsInstances(domains: List<String> = listOf("a.example", "b.examp
         /** In place of the document. */
         @Volatile
         var otherDocument: String? = null
+
+        /** The API of the web app is on the public address too. */
+        @Volatile
+        var hasPublicWebApp = false
         private val web = HttpServer.create(InetSocketAddress(LOOPBACK, 0), 0).apply {
+            createContext("/api/v1/instance") { exchange ->
+                val text = "{\"registrationMode\":\"INVITE\",\"hasAccounts\":true}".encodeToByteArray()
+                exchange.sendResponseHeaders(if (hasPublicWebApp) 200 else 404, if (hasPublicWebApp) text.size.toLong() else -1)
+                exchange.responseBody.use { if (hasPublicWebApp) it.write(text) }
+            }
             createContext("/.well-known/art-library") { exchange ->
                 val text = otherDocument ?: try {
                     runBlocking { app.settings.getInstanceDocument(GetInstanceDocumentRequest {}).document }

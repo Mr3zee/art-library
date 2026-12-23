@@ -177,7 +177,9 @@ class InstanceSettingsServiceTest {
             FederationConfig.fromEnvironment(Environment(mapOf("FEDERATION_DB_PASSWORD" to "secret") + values))
         val default = config()
         assertEquals(Triple(LOOPBACK, 8484, null), Triple(default.externalHost, default.externalPort, default.publicEndpoint))
-        assertTrue(default.hasSourceLimits && !default.allowsPrivateAddresses && default.trustedProxies.isEmpty())
+        assertTrue(default.hasSourceLimits && !default.allowsPrivateAddresses && default.trustedProxies.isEmpty() && !default.isWebAppPublic)
+        assertTrue(config("WEB_APP_PUBLIC" to "true").isWebAppPublic)
+        assertFailsWith<StartupException> { config("WEB_APP_PUBLIC" to "yes") }
         val custom = config(
             "FEDERATION_PUBLIC_ENDPOINT" to "books.example.org:8443", "FEDERATION_TRUSTED_PROXIES" to "10.0.0.2, 10.1.0.0/16",
             "FEDERATION_SOURCE_LIMITS" to "off", "FEDERATION_ALLOW_PRIVATE_ADDRESSES" to "true", "FEDERATION_KEY_FILE" to "/x/key",
@@ -189,6 +191,7 @@ class InstanceSettingsServiceTest {
         // A mistake never opens more than the default.
         for ((name, value) in listOf(
             "FEDERATION_PUBLIC_ENDPOINT" to "books.example.org:80", "FEDERATION_PUBLIC_ENDPOINT" to "1.2.3.4", "FEDERATION_TRUSTED_PROXIES" to "caddy",
+            "FEDERATION_TRUSTED_PROXIES" to "0.0.0.0/0", "FEDERATION_TRUSTED_PROXIES" to "10.0.0.2,::/8",
             "FEDERATION_SOURCE_LIMITS" to "false", "FEDERATION_ALLOW_PRIVATE_ADDRESSES" to "yes", "FEDERATION_CA_FILE" to "/missing.pem",
             "FEDERATION_DOMAIN" to "a.1x",
         )) assertFailsWith<StartupException>("$name=$value") { config(name to value) }

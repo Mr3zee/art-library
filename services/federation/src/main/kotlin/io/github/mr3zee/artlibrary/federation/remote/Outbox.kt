@@ -88,6 +88,11 @@ internal object Outbox {
     fun domains(): List<String> =
         OutboxTable.select(OutboxTable.friendDomain).withDistinct().map { it[OutboxTable.friendDomain] }
 
+    /** Returns the domain and the time of each message that still waits. */
+    fun startTimes(now: Instant): List<Pair<String, Instant>> = OutboxTable.select(OutboxTable.friendDomain, OutboxTable.expiresAt)
+        .where { OutboxTable.expiresAt greater now.toSql() }
+        .map { it[OutboxTable.friendDomain] to it[OutboxTable.expiresAt].toKotlin() - LIFETIME }
+
     /** Returns the messages to [domain] in their order. */
     fun messages(domain: String, now: Instant): List<OutboxMessage> =
         OutboxTable.join(FriendshipTable, JoinType.INNER, OutboxTable.recordId, FriendshipTable.id).selectAll()

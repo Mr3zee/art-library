@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
+import io.github.mr3zee.artlibrary.common.DatabaseLock
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
@@ -10,7 +11,6 @@ import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.remote.PublicNetwork
 import io.opentelemetry.api.OpenTelemetry
 import java.nio.file.Path
-import java.sql.DriverManager
 import java.sql.SQLException
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -166,13 +166,14 @@ private class KeyCommands(
 
     private suspend fun <T> repair(domain: FederationDomain, action: suspend KeyRepair.() -> T): T {
         // The service has the keys in memory, and it doesn't see a change of the database.
-        requireStoppedService(config.grpc.database)
-        return ServiceDatabase.open("federation", config.grpc.database).use { database ->
-            val stored = database.query { InstanceTable.selectAll().singleOrNull()?.get(InstanceTable.domain) }
-            if (stored != null && stored != domain.toString()) {
-                throw StartupException("The database belongs to the domain $stored, and FEDERATION_DOMAIN is $domain.")
+        return withStoppedService(config.grpc.database) {
+            ServiceDatabase.open("federation", config.grpc.database).use { database ->
+                val stored = database.query { InstanceTable.selectAll().singleOrNull()?.get(InstanceTable.domain) }
+                if (stored != null && stored != domain.toString()) {
+                    throw StartupException("The database belongs to the domain $stored, and FEDERATION_DOMAIN is $domain.")
+                }
+                KeyRepair(database, KeyFile(config.keyFile)).action()
             }
-            KeyRepair(database, KeyFile(config.keyFile)).action()
         }
     }
 }
@@ -180,24 +181,23 @@ private class KeyCommands(
 private val STOP_WAIT = 5.seconds
 
 /**
- * The connections of the service show that it runs, because its pool always has some. A stopped service can need a moment until Postgres
- * closes them.
+ * Runs [action] while no service runs, and stops a service from starting until the end. An older version of the service has no lock, but its
+ * pool always has some connections. A stopped service can need a moment until Postgres closes them.
  */
-private suspend fun requireStoppedService(database: DatabaseConfig) {
+private suspend fun <T> withStoppedService(database: DatabaseConfig, action: suspend () -> T): T {
     val end = TimeSource.Monotonic.markNow() + STOP_WAIT
-    while (hasOtherConnections(database)) {
-        if (end.hasPassedNow()) {
-            throw StartupException("The service still runs, or another program uses the database of `federation`. Stop it first.")
+    val lock = try {
+        DatabaseLock.acquire(database, STOP_WAIT)
+    } catch (e: SQLException) {
+        throw StartupException("Can't connect to the database ${database.safeUrl} (SQL state ${e.sqlState}). Check FEDERATION_DB_URL and FEDERATION_DB_PASSWORD.", e)
+    } ?: throw serviceRuns()
+    return lock.use {
+        while (lock.hasOtherConnections()) {
+            if (end.hasPassedNow()) throw serviceRuns()
+            delay(200.milliseconds)
         }
-        delay(200.milliseconds)
+        action()
     }
 }
 
-private fun hasOtherConnections(database: DatabaseConfig): Boolean = try {
-    DriverManager.getConnection(database.jdbcUrl, database.user, database.password).use { connection ->
-        val sql = "SELECT count(*) > 0 FROM pg_stat_activity WHERE datname = current_database() AND usename = current_user AND pid <> pg_backend_pid()"
-        connection.createStatement().executeQuery(sql).use { it.next() && it.getBoolean(1) }
-    }
-} catch (e: SQLException) {
-    throw StartupException("Can't connect to the database ${database.safeUrl} (SQL state ${e.sqlState}). Check FEDERATION_DB_URL and FEDERATION_DB_PASSWORD.", e)
-}
+private fun serviceRuns() = StartupException("The service still runs, or another program uses the database of `federation`. Stop it first.")
