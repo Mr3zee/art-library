@@ -16,6 +16,7 @@ import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.nextLongVal
 import org.jetbrains.exposed.v1.core.notInList
@@ -104,15 +105,17 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
 
     /** Finds a job of [accountId] that started after [after]. */
     suspend fun find(id: UUID, accountId: String, after: Instant): StoredBatch? = database.query {
-        // The covers come first. When a cover arrives between the two reads, the items have it and the job isn't settled yet.
-        val waitsForCover = waitForCover(listOf(id)).isNotEmpty()
         val batch = select(id, accountId, after) ?: return@query null
-        val items = IsbnBatchItems.selectAll().where { IsbnBatchItems.batchId eq id }.orderBy(IsbnBatchItems.position).map {
+        // One statement sees the items and the queue for covers at the same moment. With two, a cover can enter or leave the
+        // queue between them, and the job looks settled too early.
+        val rows = itemsWithDownloads.selectAll().where { IsbnBatchItems.batchId eq id }.orderBy(IsbnBatchItems.position).toList()
+        val items = rows.map {
             StoredBatchItem(
                 it[IsbnBatchItems.isbn13], it[IsbnBatchItems.state], it[IsbnBatchItems.editionId], it[IsbnBatchItems.version],
             )
         }
         val isRunning = items.any { it.state == BatchResultState.PENDING }
+        val waitsForCover = rows.any { it.getOrNull(CoverDownloads.editionId) != null }
         StoredBatch(stateOf(batch, isRunning), items, areCoversSettled = !isRunning && !waitsForCover)
     }
 
@@ -122,12 +125,15 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
             .where { (IsbnBatches.accountId eq accountId) and (IsbnBatches.createdAt greater after.toSql()) }
             .orderBy(IsbnBatches.createdOrder, SortOrder.DESC).toList()
         val ids = batches.map { it[IsbnBatches.id] }
-        val waitForCover = waitForCover(ids)
         val count = IsbnBatchItems.position.count()
         val counts = IsbnBatchItems.select(IsbnBatchItems.batchId, IsbnBatchItems.state, count)
             .where { IsbnBatchItems.batchId inList ids }
             .groupBy(IsbnBatchItems.batchId, IsbnBatchItems.state)
             .groupBy({ it[IsbnBatchItems.batchId] }, { it[IsbnBatchItems.state] to it[count].toInt() })
+        // After the counts: a found edition is in the queue for covers before its item changes.
+        val waitForCover = itemsWithDownloads.select(IsbnBatchItems.batchId).withDistinct()
+            .where { (IsbnBatchItems.batchId inList ids) and CoverDownloads.editionId.isNotNull() }
+            .mapTo(mutableSetOf()) { it[IsbnBatchItems.batchId] }
         batches.map { batch ->
             val id = batch[IsbnBatches.id]
             val states = counts[id].orEmpty().toMap()
@@ -149,11 +155,8 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
         else -> BatchState.FINISHED
     }
 
-    /** Returns the jobs in [batches] with an edition whose cover is in the queue. */
-    private fun waitForCover(batches: List<UUID>): Set<UUID> =
-        IsbnBatchItems.join(CoverDownloads, JoinType.INNER, IsbnBatchItems.editionId, CoverDownloads.editionId)
-            .select(IsbnBatchItems.batchId).withDistinct().where { IsbnBatchItems.batchId inList batches }
-            .mapTo(mutableSetOf()) { it[IsbnBatchItems.batchId] }
+    private val itemsWithDownloads =
+        IsbnBatchItems.join(CoverDownloads, JoinType.LEFT, IsbnBatchItems.editionId, CoverDownloads.editionId)
 
     /** Cancels the pending items of a job. Does nothing when the job has none, or when [find] doesn't find the job. */
     suspend fun cancel(id: UUID, accountId: String, after: Instant) {
