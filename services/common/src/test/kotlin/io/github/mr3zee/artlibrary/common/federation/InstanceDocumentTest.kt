@@ -6,6 +6,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -125,7 +126,7 @@ class InstanceDocumentTest {
                 }
             }
             val document = InstanceDocument.parse(bytes, domain) ?: return@repeat
-            if (document.compareWith(keys[0].publicKey, emptyList()) == KeyChange.PROVEN) {
+            if (document.compareWith(PinnedKey(keys[0].publicKey, emptyList())) == KeyChange.PROVEN) {
                 assertEquals(keys[1].publicKey, document.currentKey)
             }
         }
@@ -135,7 +136,7 @@ class InstanceDocumentTest {
     fun comparesWithThePinnedKey() {
         val (a, b, c, d) = keys
         fun compare(document: InstanceDocument, pinned: InstanceKey, vararg older: InstanceKey) =
-            document.compareWith(pinned.publicKey, older.map { it.publicKey })
+            document.compareWith(PinnedKey(pinned.publicKey, older.map { it.publicKey }))
         assertEquals(KeyChange.NONE, compare(document(a), a))
         assertEquals(KeyChange.NONE, compare(document(a, b), b, a))
         assertEquals(KeyChange.PROVEN, compare(document(a, b), a))
@@ -161,7 +162,27 @@ class InstanceDocumentTest {
         assertNull(parse(text(listOf(entry(real, null), entry(fake, fake)))))
         val hijacked = document(fake)
         assertEquals(emptyList(), hijacked.provenOlderKeys)
-        assertEquals(KeyChange.UNPROVEN, document(real).compareWith(hijacked.currentKey, hijacked.provenOlderKeys))
+        assertEquals(KeyChange.UNPROVEN, document(real).compareWith(PinnedKey.first(hijacked)))
+    }
+
+    /** An attacker has the domain for more than 6 hours, and the users accept the false key. Then the owner returns. */
+    @Test
+    fun findsTheWayBackAfterALongHijack() {
+        val (oldest, real, fake, later) = keys
+        val pin = PinnedKey.first(document(oldest, real))
+        assertEquals(setOf(oldest.publicKey), pin.olderKeys)
+        assertEquals(KeyChange.UNPROVEN, document(fake).compareWith(pin))
+        val hijacked = pin.replaceWith(document(fake))
+        assertEquals(fake.publicKey, hijacked.key)
+        assertEquals(KeyChange.UNPROVEN, document(oldest, real).compareWith(hijacked))
+        val back = hijacked.replaceWith(document(oldest, real))
+        assertEquals(KeyChange.NONE, document(real).compareWith(back))
+
+        // A rotation has a proof, so there is no way back.
+        val rotated = back.replaceWith(document(real, later))
+        assertEquals(KeyChange.OUTDATED, document(oldest, real).compareWith(rotated))
+        assertEquals(KeyChange.OUTDATED, document(oldest).compareWith(rotated))
+        assertFailsWith<IllegalArgumentException> { rotated.replaceWith(document(real)) }
     }
 
     @Test

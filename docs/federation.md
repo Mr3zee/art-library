@@ -448,7 +448,7 @@ the key for the domain (a pin). These are the cases for a later document:
 |---|---|
 | The pinned key as the last key | No change. A pause because of the key ends. |
 | The pinned key at any place, then newer keys | A rotation. The instance stores the new list. No user sees it. The list doesn't need the oldest keys: with the limit of 20 keys, an instance drops them. |
-| A list that ends with a key that the instance stored as older than the pinned key | Old data, for example from a cache, a static host, or a backup. The instance ignores it, as a failed load. This row applies before the row for a rotation, also when the pinned key signed the older key: an instance never goes back to a replaced key. |
+| A list that ends with an older key: a key with a proof that a later key replaced it | Old data, for example from a cache, a static host, or a backup. The instance ignores it, as a failed load. This row applies before the row for a rotation, also when the pinned key signed the older key: an instance never goes back to a replaced key. |
 | Any other list of keys | The key changed, and there is no proof. The instance starts a recheck. |
 | Nothing: an error, a timeout, a 404, or a document that isn't valid | A failed load and never a key change. The pinned key stays valid. |
 
@@ -1585,7 +1585,7 @@ What the service calls, in this order:
 | 1. Read the domain and the key | F8 | `FederationDomain.parse`, `InstanceKey.load`. A `SigningKey` can also use another store. |
 | 2. Know the other instances | F8 | Implement `Peers`: the keys, the friendships, and the rules of the administrator, all from memory. `InMemoryPeers` is for tests. |
 | 3. Load documents | F8 | One `DocumentLoadScheduler`. It makes three `HttpsDocumentLoader` and gives each result to `onLoad`. For an own user, call `loadForUser`. |
-| 4. Compare the keys | F8 | `InstanceDocument.compareWith(pinned, older)` gives one of the cases in [Pinning a key](#pinning-a-key). |
+| 4. Compare the keys | F8 | `InstanceDocument.compareWith(pin)` gives one of the cases in [Pinning a key](#pinning-a-key). |
 | 5. Check the friendship of a request | F4, F8 | Implement `CallAuthorization` with the order in [Authorization](#authorization). It runs before each handler and can use the database. |
 | 6. Start the port 8484 | F8 | `federationServer` with a `FederationServerConfiguration` |
 | 7. Answer a call | F8, F10 | A handler gets the caller with `VerifiedCaller.current()`. It throws only `FederationException` for an error of the contract. |
@@ -1676,7 +1676,9 @@ Other facts:
 
 Checklist for F8:
 
-- [ ] Store as older keys only `provenOlderKeys` and each pin that was replaced, also when the new list dropped it.
+- [ ] Store the pin with `PinnedKey`: the key and its older keys. Change it only with `replaceWith`. An older key needs a proof:
+  it is in `provenOlderKeys`, or it was the pin before a `PROVEN` change. After an `UNPROVEN` change, the replaced pin isn't
+  an older key. The new key can belong to an attacker, and the return of the real key must start the recheck.
 - [ ] A document alone never changes a pin. Only `NONE` and `PROVEN` apply at once. `UNPROVEN` needs the loads after 1, 3,
   and 6 hours with the same key each time.
 - [ ] `Peers` answers from memory. Load the data before the port opens.

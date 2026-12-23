@@ -40,13 +40,13 @@ class InstanceDocument private constructor(
         /** The pinned key is the current key. */
         NONE,
 
-        /** The pinned key signed the way to the current key. Pin [currentKey]. Store the old pin and [provenOlderKeys] as older. */
+        /** The pinned key signed the way to the current key. Store [PinnedKey.replaceWith] at once. */
         PROVEN,
 
         /** The document ends with a key that the pinned key replaced. Ignore it as a failed load. */
         OUTDATED,
 
-        /** The current key is new and has no proof. Start the recheck. */
+        /** The current key is new and has no proof. Start the recheck. Only the users can accept the key. */
         UNPROVEN,
     }
 
@@ -54,16 +54,12 @@ class InstanceDocument private constructor(
     val provenOlderKeys: List<InstancePublicKey> get() = keyList.dropLast(1).map { it.key }
     val currentKey: InstancePublicKey get() = keyList.last().key
 
-    /**
-     * @param pinned the key that this instance trusts for [domain]
-     * @param older the keys that [pinned] replaced, also over several rotations
-     */
-    fun compareWith(pinned: InstancePublicKey, older: Collection<InstancePublicKey>): KeyChange {
-        if (currentKey == pinned) return KeyChange.NONE
+    fun compareWith(pin: PinnedKey): KeyChange {
+        if (currentKey == pin.key) return KeyChange.NONE
         // This check comes before the proof. An instance never goes back to a replaced key.
-        if (currentKey in older) return KeyChange.OUTDATED
+        if (currentKey in pin.olderKeys) return KeyChange.OUTDATED
         // [parse] checked all signatures of the list.
-        return if (pinned in provenOlderKeys) KeyChange.PROVEN else KeyChange.UNPROVEN
+        return if (pin.key in provenOlderKeys) KeyChange.PROVEN else KeyChange.UNPROVEN
     }
 
     companion object {
@@ -107,6 +103,34 @@ class InstanceDocument private constructor(
             }
             return InstanceDocument(domain, keys, endpoints, content.protocols)
         }
+    }
+}
+
+/**
+ * The key that this instance trusts for a domain. Store both values.
+ *
+ * @property olderKeys the keys with a proof that [key] replaced them. A document that ends with one of them is old data.
+ */
+class PinnedKey(val key: InstancePublicKey, olderKeys: Collection<InstancePublicKey>) {
+    val olderKeys: Set<InstancePublicKey> = olderKeys.toSet() - key
+
+    /**
+     * Returns the pin after the change to the current key of [document]. For [InstanceDocument.KeyChange.UNPROVEN], call it
+     * only when the users accepted the new key.
+     *
+     * Without a proof, the replaced key isn't an older key: the new key can belong to an attacker. When the owner returns
+     * with the replaced key, the document must start a recheck again.
+     */
+    fun replaceWith(document: InstanceDocument): PinnedKey = when (document.compareWith(this)) {
+        InstanceDocument.KeyChange.NONE -> this
+        InstanceDocument.KeyChange.PROVEN -> PinnedKey(document.currentKey, olderKeys + document.provenOlderKeys + key)
+        InstanceDocument.KeyChange.UNPROVEN -> PinnedKey(document.currentKey, olderKeys + document.provenOlderKeys)
+        InstanceDocument.KeyChange.OUTDATED -> throw IllegalArgumentException("The document has old data.")
+    }
+
+    companion object {
+        /** The pin at the first contact. */
+        fun first(document: InstanceDocument) = PinnedKey(document.currentKey, document.provenOlderKeys)
     }
 }
 
