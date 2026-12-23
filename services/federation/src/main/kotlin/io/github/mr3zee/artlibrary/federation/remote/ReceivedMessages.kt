@@ -18,7 +18,6 @@ import io.github.mr3zee.artlibrary.federation.friends.InviteCodes
 import io.github.mr3zee.artlibrary.federation.friends.LocalAccount
 import io.github.mr3zee.artlibrary.federation.friends.ReadResult
 import io.github.mr3zee.artlibrary.federation.friends.Recipient
-import io.github.mr3zee.artlibrary.federation.friends.findRecipient
 import io.github.mr3zee.artlibrary.federation.friends.isPausedByKey
 import io.github.mr3zee.artlibrary.federation.friends.nobody
 import io.github.mr3zee.artlibrary.federation.friends.receive
@@ -26,6 +25,7 @@ import io.github.mr3zee.artlibrary.federation.friends.receiveConfirm
 import io.github.mr3zee.artlibrary.federation.friends.receiveEnd
 import io.github.mr3zee.artlibrary.federation.friends.receiveRead
 import io.github.mr3zee.artlibrary.federation.friends.rowsToStore
+import io.github.mr3zee.artlibrary.federation.inEqualTime
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockAccounts
 import io.github.mr3zee.artlibrary.federation.nowInMicros
@@ -61,7 +61,8 @@ internal class AllowedRead(val ownerId: Uuid, val ownerName: String)
  *
  * No answer and no time of an answer tells whether a user exists (P-046):
  * - The answer to a request comes before the lookup of the user.
- * - Each lookup takes the same time, and the statements after it are the same for a user without a record and for no user.
+ * - The lookup and all transactions after it have one common time, [inEqualTime].
+ * - The statements are the same for a user without a record and for no user. So when this time isn't enough, only a small difference stays.
  */
 internal class ReceivedMessages(
     private val database: ServiceDatabase,
@@ -120,16 +121,18 @@ internal class ReceivedMessages(
         if (isStranger) {
             endsOfStranger.tryAcquire(caller.domain.registrable)?.let { throw FederationException(FederationError.RATE_LIMITED, it) }
         }
-        val account = accounts.findRecipient(pair.recipient)
-        val now = clock.nowInMicros()
-        val isPaused = database.write {
-            if (isStranger) countStranger(caller, now)
-            // The key and the record must belong together.
-            shareDomains(setOf(pair.domain))
-            val records = FriendStore.records(accountIdOf(pair, account), pair.from, now)
-            val isPaused = records.receiveEnd(id, currentKeyOf(pair.domain, caller.key), now) is EndResult.Paused
-            if (!isPaused) add(InboxMessage(pair, InboxKind.END, id, displayName = null, inviteProof = null, caller.key, now))
-            isPaused
+        val isPaused = inEqualTime {
+            val account = accounts.byUserName(pair.recipient)
+            val now = clock.nowInMicros()
+            database.write {
+                if (isStranger) countStranger(caller, now)
+                // The key and the record must belong together.
+                shareDomains(setOf(pair.domain))
+                val records = FriendStore.records(accountIdOf(pair, account), pair.from, now)
+                val isPaused = records.receiveEnd(id, currentKeyOf(pair.domain, caller.key), now) is EndResult.Paused
+                if (!isPaused) add(InboxMessage(pair, InboxKind.END, id, displayName = null, inviteProof = null, caller.key, now))
+                isPaused
+            }
         }
         if (isPaused) throw FederationException(FederationError.FRIENDSHIP_PAUSED)
         onReceived()
@@ -151,18 +154,20 @@ internal class ReceivedMessages(
         val pair = pairOf(caller, message.accepterUserName, message.requesterUserName)
         val id = message.friendshipId.toId()
         val superseded = if (message.presence.hasSupersededFriendshipId) message.supersededFriendshipId.toId() else null
-        val account = accounts.findRecipient(pair.recipient)
-        handle(pair, account)
-        val result = withContext(NonCancellable) {
-            database.write {
-                lockPair(pair)
-                val now = clock.nowInMicros()
-                val accountId = accountIdOf(pair, account)
-                FriendStore.endExpired(accountId, now)
-                val records = FriendStore.records(accountId, pair.from, now)
-                records.receiveConfirm(id, superseded, currentKeyOf(pair.domain, caller.key), name, now)
-                    .also { if (it is ConfirmResult.Active && it.rows.isNotEmpty()) FriendStore.save(records, it.rows) }
-            }.also { if (it is ConfirmResult.Active) peers.recordsChanged(caller.domain) }
+        val result = inEqualTime {
+            val account = accounts.byUserName(pair.recipient)
+            handle(pair, account)
+            withContext(NonCancellable) {
+                database.write {
+                    lockPair(pair)
+                    val now = clock.nowInMicros()
+                    val accountId = accountIdOf(pair, account)
+                    FriendStore.endExpired(accountId, now)
+                    val records = FriendStore.records(accountId, pair.from, now)
+                    records.receiveConfirm(id, superseded, currentKeyOf(pair.domain, caller.key), name, now)
+                        .also { if (it is ConfirmResult.Active && it.rows.isNotEmpty()) FriendStore.save(records, it.rows) }
+                }.also { if (it is ConfirmResult.Active) peers.recordsChanged(caller.domain) }
+            }
         }
         return when (result) {
             ConfirmResult.NotFound -> throw FederationException(FederationError.NO_REQUEST)
@@ -216,7 +221,7 @@ internal class ReceivedMessages(
         }
     }
 
-    private suspend fun handle(pair: InboxPair) = handle(pair, accounts.findRecipient(pair.recipient))
+    private suspend fun handle(pair: InboxPair) = inEqualTime { handle(pair, accounts.byUserName(pair.recipient)) }
 
     /** Each message has its own transaction. */
     private suspend fun handle(pair: InboxPair, account: LocalAccount?) {

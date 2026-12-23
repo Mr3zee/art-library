@@ -1963,10 +1963,13 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
 - `Transitions.kt` is the only code that changes a state. It has the complete table [Messages and states](#messages-and-states).
 - The search in `ExplorationTest` uses two users of one instance with the real service. For two instances, see
   [F8](#f8-friends-on-other-instances).
-- P-046 needs the same work and not only the same answer. `EqualWorkTest` compares the SQL statements and the time. Three
+- P-046 needs the same work and not only the same answer. `EqualWorkTest` compares the SQL statements and the time. These
   rules keep the work equal:
-  - The service looks for the recipient after all checks of the sender, and the lookup takes 20 ms in each case. Without this
-    time, a name without an account was 0.1 ms slower.
+  - The service looks for the recipient after all checks of the sender. The lookup and all transactions after it take 50 ms together
+    in each case (`inEqualTime`). This is also true for a cancel, and for a confirmation, an end, and a read of another instance.
+  - Equal statements alone aren't enough. PostgreSQL inserts a row for one recipient and changes a row for another one, so the same
+    statements took up to 0.15 ms more or less. Before, only the lookup had a fixed time, of 20 ms, and this difference was visible.
+  - The work needs less than 15 ms in 95% of the calls on 2 busy processors. When it needs more than 50 ms, the small difference stays.
   - The same statements run for each recipient, also for a name without an account. It has the account ID 0.
   - A request without effect stores an `ENDED` row, so that a later cancel finds a row too.
 - The `version` for the friend is a hash of the header and of the items that the friend gets. An item that the catalog doesn't have isn't
@@ -2029,7 +2032,7 @@ Rules of this implementation:
 | Delivery, restart, invites, rules of the administrator | `RemoteFriendsTest` |
 | Hostile instances | `RemoteLimitsTest` |
 | Attacks that look for a user (P-046) | `RecipientSecrecyTest`: known sequences. `SecrecyExplorationTest`: the same random calls to a service with the user and to one without. All answers and loads must be equal. |
-| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a read, and an end, also after 40,000 earlier requests |
+| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, a trigger makes each change of a row of an existing account 4 ms slower, so a small leak becomes a large one. |
 | The log, the traces, and the metrics | `TelemetryPrivacyTest` |
 | Two services over TLS with real signatures | `TlsTest` |
 | The key file, also after a stop in the middle of a rotation | `InstanceKeyTest`, and `InstanceKeyFileTest` in `services/all-in-one` |

@@ -18,11 +18,11 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.DurationUnit
 import kotlin.time.measureTime
@@ -80,37 +80,65 @@ class EqualWorkTest {
     }
 
     /**
-     * Each round has a new sender and measures one request to each recipient, in a random order. The test compares the pairs of
+     * Makes the work for the accounts of [names] longer: each change of a row of `friendship` takes [SLOW_ROW] more. The unknown name has no
+     * account, so its work stays short. For [CONTROL], a change takes longer than [EQUAL_TIME], so its answer must be later.
+     *
+     * Without this, the difference between two recipients is about 0.1 ms, because PostgreSQL inserts a row for one and changes a row for
+     * the other one. That is as small as the noise of [ROUNDS] rounds, so the test would find a leak only sometimes.
+     */
+    private fun TestFederation.slowDown(names: Collection<String>) {
+        execute("CREATE TABLE slow_account (account_id uuid PRIMARY KEY, seconds float8 NOT NULL)")
+        for (name in names - "unknown") {
+            val time = if (name == CONTROL) EQUAL_TIME + CONTROL_EXTRA else SLOW_ROW
+            execute("INSERT INTO slow_account VALUES ('${library.owner(name).id}', ${time.toDouble(DurationUnit.SECONDS)})")
+        }
+        execute(
+            """
+            CREATE FUNCTION slow_row() RETURNS trigger LANGUAGE plpgsql AS ${'$'}${'$'}
+            BEGIN
+                PERFORM pg_sleep(seconds) FROM slow_account WHERE account_id = NEW.account_id;
+                RETURN NEW;
+            END ${'$'}${'$'}
+            """,
+        )
+        execute("CREATE TRIGGER slow_row BEFORE INSERT OR UPDATE ON friendship FOR EACH ROW EXECUTE FUNCTION slow_row()")
+    }
+
+    /**
+     * Each round has a new sender and measures one request to each recipient and its cancel, in a random order. The test compares the pairs of
      * one round, so a slow moment of the machine changes both values.
      *
-     * It fails when the sign of the differences isn't random: 4 standard deviations. For equal work, this happens in 1 of
-     * 5,000 runs, also on a busy machine, because the order is random. The control shows that the test finds a real difference: a request
-     * that the sender sent already ends after the checks of the sender.
+     * It fails when the sign of the differences isn't random: 4 standard deviations. For equal times, this happens for 1 of 16,000
+     * comparisons, also on a busy machine, because the order is random. [slowDown] makes a leak large enough to find, and the control shows
+     * that the test finds it.
      */
     @Test
     @Tag("timing")
     fun takesTheSameTime() = federationTest {
-        val names = listOf("unknown", "waiting", "declining", "blocking")
+        val names = listOf("unknown", "waiting", "declining", "blocking", CONTROL)
         val people = names.drop(1).associateWith { person(it) }
+        slowDown(names)
         val random = Random(46)
-        val times = (names + CONTROL).associateWith { mutableListOf<Duration>() }
+        val (sends, cancels) = List(2) { names.associateWith { mutableListOf<Duration>() } }
         repeat(WARM_UP + ROUNDS) { round ->
             val sender = person("sender$round")
             sender.send("declining")
             people.getValue("declining").declineFrom(sender.name)
             sender.cancelTo("declining")
             people.getValue("blocking").block(sender.name)
-            // The list of a recipient has at most 100 letters.
             for (name in names.shuffled(random)) {
                 val time = measureTime { sender.send(name) }
-                if (round >= WARM_UP) times.getValue(name) += time
+                if (round >= WARM_UP) sends.getValue(name) += time
             }
-            val time = measureTime { sender.send("unknown") }
-            if (round >= WARM_UP) times.getValue(CONTROL) += time
-            people.getValue("waiting").declineFrom(sender.name)
+            // The list of a recipient has at most 100 letters, and the cancel removes the letter.
+            val ids = sender.view().sentRequests.associate { it.address.userName to it.id }
+            for (name in names.shuffled(random)) {
+                val time = measureTime { sender.cancel(ids.getValue(name)) }
+                if (round >= WARM_UP) cancels.getValue(name) += time
+            }
         }
-
-        compare(times)
+        compare(sends)
+        compare(cancels)
     }
 
     // Requests from other instances.
@@ -203,8 +231,8 @@ class EqualWorkTest {
 
     /**
      * The same comparison as in [takesTheSameTime], for a request, a read with its ID, and its end. A confirmation with an unknown ID first
-     * handles the waiting messages, so its time has the complete work for the recipient. The control does this work without a message. For a
-     * read, the control is a read that a friendship allows.
+     * handles the waiting messages, so its time has the complete work for the recipient. For a read, the control is a read that a friendship
+     * allows.
      */
     @Test
     @Tag("timing")
@@ -217,6 +245,8 @@ class EqualWorkTest {
         assertNull(eve.request("ally", allowed))
         contact.messages.handleInbox()
         ally.acceptFrom("eve")
+        person(CONTROL)
+        slowDown(names + CONTROL)
         // The first pages and the later ones have the same check.
         val wrongToken = ByteString(ByteArray(100))
         val (requests, reads, ends) = List(3) { (names + CONTROL).associateWith { mutableListOf<Duration>() } }
@@ -226,7 +256,7 @@ class EqualWorkTest {
             execute("DELETE FROM friendship WHERE friend_user_name LIKE 'sender%'")
             val sender = "sender$round"
             prepare(eve, sender)
-            val ids = names.associateWith { Uuid.random() }
+            val ids = (names + CONTROL).associateWith { Uuid.random() }
             suspend fun measure(times: Map<String, MutableList<Duration>>, call: suspend (String) -> Unit) {
                 for (name in (names + CONTROL).shuffled(random)) {
                     val time = measureTime { call(name) }
@@ -234,12 +264,10 @@ class EqualWorkTest {
                 }
             }
 
-            suspend fun handle(name: String) {
-                val recipient = if (name == CONTROL) "unknown" else name
-                assertEquals(FederationError.NO_REQUEST, eve.confirm(recipient, Uuid.random(), from = sender))
-            }
+            suspend fun handle(name: String) =
+                assertEquals(FederationError.NO_REQUEST, eve.confirm(name, Uuid.random(), from = sender))
             measure(requests) {
-                if (it != CONTROL) assertNull(eve.request(it, ids.getValue(it), from = sender))
+                assertNull(eve.request(it, ids.getValue(it), from = sender))
                 handle(it)
             }
             val token = wrongToken.takeIf { round % 2 == 0 }
@@ -248,7 +276,7 @@ class EqualWorkTest {
                 else assertEquals("NOT_FRIENDS", eve.outcome(eve.library(ids.getValue(it), from = sender, token = token)))
             }
             measure(ends) {
-                if (it != CONTROL) assertNull(eve.end(it, ids.getValue(it), from = sender))
+                assertNull(eve.end(it, ids.getValue(it), from = sender))
                 handle(it)
             }
         }
@@ -314,6 +342,8 @@ class EqualWorkTest {
         contact.messages.handleInbox()
         ally.acceptFrom("eve")
         val random = Random(46)
+        person(CONTROL)
+        slowDown(CLOSED_LINKS + CONTROL)
         val times = (CLOSED_LINKS + CONTROL).associateWith { mutableListOf<Duration>() }
         repeat(WARM_UP + ROUNDS) { round ->
             clock.advance(1.hours)
@@ -323,11 +353,10 @@ class EqualWorkTest {
             for (name in times.keys.shuffled(random)) {
                 val id = Uuid.random()
                 val sender = "sender$round"
-                val proof = codes[name]?.let { proof(name, it, id, "$sender@${eve.domain}") }
+                val proof = proof(name, codes[name] ?: InviteCodes.create(), id, "$sender@${eve.domain}")
                 val time = measureTime {
-                    if (proof != null) assertNull(eve.request(name, id, from = sender, proof = proof))
-                    val recipient = if (proof == null) "unknown" else name
-                    assertEquals(FederationError.NO_REQUEST, eve.confirm(recipient, Uuid.random(), from = sender))
+                    assertNull(eve.request(name, id, from = sender, proof = proof))
+                    assertEquals(FederationError.NO_REQUEST, eve.confirm(name, Uuid.random(), from = sender))
                 }
                 if (round >= WARM_UP) times.getValue(name) += time
             }
@@ -357,15 +386,22 @@ class EqualWorkTest {
                 '${clock.now()}', '${clock.now()}'::timestamptz + interval '100 days' FROM generate_series(1, $EARLIER_REQUESTS)
             """,
         )
+        // An instance without a friendship can send only a few messages in one day.
+        val ally = person("ally")
+        assertNull(eve.request("ally", Uuid.random()))
+        contact.messages.handleInbox()
+        ally.acceptFrom("eve")
+        person(CONTROL)
         execute("ANALYZE")
+        slowDown(accounts.keys + CONTROL)
         val random = Random(46)
         val times = (accounts.keys + CONTROL).associateWith { mutableListOf<Duration>() }
         repeat(WARM_UP + ROUNDS) { round ->
             clock.advance(1.hours)
             for (name in times.keys.shuffled(random)) {
                 val time = measureTime {
-                    if (name != CONTROL) assertNull(eve.request(name))
-                    assertEquals(FederationError.NO_REQUEST, eve.confirm(if (name == CONTROL) "unknown" else name, Uuid.random()))
+                    assertNull(eve.request(name))
+                    assertEquals(FederationError.NO_REQUEST, eve.confirm(name, Uuid.random()))
                 }
                 if (round >= WARM_UP) times.getValue(name) += time
             }
@@ -373,11 +409,11 @@ class EqualWorkTest {
         compare(times)
     }
 
-    /** Fails when the time of a name differs from the time of "unknown", or when the control doesn't differ. */
+    /** Fails when the time of a name differs from the time of "unknown", or when the control doesn't differ. The report has all values. */
     private fun compare(times: Map<String, List<Duration>>) {
         val base = times.getValue("unknown")
         println("Request to an unknown user: ${base.median()}")
-        for (name in times.keys - "unknown") {
+        val isDifferent = (times.keys - "unknown").associateWith { name ->
             val differences = times.getValue(name).zip(base) { time, unknown -> time - unknown }
             val share = differences.median() / base.median()
             // Without a real difference, each sign has the probability 1/2.
@@ -385,9 +421,9 @@ class EqualWorkTest {
             val detectable = differences.sorted()[(ROUNDS * (0.5 + 2 / sqrt(ROUNDS.toDouble()))).toInt()] - differences.median()
             println("$name: the test finds a difference of $detectable in this run")
             println("$name: median difference ${differences.median()} (${(share * 100).toInt()}%), $deviations standard deviations")
-            val isDifferent = abs(deviations) > 4
-            if (name == CONTROL) assertTrue(isDifferent, "The control must be faster") else assertFalse(isDifferent, name)
+            abs(deviations) > 4
         }
+        assertEquals(setOf(CONTROL), isDifferent.filterValues { it }.keys, "Only the control must have another time")
     }
 
     private fun List<Duration>.median(): Duration =
@@ -397,6 +433,10 @@ class EqualWorkTest {
         const val WARM_UP = 40
         const val ROUNDS = 200
         const val CONTROL = "control"
+
+        /** Much longer than the noise. An end changes two rows, with up to three calls of the trigger, and must stay below [EQUAL_TIME]. */
+        val SLOW_ROW = 4.milliseconds
+        val CONTROL_EXTRA = 20.milliseconds
         val CLOSED_LINKS = listOf("unknown", "none", "revoked", "used", "expired")
         const val EARLIER_REQUESTS = 40_000
         val VALUE = Regex("""'[^']*'|\bNULL\b(?=[,)])|\bTRUE\b|\bFALSE\b|-?\b\d+\b""")
