@@ -74,7 +74,11 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     if (isListRunning) {
       setEnded(null)
       if (lastAdded?.isList) setLastAdded(null)
-    } else if (last.isListRunning) setEnded(list?.lines.flatMap(({ itemId }) => itemId ?? []) ?? [])
+    } else if (last.isListRunning) {
+      setEnded(list?.lines.flatMap(({ itemId }) => itemId ?? []) ?? [])
+      // The last books can still be in the drawer. The effect of the list looks for them.
+      setIsInUse(engine !== null)
+    }
   }
   useEffect(() => {
     let number = model.getSnapshot().lastPlaced?.number

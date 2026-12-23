@@ -310,6 +310,7 @@ export class Actor {
 
   /** The book is between its row and its lane, where the other lanes are. */
   get isComingOut(): boolean {
+    if (this.isAtDrawer && !this.hasLane) return false
     return !this.isBehindLanes && this.pose.z > this.rest + OUT_MM && !this.isInLane
   }
 

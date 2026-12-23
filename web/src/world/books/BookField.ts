@@ -324,9 +324,9 @@ export class BookField {
     const now = performance.now()
     let hasChanged = false
     while (this.queue.size > 0) {
-      // A single book doesn't wait for the rest of a list.
+      // A single book doesn't wait for the rest of a list. The books for the visible boards are next, so the shelves travel less.
       const waiting = [...this.queue.values()]
-      const next = waiting.find(({ isMany }) => !isMany) ?? waiting[0]
+      const next = waiting.find(({ isMany }) => !isMany) ?? waiting.find(({ place }) => this.boards.isInView(place)) ?? waiting[0]
       if (!next || (this.isBlocked && !next.isMany)) break
       const { place, drawer, isMany, since } = next
       const { book } = place
@@ -714,7 +714,7 @@ export class BookField {
       this.isPulledFirst(shuffle.order) ||
       [...this.actors.values()].some((actor) => {
         if (!isAlone(actor)) return false
-        if (actor.isComingOut) return true
+        if (actor.isComingOut || actor.isAtDrawer) return true
         // A book that is still in its row takes a lane in front of this group later.
         if (actor.mode === 'flight' && actor.isBehind && !actor.hasLane) return false
         // The hand comes out first, unless a book of the last plan is still in front of it.
@@ -1021,7 +1021,7 @@ export class BookField {
 
   /** All books in the lanes wait for their gaps. A book that is still in its row can be the reason, so it must come out. */
   private isLaneStuck(actor: Actor): boolean {
-    return !this.shuffle && [...this.actors.values()].every((other) => other === actor || !other.isClear || !isAlone(other) || other.isWaitingForGap)
+    return !this.shuffle && !actor.isAtDrawer && [...this.actors.values()].every((other) => other === actor || !other.isClear || !isAlone(other) || other.isWaitingForGap)
   }
 
   /** The flights that waited for the user look at their way again. */
