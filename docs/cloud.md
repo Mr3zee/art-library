@@ -229,18 +229,20 @@ library.example {
 | `gateway` | Reads `X-Forwarded-For` only from the networks in `GATEWAY_TRUSTED_PROXIES`, with the same rules (C1) | Set it to the address of the Docker bridge |
 | `library` | Counts attempts for a user name, for a source, and for the instance. The gateway sends the source in the request (C1). | |
 
-**One source can't block the sign-in of the others.** It has 30 attempts in 1 minute, and the instance has 600, see
-[Attempt limits](architecture.md#attempt-limits). What remains:
+**One IPv4 address can't block the sign-in of the others.** It has 30 attempts in 1 minute, and the instance has 600, see
+[Attempt limits](architecture.md#attempt-limits). With IPv6, five networks with 64 bits use up the limit of their network with 48
+bits. Some providers put many customers into one such network, and these customers can block each other. What remains:
 
 | Attack | What it needs | Answer |
 |---|---|---|
-| Block the sign-in and the registration of all users | 20 IPv4 addresses for 1 minute. About 300 addresses for a longer time, because each one has 30 failures in 15 minutes. With IPv6, about 75 networks with 48 bits. | A block of the networks in the firewall, or a limit in the proxy. Existing sessions continue. |
-| Block the sign-in of one known user | 10 wrong passwords in 15 minutes, from any source | None (D-054). Existing sessions continue, also for a change of the password. |
+| Block the sign-in and the registration of all users | For 1 minute: 20 IPv4 addresses, or 4 IPv6 networks with 48 bits. For a longer time: 300 addresses or 60 networks, because of the limit of failures in 15 minutes. One provider has thousands of such networks. | A block of the networks in the firewall, or a limit in the proxy. Existing sessions continue. |
+| Block the sign-in of one known user | 10 wrong passwords in 15 minutes, from any source | The user can still sign in from the places of the last 5 sign-ins. Existing sessions continue. After a restart and in a new place, the block works (D-054). |
 | Create many accounts in the mode `open` | 20 accounts in 1 day for each address | The mode `invite` |
-| Many requests without a password | One source | The proxy (D-055) |
+| Many requests without a password | Many sources | 5 requests in 1 second for each source. A block in the firewall. |
 
 Caddy uses the network of the host. With a published port of Docker, an IPv6 client can get the address of the bridge as
-its source, and then all these clients share one limit.
+its source, and then all these clients share one limit. With the complete Docker network in `GATEWAY_TRUSTED_PROXIES`, such a client
+could write any source, so the list has only the address of the proxy.
 
 ### Firewall
 
@@ -273,7 +275,7 @@ private network.
 | Attack | Protection | What remains |
 |---|---|---|
 | Large volume | The protection of Hetzner is free and automatic. | It filters traffic, not requests. |
-| Many requests to the web app | The limits for passwords, the time and size limits of the gateway | One server has a limit. Other requests have no limit for each source (D-055). |
+| Many requests to the web app | The limits for passwords and for public requests, the time and size limits of the gateway | One server has a limit. Files of the web app and requests with a valid session have no limit for each source. |
 | Many signatures to check | The limits of [federation](federation.md#limits), and a memory and processor limit for the container | New contacts wait. Friends with a known key continue. |
 | Many expensive calls of one account | The limits for each account, see [Limits for one account](#limits-for-one-account) | D-027, D-031, D-032 |
 

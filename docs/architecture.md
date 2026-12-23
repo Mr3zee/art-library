@@ -340,11 +340,14 @@ The gateway finds the source of each request, for the limits only:
 - At a text that isn't an address, it stops too. The source is then the proxy that sent the text.
 - `Forwarded`, `X-Real-IP`, and other headers have no effect. Caddy, nginx, and Traefik don't set `Forwarded`, and they can pass
   it on from a stranger.
-- The configuration can't trust all addresses (`0.0.0.0/0`, `::/0`).
+- A trusted network has at least the prefix `/8` for IPv4 and `/16` for IPv6. So a mistake can't trust all addresses.
+- The log has an error every 10 minutes while requests show a wrong setup: a private address that isn't trusted sends
+  `X-Forwarded-For`, or a trusted proxy sends a request with a password without a valid address.
 - An IPv4 address counts as one source. An IPv6 address counts as its network with 64 bits, and the network with 48 bits has an
-  own limit. The federation port uses the same rule. An IPv4 address inside IPv6 counts as IPv4.
-- A source never appears in a log, a trace, or a metric, and no service stores it. `library` keeps it in memory until the end
-  of the longest time span.
+  own limit. The federation port uses the same rule. An IPv4 address inside IPv6 counts as
+  IPv4, also with the prefix `64:ff9b::/96` of NAT64.
+- A source never appears in a log, a trace, or a metric, and no service writes it to a database. `library` keeps it in memory
+  for at most 1 day, and the sources of the last sign-ins of a user name for 30 days.
 
 ### Attempt limits
 
@@ -353,20 +356,46 @@ the password, and registration have separate counts.
 
 | Limit | Sign-in and change of the password | Registration |
 |---|---|---|
-| One user name, all sources | 10 in 15 minutes. A success deletes the count. | The same |
+| One user name, all sources without the remembered ones | 10 in 15 minutes. A success deletes the count. | The same |
+| One user name and one remembered source | 10 in 15 minutes. A success deletes the count. | |
 | Failures of one source | 30 in 15 minutes | 20 in 1 hour. A wrong invite code and a user name that another account has are failures. |
 | New accounts of one source | | 20 in 1 day |
 | All attempts of one source, also the successful ones | 30 in 1 minute | The same |
 | All attempts of the instance | 600 in 1 minute | The same |
 
 - An IPv6 network with 48 bits has 5 times the limit of a source.
+- `library` remembers the last 5 sources with a successful sign-in for each user name, for 30 days. So wrong passwords of a
+  stranger don't lock a user out at these places. The other limits still apply. A restart deletes the list, and in a new place the
+  user has the limit for all sources.
+- A user with the same source as another one can find out that this source is remembered. Everybody else gets the same answers as
+  without it.
 - A success isn't a failure of the source. But it doesn't delete the other failures, because a stranger can have an own account.
-- An attempt over a limit doesn't count.
+- An attempt over a limit doesn't count. An attempt that fails because of the service, for example without a database, counts only
+  for the limits of 1 minute. A canceled one counts.
+- The time spans use a monotonic clock, so a change of the system time doesn't make a block longer.
 - The limit of the instance protects the processor. One source can't reach it.
 - The answer is the same for each limit, and for a user name that doesn't exist. It comes before the check of the account.
 - Each count keeps at most 10,000 names or sources. Above it, the count forgets the one with the oldest last attempt.
 - Requests without a source share one limit.
-- The gateway has no limit for the number of other requests of a source.
+
+### Limit of public requests
+
+The gateway counts the requests of a source that have no valid session. Each source has 300 at once and gets 5 more in each
+second. An IPv6 network with 48 bits has 5 times as many. The answer is the same 429 `TOO_MANY_REQUESTS`.
+
+| Request | Counts |
+|---|---|
+| `GET /instance`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /.well-known/art-library` | Yes |
+| A route with a session, and the cookie is wrong or its session ended | Yes. The check costs a transaction, so over the limit the gateway doesn't ask `library`. |
+| A route with a session, without a cookie | No. It costs nothing. |
+| A valid session | No |
+| `GET /health`, `GET /ready` | No. A flood must not make a health check fail. |
+| The files of the web app | No |
+
+- 300 requests are two pages with 150 covers whose session ended.
+- The gateway keeps the hashes of 10,000 tokens that were valid at their last use. They only skip the limit, and `library` still checks
+  each request. So a stranger at the same address doesn't stop a user who is signed in. After a restart, this needs one successful
+  request.
 
 ### Library
 

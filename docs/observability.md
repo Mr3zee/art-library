@@ -102,6 +102,7 @@ new version of a library can't add one. All exporters get the data after this st
 | Resource | `service.name`, `service.version`, `service.instance.id`, `deployment.environment.name`, `telemetry.sdk.*` |
 
 - `source` is `open_library`, `google_books`, `covers`, or `other`.
+- The label `source` is a source of books. Never use it for the source address of a request.
 - A new label of a metric needs an entry in the list. Without it, the label disappears without an error.
 - The services have no spans for the database. A span of a database library has no statement, because its library isn't in the
   list.
