@@ -101,4 +101,5 @@ A round does these tasks:
 |---|---|---|
 | M1 | WP2, WP3, WP4, WP6a | Done |
 | M2 | S2, F1 to F6 | Backend part done. The web part waits for WP5b-2: D-005, D-007, D-016, and the `ws` override in `web`. |
+| M3 | The development process: a quick and a full tier of the browser tests, free ports, one command for a new worktree, unique debt IDs with a check, cleanup of Docker resources of one project, `CLAUDE.md` with the rules for agents | In progress |
 
