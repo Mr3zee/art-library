@@ -1,9 +1,25 @@
 package io.github.mr3zee.artlibrary.common.federation
 
+import com.google.common.net.InternetDomainName
+
 /**
  * The domain of an instance, or the host of an endpoint. A value that exists as an object passed all checks of [parse].
  */
 class FederationDomain private constructor(private val text: String) {
+    /**
+     * The name under a public suffix, for example `example.org` for `a.b.example.org`. One owner can make any number of
+     * names under it. The names come from the Public Suffix List in Guava, with its private part. The last label is the suffix
+     * when the list doesn't have it. A public suffix is its own registrable domain.
+     */
+    val registrable: String by lazy {
+        val name = InternetDomainName.from(text)
+        when {
+            name.isUnderPublicSuffix -> name.topPrivateDomain().toString()
+            name.hasPublicSuffix() -> text
+            else -> text.split('.').takeLast(2).joinToString(".")
+        }
+    }
+
     override fun equals(other: Any?) = other is FederationDomain && text == other.text
     override fun hashCode() = text.hashCode()
     override fun toString() = text

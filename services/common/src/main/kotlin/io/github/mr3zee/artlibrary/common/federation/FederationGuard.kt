@@ -32,9 +32,10 @@ internal class FederationGuard(
 ) : CallGuard {
     private val verifier = RequestVerifier(ownDomain, peers, clock, nonces)
     private val failuresOfSource = RateLimiter<String>(FAILURES_OF_SOURCE, 1.minutes, clock)
+    private val failuresOfSite = RateLimiter<String>(FAILURES_OF_SITE, 1.minutes, clock)
     private val allFailures = RateLimiter<Unit>(FAILURES_IN_TOTAL, 1.minutes, clock)
     private val callsOfDomain = RateLimiter<FederationDomain>(CALLS_OF_DOMAIN, 1.minutes, clock)
-    private val logLines = RateLimiter<Unit>(LOG_LINES, 1.minutes, clock)
+    private val log = LimitedLog(LoggerFactory.getLogger(FederationGuard::class.java), clock)
     private val rejected = telemetry.getMeter("io.github.mr3zee.artlibrary.federation")
         .counterBuilder("artlibrary.federation.rejected_requests")
         .setDescription("Requests of other instances that failed a check").build()
@@ -45,31 +46,45 @@ internal class FederationGuard(
      */
     override fun start(headers: Metadata, address: SocketAddress?): GuardDecision.Reject? {
         if (!sourceLimits) return null
-        val wait = failuresOfSource.tryAcquire(sources.of(headers, address)) ?: return null
-        return rateLimited(wait)
+        val source = sources.of(headers, address)
+        failuresOfSource.tryAcquire(source.address)?.let { return rateLimited(it) }
+        failuresOfSite.tryAcquire(source.site)?.let { wait ->
+            failuresOfSource.giveBack(source.address)
+            return rateLimited(wait)
+        }
+        return null
     }
 
     override fun check(call: IncomingCall): GuardDecision {
         val source = if (sourceLimits) sources.of(call.headers, call.address) else null
-        val verification = verifier.verify(call.path, call.headers, call.message)
+        val verification = verifier.verify(call.path, call.headers, call.message, ::refuse)
         if (verification is Verification.Unproven) return reject(verification, source)
         verification as Verification.Proven
-        if (source != null) failuresOfSource.giveBack(source)
-
-        val domain = verification.caller.domain
         val sign = { answer: AnswerSummary -> verification.binding.sign(ownKey(), answer) }
         if (verification is Verification.Unusable) {
             count(CheckStep.NONCE)
             if (verification.isFull) return rateLimited(1.minutes, sign)
             return GuardDecision.Reject(Status.UNAUTHENTICATED, sign = sign)
         }
-        if (!peers.isAllowed(domain)) return signedError(FederationError.INSTANCE_NOT_ALLOWED, sign)
-        callsOfDomain.tryAcquire(domain)?.let { wait -> return rateLimited(wait, sign) }
+        if (verification is Verification.Refused) {
+            return signedError(verification.refusal.error, sign, verification.refusal.wait)
+        }
+        // Only a call without any problem gives the token of its source back.
+        if (source != null) {
+            failuresOfSource.giveBack(source.address)
+            failuresOfSite.giveBack(source.site)
+        }
+        val domain = verification.caller.domain
         val release = capacity.tryAcquire(domain, peers.isKnown(domain), call.path) ?: return rateLimited(null, sign)
         return GuardDecision.Accept(verification.caller, release, sign)
     }
 
-    private fun reject(verification: Verification.Unproven, source: String?): GuardDecision.Reject {
+    private fun refuse(caller: VerifiedCaller): Refusal? {
+        callsOfDomain.tryAcquire(caller.domain)?.let { return Refusal(FederationError.RATE_LIMITED, it) }
+        return if (peers.isAllowed(caller.domain)) null else Refusal(FederationError.INSTANCE_NOT_ALLOWED)
+    }
+
+    private fun reject(verification: Verification.Unproven, source: Source?): GuardDecision.Reject {
         count(verification.step)
         return when (verification.step) {
             CheckStep.DESTINATION -> withReason(FederationReason.WRONG_DESTINATION)
@@ -89,14 +104,14 @@ internal class FederationGuard(
         },
     )
 
-    /** Runs after the answer, so its time shows nothing to the caller. */
-    private fun afterFailure(verification: Verification.Unproven, source: String?) {
+    /** Runs after the answer, so its time shows nothing to the caller. [loads] hides if the key is missing. */
+    private fun afterFailure(verification: Verification.Unproven, source: Source?) {
         val domain = verification.claimed ?: return
-        verification.failure?.let { log.error("The keys of other instances aren't available", it) }
+        verification.failure?.let { e -> log.write { error("The keys of other instances aren't available", e) } }
         val isBelowTotal = allFailures.tryAcquire(Unit) == null
         // The domain passed the check of its form, so it can't change the structure of the log.
-        if (logLines.tryAcquire(Unit) == null) log.warn("A request in the name of {} has no valid signature", domain)
-        if (isBelowTotal && verification.isKeyMissing) loads.request(domain, source)
+        log.write { warn("A request in the name of {} has no valid signature", domain) }
+        if (isBelowTotal) loads.signatureFailed(domain, source?.site, verification.isKeyMissing)
     }
 
     private fun rateLimited(wait: Duration?, sign: ((AnswerSummary) -> Metadata)? = null): GuardDecision.Reject =
@@ -109,11 +124,10 @@ internal class FederationGuard(
 
     companion object {
         const val FAILURES_OF_SOURCE = 60
+        const val FAILURES_OF_SITE = 300
         const val FAILURES_IN_TOTAL = 600
         const val CALLS_OF_DOMAIN = 600
-        private const val LOG_LINES = 10
         private val STEP = AttributeKey.stringKey("step")
-        private val log = LoggerFactory.getLogger(FederationGuard::class.java)
     }
 }
 
@@ -121,44 +135,47 @@ internal class FederationGuard(
  * The places for calls with a valid signature. Domains without a friendship can use only a part of them, so they can't
  * stop the friends.
  *
- * @param perDomain the calls at the same time for one domain
+ * @param perDomain the calls at the same time for one domain with a friendship
+ * @param perStranger the calls at the same time for one registrable domain without a friendship
  * @param librariesOfDomain the library streams at the same time for one domain
  */
 internal class CallCapacity(
     private val total: Int = 128,
     private val strangers: Int = total / 2,
     private val perDomain: Int = 32,
+    private val perStranger: Int = 8,
     private val librariesOfDomain: Int = 4,
 ) {
     private var used = 0
     private var usedByStrangers = 0
-    private val calls = HashMap<FederationDomain, Int>()
-    private val libraries = HashMap<FederationDomain, Int>()
+    private val calls = HashMap<String, Int>()
+    private val libraries = HashMap<String, Int>()
 
     /** Returns the function that gives the place back, or `null` without a free place. */
     @Synchronized
     fun tryAcquire(domain: FederationDomain, isKnown: Boolean, path: String): (() -> Unit)? {
         val isLibrary = path == "/${FederationLimits.READ_LIBRARY}"
         if (used >= total || !isKnown && usedByStrangers >= strangers) return null
-        if ((calls[domain] ?: 0) >= perDomain) return null
-        if (isLibrary && (libraries[domain] ?: 0) >= librariesOfDomain) return null
+        val owner = domain.owner(isKnown)
+        if ((calls[owner] ?: 0) >= (if (isKnown) perDomain else perStranger)) return null
+        if (isLibrary && (libraries[owner] ?: 0) >= librariesOfDomain) return null
         used++
         if (!isKnown) usedByStrangers++
-        calls.merge(domain, 1, Int::plus)
-        if (isLibrary) libraries.merge(domain, 1, Int::plus)
-        return { release(domain, isKnown, isLibrary) }
+        calls.merge(owner, 1, Int::plus)
+        if (isLibrary) libraries.merge(owner, 1, Int::plus)
+        return { release(owner, isKnown, isLibrary) }
     }
 
     @Synchronized
-    private fun release(domain: FederationDomain, isKnown: Boolean, isLibrary: Boolean) {
+    private fun release(owner: String, isKnown: Boolean, isLibrary: Boolean) {
         used--
         if (!isKnown) usedByStrangers--
-        calls.removeOne(domain)
-        if (isLibrary) libraries.removeOne(domain)
+        calls.removeOne(owner)
+        if (isLibrary) libraries.removeOne(owner)
     }
 
-    private fun HashMap<FederationDomain, Int>.removeOne(domain: FederationDomain) {
-        computeIfPresent(domain) { _, count -> if (count == 1) null else count - 1 }
+    private fun HashMap<String, Int>.removeOne(owner: String) {
+        computeIfPresent(owner) { _, count -> if (count == 1) null else count - 1 }
     }
 
     @get:Synchronized

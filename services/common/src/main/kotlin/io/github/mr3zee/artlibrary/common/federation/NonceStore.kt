@@ -10,21 +10,24 @@ import kotlin.time.Duration.Companion.seconds
  * A full store accepts no new nonce. It never forgets a nonce too early, because then a second use is possible.
  *
  * @param strangers the limit for all domains without a friendship together. The rest is only for the other domains.
+ * @param perStranger the limit for one registrable domain without a friendship. Otherwise one owner with some subdomains
+ *   takes the places of all strangers.
  */
 internal class NonceStore(
     private val clock: FederationClock,
     private val total: Int = 100_000,
     private val strangers: Int = total / 2,
     private val perDomain: Int = 10_000,
+    private val perStranger: Int = 200,
 ) {
     enum class Result { NEW, REPEATED, FULL }
 
     private data class Entry(val domain: FederationDomain, val nonce: String)
-    private class Origin(val time: Long, val isKnown: Boolean)
+    private class Origin(val time: Long, val owner: String, val isKnown: Boolean)
 
     /** In the order of the time. */
     private val entries = LinkedHashMap<Entry, Origin>()
-    private val countOfDomain = HashMap<FederationDomain, Int>()
+    private val countOfOwner = HashMap<String, Int>()
     private var strangerCount = 0
 
     @Synchronized
@@ -33,10 +36,13 @@ internal class NonceStore(
         removeOld(now)
         val entry = Entry(domain, nonce)
         if (entry in entries) return Result.REPEATED
-        val count = countOfDomain[domain] ?: 0
-        if (entries.size >= total || count >= perDomain || !isKnown && strangerCount >= strangers) return Result.FULL
-        entries[entry] = Origin(now, isKnown)
-        countOfDomain[domain] = count + 1
+        val owner = domain.owner(isKnown)
+        val count = countOfOwner[owner] ?: 0
+        val isFull = entries.size >= total || count >= (if (isKnown) perDomain else perStranger) ||
+            !isKnown && strangerCount >= strangers
+        if (isFull) return Result.FULL
+        entries[entry] = Origin(now, owner, isKnown)
+        countOfOwner[owner] = count + 1
         if (!isKnown) strangerCount++
         return Result.NEW
     }
@@ -44,10 +50,10 @@ internal class NonceStore(
     private fun removeOld(now: Long) {
         val oldest = entries.iterator()
         while (oldest.hasNext()) {
-            val (entry, origin) = oldest.next()
+            val origin = oldest.next().value
             if (now - origin.time <= KEEP_TIME.inWholeNanoseconds) return
             oldest.remove()
-            countOfDomain.computeIfPresent(entry.domain) { _, count -> if (count == 1) null else count - 1 }
+            countOfOwner.computeIfPresent(origin.owner) { _, count -> if (count == 1) null else count - 1 }
             if (!origin.isKnown) strangerCount--
         }
     }
@@ -60,3 +66,6 @@ internal class NonceStore(
         val KEEP_TIME: Duration = 10.minutes + 10.seconds
     }
 }
+
+/** The text that the limits after a valid signature count: the domain of a friend, and the registrable domain of a stranger. */
+internal fun FederationDomain.owner(isKnown: Boolean): String = if (isKnown) "friend $this" else "stranger $registrable"

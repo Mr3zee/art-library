@@ -36,7 +36,7 @@ class DocumentLoaderTest {
         time: Duration = 20.seconds,
         trusted: TestCertificate = certificate,
     ): DocumentLoad = HttpsDocumentLoader(
-        EndpointResolver(allowed, { emptySet() }, { addresses }), listOf(trusted.certificate), port, time,
+        EndpointResolver(allowed, { OwnAddresses.NotChecked }, { addresses }), listOf(trusted.certificate), port, time,
     ).use { runBlocking { it.load(host) } }
 
     private fun <T> withServer(

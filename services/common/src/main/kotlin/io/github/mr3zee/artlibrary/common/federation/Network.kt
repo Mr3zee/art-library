@@ -42,21 +42,29 @@ internal fun parseAddress(text: String): InetAddress? =
     if ('%' !in text && InetAddresses.isInetAddress(text)) InetAddresses.forString(text) else null
 
 /**
- * Finds the source address of a call. The header `x-forwarded-for` counts only when the other end of the connection is
- * one of [trustedProxies].
+ * The source of a call.
+ *
+ * @property address the IPv4 address, or the IPv6 network with 64 bits, which is one home or one server
+ * @property site the IPv4 address, or the IPv6 network with 48 bits. One customer often gets all 65,536 networks in it.
+ */
+internal data class Source(val address: String, val site: String)
+
+/**
+ * Finds the source of a call. The header `x-forwarded-for` counts only when the other end of the connection is one of
+ * [trustedProxies].
  */
 internal class SourceAddresses(private val trustedProxies: List<Network>) {
-    /** Returns a text for one source. All addresses of one IPv6 network with 64 bits are one source. */
-    fun of(headers: Metadata, connection: SocketAddress?): String {
-        var source = (connection as? InetSocketAddress)?.address ?: return "unknown"
+    fun of(headers: Metadata, connection: SocketAddress?): Source {
+        var source = (connection as? InetSocketAddress)?.address ?: return Source("unknown", "unknown")
         val forwarded = headers.getAll(FORWARDED_FOR)?.flatMap { it.split(',') }.orEmpty()
         // Each proxy adds the address of its client at the end. A stranger can write only the first ones.
         for (text in forwarded.asReversed()) {
             if (trustedProxies.none { source in it }) break
             source = parseAddress(text.trim()) ?: break
         }
-        if (source is Inet4Address) return source.hostAddress
-        return InetAddress.getByAddress(source.address.copyOf(8).copyOf(16)).hostAddress
+        if (source is Inet4Address) return Source(source.hostAddress, source.hostAddress)
+        fun network(bytes: Int) = InetAddress.getByAddress(source.address.copyOf(bytes).copyOf(16)).hostAddress
+        return Source("${network(8)}/64", "${network(6)}/48")
     }
 
     private companion object {

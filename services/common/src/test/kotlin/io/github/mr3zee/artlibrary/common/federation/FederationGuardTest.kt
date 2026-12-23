@@ -33,12 +33,12 @@ class FederationGuardTest {
             setKeys(stranger, callerKey.publicKey)
         }
         val loads = mutableListOf<Pair<FederationDomain, String?>>()
+        var failures = 0
         val guard = FederationGuard(
             RECEIVER, { receiverKey }, peers ?: memory,
-            object : DocumentLoads {
-                override fun request(domain: FederationDomain, source: String?) {
-                    loads += domain to source
-                }
+            { domain, source, isKeyMissing ->
+                failures++
+                if (isKeyMissing) loads += domain to source
             },
             SourceAddresses(listOf(checkNotNull(Network.parse("127.0.0.1")))), sourceLimits, OpenTelemetry.noop(), clock,
             nonces(clock),
@@ -176,6 +176,67 @@ class FederationGuardTest {
         assertTrue("CLOCK_SKEW" in check(call).answer())
     }
 
+    /** A second use, a blocked domain, and a full store cost a check and a signature, so they have the limit too. */
+    @Test
+    fun limitsAlsoTheRefusedCallsOfADomain() {
+        val limited = "RESOURCE_EXHAUSTED {art-library-reason=RATE_LIMITED, art-library-retry-after=60} true"
+        with(Fixture()) {
+            val call = request()
+            repeat(600) { check(call) }
+            assertEquals(limited, check(call).answer())
+        }
+        with(Fixture()) {
+            memory.setAllowed(friend, false)
+            repeat(600) { assertTrue("INSTANCE_NOT_ALLOWED" in check(request()).answer()) }
+            assertEquals(limited, check(request()).answer())
+        }
+    }
+
+    @Test
+    fun storesNoNonceOfARefusedCall(): Unit = with(Fixture(nonces = { NonceStore(it, total = 1_000) })) {
+        memory.setAllowed(friend, false)
+        val blocked = request()
+        assertTrue("INSTANCE_NOT_ALLOWED" in check(blocked).answer())
+        memory.setAllowed(friend, true)
+        check(blocked).accept().onEnd()
+        repeat(598) { check(request()).accept().onEnd() }
+        val limited = request()
+        assertTrue("RATE_LIMITED" in check(limited).answer())
+        clock.advance(1.minutes)
+        check(limited).accept().onEnd()
+    }
+
+    @Test
+    fun givesTheTokenOfASourceBackOnlyForAGoodCall() {
+        for (isBlocked in listOf(true, false)) with(Fixture(sourceLimits = true)) {
+            memory.setAllowed(friend, !isBlocked)
+            val call = request()
+            repeat(61) { check(call) }
+            assertTrue("retry-after=60} false" in check(request(stranger)).answer(), "blocked: $isBlocked")
+        }
+    }
+
+    /** The owner of one name makes any number of names under it. */
+    @Test
+    fun letsNoStrangerTakeTheNoncesOfOthers(): Unit = with(Fixture()) {
+        val names = List(5) { domain("n$it.evil.example") }
+        for (name in names) memory.setKeys(name, callerKey.publicKey)
+        repeat(2_000) { index ->
+            val decision = check(request(names[index % names.size]))
+            if (decision is GuardDecision.Accept) decision.onEnd()
+            assertEquals(index < 200, decision is GuardDecision.Accept)
+        }
+        check(request(stranger)).accept()
+    }
+
+    @Test
+    fun limitsTheFailuresOfAnIpv6Site(): Unit = with(Fixture(sourceLimits = true)) {
+        val answers = List(301) { check(request(unknown, source = "2a00:1:2:${(it / 50).toString(16)}::1")).answer() }
+        assertEquals(300, answers.count { it == "UNAUTHENTICATED {} false" })
+        assertTrue("RATE_LIMITED" in answers.last())
+        check(request(source = "2a00:1:3::1")).accept()
+    }
+
     @Test
     fun rejectsCallsWithAFullNonceStore(): Unit = with(Fixture(nonces = { NonceStore(it, total = 4, strangers = 2) })) {
         repeat(2) { check(request(stranger)).accept() }
@@ -252,6 +313,8 @@ class FederationGuardTest {
     fun loadsADocumentOnlyForAMissingKeyAndAfterTheAnswer(): Unit = with(Fixture()) {
         check(request(sentMessage = byteArrayOf(2)))
         assertEquals(emptyList(), loads)
+        // The limits of the loads count this failure too.
+        assertEquals(1, failures)
         val rejection = assertIs<GuardDecision.Reject>(guard.check(request(unknown)))
         assertEquals(emptyList(), loads)
         rejection.afterAnswer()

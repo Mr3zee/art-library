@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.common.federation
 
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.grpc.Metadata
 import java.io.DataInputStream
 import java.io.IOException
 import java.io.InputStream
@@ -82,5 +83,37 @@ internal class FrameProxy(
 
     private companion object {
         const val PREFACE_BYTES = 24
+    }
+}
+
+/** The bytes of a client that ignores the limits which the server announces. */
+internal object Http2 {
+    fun preface(): ByteArray = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".encodeToByteArray() + Frame(4, 0, 0, ByteArray(0)).toByteArray()
+
+    /** The headers of a call, in one or more frames of at most 16 KiB. */
+    fun request(stream: Int, method: String, headers: Metadata): ByteArray {
+        val fields = listOf(
+            ":method" to "POST", ":scheme" to "http", ":path" to "/$method", ":authority" to "b.example",
+            "content-type" to "application/grpc", "te" to "trailers",
+        ) + headers.keys().flatMap { name -> headers.getAll(Metadata.Key.of(name, Metadata.ASCII_STRING_MARSHALLER))!!.map { name to it } }
+        val parts = fields.fold(ByteArray(0)) { all, (name, value) -> all + byteArrayOf(0) + hpackText(name) + hpackText(value) }
+            .toList().chunked(16_384)
+        return parts.foldIndexed(ByteArray(0)) { index, all, part ->
+            val end = if (index == parts.lastIndex) 4 else 0
+            all + Frame(if (index == 0) Frame.HEADERS else 9, end, stream, part.toByteArray()).toByteArray()
+        }
+    }
+
+    /** A text without the Huffman code: the length with a prefix of 7 bits (RFC 7541, section 5.1), then the bytes. */
+    private fun hpackText(text: String): ByteArray {
+        val bytes = text.encodeToByteArray()
+        if (bytes.size < 127) return byteArrayOf(bytes.size.toByte()) + bytes
+        var rest = bytes.size - 127
+        var length = byteArrayOf(127)
+        while (rest >= 128) {
+            length += (rest % 128 + 128).toByte()
+            rest /= 128
+        }
+        return length + rest.toByte() + bytes
     }
 }

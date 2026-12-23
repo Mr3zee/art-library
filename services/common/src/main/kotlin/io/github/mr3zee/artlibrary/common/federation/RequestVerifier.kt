@@ -25,6 +25,13 @@ internal sealed interface Verification {
         val binding: AnswerBinding
     }
 
+    /** The rules after the signature refused the call. Its nonce isn't stored. */
+    class Refused(
+        override val caller: VerifiedCaller,
+        override val binding: AnswerBinding,
+        val refusal: Refusal,
+    ) : Proven
+
     /** All checks passed. */
     class Valid(override val caller: VerifiedCaller, override val binding: AnswerBinding) : Proven
 
@@ -35,6 +42,9 @@ internal sealed interface Verification {
         val isFull: Boolean,
     ) : Proven
 }
+
+/** @property wait the time after which the caller can try again */
+internal class Refusal(val error: FederationError, val wait: Duration? = null)
 
 /**
  * Checks a request completely: the format, the destination, the time, the content, the signature, and the nonce. This is
@@ -56,8 +66,17 @@ internal class RequestVerifier(
     private fun dummyKey(isSlow: Boolean): InstancePublicKey =
         generateSequence { InstanceKey.generate().publicKey }.first { it.isSlow == isSlow }
 
-    /** @param path the path of the call, with `/` at the start */
-    fun verify(path: String, headers: Metadata, message: ByteArray): Verification {
+    /**
+     * @param path the path of the call, with `/` at the start
+     * @param refuse the limit of the domain and the rules of the administrator. They come before the nonce, so a refused
+     *   call takes no place in the store, and each second use counts for the limit.
+     */
+    fun verify(
+        path: String,
+        headers: Metadata,
+        message: ByteArray,
+        refuse: (VerifiedCaller) -> Refusal?,
+    ): Verification {
         val signature = RequestSignature.parse(headers) ?: return Verification.Unproven(CheckStep.FORMAT)
         if (signature.destination != ownDomain.toString()) return Verification.Unproven(CheckStep.DESTINATION)
         val parameters = signature.parameters
@@ -85,6 +104,7 @@ internal class RequestVerifier(
 
         val caller = VerifiedCaller(domain, key)
         val binding = AnswerBinding(domain, ownDomain, path, parameters.nonce)
+        refuse(caller)?.let { return Verification.Refused(caller, binding, it) }
         return when (nonces.add(domain, parameters.nonce, peers.isKnown(domain))) {
             NonceStore.Result.NEW -> Verification.Valid(caller, binding)
             NonceStore.Result.REPEATED -> Verification.Unusable(caller, binding, isFull = false)

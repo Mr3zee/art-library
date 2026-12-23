@@ -1,9 +1,6 @@
 package io.github.mr3zee.artlibrary.common.federation
 
 import io.grpc.Metadata
-import kotlinx.coroutines.async
-import kotlinx.coroutines.test.runCurrent
-import kotlinx.coroutines.test.runTest
 import java.net.InetSocketAddress
 import kotlin.random.Random
 import kotlin.test.Test
@@ -40,6 +37,26 @@ class FederationPartsTest {
         )) assertNull(FederationDomain.parse(text), text)
     }
 
+    /** The names under a public suffix have one owner. The names are from the Public Suffix List. */
+    @Test
+    fun findsTheRegistrableDomain() {
+        val expected = mapOf(
+            "example.org" to "example.org",
+            "a.b.example.org" to "example.org",
+            "a.example.co.uk" to "example.co.uk",
+            "co.uk" to "co.uk",
+            // The private part: two users of a dynamic DNS service are two owners.
+            "kim.duckdns.org" to "kim.duckdns.org",
+            "a.kim.duckdns.org" to "kim.duckdns.org",
+            "duckdns.org" to "duckdns.org",
+            "a.b.evil.example" to "evil.example",
+            "a.b.xn--p1ai" to "b.xn--p1ai",
+            "a.b.c.unknown-suffix" to "c.unknown-suffix",
+            "${"a.".repeat(126)}b" to "a.b",
+        )
+        for ((name, registrable) in expected) assertEquals(registrable, domain(name).registrable, name)
+    }
+
     @Test
     fun readsNetworks() {
         val network = assertNotNull(Network.parse("10.128.0.0/9"))
@@ -59,7 +76,7 @@ class FederationPartsTest {
         fun source(connection: String, vararg forwarded: String): String {
             val headers = Metadata()
             forwarded.forEach { headers.put(Metadata.Key.of("x-forwarded-for", Metadata.ASCII_STRING_MARSHALLER), it) }
-            return sources.of(headers, InetSocketAddress(parseAddress(connection), 1))
+            return sources.of(headers, InetSocketAddress(parseAddress(connection), 1)).address
         }
         assertEquals("8.8.8.8", source("8.8.8.8", "9.9.9.9"))
         assertEquals("9.9.9.9", source("10.0.0.1", "9.9.9.9"))
@@ -100,14 +117,14 @@ class FederationPartsTest {
 
     @Test
     fun boundsTheNonceStore() {
-        val store = NonceStore(clock, total = 6, strangers = 3, perDomain = 2)
+        val store = NonceStore(clock, total = 6, strangers = 3, perDomain = 2, perStranger = 2)
         fun add(domain: FederationDomain, nonce: Int, isKnown: Boolean) = store.add(domain, nonce.toString(), isKnown)
         assertEquals(NonceStore.Result.NEW, add(a, 1, false))
         assertEquals(NonceStore.Result.REPEATED, add(a, 1, false))
         assertEquals(NonceStore.Result.NEW, add(b, 1, false))
         assertEquals(NonceStore.Result.NEW, add(a, 2, false))
-        // The limit of the domain, then the limit of all strangers, then the limit of all.
-        assertEquals(NonceStore.Result.FULL, add(a, 3, true))
+        // The limit of the stranger, then the limit of all strangers, then the limit of all.
+        assertEquals(NonceStore.Result.FULL, add(a, 3, false))
         assertEquals(NonceStore.Result.FULL, add(b, 2, false))
         val friends = List(3) { domain("f$it.example") }
         for (friend in friends) assertEquals(NonceStore.Result.NEW, add(friend, 1, true))
@@ -132,56 +149,6 @@ class FederationPartsTest {
         assertEquals(10, budget.free)
         assertFailsWith<IllegalStateException> { budget.release(1) }
         assertFailsWith<IllegalArgumentException> { budget.tryReserve(-1) }
-    }
-
-    @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
-    private fun drain(queue: DocumentLoadQueue): List<FederationDomain> {
-        val domains = mutableListOf<FederationDomain>()
-        runTest {
-            while (true) {
-                val next = async { queue.next() }
-                runCurrent()
-                if (!next.isCompleted) {
-                    next.cancel()
-                    break
-                }
-                domains += next.await()
-            }
-        }
-        return domains
-    }
-
-    @Test
-    fun limitsTheLoadsOfDocuments() {
-        val peers = InMemoryPeers()
-        val queue = DocumentLoadQueue(peers, clock)
-        peers.setKnown(a, true)
-        peers.setAllowed(b, false)
-        queue.request(b, null)
-        repeat(3) { queue.request(a, "1") }
-        assertEquals(listOf(a), drain(queue))
-
-        repeat(10) { queue.request(domain("s$it.example"), "1") }
-        assertEquals(5, drain(queue).size)
-        repeat(100) { queue.request(domain("t$it.example"), "$it") }
-        assertEquals(25, drain(queue).size)
-        // The reserved loads remain for known domains and for own users.
-        repeat(40) { peers.setKnown(domain("f$it.example"), true) }
-        repeat(20) { queue.request(domain("f$it.example"), "1") }
-        val own = (1..20).count { queue.requestForUser(domain("own$it.example")) }
-        assertEquals(9, own)
-        assertEquals(29, drain(queue).size)
-        assertFalse(queue.requestForUser(b))
-
-        clock.advance(1.minutes)
-        // A domain without a load because of a limit can try again. A domain with a load waits 5 minutes.
-        queue.request(domain("t99.example"), "1")
-        queue.request(domain("t0.example"), "1")
-        queue.request(a, null)
-        assertEquals(listOf(domain("t99.example")), drain(queue))
-        clock.advance(4.minutes)
-        queue.request(a, null)
-        assertEquals(listOf(a), drain(queue))
     }
 
     @Test

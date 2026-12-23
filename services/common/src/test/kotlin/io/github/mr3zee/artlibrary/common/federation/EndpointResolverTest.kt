@@ -16,9 +16,9 @@ class EndpointResolverTest {
 
     private fun address(text: String): InetAddress = checkNotNull(parseAddress(text)) { text }
 
-    private fun resolver(vararg addresses: InetAddress, allowPrivate: Boolean = false, own: Set<InetAddress> = emptySet()) =
+    private fun resolver(vararg addresses: InetAddress, allowPrivate: Boolean = false, own: Set<InetAddress>? = null) =
         EndpointResolver(
-            if (allowPrivate) setOf(AddressKind.PRIVATE, AddressKind.SHARED) else emptySet(), { own }, { addresses.toList() },
+            if (allowPrivate) setOf(AddressKind.PRIVATE, AddressKind.SHARED) else emptySet(), { own?.let(OwnAddresses::Known) ?: OwnAddresses.NotChecked }, { addresses.toList() },
         )
 
     private fun problem(resolver: EndpointResolver, port: Int = 443): EndpointException.Problem? = try {
@@ -103,6 +103,25 @@ class EndpointResolverTest {
     }
 
     @Test
+    fun rejectsEachAddressWithoutTheOwnOnes() {
+        val resolver = EndpointResolver(emptySet(), { OwnAddresses.NotKnown }, { listOf(public) })
+        assertEquals(EndpointException.Problem.OWN_ADDRESS_NOT_KNOWN, problem(resolver))
+        assertFailsWith<IllegalArgumentException> { OwnAddresses.Known(emptySet()) }
+    }
+
+    /** The services for virtual machines, also with the setting for private addresses. */
+    @Test
+    fun neverAllowsMetadataAddresses() {
+        for (text in listOf(
+            "169.254.169.254", "169.254.170.2", "169.254.170.23", "100.100.100.200", "192.0.0.192", "168.63.129.16",
+            "fd00:ec2::254", "fd00:ec2::23", "fd20:ce::254", "fd00:c1::a9fe:a9fe", "fd00:42::42",
+        )) {
+            assertEquals(AddressKind.METADATA, ForbiddenAddresses.kindOf(address(text).address), text)
+            assertEquals(EndpointException.Problem.FORBIDDEN_ADDRESS, problem(resolver(address(text), allowPrivate = true)), text)
+        }
+    }
+
+    @Test
     fun allowsOnlyPrivateAddressesWithTheSetting() {
         for (text in listOf("10.0.0.1", "192.168.1.1", "100.64.0.1", "fd00::1")) {
             assertNull(problem(resolver(address(text), allowPrivate = true)), text)
@@ -110,7 +129,7 @@ class EndpointResolverTest {
         for (text in listOf("127.0.0.1", "::1", "169.254.169.254", "fe80::1", "0.0.0.0", "224.0.0.1", "::10.0.0.1")) {
             assertEquals(EndpointException.Problem.FORBIDDEN_ADDRESS, problem(resolver(address(text), allowPrivate = true)), text)
         }
-        val fromSettings = EndpointResolver(allowPrivateAddresses = true) { emptySet() }
+        val fromSettings = EndpointResolver(allowPrivateAddresses = true) { OwnAddresses.NotChecked }
         // RFC 6761: `localhost` is always local. It needs a dot to be a domain.
         assertEquals(null, FederationDomain.parse("localhost"))
         assertEquals(EndpointException.Problem.NO_ADDRESS, runBlocking {
@@ -131,7 +150,7 @@ class EndpointResolverTest {
         assertEquals(EndpointException.Problem.NO_ADDRESS, problem(resolver()))
         assertEquals(
             EndpointException.Problem.NO_ADDRESS,
-            problem(EndpointResolver(emptySet(), { emptySet() }, { throw UnknownHostException(it) })),
+            problem(EndpointResolver(emptySet(), { OwnAddresses.NotChecked }, { throw UnknownHostException(it) })),
         )
     }
 
@@ -139,7 +158,7 @@ class EndpointResolverTest {
     @Test
     fun asksDnsOneTime() {
         val answers = ArrayDeque(listOf(listOf(public, address("8.8.4.4")), listOf(address("127.0.0.1"))))
-        val resolver = EndpointResolver(emptySet(), { emptySet() }, { answers.removeFirst() })
+        val resolver = EndpointResolver(emptySet(), { OwnAddresses.NotChecked }, { answers.removeFirst() })
         val endpoints = runBlocking { resolver.resolve(host, 8_443) }
         assertEquals(listOf(public, address("8.8.4.4")), endpoints.map { it.address })
         assertEquals(listOf("books.b.example:8443", "books.b.example:8443"), endpoints.map { it.toString() })

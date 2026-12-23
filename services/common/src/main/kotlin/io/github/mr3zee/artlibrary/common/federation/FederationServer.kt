@@ -87,11 +87,12 @@ internal fun federationServer(
     limits: (method: String) -> CallLimits = FederationLimits::of,
     unchecked: UncheckedLimits = FederationLimits.UNCHECKED,
     clock: FederationClock = FederationClock.System,
+    connection: ConnectionLimits = FederationLimits.CONNECTION,
     services: RpcServer.() -> Unit,
 ): GrpcServer {
     val executor = checkExecutor()
     val interceptor = GuardInterceptor(guard, limits, unchecked, clock, executor)
-    return ServerTransport.with(FederationServerFactory(host, telemetry, interceptor, executor)) {
+    return ServerTransport.with(FederationServerFactory(host, telemetry, interceptor, executor, connection)) {
         GrpcServer(port) {
             intercept(FederationErrorInterceptor)
             intercept(AuthorizationInterceptor(authorization))
@@ -118,13 +119,19 @@ private class FederationServerFactory(
     private val telemetry: OpenTelemetry,
     private val guard: GuardInterceptor,
     private val executor: Executor,
+    private val connection: ConnectionLimits,
 ) : ServerFactory {
     override fun create(port: Int, credentials: ServerCredentials): ServerBuilder<*> {
         val builder = NettyServerBuilder.forAddress(InetSocketAddress(host, port), credentials)
             .executor(executor)
-            .maxInboundMetadataSize(FederationLimits.REQUEST_HEADER_BYTES)
+            .maxInboundMetadataSize(FederationLimits.TRANSPORT_HEADER_BYTES)
             .maxInboundMessageSize(FederationLimits.REQUEST_BYTES)
             .maxConcurrentCallsPerConnection(FederationLimits.CALLS_PER_CONNECTION)
+            .maxConnectionIdle(connection.idle.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+            .maxConnectionAge(connection.age.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+            .maxConnectionAgeGrace(connection.grace.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+            .keepAliveTime(1, TimeUnit.MINUTES)
+            .addStreamTracerFactory(StreamReset.Factory)
             // The digest of a request covers the bytes without compression.
             .decompressorRegistry(DecompressorRegistry.emptyInstance().with(Codec.Identity.NONE, false))
             .fallbackHandlerRegistry(UnknownCalls(guard))
@@ -171,6 +178,11 @@ private class UnknownCalls(private val guard: GuardInterceptor) : HandlerRegistr
         .build()
 
     override fun lookupMethod(methodName: String, authority: String?): ServerMethodDefinition<*, *>? =
-        if (methodName.startsWith("$FEDERATION_PACKAGE.")) ServerMethodDefinition.create(method, guard.wrap(methodName, answer))
+        if (NAME.matches(methodName)) ServerMethodDefinition.create(method, guard.wrap(methodName, answer))
         else null
+
+    private companion object {
+        /** The signed answer has the name, so it must not be any text. */
+        val NAME = Regex(Regex.escape("$FEDERATION_PACKAGE.") + "[A-Za-z0-9._/]{1,200}")
+    }
 }

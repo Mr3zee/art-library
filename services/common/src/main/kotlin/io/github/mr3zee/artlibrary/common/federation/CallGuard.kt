@@ -4,6 +4,7 @@ import io.grpc.Context
 import io.grpc.Contexts
 import io.grpc.ForwardingServerCall.SimpleForwardingServerCall
 import io.grpc.Grpc
+import io.grpc.InternalMetadata
 import io.grpc.Metadata
 import io.grpc.ServerCall
 import io.grpc.ServerCallHandler
@@ -14,6 +15,7 @@ import org.slf4j.LoggerFactory
 import java.net.SocketAddress
 import java.util.concurrent.Executor
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
 
 /** Decides about each call of another instance. It runs on a thread of the server and must not wait for the network. */
 internal fun interface CallGuard {
@@ -90,6 +92,7 @@ internal class GuardInterceptor(
     private val executor: Executor,
 ) : ServerInterceptor {
     private val uncheckedCalls = UncheckedCalls(unchecked.calls)
+    private val log = LimitedLog(LoggerFactory.getLogger(GuardInterceptor::class.java), clock)
 
     /** [path] is the name that the caller sent, because the method can have another one. */
     fun wrap(path: String, handler: ServerCallHandler<ByteArray, ByteArray>) =
@@ -115,11 +118,13 @@ internal class GuardInterceptor(
         next: ServerCallHandler<ByteArray, ByteArray>,
     ): ServerCall.Listener<ByteArray> {
         val limit = limits(call.methodDescriptor.fullMethodName)
-        val answer = SignedCall(call, limit)
+        val answer = SignedCall(call, limit, log)
         val rejection = try {
             guard.start(headers, call.attributes.get(Grpc.TRANSPORT_ATTR_REMOTE_ADDR))
+                ?: GuardDecision.Reject(Status.RESOURCE_EXHAUSTED)
+                    .takeIf { size(path, call.authority, headers) > FederationLimits.REQUEST_HEADER_BYTES }
         } catch (e: Exception) {
-            log.error("The check at the start of a call failed", e)
+            log.write { error("The check at the start of a call failed", e) }
             generalRejection()
         }
         if (rejection != null) {
@@ -142,13 +147,14 @@ internal class GuardInterceptor(
         private val limit: CallLimits,
     ) : ServerCall.Listener<ByteArray>() {
         private val sequential = SynchronizationContext { _, e ->
-            log.error("A call of another instance failed", e)
+            log.write { error("A call of another instance failed", e) }
             end(Status.INTERNAL)
         }
         private var message: ByteArray? = null
         private var handler: ServerCall.Listener<ByteArray>? = null
         private var onEnd: () -> Unit = {}
         private var cancelTimer = startTimer(unchecked.time)
+        private val reset = StreamReset.current()
 
         private fun startTimer(time: Duration): () -> Unit = clock.schedule(time) {
             executor.execute { sequential.execute { end(Status.DEADLINE_EXCEEDED) } }
@@ -160,6 +166,8 @@ internal class GuardInterceptor(
             message = null
             call.close(status, trailers)
             handler?.onCancel()
+            // The end of the answer waits behind the messages. With a peer that doesn't read, it waits forever.
+            cancelTimer = clock.schedule(RESET_TIME) { reset?.run() }
         }
 
         fun evict() = executor.execute {
@@ -180,7 +188,7 @@ internal class GuardInterceptor(
             val decision = try {
                 guard.check(IncomingCall(path, headers, message, call.attributes.get(Grpc.TRANSPORT_ATTR_REMOTE_ADDR)))
             } catch (e: Exception) {
-                log.error("The check of a call failed", e)
+                log.write { error("The check of a call failed", e) }
                 generalRejection()
             }
             when (decision) {
@@ -205,8 +213,7 @@ internal class GuardInterceptor(
             this.handler = handler
             try {
                 handler.onMessage(message)
-            } catch (e: Exception) {
-                log.debug("A request isn't a valid message", e)
+            } catch (_: Exception) {
                 return end(Status.INVALID_ARGUMENT)
             }
             handler.onHalfClose()
@@ -254,7 +261,14 @@ internal class GuardInterceptor(
     }
 
     internal companion object {
-        private val log = LoggerFactory.getLogger(GuardInterceptor::class.java)
+        /** The time for the end of an answer after the time limit. */
+        val RESET_TIME: Duration = 2.seconds
+
+        /** Counts as HTTP/2 does: 32 bytes for each header in addition to its name and value (RFC 9113, section 6.5.2). */
+        private fun size(path: String, authority: String?, headers: Metadata): Long {
+            val fields = InternalMetadata.serialize(headers)
+            return fields.sumOf { it.size.toLong() } + (fields.size / 2 + 2) * 32L + path.length + (authority?.length ?: 0)
+        }
 
         /** The one answer for all failures before a valid signature. */
         fun generalRejection(afterAnswer: () -> Unit = {}) =
@@ -263,8 +277,11 @@ internal class GuardInterceptor(
 }
 
 /** Adds the signature to the trailers. After the first [close], it ignores the handler, which can end later. */
-private class SignedCall(call: ServerCall<ByteArray, ByteArray>, private val limit: CallLimits) :
-    SimpleForwardingServerCall<ByteArray, ByteArray>(call) {
+private class SignedCall(
+    call: ServerCall<ByteArray, ByteArray>,
+    private val limit: CallLimits,
+    private val log: LimitedLog,
+) : SimpleForwardingServerCall<ByteArray, ByteArray>(call) {
     private val digest = AnswerDigest()
     private var sign: ((AnswerSummary) -> Metadata)? = null
     private var messages = 0
@@ -294,7 +311,7 @@ private class SignedCall(call: ServerCall<ByteArray, ByteArray>, private val lim
         val isTooLarge = message.size > FederationLimits.ANSWER_MESSAGE_BYTES || size > limit.answerBytes ||
             messages > limit.answerMessages
         if (isTooLarge) {
-            log.error("The answer to {} breaks a limit of the contract", methodDescriptor.fullMethodName)
+            log.write { error("The answer to {} breaks a limit of the contract", methodDescriptor.fullMethodName) }
             // kotlinx-rpc ends the handler and closes the call with this status.
             throw Status.INTERNAL.asRuntimeException()
         }
@@ -312,13 +329,9 @@ private class SignedCall(call: ServerCall<ByteArray, ByteArray>, private val lim
                 sign(checkNotNull(digest.finish(status, trailers)) { "The trailers have the reason two times." })
             }
         } catch (e: Exception) {
-            log.error("The signature of an answer failed", e)
+            log.write { error("The signature of an answer failed", e) }
             return super.close(Status.INTERNAL, Metadata())
         }
         super.close(Status.fromCode(status.code), Metadata().apply { merge(trailers); signature?.let(::merge) })
-    }
-
-    private companion object {
-        val log = LoggerFactory.getLogger(SignedCall::class.java)
     }
 }

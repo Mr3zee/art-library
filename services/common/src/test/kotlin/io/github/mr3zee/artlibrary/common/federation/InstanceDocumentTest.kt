@@ -43,7 +43,7 @@ class InstanceDocumentTest {
                 ),
             ),
         )
-        assertEquals(keys.take(2).map { it.publicKey }, document.keys)
+        assertEquals(listOf(keys[0].publicKey), document.provenOlderKeys)
         assertEquals(keys[1].publicKey, document.currentKey)
         assertEquals(listOf("books.b.example:443", "b.example:8443"), document.endpoints.map { "${it.host}:${it.port}" })
         assertEquals(listOf("artlibrary.federation.v1"), document.protocols)
@@ -56,7 +56,7 @@ class InstanceDocumentTest {
         val smallOrder = encodeBase64Url(ByteArray(32).also { it[0] = 1 })
         val lastBits = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".let { it[it.indexOf(encoded.last()) + 1] }
         fun endpoints(count: Int) = List(count) { """{ "host": "b.example", "port": 443 }""" }.toString()
-        fun keyList(count: Int) = List(count) { entry(InstanceKey.generate(), null) }
+        fun keyList(count: Int) = chain(*Array(count) { InstanceKey.generate() })
         assertNotNull(parse(text(keyList(20), endpoints = endpoints(4))))
         val broken = mapOf(
             "other domain" to text(domain = "\"c.example\""),
@@ -65,6 +65,10 @@ class InstanceDocumentTest {
             "no version" to text().replace("\"version\": 1,", ""),
             "no key" to text(emptyList()),
             "21 keys" to text(keyList(21)),
+            "no signature" to text(listOf(entry(keys[0], null), entry(keys[1], null))),
+            "signature of another key" to text(listOf(entry(keys[0], null), entry(keys[1], keys[2]))),
+            "signature of the first key" to text(listOf(entry(keys[0], null), entry(keys[1], keys[0]), entry(keys[2], keys[0]))),
+            "signature for another domain" to text(listOf(entry(keys[0], null), entry(keys[1], keys[0], domain("c.example")))),
             "same key two times" to text(chain(keys[0], keys[1], keys[0])),
             "no endpoint" to text(endpoints = "[]"),
             "5 endpoints" to text(endpoints = endpoints(5)),
@@ -144,12 +148,20 @@ class InstanceDocumentTest {
         assertEquals(KeyChange.OUTDATED, compare(document(a, b), c, a, b))
         // A thief has the old key and a signature of the pinned one.
         assertEquals(KeyChange.OUTDATED, compare(document(b, a), b, a))
+    }
 
-        fun changed(vararg entries: String) = compare(assertNotNull(parse(text(entries.toList()))), a)
-        assertEquals(KeyChange.UNPROVEN, changed(entry(a, null), entry(b, null)))
-        assertEquals(KeyChange.UNPROVEN, changed(entry(a, null), entry(b, c)))
-        assertEquals(KeyChange.UNPROVEN, changed(entry(a, null), entry(b, a), entry(c, a)))
-        assertEquals(KeyChange.UNPROVEN, changed(entry(a, null), entry(b, a, domain("c.example"))))
+    /**
+     * An attacker has the domain for a short time at the first contact, and lists the real key before a false one. The real
+     * document must not look like old data later.
+     */
+    @Test
+    fun healsAfterAShortHijack() {
+        val (real, fake) = keys
+        assertNull(parse(text(listOf(entry(real, null), entry(fake, null)))))
+        assertNull(parse(text(listOf(entry(real, null), entry(fake, fake)))))
+        val hijacked = document(fake)
+        assertEquals(emptyList(), hijacked.provenOlderKeys)
+        assertEquals(KeyChange.UNPROVEN, document(real).compareWith(hijacked.currentKey, hijacked.provenOlderKeys))
     }
 
     @Test

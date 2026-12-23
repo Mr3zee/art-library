@@ -20,7 +20,7 @@ import java.util.Base64
  * The document of an instance at `/.well-known/art-library`. A value that exists as an object passed all checks of
  * [parse].
  *
- * @property keys from the oldest to the current key
+ * @property currentKey the last key, the only one that is valid
  * @property endpoints in the order in which a caller tries them
  * @property protocols the packages of the contract, for example `artlibrary.federation.v1`
  */
@@ -40,7 +40,7 @@ class InstanceDocument private constructor(
         /** The pinned key is the current key. */
         NONE,
 
-        /** The pinned key signed the way to the current key. Pin [currentKey] and store [keys]. */
+        /** The pinned key signed the way to the current key. Pin [currentKey]. Store the old pin and [provenOlderKeys] as older. */
         PROVEN,
 
         /** The document ends with a key that the pinned key replaced. Ignore it as a failed load. */
@@ -50,7 +50,8 @@ class InstanceDocument private constructor(
         UNPROVEN,
     }
 
-    val keys: List<InstancePublicKey> get() = keyList.map { it.key }
+    /** The keys before [currentKey]. Each of them signed the next one, so nobody can add the key of another owner. */
+    val provenOlderKeys: List<InstancePublicKey> get() = keyList.dropLast(1).map { it.key }
     val currentKey: InstancePublicKey get() = keyList.last().key
 
     /**
@@ -61,12 +62,8 @@ class InstanceDocument private constructor(
         if (currentKey == pinned) return KeyChange.NONE
         // This check comes before the proof. An instance never goes back to a replaced key.
         if (currentKey in older) return KeyChange.OUTDATED
-        val position = keyList.indexOfFirst { it.key == pinned }
-        if (position < 0) return KeyChange.UNPROVEN
-        val isProven = keyList.drop(position).zipWithNext().all { (before, after) ->
-            after.signature != null && KeyRotation.isSigned(domain, before.key, after.key, after.signature)
-        }
-        return if (isProven) KeyChange.PROVEN else KeyChange.UNPROVEN
+        // [parse] checked all signatures of the list.
+        return if (pinned in provenOlderKeys) KeyChange.PROVEN else KeyChange.UNPROVEN
     }
 
     companion object {
@@ -100,6 +97,10 @@ class InstanceDocument private constructor(
                 ListedKey(key ?: return null, signature)
             }
             if (keys.distinctBy { it.key }.size != keys.size) return null
+            val isChain = keys.zipWithNext().all { (before, after) ->
+                after.signature != null && KeyRotation.isSigned(domain, before.key, after.key, after.signature)
+            }
+            if (!isChain) return null
             val endpoints = content.endpoints.map { entry ->
                 if (!EndpointResolver.isAllowedPort(entry.port)) return null
                 Endpoint(FederationDomain.parse(entry.host) ?: return null, entry.port)

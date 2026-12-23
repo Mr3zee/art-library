@@ -22,6 +22,8 @@ import io.grpc.netty.shaded.io.netty.handler.ssl.SslHandshakeCompletionEvent
 import io.grpc.netty.shaded.io.netty.handler.ssl.SslProvider
 import io.grpc.netty.shaded.io.netty.util.concurrent.DefaultThreadFactory
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
 import java.security.cert.X509Certificate
@@ -47,6 +49,9 @@ sealed interface DocumentLoad {
         /** The address isn't public. The other checks didn't run. */
         FORBIDDEN_ADDRESS,
 
+        /** See [OwnAddresses.NotKnown]. */
+        OWN_ADDRESS_NOT_KNOWN,
+
         /** No connection, no valid certificate, or an answer that isn't HTTP. */
         CONNECTION,
         TIMEOUT,
@@ -66,7 +71,7 @@ sealed interface DocumentLoad {
  * @param extraAuthorities `FEDERATION_CA_FILE`
  */
 class HttpsDocumentLoader internal constructor(
-    private val endpoints: EndpointResolver,
+    endpoints: EndpointResolver,
     extraAuthorities: List<X509Certificate>,
     private val port: Int,
     private val time: Duration,
@@ -74,7 +79,8 @@ class HttpsDocumentLoader internal constructor(
     constructor(endpoints: EndpointResolver, extraAuthorities: List<X509Certificate> = emptyList()) :
         this(endpoints, extraAuthorities, HTTPS_PORT, 5.seconds)
 
-    private val threads = NioEventLoopGroup(1, DefaultThreadFactory("federation-documents", true))
+    private val endpoints = endpoints.withOwnThreads()
+    private val threads = NioEventLoopGroup(THREADS, DefaultThreadFactory("federation-documents", true))
     private val tls = SslContextBuilder.forClient().sslProvider(SslProvider.JDK).protocols("TLSv1.3", "TLSv1.2")
         .trustManager(trustManager(extraAuthorities)).build()
 
@@ -88,6 +94,7 @@ class HttpsDocumentLoader internal constructor(
             return DocumentLoad.Failed(
                 when (e.problem) {
                     EndpointException.Problem.NO_ADDRESS -> DocumentLoad.Problem.NO_ADDRESS
+                    EndpointException.Problem.OWN_ADDRESS_NOT_KNOWN -> DocumentLoad.Problem.OWN_ADDRESS_NOT_KNOWN
                     else -> DocumentLoad.Problem.FORBIDDEN_ADDRESS
                 },
             )
@@ -98,14 +105,19 @@ class HttpsDocumentLoader internal constructor(
             } catch (_: IOException) {
                 continue
             }
-            return answer
+            // The check of many keys needs some milliseconds, so it doesn't run on the threads of the connections.
+            return when (answer) {
+                is Answer.Problem -> DocumentLoad.Failed(answer.problem)
+                is Answer.Content -> withContext(Dispatchers.Default) { InstanceDocument.parse(answer.bytes, domain) }
+                    ?.let(DocumentLoad::Loaded) ?: DocumentLoad.Failed(DocumentLoad.Problem.CONTENT)
+            }
         }
         return DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION)
     }
 
     /** @throws IOException when the next address can still work */
-    private suspend fun get(endpoint: FederationEndpoint): DocumentLoad {
-        val result = CompletableDeferred<DocumentLoad>()
+    private suspend fun get(endpoint: FederationEndpoint): Answer {
+        val result = CompletableDeferred<Answer>()
         val connection = Bootstrap().group(threads).channel(NioSocketChannel::class.java)
             .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
             .handler(
@@ -137,7 +149,12 @@ class HttpsDocumentLoader internal constructor(
         threads.shutdownGracefully(0, 1, TimeUnit.SECONDS)
     }
 
-    private class Exchange(private val endpoint: FederationEndpoint, private val result: CompletableDeferred<DocumentLoad>) :
+    private sealed interface Answer {
+        class Content(val bytes: ByteArray) : Answer
+        class Problem(val problem: DocumentLoad.Problem) : Answer
+    }
+
+    private class Exchange(private val endpoint: FederationEndpoint, private val result: CompletableDeferred<Answer>) :
         SimpleChannelInboundHandler<FullHttpResponse>() {
         private var isConnected = false
 
@@ -158,13 +175,9 @@ class HttpsDocumentLoader internal constructor(
 
         override fun channelRead0(context: ChannelHandlerContext, response: FullHttpResponse) {
             val load = when {
-                response.decoderResult().isFailure -> DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION)
-                response.status().code() != 200 -> DocumentLoad.Failed(DocumentLoad.Problem.STATUS)
-                else -> {
-                    val document = FederationDomain.parse(endpoint.host)
-                        ?.let { InstanceDocument.parse(ByteBufUtil.getBytes(response.content()), it) }
-                    document?.let(DocumentLoad::Loaded) ?: DocumentLoad.Failed(DocumentLoad.Problem.CONTENT)
-                }
+                response.decoderResult().isFailure -> Answer.Problem(DocumentLoad.Problem.CONNECTION)
+                response.status().code() != 200 -> Answer.Problem(DocumentLoad.Problem.STATUS)
+                else -> Answer.Content(ByteBufUtil.getBytes(response.content()))
             }
             result.complete(load)
             context.close()
@@ -172,19 +185,20 @@ class HttpsDocumentLoader internal constructor(
 
         override fun exceptionCaught(context: ChannelHandlerContext, cause: Throwable) {
             val isTooLarge = cause is io.grpc.netty.shaded.io.netty.handler.codec.TooLongFrameException
-            if (isTooLarge) result.complete(DocumentLoad.Failed(DocumentLoad.Problem.CONTENT)) else fail(cause)
+            if (isTooLarge) result.complete(Answer.Problem(DocumentLoad.Problem.CONTENT)) else fail(cause)
             context.close()
         }
 
         override fun channelInactive(context: ChannelHandlerContext) = fail(null)
 
         private fun fail(cause: Throwable?) {
-            if (isConnected) result.complete(DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION))
+            if (isConnected) result.complete(Answer.Problem(DocumentLoad.Problem.CONNECTION))
             else result.completeExceptionally(IOException("No connection", cause))
         }
     }
 
     private companion object {
+        const val THREADS = 4
         const val CONNECT_TIMEOUT_MILLIS = 2_000
         const val MAX_LINE = 1_024
         const val MAX_HEADERS = 8_192

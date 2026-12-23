@@ -54,6 +54,9 @@ internal class UnverifiedAnswerException(
 ) :
     Exception("The answer has no valid signature: ${status.code}")
 
+/** The other instance signed the status of a call that [signer] signed. Only the check of the signature makes it. */
+internal class SignedAnswerProof(val signer: CallSigner) : Exception("The other instance signed this status.")
+
 /**
  * Serializes the request one time, and signs and sends these bytes. It holds the complete answer until the check of the
  * signature, so no code sees a part of an answer that isn't valid.
@@ -197,7 +200,7 @@ private class SignedClientCall<Request, Response>(
         }
 
         override fun onMessage(message: ByteArray) = sequential.execute {
-            if (failure != null) return@execute
+            if (failure != null || isEnded) return@execute
             cancelTimer()
             size += message.size
             if (size > limit.answerBytes || messages.size == limit.answerMessages) {
@@ -225,7 +228,9 @@ private class SignedClientCall<Request, Response>(
                 else -> {
                     // The signature doesn't cover the headers and the text of the status.
                     listener.onHeaders(Metadata())
-                    verified = VerifiedAnswer(messages, Status.fromCode(status.code), signedPart(trailers))
+                    val code = Status.fromCode(status.code)
+                    val signed = if (code.isOk) code else code.withCause(SignedAnswerProof(signer))
+                    verified = VerifiedAnswer(messages, signed, signedPart(trailers))
                     deliver()
                 }
             }

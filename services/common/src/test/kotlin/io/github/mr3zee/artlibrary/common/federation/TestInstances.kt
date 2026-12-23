@@ -152,9 +152,10 @@ internal class TestInstance(
     unchecked: UncheckedLimits = FederationLimits.UNCHECKED,
     clock: FederationClock = FederationClock.System,
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
+    connection: ConnectionLimits = FederationLimits.CONNECTION,
 ) : AutoCloseable {
     private val server: GrpcServer = federationServer(
-        LOOPBACK, 0, telemetry, callGuard, authorization, limits, unchecked, clock,
+        LOOPBACK, 0, telemetry, callGuard, authorization, limits, unchecked, clock, connection,
     ) {
         registerService<InstanceService> { services.instance }
         registerService<SharedLibraryService> { services.shared }

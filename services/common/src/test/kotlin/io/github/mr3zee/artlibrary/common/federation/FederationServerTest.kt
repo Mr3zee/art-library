@@ -20,9 +20,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.rpc.registerService
-import java.io.DataInputStream
-import java.net.Socket
-import java.nio.ByteBuffer
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicInteger
@@ -214,61 +211,6 @@ class FederationServerTest {
         assertUnsigned(tooLarge)
         assertEquals(1, instance.guard.calls.size)
         assertEquals(1, instance.services.handled.size)
-    }
-
-    /** The clients of grpc-java obey the limit that the server announces. This client doesn't. */
-    @Test
-    fun limitsTheSizeOfHeaders() = TestInstance().use { instance ->
-        fun httpStatus(header: Int): String? = Socket(LOOPBACK, instance.port).use { socket ->
-            socket.soTimeout = 5_000
-            val fields = listOf(
-                ":method" to "POST", ":scheme" to "http", ":path" to "/$CAPABILITIES", ":authority" to "b.example",
-                "content-type" to "application/grpc", "te" to "trailers", "x" to "a".repeat(header),
-            )
-            val block = fields.fold(ByteArray(0)) { all, (name, value) ->
-                all + byteArrayOf(0) + hpackText(name) + hpackText(value)
-            }
-            val output = socket.getOutputStream()
-            output.write("PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".encodeToByteArray())
-            output.write(frame(type = 4, flags = 0, stream = 0, ByteArray(0)))
-            output.write(frame(type = 1, flags = 4, stream = 1, block))
-            // The end of the request without a message.
-            output.write(frame(type = 0, flags = 1, stream = 1, ByteArray(0)))
-            output.flush()
-            val input = DataInputStream(socket.getInputStream())
-            var status: String? = null
-            while (status == null) {
-                val length = input.readUnsignedByte() shl 16 or input.readUnsignedShort()
-                val type = input.readUnsignedByte()
-                input.skipNBytes(5)
-                val payload = input.readNBytes(length)
-                // The first field is `:status`: an index of the static table, or a name from it with a text.
-                if (type == 1) status = if (payload[0] == 0x88.toByte()) "200" else "other"
-                if (type == 3 || type == 7) status = "reset"
-            }
-            status
-        }
-        assertEquals("200", httpStatus(header = 4_000))
-        assertTrue(httpStatus(header = 9_000) != "200")
-        assertEquals(emptyList(), instance.guard.calls)
-        assertEquals(Status.Code.OK, rawCall(instance.port, CAPABILITIES, signedHeaders("/$CAPABILITIES", empty), empty).status.code)
-    }
-
-    private fun frame(type: Int, flags: Int, stream: Int, payload: ByteArray): ByteArray =
-        ByteBuffer.allocate(9 + payload.size).put((payload.size shr 16).toByte()).putShort(payload.size.toShort())
-            .put(type.toByte()).put(flags.toByte()).putInt(stream).put(payload).array()
-
-    /** A text without the Huffman code: the length with a prefix of 7 bits (RFC 7541, section 5.1), then the bytes. */
-    private fun hpackText(text: String): ByteArray {
-        val bytes = text.encodeToByteArray()
-        if (bytes.size < 127) return byteArrayOf(bytes.size.toByte()) + bytes
-        var rest = bytes.size - 127
-        var length = byteArrayOf(127)
-        while (rest >= 128) {
-            length += (rest % 128 + 128).toByte()
-            rest /= 128
-        }
-        return length + rest.toByte() + bytes
     }
 
     /** The limit of the internal servers stays at 64 MiB in the same process. */

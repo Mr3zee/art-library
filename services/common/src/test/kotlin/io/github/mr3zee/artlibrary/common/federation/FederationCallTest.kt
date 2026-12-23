@@ -13,6 +13,7 @@ import io.grpc.ClientCall
 import io.grpc.ClientInterceptors
 import io.grpc.Metadata
 import io.grpc.Status
+import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.netty.shaded.io.grpc.netty.NettyServerBuilder
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator
@@ -33,6 +34,10 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.client.GrpcClient
 import kotlinx.rpc.withService
+import java.io.DataInputStream
+import java.io.IOException
+import java.net.Socket
+import java.net.SocketTimeoutException
 import java.sql.SQLTransientConnectionException
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
@@ -48,6 +53,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** The real signer and the real guard on a real connection. */
@@ -61,14 +67,15 @@ class FederationCallTest {
     private val loads: MutableList<FederationDomain> = Collections.synchronizedList(mutableListOf())
     private val signer = RequestSigner(CALLER) { callerKey }
 
-    private fun guard(telemetry: OpenTelemetry = OpenTelemetry.noop(), key: () -> SigningKey = { receiverKey }) = FederationGuard(
+    private fun guard(
+        telemetry: OpenTelemetry = OpenTelemetry.noop(),
+        capacity: CallCapacity = CallCapacity(),
+        key: () -> SigningKey = { receiverKey },
+    ) = FederationGuard(
         RECEIVER, key, peers,
-        object : DocumentLoads {
-            override fun request(domain: FederationDomain, source: String?) {
-                loads += domain
-            }
-        },
+        { domain, _, isKeyMissing -> if (isKeyMissing) loads += domain },
         SourceAddresses(emptyList()), sourceLimits = false, telemetry, FederationClock.System,
+        capacity = capacity,
     )
 
     private fun instance(
@@ -620,6 +627,197 @@ class FederationCallTest {
             }
         }
         assertTrue(threads.size <= 8 && threads.all { it.startsWith("federation-checks-") }, threads.toString())
+    }
+
+    /** The own code in the block calls an internal service. Its error is no answer of the other instance. */
+    @Test
+    fun countsOnlyTheAnswerOfThisCallAsSigned() {
+        val refused = TestServices(capabilities = { throw FederationException(FederationError.NO_REQUEST) })
+        visit(instance(refused)) { client ->
+            assertTrue(assertFailsWith<FederationCallException> { client.capabilities() }.isSigned)
+
+            suspend fun local(block: suspend () -> Unit): FederationCallException =
+                assertFailsWith<FederationCallException> { signer.call(RECEIVER, receiverKey.publicKey) { block() } }
+
+            val trailers = Metadata().apply { put(FederationMetadata.REASON, "NOT_FRIENDS") }
+            val internal = local { throw Status.NOT_FOUND.asException(trailers) }
+            assertFalse(internal.isSigned)
+            assertEquals(GrpcStatusCode.NOT_FOUND, internal.code)
+            assertNull(internal.reason)
+
+            // An answer with a signature, but to another call.
+            val other = local { client.capabilities() }
+            assertFalse(other.isSigned)
+            var saved: Exception? = null
+            local {
+                try {
+                    client.withService<InstanceService>().getCapabilities(GetCapabilitiesRequest {})
+                } catch (e: io.grpc.StatusException) {
+                    saved = e
+                    throw e
+                }
+            }.also { assertTrue(it.isSigned) }
+            assertFalse(local { throw checkNotNull(saved) }.isSigned)
+        }
+    }
+
+    /** With a window of one byte, the end of the answer waits behind its message. */
+    @Test
+    fun takesThePlaceOfAPeerThatDoesNotRead() {
+        val clock = TestClock()
+        val capacity = CallCapacity()
+        val services = TestServices(capabilities = { GetCapabilitiesResponse { features = listOf("x".repeat(2_000)) } })
+        TestInstance(services = services, callGuard = guard(capacity = capacity), clock = clock).use { instance ->
+            val channel = NettyChannelBuilder.forAddress(LOOPBACK, instance.port).usePlaintext().flowControlWindow(1).build()
+            try {
+                repeat(3) {
+                    val call = channel.newCall(bytesMethod(CAPABILITIES), CallOptions.DEFAULT)
+                    call.start(RawListener(), signed(CAPABILITIES, empty).headers)
+                    call.sendMessage(empty)
+                    call.halfClose()
+                }
+                await { services.handled.size == 3 }
+                Thread.sleep(200)
+                assertEquals(125, capacity.free)
+                clock.advance(10.seconds)
+                await { clock.scheduled == 9 }
+                assertEquals(125, capacity.free)
+                clock.advance(GuardInterceptor.RESET_TIME)
+                await { capacity.free == 128 }
+                assertEquals(0, clock.timerCount)
+            } finally {
+                channel.shutdownNow()
+            }
+        }
+    }
+
+    @Test
+    fun closesIdleAndOldConnections() {
+        fun closes(connection: ConnectionLimits, isBusy: Boolean): Boolean {
+            val services = TestServices(library = flow { awaitCancellation() })
+            TestInstance(services = services, callGuard = guard(), connection = connection).use { instance ->
+                Socket(LOOPBACK, instance.port).use { socket ->
+                    socket.soTimeout = 6_000
+                    val output = socket.getOutputStream()
+                    output.write(Http2.preface())
+                    if (isBusy) {
+                        output.write(Http2.request(1, LIBRARY, signed(LIBRARY, empty).headers))
+                        output.write(Frame(Frame.DATA, 1, 1, ByteArray(5)).toByteArray())
+                    }
+                    val input = DataInputStream(socket.getInputStream())
+                    return try {
+                        while (true) {
+                            val frame = Frame.read(input)
+                            // The server measures the connection before it closes it, and waits for the answer.
+                            if (frame.type == 6 && frame.flags == 0) output.write(frame.with(flags = 1).toByteArray())
+                        }
+                        @Suppress("UNREACHABLE_CODE") false
+                    } catch (_: SocketTimeoutException) {
+                        false
+                    } catch (_: IOException) {
+                        true
+                    }
+                }
+            }
+        }
+        assertTrue(closes(ConnectionLimits(idle = 1.seconds, age = 1.hours, grace = 1.hours), isBusy = false))
+        assertTrue(closes(ConnectionLimits(idle = 1.hours, age = 1.seconds, grace = 1.seconds), isBusy = true))
+    }
+
+    /** Behind a proxy, a stranger and a friend can share one connection. */
+    @Test
+    fun endsOnlyTheCallWithLargeHeaders() {
+        var finish = CompletableDeferred<Unit>()
+        val services = TestServices(library = flow {
+            finish.await()
+            emit(TestServices.message(1))
+        })
+        instance(services).use { instance ->
+            for (size in listOf(9_000, 12_000, 30_000)) Socket(LOOPBACK, instance.port).use { socket ->
+                finish = CompletableDeferred()
+                socket.soTimeout = 10_000
+                val output = socket.getOutputStream()
+                output.write(Http2.preface())
+                output.write(Http2.request(1, LIBRARY, signed(LIBRARY, empty).headers))
+                output.write(Frame(Frame.DATA, 1, 1, ByteArray(5)).toByteArray())
+                val large = Metadata().apply { put(Metadata.Key.of("x", Metadata.ASCII_STRING_MARSHALLER), "a".repeat(size)) }
+                output.write(Http2.request(3, CAPABILITIES, large))
+                val input = DataInputStream(socket.getInputStream())
+                fun next(): Frame = generateSequence { Frame.read(input) }.first { it.type != 4 && it.type != 6 && it.type != 8 }
+                val rejection = next()
+                assertEquals(Frame.HEADERS to 3, rejection.type to rejection.stream, "$size bytes")
+                // Then the connection still has the answer to the first call.
+                finish.complete(Unit)
+                assertEquals(1, generateSequence { next() }.first { it.stream == 1 }.stream)
+            }
+            assertEquals(3, services.handled.size)
+        }
+    }
+
+    @Test
+    fun rejectsHeadersAboveTheLimitOfTheContract() = instance().use { instance ->
+        fun status(size: Int): Status {
+            val headers = signed(CAPABILITIES, empty).headers
+            headers.put(Metadata.Key.of("x", Metadata.ASCII_STRING_MARSHALLER), "a".repeat(size))
+            return rawCall(instance.port, CAPABILITIES, headers, empty).status
+        }
+        assertEquals(Status.Code.OK, status(7_000).code)
+        assertEquals(Status.Code.RESOURCE_EXHAUSTED, status(8_000).code)
+    }
+
+    @Test
+    fun acceptsOnlyNormalNamesOfUnknownCalls() = instance().use { instance ->
+        for (name in listOf("Later/Call with spaces", "Later/${"a".repeat(300)}")) {
+            val method = "$FEDERATION_PACKAGE.$name"
+            val answer = rawCall(instance.port, method, signed(method, empty).headers, empty)
+            assertEquals(Status.Code.UNIMPLEMENTED, answer.status.code)
+            assertNull(answer.trailers.get(FederationMetadata.RESPONSE_SIGNATURE))
+        }
+    }
+
+    /** The timer fails after the first message. The second message is already on its way. */
+    @Test
+    fun givesBackTheMemoryAfterAnInternalFailure() {
+        val broken = object : FederationClock by FederationClock.System {
+            override fun schedule(delay: kotlin.time.Duration, task: () -> Unit) = error("no timer")
+        }
+        val memory = MemoryBudget(1_000)
+        lateinit var transport: ClientCall.Listener<ByteArray>
+        val channel = object : io.grpc.Channel() {
+            override fun authority() = LOOPBACK
+
+            @Suppress("UNCHECKED_CAST")
+            override fun <Request, Response> newCall(
+                method: io.grpc.MethodDescriptor<Request, Response>, options: CallOptions,
+            ): ClientCall<Request, Response> = object : ClientCall<Request, Response>() {
+                override fun start(listener: Listener<Response>, headers: Metadata) {
+                    transport = listener as Listener<ByteArray>
+                }
+
+                override fun request(count: Int) = Unit
+                override fun cancel(message: String?, cause: Throwable?) = Unit
+                override fun halfClose() = Unit
+                override fun sendMessage(message: Request) = Unit
+            }
+        }
+        val end = startSigned(channel, LIBRARY, empty, memory, broken)
+        transport.onMessage(ByteArray(100))
+        transport.onMessage(ByteArray(100))
+        transport.onClose(Status.CANCELLED, Metadata())
+        assertEquals(Status.Code.UNAVAILABLE, end.get(5, TimeUnit.SECONDS).code)
+        assertEquals(1_000, memory.free)
+    }
+
+    @Test
+    fun limitsTheErrorsInTheLog() {
+        val clock = TestClock()
+        var entries = 0
+        val log = LimitedLog(org.slf4j.LoggerFactory.getLogger("test"), clock)
+        repeat(100) { log.write { entries++ } }
+        assertEquals(10, entries)
+        clock.advance(1.minutes)
+        log.write { entries++ }
+        assertEquals(11, entries)
     }
 
     /** A flag for compression without the header for it. */

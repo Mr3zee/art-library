@@ -31,10 +31,16 @@ class RequestSigner internal constructor(
      *   this instance trusts for [destination]
      * @throws FederationCallException when the call fails
      */
-    suspend fun <T> call(destination: FederationDomain, expectedKey: InstancePublicKey, block: suspend () -> T): T = try {
-        withContext(signerFor(destination, expectedKey).asContextElement()) { block() }
-    } catch (e: GrpcStatusException) {
-        throw FederationCallException.of(e)
+    suspend fun <T> call(destination: FederationDomain, expectedKey: InstancePublicKey, block: suspend () -> T): T {
+        val signer = signerFor(destination, expectedKey)
+        try {
+            return withContext(signer.asContextElement()) { block() }
+        } catch (e: GrpcStatusException) {
+            throw FederationCallException.of(e, signer)
+        } catch (e: FederationCallException) {
+            // The block called a third instance. Its signature says nothing about this call.
+            throw FederationCallException.unsigned(e)
+        }
     }
 
     internal fun signerFor(destination: FederationDomain, expectedKey: InstancePublicKey) = CallSigner { path, message ->
@@ -58,8 +64,8 @@ class RequestSigner internal constructor(
 /**
  * A call of another instance failed.
  *
- * @property isSigned the other instance sent this error. Without a signature, the error proves nothing, and it must not
- *   change a record.
+ * @property isSigned the other instance signed this error as the answer to this call. All other errors prove nothing, for
+ *   example an error of the own code in the block. They must not change a record.
  * @property code the status of the other instance, or the local reason
  * @property reason `null` when the answer has no reason or a reason that this release doesn't know
  * @property retryAfter the time that the other instance asks for, at most 1 hour. It has no signature.
@@ -77,12 +83,13 @@ class FederationCallException private constructor(
     cause: Throwable,
 ) : Exception("The call of another instance failed: $code, $reason, signed: $isSigned", cause) {
     internal companion object {
-        fun of(e: GrpcStatusException): FederationCallException {
+        fun of(e: GrpcStatusException, signer: CallSigner): FederationCallException {
             val unverified = e.status.cause as? UnverifiedAnswerException
-            val trailers = unverified?.trailers ?: e.trailers
+            val isSigned = (e.status.cause as? SignedAnswerProof)?.signer === signer
+            val trailers = unverified?.trailers ?: e.trailers.takeIf { isSigned }
             val status = unverified?.status ?: e.status
             return FederationCallException(
-                isSigned = unverified == null,
+                isSigned = isSigned,
                 code = GrpcStatusCode.entries.find { it.value == status.code.value() } ?: GrpcStatusCode.UNKNOWN,
                 reason = trailers?.single(FederationMetadata.REASON)?.let { text ->
                     FederationReason.entries.find { it.name == text }
@@ -94,6 +101,9 @@ class FederationCallException private constructor(
                 cause = e,
             )
         }
+
+        fun unsigned(e: FederationCallException) =
+            FederationCallException(false, e.code, reason = null, retryAfter = null, receiverTime = null, hasUnknownKey = false, e)
 
         /** The end of the year 9999. */
         private const val MAX_TIME = 253_402_300_799L

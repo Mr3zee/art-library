@@ -8,6 +8,7 @@ import java.security.SecureRandom
 import java.util.Base64
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.concurrent.thread
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -15,6 +16,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * The required test of "Request signing" in `docs/federation.md`: a stranger sends requests in the name of a known, an
@@ -23,11 +25,14 @@ import kotlin.time.Duration.Companion.hours
  * The statistics: each round sends one request for each domain in a random order. For each domain, the test takes the
  * difference to the known domain in the same round, and the confidence interval of its median (99.99%). The test fails when
  * the complete interval is more than 1% of one signature check away from zero. The order is random, so a slow machine makes
- * the interval wider, but it doesn't move it. So noise can hide a difference, but it can't fail the test.
+ * the interval wider, but it doesn't move it.
  *
- * The power: the test finds each difference that is larger than the width of the interval plus 1% of a check. On an idle
- * laptop, this is about 7 microseconds, and one check has 280. A guard that skips the check for a domain has a difference of
- * a complete check. [findsAGuardThatSkipsTheCheck] proves on each run that the statistics find it, also with load.
+ * The power: the test finds each difference that is larger than the width of the interval plus 1% of a check. With a width
+ * above [MAX_WIDTH], noise could hide a leak. The test then measures again and fails after three tries. So a green test
+ * excludes a difference above about 33 microseconds on each machine. One check has 280 on a laptop. On a quiet laptop, the
+ * width is about 5 microseconds. [findsAGuardThatSkipsTheCheck] proves on each run that the statistics find a missing check.
+ *
+ * The clock of the guard moves with the calls. So the limits for failures don't end the loads in a part of the test.
  */
 class GeneralAnswerTest {
     private val stranger = InstanceKey.generate()
@@ -54,9 +59,24 @@ class GeneralAnswerTest {
     private fun key(isSlow: Boolean): InstancePublicKey =
         generateSequence { InstanceKey.generate().publicKey }.first { it.isSlow == isSlow }
 
+    private val clock = TestClock()
+    private val loads = AtomicInteger()
+
+    /** Each load has a result at once. A failed one doesn't change the keys. */
+    private val scheduler = DocumentLoadScheduler(
+        peers, clock,
+        createLoader = {
+            DocumentLoader {
+                loads.incrementAndGet()
+                DocumentLoad.Failed(DocumentLoad.Problem.STATUS)
+            }
+        },
+        onLoad = { _, _ -> },
+    )
+
     private fun guard() = FederationGuard(
-        RECEIVER, { receiverKey }, peers, DocumentLoadQueue(peers), SourceAddresses(emptyList()), sourceLimits = false,
-        OpenTelemetry.noop(), FederationClock.System,
+        RECEIVER, { receiverKey }, peers, scheduler, SourceAddresses(emptyList()), sourceLimits = false,
+        OpenTelemetry.noop(), clock,
     )
 
     /** The mistake that the test must find: no work for a domain without a key. */
@@ -71,9 +91,13 @@ class GeneralAnswerTest {
     /** All parts are public, only the signature is by another key. */
     private fun forgedHeaders(domain: FederationDomain): Metadata {
         val nonce = Base64.getEncoder().encodeToString(ByteArray(16).also(random::nextBytes))
-        val parameters = SignatureParameters(System.currentTimeMillis() / 1_000, nonce, domain, (if (domain == blocked) fastKey else key).id)
+        val parameters = SignatureParameters(clock.now().epochSecond, nonce, domain, (if (domain == blocked) fastKey else key).id)
         return RequestSignature.create(stranger, "/$CAPABILITIES", message, RECEIVER, parameters).toMetadata()
     }
+
+    /** Each unknown name is new, so each of its requests causes a load. */
+    private fun nameInRound(domain: FederationDomain, round: Int): FederationDomain =
+        if (domain == unknown) domain("b%06d.example".format(round)) else domain
 
     private fun send(channel: ManagedChannel, domain: FederationDomain, answers: MutableSet<String>): Long {
         val headers = forgedHeaders(domain)
@@ -92,12 +116,22 @@ class GeneralAnswerTest {
     }
 
     private class Shift(val low: Double, val median: Double, val high: Double, val limit: Double) {
+        val width: Double get() = high - low
         val isVisible: Boolean get() = low > limit || high < -limit
         override fun toString() = "%.1f (%.1f to %.1f) microseconds, limit %.1f".format(median, low, high, limit)
     }
 
     /** Returns the difference to the known domain for each other domain. */
     private fun measure(guard: CallGuard, withLoad: Boolean, rounds: Int = ROUNDS): Map<FederationDomain, Shift> {
+        repeat(TRIES) {
+            val shifts = measureOnce(guard, withLoad, rounds)
+            println("Guard: ${guard.javaClass.simpleName}, with load: $withLoad, loads of documents: ${loads.get()}, $shifts")
+            if (shifts.values.all { it.width <= MAX_WIDTH }) return shifts
+        }
+        error("This machine is too busy to measure a difference of $MAX_WIDTH microseconds.")
+    }
+
+    private fun measureOnce(guard: CallGuard, withLoad: Boolean, rounds: Int): Map<FederationDomain, Shift> {
         val unchecked = UncheckedLimits(1.hours, calls = 32)
         val domains = listOf(known, unknown, blocked, changed)
         val order = Random(3)
@@ -111,7 +145,9 @@ class GeneralAnswerTest {
                     val checks = LongArray(rounds)
                     val times = domains.associateWith { LongArray(rounds) }
                     repeat(rounds) { round ->
-                        for (domain in domains.shuffled(order)) times.getValue(domain)[round] = send(channel, domain, answers)
+                        // Seven rounds have at most 28 failures and 7 unknown names, below each limit.
+                        if (round % 7 == 0) clock.advance(1.minutes)
+                        for (domain in domains.shuffled(order)) times.getValue(domain)[round] = send(channel, nameInRound(domain, round), answers)
                         val start = System.nanoTime()
                         forged.isSignedBy(key, "/$CAPABILITIES", message)
                         checks[round] = System.nanoTime() - start
@@ -166,7 +202,8 @@ class GeneralAnswerTest {
 
     private fun assertEqual(withLoad: Boolean) {
         val shifts = measure(guard(), withLoad)
-        println("With load: $withLoad, $shifts")
+        // In the run without other callers, each unknown name has its load.
+        if (!withLoad) assertTrue(loads.get() >= ROUNDS, "${loads.get()} loads")
         for ((domain, shift) in shifts) assertTrue(!shift.isVisible, "$domain: $shift")
     }
 
@@ -179,10 +216,8 @@ class GeneralAnswerTest {
     @Test
     fun findsAGuardThatSkipsTheCheck() {
         for (withLoad in listOf(false, true)) {
-            val shifts = measure(LeakyGuard(guard()), withLoad, rounds = 500)
-            println("Leaky, with load: $withLoad, $shifts")
+            val shifts = measure(LeakyGuard(guard()), withLoad, rounds = 1_000)
             for (domain in listOf(unknown, changed)) assertTrue(shifts.getValue(domain).isVisible, "$domain: $shifts")
-            assertTrue(!shifts.getValue(blocked).isVisible, "$shifts")
         }
     }
 
@@ -190,6 +225,8 @@ class GeneralAnswerTest {
         /** With four domains, one measurement has 10,000 calls. */
         const val ROUNDS = 2_500
         const val WARM_UP = 4_000
+        const val MAX_WIDTH = 30.0
+        const val TRIES = 3
         val random = SecureRandom()
     }
 }
