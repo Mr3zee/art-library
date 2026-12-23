@@ -431,7 +431,8 @@ export class PulledBook {
       const ribbonWidth = Math.min(tokens['size.ribbon'], thickness * 0.5)
       const head = single(createRibbon(), materials.ribbon, [ribbonWidth, ribbonLength(book), 1], [HEAD_STIFFNESS, 0, 0, 2], ribbon)
       head.position.set(ribbonPlace(book), height, 0)
-      const tail = single(createTail(), materials.ribbon, [tokens['size.ribbon'], height + tokens['size.ribbon-drop'], 1], [TAIL_STIFFNESS, 0, 0, 2], ribbon)
+      // It is flat. A curl would go through the page.
+      const tail = single(createTail(), materials.ribbon, [tokens['size.ribbon'], height + tokens['size.ribbon-drop'], 0], [TAIL_STIFFNESS, 0, 0, 2], ribbon)
       tail.rotation.y = Math.PI / 2
       tail.position.set(top + 0.5, height - overhang, -fold - 1.4)
       group.add(head, tail)
