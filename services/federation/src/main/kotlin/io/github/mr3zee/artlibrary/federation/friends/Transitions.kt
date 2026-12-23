@@ -372,6 +372,17 @@ internal fun Records.receiveConfirmAnswer(id: Uuid, superseded: Uuid?, commonId:
 }
 
 /**
+ * The key in the invite link isn't in the document of the other instance, so the own request with [id] never leaves (P-058). For all
+ * messages, the record is ENDED. Only its user still sees it.
+ *
+ * @return nothing when the users agreed in another way already
+ */
+internal fun Records.endForInvalidInvite(id: Uuid, now: Instant): List<Friendship> {
+    if (main?.state != SENT || main.friendshipId != id) return emptyList()
+    return listOf(main.end(now).copy(hasInvalidInvite = true)) + promoted()
+}
+
+/**
  * The user accepts a request of another instance.
  *
  * @param request [Records.main] or [Records.waiting]

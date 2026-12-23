@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.friends.FriendStore
 import io.github.mr3zee.artlibrary.federation.friends.LocalAccount
+import io.github.mr3zee.artlibrary.federation.friends.endForInvalidInvite
 import io.github.mr3zee.artlibrary.federation.friends.receiveConfirmAnswer
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockAccounts
@@ -190,12 +191,8 @@ internal class Delivery(
             log.warn("A message to another instance waits, because its account doesn't exist")
             return postpone(message, 1.hours)
         }
-        // The instance isn't the one in the invite link. The request stays "sent".
         if (message.invite != null && peer.keys?.hasInList(message.invite.keyId) != true) {
-            // The link can also be newer than the last loaded document.
-            loadAfterFailure(peer.domain)
-            val isKnownNow = peer(peer.domain)?.keys?.hasInList(message.invite.keyId) == true
-            return postpone(message, if (isKnownNow) Duration.ZERO else 1.hours)
+            return checkInvite(message, message.invite.keyId, account)
         }
         try {
             val to = peer.destination()
@@ -230,6 +227,45 @@ internal class Delivery(
                 fail(peer, e)
             }
         }
+    }
+
+    /**
+     * The instance isn't the one in the invite link, or the link is newer than the last document. The request ends only after a document that
+     * is newer than the request. Without one, for example because the instance isn't reachable, it stays "sent".
+     *
+     * The decision uses only the link and the public document, and it comes before each contact about the request. So it tells the sender
+     * nothing about the recipient (P-046, P-058).
+     */
+    private suspend fun checkInvite(message: OutboxMessage, keyId: String, account: LocalAccount) {
+        if (peer(message.domain)?.hasNewDocument(message) != true) loadAfterFailure(message.domain)
+        val peer = peer(message.domain) ?: return postpone(message, 1.hours)
+        when {
+            peer.keys?.hasInList(keyId) == true -> postpone(message, Duration.ZERO)
+            peer.hasNewDocument(message) -> endForInvalidInvite(message, keyId, account)
+            peer.loadFailures > 0 || peer.loadedAt == null -> postpone(message, 1.hours)
+            else -> postpone(message, (peer.loadedAt + LEAST_LOAD_GAP - clock.nowInMicros()).coerceAtLeast(1.minutes))
+        }
+    }
+
+    private val OutboxMessage.domain get() = checkNotNull(to.domain?.let(FederationDomain::parse))
+
+    private fun Peer.hasNewDocument(message: OutboxMessage) =
+        loadFailures == 0 && !holdsMessages && loadedAt != null && loadedAt >= message.recordStartedAt
+
+    private suspend fun endForInvalidInvite(message: OutboxMessage, keyId: String, account: LocalAccount) {
+        database.write {
+            lockAccounts(setOf(account.userName))
+            shareDomains(setOf(message.domain.toString()))
+            // Another load can have changed the keys, and the user can have canceled the request.
+            if (PeerStore.get(message.domain)?.keys?.hasInList(keyId) != false) return@write
+            if (!Outbox.remove(message.id)) return@write
+            val now = clock.nowInMicros()
+            FriendStore.endExpired(message.accountId, now)
+            val records = FriendStore.records(message.accountId, message.to, now)
+            val rows = records.endForInvalidInvite(message.friendshipId, now)
+            if (rows.isNotEmpty()) FriendStore.save(records, rows)
+        }
+        peers.recordsChanged(message.domain)
     }
 
     private suspend fun finish(message: OutboxMessage) {

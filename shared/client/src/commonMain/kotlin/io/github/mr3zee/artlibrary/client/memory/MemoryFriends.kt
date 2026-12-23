@@ -10,11 +10,14 @@ import io.github.mr3zee.artlibrary.api.friends.FriendBlock
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.FriendInvite
 import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.Letter
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.NewLock
+import io.github.mr3zee.artlibrary.api.friends.OwnInvite
 import io.github.mr3zee.artlibrary.api.friends.SentRequest
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.domain.DomainPattern
 import io.github.mr3zee.artlibrary.domain.FriendAddress
@@ -49,6 +52,9 @@ internal class FriendRecord(
     var isCanceled = false
     var isNotAvailable = false
 
+    /** The key ID of the invite link, until the request arrives at the other instance. */
+    var inviteKeyId: String? = null
+
     /** The other instance said that the friendship is paused. */
     var isPausedByPeer = false
 
@@ -68,14 +74,19 @@ internal class MemoryLetter(
 )
 
 private class MemoryBlock(val accountId: String, val block: FriendBlock)
-private class MemoryInvite(val accountId: String, val expiresAt: Instant)
+private class MemoryInvite(val id: String, val accountId: String, val code: String, val createdAt: Instant, val expiresAt: Instant) {
+    var isUsed = false
+}
 
 /** The friendships, the rules, and the sharing of all accounts. It has the rules of the `federation` service. */
 internal class MemoryFriends(private val state: MemoryState, val ownDomain: String?) {
     val records = mutableListOf<FriendRecord>()
     private val letters = mutableListOf<MemoryLetter>()
     private val blocks = mutableListOf<MemoryBlock>()
-    private val invites = mutableMapOf<String, MemoryInvite>()
+    private val invites = mutableListOf<MemoryInvite>()
+
+    /** Requests with an invite link that isn't valid. They are no records, and only their sender sees them (P-058). */
+    private val invalidInvites = mutableListOf<FriendRecord>()
 
     /** The times of the sent requests by account ID. */
     private val sentTimes = mutableMapOf<String, List<Instant>>()
@@ -103,23 +114,42 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
             ownAddress = FriendAddress(account(accountId).account.userName, ownDomain).toString(),
             otherInstancesAllowed = mode != FederationMode.OFF && accountId !in disabledAccounts,
             friends = own.filter { it.isFriend }.map { it.toFriend() },
-            sentRequests = own.filter { it.state == FriendshipState.SENT }.map {
-                SentRequest(it.id, it.address.complete(), it.startedAt, checkNotNull(it.expiresAt), it.newLock())
-            },
+            sentRequests = (own.filter { it.state == FriendshipState.SENT } + invalidInvites.filter { it.accountId == accountId })
+                .sortedBy { it.number }.map { it.toSentRequest() },
             letters = (received + others).sortedBy { it.first }.map { it.second },
             blocks = blocks.filter { it.accountId == accountId }.map { it.block },
+            invites = invites.filter { it.accountId == accountId }.map {
+                val state = if (it.isUsed) InviteState.USED else InviteState.OPEN
+                OwnInvite(it.id, it.createdAt, it.expiresAt, hint = it.code.takeLast(4), state)
+            },
         )
     }
 
     /** Ends everything that expired, and finishes the confirmations that the other instance can get now. */
     fun update() {
         val now = state.clock.now()
-        records.removeAll { record -> record.expiresAt?.let { it <= now } == true }
+        for (list in listOf(records, invalidInvites)) list.removeAll { record -> record.expiresAt?.let { it <= now } == true }
         letters.removeAll { letter -> letter.expiresAt?.let { it <= now } == true }
-        invites.entries.removeAll { it.value.expiresAt <= now }
+        invites.removeAll { it.expiresAt <= now }
+        records.filter { it.state == FriendshipState.SENT && it.inviteKeyId != null }.forEach(::checkInvite)
         for (record in records) {
             if (record.state == FriendshipState.CONFIRMING && record.canSendMessages()) record.activate()
         }
+    }
+
+    /** The other instance shows its key before it gets the request. Without the key of the link, it gets nothing. */
+    fun checkInvite(record: FriendRecord) {
+        val domain = checkNotNull(record.address.domain)
+        if (!instances.isOnline(domain)) return
+        if (record.inviteKeyId != instances.keyId(domain)) {
+            records.remove(record)
+            invalidInvites += record
+        }
+        record.inviteKeyId = null
+    }
+
+    private fun removeInvalidInvites(accountId: String, address: FriendAddress) {
+        invalidInvites.removeAll { it.accountId == accountId && it.address == address }
     }
 
     private fun FriendRecord.canSendMessages(): Boolean {
@@ -183,6 +213,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
         sentTimes[accountId] = today + now
         records.remove(record)
+        removeInvalidInvites(accountId, address)
         record = newRecord(accountId, address, FriendshipState.SENT, address.userName)
         if (address.domain == null) {
             receive(account(accountId).localAddress(), account(accountId).account.displayName, address.userName, invite?.code)
@@ -203,11 +234,12 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
         val record = record(account.id, sender)
         val lock = record?.newLock()
-        val hasInvite = lock == null && invites[code]?.accountId == account.id && hasPlaceForFriend(account.id, record)
+        val invite = invites.find { it.code == code && it.accountId == account.id && !it.isUsed }
+        val hasInvite = lock == null && invite != null && hasPlaceForFriend(account.id, record)
         when {
             record != null && lock != null -> addRequestLetter(account.id, sender, senderName)
             hasInvite -> {
-                invites.remove(code)
+                invite.isUsed = true
                 removeRequestLetters(account.id, sender)
                 // An own request keeps its ID. A friend who asks again starts a new friendship.
                 if (record?.isFriend == true) records.remove(record)
@@ -236,6 +268,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
     fun cancelRequest(accountId: String, requestId: String) {
         update()
+        if (invalidInvites.removeAll { it.accountId == accountId && it.id == requestId }) return
         val record = ownRecord(accountId, requestId) ?: notFound("This request doesn't exist.")
         if (record.isFriend && record.isOwnRequest) {
             conflict(ApiErrorCode.ALREADY_FRIENDS, "${record.address.complete()} accepted your request.")
@@ -290,14 +323,22 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
     fun createInvite(accountId: String): FriendInvite {
         update()
-        if (invites.values.count { it.accountId == accountId } >= FriendLimits.MAX_OPEN_INVITES) {
+        if (invites.count { it.accountId == accountId && !it.isUsed } >= FriendLimits.MAX_OPEN_INVITES) {
             fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "You have ${FriendLimits.MAX_OPEN_INVITES} open invite links.")
         }
         val code = newCode()
-        val expiresAt = state.clock.now() + FriendLimits.INVITE_LIFETIME
-        invites[code] = MemoryInvite(accountId, expiresAt)
+        val now = state.clock.now()
+        val invite = MemoryInvite(state.nextId("invite"), accountId, code, now, now + FriendLimits.INVITE_LIFETIME)
+        invites += invite
         val address = FriendAddress(account(accountId).account.userName, ownDomain)
-        return FriendInvite(InviteLink(address, code, ownKeyId).toText(PUBLIC_URL), expiresAt)
+        return FriendInvite(invite.id, InviteLink(address, code, ownKeyId).toText(PUBLIC_URL), invite.expiresAt)
+    }
+
+    fun revokeInvite(accountId: String, inviteId: String) {
+        update()
+        val invite = invites.find { it.accountId == accountId && it.id == inviteId } ?: notFound("This invite link doesn't exist.")
+        if (invite.isUsed) conflict(ApiErrorCode.INVITE_USED, "Somebody used this invite link already, so you can't revoke it.")
+        invites.remove(invite)
     }
 
     fun addBlock(accountId: String, target: BlockTarget) {
@@ -326,6 +367,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
         blocks += MemoryBlock(accountId, FriendBlock(state.nextId("block"), clean))
         letters.removeAll { it.accountId == accountId && isBlocked(accountId, it.address) }
+        invalidInvites.removeAll { it.accountId == accountId && isBlocked(accountId, it.address) }
         for (record in records.filter { it.accountId == accountId && isBlocked(accountId, it.address) }) {
             // The sender of a waiting request must not learn about the block.
             if (record.isFriend || record.state == FriendshipState.SENT) end(record) else records.remove(record)
@@ -340,6 +382,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
     /** Both users agreed. */
     private fun accept(record: FriendRecord) {
+        removeInvalidInvites(record.accountId, record.address)
         if (record.address.domain != null) {
             record.state = FriendshipState.CONFIRMING
             record.expiresAt = state.clock.now() + FriendLimits.REQUEST_LIFETIME
@@ -480,6 +523,18 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
             record.isNotAvailable -> FriendCondition.NOT_AVAILABLE
             else -> FriendCondition.OPEN
         }
+    }
+
+    private fun FriendRecord.toSentRequest(): SentRequest {
+        val isInvalid = this in invalidInvites
+        return SentRequest(
+            id = id,
+            address = address.complete(),
+            sentAt = startedAt,
+            expiresAt = checkNotNull(expiresAt),
+            newLock = if (isInvalid) null else newLock(),
+            state = if (isInvalid) SentRequestState.INVITE_NOT_VALID else SentRequestState.SENT,
+        )
     }
 
     private fun FriendRecord.toFriend() = Friend(id, address.complete(), displayName, condition(this), newLock())

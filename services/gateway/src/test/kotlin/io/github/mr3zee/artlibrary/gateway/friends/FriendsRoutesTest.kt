@@ -25,6 +25,8 @@ import io.github.mr3zee.artlibrary.friends.v1.Friends
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.GetFriendsRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetFriendsResponse
+import io.github.mr3zee.artlibrary.friends.v1.Invite
+import io.github.mr3zee.artlibrary.friends.v1.InviteState
 import io.github.mr3zee.artlibrary.friends.v1.InviteTicket
 import io.github.mr3zee.artlibrary.friends.v1.Letter
 import io.github.mr3zee.artlibrary.friends.v1.LetterKind
@@ -33,9 +35,12 @@ import io.github.mr3zee.artlibrary.friends.v1.RemoveBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveBlockResponse
 import io.github.mr3zee.artlibrary.friends.v1.RemoveFriendRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveFriendResponse
+import io.github.mr3zee.artlibrary.friends.v1.RevokeInviteRequest
+import io.github.mr3zee.artlibrary.friends.v1.RevokeInviteResponse
 import io.github.mr3zee.artlibrary.friends.v1.SendRequestRequest
 import io.github.mr3zee.artlibrary.friends.v1.SendRequestResponse
 import io.github.mr3zee.artlibrary.friends.v1.SentRequest
+import io.github.mr3zee.artlibrary.friends.v1.SentRequestState
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
@@ -100,6 +105,7 @@ private val everything = Friends {
             address = kim(host = null)
             sentAt = time(0)
             expiresAt = time(60)
+            state = if (value == null) SentRequestState.INVITE_NOT_VALID else SentRequestState.SENT
             value?.let { newLock = it }
         }
     }
@@ -119,6 +125,15 @@ private val everything = Friends {
             target = BlockTarget { kind = value }
         }
     }
+    invites = listOf(InviteState.OPEN, InviteState.USED).map { value ->
+        Invite {
+            id = "i"
+            createdAt = time(0)
+            expiresAt = time(60)
+            if (value == InviteState.OPEN) hint = "wxyz"
+            state = value
+        }
+    }
 }
 
 private val apiLock = """{"knownKeyId":"$KEY","offeredKeyId":"$CODE"}"""
@@ -128,14 +143,17 @@ private val everythingAsJson = """{"ownAddress":"ann","otherInstancesAllowed":tr
         val lock = if (it == FriendCondition.NEW_LOCK) apiLock else "null"
         """{"id":"f-$it","address":"kim@b.example","displayName":"Kim","condition":"$it","newLock":$lock}"""
     } + """],"sentRequests":[""" +
-    listOf("null", apiLock).joinToString(",") {
-        """{"id":"s","address":"kim","sentAt":"1970-01-01T00:00:00Z","expiresAt":"1970-01-01T00:01:00Z","newLock":$it}"""
+    listOf("null" to "INVITE_NOT_VALID", apiLock to "SENT").joinToString(",") { (lock, state) ->
+        """{"id":"s","address":"kim","sentAt":"1970-01-01T00:00:00Z","expiresAt":"1970-01-01T00:01:00Z","newLock":$lock,"state":"$state"}"""
     } + """],"letters":[""" +
     letterKinds.joinToString(",") {
         val lock = if (it == LetterKind.ASKS_AGAIN) apiLock else "null"
         """{"id":"l","kind":"$it","address":"kim@b.example","displayName":"Kim","receivedAt":"1970-01-01T00:00:01Z","newLock":$lock}"""
     } + """],"blocks":[{"id":"b","target":{"type":"ADDRESS","address":"kim@b.example"}},""" +
-    """{"id":"b","target":{"type":"DOMAIN","domain":"c.example"}}]}"""
+    """{"id":"b","target":{"type":"DOMAIN","domain":"c.example"}}],"invites":[""" +
+    listOf("\"wxyz\"" to "OPEN", "null" to "USED").joinToString(",") { (hint, state) ->
+        """{"id":"i","createdAt":"1970-01-01T00:00:00Z","expiresAt":"1970-01-01T00:01:00Z","hint":$hint,"state":"$state"}"""
+    } + "]}"
 
 /** Writes each call as a text. */
 internal class FakeFriends : FriendsService {
@@ -191,8 +209,12 @@ internal class FakeFriends : FriendsService {
                 inviteKey?.let { keyId = it }
             }
             expiresAt = time(5)
+            inviteId = "i1"
         }
     }
+
+    override suspend fun revokeInvite(message: RevokeInviteRequest) =
+        answer(message.accountId, "revoke ${message.inviteId}").let { RevokeInviteResponse { friends = it } }
 
     override suspend fun addBlock(message: AddBlockRequest): AddBlockResponse {
         val target = when (val kind = message.target.kind) {
@@ -229,6 +251,7 @@ class FriendsRoutesTest {
         Triple("POST friends/blocks", """{"target":{"type":"ADDRESS","address":" kim@b.example "}}""", "block user kim@b.example"),
         Triple("POST friends/blocks", """{"target":{"type":"DOMAIN","domain":" b.example "}}""", "block domain b.example"),
         Triple("DELETE friends/blocks/b1", null, "unblock b1"),
+        Triple("DELETE friends/invites/i%2F1", null, "revoke i/1"),
     )
 
     @Test
@@ -301,7 +324,7 @@ class FriendsRoutesTest {
             val response = client.send("POST friends/invites")
             assertEquals(HttpStatusCode.Created, response.status)
             val link = "http://books.local:8480/invite#to=ann&code=$CODE"
-            assertEquals(FriendInvite(link, Instant.fromEpochSeconds(5)), response.read())
+            assertEquals(FriendInvite("i1", link, Instant.fromEpochSeconds(5)), response.read())
 
             friends.maker = kim()
             friends.inviteKey = KEY
@@ -332,6 +355,8 @@ class FriendsRoutesTest {
             "PUT friends/f1/lock" to mapOf(notFound, lockChanged),
             "POST friends/blocks" to mapOf(invalidAddress, tooMany),
             "DELETE friends/blocks/b1" to mapOf(notFound),
+            "DELETE friends/invites/i%2F1" to
+                mapOf(notFound, GrpcStatusCode.FAILED_PRECONDITION to (409 to ApiErrorCode.INVITE_USED)),
         )
         val friends = FakeFriends()
         testGateway(friends = friends) {

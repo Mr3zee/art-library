@@ -1,11 +1,13 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
+import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -20,13 +22,20 @@ import io.github.mr3zee.artlibrary.domain.isSameTitle
 import io.github.mr3zee.artlibrary.domain.validateManualEdition
 
 sealed interface CopyResult {
-    /** The copy is on the cart. Apply [AddItemResponse.change] to the own library. */
-    data class Added(val response: AddItemResponse) : CopyResult
+    /**
+     * The copy is on the cart. Apply [AddItemResponse.change] to the own library.
+     *
+     * @property isCoverMissing the friend shows a cover, and the copy doesn't have it. The user can add one by hand.
+     */
+    data class Added(val response: AddItemResponse, val isCoverMissing: Boolean = false) : CopyResult
 
     /** Nothing changed. */
     data object AlreadyInLibrary : CopyResult
 
-    /** No public source answered. Nothing changed. The app makes no text copy, because the real edition would be a second book. */
+    /**
+     * A public source of the own instance didn't answer. Nothing changed. The app makes no copy of the friend's data, because the real edition
+     * would be a second book. A source that the own instance doesn't use isn't a reason for this result.
+     */
     data object SourceNotAvailable : CopyResult
 
     /**
@@ -37,24 +46,39 @@ sealed interface CopyResult {
 }
 
 /**
- * Puts a copy of a friend's book on the own cart (P-047). It uses only the own instance, so the friend doesn't learn it.
- * "Copy to the own wishlist" in `docs/federation.md` has the rules. The copy never has the cover, the status, the
- * format, or the reads of the friend.
+ * Puts a copy of a friend's book on the own cart (P-047). The own catalog goes first. When it doesn't find the book, the copy is a manual edition
+ * of the own account with the text and the cover that the friend shows (P-060). "Copy to the own wishlist" in `docs/federation.md` has the
+ * rules. The copy never has the status, the format, or the reads of the friend.
+ *
+ * The friend doesn't learn about the copy. The instance of the friend sees one more request for a cover, as in a visit.
  */
-class WishlistCopy(private val books: BooksApi, private val library: LibraryApi) {
+class WishlistCopy(private val books: BooksApi, private val library: LibraryApi, private val visits: VisitApi) {
     /**
      * Fails with a [GatewayException] when a step before the cart fails for another reason than [CopyResult] has.
      *
+     * @param item an item in the room of the friend
      * @param ownLibrary the last state of the own library
      */
-    suspend fun copy(book: VisitedEdition, ownLibrary: Library): CopyResult {
+    suspend fun copy(friendId: String, item: VisitedItem, ownLibrary: Library): CopyResult {
+        val book = item.edition
         if (ownLibrary.editions.any { it.isSameSource(book) || it.isSameText(book) }) return CopyResult.AlreadyInLibrary
-        val edition = when (val found = findPublic(book)) {
-            is Found.Edition -> found.edition
-            Found.NotAvailable -> return CopyResult.SourceNotAvailable
-            Found.Nothing -> books.createManual(book.toManual())
+        return when (val found = findPublic(book)) {
+            is Found.Edition -> putOnCart(found.edition)
+            Found.NotAvailable -> CopyResult.SourceNotAvailable
+            Found.Nothing -> {
+                val cover = if (book.cover == null) null else copyCover(friendId, item.id)
+                val result = putOnCart(books.createManual(book.toManual().copy(coverKey = cover?.key)))
+                if (result is CopyResult.Added) result.copy(isCoverMissing = book.cover != null && cover == null) else result
+            }
         }
-        return putOnCart(edition)
+    }
+
+    /** A copy without the cover is better than no copy, so a failure isn't an error. */
+    private suspend fun copyCover(friendId: String, itemId: String): BookCover? = try {
+        visits.copyCover(friendId, itemId)
+    } catch (e: GatewayException) {
+        if (e.status == 401) throw e
+        null
     }
 
     suspend fun putOnCart(edition: BookEdition): CopyResult = try {
@@ -93,8 +117,8 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi)
     }
 
     private companion object {
-        /** A malformed key or ISBN of the friend's library means that no public source has the edition. */
-        val NOT_FOUND_CODES = setOf(ApiErrorCode.EDITION_NOT_FOUND, ApiErrorCode.INVALID_ISBN, ApiErrorCode.BAD_REQUEST)
+        /** A malformed key or ISBN of the friend's library means that no public source of the own instance has the edition. */
+        val NOT_FOUND_CODES = setOf(ApiErrorCode.EDITION_NOT_FOUND, ApiErrorCode.INVALID_ISBN, ApiErrorCode.BAD_REQUEST, ApiErrorCode.SOURCE_NOT_CONFIGURED)
     }
 }
 

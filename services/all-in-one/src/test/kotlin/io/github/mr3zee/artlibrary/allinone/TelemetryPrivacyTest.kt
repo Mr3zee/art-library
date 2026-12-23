@@ -137,6 +137,10 @@ class TelemetryPrivacyTest {
         val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")
         val code = link.substringAfter("code=")
         secrets += "friend invite" to code
+        val unused = ann.send("POST", "/api/v1/friends/invites").also(::mark)
+        secrets += "revoked friend invite" to unused.text("link").substringAfter("code=")
+        val invite = unused.text("id")
+        ann.send("DELETE", "/api/v1/friends/invites/$invite").also(::mark)
         val friend = kim.send("POST", "/api/v1/friends/requests", """{"address":"canaryann","invite":{"code":"$code"}}""")
             .also(::mark).text("friends", "0", "id")
         val room = kim.send("GET", "/api/v1/friends/$friend/library").also(::mark)
@@ -146,6 +150,7 @@ class TelemetryPrivacyTest {
         secrets += "page of a visit" to page
         kim.send("GET", "/api/v1/friends/$friend/library?page=$page", expected = 409..409)
         kim.send("GET", "/api/v1/friends/$friend/items/$item/cover?size=small", expected = 200..404)
+        kim.send("POST", "/api/v1/friends/$friend/items/$item/cover/copy", expected = 201..404)
         val account = ann.send("GET", "/api/v1/admin/federation/accounts").also(::mark).text("accounts", "0", "accountId")
         ann.send("PUT", "/api/v1/admin/federation/accounts/$account", """{"enabled":true}""")
         ann.send("GET", "/canarypath/unknown?canaryquery=1", expected = 200..404)
@@ -156,6 +161,7 @@ class TelemetryPrivacyTest {
             "GET" to "/api/v1/covers/$key?size=small", "DELETE" to "/api/v1/library/items/$item",
             "GET" to "/api/v1/friends/$friend/library?version=$version", "GET" to "/api/v1/friends/$friend/library?page=$page",
             "GET" to "/api/v1/friends/$friend/items/$item/cover",
+            "POST" to "/api/v1/friends/$friend/items/$item/cover/copy", "DELETE" to "/api/v1/friends/invites/$invite",
             "DELETE" to "/api/v1/friends/$friend",
         )
     }

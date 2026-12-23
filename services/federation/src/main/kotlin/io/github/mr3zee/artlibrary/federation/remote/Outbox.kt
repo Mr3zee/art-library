@@ -31,6 +31,7 @@ internal class InviteProof(val proof: ByteArray, val keyId: String)
 
 /**
  * @property recordKey the key of the friendship, or `null` before the first document of the other instance
+ * @property recordStartedAt the time when the user sent the request
  * @property failures the number of tries without a final answer
  */
 internal class OutboxMessage(
@@ -43,6 +44,7 @@ internal class OutboxMessage(
     val supersededId: Uuid?,
     val invite: InviteProof?,
     val recordKey: InstancePublicKey?,
+    val recordStartedAt: Instant,
     val nextTryAt: Instant,
     val failures: Int,
 )
@@ -96,6 +98,7 @@ internal object Outbox {
                     supersededId = row[OutboxTable.supersededId],
                     invite = row[OutboxTable.inviteProof]?.let { InviteProof(it, checkNotNull(row[OutboxTable.inviteKeyId])) },
                     recordKey = row[FriendshipTable.friendKey]?.toKey(),
+                    recordStartedAt = row[FriendshipTable.startedAt].toKotlin(),
                     nextTryAt = row[OutboxTable.nextTryAt].toKotlin(),
                     failures = row[OutboxTable.failures],
                 )

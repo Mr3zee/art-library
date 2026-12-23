@@ -290,9 +290,10 @@ internal class ReceivedMessages(
         FriendStore.save(records, received.rows)
         FriendStore.addSeen(accountId, from, message.friendshipId, now)
         if (received.agreed == null) return
+        FriendStore.removeInvalidInvitesTo(accountId, from)
         Outbox.add(OutboxKind.CONFIRM, received.agreed, now)
         if (received.usesInvite) {
-            FriendStore.removeInvite(checkNotNull(invite))
+            FriendStore.useInvite(checkNotNull(invite), now)
             FriendStore.addInviteUsedLetter(accountId, from, name, now)
         }
     }

@@ -2,10 +2,13 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
+import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
+import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -17,6 +20,7 @@ import io.github.mr3zee.artlibrary.client.memory.seedOtherBooks
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
 class WishlistCopyTest {
@@ -32,7 +36,24 @@ class WishlistCopyTest {
         edition: VisitedEdition,
         books: BooksApi = gateway.books,
         library: LibraryApi = gateway.library,
-    ): CopyResult = WishlistCopy(books, library).copy(edition, gateway.library.getLibrary())
+        visits: VisitApi = NoVisits,
+    ): CopyResult = WishlistCopy(books, library, visits).copy("friend", VisitedItem("item", edition), gateway.library.getLibrary())
+
+    /** Fails the test when a copy without a cover asks for one. */
+    private object NoVisits : VisitApi {
+        override suspend fun firstPage(friendId: String, knownVersion: String?) = error("No visit.")
+        override suspend fun nextPage(friendId: String, page: String) = error("No visit.")
+        override suspend fun copyCover(friendId: String, itemId: String): BookCover = error("No cover.")
+    }
+
+    private fun covers(copy: suspend () -> BookCover) = object : VisitApi by NoVisits {
+        override suspend fun copyCover(friendId: String, itemId: String): BookCover {
+            assertEquals("friend" to "item", friendId to itemId)
+            return copy()
+        }
+    }
+
+    private val cover = VisitedCover(2, 3, listOf("#112233"), "small", "medium", "large")
 
     private suspend fun assertCopied(source: BookSource, edition: VisitedEdition): BookEdition {
         val added = assertIs<CopyResult.Added>(copy(edition)).response.change.editions.single()
@@ -95,16 +116,73 @@ class WishlistCopyTest {
         assertEquals(before, gateway.library.getLibrary())
     }
 
+    /** The own instance doesn't use Google Books. The ISBN can still find the book at another source. */
+    @Test
+    fun aSourceThatTheInstanceDoesNotUseIsNoFailure() = runTest {
+        val books = object : BooksApi by gateway.books {
+            override suspend fun importBook(request: ImportBookRequest): BookEdition =
+                throw GatewayException("No source", 409, ApiError(ApiErrorCode.SOURCE_NOT_CONFIGURED, "No source"))
+        }
+        val google = visited.copy(sourceKey = VisitedSourceKey(BookSource.GOOGLE_BOOKS, "zyTCAlFPjgYC"))
+        val manual = google.copy(title = "Only at Google", authors = listOf("Author"), isbn13 = null, pageCount = 200)
+        val copy = assertIs<CopyResult.Added>(copy(manual, books)).response.change.editions.single()
+        assertEquals(listOf(BookSource.MANUAL, "Only at Google", listOf("Author"), 200), listOf(copy.source, copy.title, copy.authors, copy.pageCount))
+        val public = assertIs<CopyResult.Added>(copy(google, books)).response.change.editions.single()
+        assertEquals(BookSource.OPEN_LIBRARY, public.source)
+    }
+
+    @Test
+    fun copiesTheCoverOnlyForAManualEdition() = runTest {
+        val own = gateway.books.uploadCover(byteArrayOf(-1, -40, -1), "image/jpeg")
+        val added = assertIs<CopyResult.Added>(copy(VisitedEdition("Recipes", cover = cover), visits = covers { own }))
+        assertEquals(own to false, added.response.change.editions.single().cover to added.isCoverMissing)
+        // The own catalog has the book with its own cover.
+        assertIs<CopyResult.Added>(copy(visited.copy(cover = cover)))
+    }
+
+    @Test
+    fun aFailureOfTheCoverIsNoFailureOfTheCopy() = runTest {
+        val failures = listOf(
+            404 to ApiErrorCode.NOT_FOUND, 409 to ApiErrorCode.FRIEND_PAUSED, 503 to ApiErrorCode.FRIEND_OFFLINE,
+            400 to ApiErrorCode.INVALID_COVER, 429 to ApiErrorCode.TOO_MANY_REQUESTS,
+        )
+        for ((status, code) in failures) {
+            val visits = covers { throw GatewayException("No", status, ApiError(code, "No")) }
+            val added = assertIs<CopyResult.Added>(copy(VisitedEdition("Book $code", cover = cover), visits = visits), "$code")
+            assertEquals(null to true, added.response.change.editions.single().cover to added.isCoverMissing)
+        }
+        // The session ended, so the next step can't work either.
+        val before = gateway.library.getLibrary()
+        val visits = covers { throw GatewayException("No", 401, ApiError(ApiErrorCode.UNAUTHENTICATED, "No")) }
+        assertFailsWith<GatewayException> { copy(VisitedEdition("Last book", cover = cover), visits = visits) }
+        assertEquals(before, gateway.library.getLibrary())
+    }
+
+    /** P-037: the copy is a book of the user. The catalog can find the real edition later, and nothing changes by itself. */
+    @Test
+    fun theCopyStaysWhenTheCatalogFindsTheBookLater() = runTest {
+        val empty = object : BooksApi by gateway.books {
+            override suspend fun importBook(request: ImportBookRequest): BookEdition = throw notFound
+            override suspend fun lookup(isbn: String): BookEdition = throw notFound
+        }
+        assertIs<CopyResult.Added>(copy(visited, books = empty))
+        val before = gateway.library.getLibrary()
+        gateway.books.lookup(book.isbn13)
+        assertEquals(CopyResult.AlreadyInLibrary, copy(visited))
+        assertEquals(before, gateway.library.getLibrary())
+    }
+
     @Test
     fun repeatsOnlyTheStepForTheCart() = runTest {
         val broken = object : LibraryApi by gateway.library {
             override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse = throw unavailable
         }
         val failed = assertIs<CopyResult.NotOnCart>(copy(visited, library = broken))
-        val copy = WishlistCopy(gateway.books, gateway.library)
+        val copy = WishlistCopy(gateway.books, gateway.library, NoVisits)
         assertIs<CopyResult.Added>(copy.putOnCart(failed.edition))
         assertEquals(CopyResult.AlreadyInLibrary, copy.putOnCart(failed.edition))
     }
 
+    private val notFound = GatewayException("No", 404, ApiError(ApiErrorCode.EDITION_NOT_FOUND, "No"))
     private val unavailable = GatewayException("Down", 503, ApiError(ApiErrorCode.SERVICE_UNAVAILABLE, "Down"))
 }

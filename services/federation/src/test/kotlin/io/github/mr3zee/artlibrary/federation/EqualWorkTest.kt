@@ -5,8 +5,12 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.common.federation.FederationError
+import io.github.mr3zee.artlibrary.domain.FriendAddress
+import io.github.mr3zee.artlibrary.domain.valueOrNull
+import io.github.mr3zee.artlibrary.federation.friends.InviteCodes
 import io.github.mr3zee.artlibrary.federation.friends.nobody
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
+import io.github.mr3zee.artlibrary.friends.v1.LetterKind
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import kotlin.math.abs
@@ -254,6 +258,78 @@ class EqualWorkTest {
     }
 
     /**
+     * Prepares a user for each reason why an invite link has no effect. Returns the code of each link. The user "none" never had one, and the
+     * name "unknown" has no account.
+     */
+    private suspend fun TestFederation.closedLinks(): Map<String, String> = CLOSED_LINKS.associateWith { name ->
+        if (name == "unknown" || name == "none") return@associateWith InviteCodes.create()
+        val maker = Person(this, library.owner(name))
+        val invite = maker.createInvite()
+        when (name) {
+            "revoked" -> maker.revoke(invite.inviteId)
+            "used" -> execute("UPDATE friend_invite SET key = NULL, used_at = '${clock.now()}' WHERE id = '${invite.inviteId}'")
+            "expired" -> execute("UPDATE friend_invite SET expires_at = '${clock.now()}' WHERE id = '${invite.inviteId}'")
+        }
+        invite.ticket.code
+    }
+
+    private fun proof(name: String, code: String, id: Uuid, sender: String): ByteArray {
+        val maker = FriendAddress(name, "b.example")
+        return InviteCodes.proof(InviteCodes.key(maker, code), id, FriendAddress.parse(sender).valueOrNull()!!, maker)
+    }
+
+    /** A revoked link is the same as an unknown, a used, and an expired one (P-057). */
+    @Test
+    fun runsTheSameStatementsForEachClosedLink() = federationTest(domain = "b.example") {
+        for (name in CLOSED_LINKS - setOf("unknown")) person(name)
+        val codes = closedLinks()
+        val eve = Stranger(this, "evil.example").introduce()
+        // The first message of an instance makes its record.
+        assertNull(eve.request("unknown", Uuid.random(), from = "mallory"))
+        contact.messages.handleInbox()
+        assertSameForAll(CLOSED_LINKS) {
+            val id = Uuid.random()
+            assertNull(eve.request(it, id, proof = proof(it, codes.getValue(it), id, "eve@evil.example")))
+            contact.messages.handleInbox()
+        }
+        for (name in CLOSED_LINKS - "unknown") {
+            assertEquals(LetterKind.FRIEND_REQUEST, Person(this, library.owner(name)).view().letters.single().kind, name)
+        }
+        // A sender on this instance.
+        val ann = person("ann")
+        assertSameForAll(CLOSED_LINKS) { ann.send(it, codes.getValue(it)) }
+        val answers = ann.view().sentRequests.map { it.state to it.expiresAt }
+        assertEquals(CLOSED_LINKS.size, answers.size)
+        assertEquals(1, answers.toSet().size)
+    }
+
+    @Test
+    @Tag("timing")
+    fun takesTheSameTimeForEachClosedLink() = federationTest(domain = "b.example") {
+        for (name in CLOSED_LINKS - setOf("unknown")) person(name)
+        val eve = Stranger(this, "s0.evil0.example").introduce()
+        val random = Random(46)
+        val times = (CLOSED_LINKS + CONTROL).associateWith { mutableListOf<Duration>() }
+        repeat(WARM_UP + ROUNDS) { round ->
+            clock.advance(1.hours)
+            execute("DELETE FROM friendship WHERE friend_user_name LIKE 'sender%'")
+            val codes = closedLinks()
+            for (name in times.keys.shuffled(random)) {
+                val id = Uuid.random()
+                val sender = "sender$round"
+                val proof = codes[name]?.let { proof(name, it, id, "$sender@${eve.domain}") }
+                val time = measureTime {
+                    if (proof != null) assertNull(eve.request(name, id, from = sender, proof = proof))
+                    val recipient = if (proof == null) "unknown" else name
+                    assertEquals(FederationError.NO_REQUEST, eve.confirm(recipient, Uuid.random(), from = sender))
+                }
+                if (round >= WARM_UP) times.getValue(name) += time
+            }
+        }
+        compare(times)
+    }
+
+    /**
      * A patient attacker sends [EARLIER_REQUESTS] requests to one name. The rows are the worst case: the database also has one row in
      * `friendship` for each request to the unknown name, as before a cleanup.
      */
@@ -315,6 +391,7 @@ class EqualWorkTest {
         const val WARM_UP = 40
         const val ROUNDS = 200
         const val CONTROL = "control"
+        val CLOSED_LINKS = listOf("unknown", "none", "revoked", "used", "expired")
         const val EARLIER_REQUESTS = 40_000
         val VALUE = Regex("""'[^']*'|\bNULL\b(?=[,)])|\bTRUE\b|\bFALSE\b|-?\b\d+\b""")
     }

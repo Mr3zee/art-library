@@ -7,16 +7,20 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.Friend
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.Letter
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
+import io.github.mr3zee.artlibrary.api.friends.OwnInvite
 import io.github.mr3zee.artlibrary.api.friends.SentRequest
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.Validation
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
@@ -114,7 +118,7 @@ abstract class FriendsApiSuite : FriendsSuite() {
     @Test
     fun requestBecomesLetterAndFriendship() = test {
         val sent = send("ann", " bob ").sentRequests.single()
-        assertEquals(SentRequest(sent.id, "bob", clock.now(), clock.now() + 30.days), sent)
+        assertEquals(SentRequest(sent.id, "bob", clock.now(), clock.now() + 30.days, state = SentRequestState.SENT), sent)
 
         val letter = letter("bob")
         assertEquals(Letter(letter.id, LetterKind.FRIEND_REQUEST, "ann", "ANN", clock.now()), letter)
@@ -291,7 +295,7 @@ abstract class FriendsApiSuite : FriendsSuite() {
         suspend fun facts() = friendsOf("ann").also { assertEquals(0, it.friends.size + it.letters.size) }
             .sentRequests.map { it.copy(id = "", address = "") }
 
-        val sent = SentRequest("", "", clock.now(), clock.now() + 30.days)
+        val sent = SentRequest("", "", clock.now(), clock.now() + 30.days, state = SentRequestState.SENT)
         assertEquals(requests.map { sent }, facts())
         clock.advance(1.days)
         // A second request, a cancel, and a new request have equal answers too.
@@ -504,6 +508,63 @@ abstract class FriendsApiSuite : FriendsSuite() {
         person("bob") { friends.createInvite() }
         clock.advance(7.days)
         person("ann") { friends.createInvite() }
+    }
+
+    @Test
+    fun listsOwnInvites() = test {
+        val made = person("ann") { friends.createInvite() }
+        val code = assertIs<Validation.Valid<InviteLink>>(InviteLink.parse(made.link, ownDomain = null)).value.code
+        val expected = OwnInvite(made.id, clock.now(), clock.now() + 7.days, code.takeLast(4), InviteState.OPEN)
+        assertEquals(listOf(expected), friendsOf("ann").invites)
+        assertFalse(code in friendsOf("ann").toString())
+        assertEquals(emptyList(), friendsOf("bob").invites)
+
+        clock.advance(1.days)
+        val second = person("ann") { friends.createInvite() }
+        send("bob", "ann", InviteTicket(code))
+        assertEquals(listOf(made.id to InviteState.USED, second.id to InviteState.OPEN), friendsOf("ann").invites.map { it.id to it.state })
+        clock.advance(6.days)
+        assertEquals(listOf(second.id), friendsOf("ann").invites.map { it.id })
+    }
+
+    @Test
+    fun revokedInviteMakesNormalRequest() = test {
+        val invite = invite("ann")
+        val id = friendsOf("ann").invites.single().id
+        assertError(404, ApiErrorCode.NOT_FOUND) { person("bob") { friends.revokeInvite(id) } }
+        assertError(404, ApiErrorCode.NOT_FOUND) { person("ann") { friends.revokeInvite("wrong") } }
+        assertEquals(emptyList(), person("ann") { friends.revokeInvite(id) }.invites)
+        assertError(404, ApiErrorCode.NOT_FOUND) { person("ann") { friends.revokeInvite(id) } }
+
+        // The sender sees the same as with an unknown code.
+        val revoked = send("bob", "ann", invite).sentRequests.single()
+        val unknown = send("cat", "ann", InviteTicket("a".repeat(26))).sentRequests.single()
+        assertEquals(unknown.copy(id = ""), revoked.copy(id = ""))
+        assertEquals(List(2) { LetterKind.FRIEND_REQUEST }, friendsOf("ann").letters.map { it.kind })
+    }
+
+    @Test
+    fun usedInviteStaysUsed() = test {
+        send("bob", "ann", invite("ann"))
+        val id = friendsOf("ann").invites.single().id
+        assertError(409, ApiErrorCode.INVITE_USED) { person("ann") { friends.revokeInvite(id) } }
+        assertFriends("ann", "bob")
+    }
+
+    @Test
+    fun revokedInviteFreesItsPlace() = test {
+        repeat(FriendLimits.MAX_OPEN_INVITES) { invite("ann") }
+        person("ann") { friends.revokeInvite(friends.getFriends().invites.first().id) }
+        invite("ann")
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { person("ann") { friends.createInvite() } }
+    }
+
+    /** The key in a link has no meaning on one instance. The code decides. */
+    @Test
+    fun keyInInviteOfOwnInstanceHasNoEffect() = test {
+        val invite = invite("ann")
+        assertEquals(SentRequestState.SENT, send("bob", "nobody", invite.copy(keyId = "b".repeat(26))).sentRequests.single().state)
+        assertEquals(1, send("bob", "ann", invite.copy(keyId = "b".repeat(26))).friends.size)
     }
 
     @Test

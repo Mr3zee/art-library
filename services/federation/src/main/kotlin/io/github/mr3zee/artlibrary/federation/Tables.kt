@@ -95,6 +95,7 @@ internal object FriendshipTable : Table("friendship") {
     val startedAt = timestampWithTimeZone("started_at")
     val expiresAt = timestampWithTimeZone("expires_at").nullable()
     val endedAt = timestampWithTimeZone("ended_at").nullable()
+    val hasInvalidInvite = bool("has_invalid_invite")
     val sequence = long("sequence").databaseGenerated()
 
     override val primaryKey = PrimaryKey(id)
@@ -166,9 +167,14 @@ internal object UserBlockTable : Table("user_block") {
 }
 
 internal object FriendInviteTable : Table("friend_invite") {
-    val key = binary("key")
+    val id = uuid("id")
+    val key = binary("key").nullable()
     val accountId = uuid("account_id")
+    val createdAt = timestampWithTimeZone("created_at")
     val expiresAt = timestampWithTimeZone("expires_at")
+    val hint = text("hint").nullable()
+    val usedAt = timestampWithTimeZone("used_at").nullable()
+    val sequence = long("sequence").databaseGenerated()
 }
 
 /** Returns `null` for a text that isn't a UUID. No entity has such an ID. */

@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -11,9 +12,9 @@ import io.github.mr3zee.artlibrary.domain.VisitLimits
 private const val MAX_STARTS = 3
 
 /**
- * The rooms of the friends. It has no function that changes something. A library of any size comes in pages.
+ * The rooms of the friends. No function changes the library of the friend or the own one. A library of any size comes in pages.
  *
- * Each function fails with [ApiErrorCode.NOT_FRIENDS], [ApiErrorCode.FRIEND_PAUSED], [ApiErrorCode.FRIEND_OFFLINE],
+ * Each function except [copyCover] fails with [ApiErrorCode.NOT_FRIENDS], [ApiErrorCode.FRIEND_PAUSED], [ApiErrorCode.FRIEND_OFFLINE],
  * [ApiErrorCode.FRIEND_LOCK_CHECK], [ApiErrorCode.FRIEND_INCOMPATIBLE], [ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE], or
  * [ApiErrorCode.FRIEND_LIBRARY_CHANGED]. After [ApiErrorCode.NOT_FRIENDS] and [ApiErrorCode.FRIEND_PAUSED], load the friends
  * again, because the condition of the friend can be new.
@@ -31,6 +32,15 @@ interface VisitApi {
      * @param page the [VisitPage.nextPage] of the page before
      */
     suspend fun nextPage(friendId: String, page: String): VisitPage
+
+    /**
+     * Copies the cover of a visible book of a friend to the own instance, and returns the copy. [WishlistCopy] uses it for a manual edition.
+     * The own instance gets the image with the checks of a visit, and then checks and builds it again as an uploaded image.
+     *
+     * Fails with [ApiErrorCode.NOT_FOUND] without a friendship, a visible book, or a cover, and with [ApiErrorCode.FRIEND_PAUSED],
+     * [ApiErrorCode.FRIEND_OFFLINE], [ApiErrorCode.INVALID_COVER], or [ApiErrorCode.TOO_MANY_REQUESTS].
+     */
+    suspend fun copyCover(friendId: String, itemId: String): BookCover
 
     /**
      * Gets all pages, one after the other. When the library changes between two pages, it starts again, at most [MAX_STARTS] times

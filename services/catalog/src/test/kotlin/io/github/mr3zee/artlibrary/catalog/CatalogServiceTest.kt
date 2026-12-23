@@ -225,7 +225,8 @@ class CatalogServiceTest {
     @Test
     fun lookupWithoutGoogleKeyAsksOnlyOpenLibrary() = withCatalog(googleKey = null) { catalog ->
         assertFails(GrpcStatusCode.NOT_FOUND) { catalog.lookup(FOX_ISBN) }
-        assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.import(EditionSource.GOOGLE_BOOKS, "zyTCAlFPjgYC") }
+        // A retry doesn't help, so this isn't UNAVAILABLE.
+        assertFails(GrpcStatusCode.FAILED_PRECONDITION) { catalog.import(EditionSource.GOOGLE_BOOKS, "zyTCAlFPjgYC") }
         assertEquals(0, web.requestsTo(GOOGLE_BOOKS))
     }
 
@@ -519,6 +520,19 @@ class CatalogServiceTest {
         assertNotEquals(edition.workId, second.workId)
         web.json("$GOOGLE_BOOKS*", "googlebooks/search-none.json")
         assertFails(GrpcStatusCode.NOT_FOUND) { catalog.lookup(FOX_ISBN) }
+    }
+
+    /** A copy of a friend's book has the texts that the friend selected. No search and no lookup may return it (P-060). */
+    @Test
+    fun nobodyFindsAManualEdition() {
+        web.json("$GOOGLE_BOOKS*", "googlebooks/search-none.json")
+        web.text("$OPEN_LIBRARY/search.json*", """{"docs": []}""")
+        withCatalog { catalog ->
+            val planted = catalog.create(account = "ann") { title = "Fantastic Mr. Fox"; authors = listOf("Roald Dahl"); isbn13 = FOX_ISBN }
+            assertEquals(emptyList(), catalog.search("Fantastic Mr. Fox"))
+            assertFails(GrpcStatusCode.NOT_FOUND) { catalog.lookup(FOX_ISBN) }
+            assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.import(EditionSource.MANUAL, planted.sourceKey) }
+        }
     }
 
     @Test

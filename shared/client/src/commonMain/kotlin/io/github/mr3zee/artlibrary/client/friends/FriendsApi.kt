@@ -5,6 +5,8 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.FriendInvite
 import io.github.mr3zee.artlibrary.api.friends.Friends
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.OwnInvite
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.InviteLink
 
@@ -29,7 +31,11 @@ interface FriendsApi {
      */
     suspend fun sendRequest(address: String, invite: InviteTicket? = null): Friends
 
-    /** Fails with [ApiErrorCode.ALREADY_FRIENDS] when the other user accepted before. */
+    /**
+     * Cancels a request, or puts away one with the state [SentRequestState.INVITE_NOT_VALID].
+     *
+     * Fails with [ApiErrorCode.ALREADY_FRIENDS] when the other user accepted before.
+     */
     suspend fun cancelRequest(requestId: String): Friends
 
     /**
@@ -55,6 +61,17 @@ interface FriendsApi {
 
     /** Makes a link for one friendship. At most [FriendLimits.MAX_OPEN_INVITES] links can be open. */
     suspend fun createInvite(): FriendInvite
+
+    /**
+     * Stops an open link at once. A person who uses it later gets the same answer as for an unknown link, and the account gets a normal
+     * request.
+     *
+     * Fails with [ApiErrorCode.INVITE_USED] when a person used the link before. The friendship stays. It fails with
+     * [ApiErrorCode.NOT_FOUND] for an unknown, revoked, or expired link.
+     *
+     * @param inviteId the [OwnInvite.id]
+     */
+    suspend fun revokeInvite(inviteId: String): Friends
 
     /** Ends each friendship and request with the target. A second block of the same target changes nothing. */
     suspend fun addBlock(target: BlockTarget): Friends

@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.friends.Friend
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
@@ -58,6 +59,32 @@ class SimulatedInstancesTest {
         gateway.friends.sendRequest(kim)
         others.acceptRequest(kim, me)
         return friend().id
+    }
+
+    /** P-058. */
+    @Test
+    fun inviteWithAnotherKeyIsNotValid() = runTest {
+        others.addUser(kim, "Kim")
+        val link = assertNotNull(InviteLink.parse(others.createInvite(kim), "a.example").valueOrNull())
+        val wrong = InviteTicket(link.code, "b".repeat(26))
+        suspend fun states() = gateway.friends.getFriends().sentRequests.map { it.state }
+        for (address in listOf(kim, "nobody@b.example")) {
+            val request = gateway.friends.sendRequest(address, wrong).sentRequests.single()
+            assertEquals(SentRequestState.INVITE_NOT_VALID, request.state)
+            assertEquals(emptyList(), gateway.friends.cancelRequest(request.id).sentRequests)
+        }
+        // A wrong code says nothing.
+        gateway.friends.sendRequest("nobody@b.example", InviteTicket("a".repeat(26), link.keyId))
+        assertEquals(listOf(SentRequestState.SENT), states())
+        // The other instance shows no key.
+        others.setOnline("b.example", false)
+        gateway.friends.sendRequest(kim, wrong)
+        assertEquals(List(2) { SentRequestState.SENT }, states())
+        others.setOnline("b.example", true)
+        assertEquals(listOf(SentRequestState.SENT, SentRequestState.INVITE_NOT_VALID), states())
+        // The link is still open.
+        val state = gateway.friends.sendRequest(kim, InviteTicket(link.code, link.keyId))
+        assertEquals(listOf(kim) to 1, state.friends.map { it.address } to state.sentRequests.size)
     }
 
     @Test

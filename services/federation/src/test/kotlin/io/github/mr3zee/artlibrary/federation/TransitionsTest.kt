@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.federation.friends.ReceivedRequest
 import io.github.mr3zee.artlibrary.federation.friends.Recipient
 import io.github.mr3zee.artlibrary.federation.friends.Records
 import io.github.mr3zee.artlibrary.federation.friends.accept
+import io.github.mr3zee.artlibrary.federation.friends.endForInvalidInvite
 import io.github.mr3zee.artlibrary.federation.friends.receive
 import io.github.mr3zee.artlibrary.federation.friends.receiveConfirm
 import io.github.mr3zee.artlibrary.federation.friends.receiveConfirmAnswer
@@ -73,6 +74,27 @@ class TransitionsTest {
         assertNull(agreed)
         assertTrue(!usesInvite)
         return rows.single()
+    }
+
+    // The invite link of an own request isn't valid (P-058).
+
+    @Test
+    fun invalidInviteEndsOnlyTheRequestThatHasIt() {
+        val sent = record(SENT)
+        val waiting = record(RECEIVED, id = new, isWaiting = true)
+        val rows = Records(sent, waiting).endForInvalidInvite(old, now)
+        assertEquals(listOf(FriendshipState.ENDED to true, RECEIVED to false), rows.map { it.state to it.hasInvalidInvite })
+        // For a message, the ended request is no record.
+        val after = Records(sent).let { it.after(it.endForInvalidInvite(old, now)) }
+        assertEquals(Records(null), after)
+        assertEquals(RECEIVED, receive(after.main).single().state)
+        assertEquals(ConfirmResult.NotFound, after.receiveConfirm(old))
+
+        assertEquals(emptyList(), Records(sent).endForInvalidInvite(new, now))
+        for (state in listOf(RECEIVED, DECLINED, CONFIRMING, ACTIVE)) {
+            assertEquals(emptyList(), Records(record(state)).endForInvalidInvite(old, now), "$state")
+        }
+        assertEquals(emptyList(), Records(null).endForInvalidInvite(old, now))
     }
 
     // RequestFriendship.

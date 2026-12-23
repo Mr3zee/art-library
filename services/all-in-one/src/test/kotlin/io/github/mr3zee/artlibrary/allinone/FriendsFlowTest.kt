@@ -247,11 +247,11 @@ class FriendsFlowTest {
         ann.addBook(ManualBookRequest("Family recipes", authors = listOf("Granny"), coverKey = cover.key))
         val before = ann.library.getLibrary()
 
-        val copy = WishlistCopy(bob.books, bob.library)
-        val (fox, matilda, recipes) = bob.visits.visit(friend).room().items.map { it.edition }
-        assertNotNull(recipes.cover)
+        val copy = WishlistCopy(bob.books, bob.library, bob.visits)
+        val (fox, matilda, recipes) = bob.visits.visit(friend).room().items
+        assertNotNull(recipes.edition.cover)
         for (book in listOf(fox, matilda, recipes)) {
-            assertIs<CopyResult.Added>(copy.copy(book, bob.library.getLibrary()))
+            assertIs<CopyResult.Added>(copy.copy(friend, book, bob.library.getLibrary()))
         }
 
         val own = bob.library.getLibrary()
@@ -259,7 +259,10 @@ class FriendsFlowTest {
         val copies = own.cart.map { id -> own.editions.single { it.id == own.items.single { item -> item.id == id }.editionId } }
         assertEquals(listOf(BookSource.OPEN_LIBRARY, BookSource.OPEN_LIBRARY, BookSource.MANUAL), copies.map { it.source })
         assertEquals(listOf(FOX, "Matilda", "Family recipes"), copies.map { it.title })
-        assertNull(copies.last().cover)
+        assertEquals(cover.width to cover.height, copies.last().cover?.let { it.width to it.height })
+        // Another user of the instance doesn't find the copy.
+        val dan = client().also { it.register("dan") }
+        assertEquals(emptyList(), dan.books.search("Family recipes").filter { it.title == "Family recipes" })
         assertEquals(before, ann.library.getLibrary())
     }
 
