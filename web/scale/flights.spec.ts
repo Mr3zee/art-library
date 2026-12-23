@@ -117,7 +117,8 @@ test('the books of a list go through nothing on their way to the cart and back',
   await page.locator('.catalog-card:not([inert]) textarea').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
   const there = await watch(page)
   await choice(page, /on the (wishlist )?cart/i).click()
-  await expect(slip(page)).toContainText('40 new books', { timeout: within(60_000, LIST_FRAMES) })
+  // The books leave the drawer one after the other: 43 seconds on a quiet machine, with and without the collision check.
+  await expect(slip(page)).toContainText('40 new books', { timeout: within(90_000, LIST_FRAMES) })
   expect((await there()).contacts).toEqual([])
   const back = await watch(page)
   await slip(page).getByRole('button', { name: 'Take the list back' }).click()
