@@ -127,7 +127,7 @@ docker compose -f deploy/compose.yaml run --rm --no-deps federation accept-key b
 ### `new-identity`: the key is lost
 
 **Use this command only when no backup has a key that the friends accept.** After a theft of the key, start a rotation in the settings
-instead: the friends then notice nothing, and the stolen key ends.
+instead. The friends then notice nothing, and their instances reject the stolen key after at most 24 hours.
 
 The command can't be undone after a friend confirmed the new key.
 

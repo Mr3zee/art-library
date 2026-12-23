@@ -28,6 +28,8 @@ private val allowedInFile = setOf(
     "Service.kt" to "e.message", "CoverService.kt" to "e.message", "AllInOne.kt" to "e.message",
     // The own domain, the address of the port, and the path of the key file are in the configuration.
     "Federation.kt" to "domain", "Federation.kt" to "config.externalHost", "OwnKeys.kt" to "domain", "OwnKeys.kt" to "file.path",
+    // The ID of a public key in the own key file.
+    "OwnKeys.kt" to "unknown.id",
     // The mode that the administrator selected: `OFF`, `OPEN`, or `ALLOWLIST`.
     "Instance.kt" to "mode",
     // The only line with another domain: a request in its name has no valid signature.
