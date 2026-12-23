@@ -23,6 +23,7 @@ class RestartablePostgres : PostgresServer(hostPort = ServerSocket(0).use { it.l
 /** @param hostPort the port on the host, or `null` for a free port that Docker selects at each start */
 abstract class PostgresServer internal constructor(hostPort: Int? = null) {
     internal val container = PostgreSQLContainer("postgres:18-alpine").apply {
+        withLabel("art-library.run", System.getProperty("docker.run") ?: "unknown")
         hostPort?.let { portBindings = listOf("$it:5432") }
         start()
     }
