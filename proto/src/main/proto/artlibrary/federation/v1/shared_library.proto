@@ -88,8 +88,7 @@ message ReadSharedLibraryRequest {
 // - The `version` of a later page is another one, or `first_item` isn't the number of items in the pages before.
 // - The numbers of items of the shelves and of the cart together aren't `item_count`.
 // - A page has more items than `item_count` allows, no item and no read, or no `next_page_token` before the last item.
-// - Two shelves, items, or statuses have the same ID, or an item ID in `more_reads` isn't the last item of the page before or an
-//   item of this page.
+// - Two shelves, items, or statuses have the same ID, or an item ID in `more_reads` isn't the last item before it.
 // - `unchanged` is true, and the request has no `known_version`, the `version` is another one, or something else follows.
 //
 // For a wrong single value, the caller uses a fallback and keeps the rest:

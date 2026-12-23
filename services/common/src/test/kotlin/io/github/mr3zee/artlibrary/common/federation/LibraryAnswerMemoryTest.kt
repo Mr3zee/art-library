@@ -1,8 +1,32 @@
+@file:OptIn(ExperimentalRpcApi::class)
+
 package io.github.mr3zee.artlibrary.common.federation
 
+import com.sun.management.ThreadMXBean
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
+import io.github.mr3zee.artlibrary.federation.v1.SharedCart
+import io.github.mr3zee.artlibrary.federation.v1.SharedCover
+import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
+import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
+import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
+import io.github.mr3zee.artlibrary.federation.v1.SharedItem
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
+import io.github.mr3zee.artlibrary.federation.v1.SharedRead
+import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
+import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.invoke
+import kotlinx.io.Buffer
+import kotlinx.io.bytestring.ByteString
+import kotlinx.io.readByteArray
+import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
+import kotlinx.rpc.internal.utils.ExperimentalRpcApi
+import java.lang.management.ManagementFactory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -16,18 +40,121 @@ class LibraryAnswerMemoryTest {
 
     private fun repeated(count: Int, bytes: ByteArray) = ByteArray(count * bytes.size) { bytes[it % bytes.size] }
 
+    private val threads = ManagementFactory.getThreadMXBean() as ThreadMXBean
+    private val marshaller = grpcMarshallerOf<ReadSharedLibraryResponse>()
+
+    /** The memory that the real parser takes for one message, with all objects that it doesn't keep. */
+    private fun measure(message: ByteArray): Long {
+        fun parse(): Long {
+            val input = Buffer().apply { write(message) }
+            val before = threads.currentThreadAllocatedBytes
+            marshaller.decode(input)
+            return threads.currentThreadAllocatedBytes - before
+        }
+        // The first runs load classes.
+        repeat(3) { parse() }
+        return List(3) { parse() }.min()
+    }
+
+    /** Each content with small bytes and large objects, and texts. The fields have the numbers of the contract. */
+    private fun hostileMessages(): Map<String, ByteArray> {
+        val empty = ByteArray(0)
+        fun library(content: ByteArray) = field(1, field(3, content))
+        fun items(item: ByteArray, count: Int = 5_000) = field(2, repeated(count, field(1, item)))
+        fun edition(content: ByteArray) = items(field(2, content))
+        val x = "x".encodeToByteArray()
+        return mapOf(
+            "item" to items(empty),
+            "item with an edition" to edition(empty),
+            "item with an edition and a status" to items(field(2, empty) + field(3, empty)),
+            "edition with a key and a cover" to edition(field(1, empty) + field(13, empty)),
+            "edition with all texts" to edition((listOf(2, 3, 4, 5, 6, 7, 12).map { field(it, x) }).reduce(ByteArray::plus)),
+            "edition with a cover and a color" to edition(field(13, field(3, x))),
+            "authors" to items(field(2, repeated(5_000, field(4, x))), count = 1),
+            "empty authors" to items(field(2, repeated(5_000, field(4, empty))), count = 1),
+            "colors" to items(field(2, field(13, repeated(5_000, field(3, empty)))), count = 1),
+            "read" to items(repeated(5_000, field(5, empty)), count = 1),
+            "one read in each item" to items(field(5, empty)),
+            "read with all values" to items(repeated(5_000, field(5, field(1, x) + byteArrayOf(0x10, 1) + field(3, x))), count = 1),
+            "more reads" to field(2, field(2, repeated(5_000, field(2, empty)))),
+            "more reads of many items" to field(2, repeated(5_000, field(2, empty))),
+            "shelf" to library(repeated(5_000, field(2, empty))),
+            "shelf with a name" to library(repeated(5_000, field(2, field(1, x) + field(2, x)))),
+            "status" to library(repeated(5_000, field(4, empty))),
+            "status with all texts" to library(repeated(5_000, field(4, field(1, x) + field(2, x) + field(3, x)))),
+            "carts" to library(repeated(5_000, field(3, empty))),
+            "many starts" to repeated(5_000, field(1, empty)),
+            "many libraries" to field(1, repeated(5_000, field(3, empty))),
+            "many batches" to repeated(5_000, field(2, empty)),
+            "unknown field" to repeated(5_000, field(9, empty)),
+            "unknown number" to repeated(5_000, byteArrayOf(0x48, 1)),
+            "unknown field in an item" to items(repeated(5_000, field(9, empty)), count = 1),
+            "long Latin text" to library(field(1, repeated(500_000, x))),
+            "long text with one other letter" to library(field(1, repeated(500_000, x) + "ж".encodeToByteArray())),
+            "long Cyrillic text" to library(field(1, repeated(250_000, "ж".encodeToByteArray()))),
+            "short texts" to items(field(5, field(3, repeated(200, x)))),
+        )
+    }
+
+    /** The estimate must be an upper bound. Without it, a hostile friend stops the complete service. */
     @Test
-    fun countsTheObjectsOfTheParser() {
-        val reads = repeated(1_000, field(5, ByteArray(0)))
-        val message = field(2, field(1, reads))
-        assertEquals(message.size + 1_002 * 100L, memoryOfLibraryAnswer(message))
-        val moreReads = field(2, field(2, repeated(1_000, field(2, ByteArray(0)))))
-        assertEquals(moreReads.size + 1_002 * 100L, memoryOfLibraryAnswer(moreReads))
-        // The content of a text and of an unknown field isn't a message.
-        val text = field(1, field(1, ByteArray(500) { 0x7F }))
-        assertEquals(text.size + 2 * 100L, memoryOfLibraryAnswer(text))
-        assertEquals(field(9, reads).size + 100L, memoryOfLibraryAnswer(field(9, reads)))
-        assertEquals(0, memoryOfLibraryAnswer(ByteArray(0)))
+    fun theEstimateIsAnUpperBoundForTheParser() {
+        val factors = hostileMessages().mapValues { (name, message) ->
+            val estimate = assertNotNull(memoryOfLibraryAnswer(message), name)
+            // The answer holds the bytes of the message too.
+            val needed = measure(message) + message.size
+            println("$name: ${message.size} bytes, needs $needed, estimate $estimate, factor ${"%.2f".format(needed.toDouble() / estimate)}")
+            needed.toDouble() / estimate
+        }
+        for ((name, factor) in factors) assertTrue(factor <= 1, "$name: $factor")
+        // An estimate that is far too high would stop honest visits.
+        assertTrue(factors.values.max() > 0.5, "$factors")
+    }
+
+    /** With a lower limit, a friend can't visit this library. The sender puts at most 384 KiB of items into one page. */
+    @Test
+    fun theLargestHonestPageFitsIntoTheLimit() {
+        fun name(length: Int) = "\uD83D\uDCDA".repeat(length)
+        fun id(index: Int) = index.toString().padStart(36, '0')
+        val start = SharedPageStart {
+            version = ByteString(ByteArray(16))
+            nextPageToken = ByteString(ByteArray(256))
+            library = SharedLibraryHeader {
+                ownerDisplayName = name(60)
+                shelves = List(2_000) { SharedShelf { id = id(it); name = name(60); itemCount = 100 } }
+                cart = SharedCart {}
+                customStatuses = List(100) { SharedCustomStatus { id = id(it); name = name(30); color = "#123456" } }
+                itemCount = 200_000
+            }
+        }
+        val items = List(500) { index ->
+            SharedItem {
+                id = id(index)
+                status = SharedStatus { kind = SharedStatus.Kind.CustomStatusId(id(1)) }
+                edition = SharedEdition {
+                    title = "ж".repeat(220)
+                    authors = List(3) { "ж".repeat(20) }
+                    sourceKey = SharedEditionKey { key = "OL123M" }
+                    cover = SharedCover { dominantColors = List(5) { "#123456" } }
+                }
+                reads = List(5) { SharedRead { date = "2020-01-01"; rating = 5 } }
+            }
+        }
+        val messages = listOf(
+            ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Start(start) },
+            ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Batch(SharedLibraryBatch { this.items = items }) },
+        ).map { marshaller.encode(it).readByteArray() }
+        assertTrue(messages.last().size > 384 * 1024, "${messages.last().size}")
+        val memory = messages.sumOf { assertNotNull(memoryOfLibraryAnswer(it)) }
+        println("The largest page: ${messages.sumOf { it.size }} bytes, $memory bytes of memory")
+        assertTrue(memory <= FederationLimits.PAGE_MEMORY, "$memory")
+    }
+
+    /** Only the objects break the limit here: 30,000 items have 60 kB. */
+    @Test
+    fun countsTheObjectsAndNotOnlyTheBytes() {
+        val message = hostileMessages().getValue("item")
+        assertTrue(assertNotNull(memoryOfLibraryAnswer(repeated(6, message))) > FederationLimits.PAGE_MEMORY)
     }
 
     @Test
@@ -53,21 +180,22 @@ class LibraryAnswerMemoryTest {
             signer.signerFor(domain(name), ownKey.publicKey).sign("/path", ByteArray(0)).owner
         }
         assertEquals(listOf("evil.example", "evil.example", "b.example"), owners)
-        val mib = 1024L * 1024
-        for ((total, share) in listOf(256 * mib to 96 * mib, 60 * mib to 45 * mib)) {
+        for (total in listOf(256, 57).map { it * MIB }) {
             val memory = heldAnswers(total)
-            assertTrue(memory.tryReserve(share, "evil.example"))
+            assertTrue(memory.tryReserve(total / 2, "evil.example"))
             assertFalse(memory.tryReserve(1, "evil.example"))
-            assertTrue(memory.tryReserve(minOf(share, total - share), "b.example"))
+            assertTrue(memory.tryReserve(total / 2, "b.example"))
         }
     }
 
-    /** The heap of a container with 768 MiB is 460 MiB. The visits of the own users have 256 MiB of it. */
+    /** The heap of a container with 768 MiB is 460 MiB. The visits of the own users have 64 MiB of it. */
     @Test
     fun theLimitsFitIntoASmallHeap() {
-        val mib = 1024L * 1024
-        assertTrue(256 * mib + 2 * answerMemory(460 * mib) < 400 * mib)
-        assertEquals(256 * mib, answerMemory(4_096 * mib))
+        val ofOneDirection = answerMemory(460 * MIB)
+        assertTrue(64 * MIB + 2 * ofOneDirection < 230 * MIB)
+        // Two of the largest pages of one owner at the same time, and two of another one.
+        assertTrue(4 * FederationLimits.PAGE_MEMORY <= ofOneDirection)
+        assertEquals(256 * MIB, answerMemory(4_096 * MIB))
     }
 
     private val ownKey = InstanceKey.generate()
@@ -84,5 +212,9 @@ class LibraryAnswerMemoryTest {
         budget.release(1, "b.example")
         budget.release(4, "c.example")
         assertEquals(10, budget.free)
+    }
+
+    private companion object {
+        const val MIB = 1024L * 1024
     }
 }

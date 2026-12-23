@@ -28,14 +28,15 @@ class RequestSigner internal constructor(
     /**
      * Runs one call of another instance in [block]. Use the client from [FederationClients] in it, and collect a stream
      * inside it. A second call in the same block fails before it is sent. Otherwise nobody can tell which of the two calls
-     * the other instance answered. For another try, use this function again.
+     * the other instance answered. For another try, use this function again. The memory of the answer counts until the end of [block].
      *
      * @param expectedKey the key that must sign the answer: the key of the friendship, or without a friendship the key that
      *   this instance trusts for [destination]
      * @throws FederationCallException when the call fails
      */
     suspend fun <T> call(destination: FederationDomain, expectedKey: InstancePublicKey, block: suspend () -> T): T {
-        val signer = OneCallSigner(signerFor(destination, expectedKey))
+        val held = HeldAnswer()
+        val signer = OneCallSigner(signerFor(destination, expectedKey, held))
         try {
             return withContext(signer.asContextElement()) { block() }
         } catch (e: GrpcStatusException) {
@@ -43,10 +44,12 @@ class RequestSigner internal constructor(
         } catch (e: FederationCallException) {
             // The block called a third instance. Its signature says nothing about this call.
             throw FederationCallException.unsigned(e)
+        } finally {
+            held.release()
         }
     }
 
-    internal fun signerFor(destination: FederationDomain, expectedKey: InstancePublicKey) = CallSigner { path, message ->
+    internal fun signerFor(destination: FederationDomain, expectedKey: InstancePublicKey, held: HeldAnswer? = null) = CallSigner { path, message ->
         val currentKey = key()
         val nonce = Base64.getEncoder().encodeToString(ByteArray(NONCE_BYTES).also(random::nextBytes))
         val parameters = SignatureParameters(clock.now().epochSecond, nonce, ownDomain, currentKey.publicKey.id)
@@ -56,6 +59,7 @@ class RequestSigner internal constructor(
             headers = request.toMetadata(),
             owner = destination.registrable,
             namesAnotherKey = { binding.namesAnotherKey(expectedKey, it) },
+            held = held,
             verify = { answer, trailers -> binding.isSigned(expectedKey, answer, trailers) },
         )
     }

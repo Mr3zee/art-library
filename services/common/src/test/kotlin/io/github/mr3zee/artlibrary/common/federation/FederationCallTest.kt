@@ -528,20 +528,21 @@ class FederationCallTest {
         })
         instance(services).use { instance ->
             withPlainChannel(instance.port) { channel ->
-                val memory = MemoryBudget(3_000)
+                // Each message needs about 10,300 bytes.
+                val memory = MemoryBudget(30_000)
                 val first = startSigned(channel, LIBRARY, empty, memory)
-                await { memory.free < 2_000 }
+                await { memory.free < 20_000 }
                 val second = startSigned(channel, LIBRARY, empty, memory)
-                await { memory.free < 1_000 }
+                await { memory.free < 10_000 }
                 val third = startSigned(channel, LIBRARY, empty, memory).get(10, TimeUnit.SECONDS)
                 assertEquals(Status.Code.RESOURCE_EXHAUSTED, assertIs<UnverifiedAnswerException>(third.cause).status.code)
                 finish.complete(Unit)
-                // Together they need 4,000 bytes, so at least one of the two fails.
+                // Together they need 41,000 bytes, so at least one of the two fails.
                 val ends = listOf(first, second).map { it.get(10, TimeUnit.SECONDS).code }
                 assertTrue(Status.Code.UNAVAILABLE in ends, ends.toString())
-                assertEquals(3_000, memory.free)
+                assertEquals(30_000, memory.free)
                 assertEquals(Status.Code.OK, startSigned(channel, LIBRARY, empty, memory).get(10, TimeUnit.SECONDS).code)
-                assertEquals(3_000, memory.free)
+                assertEquals(30_000, memory.free)
             }
         }
     }
@@ -553,8 +554,48 @@ class FederationCallTest {
             val sent = signed(LIBRARY, empty)
             val answer = rawCall(instance.port, LIBRARY, sent.headers, empty)
             assertEquals(Status.Code.INTERNAL, answer.status.code)
-            assertEquals(4_096, answer.messages.size)
+            assertEquals(64, answer.messages.size)
             assertTrue(sent.accepts(answer))
+        }
+    }
+
+    /** The code still uses the objects of an answer after the call. Other calls must not get their memory. */
+    @Test
+    fun keepsTheMemoryOfAnAnswerUntilTheEndOfTheBlock() {
+        val memory = MemoryBudget(1_000_000)
+        instance().use { instance ->
+            TlsProxy(instance.port).use { proxy ->
+                withClient(testClient(proxy.port, memory = memory)) { client ->
+                    signer.call(RECEIVER, receiverKey.publicKey) {
+                        assertEquals(3, client.withService<SharedLibraryService>().readSharedLibrary(request).toList().size)
+                        assertTrue(memory.free < 1_000_000, "The memory is free during the check of the answer.")
+                    }
+                    assertEquals(1_000_000, memory.free)
+                }
+            }
+        }
+    }
+
+    /** The other side gets nothing and sends nothing, as after a restart of a router. Only a ping finds it. */
+    @Test
+    fun findsADeadConnectionBeforeTheTimeLimit() {
+        lateinit var relay: TcpRelay
+        val services = TestServices(capabilities = {
+            relay.cutSilently()
+            GetCapabilitiesResponse {}
+        })
+        instance(services).use { instance ->
+            TlsProxy(instance.port).use { proxy ->
+                relay = TcpRelay(proxy.port)
+                relay.use {
+                    withClient(testClient(relay.port, limits = { FederationLimits.of(it).copy(time = 2.minutes) })) { client ->
+                        val start = System.nanoTime()
+                        assertFalse(assertFailsWith<FederationCallException> { client.capabilities() }.isSigned)
+                        val seconds = (System.nanoTime() - start) / 1_000_000_000
+                        assertTrue(seconds in 5..60, "$seconds seconds")
+                    }
+                }
+            }
         }
     }
 
@@ -566,10 +607,10 @@ class FederationCallTest {
         }
         instance(guard = guard(key = { broken })).use { instance ->
             withPlainChannel(instance.port) { channel ->
-                val memory = MemoryBudget(1_000)
+                val memory = MemoryBudget(100_000)
                 val end = startSigned(channel, LIBRARY, empty, memory).get(10, TimeUnit.SECONDS)
                 assertEquals(Status.Code.UNAVAILABLE, end.code)
-                assertEquals(1_000, memory.free)
+                assertEquals(100_000, memory.free)
             }
         }
     }

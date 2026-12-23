@@ -102,15 +102,18 @@ internal class Delivery(
 
     private suspend fun peer(domain: FederationDomain): Peer? = database.query { PeerStore.get(domain) }
 
-    private suspend fun loadDocument(domain: FederationDomain) {
-        load(domain)?.let { peers.update(domain, it) }
+    private suspend fun loadDocument(domain: FederationDomain, showsError: Boolean = true) {
+        load(domain)?.let { peers.update(domain, it, showsError) }
     }
 
     /** After a call without a signed answer: the instance can have another key or another endpoint. */
-    suspend fun loadAfterFailure(domain: FederationDomain) {
+    suspend fun loadAfterFailure(domain: FederationDomain, showsError: Boolean = true) {
         val loadedAt = peer(domain)?.loadedAt
-        if (loadedAt == null || clock.nowInMicros() - loadedAt >= LEAST_LOAD_GAP) loadDocument(domain)
+        if (loadedAt == null || clock.nowInMicros() - loadedAt >= LEAST_LOAD_GAP) loadDocument(domain, showsError)
     }
+
+    /** The administrator sees no new error and no new day of an error, because they would show the day of a visit (P-049). */
+    suspend fun loadAfterVisit(domain: FederationDomain) = loadAfterFailure(domain, showsError = false)
 
     // The features.
 

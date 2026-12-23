@@ -60,7 +60,7 @@ internal class RemoteFriend(
  * valid. Nothing of an answer is stored except the display name and the mark of the friend. No function logs a visit or changes what the
  * administrator sees about the other instance (P-049).
  *
- * @param loadAfterFailure loads the document of an instance again, with a limit
+ * @param loadAfterFailure loads the document of an instance again, with a limit. It makes no new error for the administrator.
  */
 internal class RemoteVisits(
     private val database: ServiceDatabase,
@@ -80,7 +80,7 @@ internal class RemoteVisits(
         class Closed(val reason: RoomClosedReason) : Access
     }
 
-    /** Checks the own record and the own rules. It makes no call, so it also runs before each message to the visitor. */
+    /** Checks the own record and the own rules. It makes no call, so it also runs before each answer to the visitor. */
     suspend fun access(accountId: Uuid, friendId: Uuid): Access = database.query {
         val record = FriendStore.liveById(accountId, friendId, clock.nowInMicros())
         val domain = record?.friend?.domain?.let(FederationDomain::parse)
@@ -90,28 +90,34 @@ internal class RemoteVisits(
         if (isPaused) return@query Access.Closed(RoomClosedReason.PAUSED)
         val key = record.key
         // During a recheck, and without an endpoint that has a proof, no call goes out.
+        if (key != null && peer?.keys?.candidate != null) return@query Access.Closed(RoomClosedReason.CHECKING_KEY)
         if (key == null || peer == null || peer.holdsMessages) return@query Access.Closed(RoomClosedReason.OFFLINE)
         val destination = Destination(domain, peer.endpoints, key)
         Access.Open(RemoteFriend(record.id, record.friend, checkNotNull(record.displayName), record.mark, record.friendshipId, destination))
     }
 
     sealed interface Visit {
-        class Open(val friend: RemoteFriend, val room: RemoteRoom) : Visit
+        class Open(val friend: RemoteFriend, val page: RemotePage) : Visit
         class Closed(val reason: RoomClosedReason) : Visit
     }
 
-    /** @param timeLimit for all tries together */
-    suspend fun read(accountId: Uuid, friendId: Uuid, knownVersion: ByteString?, timeLimit: Duration): Visit {
-        val answer = call(accountId, friendId, timeLimit, libraryPlaces, marksFriend = true) { friend, reader ->
-            val messages = calls.readSharedLibrary(friend.destination, ReadSharedLibraryRequest {
+    /**
+     * Reads one page.
+     *
+     * @param place the place after the page before, or `null` for the first page
+     * @param timeLimit for all tries together
+     */
+    suspend fun read(accountId: Uuid, friendId: Uuid, place: RemotePlace?, knownVersion: ByteString?, timeLimit: Duration): Visit {
+        val answer = call(accountId, friendId, timeLimit, libraryPlaces, marksFriend = true, isFirst = place == null) { friend, reader ->
+            val request = ReadSharedLibraryRequest {
                 friendshipId = ByteString(friend.friendshipId.toByteArray())
                 readerUserName = reader
-                knownVersion?.let { this.knownVersion = it }
-            })
-            readRemoteRoom(messages, knownVersion, friend.owner.userName)
+                if (place != null) pageToken = place.token else knownVersion?.let { this.knownVersion = it }
+            }
+            calls.readSharedLibrary(friend.destination, request) { readRemotePage(it, place, knownVersion, friend.owner.userName) }
         }
         return when (answer) {
-            is Answer.Valid -> Visit.Open(answer.friend, answer.value)
+            is Answer.Valid -> if (answer.value == RemotePage.TooLarge) Visit.Closed(RoomClosedReason.TOO_LARGE) else Visit.Open(answer.friend, answer.value)
             is Answer.NoAccess -> Visit.Closed(answer.reason)
             is Answer.Failed -> Visit.Closed(reasonOf(answer.failure))
         }
@@ -128,13 +134,13 @@ internal class RemoteVisits(
         // The text comes from the visitor. Only an ID goes to the other instance.
         if (!isSharedId(itemId)) return CoverVisit.NoCover
         val answer = call(accountId, friendId, timeLimit, coverPlaces, marksFriend = false) { friend, reader ->
-            val messages = calls.readSharedCover(friend.destination, ReadSharedCoverRequest {
+            val request = ReadSharedCoverRequest {
                 friendshipId = ByteString(friend.friendshipId.toByteArray())
                 readerUserName = reader
                 this.itemId = itemId
                 this.size = size
-            })
-            readRemoteCover(messages, size)
+            }
+            calls.readSharedCover(friend.destination, request) { readRemoteCover(it, size) }
         }
         val reason = when (answer) {
             is Answer.Valid -> return CoverVisit.Open(answer.value)
@@ -156,13 +162,18 @@ internal class RemoteVisits(
         class Failed(val failure: CallFailure?) : Answer<Nothing>
     }
 
-    /** Reads one more time after a failure that can be over. The access can change between the two tries, for example with a new key. */
+    /**
+     * Reads one more time after a failure that can be over. The access can change between the two tries, for example with a new key.
+     *
+     * @param isFirst the read isn't a later page of a visit. A later page never works after ABORTED.
+     */
     private suspend fun <T : Any> call(
         accountId: Uuid,
         friendId: Uuid,
         timeLimit: Duration,
         places: Places,
         marksFriend: Boolean,
+        isFirst: Boolean = true,
         read: suspend (friend: RemoteFriend, reader: String) -> T?,
     ): Answer<T> = withTimeoutOrNull(timeLimit) {
         var tries = 0
@@ -178,7 +189,7 @@ internal class RemoteVisits(
             } catch (e: CallFailure) {
                 currentCoroutineContext().ensureActive()
                 if (marksFriend) markOf(e)?.let { setMark(accountId, friend, reader, it) }
-                if (++tries == MAX_TRIES || !e.canBeOver()) return@withTimeoutOrNull Answer.Failed(e)
+                if (++tries == MAX_TRIES || !e.canBeOver() || e.isChange && !isFirst) return@withTimeoutOrNull Answer.Failed(e)
                 if (!e.isSigned) loadAfterFailure(friend.destination.domain)
                 // The other instance loads the keys of this one after its first answer.
                 delay(if (e.code == GrpcStatusCode.UNAUTHENTICATED) 2.seconds else 200.milliseconds)
@@ -194,6 +205,8 @@ internal class RemoteVisits(
      */
     private fun CallFailure.canBeOver(): Boolean = if (isSigned) code in RETRIED else code != GrpcStatusCode.RESOURCE_EXHAUSTED
 
+    private val CallFailure.isChange: Boolean get() = isSigned && code == GrpcStatusCode.ABORTED
+
     private fun reasonOf(failure: CallFailure?): RoomClosedReason = when {
         failure == null || !failure.isSigned -> RoomClosedReason.OFFLINE
         failure.reason == FederationReason.INSTANCE_NOT_ALLOWED -> RoomClosedReason.PAUSED
@@ -202,6 +215,7 @@ internal class RemoteVisits(
         failure.code == GrpcStatusCode.NOT_FOUND -> RoomClosedReason.NOT_FRIENDS
         failure.code == GrpcStatusCode.FAILED_PRECONDITION -> RoomClosedReason.PAUSED
         failure.code == GrpcStatusCode.UNIMPLEMENTED -> RoomClosedReason.INCOMPATIBLE
+        failure.isChange -> RoomClosedReason.CHANGED
         else -> RoomClosedReason.OFFLINE
     }
 

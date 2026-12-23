@@ -25,6 +25,7 @@ import io.github.mr3zee.artlibrary.federation.grpc.LibraryAccounts
 import io.github.mr3zee.artlibrary.federation.grpc.MAX_COVERS_PER_ACCOUNT
 import io.github.mr3zee.artlibrary.federation.grpc.MAX_VISITS_PER_ACCOUNT
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
+import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.Places
 import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
 import io.github.mr3zee.artlibrary.federation.grpc.VisitServiceImpl
@@ -134,6 +135,7 @@ internal fun startFederation(
                 friends, libraries, contact?.visits,
                 Places(MAX_VISITS_PER_ACCOUNT, config.visitMaxWait, ::tooManyVisits),
                 VisitMemory(config.visitMemoryMib, maxWait = config.visitMaxWait, onBusy = ::tooManyVisits),
+                PageTokens(),
                 coverPlaces = Places(MAX_COVERS_PER_ACCOUNT, config.visitMaxWait, ::tooManyVisits),
             )
             registerService<FriendsService> { FriendsServiceImpl(friends, instance.domain) }
@@ -182,6 +184,7 @@ internal class InstanceContact private constructor(
     val sharedLibraries = SharedLibraryServiceImpl(
         messages, libraries,
         VisitMemory(sentMemoryMib, shareMib = (sentMemoryMib / 2).coerceAtLeast(1), config.visitMaxWait) { throw FederationException(FederationError.RATE_LIMITED) },
+        PageTokens(),
     )
     private val connections = InstanceConnections()
     private val calls = network.createCalls(RequestSigner(domain) { keys.current }, connections)
@@ -189,7 +192,7 @@ internal class InstanceContact private constructor(
         database, accounts, instance, peers, calls, clock,
         options.random, load = if (options.hasLoadLimit) loads::loadForUser else network.createLoader()::load,
     )
-    val visits = RemoteVisits(database, accounts, instance, calls, clock, delivery::loadAfterFailure)
+    val visits = RemoteVisits(database, accounts, instance, calls, clock, delivery::loadAfterVisit)
     private var server: GrpcServer? = null
     val port: Int? get() = server?.port
 
@@ -275,7 +278,7 @@ internal class InstanceContact private constructor(
     private val documentAddress get() = "https://$domain/.well-known/art-library"
 
     companion object {
-        /** The memory for the libraries that this instance sends. The instances of one registrable domain have half of it. */
+        /** The memory for the pages of libraries that this instance sends. The instances of one registrable domain have half of it. */
         private val sentMemoryMib = (answerMemory() / (1024 * 1024)).toInt().coerceAtLeast(1)
         private val log = LoggerFactory.getLogger(InstanceContact::class.java)
 

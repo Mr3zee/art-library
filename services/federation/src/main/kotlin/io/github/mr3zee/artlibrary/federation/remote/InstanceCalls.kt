@@ -64,9 +64,17 @@ internal interface InstanceCalls {
     suspend fun confirmFriendship(to: Destination, request: ConfirmFriendshipRequest): ConfirmFriendshipResponse
     suspend fun endFriendship(to: Destination, request: EndFriendshipRequest)
 
-    /** Returns the messages after the check of the signature. Their content can still have any value. */
-    suspend fun readSharedLibrary(to: Destination, request: ReadSharedLibraryRequest): List<ReadSharedLibraryResponse>
-    suspend fun readSharedCover(to: Destination, request: ReadSharedCoverRequest): List<ReadSharedCoverResponse>
+    /**
+     * Runs [check] with the messages after the check of the signature. Their content can still have any value. The memory of the messages
+     * counts until the end of [check].
+     */
+    suspend fun <T> readSharedLibrary(
+        to: Destination,
+        request: ReadSharedLibraryRequest,
+        check: (List<ReadSharedLibraryResponse>) -> T,
+    ): T
+
+    suspend fun <T> readSharedCover(to: Destination, request: ReadSharedCoverRequest, check: (List<ReadSharedCoverResponse>) -> T): T
 }
 
 /** The real network. Each message resolves the endpoint again and has its own connection. The reads use [connections]. */
@@ -90,11 +98,17 @@ internal class SignedInstanceCalls(
         call(to) { it.withService<FriendshipService>().endFriendship(request) }
     }
 
-    override suspend fun readSharedLibrary(to: Destination, request: ReadSharedLibraryRequest) =
-        call(to, LIBRARY_TIME, isRead = true) { it.withService<SharedLibraryService>().readSharedLibrary(request).toList() }
+    override suspend fun <T> readSharedLibrary(
+        to: Destination,
+        request: ReadSharedLibraryRequest,
+        check: (List<ReadSharedLibraryResponse>) -> T,
+    ): T = call(to, LIBRARY_TIME, isRead = true) { check(it.withService<SharedLibraryService>().readSharedLibrary(request).toList()) }
 
-    override suspend fun readSharedCover(to: Destination, request: ReadSharedCoverRequest) =
-        call(to, COVER_TIME, isRead = true) { it.withService<SharedLibraryService>().readSharedCover(request).toList() }
+    override suspend fun <T> readSharedCover(
+        to: Destination,
+        request: ReadSharedCoverRequest,
+        check: (List<ReadSharedCoverResponse>) -> T,
+    ): T = call(to, COVER_TIME, isRead = true) { check(it.withService<SharedLibraryService>().readSharedCover(request).toList()) }
 
     private suspend fun <T> call(
         to: Destination,
@@ -113,12 +127,15 @@ internal class SignedInstanceCalls(
         for (endpoint in to.endpoints) {
             val kept = if (isRead) connections.take(to.domain, endpoint) else null
             if (kept != null) {
+                var isAnswered = false
                 try {
-                    return callOne(to, kept.client, call)
+                    return callOne(to, kept.client, call).also { isAnswered = true }
                 } catch (e: CallFailure) {
+                    isAnswered = e.isSigned
                     if (!e.isConnectionFailure) throw e
-                    connections.discard(to.domain, endpoint, kept)
                 } finally {
+                    // Without a signed answer, the connection can be dead, also after a time limit. The next call makes a new one.
+                    if (!isAnswered) connections.discard(to.domain, endpoint, kept)
                     connections.giveBack(kept)
                 }
             }

@@ -131,6 +131,8 @@ private class FederationServerFactory(
             .maxConnectionAge(connection.age.inWholeMilliseconds, TimeUnit.MILLISECONDS)
             .maxConnectionAgeGrace(connection.grace.inWholeMilliseconds, TimeUnit.MILLISECONDS)
             .keepAliveTime(1, TimeUnit.MINUTES)
+            // The client of another instance sends a ping each 10 seconds during a call.
+            .permitKeepAliveTime(5, TimeUnit.SECONDS)
             .addStreamTracerFactory(StreamReset.Factory)
             // The digest of a request covers the bytes without compression.
             .decompressorRegistry(DecompressorRegistry.emptyInstance().with(Codec.Identity.NONE, false))
