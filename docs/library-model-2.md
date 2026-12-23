@@ -167,8 +167,9 @@ The own library has the notes in `Item`, so the room needs no second call.
 | The filter runs in the instance of the owner | A test sets a marker text as the notes of each item. It reads all friend calls with all 16 combinations of the switches and looks for the marker in the raw bytes. |
 | Logs and traces | The marker is also in `TelemetryPrivacyTest`. |
 
-- `SetPrivateNotes` returns a `LibraryChange`, so the sharing counter increases (T-092). The version stays the same, so a
-  running visit continues. The counter never leaves the instance.
+- `SetPrivateNotes` returns a `LibraryChange` with a new revision for the devices of the owner. The sharing counter and the version stay the same, so
+  a running visit continues without a comparison. With a new counter, a friend who repeats an old page token reaches the limit of the comparisons,
+  and so finds out that the owner saved a note.
 - The copy of a book to the wishlist of a friend (P-060) takes the edition only.
 - A private book of a source gets `hidden = true` in the call that creates it. A second call would leave a moment in which
   friends see the book.
