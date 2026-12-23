@@ -24,7 +24,7 @@ export function createShadeMaterial(color: ColorRepresentation, strength: number
   })
 }
 
-/** The glow of a lit bulb in the air around it. */
+/** The glow of a lit bulb in the air below its shade. The rim of the shade is a little below the middle. */
 export function createHaloMaterial(color: ColorRepresentation) {
   return new ShaderMaterial({
     uniforms: { uColor: { value: new Color(color) }, uStrength: { value: 0 } },
@@ -39,7 +39,7 @@ export function createHaloMaterial(color: ColorRepresentation) {
       void main() {
         float reach = length((vUv - 0.5) * 2.0);
         float share = exp(-reach * reach * 7.0) * 0.55 + exp(-reach * 3.4) * 0.22;
-        gl_FragColor = vec4(uColor * share * uStrength * (1.0 - smoothstep(0.7, 1.0, reach)), 1.0);
+        gl_FragColor = vec4(uColor * share * uStrength * (1.0 - smoothstep(0.7, 1.0, reach)) * (1.0 - smoothstep(0.49, 0.6, vUv.y)), 1.0);
       }`,
   })
 }
