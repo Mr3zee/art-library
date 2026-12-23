@@ -92,6 +92,8 @@ export class DusterObject implements Body {
   isHookFree: () => boolean = () => true
   /** Books come out behind the duster and wait until it is home, so the hand can't take it. */
   isBusy: () => boolean = () => false
+  /** An index card stands in front of the doors, and the duster would go through it. */
+  hasCard: () => boolean = () => false
   private isWaiting = false
   /** The next place of the duster, which waits until it is home. */
   private next: (() => void) | null = null
@@ -178,12 +180,17 @@ export class DusterObject implements Body {
 
   /** Books wait for the way home of the duster, or one of them is in front of it. */
   private get mustStay(): boolean {
-    return this.isBusy() || (this.isHome && !this.isHookFree())
+    return this.isBusy() || this.hasCard() || (this.isHome && !this.isHookFree())
   }
 
   /** The duster is on its hook, or it goes straight back to it from the front of the wall. */
   get isHome(): boolean {
     return this.state === 'hook' && this.z.value < 0
+  }
+
+  /** The duster hangs on its hook. */
+  get isAtHook(): boolean {
+    return this.state === 'hook' && this.z.isAtRest && this.z.value === this.hook.z
   }
 
   /** It isn't in the way of books that go up to this depth, everywhere in front of the shelves. */

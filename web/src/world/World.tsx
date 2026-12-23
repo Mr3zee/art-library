@@ -185,6 +185,15 @@ export default function World() {
     else focus.focusItem('crate')
   }
   const { isDusterInHand } = view
+  const { onDuster } = useLatest({
+    // The duster goes over the front of the shelves, where the card stands.
+    onDuster: () => {
+      catalog.close()
+    },
+  })
+  useEffect(() => {
+    if (isDusterInHand) onDuster()
+  }, [isDusterInHand, onDuster])
   const isHeld = !!view.heldItemId
   const isBusy = shown !== null || isDusterInHand || isHeld
   const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld }, {

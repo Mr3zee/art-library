@@ -188,9 +188,13 @@ export class ShelfLabels implements Body {
     return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
   }
 
+  get isWaiting(): boolean {
+    return [...this.labels.values()].some(({ isWaiting }) => isWaiting)
+  }
+
   /** Lets the labels go that wait. */
   check() {
-    if ([...this.labels.values()].some(({ isWaiting }) => isWaiting) && this.canMove()) this.motor.start(this.step)
+    if (this.isWaiting && this.canMove()) this.motor.start(this.step)
   }
 
   private isHidden({ shelfId }: Label): boolean {

@@ -939,13 +939,20 @@ Frames:
 
 Ways of the books (P-089):
 
-- A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the motions.
+- A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the known motions. The
+  stress tests check random actions: `scale/stress.spec.ts` in the browser, and `headless/stress.test.ts` in Node.
 - A book comes straight out of its row, passes in a lane in front of the shelf, and goes straight into its gap.
 - `planShuffle` in `shuffle.ts` gives the lanes to books that change their places together. Two books share a lane only
   when their ways don't meet. For many lanes, the books go in rounds. A book to or from a hidden board goes straight up or
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
   After three lanes, the next book waits in its row.
+- No motion waits with a time limit. A state of the library that can't start yet stays in `Engine.next`, and the motions
+  on their way run faster until it starts. `BookField.canArrange` lets it start only when each of its waits ends: a motion
+  waits only for motions that started before it.
+- The things in front of the shelves take turns: the books, the doors of the hidden boards, the labels, the duster, and the
+  index cards. An index card comes out of its drawer and goes back only when nothing else moves there. When books move, the
+  cards that are out come in front of all lanes, at the same place on the window (`Papers.makeWay`).
 - A book that is still in its row blocks no other book. It takes its lane when it starts, in front of the books that are out.
 - A book that waits in front of its gap goes a lane further out when another book must come out behind it.
 - `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.

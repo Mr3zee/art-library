@@ -54,7 +54,7 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
       count += number
       const { shelves, cart } = room.model.getSnapshot()
       const rowId = to === 'cart' ? cart.id : (shelves[count % Math.min(shelves.length, 3)]?.id ?? cart.id)
-      if (number > 1) room.addList(isbns, rowId)
+      if (number > 1) await room.addList(isbns, rowId)
       else await room.addBook(isbns[0] ?? '', to === 'cart' ? null : rowId)
       await room.run(0.1)
     },

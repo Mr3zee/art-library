@@ -37,7 +37,7 @@ const context = () => {
 }
 const element = () => {
   const own = context()
-  return anything({ width: 300, height: 150, style: {}, dataset: {}, getContext: () => own, className: '' })
+  return anything({ width: 300, height: 150, style: { setProperty: () => undefined }, dataset: {}, getContext: () => own, className: '' })
 }
 const define = (name: string, value: unknown) => { Object.defineProperty(globalThis, name, { value, configurable: true, writable: true }) }
 const events = { addEventListener: () => undefined, removeEventListener: () => undefined }

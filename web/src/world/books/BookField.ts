@@ -138,8 +138,8 @@ export class BookField {
   isBehindCard: (actor: Actor) => boolean = () => false
   /** The drawer is out, so its books have space. */
   isOut: (drawer: DrawerSpace) => boolean = () => true
-  /** A card stands over the drawer. */
-  isCovered: (drawer: DrawerSpace) => boolean = () => false
+  /** No index card is in the way of the books. A card that is there makes way. */
+  isCardAway: () => boolean = () => true
   /** The user moved the board of a book on its way away. Moves it into the view, and returns `false`. */
   onHidden: (place: Place) => boolean = () => true
   /** The next change of the library or the reader waits for the books on their way, so no new book comes out of the drawer. */
@@ -292,6 +292,7 @@ export class BookField {
     if (!this.hasBooks) return true
     const { coming, landings, isMoving, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval } = this.changesTo(boards, heldId)
     if (!isMoving) return true
+    if (!this.isCardAway()) return false
     if (this.pulled || this.awayId !== null || active.some((actor) => actor.isBehind || actor.isAtDrawer)) return false
     if (hasLost) return false
     // A book that leaves can be in a gap that another one needs, so the other ones land first.
@@ -453,6 +454,16 @@ export class BookField {
     return [...this.actors.values()].every((actor) => actor.mode === 'shelf' || (actor.isAtCrate && !actor.isRiding) || (isGroupReady && actor.isRiding) || (isOpening && actor.isBehind && !actor.hasLane) || (isAlone(actor) && !actor.isShortOfLane && !actor.isGoingIn && !actor.isAtDrawer))
   }
 
+  /** No book is in front of the shelves, and none is on its way. */
+  get isFrontEmpty(): boolean {
+    return [...this.actors.values()].every(({ mode, isSinking }) => mode === 'shelf' || mode === 'crate' || isSinking)
+  }
+
+  /** New books wait in a drawer. */
+  get hasQueue(): boolean {
+    return this.queue.size > 0
+  }
+
   /** Books or the hand are in this part of the room, or they come there. */
   isInUse(part: Region): boolean {
     // The books behind the duster stay in front of their places until it is home.
@@ -556,7 +567,7 @@ export class BookField {
       // A single book doesn't wait for the rest of a list. The books for the visible boards are next, so the shelves travel less.
       const waiting = [...this.queue.values()]
       const next = waiting.find(({ isMany }) => !isMany) ?? waiting.find(({ place }) => this.boards.isInView(place)) ?? waiting[0]
-      if (!next || (this.isBlocked && !next.isMany) || !this.isOut(next.drawer)) break
+      if (!next || (this.isBlocked && !next.isMany) || !this.isOut(next.drawer) || !this.isCardAway()) break
       const { place, drawer, isMany, since } = next
       const { book } = place
       // Books that wait for a free way across the shelves go before the next new one.
@@ -1014,7 +1025,7 @@ export class BookField {
   private isDrawerOpen(actor: Actor): boolean {
     const { drawerRegion: region, drawer } = actor
     if (!region || !drawer) return true
-    if (this.isCovered(drawer) || !this.isOut(drawer) || !this.areDoorsStill()) return false
+    if (!this.isOut(drawer) || !this.areDoorsStill()) return false
     if (actor.isStored && actor.isClear && !this.isBehindHand(actor)) return false
     return ![...this.actors.values()].some((other) => {
       if (other === actor || other === this.held) return false
@@ -1474,9 +1485,9 @@ const TIP_SLACK_MM = 0.05
 /** A foot this near to a board is on it. */
 const NEAR_FLOOR_MM = 60
 
-/** A part of the book is still in the row of this board. */
+/** A part of the book is still in the row of this board. A book over its drawer is in front of the lowest board. */
 function isInBoard(actor: Actor, floor: number): boolean {
-  return (actor.isGoingIn || actor.pose.z - actor.width < FRONT_MM - 1) && Math.abs(actor.pose.y - floor) < NEAR_FLOOR_MM
+  return !actor.isAtDrawer && (actor.isGoingIn || actor.pose.z - actor.width < FRONT_MM - 1) && Math.abs(actor.pose.y - floor) < NEAR_FLOOR_MM
 }
 
 /** The depth in front of a group and of a book in the hand. */

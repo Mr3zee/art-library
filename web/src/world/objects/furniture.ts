@@ -59,12 +59,25 @@ export function buildCase(room: Room, tokens: Tokens) {
 
   // The base: a plinth, a frame around the drawers, and a ledge.
   const baseHeight = opening.bottom - bookcase.bottom
-  wood.block({ x: left, y: bookcase.bottom, z: -depth, width, height: baseHeight - 5, depth: depth - 22, bevel, grain: 'x', seed: 11, tint: 0.16 })
   wood.block({ x: left - 3, y: bookcase.bottom, z: -depth, width: width + 6, height: 9, depth: depth + 7, bevel: 1.4, grain: 'x', seed: 12 })
   wood.molding([[7, 9], [5, 10.4], [3.4, 12], [2.6, 14], [-20, 14]].map(([z = 0, y = 0]) => [z, bookcase.bottom + y] as const), left - 3, bookcase.right + 3, 15)
   wood.molding([[-20, -9], [2, -9], [2.4, -8], [4.6, -7], [5, -5.6], [6.6, -5], [6.8, -1], [5.6, 0], [-40, 0]].map(([z = 0, y = 0]) => [z, opening.bottom + y] as const), left - 4, bookcase.right + 4, 13)
   const drawers = drawersOf(room, tokens)
   const first = drawers[0]
+  // The dark inside of the base has a hole for each drawer with its cards.
+  const dark = (x: number, y: number, z: number, right: number, top: number) => {
+    wood.block({ x, y, z, width: right - x, height: top - y, depth: -22 - z, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
+  }
+  const [low, high] = [bookcase.bottom, opening.bottom - 5]
+  if (!first) dark(left, low, -depth, bookcase.right, high)
+  else {
+    const inside = -DRAWER_DEPTH - 2
+    dark(left, low, -depth, bookcase.right, first.y)
+    dark(left, first.y + first.height, -depth, bookcase.right, high)
+    wood.block({ x: left, y: first.y, z: -depth, width, height: first.height, depth: depth + inside, bevel: 0.6, grain: 'x', seed: 11, tint: 0.16 })
+    const edges = [left, ...drawers.flatMap(({ x, width: each }) => [x, x + each]), bookcase.right]
+    for (let index = 0; index < edges.length; index += 2) dark(edges[index] ?? left, first.y, inside, edges[index + 1] ?? left, first.y + first.height)
+  }
   for (const [index, x] of [opening.left, ...bays.map((bay) => bay.right)].entries()) {
     wood.block({ x, y: bookcase.bottom + 12, z: -26, width: stile, height: baseHeight - 20, depth: 25, bevel: 1, grain: 'y', seed: 31 + index })
   }
@@ -140,7 +153,7 @@ const DRAWER_DEPTH = 130
 export const DRAWER_FREE_MM = 42
 const NEW_CARDS_MM = 14
 /** How far the brass of a post is in the space of the books. */
-const RIM_BESIDE_MM = 0.3
+const RIM_BESIDE_MM = 0.15
 
 /** One drawer with its index cards. The origin is the lower left corner of its front. */
 export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {

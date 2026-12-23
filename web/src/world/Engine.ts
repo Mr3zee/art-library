@@ -18,7 +18,6 @@ import { createBodies, type Bodies } from './objects/index.ts'
 import type { Body, Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/ShelfFittings.ts'
 import { outlineOf } from './papers/cutOut.ts'
-import { CARD_Z } from './papers/catalogRect.ts'
 import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
 import type { Room } from './room.ts'
@@ -204,8 +203,8 @@ export class Engine {
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
     this.field.isDusterAway = (depth) => duster.isAway(depth)
-    doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening)
-    labels.canMove = () => !doors.isInWay
+    doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening) && this.papers.makeWay()
+    labels.canMove = () => !doors.isInWay && this.papers.makeWay()
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning
     this.field.isStill = (area) => !this.travels[area].isMoving
@@ -233,11 +232,10 @@ export class Engine {
       const high = this.project(pose.x + book.thicknessMm, pose.y + book.heightMm, 0)
       return this.papers.all.some((paper) => paper.isStanding && paper.covered.some(({ left, top, width, height }) => left < high.x + NEAR_CARD && left + width > low.x - NEAR_CARD && top < low.y + NEAR_CARD && top + height > high.y - NEAR_CARD))
     }
-    this.field.isCovered = ({ x, top }) => {
-      const point = this.project(x, top, CARD_Z)
-      const [side, height] = [BOOK_IN_DRAWER_MM * point.scale, 40 * point.scale]
-      return this.papers.all.some((paper) => paper.isStanding && paper.covered.slice(0, 1).some(({ left, top, width, height: tall }) => left < point.x + side && left + width > point.x - side && top < point.y && top + tall > point.y - height))
-    }
+    this.field.isCardAway = () => this.papers.makeWay()
+    this.papers.isFrontFree = () => this.field.isFrontEmpty && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
+    this.papers.isFrontWanted = () => this.next.length > 0 || this.field.hasQueue || doors.isInWay || labels.isWaiting
+    duster.hasCard = () => this.papers.hasCard
     this.field.isOut = ({ x }) => this.objects.drawers.isOut(x)
     this.field.onHidden = (place) => {
       this.revealBoard(place)
@@ -374,11 +372,12 @@ export class Engine {
   }
 
   private move(seconds: number, frameMs: number) {
-    this.pace += ((this.next.length > 0 || AREAS.some((area) => this.travels[area].isWaiting) ? HURRY : 1) - this.pace) * Math.min(1, seconds / HURRY_SECONDS)
+    this.pace += ((this.next.length > 0 || this.papers.isWaiting || AREAS.some((area) => this.travels[area].isWaiting) ? HURRY : 1) - this.pace) * Math.min(1, seconds / HURRY_SECONDS)
     this.field.pace = this.pace
     this.motor.tick(seconds * this.pace, frameMs)
     this.objects.doors.check()
     this.objects.labels.check()
+    this.papers.check()
     this.objects.duster.check()
     if (this.next.length > 0) this.takeNext()
     if (this.wanted && this.canPullOut(this.wanted)) this.pullOut(this.wanted)
@@ -645,7 +644,7 @@ export class Engine {
   /** The book stands at its place, and its board is in the view and doesn't move. */
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
-    if (this.next.length > 0 || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
+    if (this.next.length > 0 || this.papers.hasCard || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
     if (!place) return true
     this.revealBoard(place)
     return !this.travels[place.area].isMoving
@@ -846,8 +845,6 @@ const HURRY_SECONDS = 0.08
 const HOOK_MM = 40
 /** A card so near to a book, in CSS pixels, leaves no space for its head. */
 const NEAR_CARD = 12
-/** Half of the width of a book in a drawer. */
-const BOOK_IN_DRAWER_MM = 34
 
 /** A wall of shade in front of the furniture, and a part that lies on the floor in front of it. */
 function createVeil(room: Room): BufferGeometry {

@@ -57,6 +57,13 @@ export interface PaperStage {
   onChange: () => void
 }
 
+/** A paper behind this depth is where the books move: an index card at the doors, or a label in front of the reader. */
+const LOW_Z = 200
+/** Such a paper goes to this depth when books move behind it. It is in front of all lanes and behind the slip. */
+const NEAR_Z = 1115
+/** The cards of one drawer keep their distances. */
+const GROUP_MM = 50
+
 /**
  * The papers and the tools in front of the reader. All of them have their place on the window, so a paper of the 3D scene
  * and the DOM text on it take the same numbers. The text rides on its paper: each frame of a motion moves both.
@@ -65,13 +72,70 @@ export class Papers {
   readonly group = new Group()
   readonly stage: PaperStage
   private readonly papers = new Set<Paper>()
+  /**
+   * From 0 for the cards at the doors to 1 for the cards in front of all lanes. Their place on the window stays the same.
+   * The cards and the books take turns: a card moves only when nothing else is in front of the shelves, and nothing starts
+   * there before the cards are away.
+   */
+  private readonly near = new Spring(0, 0.002, { duration: 0.2, bounce: 0 })
+  /** Nothing is in front of the shelves. */
+  isFrontFree: () => boolean = () => true
+  /** Something waits for the front. */
+  isFrontWanted: () => boolean = () => false
 
   constructor(stage: PaperStage) {
     this.stage = stage
   }
 
+  private get cards(): Paper[] {
+    return [...this.papers].filter(({ isLow }) => isLow)
+  }
+
+  /** A card stands in front of the doors, or it is on its way from its drawer or back. */
+  get hasCard(): boolean {
+    return this.cards.length > 0
+  }
+
+  /** A card can't go to its place or back into its drawer yet. */
+  get isWaiting(): boolean {
+    return this.cards.some(({ isWaiting }) => isWaiting)
+  }
+
+  /** Brings the cards in front of the lanes. @returns `true` when no card is in the way of the books */
+  makeWay(): boolean {
+    const { cards } = this
+    if (cards.some(({ isOut, isWaiting }) => !isOut && !isWaiting)) return false
+    // A card that waits in its drawer is behind the books. If the books waited for it, the two would wait for each other.
+    if (cards.every(({ isInDrawer }) => isInDrawer)) return this.near.isAtRest
+    if (this.near.target === 1) return this.near.isAtRest
+    // The cards are on their way back to the doors, and one of them goes into its drawer next.
+    if (this.isWaiting && this.isFrontFree()) return false
+    this.near.aim(1)
+    this.stage.motor.start(this.step)
+    return false
+  }
+
+  /** Brings the cards back to the doors after the last motion there. */
+  check() {
+    if (this.near.target === 0 || !this.near.isAtRest || !this.isFrontFree() || (this.isFrontWanted() && !this.isWaiting)) return
+    this.near.aim(0)
+    this.stage.motor.start(this.step)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const isMoving = this.near.step(seconds)
+    this.place()
+    this.stage.onChange()
+    return isMoving
+  }
+
+  private readonly row: CardRow = {
+    shift: () => this.near.value,
+    canTravel: () => this.near.value === 0 && this.near.isAtRest && this.isFrontFree(),
+  }
+
   add(spec: PaperSpec): Paper {
-    const paper = new Paper(spec, this.stage)
+    const paper = new Paper(spec, this.stage, this.row)
     this.papers.add(paper)
     this.group.add(paper.group)
     return paper
@@ -81,6 +145,7 @@ export class Papers {
     if (!this.papers.delete(paper)) return
     this.group.remove(paper.group)
     paper.dispose()
+    if (!this.hasCard) this.near.jump(0)
     this.stage.onChange()
   }
 
@@ -100,14 +165,24 @@ export class Papers {
   }
 
   dispose() {
+    this.stage.motor.stop(this.step)
     for (const paper of [...this.papers]) this.remove(paper)
   }
+}
+
+/** What the cards of the catalog have in common. */
+interface CardRow {
+  /** From 0 at the doors to 1 in front of the lanes. */
+  shift: () => number
+  /** A card can come out of its drawer or go back. */
+  canTravel: () => boolean
 }
 
 export class Paper {
   readonly group = new Group()
   private readonly spec: PaperSpec
   private readonly stage: PaperStage
+  private readonly row: CardRow
   private readonly way = new Spring(0, 0.0006, tokens['motion.paper'])
   private onGone: (() => void) | null = null
   /** A half turn of the paper, from 0 to 1. The other side is in front from the middle on. */
@@ -120,7 +195,8 @@ export class Paper {
 
   private at: Placement = { x: 0, y: 0, angle: 0, scaleX: 1, scaleY: 1 }
 
-  constructor(spec: PaperSpec, stage: PaperStage) {
+  constructor(spec: PaperSpec, stage: PaperStage, row: CardRow) {
+    this.row = row
     this.spec = spec
     this.stage = stage
     this.group.add(...spec.parts)
@@ -178,7 +254,7 @@ export class Paper {
   }
 
   private readonly step = (seconds: number): boolean => {
-    if (this.way.target === 1 && this.way.value === 0 && this.spec.stands?.canRise() === false) {
+    if (this.isWaiting || (this.way.target === 1 && this.way.value === 0 && this.spec.stands?.canRise() === false)) {
       this.place()
       return true
     }
@@ -216,6 +292,26 @@ export class Paper {
     return this.spec.stands !== undefined
   }
 
+  /** The paper is in front of the doors and behind the lanes of the books. */
+  get isLow(): boolean {
+    return this.spec.z < LOW_Z
+  }
+
+  /** The paper is at its place in front of the reader. */
+  get isOut(): boolean {
+    return this.way.target === 1 && this.way.value === 1 && this.way.isAtRest
+  }
+
+  /** The paper hasn't left the place where it comes from. */
+  get isInDrawer(): boolean {
+    return this.way.value === 0 && this.way.velocity === 0
+  }
+
+  /** The card must stay where it is until the books are past it. */
+  get isWaiting(): boolean {
+    return this.isLow && !this.way.isAtRest && this.way.velocity === 0 && this.way.value === 1 - this.way.target && !this.row.canTravel()
+  }
+
   get depth(): number {
     return this.group.position.z
   }
@@ -244,7 +340,7 @@ export class Paper {
       : mix(start.y, rect.top + half + this.shiftY.value)
     const angle = mix(start.angle, tilt)
     const turn = this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI
-    placeOnScreen(this.group, this.stage, x, y, mix(start.z, z), unit * scale)
+    placeOnScreen(this.group, this.stage, x, y, mix(start.z, z) + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0), unit * scale)
     // A paper that turns over comes to the reader, so its edge doesn't touch the furniture.
     const depth = this.group.position.z + (half / unit) * this.group.scale.x * Math.abs(Math.sin(turn))
     if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)

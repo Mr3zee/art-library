@@ -102,6 +102,11 @@ export class CatalogDrawers implements Body {
     return (this.slides[index]?.value ?? 0) / OPEN_MM
   }
 
+  /** The drawer still slides back, also when it turns around next. */
+  isClosing(index: number): boolean {
+    return (this.slides[index]?.velocity ?? 0) < 0
+  }
+
   /** How far a drawer still can slide out, in millimeters. */
   restOf(index: number): number {
     return OPEN_MM - (this.slides[index]?.value ?? 0)
