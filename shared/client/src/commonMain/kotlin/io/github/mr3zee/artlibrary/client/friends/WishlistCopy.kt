@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 import io.github.mr3zee.artlibrary.domain.Validation
+import io.github.mr3zee.artlibrary.domain.canHaveSameAuthor
 import io.github.mr3zee.artlibrary.domain.isSameTitle
 import io.github.mr3zee.artlibrary.domain.validateManualEdition
 
@@ -88,7 +89,7 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
     }
 
     private suspend fun findPublic(book: VisitedEdition): Found {
-        // A hostile library can show one book and have the key of another one, so the title must be the same.
+        // A hostile library can show one book and have the key of another one, so the title and an author must be the same.
         val key = book.sourceKey?.takeIf { it.source == BookSource.OPEN_LIBRARY || it.source == BookSource.GOOGLE_BOOKS }
         val imported = key?.let { find(book) { books.importBook(ImportBookRequest(it.source, it.key)) } } ?: Found.Nothing
         if (imported is Found.Edition) return imported
@@ -101,7 +102,7 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
 
     private suspend fun find(book: VisitedEdition, call: suspend () -> BookEdition): Found = try {
         val edition = call()
-        if (isSameTitle(edition.title, book.title)) Found.Edition(edition) else Found.Nothing
+        if (edition.isSameBook(book)) Found.Edition(edition) else Found.Nothing
     } catch (e: GatewayException) {
         when {
             e.error?.code in NOT_FOUND_CODES -> Found.Nothing
@@ -122,9 +123,12 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
     }
 }
 
-/** Two books can have one key only when their titles are the same, because the friend's library can have a false key. */
+/** The friend's library can have a false key or ISBN. */
+private fun BookEdition.isSameBook(book: VisitedEdition): Boolean =
+    isSameTitle(title, book.title) && canHaveSameAuthor(authors, book.authors)
+
 private fun BookEdition.isSameSource(book: VisitedEdition): Boolean =
-    source == book.sourceKey?.source && sourceKey == book.sourceKey?.key && isSameTitle(title, book.title)
+    source == book.sourceKey?.source && sourceKey == book.sourceKey?.key && isSameBook(book)
 
 private fun BookEdition.isSameText(book: VisitedEdition): Boolean {
     // The own edition has only the values that the own rules accept.
@@ -137,7 +141,8 @@ private fun BookEdition.isSameText(book: VisitedEdition): Boolean {
  * limits of the contract between instances are wider, and the visitor can't correct a value of a friend.
  */
 private fun VisitedEdition.toManual() = ManualBookRequest(
-    title = title,
+    // The contract between instances counts code points, and the own rule counts UTF-16 units.
+    title = title.cut(ManualEditionLimits.TITLE_MAX_LENGTH),
     subtitle = subtitle.ifAccepted { copy(subtitle = it) },
     authors = authors.map { it.trim() }.filter { it.isNotEmpty() && isAccepted { copy(authors = listOf(it)) } }
         .take(ManualEditionLimits.MAX_AUTHORS),
@@ -150,6 +155,10 @@ private fun VisitedEdition.toManual() = ManualBookRequest(
     thicknessMm = thicknessMm.ifAccepted { copy(thicknessMm = it) },
     isbn13 = isbn13.ifAccepted { copy(isbn13 = it) },
 )
+
+/** Keeps a character with two units complete. */
+private fun String.cut(maxLength: Int): String =
+    if (length <= maxLength) this else take(if (this[maxLength - 1].isHighSurrogate()) maxLength - 1 else maxLength).trimEnd()
 
 private fun <T : Any> T?.ifAccepted(set: ManualEdition.(T) -> ManualEdition): T? = this?.takeIf { isAccepted { set(it) } }
 

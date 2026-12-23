@@ -55,6 +55,9 @@ internal class FriendRecord(
     /** The key ID of the invite link, until the request arrives at the other instance. */
     var inviteKeyId: String? = null
 
+    /** The first time that the other instance showed another key than the one of the link. */
+    var linkMissedAt: Instant? = null
+
     /** The other instance said that the friendship is paused. */
     var isPausedByPeer = false
 
@@ -137,16 +140,27 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         }
     }
 
-    /** The other instance shows its key before it gets the request. Without the key of the link, it gets nothing. */
+    /**
+     * The other instance shows its key before it gets the request. Without the key of the link, it gets nothing. The request ends when the
+     * instance shows another key again, at least 1 hour later.
+     */
     fun checkInvite(record: FriendRecord) {
         val domain = checkNotNull(record.address.domain)
         if (!instances.isOnline(domain)) return
-        if (record.inviteKeyId != instances.keyId(domain)) {
-            records.remove(record)
-            invalidInvites += record
+        if (!record.hasUnconfirmedLink()) {
+            record.inviteKeyId = null
+            return
         }
-        record.inviteKeyId = null
+        val now = state.clock.now()
+        val missedAt = record.linkMissedAt ?: now.also { record.linkMissedAt = it }
+        if (now < missedAt + 1.hours) return
+        records.remove(record)
+        invalidInvites += record
     }
+
+    private fun FriendRecord.hasUnconfirmedLink(): Boolean = inviteKeyId?.let { !isKeyOf(address, it) } == true
+
+    private fun isKeyOf(address: FriendAddress, keyId: String) = address.domain?.let(instances::keyId) == keyId
 
     private fun removeInvalidInvites(accountId: String, address: FriendAddress) {
         invalidInvites.removeAll { it.accountId == accountId && it.address == address }
@@ -195,7 +209,9 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         checkContact(accountId, address)
         val isRequest = record?.state == FriendshipState.RECEIVED ||
             record?.state == FriendshipState.DECLINED && !record.isCanceled
-        if (record != null && isRequest) {
+        // A link never accepts the letter of an instance with another key.
+        val isOtherKey = address.domain != null && invite?.keyId?.let { !isKeyOf(address, it) } == true
+        if (record != null && isRequest && !isOtherKey) {
             if (record.newLock() != null) lockChanged()
             checkFriendLimit(accountId)
             return accept(record)
@@ -213,6 +229,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
         sentTimes[accountId] = today + now
         records.remove(record)
+        if (record?.state == FriendshipState.RECEIVED) addRequestLetter(accountId, address, record.displayName)
         removeInvalidInvites(accountId, address)
         record = newRecord(accountId, address, FriendshipState.SENT, address.userName)
         if (address.domain == null) {
@@ -237,7 +254,9 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         val invite = invites.find { it.code == code && it.accountId == account.id && !it.isUsed }
         val hasInvite = lock == null && invite != null && hasPlaceForFriend(account.id, record)
         when {
-            record != null && lock != null -> addRequestLetter(account.id, sender, senderName)
+            record != null && (lock != null || record.state == FriendshipState.SENT && record.hasUnconfirmedLink()) ->
+                addRequestLetter(account.id, sender, senderName)
+
             hasInvite -> {
                 invite.isUsed = true
                 removeRequestLetters(account.id, sender)

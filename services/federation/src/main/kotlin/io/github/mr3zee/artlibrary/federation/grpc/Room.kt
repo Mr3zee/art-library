@@ -5,8 +5,8 @@ package io.github.mr3zee.artlibrary.federation.grpc
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.common.shownName
 import io.github.mr3zee.artlibrary.domain.VisitLimits
-import io.github.mr3zee.artlibrary.federation.remote.shownName
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart

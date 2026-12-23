@@ -1,12 +1,9 @@
-package io.github.mr3zee.artlibrary.federation
+package io.github.mr3zee.artlibrary.common
 
-import io.github.mr3zee.artlibrary.federation.remote.cleanLines
-import io.github.mr3zee.artlibrary.federation.remote.cleanName
-import io.github.mr3zee.artlibrary.federation.remote.shownName
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-class RemoteTextTest {
+class CleanTextTest {
     private val directions = "\u061C\u200E\u200F\u202A\u202B\u202C\u202D\u202E\u2066\u2067\u2068\u2069"
     private val invisible = "\u00AD\u034F\u115F\u1160\u17B4\u180B\u180E\u200B\u200C\u200D\u2060\u2064\u2800\u3164\uFE00\uFE0F\uFEFF\uFFA0"
 

@@ -83,6 +83,26 @@ class WishlistCopyTest {
         assertCopied(BookSource.MANUAL, VisitedEdition("Another book", sourceKey = malformed))
     }
 
+    /** Two books can have one title. */
+    @Test
+    fun comparesTheAuthors() = runTest {
+        val other = assertCopied(BookSource.MANUAL, visited.copy(authors = listOf("Somebody Else")))
+        assertEquals(listOf("Somebody Else"), other.authors)
+        assertCopied(BookSource.OPEN_LIBRARY, visited.copy(authors = listOf(book.author.substringAfterLast(' '))))
+        // The own library has the public edition now, and the friend shows another book with its key.
+        assertCopied(BookSource.MANUAL, visited.copy(authors = listOf("A Third Person")))
+        assertEquals(CopyResult.AlreadyInLibrary, copy(visited))
+    }
+
+    /** 300 characters with two UTF-16 units each. */
+    @Test
+    fun cutsALongTitle() = runTest {
+        val long = VisitedEdition(title = "a" + "\uD83D\uDCD6".repeat(300))
+        val added = assertIs<CopyResult.Added>(copy(long)).response.change.editions.single()
+        assertEquals("a" + "\uD83D\uDCD6".repeat(249), added.title)
+        assertEquals(CopyResult.AlreadyInLibrary, copy(long))
+    }
+
     /** The limits between instances are wider than the own limits, and a hostile library can send any value. */
     @Test
     fun omitsValuesThatTheOwnRulesReject() = runTest {

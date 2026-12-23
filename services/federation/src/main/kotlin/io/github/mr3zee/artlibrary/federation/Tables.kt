@@ -142,6 +142,8 @@ internal object OutboxTable : Table("outbox") {
     val supersededId = uuid("superseded_id").nullable()
     val inviteProof = binary("invite_proof").nullable()
     val inviteKeyId = text("invite_key_id").nullable()
+    val linkMissedAt = timestampWithTimeZone("link_missed_at").nullable()
+    val isTried = bool("is_tried").databaseGenerated()
     val nextTryAt = timestampWithTimeZone("next_try_at")
     val failures = integer("failures").databaseGenerated()
     val expiresAt = timestampWithTimeZone("expires_at")

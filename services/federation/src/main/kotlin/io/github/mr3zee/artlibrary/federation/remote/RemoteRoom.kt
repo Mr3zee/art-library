@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.federation.remote
 
+import io.github.mr3zee.artlibrary.common.cleanLines
+import io.github.mr3zee.artlibrary.common.cleanName
 import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES

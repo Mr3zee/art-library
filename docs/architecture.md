@@ -814,7 +814,7 @@ Rules for the modules:
 | `friend_invite` | ID, account, the hash of the code with the address of its maker (absent after the use), last 4 characters of the code, times of the start, the use, and the expiry. A revoked link has no row. |
 | `inbox` | The requests and ends from other instances that the service answered and didn't handle yet |
 | `stranger_message` | The number of messages from domains without a friendship, for one registrable domain and one day. A row stays for 31 days. |
-| `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite, next try, failures, expiry |
+| `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite and the key ID of its link, time of the first document without this key, sent one time or not, next try, failures, expiry |
 
 - Two friends on this instance have two rows in `friendship` with the same friendship ID. One transaction changes both.
 - An account has at most one row for one address that isn't `ENDED`, and one more row for a request that waits next to it.

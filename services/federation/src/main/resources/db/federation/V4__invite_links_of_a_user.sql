@@ -22,3 +22,11 @@ ALTER TABLE friendship
     ADD COLUMN has_invalid_invite boolean NOT NULL DEFAULT false,
     ADD CONSTRAINT friendship_only_ended_has_invalid_invite CHECK (state = 'ENDED' OR NOT has_invalid_invite);
 CREATE INDEX friendship_invalid_invite ON friendship (account_id) WHERE has_invalid_invite;
+
+ALTER TABLE outbox
+    -- The first valid document without the key of the invite link. A document with the key removes the time.
+    ADD COLUMN link_missed_at timestamptz,
+    -- A request with an invite link went out, so it can be at the other instance.
+    ADD COLUMN is_tried       boolean NOT NULL DEFAULT false;
+-- A failure is always after the check of the link.
+UPDATE outbox SET is_tried = true WHERE invite_key_id IS NOT NULL AND failures > 0;

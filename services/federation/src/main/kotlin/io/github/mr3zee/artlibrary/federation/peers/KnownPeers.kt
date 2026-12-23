@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.federation.peers
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
+import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.common.federation.Peers
 import io.github.mr3zee.artlibrary.federation.ChangeLock
@@ -10,6 +11,7 @@ import io.github.mr3zee.artlibrary.federation.friends.FriendshipState
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockDomain
 import io.github.mr3zee.artlibrary.federation.nowInMicros
+import io.github.mr3zee.artlibrary.federation.remote.Outbox
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.concurrent.ConcurrentHashMap
@@ -103,6 +105,7 @@ internal class KnownPeers(
                 else update.peer.copy(lastError = peer.lastError, lastErrorDay = peer.lastErrorDay),
             )
             val keys = update.peer.keys
+            if (load is DocumentLoad.Loaded) checkLinks(update.peer, load.document, now)
             if (keys != null) {
                 if (peer.keys == null) PeerStore.setFirstKey(domain, keys.pin.key)
                 if (update.replaced.isNotEmpty()) PeerStore.replaceKeys(domain, update.replaced, keys.current)
@@ -117,6 +120,12 @@ internal class KnownPeers(
             true
         }
         if (isStored) refresh(domain, now) else if (load is DocumentLoad.Loaded) strangers.update(load.document, now)
+    }
+
+    /** Old data and a document during a recheck aren't verified. Without the key of a link, they show nothing. */
+    private fun checkLinks(peer: Peer, document: InstanceDocument, now: Instant) {
+        val keyIds = (document.provenOlderKeys + document.currentKey).map { it.id } + (peer.keys?.offered ?: peer.keys?.pin)?.keyIds.orEmpty()
+        Outbox.checkLinks(peer.domain.toString(), keyIds.toSet(), isVerified = peer.loadFailures == 0 && !peer.holdsMessages, now)
     }
 
     /** Changes the values of a row that aren't keys. Returns the row before the change, or `null` without a row. */

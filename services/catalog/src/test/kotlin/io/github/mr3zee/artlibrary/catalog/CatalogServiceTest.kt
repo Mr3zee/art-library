@@ -490,6 +490,16 @@ class CatalogServiceTest {
 
     // Manual editions
 
+    /** The text can come from a friend, and another friend can see it. */
+    @Test
+    fun cleansTheTextsOfAManualEdition() = withCatalog { catalog ->
+        val edition = catalog.create { title = "The\u202E  Stranger"; subtitle = "\u200B"; authors = listOf("Al\u2066bert", "\u200E"); publisher = "P\u00AD" }
+        assertEquals(listOf("The Stranger", false, listOf("Albert"), "P"), listOf(edition.title, edition.presence.hasSubtitle, edition.authors, edition.publisher))
+        val changed = catalog.update(edition.id) { title = "\u202Ex" }
+        assertEquals("x", changed.title)
+        assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.create { title = "\u200B" } }
+    }
+
     @Test
     fun createsManualEdition() = withCatalog { catalog ->
         val cover = catalog.upload(png)

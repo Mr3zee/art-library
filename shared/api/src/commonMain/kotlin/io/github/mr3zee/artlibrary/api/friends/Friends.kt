@@ -91,8 +91,8 @@ enum class SentRequestState {
     SENT,
 
     /**
-     * The key in the invite link isn't a key of the other instance, so nothing was sent and nobody there knows about the request. The user
-     * needs a new link. The state says nothing about the other user. `DELETE /api/v1/friends/requests/{id}` puts it away.
+     * The key in the invite link isn't a key of the other instance, so nothing was sent and nobody there knows about the request. The
+     * server decides it after two checks with at least 1 hour between them. Until then, the state is [SENT]. The user needs a new link. The state says nothing about the other user. `DELETE /api/v1/friends/requests/{id}` puts it away.
      */
     INVITE_NOT_VALID,
 }

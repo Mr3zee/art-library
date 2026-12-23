@@ -2,8 +2,12 @@ package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.common.federation.FederationError
+import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.federation.friends.FriendStore
+import io.github.mr3zee.artlibrary.federation.friends.InviteCodes
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleRequest
 import io.github.mr3zee.artlibrary.friends.v1.CreateInviteResponse
@@ -12,6 +16,7 @@ import io.github.mr3zee.artlibrary.friends.v1.InviteState
 import io.github.mr3zee.artlibrary.friends.v1.LetterKind
 import io.github.mr3zee.artlibrary.friends.v1.RuleList
 import io.github.mr3zee.artlibrary.friends.v1.SentRequestState
+import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import java.sql.DriverManager
@@ -19,6 +24,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
@@ -40,6 +46,13 @@ class InviteLinksTest {
     private suspend fun Person.sentStates() = view().sentRequests.map { it.state }
     private suspend fun Person.use(invite: CreateInviteResponse, maker: String = "kim@b.example") =
         send(maker, invite.ticket.code, invite.ticket.keyId)
+
+    /** The two checks of an invite link that isn't valid. */
+    private suspend fun TwoInstances.checkTwice() {
+        settle()
+        clock.advance(1.hours)
+        settle()
+    }
 
     // The own links.
 
@@ -165,6 +178,9 @@ class InviteLinksTest {
         val sent = ann.send("kim@b.example", invite.ticket.code, "c".repeat(26)).sentRequests.single()
         assertEquals(SentRequestState.SENT, sent.state)
         settle()
+        assertEquals(listOf(SentRequestState.SENT), ann.sentStates())
+        clock.advance(1.hours)
+        settle()
         val closed = ann.view().sentRequests.single()
         assertEquals(SentRequestState.INVITE_NOT_VALID, closed.state)
         assertEquals(listOf(sent.id, sent.address, sent.sentAt, sent.expiresAt), listOf(closed.id, closed.address, closed.sentAt, closed.expiresAt))
@@ -189,7 +205,7 @@ class InviteLinksTest {
             // The next load of the document is allowed after this time.
             clock.advance(5.minutes)
             ann.send("kim@b.example", "a".repeat(26), "c".repeat(26))
-            settle()
+            checkTwice()
             return ann.view().sentRequests.single().also { assertEquals(SentRequestState.INVITE_NOT_VALID, it.state) }.id
         }
         val id = closeOne()
@@ -219,11 +235,11 @@ class InviteLinksTest {
         ann.removeFriend("kim")
 
         closeOne()
-        clock.advance(30.days - 1.minutes)
+        clock.advance(Instant.fromEpochSeconds(ann.view().sentRequests.single().expiresAt.seconds) - clock.now() - 1.minutes)
         assertEquals(1, ann.view().sentRequests.size)
-        clock.advance(1.minutes)
+        clock.advance(2.minutes)
         assertEquals(0, ann.view().sentRequests.size)
-        clock.advance(1.minutes)
+        clock.advance(2.hours)
         a.server.friends.cleanUp()
         assertEquals(0, a.select("SELECT 1 FROM friendship WHERE has_invalid_invite") { 1 }.size)
     }
@@ -261,7 +277,7 @@ class InviteLinksTest {
         val bob = a.person("bob")
         clock.advance(5.minutes)
         for (name in names) bob.send("$name@b.example", code(name), "c".repeat(26))
-        settle()
+        checkTwice()
         assertEquals(List(names.size) { SentRequestState.INVITE_NOT_VALID }, bob.sentStates())
         assertEquals(calls, network.calls.count { it.request != null })
     }
@@ -279,9 +295,9 @@ class InviteLinksTest {
         assertEquals(listOf(SentRequestState.SENT), ann.sentStates())
     }
 
-    /** Without a document that is newer than the request, the link can be right. */
+    /** Without two documents after the request, the link can be right. */
     @Test
-    fun onlyANewDocumentClosesTheRequest() = twoInstances {
+    fun onlyTwoDocumentsCloseTheRequest() = twoInstances {
         network.documents["b.example"] = FAILED_LOAD
         ann.send("kim@b.example", "a".repeat(26), "c".repeat(26))
         settle()
@@ -290,15 +306,32 @@ class InviteLinksTest {
         assertEquals(listOf(SentRequestState.SENT), ann.sentStates())
         network.documents.remove("b.example")
         clock.advance(1.hours)
-        settle()
+        a.contact.delivery.run()
+        assertEquals(listOf(SentRequestState.SENT), ann.sentStates())
+        // Another load comes too early, and a failed one is no document.
+        clock.advance(59.minutes)
+        a.contact.delivery.loadAfterFailure(domain("b.example"))
+        a.contact.delivery.run()
+        assertEquals(listOf(SentRequestState.SENT), ann.sentStates())
+        network.documents["b.example"] = FAILED_LOAD
+        clock.advance(6.minutes)
+        a.contact.delivery.run()
+        assertEquals(listOf(SentRequestState.SENT), ann.sentStates())
+        network.documents.remove("b.example")
+        clock.advance(1.hours)
+        a.contact.delivery.run()
         assertEquals(listOf(SentRequestState.INVITE_NOT_VALID), ann.sentStates())
 
-        // The last load was before the request, and the next one is allowed after 5 minutes.
+        // The last load was before the request, so it doesn't count.
         val bob = a.person("bob")
         bob.send("kim@b.example", "a".repeat(26), "c".repeat(26))
         a.contact.delivery.run()
-        assertEquals(listOf(SentRequestState.SENT), bob.sentStates())
         clock.advance(5.minutes)
+        a.contact.delivery.run()
+        clock.advance(59.minutes)
+        a.contact.delivery.run()
+        assertEquals(listOf(SentRequestState.SENT), bob.sentStates())
+        clock.advance(1.minutes)
         a.contact.delivery.run()
         assertEquals(listOf(SentRequestState.INVITE_NOT_VALID), bob.sentStates())
 
@@ -349,9 +382,231 @@ class InviteLinksTest {
         settle()
         assertEquals(listOf(SentRequestState.SENT), bob.sentStates())
         bob.confirmLock(sent.id, other.publicKey.id)
+        checkTwice()
+        assertEquals(listOf(SentRequestState.INVITE_NOT_VALID), bob.sentStates())
+    }
+
+    /** The host of the document shows the one from before a rotation, for example from a cache. */
+    @Test
+    fun anOldDocumentDoesNotCloseTheRequest() = twoInstances {
+        befriend()
+        val old = InstanceDocument.parse(b.contact.keys.publicDocument().encodeToByteArray(), domain("b.example"))!!
+        b.startRotation()
+        val lee = b.person("lee")
+        val invite = lee.createInvite()
+        assertEquals(b.key.id, invite.ticket.keyId)
+        network.documents["b.example"] = loaded(old)
+        clock.advance(10.minutes)
+        val bob = a.person("bob")
+        bob.use(invite, "lee@b.example")
+        a.contact.delivery.run()
+        assertEquals(1, a.select("SELECT 1 FROM outbox WHERE link_missed_at IS NOT NULL") { 1 }.size)
+        assertEquals(listOf(SentRequestState.SENT), bob.sentStates())
+        network.documents.remove("b.example")
         clock.advance(1.hours)
         settle()
+        assertEquals(1, bob.view().friends.size)
+        assertEquals(listOf(InviteState.USED), lee.states())
+    }
+
+    /** The key of the link has no proof. So its document isn't verified, and it still shows that the link can be right. */
+    @Test
+    fun aDocumentWithTheKeyStartsTheChecksAgain() = twoInstances {
+        befriend()
+        val old = documentOf("b.example", InstanceKey.generate())
+        val newKey = InstanceKey.generate()
+        val real = InstanceDocument.parse(b.contact.keys.publicDocument().encodeToByteArray(), domain("b.example"))!!
+        clock.advance(5.minutes)
+        val bob = a.person("bob")
+        bob.send("lee@b.example", "a".repeat(26), newKey.publicKey.id)
+        suspend fun show(document: InstanceDocument) {
+            network.documents["b.example"] = loaded(document)
+            clock.advance(1.hours)
+            a.contact.delivery.run()
+            assertEquals(listOf(SentRequestState.SENT), bob.sentStates())
+        }
+        // A document with a third key isn't verified, so it doesn't count.
+        show(old)
+        show(real)
+        show(documentOf("b.example", newKey))
+        show(real)
+        clock.advance(1.hours)
+        a.contact.delivery.run()
         assertEquals(listOf(SentRequestState.INVITE_NOT_VALID), bob.sentStates())
+    }
+
+    /** The request arrived, and its answer got lost. Later the instance has a new key without a proof. */
+    @Test
+    fun aRequestThatArrivedGetsNoNotice() = twoInstances {
+        ann.send("kim@b.example", "a".repeat(26), b.key.id)
+        network.fate = { if (it.request is RequestFriendshipRequest) Fate.ANSWER_LOST else Fate.ARRIVES }
+        settle()
+        assertEquals(1, kim.view().letters.size)
+        val other = InstanceKey.generate()
+        takeOver("b.example", other)
+        repeat(5) {
+            clock.advance(24.hours)
+            settle()
+        }
+        val sent = ann.view().sentRequests.single()
+        ann.confirmLock(sent.id, other.publicKey.id)
+        repeat(3) {
+            clock.advance(7.hours)
+            settle()
+        }
+        assertEquals(listOf(SentRequestState.SENT), ann.sentStates())
+        network.fate = { Fate.ARRIVES }
+        repeat(2) {
+            clock.advance(7.hours)
+            settle()
+        }
+        assertEquals(listOf(SentRequestState.SENT) to emptyList(), ann.sentStates() to a.outbox())
+        assertEquals(1, kim.view().letters.size)
+    }
+
+    // A request from the address of the link (S1 of the review of F17).
+
+    /** The attacker has a false certificate for the domain of the link, and makes the loads of the document fail. */
+    @Test
+    fun aFalseInstanceGetsOnlyALetter() = twoInstances {
+        val invite = kim.createInvite()
+        network.documents["b.example"] = FAILED_LOAD
+        ann.use(invite)
+        a.contact.delivery.run()
+        val evil = Stranger(a, "b.example").introduce()
+        val ids = List(3) { Uuid.random() }
+        for (id in ids) {
+            assertNull(evil.request("ann", id, from = "kim", name = "Kim"))
+            a.contact.messages.handleInbox()
+            assertEquals(FederationError.NOT_FRIENDS, evil.read(id, from = "kim"))
+            assertEquals(FederationError.NO_REQUEST, evil.confirm("ann", id, from = "kim"))
+            clock.advance(1.hours)
+        }
+        // The user tries the link again. It isn't an answer to the letter.
+        ann.use(invite)
+        settle()
+        assertEquals(LetterKind.FRIEND_REQUEST, ann.view().letters.single().kind)
+        assertEquals(0 to listOf(SentRequestState.SENT), ann.view().friends.size to ann.sentStates())
+        assertEquals(FederationError.NOT_FRIENDS, evil.read(ids.last(), from = "kim"))
+        assertEquals(0, network.calls.count { it.from == "a.example" && it.request != null })
+
+        // The owner of the domain is back. The user sees the new lock, and the link still works.
+        network.documents.remove("b.example")
+        repeat(4) {
+            clock.advance(24.hours)
+            settle()
+        }
+        val sent = ann.view().sentRequests.single()
+        assertEquals(b.key.id, sent.newLock.offeredKeyId)
+        // The key of the link is known now, and it isn't the key of the attacker.
+        assertNull(evil.request("ann", Uuid.random(), from = "kim", name = "Kim"))
+        a.contact.messages.handleInbox()
+        assertEquals(0, ann.view().friends.size)
+        ann.confirmLock(sent.id, b.key.id)
+        settle()
+        assertEquals(listOf(InviteState.USED), kim.states())
+        assertEquals(listOf(FriendCondition.OPEN), ann.view().friends.map { it.condition })
+        for (id in ids) assertEquals(FederationError.NOT_FRIENDS, evil.read(id, from = "kim"))
+    }
+
+    /** The request of the attacker comes before the user has the link. */
+    @Test
+    fun aLinkNeverAcceptsTheLetterOfAFalseInstance() = twoInstances {
+        val invite = kim.createInvite()
+        val evil = Stranger(a, "b.example").introduce()
+        network.documents["b.example"] = loaded(documentOf("b.example", evil.key))
+        val id = Uuid.random()
+        evil.request("ann", id, from = "kim", name = "Kim")
+        a.contact.messages.handleInbox()
+        val letter = ann.view().letters.single()
+        clock.advance(5.minutes)
+        ann.use(invite)
+        assertEquals(listOf(letter.id), ann.view().letters.map { it.id })
+        checkTwice()
+        assertEquals(0 to listOf(SentRequestState.INVITE_NOT_VALID), ann.view().friends.size to ann.sentStates())
+        assertEquals(listOf(letter.id), ann.view().letters.map { it.id })
+        assertEquals(FederationError.NOT_FRIENDS, evil.read(id, from = "kim"))
+        // The decision of the user about the letter still counts.
+        ann.acceptFrom("kim")
+        assertNull(evil.read(id, from = "kim"))
+    }
+
+    /** The code of the own link is no proof that the instance is the one in the other link. */
+    @Test
+    fun aFalseInstanceWithTheCodeOfTheUserGetsOnlyALetter() = twoInstances {
+        val own = ann.createInvite()
+        ann.use(kim.createInvite())
+        val evil = Stranger(a, "b.example").introduce()
+        val id = Uuid.random()
+        val maker = FriendAddress("ann", "a.example")
+        val proof = InviteCodes.proof(InviteCodes.key(maker, own.ticket.code), id, FriendAddress("kim", "b.example"), maker)
+        evil.request("ann", id, from = "kim", proof = proof)
+        a.contact.messages.handleInbox()
+        assertEquals(LetterKind.FRIEND_REQUEST, ann.view().letters.single().kind)
+        assertEquals(0 to listOf(InviteState.OPEN), ann.view().friends.size to ann.states())
+    }
+
+    /** A rule for the account drops each request without an agreement. */
+    @Test
+    fun aFalseInstanceGetsNothingFromAPausedAccount() = twoInstances {
+        ann.use(kim.createInvite())
+        val evil = Stranger(a, "b.example").introduce()
+        a.settings.setAccountFederation(SetAccountFederationRequest { accountId = ann.owner.id; enabled = false })
+        evil.request("ann", from = "kim")
+        a.contact.messages.handleInbox()
+        assertEquals(0 to 0, ann.view().let { it.friends.size to it.letters.size })
+    }
+
+    @Test
+    fun crossingRequestsWithTheRightKeyAreAnAgreement() = twoInstances {
+        fun people(name: String) = a.person("$name-a") to b.person("$name-b")
+        // Without a link, the document at the first contact is the only proof.
+        val byAddress = people("address")
+        // The key of the link is right, and the request didn't arrive yet.
+        val waiting = people("waiting")
+        // The request arrived with a wrong code.
+        val delivered = people("delivered")
+        val bothLinks = people("both")
+        network.fate = { if (it.from == "a.example" && it.request is RequestFriendshipRequest) Fate.REQUEST_LOST else Fate.ARRIVES }
+        byAddress.first.send("address-b@b.example")
+        waiting.first.use(waiting.second.createInvite(), "waiting-b@b.example")
+        bothLinks.first.use(bothLinks.second.createInvite(), "both-b@b.example")
+        settle()
+        byAddress.second.send("address-a@a.example")
+        waiting.second.send("waiting-a@a.example")
+        bothLinks.second.use(bothLinks.first.createInvite(), "both-a@a.example")
+        settle()
+        for ((here, _) in listOf(byAddress, waiting, bothLinks)) {
+            assertEquals(1 to emptyList(), here.view().let { view -> view.friends.size to view.letters.filter { it.kind != LetterKind.INVITE_USED } })
+        }
+
+        network.fate = { Fate.ARRIVES }
+        delivered.first.send("delivered-b@b.example", "a".repeat(26), b.key.id)
+        clock.advance(7.hours)
+        settle()
+        assertEquals(LetterKind.FRIEND_REQUEST, delivered.second.view().letters.single().kind)
+        delivered.second.decline(delivered.second.view().letters.single().id)
+        delivered.second.send("delivered-a@a.example")
+        settle()
+        for (pair in listOf(byAddress, waiting, bothLinks, delivered)) for (person in pair.toList()) {
+            assertEquals(listOf(FriendCondition.OPEN), person.view().friends.map { it.condition }, person.name)
+        }
+    }
+
+    /** The user cancels while the instance asks for the features of the other one. */
+    @Test
+    fun aCanceledRequestDoesNotGoOut() = twoInstances {
+        ann.use(kim.createInvite())
+        var isCanceled = false
+        network.beforeAnswer = { call ->
+            if (call.from == "a.example" && call.request == null && !isCanceled) {
+                isCanceled = true
+                ann.cancel(ann.view().sentRequests.single().id)
+            }
+        }
+        settle()
+        assertTrue(isCanceled)
+        assertEquals(0, network.calls.count { it.request is RequestFriendshipRequest })
     }
 
     @Test

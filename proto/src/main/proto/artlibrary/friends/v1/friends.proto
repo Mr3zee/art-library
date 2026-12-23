@@ -29,7 +29,7 @@ import "google/protobuf/timestamp.proto";
 // facts are equal: the answer, its time, and each later answer until the request expires. The service logs no reason.
 //
 // One reason is visible (P-058): the key in an invite link isn't in the document of the instance. The sender's instance finds it
-// with the link and the public document, before it sends anything about the request. So the state INVITE_NOT_VALID tells nothing about the
+// with the link and two loads of the public document, before it sends anything about the request. So the state INVITE_NOT_VALID tells nothing about the
 // recipient. All other reasons still look like SENT.
 //
 // "Messages and states" in docs/federation.md has the states of a friendship. An account sees them like this:
@@ -88,10 +88,13 @@ service FriendsService {
   //   account calls AcceptLetter. After a decline, the user waits for the next letter.
   // - RESOURCE_EXHAUSTED: the account sent 20 requests in the last 24 hours, or it has 500 friends and sent requests. An
   //   accepted request isn't a sent one.
+  //
+  // With an invite link, the call accepts a waiting request of another instance only when the instance has the key of the link. Otherwise
+  // it sends a new request, and the letter stays.
   rpc SendRequest(SendRequestRequest) returns (SendRequestResponse);
 
   // Cancels a sent request. The other user doesn't see it any more. A request with the state INVITE_NOT_VALID only disappears from
-  // the list, because the other user never got it.
+  // the list, because it never went to the other instance.
   //
   // Errors:
   // - NOT_FOUND: the account has no sent request with this ID.
@@ -246,7 +249,8 @@ enum SentRequestState {
   // No answer. It is the same for an unknown user, an unknown instance, a block, a decline, a full list, and a wrong, used, expired, or
   // revoked invite code.
   SENT_REQUEST_STATE_SENT = 1;
-  // The key in the invite link isn't in the key list of the instance. The request never left, and it doesn't count as a sent request.
+  // The key in the invite link isn't in the key list of the instance: two documents after the request, with at least 1 hour between them,
+  // don't have it. Until then, the state is SENT. The service never tried to send the request, and it doesn't count as a sent request.
   // The user needs a new link. The next SendRequest to the address replaces the entry.
   SENT_REQUEST_STATE_INVITE_NOT_VALID = 2;
 }
@@ -326,9 +330,9 @@ message InviteTicket {
   // Secret. 26 characters, base32 in lowercase. A wrong, used, or expired code is not an error: the call sends a normal
   // request.
   string code = 1;
-  // The key ID of the instance in the link. The service sends the request only when the document of the other instance has
-  // this key. Otherwise the request gets the state INVITE_NOT_VALID. When the document can't be loaded, the request stays SENT. The
-  // service ignores the value for a maker on this instance. Absent when the maker is on this instance and it has no key.
+  // The key ID of the instance in the link. The first try to send the request waits until the document of the other instance has
+  // this key. After two documents without it, the request gets the state INVITE_NOT_VALID. When the document can't be loaded, the request
+  // stays SENT. Until the document has the key, a request from this address is a letter and no agreement. The service ignores the value for a maker on this instance. Absent when the maker is on this instance and it has no key.
   optional string key_id = 2;
 }
 
