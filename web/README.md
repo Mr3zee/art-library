@@ -41,8 +41,8 @@ The browser tests:
   measures the time of one frame of a motion there, and the limits of the waits have a number of these frames. In the CI, a
   failed test keeps a trace, and the run has the traces as the artifacts `room-test-traces-<part>`.
 - To run the tests as the CI does, set `CI=1`, for example in a Linux container with two processors.
-- The CI job `room` has four runners, and each one runs a quarter of the tests: `pnpm test:scale --project=chromium --shard=1/4`.
-  For more tests, add a number to `matrix.part` in `.github/workflows/ci.yml` and change the 4 of `--shard`.
+- The CI job `room` has six runners, and each one runs a sixth of the tests: `pnpm test:scale --project=chromium --shard=1/6`.
+  For more tests, add a number to `matrix.part` in `.github/workflows/ci.yml` and change the 6 of `--shard`.
 - Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
   only. A test that compares pixels needs a `deviceScaleFactor` of 0.5 there.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.

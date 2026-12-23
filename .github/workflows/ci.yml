@@ -203,7 +203,7 @@ jobs:
           path: '**/build/reports/tests/timingTest/'
 
   # The browser tests of the room. A runner has no graphics card, so Chromium draws with the processors, and each page needs
-  # about 20 seconds to start. Each runner has a quarter of the tests.
+  # about 20 seconds to start. Each runner has a sixth of the tests.
   room:
     needs: dependencies
     runs-on: ubuntu-latest
@@ -212,7 +212,7 @@ jobs:
       # The other parts still show their results.
       fail-fast: false
       matrix:
-        part: [1, 2, 3, 4]
+        part: [1, 2, 3, 4, 5, 6]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -262,7 +262,7 @@ jobs:
       - name: Test the room
         id: room
         working-directory: web
-        run: pnpm test:scale --project=chromium --shard=${{ matrix.part }}/4
+        run: pnpm test:scale --project=chromium --shard=${{ matrix.part }}/6
 
       # Open a trace with `pnpm exec playwright show-trace <trace.zip>`.
       - name: Upload the traces of the failed tests
