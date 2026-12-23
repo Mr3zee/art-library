@@ -12,7 +12,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import type { Pose } from './pose.ts'
 import { hasGap, moveRow, stayers, type RowBook, type Sides } from './rowSpace.ts'
-import { FRONT_MM, planShuffle, reachBeside, type Mover } from './shuffle.ts'
+import { BEFORE_CRATE_MM, FRONT_MM, planShuffle, reachBeside, type Mover } from './shuffle.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
 /** The books of the library on their boards. */
@@ -30,8 +30,6 @@ const RADIANS = Math.PI / 180
 const GIVEN_MS = 8000
 /** The last lane. The papers of the reader are in front of it, so no book ever goes further out. */
 export const LAST_LANE = 4
-/** The front of the crate with its tag is behind this depth. */
-export const BEFORE_CRATE_MM = 86
 /** The duster in front of a book needs this space. */
 const BEFORE_BOOK_MM = 45
 /** More than the width of the room. */
@@ -743,7 +741,12 @@ export class BookField {
     const floor = this.floorOf(place)
     for (const actor of this.actors.values()) {
       if (actor.isAway) continue
-      if (actor.mode === 'shelf' ? actor.place.area === place.area && actor.place.board === place.board : isInBoard(actor, floor)) row.push({ book: { ...actor.rowBook, owner: actor }, placeX: actor.mode === 'shelf' ? actor.place.x : actor.rowBook.x })
+      if (actor.mode === 'shelf' ? actor.place.area === place.area && actor.place.board === place.board : isInBoard(actor, floor)) {
+        const book = actor.rowBook
+        // A book that falls the last millimeters onto its board reaches higher until then.
+        if (actor.mode !== 'shelf') book.height += Math.max(0, actor.pose.y - floor)
+        row.push({ book: { ...book, owner: actor }, placeX: actor.mode === 'shelf' ? actor.place.x : book.x })
+      }
     }
     const inRow = this.pulled?.inRow
     if (inRow && Math.abs((this.pulled?.y ?? 0) - floor) < NEAR_FLOOR_MM) row.push({ book: { ...inRow, owner: null }, placeX: inRow.x })
@@ -910,7 +913,7 @@ export class BookField {
       const other = beside[step]
       if (!other) continue
       const target = other.owner?.mode === 'shelf' ? other.owner.lean.target : other.lean
-      const isOver = other.height * Math.cos(target) >= own.height
+      const isOver = other.height * Math.cos(target) >= actor.place.book.heightMm
       const lean = Math.max(-actor.lean.target * step, -actor.pose.lean * step, isOver ? Math.max(target * step, other.lean * step, other.wantedLean * step) : 0)
       if (lean > 0) actor.tipLimit = Math.min(actor.tipLimit, Math.asin(Math.min(1, TIP_SLACK_MM / (actor.width * Math.tan(lean)))))
     }

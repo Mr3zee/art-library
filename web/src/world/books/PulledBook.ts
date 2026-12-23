@@ -21,7 +21,7 @@ import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import type { Rect } from '../papers/rect.ts'
 import { drawnWidth } from './Actor.ts'
-import { BEFORE_CRATE_MM, type BookField } from './BookField.ts'
+import type { BookField } from './BookField.ts'
 import { HEAD_STIFFNESS, ribbonPlace } from './BookInstances.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
 import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
@@ -29,7 +29,7 @@ import { CoverPicture } from './coverPicture.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
-import { FRONT_MM } from './shuffle.ts'
+import { BEFORE_CRATE_MM, FRONT_MM } from './shuffle.ts'
 import { createSheet } from './sheetGeometry.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 import { foldOf, pagesOf, READING_Y, readingScale, type Sheet } from './spread.ts'
@@ -388,7 +388,7 @@ export class PulledBook {
     // On its way back, the book keeps its gap free, so no book beside it swings into the gap again.
     const isInRow = (turn === 0 && position.z - own < 0) || (!this.isOpen && this.way.value < OUT_WAY + 0.1)
     this.field.setPulled({
-      inRow: isInRow ? { x: pose.x, lean: pose.lean, wantedX: pose.x, wantedLean: pose.lean, thickness: book.thicknessMm, height: book.heightMm, isFixed: true } : null,
+      inRow: isInRow ? { x: pose.x, lean: pose.lean, wantedX: pose.x, wantedLean: pose.lean, thickness: book.thicknessMm, height: book.heightMm + own * Math.max(0, Math.sin(rotation.x)), isFixed: true } : null,
       y: pose.y,
       isMoving: this.isMoving,
     })

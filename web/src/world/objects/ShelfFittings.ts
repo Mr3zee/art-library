@@ -304,11 +304,14 @@ export class CabinetDoors implements Body {
     for (const [key, cabinet] of this.cabinets) {
       const next = wanted.get(key)
       if (next) Object.assign(cabinet, next)
-      // The doors turn where the books go, so they wait until the front is free.
       if (!next !== cabinet.isLeaving) {
         cabinet.isLeaving = !next
-        cabinet.isWaiting = true
-        cabinet.open.aim(next ? 0 : 1)
+        const { open } = cabinet
+        const isClosed = open.value === 0
+        // Doors that turn already go on until they are open. The next step closes them again when they must stay.
+        open.aim(next && isClosed ? 0 : 1)
+        // The doors turn where the books go, so they wait until the front is free.
+        cabinet.isWaiting = !next && isClosed
       }
       if (next) wanted.delete(key)
     }
@@ -342,6 +345,11 @@ export class CabinetDoors implements Body {
     const turn = new Matrix4()
     for (const [key, cabinet] of this.cabinets) {
       if (!cabinet.isWaiting) isMoving = cabinet.open.step(seconds) || isMoving
+      if (!cabinet.isLeaving && cabinet.open.target === 1 && cabinet.open.value > 0.99) {
+        cabinet.open.jump(1)
+        cabinet.open.aim(0)
+        cabinet.isWaiting = true
+      }
       if (cabinet.isLeaving && cabinet.open.value > 0.99) {
         this.cabinets.delete(key)
         continue

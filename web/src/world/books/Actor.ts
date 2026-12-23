@@ -6,7 +6,7 @@ import { bindingOf, depthOf, weightOf } from './bookStyle.ts'
 import type { Binding } from './caseGeometry.ts'
 import { createPose, mixPose, smooth, type Pose } from './pose.ts'
 import type { RowBook } from './rowSpace.ts'
-import { FRONT_MM, IN_SECONDS, moveOnTrack, type Shuffle, type Track } from './shuffle.ts'
+import { BEFORE_CRATE_MM, FRONT_MM, IN_SECONDS, moveOnTrack, type Shuffle, type Track } from './shuffle.ts'
 
 export type Area = 'bookcase' | 'cart'
 
@@ -528,9 +528,10 @@ export class Actor {
     this.before = { x: this.x.value, lean: this.lean.value }
   }
 
-  /** The book in its row, for the check of the space beside it. */
+  /** The book in its row, for the check of the space beside it. The head of a tipped book comes up at its back. */
   get rowBook(): RowBook {
-    const { thicknessMm: thickness, heightMm: height } = this.place.book
+    const { thicknessMm: thickness, heightMm } = this.place.book
+    const height = heightMm + this.width * Math.max(0, Math.sin(this.pose.tip))
     if (this.mode === 'shelf') return { ...this.before, wantedX: this.x.value, wantedLean: this.lean.value, thickness, height, isFixed: false }
     const { lean } = this.pose
     const x = this.pose.x - standing(lean, thickness).x
@@ -548,7 +549,8 @@ export class Actor {
 
   private stepHand(seconds: number, isOpen: IsOpen): boolean {
     const { pose } = this
-    const wasClear = this.isClear && (this.isInLane || isOpen(this, 'side'))
+    // The hand can go in front of the crate at once.
+    const wasClear = this.pose.z - this.width >= BEFORE_CRATE_MM && (this.isInLane || isOpen(this, 'side'))
     let isMoving = this.handZ.step(seconds)
     // The next lane belongs to another book, and the slip of paper is in front of the last one.
     if (this.handZ.value > this.laneZ + LANE_SLACK_MM) this.handZ.hold(this.laneZ + LANE_SLACK_MM, 0)
