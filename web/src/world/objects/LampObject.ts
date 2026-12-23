@@ -226,6 +226,12 @@ export class LampObject implements Body {
     this.motor.redraw()
   }
 
+  /** The dark moment is now, so the next switch needs no way to it. */
+  goDark() {
+    this.light.jump(0)
+    this.apply()
+  }
+
   /** Points the light at the furniture. */
   private point() {
     const { position, target, angle, near, far } = this.beams[this.mode]
@@ -255,11 +261,12 @@ export class LampObject implements Body {
   private apply() {
     const brightness = Math.max(0, this.light.value)
     const isLamp = this.mode === 'lamp'
-    this.materials.night.uNight.value = isLamp ? 0 : Math.min(1, brightness)
     this.materials.ink.uInkTone.value = INK_TONE[this.mode]
     const lamp = isLamp ? brightness : 0
     const beam = this.beams[this.mode]
-    const dark = !isLamp && this.fire ? this.fire.dark : 0
+    const dark = this.fire?.dark ?? 0
+    // The blue of the night is not in the light of a fire.
+    this.materials.night.uNight.value = isLamp ? 0 : Math.min(1, brightness) * (1 - dark)
     this.key.intensity = beam.power * brightness * (1 - dark)
     const share = this.swing.value / MathUtils.degToRad(tokens['motion.lamp-angle'])
     this.key.position.x = beam.position.x + (isLamp ? share * tokens['light.sway'] * SWAY : 0)

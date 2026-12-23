@@ -70,9 +70,9 @@ export default function World() {
   const openBook = useOpenBook(engine)
   const shownView = openBook.shown
   const shown = shownView?.book ?? null
-  const { isWaiting, uncover } = useFirstPicture(canDraw)
+  const { isHeld: isLibraryHeld, isDeskWaiting, uncover } = useFirstPicture(canDraw)
   const { card, cardModel, desk } = useDesk({
-    isWaiting,
+    isWaiting: isDeskWaiting,
     isBookOut: shown !== null,
     onHome: (item) => {
       // The mirror is active again after the next render.
@@ -114,8 +114,8 @@ export default function World() {
   }, [])
   const [isShown, setIsShown] = useState(false)
   useNightPicture(isShown || !canDraw)
-  const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded && !isWaiting
-  useHandover({ engine, canDraw, isShown, isReady, isLampOn: settings.isLampOn, isOut, isFailed: !!view.failure })
+  const isLoaded = hasFonts && (isShown || !canDraw) && view.isLoaded && !isLibraryHeld
+  const isReady = useHandover({ engine, canDraw, isShown, isLoaded, isLampOn: settings.isLampOn, isOut, isFailed: !!view.failure && !isDeskWaiting }) && isLoaded
 
   // The state goes to the engine before the browser draws. The order matters: the pictures need the density.
   useLayoutEffect(() => {

@@ -85,23 +85,22 @@ function pictureStyles(room: Room, tokens: Tokens, light: 'night' | 'match'): st
 }
 
 function lampStyles(room: Room, tokens: Tokens): string {
-  const light = tokens['color.light']
   // The lower edge of the shade, see `LampObject`.
   const y = 74 + 3
   return `${pictureStyles(room, tokens, 'night')}
       html { background: #0a2126; }
-      .first-picture { transition: opacity 0.9s ease-in-out; }
-      .first-lamp { left: calc(var(--x) + ${round(room.lamp.x)} * var(--s)); top: calc(var(--y) + ${round(y)} * var(--s)); opacity: 0.45; transition: opacity 1.4s ease-out; }
-      .first-halo { width: calc(560 * var(--s)); height: calc(560 * var(--s)); left: calc(-280 * var(--s)); top: calc(-280 * var(--s)); background: radial-gradient(closest-side, ${light}66, ${light}2e 28%, ${light}10 60%, ${light}00); animation: first-breath 2.6s ease-in-out infinite alternate; }
-      .first-bulb { width: calc(116 * var(--s)); height: calc(22 * var(--s)); left: calc(-58 * var(--s)); top: calc(-13 * var(--s)); background: radial-gradient(closest-side, #ffe9c4, #ffb765 24%, #d8742c88 52%, #a8481400); animation: first-breath 2.6s ease-in-out infinite alternate; }
-      @keyframes first-breath { from { opacity: 0.35; } to { opacity: 0.95; } }
+      .first-picture { transition: opacity 0.6s ease-in-out; }
+      .first-lamp { left: calc(var(--x) + ${round(room.lamp.x)} * var(--s)); top: calc(var(--y) + ${round(y)} * var(--s)); opacity: 0.6; transition: opacity 1.4s ease-out; }
+      .first-halo { width: calc(900 * var(--s)); height: calc(900 * var(--s)); left: calc(-450 * var(--s)); top: calc(-430 * var(--s)); background: radial-gradient(closest-side, #ffb96a80, #ffad5c4d 12%, #ff9f4a26 32%, #ff96400f 62%, #ff964000); animation: first-breath 2.6s ease-in-out infinite alternate; }
+      .first-bulb { width: calc(116 * var(--s)); height: calc(22 * var(--s)); left: calc(-58 * var(--s)); top: calc(-13 * var(--s)); background: radial-gradient(closest-side, #fff3da, #ffc97f 22%, #f09a48cc 50%, #b8561800); animation: first-breath 2.6s ease-in-out infinite alternate; }
+      @keyframes first-breath { from { opacity: 0.4; } to { opacity: 1; } }
       ${narrowOf(room, tokens)} { .first-lamp { left: 100cqw; } .first-bulb { display: none; } .first-halo { scale: 1.5; } }
-      [data-phase='room'] .first-lamp { opacity: 0.85; }
+      [data-phase='room'] .first-lamp { opacity: 1; }
       :is([data-phase='room'], [data-phase='lit'], [data-phase='desk'], [data-phase='dark'], [data-phase='list']) .first-picture { opacity: 0; }
       [data-phase='lit'] .first-lamp { animation: first-catch 0.8s ease-out forwards; }
       [data-phase='lit'] .first-picture { transition-duration: 0.45s; }
-      @keyframes first-catch { 30% { opacity: 1; } to { opacity: 0; } }
-      :is([data-phase='desk'], [data-phase='dark'], [data-phase='list']) .first-lamp { opacity: 0; transition-duration: 0.6s; }
+      @keyframes first-catch { 28% { opacity: 1; } to { opacity: 0; } }
+      :is([data-phase='desk'], [data-phase='dark'], [data-phase='list']) .first-lamp { opacity: 0; transition-duration: 0.35s; }
       ${calm("#first :is(.first-halo, .first-bulb) { animation: none; opacity: 0.6; } #first[data-phase='lit'] .first-lamp { animation: none; opacity: 0; transition-duration: 0.4s; } .first-picture { transition-duration: 0.4s; }")}`
 }
 
@@ -118,10 +117,10 @@ function shutterStyles(tokens: Tokens): string {
   const form = `repeating-linear-gradient(to top, #050201 0, #050201 2px, ${dark}e6 3px, ${dark}99 9px, ${dark}40 18px, ${dark}14 25px, #ffdca81f 30px, #ffe6bf59 32px, ${dark}66 33.2px, #050201 ${String(slat)}px)`
   return `
       html { background: #0c0704; }
-      .first-shutter { inset: -60px 0 0; background: radial-gradient(120% 90% at 62% 30%, #0000 0, #0a040059 60%, #080300b8 100%), ${form} 0 100% / 100% auto, ${wood} 50% 100% / ${tile}; background-blend-mode: normal, normal, normal; padding-bottom: 0; box-shadow: 0 26px 60px 10px #000c; will-change: transform; }
-      .first-leaks { inset: 0; background: repeating-linear-gradient(to top, #ffbf6e 0, #ffd494 1px, #ff9a3c55 2px, #ff9a3c1c 6px, #0000 11px, #0000 31px, #ff9a3c30 33px, #ffbf6e ${String(slat)}px); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000 100%); opacity: 0.16; transition: opacity 1.6s ease-out; animation: first-leak 3s ease-in-out infinite alternate; }
-      @keyframes first-leak { from { filter: brightness(0.7); } to { filter: brightness(1.15); } }
-      [data-phase='room'] .first-leaks { opacity: 0.8; }
+      .first-shutter { inset: -60px 0 0; background: radial-gradient(120% 90% at 62% 30%, #0a04002e 0, #0a040073 55%, #080300cc 100%), ${form} 0 100% / 100% auto, ${wood} 50% 100% / ${tile}; background-blend-mode: normal, normal, normal; padding-bottom: 0; box-shadow: 0 26px 60px 10px #000c; will-change: transform; }
+      .first-leaks { inset: 0; background: repeating-linear-gradient(to top, #ffce8a 0, #ffdca6 1.4px, #ff9f45b0 2.4px, #ff9a3c4d 5px, #ff9a3c1f 11px, #0000 19px, #0000 29px, #ff9a3c40 32px, #ffb35c ${String(slat)}px); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000 100%); opacity: 0.3; transition: opacity 1.4s ease-out; animation: first-leak 3s ease-in-out infinite alternate; }
+      @keyframes first-leak { from { filter: opacity(0.55); } to { filter: opacity(1); } }
+      [data-phase='room'] .first-leaks { opacity: 1; }
       .first-plate { position: absolute; left: 50%; top: 47%; width: 250px; height: 74px; translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
       .first-rail { inset: auto 0 0; height: 58px; background: linear-gradient(#050201 0, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 90%, #050201), ${wood} 30% 0 / ${tile}; box-shadow: 0 -3px 6px #000a; }
       .first-pull { position: absolute; left: 50%; top: 14px; width: 132px; height: 34px; translate: -50% 0; filter: drop-shadow(0 4px 3px #000a); }
@@ -173,7 +172,8 @@ function matchStyles(room: Room, tokens: Tokens): string {
       #first:not([data-phase='load']) .first-picture { opacity: 0; }
       :is([data-phase='lit'], [data-phase='desk'], [data-phase='dark'], [data-phase='list']) :is(.first-fire, .first-shine) { opacity: 0; scale: 0.3; animation: none; }
       :is([data-phase='lit'], [data-phase='desk'], [data-phase='dark'], [data-phase='list']) .first-stick { opacity: 0; translate: 6px 60px; }
-      :is([data-phase='lit'], [data-phase='desk'], [data-phase='dark']) .first-smoke { animation: first-smoke 1.3s ease-out; }
+      [data-phase='desk'] .first-stick { transition: opacity 0.2s; translate: none; }
+      :is([data-phase='lit'], [data-phase='dark']) .first-smoke { animation: first-smoke 1.3s ease-out; }
       ${calm("#first :is(.first-picture, .first-fire, .first-shine, .first-smoke) { animation: none; scale: none; } #first .first-stick { translate: none; }")}`
 }
 

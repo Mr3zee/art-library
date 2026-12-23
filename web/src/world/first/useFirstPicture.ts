@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useLatest } from '../../useLatest.ts'
 import type { Engine } from '../Engine.ts'
+import { FirstLight } from './FirstLight.ts'
 import { isHolding, library } from './hold.ts'
-import { MatchFire } from './MatchFire.ts'
 
 /**
  * - `load`: the scripts load. The page starts with it.
@@ -12,24 +13,30 @@ import { MatchFire } from './MatchFire.ts'
 type Phase = 'room' | 'lit' | 'desk' | 'dark' | 'list'
 
 /** The longest animation after the end. */
-const END_MS = 1500
+const END_MS = 1600
+/** The first picture is almost gone after this time, and the camera can move. */
+const CLEAR_MS = 350
 
 const findRoot = () => document.getElementById('first')
+/** The shutter hides the room, so the camera and the books don't wait there. */
+const isShutter = (root: HTMLElement | null) => root?.classList.contains('first-b') === true
 
-/** @returns `isWaiting`: the library and the session wait, because the room isn't on the screen yet */
+/** @returns `isWaiting`: the library and the session wait, for `?hold` or because the first picture is over the room */
 export function useFirstPicture(canDraw: boolean) {
   const [isHeld, setIsHeld] = useState(isHolding)
-  // Behind the shutter, the camera can go to the desk at once. In the other two, the reader sees how it goes.
-  const [isCovered, setIsCovered] = useState(() => canDraw && !!findRoot() && !findRoot()?.classList.contains('first-b'))
+  const [isCovered, setIsCovered] = useState(() => canDraw && !!findRoot() && !isShutter(findRoot()))
   useEffect(() => {
     void library.then(() => {
       setIsHeld(false)
     })
   }, [])
   return {
-    isWaiting: isHeld || isCovered,
+    isHeld,
+    isDeskWaiting: isHeld || isCovered,
     uncover: useCallback(() => {
-      setIsCovered(false)
+      setTimeout(() => {
+        setIsCovered(false)
+      }, CLEAR_MS)
     }, []),
   }
 }
@@ -38,28 +45,34 @@ interface Handover {
   engine: Engine | null
   canDraw: boolean
   isShown: boolean
-  isReady: boolean
+  /** The library is there, and the room can show it. */
+  isLoaded: boolean
   isLampOn: boolean
   isOut: boolean
   isFailed: boolean
 }
 
-/** Tells the first picture in the page what the room does, and takes it away at the end. */
-export function useHandover({ engine, canDraw, isShown, isReady, isLampOn, isOut, isFailed }: Handover) {
-  const fire = useRef<MatchFire | null>(null)
-  const end: Phase | null = !canDraw ? 'list' : !isShown ? null : isOut ? 'desk' : isFailed ? 'dark' : isReady ? (isLampOn ? 'lit' : 'dark') : null
+/**
+ * Tells the first picture in the page what the room does, and takes it away at the end.
+ *
+ * @returns `true` when the books can come to the shelves. Without a first picture, they can always come.
+ */
+export function useHandover({ engine, canDraw, isShown, isLoaded, isLampOn, isOut, isFailed }: Handover): boolean {
+  const [isDark, setIsDark] = useState(() => !canDraw || !findRoot() || isShutter(findRoot()))
+  const light = useRef<FirstLight | null>(null)
+  const end: Phase | null = !canDraw ? 'list' : !isShown ? null : isOut ? 'desk' : isFailed ? 'dark' : isLoaded ? (isLampOn ? 'lit' : 'dark') : null
   const phase = end ?? (isShown ? 'room' : null)
 
   useLayoutEffect(() => {
     const root = findRoot()
     if (!engine || !root) return
     engine.showEmptyShelves(true)
-    if (!root.classList.contains('first-c')) return
-    const match = new MatchFire(engine, root)
-    fire.current = match
+    if (isShutter(root)) return
+    const first = new FirstLight(engine, root)
+    light.current = first
     return () => {
-      match.dispose()
-      fire.current = null
+      first.dispose()
+      light.current = null
     }
   }, [engine])
 
@@ -68,19 +81,34 @@ export function useHandover({ engine, canDraw, isShown, isReady, isLampOn, isOut
     if (root && phase) root.dataset['phase'] = phase
   }, [phase])
 
+  const { finish } = useLatest({
+    finish: (root: HTMLElement) => {
+      const lamp = engine?.objects.lamp
+      // The books come only when the library is there. Another end has no books.
+      if (!light.current || !isLoaded || isOut) {
+        light.current?.finish(null)
+        setIsDark(true)
+        return
+      }
+      const hasMatch = root.classList.contains('first-c')
+      light.current.finish(() => {
+        if (isLampOn) lamp?.goDark()
+        if (hasMatch && isLampOn) lamp?.pullCord()
+        setIsDark(true)
+      })
+    },
+  })
   const hasEnd = end !== null
   useEffect(() => {
     const root = findRoot()
     if (!hasEnd || !root) return
-    fire.current?.blowOut()
-    if (end === 'lit' && fire.current) engine?.objects.lamp.pullCord()
+    finish(root)
     const timer = setTimeout(() => {
       root.remove()
     }, END_MS)
     return () => {
       clearTimeout(timer)
     }
-    // The first end is the only one.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [hasEnd])
+  }, [hasEnd, finish])
+  return isDark
 }

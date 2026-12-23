@@ -89,7 +89,8 @@ async function drawSlats({ count, width, height, pixels }: typeof SLATS) {
   mesh.material = engine.materials.wood
   let top: import('three').Object3D = lamp.group
   while (top.parent) top = top.parent
-  const scene = top.clone(false) as import('three').Scene
+  // eslint-disable-next-line @typescript-eslint/no-unsafe-class-instance-assignment
+  const scene: import('three').Scene = top.clone(false) as import('three').Scene
   scene.add(mesh)
   scene.environment = engine.materials.environment.day
   scene.environmentIntensity = 2.2
