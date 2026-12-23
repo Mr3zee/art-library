@@ -9,6 +9,8 @@ import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.DECLINED
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.ENDED
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.RECEIVED
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.SENT
+import java.security.MessageDigest
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -19,8 +21,23 @@ import kotlin.uuid.Uuid
 //
 // Each function returns the rows to store. An ended row is before the row that takes its place.
 
-/** The account of a request to a name that no account has. */
-internal val NOBODY: Uuid = Uuid.NIL
+/** An ended record stays for this time, so that a late message can't start the friendship again. */
+internal val END_MARKER_LIFETIME = 30.days
+
+/**
+ * The account of a request to a name that no account has. Each name has its own one. Otherwise the rows of all such requests are in one
+ * place, and an attacker can make the lookups for unknown names slower (P-046). The ID never leaves the database, so it needs no secret.
+ */
+internal fun nobody(userName: String): Uuid {
+    val hash = MessageDigest.getInstance("SHA-256").digest(userName.encodeToByteArray()).copyOf(Uuid.SIZE_BYTES)
+    hash[VERSION_BYTE] = (hash[VERSION_BYTE].toInt() and 0x0F or 0x80).toByte()
+    return Uuid.fromByteArray(hash)
+}
+
+/** An account of `library` has a random UUID, so its version is 4. */
+internal fun isNobody(accountId: Uuid): Boolean = accountId.toByteArray()[VERSION_BYTE].toInt() and 0xF0 == 0x80
+
+private const val VERSION_BYTE = 6
 
 /** Received requests that wait, for one user, from all domains of one owner. */
 internal const val MAX_WAITING_OF_OWNER = 10
@@ -46,7 +63,7 @@ internal class FriendRequest(
 /**
  * What the recipient of a request has.
  *
- * @property accountId [NOBODY] when no account has the name
+ * @property accountId [nobody] when no account has the name
  * @property records the live records for the sender
  * @property isBlocking the recipient blocks the sender, or accepts no request from other instances
  * @property isSeen the ID of the request isn't new
@@ -107,8 +124,8 @@ internal fun Recipient.receive(request: FriendRequest): ReceivedRequest {
     )
     fun one(row: Friendship) = ReceivedRequest(listOf(row))
     // A row can have the ID already when the ID isn't new.
-    val nothing = one(new.copy(friendshipId = if (isSeen) Uuid.random() else request.friendshipId).end(request.receivedAt))
-    if (accountId == NOBODY || isBlocking || isSeen) return nothing
+    val nothing = one(new.copy(friendshipId = if (isSeen) Uuid.random() else request.friendshipId).withoutEffect(request))
+    if (isNobody(accountId) || isBlocking || isSeen) return nothing
 
     val main = records.main
     // A request with another key is never an agreement, also not with an invite.
@@ -143,6 +160,16 @@ internal fun Recipient.receive(request: FriendRequest): ReceivedRequest {
         ENDED -> error("An ended record isn't live")
     }
 }
+
+/**
+ * The row of another instance has no use after this transaction, because the service stores the ID as seen. So the next cleanup deletes it.
+ * On this instance, a cancel finds the row by its ID.
+ */
+private fun Friendship.withoutEffect(request: FriendRequest): Friendship =
+    if (request.key == null) end(request.receivedAt) else asFiller(request.receivedAt)
+
+/** A row that only makes the work equal (P-046). */
+private fun Friendship.asFiller(now: Instant): Friendship = end(now).copy(endedAt = now - END_MARKER_LIFETIME)
 
 /** One request waits next to a live record. The newest one wins. */
 private fun Recipient.waitNextTo(new: Friendship, request: FriendRequest): Friendship {
@@ -257,6 +284,32 @@ internal fun Records.receiveEnd(id: Uuid, key: InstancePublicKey, now: Instant):
     val rows = listOf(main.receiveEnd(now))
     return EndResult.Done(if (main.state == DECLINED) rows else rows + promoted())
 }
+
+/**
+ * The rows to store for the message `EndFriendship`. Their number is always the same, so an end for a user without a record does the same
+ * work as one that changes something (P-046).
+ */
+internal fun EndResult.rowsToStore(accountId: Uuid, from: FriendAddress, key: InstancePublicKey, now: Instant): List<Friendship> {
+    val rows = if (this is EndResult.Done) rows else emptyList()
+    return rows + List(MAX_ROWS_OF_END - rows.size) {
+        Friendship(
+            id = Uuid.random(),
+            friendshipId = Uuid.random(),
+            accountId = accountId,
+            friend = from,
+            friendAccountId = null,
+            displayName = null,
+            state = ENDED,
+            isOwnRequest = false,
+            startedAt = now,
+            expiresAt = null,
+            key = key,
+        ).asFiller(now)
+    }
+}
+
+/** The ended record and the request that takes its place. */
+private const val MAX_ROWS_OF_END = 2
 
 /** The other user ended the friendship or canceled the request. */
 internal fun Friendship.receiveEnd(now: Instant): Friendship = when (state) {

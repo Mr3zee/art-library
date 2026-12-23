@@ -14,15 +14,16 @@ import io.github.mr3zee.artlibrary.federation.friends.FriendRequest
 import io.github.mr3zee.artlibrary.federation.friends.FriendStore
 import io.github.mr3zee.artlibrary.federation.friends.InviteCodes
 import io.github.mr3zee.artlibrary.federation.friends.LocalAccount
-import io.github.mr3zee.artlibrary.federation.friends.NOBODY
 import io.github.mr3zee.artlibrary.federation.friends.ReadResult
 import io.github.mr3zee.artlibrary.federation.friends.Recipient
 import io.github.mr3zee.artlibrary.federation.friends.findRecipient
 import io.github.mr3zee.artlibrary.federation.friends.isPausedByKey
+import io.github.mr3zee.artlibrary.federation.friends.nobody
 import io.github.mr3zee.artlibrary.federation.friends.receive
 import io.github.mr3zee.artlibrary.federation.friends.receiveConfirm
 import io.github.mr3zee.artlibrary.federation.friends.receiveEnd
 import io.github.mr3zee.artlibrary.federation.friends.receiveRead
+import io.github.mr3zee.artlibrary.federation.friends.rowsToStore
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockAccounts
 import io.github.mr3zee.artlibrary.federation.nowInMicros
@@ -71,7 +72,7 @@ internal class ReceivedMessages(
 ) {
     private val ownDomain = checkNotNull(instance.domain)
     private val requestsOfOwner = RateLimiter<String>(MESSAGES_OF_OWNER, 1.hours, nanoTime = ::nanoTime)
-    private val unknownEndsOfOwner = RateLimiter<String>(MESSAGES_OF_OWNER, 1.hours, nanoTime = ::nanoTime)
+    private val endsOfOwner = RateLimiter<String>(MESSAGES_OF_OWNER, 1.hours, nanoTime = ::nanoTime)
 
     private fun nanoTime(): Long = (clock.now() - Instant.fromEpochSeconds(0)).inWholeNanoseconds
 
@@ -108,7 +109,7 @@ internal class ReceivedMessages(
         val account = accounts.findRecipient(pair.recipient)
         val now = clock.nowInMicros()
         val isPaused = database.write {
-            val records = FriendStore.records(account?.id ?: NOBODY, pair.from, now)
+            val records = FriendStore.records(accountIdOf(pair, account), pair.from, now)
             val isPaused = records.receiveEnd(id, caller.key, now) is EndResult.Paused
             if (!isPaused) add(InboxMessage(pair, InboxKind.END, id, displayName = null, inviteProof = null, caller.key, now))
             isPaused
@@ -134,7 +135,7 @@ internal class ReceivedMessages(
         val result = database.write {
             lockPair(pair)
             val now = clock.nowInMicros()
-            val accountId = account?.id ?: NOBODY
+            val accountId = accountIdOf(pair, account)
             FriendStore.endExpired(accountId, now)
             val records = FriendStore.records(accountId, pair.from, now)
             records.receiveConfirm(id, superseded, caller.key, name, now)
@@ -235,7 +236,7 @@ internal class ReceivedMessages(
     /** The statements are the same for each recipient until both users agree (P-046). */
     private fun handleRequest(message: InboxMessage, account: LocalAccount?) {
         val now = clock.nowInMicros()
-        val accountId = account?.id ?: NOBODY
+        val accountId = accountIdOf(message.pair, account)
         val from = message.pair.from
         FriendStore.endExpired(accountId, now)
         val records = FriendStore.records(accountId, from, now)
@@ -269,22 +270,22 @@ internal class ReceivedMessages(
         }
     }
 
+    /** The statements are the same for each recipient, as in [handleRequest]. */
     private fun handleEnd(message: InboxMessage, account: LocalAccount?) {
         val now = clock.nowInMicros()
-        val accountId = account?.id ?: NOBODY
+        val accountId = accountIdOf(message.pair, account)
         val from = message.pair.from
         FriendStore.endExpired(accountId, now)
         val records = FriendStore.records(accountId, from, now)
-        when (val result = records.receiveEnd(message.friendshipId, message.currentKey(), now)) {
-            is EndResult.Done -> FriendStore.save(records, result.rows)
-            // The key changed after the answer. The end has no effect.
-            EndResult.Paused -> Unit
-            // The request with this ID can arrive later. The limit bounds the rows of a hostile instance.
-            EndResult.Unknown -> if (unknownEndsOfOwner.tryAcquire(ownerOf(message.pair.domain)) == null) {
-                FriendStore.addSeen(accountId, from, message.friendshipId, now)
-            }
-        }
+        // After a change of the key, the end has no effect.
+        val key = message.currentKey()
+        val result = records.receiveEnd(message.friendshipId, key, now)
+        FriendStore.save(records, result.rowsToStore(accountId, from, key, now))
+        // The request with this ID can arrive later. The limit bounds the rows of a hostile instance.
+        if (endsOfOwner.tryAcquire(ownerOf(message.pair.domain)) == null) FriendStore.addSeen(accountId, from, message.friendshipId, now)
     }
+
+    private fun accountIdOf(pair: InboxPair, account: LocalAccount?): Uuid = nobody(pair.recipient).let { account?.id ?: it }
 
     /** The key of the instance can have changed with a proof after the arrival of the message. */
     private fun InboxMessage.currentKey(): InstancePublicKey = PeerStore.get(pair.domain)?.keys?.successorOf(key) ?: key

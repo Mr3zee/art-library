@@ -81,6 +81,7 @@ DROP INDEX friendship_live;
 -- One live record for an account and an address, and one request that waits next to it.
 CREATE UNIQUE INDEX friendship_live ON friendship (account_id, friend_user_name, friend_domain, is_waiting)
     NULLS NOT DISTINCT WHERE state <> 'ENDED';
+CREATE INDEX friendship_superseded ON friendship (account_id, superseded_id) WHERE superseded_id IS NOT NULL;
 CREATE INDEX friendship_domain ON friendship (friend_domain) WHERE friend_domain IS NOT NULL;
 
 -- The IDs of the received requests, and of the ends of unknown requests. A request with such an ID has no effect.

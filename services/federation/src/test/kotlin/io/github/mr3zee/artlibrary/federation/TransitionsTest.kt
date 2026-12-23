@@ -14,7 +14,7 @@ import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.CONFIRMING
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.DECLINED
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.RECEIVED
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.SENT
-import io.github.mr3zee.artlibrary.federation.friends.NOBODY
+import io.github.mr3zee.artlibrary.federation.friends.nobody
 import io.github.mr3zee.artlibrary.federation.friends.ReadResult
 import io.github.mr3zee.artlibrary.federation.friends.ReceivedRequest
 import io.github.mr3zee.artlibrary.federation.friends.Recipient
@@ -91,7 +91,7 @@ class TransitionsTest {
     @Test
     fun requestWithoutEffect() {
         val nothing = listOf(
-            receive(null, account = NOBODY),
+            receive(null, account = nobody("kim")),
             receive(null, isBlocking = true),
             receive(null, isBlocking = true, hasInvite = true),
             receive(null, isSeen = true, hasInvite = true),

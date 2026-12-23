@@ -5,6 +5,7 @@ import ch.qos.logback.classic.Logger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.common.federation.FederationError
+import io.github.mr3zee.artlibrary.federation.friends.nobody
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import org.slf4j.LoggerFactory
@@ -136,10 +137,11 @@ class EqualWorkTest {
     fun runsTheSameStatementsForOtherInstances() = federationTest(domain = "b.example") {
         val eve = Stranger(this, "evil.example").introduce()
         val names = recipients(eve, "eve")
+        val ids = names.associateWith { Uuid.random() }
         for (proof in listOf(null, ByteArray(32))) {
             val requests = names.associateWith { name ->
                 statementsOf {
-                    assertNull(eve.request(name, proof = proof))
+                    assertNull(eve.request(name, ids.getValue(name).takeIf { proof != null } ?: Uuid.random(), proof = proof))
                     contact.messages.handleInbox()
                 }
             }
@@ -147,6 +149,7 @@ class EqualWorkTest {
             assertTrue(expected.count { it.startsWith("INSERT INTO") } >= 4 && expected.size > 15, expected.joinToString("\n"))
             for ((name, statements) in requests) assertEquals(expected, statements, name)
         }
+        assertSameForAll(names) { assertEquals(FederationError.NOT_FRIENDS, eve.read(ids.getValue(it))) }
         // The user accepted, and the other instance doesn't know it. An unknown ID and another key show nothing.
         val accepted = select("SELECT friendship_id, account_id FROM friendship WHERE state = 'RECEIVED' AND friend_user_name = 'eve'") {
             Uuid.parse(it.getString(1)) to it.getString(2)
@@ -164,29 +167,103 @@ class EqualWorkTest {
                 execute("DELETE FROM inbox")
             }
         }
+        // The end of the request, and then a second one with an ID that nothing has any more.
+        repeat(2) {
+            assertSameForAll(names) {
+                assertNull(eve.end(it, ids.getValue(it)))
+                contact.messages.handleInbox()
+            }
+        }
+    }
+
+    private suspend fun assertSameForAll(names: List<String>, call: suspend (String) -> Unit) {
+        val statements = names.associateWith { statementsOf { call(it) } }
+        assertTrue(statements.getValue("unknown").isNotEmpty())
+        for ((name, list) in statements) assertEquals(statements.getValue("unknown"), list, name)
     }
 
     /**
-     * The same comparison as in [takesTheSameTime]. A confirmation with an unknown ID first handles the waiting request, so its time has
-     * the complete work for the recipient. The control does this work without a request.
+     * The same comparison as in [takesTheSameTime], for a request, a read with its ID, and its end. A confirmation with an unknown ID first
+     * handles the waiting messages, so its time has the complete work for the recipient. The control does this work without a message. For a
+     * read, the control is a read that a friendship allows.
      */
     @Test
     fun takesTheSameTimeForOtherInstances() = federationTest(domain = "b.example") {
         val eve = Stranger(this, "s0.evil0.example").introduce()
         val names = recipients(eve, "eve") - setOf("disabled", "full")
         val random = Random(46)
-        val times = (names + CONTROL).associateWith { mutableListOf<Duration>() }
+        val ally = person("ally")
+        val allowed = Uuid.random()
+        assertNull(eve.request("ally", allowed))
+        contact.messages.handleInbox()
+        ally.acceptFrom("eve")
+        val (requests, reads, ends) = List(3) { (names + CONTROL).associateWith { mutableListOf<Duration>() } }
         repeat(WARM_UP + ROUNDS) { round ->
             // One owner can send 60 requests in 1 hour.
             clock.advance(1.hours)
             execute("DELETE FROM friendship WHERE friend_user_name LIKE 'sender%'")
             val sender = "sender$round"
             prepare(eve, sender)
-            for (name in (names + CONTROL).shuffled(random)) {
+            val ids = names.associateWith { Uuid.random() }
+            suspend fun measure(times: Map<String, MutableList<Duration>>, call: suspend (String) -> Unit) {
+                for (name in (names + CONTROL).shuffled(random)) {
+                    val time = measureTime { call(name) }
+                    if (round >= WARM_UP) times.getValue(name) += time
+                }
+            }
+
+            suspend fun handle(name: String) {
                 val recipient = if (name == CONTROL) "unknown" else name
+                assertEquals(FederationError.NO_REQUEST, eve.confirm(recipient, Uuid.random(), from = sender))
+            }
+            measure(requests) {
+                if (it != CONTROL) assertNull(eve.request(it, ids.getValue(it), from = sender))
+                handle(it)
+            }
+            measure(reads) {
+                if (it == CONTROL) assertNull(eve.read(allowed))
+                else assertEquals(FederationError.NOT_FRIENDS, eve.read(ids.getValue(it), from = sender))
+            }
+            measure(ends) {
+                if (it != CONTROL) assertNull(eve.end(it, ids.getValue(it), from = sender))
+                handle(it)
+            }
+        }
+        compare(requests)
+        compare(reads)
+        compare(ends)
+    }
+
+    /**
+     * A patient attacker sends [EARLIER_REQUESTS] requests to one name. The rows are the worst case: the database also has one row in
+     * `friendship` for each request to the unknown name, as before a cleanup.
+     */
+    @Test
+    fun manyEarlierRequestsDoNotChangeTheTime() = federationTest(domain = "b.example") {
+        val eve = Stranger(this, "evil.example").introduce()
+        val accounts = mapOf("unknown" to nobody("unknown").toString(), "waiting" to person("waiting").owner.id)
+        for (id in accounts.values) {
+            execute(
+                "INSERT INTO seen_request SELECT '$id', 'evil.example', 'eve', gen_random_uuid(), '${clock.now()}' " +
+                    "FROM generate_series(1, $EARLIER_REQUESTS)",
+            )
+        }
+        execute(
+            """
+            INSERT INTO friendship (id, friendship_id, account_id, friend_user_name, friend_domain, state, is_own_request, is_canceled, started_at, ended_at)
+            SELECT gen_random_uuid(), gen_random_uuid(), '${accounts["unknown"]}', 'eve', 'evil.example', 'ENDED', false, false,
+                '${clock.now()}', '${clock.now()}'::timestamptz + interval '100 days' FROM generate_series(1, $EARLIER_REQUESTS)
+            """,
+        )
+        execute("ANALYZE")
+        val random = Random(46)
+        val times = (accounts.keys + CONTROL).associateWith { mutableListOf<Duration>() }
+        repeat(WARM_UP + ROUNDS) { round ->
+            clock.advance(1.hours)
+            for (name in times.keys.shuffled(random)) {
                 val time = measureTime {
-                    if (name != CONTROL) assertNull(eve.request(recipient, from = sender))
-                    assertEquals(FederationError.NO_REQUEST, eve.confirm(recipient, Uuid.random(), from = sender))
+                    if (name != CONTROL) assertNull(eve.request(name))
+                    assertEquals(FederationError.NO_REQUEST, eve.confirm(if (name == CONTROL) "unknown" else name, Uuid.random()))
                 }
                 if (round >= WARM_UP) times.getValue(name) += time
             }
@@ -218,6 +295,7 @@ class EqualWorkTest {
         const val WARM_UP = 40
         const val ROUNDS = 200
         const val CONTROL = "control"
+        const val EARLIER_REQUESTS = 40_000
         val VALUE = Regex("""'[^']*'|\bNULL\b(?=[,)])|\bTRUE\b|\bFALSE\b|-?\b\d+\b""")
     }
 }

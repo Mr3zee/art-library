@@ -35,9 +35,6 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.upsert
 
-/** An ended record stays for this time, so that a late message can't start the friendship again. */
-private val END_MARKER_LIFETIME = 30.days
-
 /**
  * The tables of the friendships. All functions need a transaction.
  *
@@ -161,17 +158,22 @@ internal object FriendStore {
 
     // The IDs of the requests from other instances.
 
-    /** Tells if a record of this address had the ID, or if a request with the ID arrived already. */
+    /**
+     * Tells if a record of this address had the ID, or if a request with the ID arrived already. Each lookup uses all columns of an index.
+     * So its time doesn't grow with the number of requests that an attacker sent before (P-046).
+     */
     fun isSeen(accountId: Uuid, address: FriendAddress, friendshipId: Uuid): Boolean {
         val isInRecord = FriendshipTable.selectAll().where {
-            (FriendshipTable.accountId eq accountId) and isFrom(address) and
-                ((FriendshipTable.friendshipId eq friendshipId) or (FriendshipTable.supersededId eq friendshipId))
+            (FriendshipTable.accountId eq accountId) and isFrom(address) and (FriendshipTable.friendshipId eq friendshipId)
+        }.count() > 0
+        val isSuperseded = FriendshipTable.selectAll().where {
+            (FriendshipTable.accountId eq accountId) and isFrom(address) and (FriendshipTable.supersededId eq friendshipId)
         }.count() > 0
         val isSeen = SeenRequestTable.selectAll().where {
             (SeenRequestTable.accountId eq accountId) and (SeenRequestTable.friendDomain eq address.domain.orEmpty()) and
                 (SeenRequestTable.friendUserName eq address.userName) and (SeenRequestTable.friendshipId eq friendshipId)
         }.count() > 0
-        return isInRecord || isSeen
+        return isInRecord || isSuperseded || isSeen
     }
 
     fun addSeen(accountId: Uuid, address: FriendAddress, friendshipId: Uuid, now: Instant) {

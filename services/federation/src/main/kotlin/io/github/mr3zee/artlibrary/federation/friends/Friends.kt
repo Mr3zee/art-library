@@ -165,7 +165,7 @@ internal class Friends(
      * none, until both users agree (P-046).
      */
     private fun deliver(me: LocalAccount, request: Friendship, friend: LocalAccount?, invite: InviteTicket?, now: Instant) {
-        val friendId = friend?.id ?: NOBODY
+        val friendId = friend?.id ?: nobody(request.friend.userName)
         val inviteKey = invite?.let { InviteCodes.key(fullAddress(request.friend), it.code) }
         FriendStore.endExpired(friendId, now)
         val recipient = Recipient(
@@ -425,7 +425,7 @@ internal class Friends(
             return
         }
         FriendStore.save(record.end(now))
-        FriendStore.byFriendshipId(record.friendAccountId ?: NOBODY, me.address, record.friendshipId)
+        FriendStore.byFriendshipId(record.friendAccountId ?: nobody(record.friend.userName), me.address, record.friendshipId)
             ?.let { FriendStore.save(it.receiveEnd(now)) }
     }
 

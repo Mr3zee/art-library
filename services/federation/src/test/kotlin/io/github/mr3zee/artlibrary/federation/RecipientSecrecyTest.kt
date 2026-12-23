@@ -2,6 +2,8 @@ package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.federation.FederationError.NOT_FRIENDS
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.federation.friends.isNobody
+import io.github.mr3zee.artlibrary.federation.friends.nobody
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -106,6 +108,29 @@ class RecipientSecrecyTest {
         assertTrue(acceptsKeyOf(strangers[0]))
         contact.delivery.run()
         assertEquals(setOf("e1.example"), network.loads.map { it.second }.toSet())
+    }
+
+    @Test
+    fun anUnknownNameHasItsOwnAccount() {
+        assertEquals(nobody("kim"), nobody("kim"))
+        assertTrue(nobody("kim") != nobody("ann"))
+        assertTrue(isNobody(nobody("kim")) && !isNobody(Uuid.random()))
+    }
+
+    /** Otherwise the lookups for unknown names get slower with each request of an attacker. */
+    @Test
+    fun requestsToUnknownNamesLeaveNoRecords() = test {
+        val eve = Stranger(this, "evil.example").introduce()
+        val id = Uuid.random()
+        repeat(3) { eve.request("nobody") }
+        eve.request("nobody", id)
+        eve.end("nobody", id)
+        eve.end("nobody", Uuid.random())
+        handle()
+        server.friends.cleanUp()
+        assertEquals(0, count("friendship"))
+        // The IDs stay, so a late message has no effect.
+        assertEquals(5, count("seen_request"))
     }
 
     /** After a failed load, the key of a stranger must not become usable again. */

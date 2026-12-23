@@ -138,7 +138,7 @@ class ModelExplorationTest {
         val rest = copy(inbox = inbox.drop(1), seen = seen + message.id)
         if (message.kind == Kind.END) {
             val result = records.receiveEnd(message.id, KEY, NOW)
-            return if (result is EndResult.Done) rest.copy(seen = seen).store(result.rows) else rest
+            return if (result is EndResult.Done) rest.store(result.rows) else rest
         }
         val isSeen = message.id in seen || records.all.any { it.matches(message.id) }
         val recipient = Recipient(
