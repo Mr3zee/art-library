@@ -33,8 +33,8 @@ export interface Surfaces {
 const linear = (color: string) => ({ value: new Color(color) })
 
 export function bakeSurfaces(baker: Baker, tokens: Tokens): Surfaces {
-  const relief = (source: string, tile: Tile, size: [number, number], strength: number, isFirst = false): Surface => {
-    const { look, normal } = baker[isFirst ? 'measure' : 'draw']({
+  const relief = (source: string, tile: Tile, size: [number, number], strength: number): Surface => {
+    const { look, normal } = baker.draw({
       width: size[0],
       height: size[1],
       source,
@@ -42,13 +42,11 @@ export function bakeSurfaces(baker: Baker, tokens: Tokens): Surfaces {
     })
     return { tile, detail: look, normal }
   }
-  // It is small, and it says how fast the computer draws the other ones.
-  const paper = relief(paperSource(tokens), PAPER_TILE, [512, 512], 1.2 * tokens['texture.paper.strength'], true)
   return {
     oak: bakeOak(baker, tokens),
     cloth: relief(clothSource(tokens), CLOTH_TILE, [1024, 1024], 2.2 * tokens['texture.cloth.strength']),
     leather: relief(leatherSource(tokens), LEATHER_TILE, [1024, 1024], 2.4 * tokens['texture.leather.strength']),
-    paper,
+    paper: relief(paperSource(tokens), PAPER_TILE, [512, 512], 1.2 * tokens['texture.paper.strength']),
     brass: relief(brassSource(tokens), BRASS_TILE, [512, 512], 0.5 * tokens['texture.brass.strength']),
     wallpaper: relief(wallpaperSource(), WALLPAPER_TILE, [1024, 1448], 1.5 * tokens['texture.wall.strength']),
     paint: relief(paintSource, PAINT_TILE, [512, 512], 1.2 * tokens['texture.wall.strength']),

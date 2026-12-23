@@ -8,7 +8,7 @@ import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
 import type { Engine } from './Engine.ts'
 import { frameRoom } from './framing.ts'
-import { hasWebGl } from './hasWebGl.ts'
+import { findWebGl } from './findWebGl.ts'
 import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
 import { crateFront } from './objects/CrateObject.ts'
@@ -53,7 +53,8 @@ export default function World() {
   const [undo, undoModel] = useViewModel(createUndo)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
-  const [canDraw] = useState(hasWebGl)
+  const [webGl] = useState(findWebGl)
+  const canDraw = webGl !== 'none'
   const [isLost, setIsLost] = useState(false)
   const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
   const { announcement, announce } = useAnnouncements(view)
@@ -258,6 +259,7 @@ export default function World() {
         <Stage
           engine={engine}
           room={room}
+          isSlow={webGl === 'processor'}
           maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
           onEngine={setEngine}

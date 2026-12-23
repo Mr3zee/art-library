@@ -4,6 +4,8 @@ import { hash } from '../../design/noise.ts'
 import { FEATHER_KINDS, SOLID_UV } from '../materials/featherMaterial.ts'
 
 const FEATHERS = 400
+/** Without a graphics card, fewer and wider plumes fill the same head. */
+const FEW = { feathers: 170, width: 1.45 }
 const STEPS = 9
 /** The feathers at the back are behind the others for each place of the camera. */
 const BACK = -0.5
@@ -26,9 +28,11 @@ interface Vertex {
  * at the outside. The order of the triangles is from the back to the front, because the material is transparent.
  *
  * @param length from the ferrule, which is the origin, to the lowest tips
+ * @param isSlow the computer has no graphics card
  */
-export function buildFeatherHead(length: number): BufferGeometry {
-  const plumes = Array.from({ length: FEATHERS }, (_, index) => createPlume(index, length)).filter((plume) => plume !== null)
+export function buildFeatherHead(length: number, isSlow: boolean): BufferGeometry {
+  const { feathers, width } = isSlow ? FEW : { feathers: FEATHERS, width: 1 }
+  const plumes = Array.from({ length: feathers }, (_, index) => createPlume(index, length, index / feathers, width)).filter((plume) => plume !== null)
   plumes.sort((one, other) => one.depth - other.depth)
   const vertices = [createHeart(length), ...plumes]
   const count = vertices.reduce((sum, each) => sum + each.vertices.length, 0)
@@ -72,10 +76,9 @@ function roundNormal(place: Vector3, length: number): Vector3 {
   return new Vector3(place.x, (place.y + length * 0.46) * 0.72, place.z).normalize()
 }
 
-function createPlume(index: number, length: number) {
+/** @param tier the first plumes (0) are long and inside, and the last ones (1) are short and outside */
+function createPlume(index: number, length: number, tier: number, wider: number) {
   const random = (kind: number) => hash(index, kind, 3)
-  // The first plumes are long and inside, and the last ones are short and outside.
-  const tier = index / FEATHERS
   const turn = index * TURN + random(9) * 0.7
   const out = new Vector3(Math.cos(turn), 0, Math.sin(turn))
   if (out.z < BACK) return null
@@ -83,7 +86,7 @@ function createPlume(index: number, length: number) {
   const spread = 1.6 * tier ** 0.52 + (random(2) - 0.5) * 0.22
   const droop = 0.95 + random(6) * 0.35
   const curl = (random(7) - 0.4) * 1.1
-  const width = (0.12 + random(3) * 0.06) * length * (1 - 0.2 * tier)
+  const width = (0.12 + random(3) * 0.06) * length * (1 - 0.2 * tier) * wider
   const roll = (random(5) - 0.5) * 0.9
   const kind = Math.floor(random(8) * FEATHER_KINDS)
   const [dark, base, light] = [tokens['color.feather.dark'], tokens['color.feather.base'], tokens['color.feather.light']].map((color) => new Color(color)) as [Color, Color, Color]

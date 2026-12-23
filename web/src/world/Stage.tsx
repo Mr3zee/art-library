@@ -13,6 +13,8 @@ const noEvents = () => ({ enabled: false, priority: 0 })
 
 interface EngineOwnerProps {
   room: Room
+  /** The computer has no graphics card. */
+  isSlow: boolean
   onEngine: (engine: Engine | null) => void
   onLost: (isLost: boolean) => void
 }
@@ -38,7 +40,8 @@ export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) 
       events={noEvents}
       resize={{ scroll: false, debounce: 0 }}
       shadows={{ type: PCFShadowMap, autoUpdate: false }}
-      gl={{ antialias: true, alpha: false, stencil: false, powerPreference: 'default', toneMapping: NeutralToneMapping, toneMappingExposure: tokens['light.exposure'] }}
+      // The smooth edges are more than a half of the time of a frame without a graphics card.
+      gl={{ antialias: !owner.isSlow, alpha: false, stencil: false, powerPreference: 'default', toneMapping: NeutralToneMapping, toneMappingExposure: tokens['light.exposure'] }}
     >
       <EngineOwner {...owner} />
       {engine && <Frames engine={engine} room={owner.room} shadowSize={shadowSize} shadowEvery={shadowEvery} />}
@@ -47,12 +50,12 @@ export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) 
 }
 
 /** Creates the engine for the renderer, and a new one after the graphics card lost its data. */
-function EngineOwner({ room, onEngine, onLost }: EngineOwnerProps) {
+function EngineOwner({ room, isSlow, onEngine, onLost }: EngineOwnerProps) {
   const renderer = useThree((state) => state.gl)
   const [hasContext, setHasContext] = useState(true)
   useLayoutEffect(() => {
     if (!hasContext) return
-    const engine = new Engine(renderer, room)
+    const engine = new Engine(renderer, room, isSlow)
     exposeForTests(engine)
     onEngine(engine)
     const onFonts = () => {
@@ -64,7 +67,7 @@ function EngineOwner({ room, onEngine, onLost }: EngineOwnerProps) {
       onEngine(null)
       engine.dispose()
     }
-  }, [renderer, hasContext, room, onEngine])
+  }, [renderer, hasContext, room, isSlow, onEngine])
   useEffect(() => {
     const canvas = renderer.domElement
     const change = (event: Event) => {
@@ -98,7 +101,7 @@ function Frames({ engine, room, shadowSize, shadowEvery }: { engine: Engine; roo
     engine.frame(frameRoom(width, height, room, tokens))
   }, [engine, room, width, height])
   useLayoutEffect(() => {
-    engine.shadowEvery = shadowEvery
+    engine.setShadowEvery(shadowEvery)
   }, [engine, shadowEvery])
   // Another number of pixels doesn't move the camera. A motion would lower the quality again.
   useLayoutEffect(() => {

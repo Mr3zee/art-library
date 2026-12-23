@@ -106,18 +106,18 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
-  /** See `Quality.shadowEvery`. */
-  shadowEvery = 1
+  private shadowEvery = 1
   private hasOldShadows = false
   /** The number of the frames since the start. */
   frames = 0
   /** The number of the geometries and pictures that the engine made, for the tests. */
   builds = 0
 
-  constructor(renderer: WebGLRenderer, room: Room) {
+  /** @param isSlow the computer has no graphics card, so the objects can be simpler */
+  constructor(renderer: WebGLRenderer, room: Room, isSlow: boolean) {
     this.renderer = renderer
     this.room = room
-    const materials = createMaterials(renderer, tokens)
+    const materials = createMaterials(renderer, tokens, isSlow)
     this.materials = materials
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
@@ -313,6 +313,11 @@ export class Engine {
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
+  }
+
+  /** See `Quality.shadowEvery`. */
+  setShadowEvery(frames: number) {
+    this.shadowEvery = frames
   }
 
   /** A slow computer draws the shadows of a motion in some of the frames only. The last frame has them. */
