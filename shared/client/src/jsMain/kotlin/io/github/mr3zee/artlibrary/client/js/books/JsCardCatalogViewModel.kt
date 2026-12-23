@@ -110,6 +110,24 @@ class JsCardCatalogViewModel internal constructor(private val model: CardCatalog
         model.addList(text, if (rowId == getCartRowId()) ItemPlace.Cart else ItemPlace.OnShelf(rowId))
     }
 
+    fun typeList(text: String) {
+        model.typeList(text)
+    }
+
+    /** @param index the position in [IsbnListView.lines] */
+    fun correctLine(index: Int, text: String) {
+        model.correctLine(index, text)
+    }
+
+    /** @param index the position in [IsbnListView.lines] */
+    fun writeLineByHand(index: Int) {
+        model.writeLineByHand(index)
+    }
+
+    fun lookAgain() {
+        model.lookAgain()
+    }
+
     fun continueList() {
         model.continueList()
     }
@@ -156,6 +174,7 @@ class CardCatalogView internal constructor(state: CardCatalogState, bookInHand: 
     val inHand: BookInHandView? = state.inHand?.let { hand -> bookInHand?.let { BookInHandView(hand, it) } }
     val lastPlaced: NewItemView? = state.lastPlaced?.let(::NewItemView)
     val list: IsbnListView? = state.list?.let(::IsbnListView)
+    val listText: String = state.listText
 }
 
 /** @property owned the place of the book when the library has it, or `null` */
@@ -254,7 +273,7 @@ class IsbnListView internal constructor(list: IsbnList) {
 }
 
 /**
- * @property state `WAITING`, `RUNNING`, `ADDED`, `OWNED`, or `FAILED`
+ * @property state `WAITING`, `RUNNING`, `ADDED`, `OWNED`, `TWICE`, or `FAILED`
  * @property note the title of the book, or the reason why the line has no new book
  */
 @JsExport
@@ -262,4 +281,6 @@ class ListLineView internal constructor(line: ListLine) {
     val text: String = line.text
     val state: String = line.state.name
     val note: String? = line.note
+    val itemId: String? = line.itemId
+    val correction: String? = line.correction
 }

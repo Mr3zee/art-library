@@ -41,6 +41,8 @@ internal object Messages {
     const val NO_BOOK_IN_HAND = "Take a book out of the drawer first."
     const val ON_CART = "This book is on the cart."
     const val SHELF_IS_GONE = "This shelf isn't there any more. Choose another place."
+    const val TWICE_ON_LIST = "This ISBN is on the list twice."
+    const val FINISH_CARD_FIRST = "This card isn't finished. Write it down first, or tear it up."
     const val ONLY_ISBN_IN_LIST = "A list can have only ISBNs."
 
     const val NO_MANUAL_CARD = "Start a card by hand first."

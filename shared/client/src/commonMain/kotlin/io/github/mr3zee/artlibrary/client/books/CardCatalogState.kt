@@ -33,6 +33,7 @@ data class CardCatalogState(
     val inHand: BookInHand? = null,
     val lastPlaced: NewItem? = null,
     val list: IsbnList? = null,
+    val listText: String = "",
 )
 
 /** @property owned the place of the book when the library has the same ISBN, or `null` */
@@ -113,11 +114,21 @@ data class IsbnList(
     val problem: Problem? = null,
 )
 
-/** @property note the title of the book, or the reason why the line has no new book */
-data class ListLine(val text: String, val state: LineState = LineState.WAITING, val note: String? = null)
+/**
+ * @property note the title of the book, or the reason why the line has no new book
+ * @property itemId the new book of an added line
+ * @property correction what the user wrote over a failed line, or `null`
+ */
+data class ListLine(
+    val text: String,
+    val state: LineState = LineState.WAITING,
+    val note: String? = null,
+    val itemId: String? = null,
+    val correction: String? = null,
+)
 
-/** `RUNNING`: the server looks for the book, or the book goes to its place. */
-enum class LineState { WAITING, RUNNING, ADDED, OWNED, FAILED }
+/** `RUNNING`: the server looks for the book, or the book goes to its place. `TWICE`: an earlier line has the same ISBN. */
+enum class LineState { WAITING, RUNNING, ADDED, OWNED, TWICE, FAILED }
 
 internal fun Library.ownedBook(isSame: (BookEdition) -> Boolean): OwnedBook? {
     val editionIds = editions.filter(isSame).map { it.id }.toSet()

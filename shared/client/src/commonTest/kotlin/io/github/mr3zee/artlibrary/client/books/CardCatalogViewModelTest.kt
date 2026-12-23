@@ -492,7 +492,7 @@ class CardCatalogViewModelTest {
         assertFalse(list.isRunning)
         assertNull(list.problem)
         assertEquals(
-            listOf(LineState.ADDED, LineState.OWNED, LineState.FAILED, LineState.FAILED, LineState.FAILED, LineState.ADDED, LineState.OWNED),
+            listOf(LineState.ADDED, LineState.OWNED, LineState.FAILED, LineState.FAILED, LineState.FAILED, LineState.ADDED, LineState.TWICE),
             list.lines.map { it.state },
         )
         assertEquals("Matilda", list.lines[0].note)
@@ -526,8 +526,7 @@ class CardCatalogViewModelTest {
         assertEquals(0, slow.count("getBatch"))
         pass(1)
         assertEquals(listOf(LineState.ADDED, LineState.RUNNING), room.states())
-        // The new book took its time, so the next question comes at once, and then there is a pause.
-        assertEquals(2, slow.count("getBatch"))
+        assertEquals(1, slow.count("getBatch"))
         clock.advance(2.seconds)
         pass(2_000)
         assertEquals(listOf(LineState.ADDED, LineState.ADDED), room.states())
@@ -614,6 +613,50 @@ class CardCatalogViewModelTest {
         val calls = late.calls
         pass(60_000)
         assertEquals(calls, late.calls)
+    }
+
+    @Test
+    fun theListAndItsCorrectionsStay() = runTest {
+        val first = room()
+        first.model.typeList("$UNKNOWN\na title")
+        first.model.close()
+        val room = room()
+        assertEquals("$UNKNOWN\na title", room.state.listText)
+        room.model.addList(room.state.listText, ItemPlace.Cart)
+        assertEquals("", room.state.listText)
+        pass(2_000)
+        assertEquals(listOf(LineState.FAILED, LineState.FAILED), room.states())
+        room.model.correctLine(0, MATILDA)
+        room.model.correctLine(1, " ")
+        room.model.typeList(ULYSSES)
+        assertEquals(listOf(MATILDA, " "), room.state.list!!.lines.map { it.correction })
+        room.model.lookAgain()
+        pass(2_000)
+        assertEquals(listOf(LineState.ADDED), room.states())
+        val item = room.state.list!!.lines[0].itemId
+        assertEquals("edition-$MATILDA", library().items.first { it.id == item }.editionId)
+        assertEquals(ULYSSES, room.state.listText)
+    }
+
+    @Test
+    fun aFailedLineIsDoneWithItsCardByHand() = runTest {
+        val room = room()
+        room.model.addList("$UNKNOWN\na title", ItemPlace.Cart)
+        pass(2_000)
+        room.model.writeLineByHand(0)
+        assertEquals(UNKNOWN, room.state.manual?.texts?.get(ManualField.ISBN))
+        room.model.typeManual(ManualField.TITLE, "Found it")
+        // The card of another line doesn't write over it.
+        room.model.writeLineByHand(1)
+        assertEquals("Found it", room.state.manual?.texts?.get(ManualField.TITLE))
+        assertEquals(Messages.FINISH_CARD_FIRST, room.state.manual?.problem?.text)
+        room.model.saveManual()
+        room.model.placeOnCart()
+        pass(1)
+        assertEquals(listOf(LineState.OWNED, LineState.FAILED), room.states())
+        assertEquals("a title", room.state.list!!.lines[1].text)
+        room.model.writeLineByHand(1)
+        assertEquals("a title", room.state.manual?.texts?.get(ManualField.TITLE))
     }
 
     @Test

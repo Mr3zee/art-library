@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.client.Drafts
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
@@ -82,7 +83,7 @@ class CardCatalogViewModel(
     init {
         val text = drafts.catalogText
         mutableState.value = withManual(
-            CardCatalogState(text, readCatalogText(text), inHand = drafts.inHand, lastPlaced = drafts.lastPlaced),
+            CardCatalogState(text, readCatalogText(text), inHand = drafts.inHand, lastPlaced = drafts.lastPlaced, listText = drafts.listText),
         )
     }
 
@@ -273,18 +274,34 @@ class CardCatalogViewModel(
     fun writeByHand() {
         if (isPlacing()) return
         work?.cancel()
-        if (drafts.manual == null) {
-            val text = state.value.text.trim()
-            val field = when (val meaning = state.value.meaning) {
-                is CatalogText.Isbn -> ManualField.ISBN to meaning.isbn.value
-                is CatalogText.WrongIsbn -> ManualField.ISBN to text
-                else -> ManualField.TITLE to text
-            }
-            drafts.manual = ManualInput(texts = mapOf(field))
-        }
+        if (drafts.manual == null) drafts.manual = newManual(state.value.text)
         drafts.manualProblem = null
         drafts.inHand = null
         update { it.cleared() }
+    }
+
+    /**
+     * Opens a card by hand for a line without a book. An unfinished card stays, and it says so. The line is done when the
+     * library has the ISBN.
+     */
+    fun writeLineByHand(index: Int) {
+        val line = state.value.list?.lines?.getOrNull(index)?.takeIf { it.state == LineState.FAILED } ?: return
+        if (isPlacing()) return
+        val hasOther = drafts.manual?.texts?.values?.any { it.isNotBlank() } == true || drafts.picture != null
+        val card = newManual(line.correction ?: line.text)
+        val isSame = drafts.manual?.texts?.get(ManualField.ISBN)?.let { it == card.texts[ManualField.ISBN] } == true
+        if (!hasOther) drafts.manual = card
+        writeByHand()
+        if (hasOther && !isSame) {
+            drafts.manualProblem = Problem(ProblemKind.REJECTED, Messages.FINISH_CARD_FIRST)
+            update { it }
+        }
+    }
+
+    private fun newManual(text: String): ManualInput = when (val meaning = readCatalogText(text)) {
+        is CatalogText.Isbn -> ManualInput(texts = mapOf(ManualField.ISBN to meaning.isbn.value))
+        is CatalogText.WrongIsbn -> ManualInput(texts = mapOf(ManualField.ISBN to text.trim()))
+        else -> ManualInput(texts = mapOf(ManualField.TITLE to text.trim()))
     }
 
     fun typeManual(field: ManualField, text: String) {
@@ -420,8 +437,34 @@ class CardCatalogViewModel(
         val lines = readIsbnLines(text).map { ListLine(it) }
         if (lines.isEmpty()) return
         job = null
+        drafts.listText = ""
         update { it.copy(list = IsbnList(lines, place, isRunning = false)) }
         continueList()
+    }
+
+    /** Writes on the list. The text stays when the card goes away. */
+    fun typeList(text: String) {
+        drafts.listText = text
+        update { it }
+    }
+
+    /** Writes over a line without a book. */
+    fun correctLine(index: Int, text: String) = changeList { list ->
+        list.copy(lines = list.lines.mapIndexed { i, line ->
+            if (i == index && line.state == LineState.FAILED) line.copy(correction = text) else line
+        })
+    }
+
+    /** Looks again for the lines without a book, with their corrections. A line without a text is gone. */
+    fun lookAgain() {
+        val list = state.value.list ?: return
+        if (list.isRunning) return
+        val text = list.lines.filter { it.state == LineState.FAILED }.joinToString("\n") { it.correction ?: it.text }
+        if (text.isBlank()) return forgetList()
+        val written = drafts.listText
+        addList(text, list.place)
+        drafts.listText = written
+        update { it }
     }
 
     fun continueList() {
@@ -480,7 +523,6 @@ class CardCatalogViewModel(
             if (current.id == null) current.receive(books.startBatch(current.isbns, current.key))
             changeLines { if (it.state == LineState.WAITING && it.isbn() in isbns) it.copy(state = LineState.RUNNING) else it }
             while (!isListStopping.value) {
-                val count = addedCount()
                 addFound(current, place)?.let { return it }
                 if (isListStopping.value) break
                 if (!current.isRunning) {
@@ -490,8 +532,7 @@ class CardCatalogViewModel(
                     if (!current.coversSettled) readerScope.launch { followCovers(current) }
                     break
                 }
-                // The new books took their time, so the server can have more results already.
-                if (addedCount() == count) withTimeoutOrNull(BATCH_PAUSE) { isListStopping.first { it } }
+                withTimeoutOrNull(BATCH_PAUSE) { isListStopping.first { it } }
                 if (!isListStopping.value) current.receive(books.getBatch(checkNotNull(current.id), current.cursor))
             }
             return null
@@ -505,14 +546,14 @@ class CardCatalogViewModel(
         }
     }
 
-    private fun addedCount() = state.value.list?.lines.orEmpty().count { it.state == LineState.ADDED }
-
     private suspend fun cancelJob() {
-        val id = job?.id
+        val current = job
         job = null
-        if (id == null) return
+        val id = current?.id ?: return
         try {
-            books.cancelBatch(id)
+            current.receive(books.cancelBatch(id))
+            // The covers of the books that are in the room already can still come.
+            if (!current.coversSettled) readerScope.launch { followCovers(current) }
         } catch (_: GatewayException) {
             // The job ends by itself, and nobody reads its results.
         }
@@ -540,15 +581,16 @@ class CardCatalogViewModel(
     /** Returns the reason to stop the list, or `null` when the next book can come. */
     private suspend fun addEdition(index: Int, edition: BookEdition, place: ItemPlace): Problem? {
         fun owned(): OwnedBook? = store.state.value.library?.owned { it == edition.id }
-        owned()?.let {
-            finishLine(index, LineState.OWNED, it.text)
+        owned()?.let { book ->
+            val isTwice = state.value.list?.lines.orEmpty().any { it.itemId == book.itemId }
+            if (isTwice) finishLine(index, LineState.TWICE, Messages.TWICE_ON_LIST) else finishLine(index, LineState.OWNED, book.text)
             return null
         }
         waitForUndo()
         if (isListStopping.value) return null
         val problem = add(edition, ItemTarget(place, Int.MAX_VALUE))
         if (problem == null) {
-            finishLine(index, LineState.ADDED, edition.title)
+            finishLine(index, LineState.ADDED, edition.title, owned()?.itemId)
             return null
         }
         // Another device can have added the book since the last load.
@@ -588,8 +630,21 @@ class CardCatalogViewModel(
         changeList { it.copy(waitsForUndo = false) }
     }
 
-    private fun finishLine(index: Int, state: LineState, note: String) = changeList { list ->
-        list.copy(lines = list.lines.mapIndexed { i, line -> if (i == index) line.copy(state = state, note = note) else line })
+    private fun finishLine(index: Int, state: LineState, note: String, itemId: String? = null) = changeList { list ->
+        list.copy(lines = list.lines.mapIndexed { i, line ->
+            if (i == index) line.copy(state = state, note = note, itemId = itemId) else line
+        })
+    }
+
+    /** The user wrote the card of a failed line by hand, or added its book in another way. */
+    private fun IsbnList.withOwned(library: Library): IsbnList {
+        if (lines.none { it.state == LineState.FAILED }) return this
+        val known = library.editions.mapNotNullTo(mutableSetOf()) { it.isbn13 }
+        return copy(lines = lines.map { line ->
+            val isbn = line.takeIf { it.state == LineState.FAILED }?.isbn()?.takeIf { it in known }
+            val owned = isbn?.let { library.ownedBook { edition -> edition.isbn13 == it } }
+            if (owned == null) line else line.copy(state = LineState.OWNED, note = owned.text)
+        })
     }
 
     private fun changeLines(change: (ListLine) -> ListLine) = changeList { it.copy(lines = it.lines.map(change)) }
@@ -623,6 +678,8 @@ class CardCatalogViewModel(
                     if (book.isPlacing) book else book.copy(owned = library?.owned { it == book.edition.id })
                 },
                 lastPlaced = drafts.lastPlaced,
+                list = next.list?.let { list -> library?.let { list.withOwned(it) } ?: list },
+                listText = drafts.listText,
             ),
         )
     }

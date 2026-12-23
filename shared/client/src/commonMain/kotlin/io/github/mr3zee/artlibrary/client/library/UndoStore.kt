@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
@@ -105,20 +106,41 @@ class UndoStore(
         }
     }
 
-    /** Takes a book back that the user added a moment ago. The server gets this removal at once. */
-    fun takeBack(itemId: String) {
+    /**
+     * Takes books back that the user added a moment ago. All of them disappear together, and the server gets their removals
+     * at once, one after the other.
+     */
+    fun takeBack(itemIds: List<String>) {
+        if (itemIds.isEmpty()) return
         val reader = reader
+        val isGone = { library: Library -> itemIds.none { library.item(it) != null } }
         scope.launch {
             val problem = library.save(
-                preview = { it.withoutItem(itemId) },
-                send = { removeItem(itemId) },
-                isSaved = { it.item(itemId) == null },
-            )
-            val isGone = library.state.value.library?.item(itemId) == null
-            if (problem != null && !isGone && reader == this@UndoStore.reader) {
+                preview = { itemIds.fold(it, Library::withoutItem) },
+                send = { removeAll(itemIds) },
+                isSaved = isGone,
+            ) ?: return@launch
+            // A part of the books can be gone.
+            if (itemIds.size > 1) library.refresh()
+            if (library.state.value.library?.let(isGone) != true && reader == this@UndoStore.reader) {
                 mutableState.value = state.value.copy(problem = problem)
             }
         }
+    }
+
+    private suspend fun LibraryApi.removeAll(itemIds: List<String>): LibraryChange {
+        var last: LibraryChange? = null
+        var missing: GatewayException? = null
+        for (itemId in itemIds) {
+            try {
+                last = removeItem(itemId)
+            } catch (e: GatewayException) {
+                // Another device removed this book.
+                if (e.status != 404) throw e
+                missing = e
+            }
+        }
+        return last ?: throw checkNotNull(missing)
     }
 
     /** Brings the last removed object back. */
