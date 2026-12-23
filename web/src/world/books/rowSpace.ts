@@ -91,13 +91,14 @@ function moveLean(book: RowBook, before: RowBook | undefined, after: RowBook | u
     const low = Math.max(before ? before.x + spaceBetween(before, book) : -Infinity, sides ? sides.left + x - headLeft(book) : -Infinity)
     const high = Math.min(after ? after.x - spaceBetween(book, after) : Infinity, sides ? sides.right + x - headRight(book) : Infinity)
     // A book that is in another one already doesn't go deeper.
-    book.x = Math.max(low - slack, Math.min(high + slack, x))
-    return book.x >= low - slack && book.x <= high + slack && Math.abs(book.x - x) <= GIVE_MM
+    book.x = Math.max(low - slack.left, Math.min(high + slack.right, x))
+    return book.x >= low - slack.left && book.x <= high + slack.right && Math.abs(book.x - x) <= GIVE_MM
   }
-  let slack = SLACK_MM
+  const slack = { left: SLACK_MM, right: SLACK_MM }
   if (!turn(0)) {
-    const [left, right] = [before ? before.x + spaceBetween(before, book) - x : 0, after ? x + spaceBetween(book, after) - after.x : 0]
-    slack = Math.max(SLACK_MM, left, right)
+    book.x = x
+    slack.left = Math.max(SLACK_MM, before ? before.x + spaceBetween(before, book) - x : 0, sides ? sides.left - headLeft(book) : 0)
+    slack.right = Math.max(SLACK_MM, after ? x + spaceBetween(book, after) - after.x : 0, sides ? headRight(book) - sides.right : 0)
   }
   if (turn(1)) return
   let [low, high] = [0, 1]
