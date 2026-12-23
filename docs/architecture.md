@@ -18,7 +18,15 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
 | `library` | Accounts, sessions, items, reads, statuses, shelves, positions | gRPC (T-001) |
 | `catalog` | Editions, works, cover files, lookup providers | gRPC (T-001) |
 
-Milestone 2 adds a `federation` service. It is the only service that other instances call (T-017).
+Milestone 2 adds a `federation` service. It is the only service that other instances call (T-017). It has two ports (T-087):
+
+| Port | Contract | Callers |
+|---|---|---|
+| 8483 | `artlibrary.friends.v1` | The gateway |
+| 8484 | `artlibrary.federation.v1` | Other instances, with a signature |
+
+The gateway calls `federation`. `federation` calls `library` for the accounts and the visible library, and `catalog` for the
+editions and the covers. `library` and `catalog` never call `federation`.
 
 The all-in-one launcher starts the three services in one process (T-007).
 
@@ -110,6 +118,10 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
 | All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
+| Browser to gateway, for a visit and for the self-test | 35 seconds |
+| Gateway to `federation`, for a visit | 32 seconds |
+| Gateway to `federation`, for a cover of a friend | 17 seconds |
+| Gateway to `federation`, for the self-test | 30 seconds |
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
@@ -294,6 +306,78 @@ All these routes need a session.
 - A fallback has the header `Cache-Control: private, max-age=60` and no `ETag`, so the browser soon asks for the smaller
   image again.
 
+### Friends and visits
+
+All these routes need a session. The types are in `api.friends`. [Friends and federation](federation.md) has the rules. The
+routes exist in the contract only, until F6.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /friends` | | `Friends` | |
+| `POST /friends/requests` | `SendFriendRequest` | `Friends` | 400 `INVALID_ADDRESS`, 403 `FEDERATION_NOT_ALLOWED`, 409 `ALREADY_FRIENDS`, 409 `ADDRESS_BLOCKED`, 409 `LOCK_CHANGED`, 429 `TOO_MANY_REQUESTS` |
+| `DELETE /friends/requests/{requestId}` | | `Friends` | 404 `NOT_FOUND`, 409 `ALREADY_FRIENDS` |
+| `POST /friends/letters/{letterId}/accept` | `AcceptLetterRequest` | `Friends` | 403 `FEDERATION_NOT_ALLOWED`, 404 `NOT_FOUND`, 409 `CONFLICT` (not a request), 409 `LOCK_CHANGED`, 429 `TOO_MANY_REQUESTS` |
+| `POST /friends/letters/{letterId}/decline` | | `Friends` | 404 `NOT_FOUND` |
+| `DELETE /friends/{friendId}` | | `Friends` | 404 `NOT_FOUND` |
+| `PUT /friends/{id}/lock` | `ConfirmLockRequest` | `Friends` | 404 `NOT_FOUND`, 409 `LOCK_CHANGED` |
+| `POST /friends/invites` | | 201 `FriendInvite` | 429 `TOO_MANY_REQUESTS` |
+| `POST /friends/blocks` | `AddBlockRequest` | `Friends` | 400 `INVALID_ADDRESS`, 429 `TOO_MANY_REQUESTS` |
+| `DELETE /friends/blocks/{blockId}` | | `Friends` | 404 `NOT_FOUND` |
+| `GET /friends/{friendId}/library` | Query: `version`, optional | `VisitResponse` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
+| `GET /friends/{friendId}/items/{itemId}/cover` | Query: `size`, as for `GET /covers/{key}` | The bytes of the image | 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 503 `FRIEND_OFFLINE` |
+| `GET /library/sharing` | | `SharingSettings` | |
+| `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
+| `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND` |
+
+- Each change of the friends returns the complete new `Friends`, so a client needs no rule to apply a change.
+- **P-046:** `POST /friends/requests` returns no error for an unknown user, an instance that doesn't answer, a block by the
+  other user, a full list of requests, or a wrong invite code. The answer and its time are the same as for a delivered
+  request. `SentRequest` has no field for a reason. Each error comes from the data or the rules of the own side.
+- `{id}` in `PUT /friends/{id}/lock` is the ID of a friend or of a sent request.
+- The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
+- `VisitResponse.library` is absent when `version` is the current one. `GET /friends/{friendId}/library` returns
+  `Cache-Control: no-store`.
+- `NOT_FRIENDS` is the same for an unknown ID, an ended friendship, and a friend whose instance doesn't know the friendship.
+- The cover returns `Cache-Control: private, max-age=900`, or `max-age=60` for a fallback, `X-Content-Type-Options: nosniff`,
+  and no `ETag`. An `ETag` with the key would be a hash of the image. `VisitedCover` has the path of this route for each size.
+- `LibraryItem` has `hidden` for the owner. `VisitedItem` has no such field.
+
+| gRPC answer of `federation` | HTTP |
+|---|---|
+| `closed` with `NOT_FRIENDS` | 404 `NOT_FRIENDS` |
+| `closed` with `PAUSED` | 409 `FRIEND_PAUSED` |
+| `closed` with `INCOMPATIBLE` | 409 `FRIEND_INCOMPATIBLE` |
+| `closed` with `TOO_LARGE` | 409 `FRIEND_LIBRARY_TOO_LARGE` |
+| `closed` with `OFFLINE` or an unknown reason | 503 `FRIEND_OFFLINE` |
+| The status `UNAVAILABLE` for the library | 503 `SERVICE_UNAVAILABLE` |
+| `SendRequest`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS`. The gateway checks the form of the invite before the call: 400 `BAD_REQUEST`. |
+| `SendRequest`: `FAILED_PRECONDITION` | 409 `ADDRESS_BLOCKED` |
+| `SendRequest`, `CancelRequest`: `ALREADY_EXISTS` | 409 `ALREADY_FRIENDS` |
+| `SendRequest`, `AcceptLetter`: `PERMISSION_DENIED` | 403 `FEDERATION_NOT_ALLOWED` |
+| `SendRequest`, `AcceptLetter`, `ConfirmNewLock`: `ABORTED` | 409 `LOCK_CHANGED` |
+
+### Federation settings
+
+All these routes need the session of an administrator. Another account gets 403 `FORBIDDEN`. The types are in
+`api.federation`. The routes exist in the contract only, until F11.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /admin/federation` | | `FederationSettings` | |
+| `PUT /admin/federation/mode` | `SetFederationModeRequest` | `FederationSettings` | 409 `CONFLICT` (no domain) |
+| `POST /admin/federation/rules` | `AddInstanceRuleRequest` | `FederationSettings` | 429 `TOO_MANY_REQUESTS` |
+| `DELETE /admin/federation/rules/{ruleId}` | | `FederationSettings` | 404 `NOT_FOUND` |
+| `GET /admin/federation/accounts` | | `AccountFederationList` | |
+| `PUT /admin/federation/accounts/{accountId}` | `SetAccountFederationRequest` | `AccountFederationList` | 404 `NOT_FOUND` |
+| `POST /admin/federation/key/rotation` | | `FederationSettings` | 409 `CONFLICT` (no domain) |
+| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
+| `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` |
+
+No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
+
+`GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON, or 404
+when federation is off or the instance has no account.
+
 ### Health routes
 
 `GET /health` and `GET /ready` need no session. [Health](#health) describes them.
@@ -416,11 +500,12 @@ Each work package changes only its own paths:
 | `shared/api` | Kotlin Multiplatform (JVM, JS) | Request and response types of the gateway HTTP API |
 | `shared/client` | Kotlin Multiplatform (JVM, JS) | The client API (`GatewayApi`) with an HTTP and an in-memory implementation, the library store, the layout of the bookcase, and the view models (T-065). Exported to TypeScript (T-004) |
 | `shared/client-testing` | Kotlin Multiplatform (JVM, JS) | The test suites that each implementation of the client API must pass. Only tests depend on it. |
-| `proto` | Protobuf | The `.proto` contracts of all services (T-002), and the contract between instances (`artlibrary.federation.v1`) |
+| `proto` | Protobuf | The `.proto` contracts of all services (T-002), and the contract between instances (`artlibrary.federation.v1`). The internal contract of the `federation` service is `artlibrary.friends.v1`. |
 | `services/common` | Kotlin JVM | Code that all services share: configuration, database, gRPC server and client, health, telemetry (T-025), and the signed transport between instances (T-081) |
 | `services/gateway` | Kotlin JVM, Ktor | The `gateway` service |
 | `services/library` | Kotlin JVM | The `library` service |
 | `services/catalog` | Kotlin JVM | The `catalog` service |
+| `services/federation` | Kotlin JVM | Planned (F4): the `federation` service |
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
 | `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |
@@ -440,7 +525,7 @@ Rules for the modules:
 - TypeScript gets a view model through a subclass of `JsViewModel` in the `js` source set. The subclass
   has the actions and converts the state to an exported class. A React component calls
   `useViewModel(createXViewModel)`, which returns the state and the view model.
-- Each feature (`auth`, `library`, `books`) has its own package in `shared/api`,
+- Each feature (`auth`, `library`, `books`, `friends`, `federation`) has its own package in `shared/api`,
   `shared/client`, and `services/gateway`.
 - `shared/*` has no JavaScript-only dependency in the common source set (T-021).
 - `shared/api` uses the enums of `shared/domain`, so the names of their values are part of the HTTP API.
@@ -453,6 +538,9 @@ Rules for the modules:
 - `shared/*` and the domain code of a service don't import kotlinx-rpc (T-024).
 - A test in `proto` compares `artlibrary.federation.v1` with a table of all calls, fields, and numbers. A new line in the
   table is a compatible change. Don't change or remove a line.
+- `artlibrary.friends.v1` uses message types of `artlibrary.federation.v1` for the room of a friend, so a friend on the own
+  instance and on another one have the same answer. `artlibrary.federation.v1` never uses a type of another package of the
+  project.
 
 ## Data
 
