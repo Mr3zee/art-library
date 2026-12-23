@@ -489,6 +489,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `POST /friends/{friendId}/items/{itemId}/cover/copy` | | 201 `BookCover` | 400 `INVALID_COVER`, 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 429 `TOO_MANY_REQUESTS`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
+| `DELETE /library/sharing/letter` | | `SharingSettings` | |
 | `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 
 - Each change of the friends returns the complete new `Friends`, so a client needs no rule to apply a change.
@@ -558,6 +559,8 @@ each body. The types are in `api.federation`.
 - `StartKeyRotationRequest.keyId` is the current key that the administrator sees. So a second click makes no second key.
 - The self-test has its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`. It has no
   parameter for a target.
+- After the first start with a domain, the mode is `OFF` until the administrator changes it. The self-test works in this mode.
+- `FederationSettings.ownKeyRejected` is true when each known instance rejects the signatures of this one. The own key can be a replaced one.
 - `FederationSettings.proxy` comes from the gateway: what it saw in the last hour about the reverse proxy in front of the web app.
 - `federation` doesn't know the roles. Only `withAdministrator` in the gateway checks them.
 
@@ -806,6 +809,7 @@ Rules for the modules:
 |---|---|
 | `instance` | One row: the own domain, the mode for other instances, and the own endpoint with its number |
 | `instance_key` | The public keys of this instance in their order: signature by the key before, state (`OLD`, `CURRENT`, `NEXT`), backup confirmed or not. The private key is only in the key file. |
+| `replaced_key` | Each own public key that another one replaced. No command clears it, so `accept-key` never brings such a key back. |
 | `peer` | Another instance that an own user has contact with, or that sent a message in the last 31 days: pinned key and its older keys, new key without a proof, key in the recheck, endpoints with a proof and their number for each key, number of loads with endpoints without a proof, features, times of the loads and the calls, reachable or not, last error and its day, time of its last message |
 | `peer_rule` | The block list and the allowlist of the administrator |
 | `account_rule` | The accounts with federation turned off |
@@ -934,6 +938,26 @@ Frames:
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
   The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
 
+Ways of the books (P-089):
+
+- A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the motions.
+- A book comes straight out of its row, passes in a lane in front of the shelf, and goes straight into its gap.
+- `planShuffle` in `shuffle.ts` gives the lanes to books that change their places together. Two books share a lane only
+  when their ways don't meet. For many lanes, the books go in rounds. A book to or from a hidden board goes straight up or
+  down, and the furniture cuts it.
+- A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
+  After three lanes, the next book waits in its row.
+- A book that is still in its row blocks no other book. It takes its lane when it starts, in front of the books that are out.
+- A book that waits in front of its gap goes a lane further out when another book must come out behind it.
+- `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.
+- A flying book has gates (`Gate` in `Actor.ts`). It goes into its gap only when the books beside the gap made room.
+- During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
+  them.
+- The book of the reader leaves its row before it turns. Its cover is shut before it goes back into its gap.
+- The books in the crate stand side by side, and each one stays for its own 8 seconds. Then it goes down behind the front
+  of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
+  crate. The slip takes only the last book back.
+
 DOM mirror (T-075):
 
 - Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
@@ -957,7 +981,7 @@ Papers in front of the reader:
 - `UndoSlip` shows each removal, each move of a shelf by hand, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
   after a new start of the graphics card too.
-- A removed book is in the mode `crate` of its `Actor` until the slip ends. It isn't in the layout of the library then.
+- A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
 Front desk:
@@ -985,6 +1009,10 @@ Test hook:
   pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail.
 - `window.desk` has the moving parts of the front desk. `failNextEntry` makes the next sign-in or registration fail, and
   `endSession` ends the session.
+- `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
+  returns its report. The volumes are oriented boxes around the drawn parts. The check has 120 samples for one second of
+  motion and a tolerance of 0.5 mm. It ignores feathers, cords, and ribbons, the parts that the furniture hides, and the
+  parts outside of the window. Without a test, nothing of it runs.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
 
 ## Federation (milestone 2)

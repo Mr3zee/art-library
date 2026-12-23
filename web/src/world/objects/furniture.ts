@@ -312,9 +312,11 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
       wood.block({ x, y: low, z, width: post, height: top - low, depth: post, bevel: 2, grain: 'y', seed: 401 + Math.round(x + z) })
       // Brass at both ends of a post, and a turned ball on it.
       for (const [y, rim] of [[low - 0.2, 7], [top - 9, 0]] as const) {
-        brass.block({ x: x - 0.7, y, z: z - 0.7, width: post + 1.4, height: 9, depth: post + 1.4, bevel: 1.7, grain: 'x', seed: 7, crown: 0.24 })
+        // At the side of the books, the brass is almost flat, because the books pass it.
+        const wrap = (over: number) => (x === cart.left ? { x: x - over, width: post + over + 0.4 } : { x: x - 0.4, width: post + over + 0.4 })
+        brass.block({ ...wrap(0.7), y, z: z - 0.7, height: 9, depth: post + 1.4, bevel: 1.7, grain: 'x', seed: 7, crown: 0.24 })
         // The rolled rim where the cap ends on the wood.
-        brass.block({ x: x - 1.5, y: y + rim, z: z - 1.5, width: post + 3, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
+        brass.block({ ...wrap(1.5), y: y + rim, z: z - 1.5, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
       }
       brass.add(turned([[0, 0], [5.8, 0], [5.6, 1.2], [2.8, 2], [2.3, 2.8], [2.8, 3.6], [4.6, 5], [5.5, 7.4], [5, 10], [3, 12.2], [0, 13]], 32), at(x + post / 2, top, z + post / 2))
     }

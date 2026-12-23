@@ -21,6 +21,11 @@ data class FederationSettings(
     val endpoint: String? = null,
     /** The number of the [endpoint] in the document. It only rises. `null` without a domain. */
     val endpointsVersion: Long? = null,
+    /**
+     * All [knownInstances] have the error [InstanceErrorKind.NO_VALID_SIGNATURE]. The own key can be one that this instance replaced already, for
+     * example after the restore of an old backup.
+     */
+    val ownKeyRejected: Boolean = false,
     /** The reverse proxy in front of the web app, not the one for other instances. */
     val proxy: ProxyState = ProxyState.UNKNOWN,
 )
@@ -245,7 +250,7 @@ enum class SelfTestReason {
     /** The check needs the address, and DNS has none that it can use. */
     DNS_NOT_OK,
 
-    /** In the mode OFF, the instance has no public document. */
+    /** In the mode OFF, the instance has no public document. The host answers with HTTPS, so run the self-test again after a change of the mode. */
     MODE_OFF,
 
     /** The status isn't 200, for example for a redirect. */

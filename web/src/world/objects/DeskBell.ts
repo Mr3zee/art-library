@@ -34,10 +34,7 @@ export class DeskBell implements Body {
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.bellCard
-    // An upright between two bays is in the view from each of them. The card is above the first one.
-    const bay = room.bays[Math.max(0, Math.ceil(room.bays.length / 2) - 1)]
-    const x = (bay?.right ?? 0) + tokens['size.stile'] / 2
-    this.group.position.set(x, room.bookcase.top, Z)
+    this.group.position.set(room.deskBell.x, room.bookcase.top, Z)
     const beside = -RADIUS * SIZE - TENT.gap - TENT.width / 2
     const foot = new SolidBuilder()
     foot.add(turned([[0, 0], [RADIUS + 2.4, 0], [RADIUS + 2.8, 1.2], [RADIUS + 1.6, 3.4], [RADIUS - 2, 4.2], [0, 4.2]], 56), at(0, 0, 0))

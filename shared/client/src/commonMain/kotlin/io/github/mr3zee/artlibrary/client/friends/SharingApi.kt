@@ -11,6 +11,9 @@ interface SharingApi {
     /** Replaces all switches and sets [SharingSettings.reviewed]. The revision of the library stays. */
     suspend fun setSwitches(switches: SharingSwitches): SharingSettings
 
+    /** Ends [SharingSettings.friendsLetter]. A second call changes nothing. */
+    suspend fun removeFriendsLetter(): SharingSettings
+
     /** Hides an item from all friends, or shows it again. The rules of `LibraryApi` for a change apply. */
     suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange
 }

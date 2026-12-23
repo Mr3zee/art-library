@@ -203,8 +203,8 @@ test('a book that goes two boards down moves the other books in one motion, and 
       const books = window.room.books.filter(({ mode, isAway }) => mode !== 'hand' && !isAway)
       for (const { itemId, title, x, y, z } of books) {
         const old = last.get(itemId)
-        // The fastest flight needs about a half of this speed.
-        if (old && Math.hypot(x - old.x, y - old.y, z - old.z) > 30 + (now - time) * 5) jumps.push(title.slice(0, 30))
+        // The fastest flight needs about a half of this speed. After a slow frame, the browser runs the next one early.
+        if (old && Math.hypot(x - old.x, y - old.y, z - old.z) > 30 + Math.max(16, now - time) * 5) jumps.push(title.slice(0, 30))
       }
       last = new Map(books.map((each) => [each.itemId, each]))
       time = now

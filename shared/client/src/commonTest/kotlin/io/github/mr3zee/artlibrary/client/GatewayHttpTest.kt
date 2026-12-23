@@ -258,7 +258,7 @@ class GatewayHttpTest {
                     """{"key":"k","coverUrl":"u","width":1,"height":1,"dominantColors":["#112233"]}"""
 
                 request.url.encodedPath.endsWith("/hidden") -> """{"revision":1}"""
-                request.url.encodedPath.endsWith("/sharing") ->
+                request.url.encodedPath.endsWith("/sharing") || request.url.encodedPath.endsWith("/letter") ->
                     """{"switches":{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true},"reviewed":true,"reviewCount":0}"""
 
                 else -> """{"ownAddress":"ann","otherInstancesAllowed":false}"""
@@ -289,6 +289,7 @@ class GatewayHttpTest {
         gateway.sharing.getSharing()
         gateway.sharing.setSwitches(SharingSwitches.DEFAULT)
         gateway.sharing.setHidden("a/b", true)
+        gateway.sharing.removeFriendsLetter()
 
         val start = "http://gateway/api/v1/"
         assertEquals(
@@ -304,7 +305,7 @@ class GatewayHttpTest {
                 "GET friends/a%2Fb/library?page=p%2B%2F%3D ", "POST friends/a%2Fb/items/c%2Fd/cover/copy ",
                 "GET library/sharing ",
                 """PUT library/sharing {"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true}""",
-                """PUT library/items/a%2Fb/hidden {"hidden":true}""",
+                """PUT library/items/a%2Fb/hidden {"hidden":true}""", "DELETE library/sharing/letter ",
             ),
             engine.requestHistory.map {
                 "${it.method.value} ${it.url.toString().removePrefix(start)} ${it.body.toByteArray().decodeToString()}"

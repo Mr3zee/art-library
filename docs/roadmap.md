@@ -51,7 +51,7 @@ The design is [Friends and federation](federation.md).
 | F9 | Security review 1: verifier and state machine | F8 | Done |
 | F10 | Library and covers from another instance, in signed pages | F6, F9 | Done |
 | F11 | Administrator routes, web UI, self-test | F5, F8 | The routes and the self-test are done. The web UI waits for F5. |
-| F12 | Key backup and restore, upgrade of existing instances | F5, F8 | Planned |
+| F12 | Key backup and restore, upgrade of existing instances | F5, F8 | The commands, the scripts, and the guide are done. The letter and the hints in the room come with the web packages. |
 | F13 | Deployment, two public paths, draft guides | F10, F11, F12 | Planned |
 | F14 | Security review 2: exposed deployment, and F10 to F12 | F13 | Planned |
 | F15 | Internet trial, final guides | F14 | Planned |
@@ -76,7 +76,8 @@ that adds an object or a motion passes the collision tests of V1 before its merg
 
 | ID | Package | Needs | State |
 |---|---|---|---|
-| V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | In progress |
+| V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | Done. The seven scenarios have no contact. A stress test with quick actions at the same time still finds contacts (D-WP5F-1, D-WP5F-4): V1b. |
+| V1b | The contacts of the stress test, the stress test as a failing test, the focus fault D-WP5F-5, and the fixed waits in the browser specs that can hide races | V1 | Planned |
 | V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | Done |
 | V3 | One planner for the paths of books: lanes in depth, the order of motions, interruptions. The motions of all packages use it. | V1 | Planned |
 | V4 | The collision scenarios run in CI for each change of the scene, with the pictures of the worst frames as build output | V1, WP6b | Planned |

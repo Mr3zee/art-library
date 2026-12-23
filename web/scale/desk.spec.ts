@@ -486,6 +486,52 @@ test('nothing of a reader stays in the room after the end of the session', async
   await expect(label).toHaveCount(0)
 })
 
+test('nothing goes through another thing at the desk, at a sign-out, and at the end of a session', async ({ page }) => {
+  await open(page, 0)
+  const watch = async (name: string, action: () => Promise<unknown>) => {
+    await page.evaluate(() => { window.room.watchCollisions() })
+    await action()
+    await rest(page)
+    const report = await page.evaluate(() => window.room.stopCollisions())
+    expect(report?.samples, name).toBeGreaterThan(20)
+    expect.soft(report?.collisions.map(({ first, second, depth, place }) => `${first} | ${second}: ${depth.toFixed(1)} mm near ${place.join()}`), name).toEqual([])
+  }
+  await watch('the desk comes', () => press(page, 'desk-call'))
+  await watch('the drawer opens', () => press(page, 'desk-drawer'))
+  await watch('the cap goes on the bell', () => press(page, 'desk-bell'))
+  await watch('the drawer and the desk go away', async () => {
+    await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+  })
+  await watch('the end of a session with an open book', async () => {
+    await openBook(page, (await someBook(page)).title)
+    await endSession(page)
+    await isClosed(page)
+  })
+  await watch('the shelves come', async () => {
+    await line(page, 'Password').fill(PASSWORD)
+    await page.keyboard.press('Enter')
+    await openLibrary(page)
+  })
+  const crate = await objectOf(page, 'crate')
+  await watch('the end of a session with a book on its way into the crate', async () => {
+    await lift(page, await someBook(page))
+    await page.mouse.move(crate.x, crate.y - 60, { steps: 5 })
+    await page.mouse.up()
+    await endSession(page)
+    await isClosed(page)
+  })
+  await line(page, 'Password').fill(PASSWORD)
+  await page.keyboard.press('Enter')
+  await openLibrary(page)
+  await press(page, 'desk-call')
+  await rest(page)
+  await watch('the reader takes the card out', async () => {
+    await dragCard(page, -90)
+    await isClosed(page)
+  })
+})
+
 test('the end of a session closes the drawer and shows the card', async ({ page }) => {
   await open(page, 0)
   await ringBell(page)
