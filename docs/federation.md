@@ -1393,9 +1393,10 @@ without a restart.
 
 - The own address, the key ID, and a copy button for the document.
 - The [self-test](#self-test) with its results.
-- For each known instance, which is a domain with an active or paused friendship of some account: the domain, "reachable" or "not reachable", the last error with its day, and the state of
-  the key. The list has no user names, no number of friendships (P-052), and no time of a contact. At home, the owner
-  is often the administrator. A time of the last contact would show when a friend visited, and P-049 forbids this.
+- For each known instance: the domain, "reachable" or "not reachable", the last error with its day, and the state of the key.
+  A known instance is a domain with an active or paused friendship of some account. The list has no user names, no number
+  of friendships (P-052), and no time of a contact. At home, the owner is often the administrator. A time of the last
+  contact would show when a friend visited, and P-049 forbids this.
 - "Reachable" comes only from calls of the own instance that no visit caused. Otherwise a change shows the time of a visit.
 - The accounts, each with a switch for federation.
 - The block list, the allowlist, and the rotation of the key.
