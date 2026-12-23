@@ -77,7 +77,7 @@ export class DeskObject implements Body {
   /** 1: the whole card is in the slot, so it isn't in front of an open book. */
   private readonly tuck = new Spring(0, 0.001, tokens['motion.paper'])
   private readonly turn = new Spring(0, 0.0008, { duration: tokens['motion.turn'] / 1000, bounce: 0 })
-  private readonly slide = new Spring(0, 0.0006, { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 1000, bounce: 0.04 })
+  private readonly slide = new Spring(0, 0.0006, tokens['motion.travel'])
   /** 0: the felt cap is beside the bell, and 1: it is on the bell. */
   private readonly cover = new Spring(0, 0.001, { duration: tokens['motion.settle'].duration, bounce: 0 })
   private readonly notch = new Spring(NOTCHES[1], 0.02, tokens['motion.pull'])

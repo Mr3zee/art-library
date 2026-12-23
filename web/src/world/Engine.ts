@@ -77,7 +77,7 @@ export class Engine {
   /** Empty boards above the first shelf. They are in the view while nobody is signed in. */
   private readonly spares: Mesh[] = []
   /** 0: the shelves of the reader are in the case. 1: they are above it, and the case has empty boards. */
-  private readonly absence = new Spring(0, 0.0006, { duration: tokens['motion.shelf'].duration * 1.8, bounce: 0 })
+  private readonly absence = new Spring(0, 0.0006, { ...tokens['motion.shelf'], duration: tokens['motion.arrival'] / 1000 })
   /** The books on the shelves belong to a reader who left. */
   private isStale = false
   private deskPlan: DeskPlan | null = null

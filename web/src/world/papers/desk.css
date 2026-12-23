@@ -233,7 +233,7 @@
 .drawer-list {
   display: grid;
   /* On a narrow window the paper is small, but its words aren't. */
-  --t: max(var(--u), 1.6px);
+  --t: max(var(--u), 0.1rem);
   grid-template-columns: 30% 39% 31%;
   box-sizing: border-box;
   align-content: center;
@@ -273,7 +273,7 @@
 
 /* The cap flies in front of these words, so the new ones come after it. */
 .drawer-list section:first-child button {
-  animation: card-ink var(--motion-fade) ease-out 0.75s backwards;
+  animation: card-ink var(--motion-fade) ease-out calc(var(--motion-turn) * 1.2) backwards;
 }
 
 [data-motion='reduced'] :is(.card-side, .drawer-list section:first-child button) {
