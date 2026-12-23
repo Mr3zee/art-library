@@ -140,6 +140,8 @@ export class BookField {
   isBehindCard: (actor: Actor) => boolean = () => false
   /** The drawer is out, so its books have space. */
   isOut: (drawer: DrawerSpace) => boolean = () => true
+  /** An index card waits until nothing is in front of the shelves. The new books let it go first, because a long list would keep it. */
+  isCardWaiting: () => boolean = () => false
   /** No index card is in the way of the books. A card that is there makes way. */
   isCardAway: () => boolean = () => true
   /** The user moved the board of a book on its way away. Moves it into the view, and returns `false`. */
@@ -308,7 +310,15 @@ export class BookField {
     if (landings.some((place) => !this.isStill(place.area) || !this.boards.isInView(place))) return false
     if (isGroup && active.some((actor) => (actor.mode === 'hand' ? !actor.isInLane : actor.isRiding || !actor.isAtCrate))) return false
     // The hand gives way to a group, new books wait in a lane, and a book from the crate is near the hook. The duster is in front of them.
-    if (hasArrivals && !this.isHandInFront(null, this.held)) return false
+    if (hasArrivals) {
+      // The hand can stay in front of a gap, so the new books go behind it, and the group behind them.
+      const held = heldId === this.heldId ? this.held : null
+      if (held && held.lane < LAST_LANE) {
+        held.setLane(LAST_LANE)
+        this.wake(held)
+      }
+      if (held ? !held.isInLane || this.nextLane(null, held) >= LAST_LANE : this.nextLane(null) > LAST_LANE) return false
+    }
     if ((hasArrivals || isGroup) && AREAS.some((area) => !this.isStill(area))) return false
     if ((hasArrivals || hasReturn || (isGroup && active.some((actor) => actor.mode === 'hand'))) && !this.isWayFree(FRONT_MM + (LAST_LANE + 1) * LANE_MM, false)) return false
     const taken = heldId === null || heldId === this.heldId ? undefined : this.boards.of(heldId)
@@ -441,7 +451,7 @@ export class BookField {
   }
 
   /** There is a lane for new books behind the hand. The hand moves to the front for that. */
-  private isHandInFront(actor: Actor | null, held: Actor | null): boolean {
+  private isHandInFront(actor: Actor, held: Actor | null): boolean {
     const lane = this.nextLane(actor, held)
     if (held && held.lane <= lane && lane < LAST_LANE) {
       held.setLane(lane + 1)
@@ -592,7 +602,7 @@ export class BookField {
       // A single book doesn't wait for the rest of a list. The books for the visible boards are next, so the shelves travel less.
       const waiting = [...this.queue.values()]
       const next = waiting.find(({ isMany }) => !isMany) ?? waiting.find(({ place }) => this.boards.isInView(place)) ?? waiting[0]
-      if (!next || (this.isBlocked && !next.isMany) || !this.isOut(next.drawer) || !this.isCardAway()) break
+      if (!next || (this.isBlocked && !next.isMany) || !this.isOut(next.drawer) || this.isCardWaiting() || !this.isCardAway()) break
       const { place, drawer, isMany, since } = next
       const { book } = place
       // Books that wait for a free way across the shelves go before the next new one.
@@ -795,6 +805,11 @@ export class BookField {
       if (actor.mode !== 'flight' || actor.isLeaving || (actor.isEmerging && !actor.isGoingAcross)) return false
       return actor.place.area === area || (actor.isRiding && (actor.cutArea === area || (!actor.isClear && this.standOf(actor).area === area)))
     })
+  }
+
+  /** A new book is on its way to these boards. */
+  hasNewFor(area: Area): boolean {
+    return [...this.moving].some((actor) => actor.isEmerging && actor.place.area === area)
   }
 
   /** A part of a book at this height is visible. */

@@ -197,10 +197,11 @@ for (const area of ['bookcase', 'cart'] as const) {
     // While the pointer waits at the edge, the target follows the boards.
     await page.mouse.move(book.x, opening.bottom - 12, { steps: 5 })
     await page.waitForFunction(([area, stop]) => window.room.scroll[area] > window.room.scroll.row * (stop + 1.2), [area, stop] as const)
+    // The books change their boards only while the boards are still, so the library is ahead of the picture.
     await page.evaluate((itemId) => {
       window.addEventListener('pointerup', ({ clientX, clientY }) => {
         const { room } = window
-        Object.assign(window, { shown: [room.boardAt(clientX, clientY), room.books.find((each) => each.itemId === itemId)?.board] })
+        Object.assign(window, { shown: [room.boardAt(clientX, clientY), room.engine.wantedBoardOf(itemId)] })
       }, { capture: true, once: true })
     }, book.itemId)
     await page.mouse.up()

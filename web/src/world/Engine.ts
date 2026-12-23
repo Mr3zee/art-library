@@ -125,6 +125,8 @@ export class Engine {
   /** Called in each frame in which the boards or the camera move, and when they come to rest. */
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
+  /** The user moved the shelves while a book was on its way to them. They show its board, and then they go back to the shelf that the user wants. */
+  private readonly detours = new Map<Area, { back: number; at: number }>()
   /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
   private followed: { target: number; x: number } | null = null
   private watcher: FrameWatcher | null = null
@@ -234,12 +236,17 @@ export class Engine {
       return this.papers.all.some((paper) => paper.isStanding && paper.covered.some(({ left, top, width, height }) => left < high.x + NEAR_CARD && left + width > low.x - NEAR_CARD && top < low.y + NEAR_CARD && top + height > high.y - NEAR_CARD))
     }
     this.field.isCardAway = () => this.papers.makeWay()
+    this.field.isCardWaiting = () => this.papers.isWaiting
     this.papers.isFrontFree = () => this.field.isFrontEmpty && duster.isAtHook && !doors.isTurning && !labels.isInWay && this.pulled.awayId === null
     this.papers.isFrontWanted = () => this.next.length > 0 || this.field.hasQueue || doors.isInWay || labels.isWaiting
     duster.hasCard = () => this.papers.hasCard
     this.field.isOut = ({ x }) => this.objects.drawers.isOut(x)
     this.field.onHidden = (place) => {
+      const { area } = place
+      const travel = this.travels[area]
+      const back = this.detours.get(area)?.back ?? travel.shelf
       this.revealBoard(place)
+      this.detours.set(area, { back, at: travel.shelf })
       return false
     }
     this.field.isPaused = () => this.next.length > 0 || this.wanted !== null
@@ -376,6 +383,12 @@ export class Engine {
     this.pace += ((this.next.length > 0 || this.papers.isWaiting || AREAS.some((area) => this.travels[area].isWaiting) ? HURRY : 1) - this.pace) * Math.min(1, seconds / HURRY_SECONDS)
     this.field.pace = this.pace
     this.motor.tick(seconds * this.pace, frameMs)
+    for (const [area, { back, at }] of this.detours) {
+      const travel = this.travels[area]
+      if (travel.shelf === at && (travel.isMoving || this.field.hasNewFor(area) || this.field.isAwaited(area))) continue
+      this.detours.delete(area)
+      if (travel.shelf === at) travel.goTo(back)
+    }
     this.objects.doors.check()
     this.objects.labels.check()
     this.papers.check()
@@ -456,6 +469,14 @@ export class Engine {
 
   private takeNext() {
     while (this.next[0] && this.show(this.next[0])) this.next.shift()
+  }
+
+  /** The board of a book in the library now. Its motion there can still wait. */
+  wantedBoardOf(itemId: string): number | undefined {
+    if (!this.view) return undefined
+    const section = planShelving(this.view, this.room).sections.find(({ row }) => row.books.some(({ book }) => book.itemId === itemId))
+    const placed = (section?.row ?? this.view.cart).books.find(({ book }) => book.itemId === itemId)
+    return placed && (section?.start ?? 0) + placed.board
   }
 
   /** A change of the library waits for the motions before it. */
@@ -583,8 +604,10 @@ export class Engine {
     const travel = this.travels[area]
     const rows = area === 'cart' ? this.cart.rows : this.room.visibleRows
     const { followed } = this
-    if (isMany && followed && (followed.target !== travel.target || followed.x !== this.rig.targetX)) {
-      return board >= travel.shelf && board < travel.shelf + rows
+    const detour = this.detours.get(area)
+    if (isMany && (detour || (followed && (followed.target !== travel.target || followed.x !== this.rig.targetX)))) {
+      const shelf = detour?.back ?? travel.shelf
+      return board >= shelf && board < shelf + rows
     }
     travel.reveal(board, rows)
     this.rig.reveal(x, x + book.thicknessMm)
