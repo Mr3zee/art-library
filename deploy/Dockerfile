@@ -15,7 +15,8 @@ COPY proto proto
 COPY services services
 # `deploy/gradle-deps` is empty, except in CI, which puts the Gradle dependency cache there (`modules-2`). Gradle reads
 # it as a read-only cache and downloads only what isn't there.
-RUN --mount=type=cache,target=/root/.gradle \
+# `locked`: a second build on this computer waits. Two Gradle processes in different containers can't share the lock of the cache, and one fails.
+RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
     --mount=type=bind,source=deploy/gradle-deps,target=/gradle-deps \
     if [ -d /gradle-deps/modules-2 ]; then export GRADLE_RO_DEP_CACHE=/gradle-deps; fi && \
     ./gradlew --no-daemon --console=plain \
@@ -28,7 +29,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 # The Kotlin code of the web app, as an npm package.
 FROM build AS client
 COPY kotlin-js-store kotlin-js-store
-RUN --mount=type=cache,target=/root/.gradle \
+RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
     --mount=type=bind,source=deploy/gradle-deps,target=/gradle-deps \
     if [ -d /gradle-deps/modules-2 ]; then export GRADLE_RO_DEP_CACHE=/gradle-deps; fi && \
     ./gradlew --no-daemon --console=plain :shared:client:jsBrowserProductionLibraryDistribution
