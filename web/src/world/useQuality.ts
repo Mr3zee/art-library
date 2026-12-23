@@ -11,7 +11,12 @@ export function useQuality(engine: Engine | null): Quality {
     engine.watchFrameTime((milliseconds) => {
       if (control.add(milliseconds)) setLevel(control.level)
     })
+    const restart = () => {
+      control.restart()
+    }
+    document.addEventListener('visibilitychange', restart)
     return () => {
+      document.removeEventListener('visibilitychange', restart)
       engine.watchFrameTime(null)
     }
   }, [engine])
