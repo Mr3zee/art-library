@@ -35,6 +35,7 @@ Other parameters start the demo at the front desk:
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
 | `pnpm test:quick` | The most important tests of the room in one browser, Firefox by default. With names of specs, it runs all tests of these specs: `pnpm test:quick papers editing`. `--browser=webkit` selects another browser. |
+| `pnpm test:merge` | All tests of the room in Firefox, and in WebKit and Chromium the ones that depend on the browser engine, see `scale/engines.ts`. `tools/verify.sh` runs it after a merge. |
 | `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
 | `pnpm test:scale:full` | The same with all sizes of the window and each stop of the shelves. The CI doesn't run it. In a pull request, the CI runs only a part of `pnpm test:scale`: the tests without the tag `@nightly`, in Chromium. |
 | `pnpm test:repeat <spec> -g <title>` | The same tests 10 times, or `--times <n>`. It prints how often each test passed. Use it for a new test and for a test that failed one time. |
@@ -42,10 +43,15 @@ Other parameters start the demo at the front desk:
 
 The browser tests:
 
-- `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure times or frames, and they run one
-  after the other. All others run at the same time, 6 by default. `SCALE_WORKERS` changes the number.
-- Each run builds the app and serves it on its own free port. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that
-  runs already.
+- `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure how fast the room is, and they run first, one after the
+  other. All others run at the same time, 6 by default. `SCALE_WORKERS` changes the number.
+- In all commands except `pnpm test:scale`, the page has a clock of its own, see `scale/clock.ts`. While something moves, the frames come up
+  to four times as fast as on a screen, and each one is 1/60 s for the page. So a test is faster, and a busy machine changes no result.
+  `SCALE_SPEED=1` gives the real clock.
+- A test that measures a time says "not measured" when it misses its limit on a busy machine, see `scale/measure.ts`.
+- Each run serves the app on its own free port. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that runs already.
+- `scripts/builtApp.ts` keeps the built apps in the temporary directory of the machine. A run builds the app only when no worktree built the
+  same code before.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
 - There are no retries. A test that fails sometimes is a failure: find the cause with `pnpm test:repeat`.
 
