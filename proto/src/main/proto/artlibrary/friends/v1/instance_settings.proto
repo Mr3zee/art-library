@@ -89,7 +89,8 @@ message InstanceSettings {
   optional InstanceKey key = 3;
   // In the order of the creation.
   repeated InstanceRule rules = 4;
-  // The instances that a friendship of an account needs, in alphabetical order.
+  // The domains for which some account has an active friendship, also a paused one, in alphabetical order. A domain with only
+  // requests or accepted requests that wait isn't in the list.
   repeated KnownInstance known_instances = 5;
 }
 

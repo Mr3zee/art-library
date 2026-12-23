@@ -337,6 +337,11 @@ routes exist in the contract only, until F6.
 - The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
 - `VisitResponse.library` is absent when `version` is the current one. `GET /friends/{friendId}/library` returns
   `Cache-Control: no-store`.
+- For a visit, the gateway holds the answer of `federation` until the stream ends with OK. `closed` can come after the header.
+  Then the gateway discards everything before it.
+- A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
+- An item without an edition in the catalog is absent from a visit. The own library shows a placeholder for it.
+- An accepted request keeps its ID: the ID of a sent request or of a letter becomes the ID of the friend.
 - `NOT_FRIENDS` is the same for an unknown ID, an ended friendship, and a friend whose instance doesn't know the friendship.
 - The cover returns `Cache-Control: private, max-age=900`, or `max-age=60` for a fallback, `X-Content-Type-Options: nosniff`,
   and no `ETag`. An `ETag` with the key would be a hash of the image. `VisitedCover` has the path of this route for each size.
@@ -349,6 +354,7 @@ routes exist in the contract only, until F6.
 | `closed` with `INCOMPATIBLE` | 409 `FRIEND_INCOMPATIBLE` |
 | `closed` with `TOO_LARGE` | 409 `FRIEND_LIBRARY_TOO_LARGE` |
 | `closed` with `OFFLINE` or an unknown reason | 503 `FRIEND_OFFLINE` |
+| `closed` with `CHANGED` | One more call. After a second one, or without time for it: 503 `FRIEND_OFFLINE`. |
 | The status `UNAVAILABLE` for the library | 503 `SERVICE_UNAVAILABLE` |
 | `SendRequest`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS`. The gateway checks the form of the invite before the call: 400 `BAD_REQUEST`. |
 | `SendRequest`: `FAILED_PRECONDITION` | 409 `ADDRESS_BLOCKED` |
@@ -481,11 +487,18 @@ Each work package changes only its own paths:
 | WP3 | `services/library/**` |
 | WP4 | `services/gateway/**`, `shared/api/**` (a change needs the approval of the coordinator). In `shared/client`: `Http*Api.kt`, `GatewayHttp`, `GatewayClient`. |
 | WP5 | `web/**`. In `shared/client`: the view models, the `js` source set, and `client/memory/**`. In `shared/domain`: `BookLook`, `ShelfSort`. |
-| Coordinator | All other paths, for example `proto/**`, `services/common/**`, `build-logic/**`, `settings.gradle.kts`, `.github/**`, `docs/DECISIONS.md`, and the status lines in the docs |
+| F2 | `common/federation/**` in `services/common` |
+| F3 | `services/library/**` |
+| F4 | `services/federation/**`, with `VisitService` for a friend on the same instance. The start of the `federation` service in `services/all-in-one`. Its lines in `settings.gradle.kts` and `deploy/**`. |
+| F5, F7 | `web/**`. In `shared/client`: the view models, the `js` source set, `client/memory/**`, `WishlistCopy`, and `VisitRefresh`. |
+| F6 | `services/gateway/**`, with the fake `MemoryServices.kt` in its tests: only the routes for friends, sharing, and visits. In `shared/client`: `HttpFriendsApi.kt` and `GatewayClient.kt`. In `services/all-in-one`: only `RealSuites.kt`. F6 reads the start of the services there and doesn't change it. |
+| F11 | The routes `/admin/federation/**` in `services/gateway`. In `shared/client`: `HttpFederationAdminApi.kt`. |
+| Coordinator | All other paths, for example `proto/**`, `shared/domain/**`, `shared/client-testing/**`, `services/common/**`, `build-logic/**`, `settings.gradle.kts`, `.github/**`, `docs/DECISIONS.md`, and the status lines in the docs |
 
-- The interfaces in `AuthApi.kt`, `LibraryApi.kt`, and `BooksApi.kt` belong to the coordinator.
-- WP5 changes the behavior of `client/memory/**` only with the approval of the coordinator, because its
-  tests are the rules for WP2 and WP3.
+- The interfaces in `AuthApi.kt`, `LibraryApi.kt`, `BooksApi.kt`, `FriendsApi.kt`, `VisitApi.kt`, `SharingApi.kt`, and
+  `FederationAdminApi.kt` belong to the coordinator.
+- WP5, F5, and F7 change the behavior of `client/memory/**` only with the approval of the coordinator, because its
+  tests are the rules for WP2, WP3, F3, and F4.
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.

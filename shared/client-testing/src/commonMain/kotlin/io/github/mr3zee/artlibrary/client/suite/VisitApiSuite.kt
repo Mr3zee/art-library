@@ -115,6 +115,15 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(1, visit(changed.version).library?.items?.size)
     }
 
+    /** The limit of the contract between instances applies on one instance too. */
+    @Test
+    fun rejectsTooLargeLibrary() = test {
+        person("ann") { repeat(499) { library.createShelf("Shelf", 0) } }
+        assertEquals(500, room().shelves.size)
+        person("ann") { library.createShelf("Shelf", 0) }
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE) { visit() }
+    }
+
     @Test
     fun visitLeavesNoTraceForTheOwner() = test {
         add("First")

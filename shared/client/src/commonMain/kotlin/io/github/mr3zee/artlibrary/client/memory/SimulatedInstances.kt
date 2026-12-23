@@ -74,7 +74,7 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         val (key, user) = user(address)
         // The other instance has its side of the friendship as soon as this side agrees.
         user.friends += userName
-        val code = inviteLink?.let { (InviteLink.parse(it) as? Validation.Valid)?.value?.code }
+        val code = inviteLink?.let { (InviteLink.parse(it, friends.ownDomain) as? Validation.Valid)?.value?.code }
         friends.receive(key, user.displayName, userName, code)
     }
 

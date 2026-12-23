@@ -22,6 +22,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** Several accounts on one instance. The first account is the administrator. */
@@ -79,7 +80,7 @@ abstract class FriendsApiSuite : FriendsSuite() {
 
     private suspend fun invite(userName: String): InviteTicket {
         val link = person(userName) { friends.createInvite() }.link
-        val invite = assertIs<Validation.Valid<InviteLink>>(InviteLink.parse(link), link).value
+        val invite = assertIs<Validation.Valid<InviteLink>>(InviteLink.parse(link, ownDomain = null), link).value
         assertEquals(friendsOf(userName).ownAddress, invite.address.toString())
         return InviteTicket(invite.code, invite.keyId)
     }
@@ -255,26 +256,51 @@ abstract class FriendsApiSuite : FriendsSuite() {
 
     // P-046.
 
-    /** The sender gets equal answers, now and later, for each reason that a request has no success. */
+    /**
+     * The sender gets equal answers, now and later, for each reason that a request has no success. The suite can't measure the
+     * time of an answer.
+     */
     @Test
     fun senderNeverLearnsWhyNothingHappens() = run {
-        register("ann", "bob", "cat", "dan")
+        register("ann", "bob", "cat", "dan", "eve")
+        val senders = (1..FriendLimits.MAX_WAITING_REQUESTS).map { "sender$it" }
+        for ((index, sender) in senders.withIndex()) {
+            // The real services limit the sign-ups of one minute.
+            if (index % 50 == 0) clock.advance(1.minutes)
+            register(sender)
+            send(sender, "eve")
+        }
         person("cat") { friends.addBlock(BlockTarget.Address("ann")) }
         val wrongCode = InviteTicket("a".repeat(26))
-        val requests = listOf("bob" to null, "cat" to null, "dan" to wrongCode, "nobody" to null, "nobody2" to wrongCode)
+        val requests = listOf(
+            "bob" to null, "cat" to null, "dan" to wrongCode, "eve" to null, "nobody" to null, "nobody2" to wrongCode,
+        )
         for ((to, invite) in requests) send("ann", to, invite)
         decline("bob")
+        assertEquals(senders.size, friendsOf("eve").letters.size)
 
         suspend fun facts() = friendsOf("ann").also { assertEquals(0, it.friends.size + it.letters.size) }
-            .sentRequests.map { it.copy(id = "", address = "") }.toSet()
+            .sentRequests.map { it.copy(id = "", address = "") }
 
-        assertEquals(setOf(SentRequest("", "", clock.now(), clock.now() + 30.days)), facts())
-        assertEquals(requests.size, friendsOf("ann").sentRequests.size)
-        clock.advance(29.days)
-        assertEquals(1, facts().size)
-        person("dan") { friends.addBlock(BlockTarget.Address("ann")) }
-        assertEquals(requests.size, friendsOf("ann").sentRequests.size)
+        val sent = SentRequest("", "", clock.now(), clock.now() + 30.days)
+        assertEquals(requests.map { sent }, facts())
         clock.advance(1.days)
+        // A second request, a cancel, and a new request have equal answers too.
+        val before = friendsOf("ann")
+        for ((to) in requests) assertEquals(before, send("ann", to))
+        for ((index, request) in before.sentRequests.withIndex()) {
+            val state = person("ann") { friends.cancelRequest(request.id) }
+            assertEquals(before.copy(sentRequests = before.sentRequests.drop(index + 1)), state)
+        }
+        for ((to, invite) in requests) send("ann", to, invite)
+        val again = sent.copy(sentAt = clock.now(), expiresAt = clock.now() + 30.days)
+        assertEquals(requests.map { again }, facts())
+        assertEquals(senders.size, friendsOf("eve").letters.size)
+
+        clock.advance(28.days)
+        person("dan") { friends.addBlock(BlockTarget.Address("ann")) }
+        assertEquals(requests.map { again }, facts())
+        clock.advance(2.days)
         assertNothing("ann")
     }
 
@@ -313,6 +339,14 @@ abstract class FriendsApiSuite : FriendsSuite() {
         send("ann", "bob")
         assertNothing("bob")
         assertError(409, ApiErrorCode.ADDRESS_BLOCKED) { send("bob", "ann") }
+    }
+
+    @Test
+    fun ownBlockComesBeforeTheRulesOfTheAdministrator() = test {
+        // The instance has no domain, so the administrator doesn't allow the contact either.
+        person("ann") { friends.addBlock(BlockTarget.Address("kim@b.example")) }
+        assertError(409, ApiErrorCode.ADDRESS_BLOCKED) { send("ann", "kim@b.example") }
+        assertError(403, ApiErrorCode.FEDERATION_NOT_ALLOWED) { send("ann", "lee@b.example") }
     }
 
     @Test
@@ -406,6 +440,43 @@ abstract class FriendsApiSuite : FriendsSuite() {
         decline("ann")
         assertEquals(1, send("bob", "ann", invite("ann")).friends.size)
         assertFriends("ann", "bob")
+    }
+
+    /** The maker used the own request before the other user used the invite. */
+    @Test
+    fun acceptedRequestKeepsItsId() = test {
+        // Bob never got the request, because he blocked Ann at that time.
+        val block = person("bob") { friends.addBlock(BlockTarget.Address("ann")) }.blocks.single()
+        val request = send("ann", "bob").sentRequests.single().id
+        person("bob") { friends.removeBlock(block.id) }
+        send("bob", "ann", invite("ann"))
+        assertFriends("ann", "bob")
+        assertEquals(request, friend("ann", "bob").id)
+        assertError(409, ApiErrorCode.ALREADY_FRIENDS) { person("ann") { friends.cancelRequest(request) } }
+
+        val waiting = send("cat", "bob")
+        val letter = friendsOf("bob").letters.single()
+        person("bob") { friends.acceptLetter(letter.id) }
+        assertEquals(letter.id, friend("bob", "cat").id)
+        assertEquals(waiting.sentRequests.single().id, friend("cat", "bob").id)
+    }
+
+    @Test
+    fun inviteOfFullMakerMakesNormalRequest() = test {
+        for (number in 1..FriendLimits.MAX_FRIENDS) {
+            send("ann", "user$number")
+            if (number % FriendLimits.MAX_REQUESTS_PER_DAY == 0) clock.advance(24.hours)
+        }
+        val invite = invite("ann")
+        assertEquals(1, send("bob", "ann", invite).sentRequests.size)
+        val letter = letter("ann")
+        assertEquals(LetterKind.FRIEND_REQUEST, letter.kind)
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { person("ann") { friends.acceptLetter(letter.id) } }
+
+        // The code is still open.
+        val first = friendsOf("ann").sentRequests.first().id
+        person("ann") { friends.cancelRequest(first) }
+        assertEquals(1, send("cat", "ann", invite).friends.size)
     }
 
     @Test

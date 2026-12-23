@@ -53,13 +53,23 @@ class FriendRulesTest {
         val remote = InviteLink(FriendAddress("kim", "b.example"), code, key)
         val text = "https://b.example/invite#to=kim@b.example&key=$key&code=$code"
         assertEquals(text, remote.toText("http://localhost:8480"))
-        assertValid(remote, InviteLink.parse(" $text\n"))
-        assertValid(remote, InviteLink.parse(text.replace("@", "%40")))
+        for (ownDomain in listOf(null, "a.example")) {
+            assertValid(remote, InviteLink.parse(" $text\n", ownDomain))
+            assertValid(remote, InviteLink.parse(text.replace("@", "%40"), ownDomain))
+        }
         assertFalse(code in remote.toString())
 
         val local = InviteLink(FriendAddress("kim", null), code, keyId = null)
         assertEquals("http://localhost:8480/invite#to=kim&code=$code", local.toText("http://localhost:8480/"))
-        assertValid(local, InviteLink.parse(local.toText("http://localhost:8480")))
+    }
+
+    @Test
+    fun linkWithoutDomainKeepsItsOrigin() {
+        val text = "http://192.168.1.5:8480/invite#to=kim&code=$code"
+        val link = InviteLink(FriendAddress("kim", null), code, keyId = null, origin = "http://192.168.1.5:8480")
+        assertValid(link, InviteLink.parse(text, ownDomain = null))
+        // On an instance with a domain, `kim` is another person.
+        assertInvalid(ValidationError.WRONG_FORMAT, InviteLink.parse(text, ownDomain = "a.example"))
     }
 
     @Test
@@ -76,7 +86,7 @@ class FriendRulesTest {
             // The link shows one domain and has the address of another one.
             "https://b.example/invite#to=kim@c.example&key=$key&code=$code",
         )
-        for (text in wrong) assertInvalid(ValidationError.WRONG_FORMAT, InviteLink.parse(text))
+        for (text in wrong) assertInvalid(ValidationError.WRONG_FORMAT, InviteLink.parse(text, ownDomain = null))
     }
 
     @Test
