@@ -428,10 +428,11 @@ export default function World() {
       />
       <UndoSlip
         engine={hasScene ? engine : null}
-        // At the desk, the slip waits below the window. Its time goes on.
+        // At the desk, the slip waits below the window. Its time goes on, and a slip that never rested has a limit for its way.
         note={isAtDesk || isOut ? null : slip.note}
         rect={slipRect(screen.width, screen.height, slipPlace)}
         onUndo={slip.undo}
+        onStill={slip.setIsStill}
         onLeave={slip.leave}
       />
     </main>

@@ -830,7 +830,8 @@ Rules for the modules:
   a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
   the library or creates an object first checks that the cookie still has the same account.
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
-- `UndoStore` shows a removal at once and sends it after 8 seconds. The next change of the library sends it earlier,
+- `UndoStore` shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
+  rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
   because the positions in that change don't count the removed object.
 - After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
   again by itself. When the user tries again, it first looks for the result of the last try.
@@ -1068,7 +1069,8 @@ Ways of the books (P-089):
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
   them.
 - The book of the reader leaves its row before it turns. Its cover is shut before it goes back into its gap.
-- The books in the crate stand side by side, and each one stays for its own 8 seconds. Then it goes down behind the front
+- The books in the crate stand side by side. The newest one stays as long as its slip, and an older one stays for 8 seconds
+  after it came. Then it goes down behind the front
   of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
   crate. The slip takes only the last book back.
 
@@ -1093,8 +1095,12 @@ Papers in front of the reader:
   read. The inks change in the dark moment between the two lights.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
 - `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
-  crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
-  after a new start of the graphics card too.
+  crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
+  right after a new start of the graphics card too.
+- The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
+  computer, the way of the slip takes some seconds. `Paper` reports the rest, and `useSlip.ts` passes it to the owner of the
+  time: `UndoStore` for a removal, and `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
+  lies there already has its own 8 seconds.
 - A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
   hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.

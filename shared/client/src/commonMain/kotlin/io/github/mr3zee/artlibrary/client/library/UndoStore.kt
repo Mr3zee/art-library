@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.toProblem
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -15,6 +16,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -29,7 +31,9 @@ data class UndoState(val slip: UndoSlip? = null, val problem: Problem? = null)
 
 /**
  * @property number is different for each removal
- * @property window the time from [startedAt] to the end of the slip
+ * @property startedAt the time of the removal
+ * @property restedAt the time when the slip came to rest in front of the user, or `null` while it is on its way
+ * @property window the time from [restedAt] to the end of the slip
  */
 data class UndoSlip(
     val removed: RemovedKind,
@@ -37,6 +41,7 @@ data class UndoSlip(
     val startedAt: Instant,
     val window: Duration,
     val number: Int,
+    val restedAt: Instant? = null,
 )
 
 enum class RemovedKind { READ, OPINION, NOTES, BOOK, SHELF, STATUS }
@@ -44,7 +49,9 @@ enum class RemovedKind { READ, OPINION, NOTES, BOOK, SHELF, STATUS }
 /**
  * Removes objects of the library in a way that the user can undo.
  *
- * The object disappears at once, but the server gets the removal only at the end of the [window]. The server has no call
+ * The object disappears at once, but the server gets the removal only at the end of the [window]. The window starts when
+ * the slip lies still and the user can press it, see [slipRested]: on a slow computer, its way takes some seconds. A slip
+ * that never comes to rest, for example under the note about a problem, has [restLimit] for its way. The server has no call
  * that restores an object: a new item would lose its ID, its date, and the order of its reads. The window also ends when
  * the user removes another object or changes the library, because the positions in a later change don't count the removed
  * object. When the page closes in the window, the object stays in the library.
@@ -56,12 +63,14 @@ class UndoStore(
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val window: Duration = 8.seconds,
     private val clock: Clock = Clock.System,
+    private val restLimit: Duration = 20.seconds,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val mutableState = MutableStateFlow(UndoState())
     val state: StateFlow<UndoState> = mutableState.asStateFlow()
 
     private var last: LibraryStore.HeldChange? = null
+    private var isResting = CompletableDeferred<Unit>()
     private var reader = 0
     private var number = 0
 
@@ -86,9 +95,17 @@ class UndoStore(
         finish()
         val change = library.hold(preview, send)
         last = change
+        val isResting = CompletableDeferred<Unit>()
+        this.isResting = isResting
         mutableState.value = UndoState(UndoSlip(kind, text, clock.now(), window, ++number))
         val reader = reader
         scope.launch {
+            withTimeoutOrNull(restLimit) {
+                select {
+                    isResting.onAwait {}
+                    change.isFinal.onAwait {}
+                }
+            }
             withTimeoutOrNull(window) { change.isFinal.await() }
             // At the end of the window, the user can be faster than this code.
             change.isFinal.complete(true)
@@ -141,6 +158,18 @@ class UndoStore(
             }
         }
         return last ?: throw checkNotNull(missing)
+    }
+
+    /**
+     * The slip lies still, and the user can press it. Its [window] starts now.
+     *
+     * @param number the number of the slip. A report for an older one does nothing.
+     */
+    fun slipRested(number: Int) {
+        val slip = state.value.slip
+        if (slip?.number != number || slip.restedAt != null) return
+        mutableState.value = state.value.copy(slip = slip.copy(restedAt = clock.now()))
+        isResting.complete(Unit)
     }
 
     /** Brings the last removed object back. */

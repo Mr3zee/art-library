@@ -99,6 +99,10 @@ Part $each of $parts"
   } >> "$summary"
   if [ "$result" != 0 ]; then
     status=1
+    if [ -z "$(docker ps --quiet --filter "name=^$name\$")" ]; then
+      echo "The container $name is gone, so the other parts can't run." | tee -a "$summary" >&2
+      break
+    fi
     docker cp "$name:/work/web/node_modules/.scale/results" "$results/traces-$each" > /dev/null 2>&1 || true
   fi
 done

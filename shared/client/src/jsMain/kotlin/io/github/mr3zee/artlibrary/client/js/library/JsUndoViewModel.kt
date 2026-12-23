@@ -27,6 +27,10 @@ class JsUndoViewModel internal constructor(private val model: UndoViewModel) :
         model.takeBack(itemIds.toList())
     }
 
+    fun slipRested(number: Int) {
+        model.slipRested(number)
+    }
+
     fun undo() {
         model.undo()
     }
@@ -49,7 +53,8 @@ class UndoView internal constructor(state: UndoState) {
 /**
  * @property removed `READ`, `BOOK`, `SHELF`, or `STATUS`
  * @property startedAtMillis the time of the removal, as `Date.now()` gives it
- * @property windowMillis the time from [startedAtMillis] to the end of the slip
+ * @property restedAtMillis the time when the slip came to rest, or `null` while it is on its way
+ * @property windowMillis the time from [restedAtMillis] to the end of the slip
  * @property number is different for each removal
  */
 @JsExport
@@ -57,6 +62,7 @@ class UndoSlipView internal constructor(slip: UndoSlip) {
     val removed: String = slip.removed.name
     val text: String = slip.text
     val startedAtMillis: Double = slip.startedAt.toEpochMilliseconds().toDouble()
+    val restedAtMillis: Double? = slip.restedAt?.toEpochMilliseconds()?.toDouble()
     val windowMillis: Int = slip.window.inWholeMilliseconds.toInt()
     val number: Int = slip.number
 }

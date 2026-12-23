@@ -24,6 +24,8 @@ export interface PaperLayerProps {
   /** Gets the paper of the 3D scene, for a caller that turns it over. */
   handleRef?: RefObject<Paper | null>
   onGone?: () => void
+  /** Called when the paper comes to rest in front of the reader, and when it moves again. */
+  onStill?: (isStill: boolean) => void
   style?: CSSProperties
   children: ReactNode
 }
@@ -47,26 +49,27 @@ export function PaperLayer(props: PaperLayerProps) {
   )
 }
 
-function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, handleRef, onGone, style, children }: PaperLayerProps) {
+function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, handleRef, onGone, onStill, style, children }: PaperLayerProps) {
   const element = useRef<HTMLDivElement>(null)
   const paper = useRef<Paper | null>(null)
   const isNight = useNight(engine)
-  const latest = useRef({ rect, unit, home, stands, onGone })
+  const latest = useRef({ rect, unit, home, stands, onGone, onStill })
   useLayoutEffect(() => {
-    latest.current = { rect, unit, home, stands, onGone }
+    latest.current = { rect, unit, home, stands, onGone, onStill }
   })
   const { left, top, width, height } = rect
   useLayoutEffect(() => {
     const { current } = element
     if (!engine || !current) return
     const { rect, unit, stands } = latest.current
-    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? 0 } } : {}), ...build(engine.materials) })
+    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), onStill: (isStill) => latest.current.onStill?.(isStill), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? 0 } } : {}), ...build(engine.materials) })
     paper.current = added
     if (handleRef) handleRef.current = added
     return () => {
       paper.current = null
       if (handleRef) handleRef.current = null
       engine.papers.remove(added)
+      latest.current.onStill?.(false)
     }
     // A sheet with another shape needs other parts. A new size of the window only moves them.
   }, [engine, z, build, handleRef])
@@ -78,6 +81,10 @@ function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, 
     else if (paper.current) paper.current.close(() => latest.current.onGone?.())
     else latest.current.onGone?.()
   }, [engine, isOpen, build])
+  // Without the 3D scene, the sheet has no way.
+  useEffect(() => {
+    if (!engine) latest.current.onStill?.(isOpen)
+  }, [engine, isOpen])
   return (
     <div ref={element} className={`paper ${className}`} data-layer data-plain={!engine} data-night={isNight} inert={!isOpen} style={{ ...style, left, top, width, height }} onMouseDown={keepFocus}>
       {children}

@@ -36,7 +36,7 @@ class UndoViewModelTest {
     private inner class Room(scope: TestScope) {
         val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
         val store = LibraryStore(api.library)
-        val undo = UndoStore(store, dispatcher, window = 5.seconds, clock = clock)
+        val undo = UndoStore(store, dispatcher, window = 5.seconds, clock = clock, restLimit = 20.seconds)
         val model = UndoViewModel(undo, dispatcher).apply { subscribe {} }
         val slip get() = model.state.value.slip
         val problem get() = model.state.value.problem
@@ -57,6 +57,7 @@ class UndoViewModelTest {
         assertEquals(RemovedKind.BOOK, room.slip?.removed)
         assertEquals(5.seconds, room.slip?.window)
         assertEquals(clock.now(), room.slip?.startedAt)
+        room.model.slipRested(room.slip!!.number)
 
         advanceTimeBy(5.seconds - 1.milliseconds)
         assertNotNull(room.slip)
@@ -67,6 +68,56 @@ class UndoViewModelTest {
         assertEquals(old.drop(1), saved())
         assertEquals(1, api.count("getLibrary"))
         assertNull(room.problem)
+    }
+
+    /** The way of the slip on a slow computer takes nothing from the time of the user. */
+    @Test
+    fun theWindowStartsWhenTheSlipRests() = runTest {
+        val room = Room(this).load()
+        val old = saved()
+        room.model.removeBook(old[0])
+        val number = room.slip!!.number
+        assertNull(room.slip?.restedAt)
+        advanceTimeBy(7.seconds)
+        room.model.slipRested(number - 1)
+        assertNull(room.slip?.restedAt)
+        room.model.slipRested(number)
+        assertEquals(clock.now(), room.slip?.restedAt)
+
+        advanceTimeBy(3.seconds)
+        // Another report doesn't start the time again.
+        room.model.slipRested(number)
+        advanceTimeBy(2.seconds - 1.milliseconds)
+        assertNotNull(room.slip)
+        assertEquals(old, saved())
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+        assertNull(room.slip)
+        assertEquals(old.drop(1), saved())
+    }
+
+    @Test
+    fun aSlipThatNeverRestsStillEnds() = runTest {
+        val room = Room(this).load()
+        val old = saved()
+        room.model.removeBook(old[0])
+        advanceTimeBy(25.seconds - 1.milliseconds)
+        assertNotNull(room.slip)
+        advanceTimeBy(1.milliseconds)
+        runCurrent()
+        assertNull(room.slip)
+        assertEquals(old.drop(1), saved())
+    }
+
+    @Test
+    fun finishEndsASlipOnItsWay() = runTest {
+        val room = Room(this).load()
+        val old = saved()
+        room.model.removeBook(old[0])
+        room.model.finish()
+        runCurrent()
+        assertNull(room.slip)
+        assertEquals(old.drop(1), saved())
     }
 
     @Test
