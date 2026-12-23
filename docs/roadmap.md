@@ -47,8 +47,8 @@ The design is [Friends and federation](federation.md).
 | F5 | Web: door, address book, invites, blocks, switches | F1, WP5d | Planned |
 | F6 | Gateway and HTTP client, visits on one instance | F4 | Done |
 | F7 | Web: visit, copy to the wishlist | F5 | Planned |
-| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | In progress |
-| F9 | Security review 1: verifier and state machine | F8 | Planned |
+| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | Built. Security review F9 runs. |
+| F9 | Security review 1: verifier and state machine | F8 | In progress |
 | F10 | Library and covers from another instance | F6, F9 | Planned |
 | F11 | Administrator routes, web UI, self-test | F5, F8 | Planned |
 | F12 | Key backup and restore, upgrade of existing instances | F5, F8 | Planned |
