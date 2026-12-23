@@ -76,7 +76,7 @@ that adds an object or a motion passes the collision tests of V1 before its merg
 | ID | Package | Needs | State |
 |---|---|---|---|
 | V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | In progress |
-| V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | In progress |
+| V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | Done |
 | V3 | One planner for the paths of books: lanes in depth, the order of motions, interruptions. The motions of all packages use it. | V1 | Planned |
 | V4 | The collision scenarios run in CI for each change of the scene, with the pictures of the worst frames as build output | V1, WP6b | Planned |
 | V5 | Review of the whole room by an independent agent after each milestone: clipping, detail, sharpness, cost at rest. The stakeholder gets the list before the demo. | V1, V2 | Planned |
