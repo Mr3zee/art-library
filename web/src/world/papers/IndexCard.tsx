@@ -95,7 +95,10 @@ function useCardFocus(root: RefObject<HTMLDivElement | null>, isOut: boolean, is
     if (!isOut || isTurning) return
     const focus = () => {
       const { activeElement } = document
-      if (!isNew && activeElement !== document.body && !root.current?.contains(activeElement)) return
+      const isOnCard = !!root.current?.contains(activeElement)
+      // The user can take another line before this frame.
+      if (isOnCard && activeElement !== root.current) return
+      if (!isNew && activeElement !== document.body && !isOnCard) return
       const field = root.current?.querySelector<HTMLElement>('[data-first]')
       ;(field ?? root.current)?.focus({ preventScroll: true })
     }

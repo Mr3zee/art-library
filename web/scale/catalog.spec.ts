@@ -438,6 +438,24 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
   })
 }
 
+test('the pen stays on the line that the user takes at once', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  // The user is on the second line before the next frame of the card.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const line = [...document.querySelectorAll<HTMLElement>('.catalog-card:not([inert]) label')].find((label) => label.textContent === 'Authors')?.querySelector('input')
+      line?.focus()
+      if (line && document.activeElement === line) observer.disconnect()
+    })
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true })
+  })
+  await page.getByRole('button', { name: /by hand/i }).first().click()
+  await expect(card(page).getByLabel('Authors')).toBeFocused()
+  await rest(page)
+  await expect(card(page).getByLabel('Authors')).toBeFocused()
+})
+
 test('the words of a list on its way stay on the card with each title', async ({ page }) => {
   await open(page, 300)
   await openDrawer(page)
