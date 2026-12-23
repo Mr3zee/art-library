@@ -1,0 +1,192 @@
+import type { BookView } from 'art-library-client'
+import { colorsOfSpine } from './spineColors.ts'
+import { layOutSpine, type SpineLayout } from './spineLayout.ts'
+import { tokens } from '../../design/design.ts'
+import { fontFamilies } from '../../design/fonts.ts'
+import { hash } from '../../design/noise.ts'
+import { BANDS } from './caseGeometry.ts'
+import { breakLines, directionOf, shorten } from './textFit.ts'
+
+/** The colors of a book. A book without data in the catalog is plain. */
+export function colorsOfBook(book: BookView) {
+  return colorsOfSpine(
+    book.isPlaceholder
+      ? { spineColor: tokens['color.placeholder.cloth'], textColor: tokens['color.placeholder.text'], binding: book.binding }
+      : book,
+    tokens,
+  )
+}
+
+export function isGilded(book: BookView): boolean {
+  return !book.isPlaceholder && colorsOfBook(book).ink === tokens['color.ink.gold']
+}
+
+export function clearSpine(context: CanvasRenderingContext2D) {
+  context.clearRect(0, 0, context.canvas.width, context.canvas.height)
+}
+
+const LETTER_SPACING = 0.03
+const LINE = 1.12
+
+/**
+ * Draws all that is printed or stamped on a spine: the ornament, the title, the author, and the rating. One unit is
+ * one millimeter, and the origin is the left upper corner. The browser shapes the text, so each script is correct.
+ */
+export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
+  const layout = layOutSpine(book, tokens)
+  const { ink, panel } = colorsOfBook(book)
+  context.beginPath()
+  context.rect(0, 0, book.thicknessMm, book.heightMm)
+  context.clip()
+  paintOrnament(context, book, layout, ink, panel)
+  context.fillStyle = ink
+  context.textBaseline = 'middle'
+  const lines = placeLines(context, book, layout)
+  context.save()
+  if (!layout.isHorizontal) {
+    context.translate(book.thicknessMm / 2, 0)
+    context.rotate(Math.PI / 2)
+  }
+  for (const { text, size, align, x, y } of lines) {
+    setFont(context, layout, text, size)
+    context.textAlign = align
+    context.fillText(text, x, y)
+  }
+  context.restore()
+  const rating = book.reads[0]?.rating
+  if (rating) paintSticker(context, book, rating)
+}
+
+function paintOrnament(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout, ink: string, panel: string) {
+  const { thicknessMm: width, heightMm: height, ornament } = book
+  const line = (y: number, thickness: number) => {
+    context.fillRect(0, y - thickness / 2, width, thickness)
+  }
+  context.fillStyle = ink
+  if (ornament === 'RULES') for (const y of [8, height - 8]) line(y, 0.7)
+  if (ornament === 'DOUBLE_RULES') {
+    for (const [y, inner] of [[7.4, 9.6], [height - 7.4, height - 9.6]] as const) {
+      line(y, 1.3)
+      line(inner, 0.5)
+    }
+  }
+  if (ornament === 'RAISED_BANDS') {
+    for (const band of BANDS) for (const side of [-5, 5]) line(height * (1 - band) + side, 0.45)
+    for (const y of [4, height - 4]) line(y, 0.8)
+  }
+  if (ornament === 'PANEL') {
+    const top = layout.top - 4
+    const bottom = height - layout.bottom + 4
+    context.fillStyle = panel
+    context.fillRect(0, top, width, bottom - top)
+    context.fillStyle = ink
+    for (const y of [top, bottom]) line(y, 0.6)
+  }
+}
+
+/** One line of text on a spine. X and Y are its middle, in the direction in which the text runs. */
+export interface SpineLine {
+  text: string
+  size: number
+  align: 'left' | 'right' | 'center'
+  x: number
+  y: number
+  width: number
+}
+
+function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: string, size: number) {
+  context.font = `600 ${String(size)}px "${layout.font}", ${fontFamilies[layout.font]}`
+  context.direction = directionOf(text)
+  context.letterSpacing = layout.isUppercase ? `${String(size * LETTER_SPACING)}px` : '0px'
+  return (value: string) => context.measureText(value).width
+}
+
+const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? text.toUpperCase() : text)
+
+/**
+ * The title and the author of a spine. For a turned text, X goes from the head to the foot, and Y goes from the right
+ * edge to the left one, from the middle of the spine.
+ */
+export function placeLines(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+  return layout.isHorizontal ? placeAcross(context, book, layout) : placeDown(context, book, layout)
+}
+
+const GAP = 7
+
+/** One or two lines from the top to the bottom. The title and the author are at the two ends. */
+function placeDown(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+  const { author } = layout
+  const start = layout.top
+  const end = book.heightMm - layout.bottom
+  const lines: SpineLine[] = []
+  let authorWidth = 0
+  if (author) {
+    const { size } = author
+    const measure = setFont(context, layout, author.text, size)
+    const text = shorten(cased(layout, author.text), (end - start) * 0.42, measure)
+    const width = measure(text)
+    authorWidth = width + GAP
+    lines.push({ text, size, align: book.authorFirst ? 'left' : 'right', x: book.authorFirst ? start : end, y: size * 0.04, width })
+  }
+  const { size } = layout.title
+  const measure = setFont(context, layout, book.title, size)
+  const titles = breakLines(cased(layout, book.title), end - start - authorWidth, layout.title.lines, measure)
+  titles.forEach((text, index) => {
+    lines.push({
+      text,
+      size,
+      // Without an author, a short title is in the middle. Otherwise it starts at its end of the spine.
+      align: author ? (book.authorFirst ? 'right' : 'left') : 'center',
+      x: author ? (book.authorFirst ? end : start) : (start + end) / 2,
+      // The first line is at the right, because the text is turned.
+      y: (index - (titles.length - 1) / 2) * size * LINE + size * 0.04,
+      width: measure(text),
+    })
+  })
+  return lines
+}
+
+/** A thick spine has the words of the title below each other. */
+function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout): SpineLine[] {
+  const { author } = layout
+  const { size } = layout.title
+  const room = book.thicknessMm * 0.84
+  const x = book.thicknessMm / 2
+  const top = layout.top + 5
+  const bottom = book.heightMm - layout.bottom - 5
+  const words = cased(layout, book.title).split(/\s+/)
+  const first = book.authorFirst ? bottom - words.length * size * LINE : top
+  const measure = setFont(context, layout, book.title, size)
+  const lines = words.map((word, index): SpineLine => {
+    const text = shorten(word, room, measure)
+    return { text, size, align: 'center', x, y: first + (index + 0.5) * size * LINE, width: measure(text) }
+  })
+  if (author) {
+    const measureAuthor = setFont(context, layout, author.text, author.size)
+    const text = shorten(cased(layout, author.text), room, measureAuthor)
+    lines.push({ text, size: author.size, align: 'center', x, y: book.authorFirst ? top + author.size / 2 : bottom - author.size / 2, width: measureAuthor(text) })
+  }
+  return lines
+}
+
+/** The paper label with the rating at the foot of the spine. */
+function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: number) {
+  const width = Math.min(13, book.thicknessMm - 1.6)
+  const height = Math.min(13, width * 1.3)
+  context.save()
+  context.translate(book.thicknessMm / 2, book.heightMm - 5.5 - height / 2)
+  context.rotate(((hash(book.variation, 5, 71) - 0.5) * 2.4 * Math.PI) / 180)
+  context.fillStyle = tokens['color.paper.light']
+  context.fillRect(-width / 2, -height / 2, width, height)
+  context.strokeStyle = tokens['color.ink.stamp']
+  context.lineWidth = 0.35
+  context.strokeRect(-width / 2 + 0.9, -height / 2 + 0.9, width - 1.8, height - 1.8)
+  context.fillStyle = tokens['color.ink.print']
+  const size = Math.min(tokens['size.sticker-text'], width * (rating > 9 ? 0.62 : 0.86))
+  context.font = `600 ${String(size)}px "${tokens['font.typewriter']}"`
+  context.direction = 'ltr'
+  context.letterSpacing = '0px'
+  context.textAlign = 'center'
+  context.fillText(String(rating), 0, size * 0.08)
+  context.restore()
+}

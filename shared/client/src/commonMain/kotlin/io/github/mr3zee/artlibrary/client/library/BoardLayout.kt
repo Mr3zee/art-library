@@ -4,7 +4,7 @@ import kotlin.math.PI
 import kotlin.math.sin
 import kotlin.math.tan
 
-internal class StandingBook(val itemId: String, val thicknessMm: Int, val heightMm: Int, val canLean: Boolean = true)
+internal class StandingBook(val itemId: String, val thicknessMm: Int, val heightMm: Int, val canLean: Boolean = true, val variation: Int = 0)
 
 /**
  * The place of a book on the boards of one list.
@@ -37,7 +37,7 @@ internal fun arrangeOnBoards(books: List<StandingBook>, boardMm: Double): List<B
         val nextStartsBoard = books.getOrNull(index + 1)?.let { end + book.thicknessMm + it.thicknessMm > boardMm } != false
         val lean = previous?.takeIf { nextStartsBoard && book.canLean }?.let { leanOf(book, it, boardMm - end) }
         slots += BookSlot(book.itemId, index, board, end + (lean?.footMm ?: 0.0), lean?.degrees ?: 0.0)
-        end += book.thicknessMm + BOOK_GAP_MM
+        end += book.thicknessMm + BOOK_GAP_MM + book.variation % GAP_VARIANTS * GAP_STEP_MM
         previous = book
     }
     return slots
@@ -55,7 +55,10 @@ private fun leanOf(book: StandingBook, neighbor: StandingBook, freeMm: Double): 
     return Lean(degrees, footMm).takeIf { footMm + book.thicknessMm + MIN_SPACE_AFTER_LEAN_MM <= freeMm }
 }
 
-private const val BOOK_GAP_MM = 0.6
+/** A person doesn't push all books together with the same force. */
+private const val BOOK_GAP_MM = 0.4
+private const val GAP_VARIANTS = 5
+private const val GAP_STEP_MM = 0.25
 private const val MAX_LEANING_THICKNESS_MM = 32
 private const val MIN_LEAN_DEGREES = 4.0
 private const val LEAN_VARIANTS = 4

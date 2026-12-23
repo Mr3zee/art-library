@@ -1,0 +1,124 @@
+package io.github.mr3zee.artlibrary.client.library
+
+import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.toApi
+import io.github.mr3zee.artlibrary.api.library.toDomain
+import io.github.mr3zee.artlibrary.client.Problem
+import io.github.mr3zee.artlibrary.client.toProblem
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.PartialDate
+import io.github.mr3zee.artlibrary.domain.afterNewRead
+import io.github.mr3zee.artlibrary.domain.valueOrNull
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+
+/** The ID of a read until the server gives it one. */
+internal const val UNSAVED_READ_ID = "unsaved-read"
+
+/**
+ * Sends a change and returns `null` when the library has it. After an unknown result, the store has loaded the
+ * library again, and [isSaved] looks for the change in it.
+ */
+internal suspend fun LibraryStore.save(
+    preview: (Library) -> Library,
+    send: suspend LibraryApi.(Library) -> LibraryChange,
+    isSaved: (Library) -> Boolean = { false },
+): Problem? {
+    val result = change(preview, send)
+    // The change ends also when another reader took the place of its caller. The rest of the work must not run then.
+    currentCoroutineContext().ensureActive()
+    if (result is ChangeResult.Unknown) {
+        val library = state.value.current
+        if (library != null && isSaved(library)) return null
+    }
+    return result.toProblem()
+}
+
+internal fun BookRead.matches(request: ReadRequest): Boolean =
+    date == request.date && rating == request.rating && review == request.review
+
+private fun Library.withItem(id: String, change: (LibraryItem) -> LibraryItem): Library =
+    copy(items = items.map { if (it.id == id) change(it) else it })
+
+internal fun Library.itemWithRead(readId: String): LibraryItem? = items.find { item -> item.reads.any { it.id == readId } }
+
+internal fun Library.withoutItem(itemId: String): Library {
+    val item = item(itemId) ?: return this
+    return withItemIds(item.place, itemIds(item.place).orEmpty() - itemId).copy(items = items - item)
+}
+
+internal fun Library.withNewRead(itemId: String, request: ReadRequest): Library = withItem(itemId) { item ->
+    item.copy(
+        reads = item.reads.withRead(request.toRead(UNSAVED_READ_ID)),
+        status = item.status?.toDomain()?.afterNewRead()?.toApi(),
+    )
+}
+
+internal fun Library.withChangedRead(readId: String, request: ReadRequest): Library {
+    val item = itemWithRead(readId) ?: return this
+    val read = request.toRead(readId)
+    val isSameDate = item.reads.any { it.id == readId && it.date == read.date }
+    val reads = if (isSameDate) item.reads.map { if (it.id == readId) read else it }
+    else item.reads.filter { it.id != readId }.withRead(read)
+    return withItem(item.id) { it.copy(reads = reads) }
+}
+
+internal fun Library.withoutRead(readId: String): Library {
+    val item = itemWithRead(readId) ?: return this
+    return withItem(item.id) { it.copy(reads = it.reads.filter { read -> read.id != readId }) }
+}
+
+private fun ReadRequest.toRead(id: String) = BookRead(id, date, rating, review)
+
+private fun List<BookRead>.withRead(read: BookRead): List<BookRead> {
+    val date = PartialDate.parse(read.date).valueOrNull() ?: return listOf(read) + this
+    val newer = takeWhile { other -> PartialDate.parse(other.date).valueOrNull()?.let { it > date } == true }
+    return newer + read + drop(newer.size)
+}
+
+internal fun Library.withStatus(itemId: String, status: StatusRef): Library =
+    withItem(itemId) { if (it.place == ItemPlace.Cart) it else it.copy(status = status) }
+
+internal fun Library.withFormat(itemId: String, format: BookFormat?): Library = withItem(itemId) { it.copy(format = format) }
+
+internal fun Library.withCustomStatus(status: CustomStatus): Library =
+    copy(customStatuses = customStatuses.map { if (it.id == status.id) status else it })
+
+internal fun Library.withoutCustomStatus(statusId: String, replacement: BuiltInStatus): Library = copy(
+    items = items.map {
+        if (it.status == StatusRef.Custom(statusId)) it.copy(status = StatusRef.BuiltIn(replacement)) else it
+    },
+    customStatuses = customStatuses.filter { it.id != statusId },
+)
+
+internal fun Library.withShelfName(shelfId: String, name: String): Library =
+    copy(shelves = shelves.map { if (it.id == shelfId) it.copy(name = name) else it })
+
+internal fun Library.withMovedShelf(shelfId: String, index: Int): Library {
+    val shelf = shelves.find { it.id == shelfId } ?: return this
+    val rest = shelves - shelf
+    val position = index.coerceIn(0, rest.size)
+    return copy(shelves = rest.take(position) + shelf + rest.drop(position))
+}
+
+/** Returns the same library when the shelf has books and [moveItemsToShelfId] doesn't exist. */
+internal fun Library.withoutShelf(shelfId: String, moveItemsToShelfId: String?): Library {
+    val shelf = shelves.find { it.id == shelfId } ?: return this
+    val target = shelves.find { it.id == moveItemsToShelfId && it.id != shelfId }
+    val rest = shelves - shelf
+    if (shelf.itemIds.isEmpty()) return copy(shelves = rest)
+    if (target == null) return this
+    val moved = shelf.itemIds.toSet()
+    return copy(
+        shelves = rest.map { if (it.id == target.id) it.copy(itemIds = it.itemIds + shelf.itemIds) else it },
+        items = items.map { if (it.id in moved) it.copy(place = ItemPlace.OnShelf(target.id)) else it },
+    )
+}

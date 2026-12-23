@@ -4,8 +4,8 @@ package io.github.mr3zee.artlibrary.client.js
 
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
-import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.client.session.SessionStore
 import kotlin.time.Duration.Companion.milliseconds
 
 /**
@@ -14,8 +14,9 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 @JsExport
 @JsName("Gateway")
-class JsGateway internal constructor(internal val api: GatewayApi) {
-    internal val library = LibraryStore(api.library)
+class JsGateway internal constructor(api: GatewayApi) {
+    internal val session = SessionStore(api)
+    internal val library get() = session.library
 }
 
 /** Returns the gateway on the origin of the page. Each call returns the same client. */
@@ -29,10 +30,11 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  *
  * @param delayMillis the duration of each call in milliseconds
  * @param signedIn `false` starts without a session. Sign in with [getDemoUserName] and [getDemoPassword].
+ * @param generatedBooks more than 0 creates a large library with this number of difficult books on the shelves
  */
 @JsExport
-fun createInMemoryGateway(delayMillis: Int = 0, signedIn: Boolean = true): JsGateway =
-    JsGateway(InMemoryGateway(signedIn = signedIn, delay = delayMillis.milliseconds))
+fun createInMemoryGateway(delayMillis: Int = 0, signedIn: Boolean = true, generatedBooks: Int = 0): JsGateway =
+    JsGateway(InMemoryGateway(signedIn = signedIn, delay = delayMillis.milliseconds, generatedBooks = generatedBooks))
 
 @JsExport
 fun getDemoUserName(): String = InMemoryGateway.DEMO_USER_NAME

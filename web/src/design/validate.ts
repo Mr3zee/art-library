@@ -1,5 +1,6 @@
+import { contrast, luminance, READABLE_CONTRAST } from './contrast.ts'
 import { isFontFamily } from './fonts.ts'
-import { tokenSchema, type Design, type TokenSpec } from './schema.ts'
+import { tokenSchema, type Design, type TokenName, type TokenSpec } from './schema.ts'
 
 /** Returns the problems of a design from an untrusted source. The list is empty for a valid design. */
 export function findDesignProblems(design: unknown): string[] {
@@ -21,8 +22,23 @@ export function findDesignProblems(design: unknown): string[] {
   for (const name of Object.keys(tokens)) {
     if (!Object.hasOwn(tokenSchema, name)) problems.push(`${name} is not a token.`)
   }
+  for (const [ink, paper] of READABLE_PAIRS) {
+    const [first, second] = [tokens[ink], tokens[paper]]
+    if (isColor(first) && isColor(second) && contrast(first, second) < READABLE_CONTRAST) {
+      problems.push(`${ink} must have a contrast of at least ${String(READABLE_CONTRAST)} on ${paper}.`)
+    }
+  }
   return problems
 }
+
+/** The texts that a reader needs, on their papers. */
+const READABLE_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
+  ['color.ink.print', 'color.paper.light'],
+  ['color.ink.print', 'color.paper.base'],
+  ['color.ink.print', 'color.paper.card'],
+  ['color.ink.pen', 'color.paper.base'],
+  ['color.ink.pen', 'color.paper.card'],
+]
 
 export function parseDesign(design: unknown): Design {
   const problems = findDesignProblems(design)
@@ -33,17 +49,14 @@ export function parseDesign(design: unknown): Design {
 function findProblem(spec: TokenSpec, value: unknown): string | null {
   switch (spec.type) {
     case 'color':
-      return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
-        ? null
-        : 'must be a color such as #a1b2c3.'
+      if (!isColor(value)) return 'must be a color such as #a1b2c3.'
+      return luminance(value) >= (spec.minLuminance ?? 0) ? null : `must have a luminance of at least ${String(spec.minLuminance)}.`
     case 'number':
       return isInRange(value, spec.min, spec.max)
         ? null
         : `must be a number from ${String(spec.min)} to ${String(spec.max)}.`
     case 'font':
       return isFontFamily(value) ? null : 'must be a font of the app.'
-    case 'easing':
-      return isEasing(value) ? null : 'must be four numbers of a cubic Bezier curve.'
     case 'spring':
       return isRecord(value) &&
         isInRange(value['duration'], 0.05, spec.maxDuration) &&
@@ -53,17 +66,12 @@ function findProblem(spec: TokenSpec, value: unknown): string | null {
   }
 }
 
-/** The time can't go back, so the first and the third number are from 0 to 1. */
-function isEasing(value: unknown) {
-  return (
-    Array.isArray(value) &&
-    value.length === 4 &&
-    value.every((number, index) => (index % 2 === 0 ? isInRange(number, 0, 1) : isInRange(number, -1, 2)))
-  )
-}
-
 function isInRange(value: unknown, min: number, max: number) {
   return typeof value === 'number' && value >= min && value <= max
+}
+
+function isColor(value: unknown): value is string {
+  return typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {

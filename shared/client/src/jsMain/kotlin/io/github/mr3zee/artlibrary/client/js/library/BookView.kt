@@ -5,14 +5,18 @@ package io.github.mr3zee.artlibrary.client.js.library
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
+import io.github.mr3zee.artlibrary.client.library.UNSAVED_READ_ID
 
 /**
  * A book. The lengths are in millimeters and the colors are `#rrggbb`.
  *
  * @property isPlaceholder the catalog doesn't have the edition of the book
+ * @property coverUrl the large image of the cover. [smallCoverUrl] and [mediumCoverUrl] have the smaller ones. All three
+ * are `null` for a book without a cover.
  * @property binding `CLOTH`, `PAPER`, or `LEATHER`
  * @property ornament `NONE`, `RULES`, `DOUBLE_RULES`, `PANEL`, or `RAISED_BANDS`
  * @property typeface `OLD_STYLE`, `MODERN`, `CONDENSED`, or `GEOMETRIC`
+ * @property variation from 0 to 9999, for the small differences between two books
  * @property ribbon the status, or `null` for a book on the cart
  * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
  * @property reads newest first
@@ -28,6 +32,8 @@ class BookView internal constructor(internal val face: BookFace) {
     val publishDate: String? = face.edition?.publishDate
     val pageCount: Int? = face.edition?.pageCount
     val coverUrl: String? = face.edition?.cover?.coverUrl
+    val smallCoverUrl: String? = face.edition?.cover?.smallUrl
+    val mediumCoverUrl: String? = face.edition?.cover?.mediumUrl
     val thicknessMm: Int = face.look.thicknessMm
     val heightMm: Int = face.look.heightMm
     val widthMm: Int = face.look.widthMm
@@ -37,6 +43,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val ornament: String = face.look.ornament.name
     val typeface: String = face.look.typeface.name
     val authorFirst: Boolean = face.look.authorFirst
+    val variation: Int = face.look.variation
     val ribbon: RibbonView? = face.ribbon?.let(::RibbonView)
     val format: String? = face.format?.name
     val reads: Array<ReadView> = face.reads.map(::ReadView).toTypedArray()
@@ -54,11 +61,15 @@ class RibbonView internal constructor(ribbon: Ribbon) {
     val color: String? = (ribbon as? Ribbon.Custom)?.color?.toString()
 }
 
-/** @property date `2015`, `2015-03`, or `2015-03-14` */
+/**
+ * @property date `2015`, `2015-03`, or `2015-03-14`
+ * @property isSaving the server doesn't have the read yet, so the user can't change or remove it
+ */
 @JsExport
 class ReadView internal constructor(read: BookRead) {
     val id: String = read.id
     val date: String = read.date
     val rating: Int? = read.rating
     val review: String? = read.review
+    val isSaving: Boolean = read.id == UNSAVED_READ_ID
 }

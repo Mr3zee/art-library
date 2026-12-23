@@ -1,0 +1,194 @@
+import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, type IUniform, type Material, type Texture, type WebGLRenderer } from 'three'
+import type { Tokens } from '../../design/schema.ts'
+import type { Area } from '../books/Actor.ts'
+import type { Binding } from '../books/caseGeometry.ts'
+import { Baker } from './bake.ts'
+import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
+import { createEnvironment } from './environment.ts'
+import { createFeatherPicture } from './featherPicture.ts'
+import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
+import { createShelfShadow, createSolidMaterial, type InkUniforms, type ShelfUniforms } from './solidMaterial.ts'
+import { bakeSurfaces } from './surfaces.ts'
+
+const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
+
+export type Materials = ReturnType<typeof createMaterials>
+
+/** Creates all materials of the room and draws their textures. */
+export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
+  const baker = new Baker(renderer)
+  const surfaces = bakeSurfaces(baker, tokens)
+  const environment = createEnvironment(renderer, tokens)
+  const shelves: Record<'bookcase' | 'cart', ShelfUniforms> = {
+    bookcase: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
+    cart: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
+  }
+  const book: BookUniforms = {
+    uAtlas: { value: null },
+    uAtlasTexel: { value: [0, 0] },
+    uClip: { value: [0, 0, 0, 0] },
+    uSpace: { value: 1 },
+    uFocus: { value: new Color(tokens['color.focus']).multiplyScalar(1.4) },
+  }
+  const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkSize: { value: [1, 1] } }
+  const featherPicture = createFeatherPicture()
+  /** The covers of the books on the boards. */
+  const covers: IUniform<Texture | null> = { value: null }
+  const wood = (shelf?: ShelfUniforms) =>
+    createSolidMaterial(
+      {
+        map: surfaces.oak.color,
+        normalMap: surfaces.oak.normal,
+        roughness: tokens['material.wood.roughness'],
+      },
+      { hasRoots: true, wear: tokens['texture.wear.strength'], ...(shelf ? { shelf } : {}) },
+    )
+  const brass = (shelf?: ShelfUniforms) =>
+    createSolidMaterial(
+      {
+        color: tokens['color.brass.base'],
+        metalness: tokens['material.brass.metalness'],
+        roughness: tokens['material.brass.roughness'],
+        normalMap: surfaces.brass.normal,
+      },
+      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, ...(shelf ? { shelf } : {}) },
+    )
+  /** Paper with a printed text. Each sheet shows its own part of the picture. */
+  const paper = (shelf?: ShelfUniforms) =>
+    createSolidMaterial(
+      { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, ...(shelf ? { shelf } : {}) },
+    )
+
+  const all = {
+    wood: wood(),
+    shelfWood: { bookcase: wood(shelves.bookcase), cart: wood(shelves.cart) },
+    brass: brass(),
+    darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
+    shelfBrass: brass(shelves.bookcase),
+    label: paper(shelves.bookcase),
+    tag: paper(),
+    drawerLabel: paper(),
+    counter: paper(),
+    cartCounter: paper(),
+    sign: paper(),
+    note: paper(),
+    indexCard: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
+    ),
+    shelfShadow: { bookcase: createShelfShadow(shelves.bookcase), cart: createShelfShadow(shelves.cart) },
+    wall: createSolidMaterial(
+      { color: tokens['color.wall.base'], roughness: tokens['material.wallpaper.roughness'], normalMap: surfaces.wallpaper.normal },
+      { detail: surfaces.wallpaper.detail, tile: surfaces.wallpaper.tile },
+    ),
+    wainscot: createSolidMaterial(
+      { color: tokens['color.wall.dark'], roughness: tokens['material.paint.roughness'], normalMap: surfaces.paint.normal },
+      { detail: surfaces.paint.detail, tile: surfaces.paint.tile },
+    ),
+    floor: createSolidMaterial(
+      {
+        map: surfaces.oak.color,
+        color: new Color(tokens['color.floor.base']).multiplyScalar(1.6),
+        normalMap: surfaces.oak.normal,
+        roughness: tokens['material.floor.roughness'],
+      },
+      { hasRoots: true, wear: tokens['texture.wear.strength'] },
+    ),
+    endpaper: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink },
+    ),
+    /** The paper on the inner side of the cover. */
+    pastedown: createSolidMaterial(
+      { color: tokens['color.paper.dark'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
+    ),
+    card: createSolidMaterial(
+      { color: tokens['color.paper.card'], roughness: tokens['material.card.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink },
+    ),
+    shade: createShadeMaterial(tokens['color.shadow'], tokens['shadow.strength'] * 0.42),
+    footShade: createShadeMaterial(tokens['color.shadow'], tokens['shadow.strength'], true),
+    /** The dark air behind the book in front of the reader. */
+    veil: new MeshBasicMaterial({ color: tokens['color.shadow'], transparent: true, opacity: 0, depthWrite: false }),
+    focus: createFocusMaterial(tokens['color.focus']),
+    enamel: new MeshPhysicalMaterial({
+      color: tokens['color.shade.base'],
+      roughness: tokens['material.enamel.roughness'] * 1.4,
+      clearcoat: tokens['material.enamel.clearcoat'],
+      clearcoatRoughness: tokens['material.enamel.roughness'] * 0.4,
+      side: DoubleSide,
+    }),
+    enamelRim: new MeshPhysicalMaterial({
+      color: tokens['color.paper.light'],
+      roughness: tokens['material.enamel.roughness'],
+      clearcoat: tokens['material.enamel.clearcoat'],
+      clearcoatRoughness: tokens['material.enamel.clearcoat-roughness'],
+      emissive: tokens['color.light'],
+    }),
+    enamelInside: new MeshStandardMaterial({
+      color: tokens['color.paper.light'],
+      roughness: tokens['material.shade-inside.roughness'],
+      side: DoubleSide,
+      emissive: tokens['color.light'],
+    }),
+    bulb: new MeshStandardMaterial({ color: tokens['color.paper.light'], roughness: tokens['material.bulb.roughness'], emissive: tokens['color.light'] }),
+    halo: createHaloMaterial(tokens['color.light']),
+    brassRing: new MeshStandardMaterial({ color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] }),
+    cord: new MeshStandardMaterial({ color: tokens['color.cord'], roughness: tokens['material.cord.roughness'] }),
+    rubber: new MeshStandardMaterial({ color: tokens['color.rubber'], roughness: tokens['material.rubber.roughness'] }),
+    felt: new MeshStandardMaterial({
+      color: tokens['color.ribbon.dropped'],
+      roughness: tokens['material.felt.roughness'],
+      normalMap: surfaces.cloth.normal,
+      normalScale: new Vector2(0.5, 0.5),
+    }),
+    feather: new MeshStandardMaterial({
+      map: featherPicture,
+      roughness: tokens['material.feather.roughness'],
+      side: DoubleSide,
+      vertexColors: true,
+      alphaTest: 0.4,
+      alphaToCoverage: true,
+    }),
+    cover: {
+      CLOTH: createCoverMaterial('CLOTH', surfaces.cloth, book, tokens, covers),
+      LEATHER: createCoverMaterial('LEATHER', surfaces.leather, book, tokens, covers),
+      PAPER: createCoverMaterial('PAPER', surfaces.paper, book, tokens, covers),
+    },
+    pages: createPagesMaterial(surfaces.pages, book, tokens),
+    ribbon: createRibbonMaterial(book, tokens),
+    bookShadow: createBookShadow(book),
+  }
+  /** A cover for the book in front of the reader, which has its own picture. */
+  const createOwnCover = (binding: Binding, cover: IUniform<Texture | null>) =>
+    createCoverMaterial(binding, surfaces[SURFACE_OF[binding]], book, tokens, cover)
+
+  /** The counter of a lever with its picture. */
+  const counterOf = (area: Area, picture: Texture) => {
+    const material = area === 'bookcase' ? all.counter : all.cartCounter
+    material.map = picture
+    material.needsUpdate = true
+    return material
+  }
+  return {
+    ...all,
+    counterOf,
+    createOwnCover,
+    covers,
+    environment,
+    ink,
+    book,
+    shelves,
+    dispose: () => {
+      baker.dispose()
+      environment.dispose()
+      featherPicture.dispose()
+      for (const value of Object.values(all)) {
+        const materials = 'isMaterial' in value ? [value] : (Object.values(value) as Material[])
+        for (const material of materials) material.dispose()
+      }
+    },
+  }
+}

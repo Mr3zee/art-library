@@ -6,8 +6,9 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
 import io.github.mr3zee.artlibrary.client.js.toViewSource
-import io.github.mr3zee.artlibrary.client.library.BookFace
+import io.github.mr3zee.artlibrary.client.library.BookLocation
 import io.github.mr3zee.artlibrary.client.library.BookRow
+import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.BookcaseState
 import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
 import io.github.mr3zee.artlibrary.client.library.CarryDirection
@@ -34,10 +35,6 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
     JsViewModel<BookcaseView>(model.toViewSource(BookcaseViews()::view)) {
     fun reload() {
         model.reload()
-    }
-
-    fun resize(boardMm: Double, cartBoardMm: Double) {
-        model.resize(boardMm, cartBoardMm)
     }
 
     fun pickUp(itemId: String) {
@@ -101,11 +98,11 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
 /**
  * @property isLoaded the room has a library. It can be out of date when [failure] isn't `null`.
  * @property failure the reason why the last load failed, or `null`
- * @property tallestMm the height of the tallest book of the library, or 0 without books
  * @property heldItemId the book in the hand of the user, or `null`
  * @property isRefused the cart doesn't take the held book, because the book has reads
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
  * @property isDusterInHand the user took the duster from the hook
+ * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
  * @property dustedShelfId the shelf that the duster is over, or `null`
  */
 @JsExport
@@ -113,14 +110,25 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val isLoaded: Boolean = state.shelves.isNotEmpty()
     val isLoading: Boolean = state.loading == Loading.Running
     val failure: String? = (state.loading as? Loading.Failed)?.message
-    val tallestMm: Int = state.tallestMm
+    val shape: ShapeView = ShapeView(state.shape)
     val heldItemId: String? = state.held?.face?.itemId
     val isRefused: Boolean = state.held?.isRefused == true
     val hasTarget: Boolean = state.held?.target != null
     val isDusterInHand: Boolean = state.duster != Duster.OnHook
     val dustedShelfId: String? = (state.duster as? Duster.OverShelf)?.shelfId
     val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
+    val lastPlaced: BookLocationView? = state.lastPlaced?.let(::BookLocationView)
     val notice: NoticeView? = state.notice?.let(::NoticeView)
+}
+
+/** The size of the furniture in millimeters. See `BookcaseShape` in `shared/client`. */
+@JsExport
+class ShapeView internal constructor(shape: BookcaseShape) {
+    val bays: Int = shape.bays
+    val boardMm: Double = shape.boardMm
+    val visibleBoards: Int = shape.visibleBoards
+    val spaceMm: Int = shape.spaceMm
+    val cartBoardMm: Double = shape.cartBoardMm
 }
 
 /**
@@ -148,11 +156,30 @@ class PlacedBookView internal constructor(placed: PlacedBook, val book: BookView
     val leanDegrees: Double = placed.slot.leanDegrees
 }
 
-/** @property number is different for each tidy-up */
+/**
+ * @property rowId the ID of the shelf, or [getCartRowId]
+ * @property board the number of the board in the row, from 0 at the top
+ * @property index the position in [RowView.books]
+ * @property number is different for each time that the user puts a book somewhere
+ */
+@JsExport
+class BookLocationView internal constructor(location: BookLocation) {
+    val itemId: String = location.itemId
+    val rowId: String = (location.place as? ItemPlace.OnShelf)?.shelfId ?: CART_ROW_ID
+    val board: Int = location.board
+    val index: Int = location.index
+    val number: Int = location.number
+}
+
+/**
+ * @property number is different for each tidy-up
+ * @property isSaved the server has the new order
+ */
 @JsExport
 class TidyUpView internal constructor(tidyUp: TidyUp) {
     val shelfId: String = tidyUp.shelfId
     val number: Int = tidyUp.number
+    val isSaved: Boolean = tidyUp.isSaved
 }
 
 /** @property isFromCart the cart shows the text. The other texts are about the whole library. */
@@ -166,24 +193,33 @@ private const val CART_ROW_ID = "cart"
 
 /** Returns the same objects for the rows and the books that didn't change, so React renders only the others. */
 private class BookcaseViews {
-    private var books = emptyMap<String, BookView>()
-    private var rows = emptyMap<ItemPlace, Pair<BookRow, RowView>>()
+    private class CachedRow(val row: BookRow, val view: RowView, val books: Map<String, CachedBook>)
+    private class CachedBook(val placed: PlacedBook, val view: PlacedBookView)
+
+    private var rows = emptyMap<ItemPlace, CachedRow>()
 
     fun view(state: BookcaseState): BookcaseView {
-        val all = state.shelves + state.cart
-        // The held book can be in no row. Its view must survive.
-        books = books + all.flatMap { row -> row.books.map { it.face.itemId to bookView(it.face) } }
-        rows = all.associate { row -> row.place to (row to rowView(row)) }
+        val old = rows
+        rows = (state.shelves + state.cart).associate { row ->
+            row.place to (old[row.place]?.takeIf { it.row === row } ?: cachedRow(row, old))
+        }
         return BookcaseView(
             state,
-            state.shelves.map { rows.getValue(it.place).second }.toTypedArray(),
-            rows.getValue(ItemPlace.Cart).second,
+            state.shelves.map { rows.getValue(it.place).view }.toTypedArray(),
+            rows.getValue(ItemPlace.Cart).view,
         )
     }
 
-    private fun bookView(face: BookFace): BookView = books[face.itemId]?.takeIf { it.face == face } ?: BookView(face)
-
-    private fun rowView(row: BookRow): RowView =
-        rows[row.place]?.takeIf { it.first == row }?.second
-            ?: RowView(row, row.books.map { PlacedBookView(it, books.getValue(it.face.itemId)) }.toTypedArray())
+    private fun cachedRow(row: BookRow, old: Map<ItemPlace, CachedRow>): CachedRow {
+        val before = old[row.place]?.books.orEmpty()
+        val books = row.books.map { placed ->
+            val cached = before[placed.face.itemId]
+            if (cached != null && cached.placed == placed) cached
+            else {
+                val book = cached?.takeIf { it.placed.face === placed.face }?.view?.book ?: BookView(placed.face)
+                CachedBook(placed, PlacedBookView(placed, book))
+            }
+        }
+        return CachedRow(row, RowView(row, books.map { it.view }.toTypedArray()), books.associateBy { it.placed.face.itemId })
+    }
 }

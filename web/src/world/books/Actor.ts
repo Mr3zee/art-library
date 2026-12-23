@@ -1,0 +1,301 @@
+import type { BookView, PlacedBookView } from 'art-library-client'
+import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import { Spring } from '../springs.ts'
+import { bindingOf, depthOf, weightOf } from './bookStyle.ts'
+import type { Binding } from './caseGeometry.ts'
+import { createPose, mixPose, smooth, type Pose } from './pose.ts'
+
+export type Area = 'bookcase' | 'cart'
+
+/** A book on a board. */
+export interface Place {
+  book: BookView
+  placed: PlacedBookView
+  /** The ID of the named shelf or of the cart. */
+  row: string
+  area: Area
+  /** The number of the board from the top of the furniture. */
+  board: number
+  /** The left edge of the foot in the room. */
+  x: number
+}
+
+/** The way of a book between two places. */
+interface Flight {
+  kind: 'move' | 'drop' | 'arrive' | 'leave'
+  from: Pose
+  time: number
+  delay: number
+  duration: number
+  /** How far the book comes out of the shelf, so the books pass in front of each other. */
+  out: number
+}
+
+const RADIANS = Math.PI / 180
+/** The yaw of a book in the hand: the reader sees a part of its cover. */
+const HAND_YAW = -24 * RADIANS
+/** The part of a drop until the book is in front of its place. Then it slides in. */
+const APPROACH = 0.64
+const FALL_MM = 4
+const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
+
+/** A book near the view, with its motions. */
+export class Actor {
+  place: Place
+  binding: Binding
+  mode: 'shelf' | 'hand' | 'flight' = 'shelf'
+  readonly pose = createPose()
+  readonly tip: Spring
+  readonly pull: Spring
+  readonly lean: Spring
+  readonly x: Spring
+  /** The distance from the board while the board of the book moves up or down. */
+  readonly shift: Spring
+  readonly handX: Spring
+  readonly handY: Spring
+  readonly handZ: Spring
+  readonly handYaw: Spring
+  readonly handLean: Spring
+  readonly handTip: Spring
+  /** How much of the picture on the cover and of the text on the spine is visible. */
+  readonly cover: Spring
+  readonly text: Spring
+  readonly ribbon: Spring
+  readonly weight: number
+  /** The flight starts or ends on a board outside of the view, so the furniture cuts the book on its whole way. */
+  isCut = false
+  /** The reader has the book in front of them, so its place is empty. */
+  isAway = false
+  hasFocus = false
+  /** The book is one of many that arrive together, so it makes no sound. */
+  isSilent = false
+  index = 0
+  pageIndex = 0
+  ribbonIndex = -1
+  rest: number
+  private flight: Flight | null = null
+  private lastX = 0
+  private speed = 0
+  private readonly goal = createPose()
+  private readonly stop = createPose()
+
+  constructor(place: Place, floor: number) {
+    const weight = weightOf(place.book)
+    const effect = tokens['motion.weight']
+    const spring = (value: number, precision: number, name: 'motion.pull' | 'motion.settle' | 'motion.swing' | 'motion.follow') =>
+      new Spring(value, precision, tokens[name], weight, effect)
+    this.place = place
+    this.weight = weight
+    this.binding = bindingOf(place.book)
+    this.rest = -depthOf(place.book)
+    this.tip = spring(0, 0.002, 'motion.pull')
+    this.pull = spring(this.rest, 0.2, 'motion.pull')
+    this.lean = spring(place.placed.leanDegrees * RADIANS, 0.0007, 'motion.swing')
+    this.x = spring(place.x, 0.08, 'motion.settle')
+    this.shift = spring(0, 0.08, 'motion.settle')
+    this.handX = spring(place.x, 0.1, 'motion.follow')
+    this.handY = spring(floor, 0.1, 'motion.follow')
+    this.handZ = spring(this.rest, 0.2, 'motion.pull')
+    this.handYaw = spring(0, 0.001, 'motion.settle')
+    this.handLean = spring(0, 0.0007, 'motion.swing')
+    this.handTip = spring(0, 0.002, 'motion.swing')
+    this.cover = new Spring(0, 0.01, FADE)
+    this.text = new Spring(0, 0.01, FADE)
+    this.ribbon = new Spring(0, 0.015, tokens['motion.ribbon'])
+    this.settle(floor)
+  }
+
+  /** Puts the book on its board at once. */
+  settle(floor: number) {
+    this.mode = 'shelf'
+    this.flight = null
+    this.x.jump(this.place.x)
+    this.shift.jump(0)
+    this.lean.jump(this.place.placed.leanDegrees * RADIANS)
+    this.tip.jump(0)
+    this.pull.jump(this.rest)
+    this.readShelf(floor)
+    this.lastX = this.pose.x
+  }
+
+  private readShelf(floor: number) {
+    const { pose } = this
+    const { x, y } = standing(this.lean.value, this.place.book.thicknessMm)
+    pose.x = this.x.value + x
+    pose.y = floor + this.shift.value + y
+    pose.z = this.pull.value
+    pose.tip = this.tip.value
+    pose.lean = this.lean.value
+    pose.yaw = 0
+  }
+
+  /** The place of the book on its board at rest. */
+  private readGoal(floor: number) {
+    const { goal } = this
+    goal.x = this.place.x
+    goal.y = floor
+    goal.z = this.rest
+    goal.tip = 0
+    goal.lean = this.place.placed.leanDegrees * RADIANS
+    goal.yaw = 0
+  }
+
+  take(lift: number) {
+    const { pose } = this
+    this.mode = 'hand'
+    this.flight = null
+    this.handX.jump(pose.x)
+    this.handY.jump(pose.y)
+    this.handZ.jump(pose.z)
+    this.handYaw.jump(pose.yaw)
+    this.handLean.jump(pose.lean)
+    this.handTip.jump(pose.tip)
+    this.handLean.aim(0)
+    this.handTip.aim(0)
+    // A finger pulls the head of the spine first, and the foot follows.
+    this.handTip.push(tokens['motion.tip'] * RADIANS * 9)
+    this.handZ.aim(lift)
+    this.handYaw.aim(HAND_YAW)
+  }
+
+  carryTo(x: number, y: number) {
+    this.handX.aim(x)
+    this.handY.aim(y)
+  }
+
+  /** Sends the book to its place. A new flight starts where the book is now. */
+  fly(kind: Flight['kind'], delay = 0, order = 0) {
+    const { place, pose } = this
+    const reach = Math.min(place.book.widthMm, 150)
+    const seconds = tokens['motion.travel'].duration * (0.85 + this.weight * tokens['motion.weight'] * 0.5)
+    this.mode = 'flight'
+    this.isCut = false
+    this.flight = {
+      kind,
+      from: { ...pose },
+      time: 0,
+      delay,
+      duration: kind === 'move' ? seconds * 2 : seconds * 1.35,
+      out: reach + (order % 3) * 18,
+    }
+    if (prefersReducedMotion()) this.flight.time = Infinity
+  }
+
+  /** The book stays on its board: it only tips, swings, or gets its cover. */
+  get isMotionSmall(): boolean {
+    return this.mode === 'shelf' && this.x.isAtRest && this.shift.isAtRest
+  }
+
+  get isLeaving(): boolean {
+    return this.flight?.kind === 'leave'
+  }
+
+  /**
+   * Moves the book for one frame.
+   *
+   * @returns `rest` when nothing moves, and `landed` for the frame in which a book comes to its board
+   */
+  step(seconds: number, floor: number): 'moving' | 'rest' | 'landed' | 'gone' {
+    const hasNewCover = this.cover.step(seconds)
+    const hasNewText = this.text.step(seconds)
+    let isMoving = hasNewCover || hasNewText
+    let hasLanded = false
+    if (this.mode === 'shelf') {
+      const isTipping = this.tip.step(seconds)
+      const isPulled = this.pull.step(seconds)
+      const isLeaning = this.lean.step(seconds)
+      const isSliding = this.x.step(seconds)
+      const isShifting = this.shift.step(seconds)
+      this.readShelf(floor)
+      isMoving ||= isTipping || isPulled || isLeaning || isSliding || isShifting
+    } else if (this.mode === 'hand') isMoving = this.stepHand(seconds) || isMoving
+    else {
+      const isOver = this.stepFlight(seconds, floor)
+      if (isOver && this.flight?.kind === 'leave') return 'gone'
+      if (isOver) {
+        hasLanded = this.flight?.kind === 'drop' || this.flight?.kind === 'arrive'
+        this.settle(floor)
+      }
+      isMoving = true
+    }
+    const isSwinging = this.stepRibbon(seconds)
+    if (hasLanded) return 'landed'
+    return isMoving || isSwinging ? 'moving' : 'rest'
+  }
+
+  private stepHand(seconds: number): boolean {
+    const moves = [this.handX, this.handY, this.handZ, this.handYaw, this.handLean, this.handTip]
+    let isMoving = false
+    for (const spring of moves) isMoving = spring.step(seconds) || isMoving
+    // The foot stays behind the hand: the book swings with its speed, and a heavy one swings less.
+    const sway = tokens['motion.sway'] * RADIANS
+    const limit = (value: number) => Math.max(-sway, Math.min(sway, value))
+    const softness = 0.00026 * (1.3 - this.weight * 0.6)
+    this.handLean.aim(limit(-this.handX.velocity * softness))
+    this.handTip.aim(limit(this.handY.velocity * softness * 0.8))
+    const { pose } = this
+    pose.x = this.handX.value
+    pose.y = this.handY.value
+    pose.z = this.handZ.value
+    pose.yaw = this.handYaw.value
+    pose.lean = this.handLean.value
+    pose.tip = this.handTip.value
+    return isMoving
+  }
+
+  /** Returns `true` at the end. */
+  private stepFlight(seconds: number, floor: number): boolean {
+    const { flight, pose, goal, stop } = this
+    if (!flight) return true
+    flight.time += seconds
+    const share = Math.min(1, Math.max(0, (flight.time - flight.delay) / flight.duration))
+    this.readGoal(floor)
+    if (flight.kind === 'leave') {
+      Object.assign(stop, flight.from, { z: flight.from.z + 260, y: flight.from.y + 30, yaw: HAND_YAW })
+      mixPose(pose, flight.from, stop, smooth(0, 1, share))
+      return share >= 1
+    }
+    if (flight.kind === 'move') {
+      // The books come out of the shelf, pass in front of each other, and slide back in.
+      const across = smooth(0.24, 0.74, share)
+      mixPose(pose, flight.from, goal, across)
+      const height = smooth(0, 0.26, share) * (1 - smooth(0.7, 1, share))
+      pose.z = pose.z + flight.out * height
+      return share >= 1
+    }
+    // First to the front of the place, then into the gap. The last millimeters are a fall.
+    Object.assign(stop, goal, { z: Math.max(24, flight.from.z * 0.4), y: goal.y + FALL_MM, lean: 0 })
+    if (share < APPROACH) mixPose(pose, flight.from, stop, smooth(0, APPROACH, share))
+    else {
+      const slide = smooth(APPROACH, 0.94, share)
+      mixPose(pose, stop, goal, slide)
+      pose.y = goal.y + FALL_MM * (1 - smooth(0.88, 1, share))
+    }
+    return share >= 1
+  }
+
+  /** The ribbon is a small pendulum on the head of the book. */
+  private stepRibbon(seconds: number): boolean {
+    if (this.ribbonIndex < 0) return false
+    const x = this.pose.x - this.pose.lean * this.place.book.heightMm
+    const speed = seconds > 0 ? (x - this.lastX) / Math.max(seconds, 1 / 240) : 0
+    this.lastX = x
+    const change = speed - this.speed
+    this.speed = speed
+    if (Math.abs(change) > 0.5) this.ribbon.push(-change * RIBBON_PUSH)
+    this.ribbon.value = Math.max(-MAX_SWING, Math.min(MAX_SWING, this.ribbon.value))
+    return this.ribbon.step(seconds)
+  }
+}
+
+/**
+ * A book that leans to the left stands on its left corner, and one that leans to the right stands on its right corner.
+ * The place of a book is its left corner, so it moves up in the second case. Otherwise the book sinks into the board.
+ */
+function standing(lean: number, thickness: number): { x: number; y: number } {
+  return lean >= 0 ? { x: 0, y: 0 } : { x: thickness * (1 - Math.cos(lean)), y: -thickness * Math.sin(lean) }
+}
+
+const RIBBON_PUSH = 0.012
+const MAX_SWING = 0.7

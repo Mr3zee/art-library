@@ -1,0 +1,254 @@
+import { createBookcaseViewModel, createSettingsViewModel } from 'art-library-client'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { loadFonts, tokens } from '../design/design.ts'
+import { gateway } from '../gateway.ts'
+import { setSoundOn, startAudio } from '../sound/player.ts'
+import { useLatest } from '../useLatest.ts'
+import { useViewModel } from '../useViewModel.ts'
+import { spreadOf } from './books/spread.ts'
+import type { Engine } from './Engine.ts'
+import { hasWebGl } from './hasWebGl.ts'
+import { findNeighbor } from './library.ts'
+import { Mirror } from './Mirror.tsx'
+import { hangDuster, putDuster } from './objects/DusterObject.ts'
+import { describeItems, updateBodies } from './objects/index.ts'
+import type { RoomState } from './objects/RoomObject.ts'
+import { Page } from './Page.tsx'
+import { MAX_PIXEL_RATIO } from './quality.ts'
+import { createRoom } from './room.ts'
+import { Stage } from './Stage.tsx'
+import { useAnnouncements } from './useAnnouncements.ts'
+import { useFocus } from './useFocus.ts'
+import { useKeys } from './useKeys.ts'
+import { useNightPicture } from './useNightPicture.ts'
+import { useNotices } from './useNotices.ts'
+import { useOpenBook } from './useOpenBook.ts'
+import { usePointer } from './usePointer.ts'
+import { useQuality } from './useQuality.ts'
+import { useScreen, useSettledRatio } from './useScreen.ts'
+import './world.css'
+
+/** The fonts load at the same time as the first picture of the room. */
+const fonts = loadFonts()
+
+const createBookcase = () => createBookcaseViewModel(gateway)
+
+/**
+ * The room. It gives the state of the view models to the engine, and the inputs of the user to the view models. An object
+ * of the room is in `objects`, and it connects itself.
+ */
+export default function World() {
+  const screen = useScreen()
+  const [view, model] = useViewModel(createBookcase)
+  const [settings, settingsModel] = useViewModel(createSettingsViewModel)
+  const [engine, setEngine] = useState<Engine | null>(null)
+  const [canDraw] = useState(hasWebGl)
+  const [isLost, setIsLost] = useState(false)
+  const quality = useQuality(engine)
+  const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
+  const { announcement, announce } = useAnnouncements(view)
+  const world = useRef<HTMLElement>(null)
+  const focus = useFocus(engine, view, world)
+  const openBook = useOpenBook(engine)
+  const { shown } = openBook
+
+  const { bays, boardMm, visibleBoards, spaceMm, cartBoardMm } = view.shape
+  const room = useMemo(
+    () => createRoom({ bays, boardMm, visibleBoards, spaceMm, cartBoardMm }, tokens),
+    [bays, boardMm, visibleBoards, spaceMm, cartBoardMm],
+  )
+
+  // The empty room is there before the fonts and the library.
+  const [hasFonts, setHasFonts] = useState(false)
+  useEffect(() => {
+    void fonts.then(() => {
+      setHasFonts(true)
+    })
+  }, [])
+  const [isShown, setIsShown] = useState(false)
+  useNightPicture(isShown || !canDraw)
+  const isReady = hasFonts && isShown && view.isLoaded
+
+  // The state goes to the engine before the browser draws. The order matters: the pictures need the density.
+  const { shadowSize } = quality
+  useLayoutEffect(() => {
+    engine?.objects.lamp.setShadowSize(shadowSize)
+  }, [engine, shadowSize])
+  useLayoutEffect(() => {
+    if (hasFonts) engine?.setPixelRatio(settledRatio)
+  }, [engine, hasFonts, settledRatio])
+  useLayoutEffect(() => {
+    if (isReady) engine?.arrange(view)
+  }, [engine, isReady, view])
+  const { onReturned, onLanded } = useLatest({
+    onReturned: (itemId: string) => {
+      openBook.forget()
+      // The mirror is active again after the next render.
+      requestAnimationFrame(() => {
+        focus.focusBook(itemId)
+      })
+    },
+    onLanded: focus.offerFocus,
+  })
+  const { setIsReading } = openBook
+  useEffect(() => {
+    engine?.listen({
+      onRead: setIsReading,
+      onReturned,
+      onLanded,
+      onShown: () => {
+        setIsShown(true)
+      },
+    })
+  }, [engine, onReturned, onLanded, setIsReading])
+
+  useEffect(startAudio, [])
+  useEffect(() => {
+    void setSoundOn(settings.isSoundOn)
+  }, [settings.isSoundOn])
+  useNotices(engine, view, model)
+
+  // The objects of the room. The shelves move without React, and only a new stop renders their values.
+  const [, refresh] = useReducer((count: number) => count + 1, 0)
+  useEffect(() => {
+    engine?.listenToShelves(refresh)
+  }, [engine])
+  const state: RoomState = {
+    engine, view, model, settings, settingsModel, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+  }
+  const items = describeItems(state)
+  useLayoutEffect(() => {
+    engine?.setItems(items)
+  })
+  useEffect(() => {
+    if (engine) updateBodies(engine.objects, state)
+  })
+
+  const { isDusterInHand } = view
+  const isHeld = !!view.heldItemId
+  const isBusy = shown !== null || isDusterInHand || isHeld
+  const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld }, {
+    open: openBook.open,
+    closeBook: openBook.close,
+    pickUp: (itemId) => {
+      model.pickUp(itemId)
+    },
+    carryOver: (rowId, board, offsetMm) => {
+      model.carryOver(rowId, board, offsetMm)
+    },
+    carryAway: () => {
+      model.carryAway()
+    },
+    drop: () => {
+      model.drop()
+    },
+    putBack: () => {
+      model.putBack()
+    },
+    putDuster: (point) => {
+      putDuster(state, point)
+    },
+  })
+
+  // A book in the hand of the keyboard waits in front of its place.
+  useEffect(() => {
+    if (!pointer?.isDragging) engine?.holdInFront(view.heldItemId ?? null)
+  }, [engine, pointer, view])
+
+  const escape = (): boolean => {
+    if (shown) openBook.close()
+    else if (isHeld) {
+      pointer?.cancel()
+      model.putBack()
+    } else if (isDusterInHand) hangDuster({ model, focusItem: focus.focusItem })
+    else return false
+    return true
+  }
+  const carries: Record<string, () => void> = {
+    ArrowLeft: () => { model.carryLeft() },
+    ArrowRight: () => { model.carryRight() },
+    ArrowUp: () => { model.carryUp() },
+    ArrowDown: () => { model.carryDown() },
+    Enter: () => { model.drop() },
+    ' ': () => { model.drop() },
+    // The focus and the boards stay until the book has a place.
+    Tab: () => undefined,
+    PageUp: () => undefined,
+    PageDown: () => undefined,
+  }
+  /** Page Up and Page Down pull the lever, wherever the focus is. */
+  const turnPage = (step: number) => {
+    engine?.travels.bookcase.stepBy(step * room.visibleRows)
+    focus.keepInView()
+  }
+  useKeys((key) => {
+    if (key === 'Escape') return escape()
+    if (shown) return false
+    // The pointer carries its book itself. The page keys then move the boards under it.
+    if (isHeld && !pointer?.isDragging) {
+      carries[key]?.()
+      return key in carries
+    }
+    if (key !== 'PageDown' && key !== 'PageUp') return false
+    turnPage(key === 'PageDown' ? 1 : -1)
+    return true
+  })
+
+  const setInk = useCallback((canvas: HTMLCanvasElement) => engine?.pulled.setInk(canvas), [engine])
+  const hideInk = useCallback(() => engine?.pulled.showInk(false), [engine])
+  const hasScene = canDraw && !isLost
+  return (
+    <main className="world" ref={world} tabIndex={-1}>
+      <h1 className="visually-hidden">Art Library</h1>
+      <p className="visually-hidden" aria-live="polite">
+        <span key={announcement.number}>{announcement.text}</span>
+      </p>
+      {canDraw && (
+        <Stage
+          engine={engine}
+          room={room}
+          pixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio, quality.pixelRatio)}
+          isShown={isShown}
+          onEngine={setEngine}
+          onLost={setIsLost}
+        />
+      )}
+      <Mirror
+        view={view}
+        items={items}
+        tabStops={focus.tabStops}
+        isInert={shown !== null}
+        isVisible={!hasScene}
+        awayId={shown?.itemId ?? null}
+        onOpen={(itemId) => {
+          if (!isBusy) openBook.open(itemId)
+        }}
+        onLift={(itemId) => {
+          if (isBusy) return
+          model.pickUp(itemId)
+          focus.focusRoom()
+        }}
+        onStep={(itemId, step) => {
+          const next = findNeighbor(view, itemId, step)
+          if (!isBusy && next !== null) focus.focusBook(next)
+        }}
+        onFocusBook={focus.onFocusBook}
+        onFocusItem={(name) => {
+          engine?.focusItem(name)
+        }}
+      />
+      {shown && (
+        <Page
+          key={shown.itemId}
+          book={shown}
+          spread={hasScene ? spreadOf(shown, screen.width, screen.height) : null}
+          pixelRatio={settledRatio}
+          isReading={openBook.isReading}
+          onInk={setInk}
+          onSettled={hideInk}
+          onClose={openBook.close}
+        />
+      )}
+    </main>
+  )
+}

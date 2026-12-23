@@ -40,27 +40,52 @@ sealed interface Ribbon {
     data class Custom(val name: String, val color: RgbColor) : Ribbon
 }
 
-internal fun Library.bookFaces(): Map<String, BookFace> {
-    val editions = editions.associateBy { it.id }
-    val statuses = customStatuses.associateBy { it.id }
-    return items.associate { it.id to it.toFace(editions[it.editionId], statuses) }
+/** The faces of one library. It computes only the faces of the items that changed since the last library. */
+internal class BookFaces private constructor(
+    private val shape: BookcaseShape,
+    private val library: Library?,
+    private val items: Map<String, LibraryItem>,
+    private val faces: Map<String, BookFace>,
+) {
+    constructor(shape: BookcaseShape) : this(shape, null, emptyMap(), emptyMap())
+
+    operator fun get(itemId: String): BookFace? = faces[itemId]
+
+    fun update(next: Library?): BookFaces {
+        if (next == null) return BookFaces(shape)
+        val editions = next.editions.associateBy { it.id }
+        val statuses = next.customStatuses.associateBy { it.id }
+        val isSameContext = next.customStatuses == library?.customStatuses
+        val nextFaces = next.items.associate { item ->
+            val edition = editions[item.editionId]
+            val face = faces[item.id]?.takeIf { isSameContext && items[item.id] === item && it.edition == edition }
+            item.id to (face ?: item.toFace(edition, statuses, shape))
+        }
+        return BookFaces(shape, next, next.items.associateBy { it.id }, nextFaces)
+    }
 }
 
-internal fun Library.bookFace(itemId: String): BookFace? = item(itemId)?.let { item ->
-    item.toFace(editions.find { it.id == item.editionId }, customStatuses.associateBy { it.id })
+internal fun Library.bookFace(itemId: String, shape: BookcaseShape): BookFace? = item(itemId)?.let { item ->
+    item.toFace(editions.find { it.id == item.editionId }, customStatuses.associateBy { it.id }, shape)
 }
 
-private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, CustomStatus>) = BookFace(
+/** The face of a book that isn't in the library yet. It looks the same after the user puts it on a shelf. */
+internal fun BookEdition.newBookFace(shape: BookcaseShape) =
+    BookFace(itemId = id, edition = this, look = lookOf(this, id, shape), ribbon = null, format = null, reads = emptyList())
+
+private fun lookOf(edition: BookEdition?, editionId: String, shape: BookcaseShape) = BookLook.of(
+    thicknessMm = edition?.thicknessMm,
+    pageCount = edition?.pageCount,
+    heightMm = edition?.heightMm,
+    dominantColors = edition?.cover?.dominantColors.orEmpty().mapNotNull { RgbColor.parse(it).valueOrNull() },
+    seed = editionId,
+    widthMm = edition?.widthMm,
+).onABoard(shape)
+
+private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, CustomStatus>, shape: BookcaseShape) = BookFace(
     itemId = id,
     edition = edition,
-    look = BookLook.of(
-        thicknessMm = edition?.thicknessMm,
-        pageCount = edition?.pageCount,
-        heightMm = edition?.heightMm,
-        dominantColors = edition?.cover?.dominantColors.orEmpty().mapNotNull { RgbColor.parse(it).valueOrNull() },
-        seed = editionId,
-        widthMm = edition?.widthMm,
-    ),
+    look = lookOf(edition, editionId, shape),
     ribbon = when (val status = status) {
         null -> null
         is StatusRef.BuiltIn -> Ribbon.BuiltIn(status.status)
@@ -71,6 +96,9 @@ private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, Cust
     format = format,
     reads = reads,
 )
+
+/** A very tall book is a little lower than it is, so it fits on the boards. */
+internal fun BookLook.onABoard(shape: BookcaseShape): BookLook = copy(heightMm = heightMm.coerceAtMost(shape.tallestBookMm))
 
 internal fun BookFace.toShelfBook() = ShelfBook(
     itemId = itemId,

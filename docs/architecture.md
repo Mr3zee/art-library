@@ -634,6 +634,30 @@ Rules for the modules:
   instance and on another one have the same answer. `artlibrary.federation.v1` never uses a type of another package of the
   project.
 
+### View models
+
+| View model | World object | Holds |
+|---|---|---|
+| `BookcaseViewModel` | Bookcase, cart, feather duster | The layout, the book in the hand, tidy-up |
+| `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
+| `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
+| `UndoViewModel` | Slip of paper after a removal | The last removal, and the removal of a book |
+| `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
+| `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
+| `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
+
+- `SessionStore` owns the library store, the last removal, and the drafts of one client. The view models use its `api`, so
+  a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
+  the library or creates an object first checks that the cookie still has the same account.
+- `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
+- `UndoStore` shows a removal at once and sends it after 8 seconds. The next change of the library sends it earlier,
+  because the positions in that change don't count the removed object.
+- After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
+  again by itself. When the user tries again, it first looks for the result of the last try.
+- `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
+  size in the hand and on its board.
+- `Messages.kt` has all texts for the user, except for the texts of the checks in `shared/domain`.
+
 ## Data
 
 `library` database:
@@ -704,27 +728,103 @@ The files are in `web/src/design`:
 | `warm-study.design.json` | The default design: a name and a value for each token |
 | `schema.ts` | The type and the range of each token. The TypeScript type of a design comes from it. |
 | `validate.ts` | `findDesignProblems` for a design from a user, and `parseDesign`, which throws |
+| `contrast.ts` | The contrast of two colors, for the validation and for the spines |
+| `design.ts` | `tokens`: the values of the current design. The scene and the sounds read them from here. |
 | `css.ts` | The only code that turns tokens into CSS variables: `size.plank` becomes `--size-plank` |
-| `textures.ts` | The wood, cloth, leather, paper, and plaster textures. The app draws them from the tokens at the start, so there are no image files. |
-| `motion.ts` | The only code that turns motion tokens into Motion transitions. It also applies reduced motion. |
 | `fonts.ts` | The self-hosted fonts that a design can use |
 
 | Token type | Value |
 |---|---|
-| Color | `#rrggbb` |
-| Number | A number in a range, with a unit: `mm`, `px`, `ms`, `deg`, or a ratio |
+| Color | `#rrggbb`. The color of a light has a minimum luminance. |
+| Number | A number in a range, with a unit: `mm`, `px`, `ms`, `deg`, `hz`, or a ratio |
 | Font | The name of a font in `fonts.ts` |
-| Easing | The four numbers of a cubic Bezier curve |
 | Spring | A duration and a bounce, each with a maximum |
 
-- A length in `mm` is a millimeter of the room. The scene computes the number of pixels for one millimeter
-  from the size of the window, and sets it as `--mm` on an element with `data-scale`. The open book has
-  its own scale.
-- A style sheet has no colors, pixels, durations, text sizes, or font names, and a component has no colors,
-  durations, or easings. `pnpm test` in `web` checks it. The code can have proportions, and small lengths in
-  `mm` that give an object its shape.
-- All texts of a spine have a contrast of at least 4.5 (`web/src/book/spineColors.ts`).
-- To add a token, add it to `schema.ts` and to each design file.
+| Group | Sets | Used by |
+|---|---|---|
+| `color.*` | Materials, inks, ribbons, and lights | `world/materials`, the pictures of the texts, and CSS |
+| `material.*` | The roughness, the metalness, the sheen, and the clear coat | `world/materials/materials.ts` and `bookMaterial.ts` |
+| `texture.*` | The strength and the size of the patterns | `world/materials/surfaces.ts` |
+| `light.*`, `shadow.*` | The lamp, the night, the light from the room, the shadows, and the exposure | `world/objects/LampObject.ts` and `world/materials/environment.ts` |
+| `font.*`, `size.*-text`, `size.page-*` | The texts | The pictures of the texts, and CSS |
+| `size.*`, `radius.*` | The shape of the furniture | `world/room.ts` and `world/objects/furniture.ts` |
+| `scene.*` | The lens of the camera and the smallest readable text | `world/framing.ts` and `world/CameraRig.ts` |
+| `motion.*` | The springs, the times, and the distances of the motions | `world/springs.ts` and the objects |
+| `sound.*` | The volume and the character of the sounds | `sound/recipes.ts` |
+
+Validation:
+
+- A value out of its range, a missing token, and an unknown token make a design invalid.
+- The ranges of the lights have minimums that keep the spines readable, also with all of them at the minimum.
+- The ink of the print and of the pen has a contrast of at least 4.5 on each paper.
+- All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
+- `nightRoom.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
+
+How the tokens become a room:
+
+- Materials: `surfaces.ts` draws the patterns one time on the graphics card. There are no image files. A length in `mm`
+  is a millimeter of the room, so a pattern has the same size on each screen.
+- Light: the lamp is the only key light, at the upper right. With the lamp off, the same light is the moon at the left.
+  An environment picture from the light tokens gives the metal its reflections.
+- Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
+  `springs.ts` also applies reduced motion.
+- Sound: the recipes are filtered noise and low tones. There are no sound files.
+- CSS: only the open book and the plain list use it. The open book sets `--mm`, the pixels for one millimeter, on its
+  element with `data-scale`.
+
+A style sheet has no colors, pixels, durations, text sizes, or font names, and a component has no colors or durations.
+`pnpm test` in `web` checks it. The code can have proportions, and small lengths in `mm` that give an object its shape.
+
+To add a token, add it to `schema.ts` and to each design file.
+
+`SettingsStore` in `shared/client` keeps the settings of a device, for example the switch for the sounds. Each platform
+gives it a `SettingsStorage`: the web app uses `localStorage`.
+
+## Scene
+
+The web app draws the room with three.js (T-074). The code is in `web/src/world`.
+
+| Part | Does |
+|---|---|
+| `World.tsx` and its hooks | Give the state of the view models to the engine, and the inputs of the user to the view models |
+| `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
+| `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
+| `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
+| `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
+| `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
+| `PointerControl.ts` | Turns the mouse and the finger into actions |
+| `Mirror.tsx` | The DOM mirror |
+| `testHook.ts` | The test hook |
+
+Engine and React:
+
+- React renders when the state of a view model changes. A motion doesn't go through React.
+- The engine lives as long as the shape of the room. A new size of the window changes only the camera (T-078).
+- The view models own the places of the books. The engine shows a change of a place as one motion.
+
+Frames:
+
+- `Motor` in `springs.ts` has all motions. It asks for a frame while something moves, and a room at rest draws nothing.
+- A small motion, such as the tip of a book, has at most about 60 frames in a second, also on a faster screen.
+- Only the books near the view have an actor. All books are five draw calls.
+- The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
+- A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
+  the large one.
+- `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
+
+DOM mirror (T-075):
+
+- Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
+  visible, and the scene shows the focus.
+- The mirror and the pointer use the same items, so an object has the same name and action for both.
+- Without WebGL, the mirror is a visible list.
+- A text that the user reads or types is a DOM layer over the 3D page, for example the library card (`Page.tsx`).
+
+Test hook:
+
+- With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
+  pixels in front of the furniture, and the number of the frames.
+- `pnpm test:scale` uses it to check the scene with 2,000 books.
 
 ## Federation (milestone 2)
 

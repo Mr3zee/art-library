@@ -1,0 +1,134 @@
+import { expect } from '@playwright/test'
+import { findProblems, lift, NIGHTLY, open, places, pointOf, rest, test, WINDOWS } from './room.ts'
+
+test('the text of the open book is on its pages at each size of the window', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const { x, y } = await pointOf(page, 'Foundation')
+  await page.mouse.click(x, y)
+  const book = page.getByRole('dialog', { name: 'Foundation' })
+  await expect(book).toHaveAttribute('data-ready', 'true')
+  for (const [width, height] of WINDOWS) {
+    await page.setViewportSize({ width, height })
+    await rest(page)
+    const { card, title, tab, dialog, group } = await page.evaluate(() => {
+      const boxOf = (selector: string) => {
+        const { left, right, top, bottom } = document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect()
+        return { left, right, top, bottom }
+      }
+      return { card: boxOf('.page-card'), title: boxOf('.page-title'), tab: boxOf('.page-tab'), dialog: boxOf('.page'), group: window.room.openBook }
+    })
+    const name = `${String(width)}x${String(height)}`
+    expect(dialog.left >= -1 && dialog.right <= width + 1 && dialog.top >= -1 && dialog.bottom <= height + 1, name).toBe(true)
+    if (!group) throw new Error('There is no open book.')
+    // The fold of the 3D book, and the middle of the card on its page.
+    expect(Math.abs(group.fold - (dialog.left + dialog.right) / 2), name).toBeLessThan(2)
+    expect(Math.abs(group.top - dialog.top), name).toBeLessThan(2)
+    expect(Math.abs((card.left + card.right) / 2 - (dialog.left + group.fold) / 2), name).toBeLessThan(2)
+    expect(title.left >= group.fold - 2 && tab.right <= dialog.right + 1, name).toBe(true)
+  }
+})
+
+test('the duster sorts a shelf, and all books come to their boards', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page)
+  await page.locator('[data-object="duster"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('menu', { name: 'Sort the shelf Mixed' })).toBeVisible()
+  await page.keyboard.press('ArrowDown')
+  await expect(page.getByRole('menu', { name: 'Sort the shelf The long shelf' })).toBeVisible()
+  await expect(page.getByRole('menuitem', { name: 'Author' })).toBeFocused()
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Enter')
+  await expect(page.locator('[aria-live]')).toContainText('The long shelf is tidy.')
+  await expect(page.locator('[data-object="duster"]')).toBeFocused()
+  await rest(page)
+  expect(await findProblems(page)).toEqual([])
+})
+
+test('the sounds play into a volume of 0, and the bell closes the audio', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const audio = () =>
+    page.evaluate(() => {
+      const contexts = Reflect.get(window, 'audioContexts') as AudioContext[]
+      return { isSilent: Reflect.get(window, 'silent') === true, states: contexts.map((context) => context.state) }
+    })
+  expect(await audio()).toEqual({ isSilent: true, states: [] })
+  const { x, y } = await page.evaluate(() => window.room.object('bell') ?? { x: 0, y: 0 })
+  await page.mouse.click(x, y)
+  const sounds = page.getByRole('switch', { name: 'Sounds' })
+  await expect(sounds).not.toBeChecked()
+  await expect.poll(async () => (await audio()).states.every((state) => state === 'closed')).toBe(true)
+  await page.mouse.click(x, y)
+  await expect(sounds).toBeChecked()
+  await expect.poll(async () => (await audio()).states.length).toBeGreaterThan(0)
+})
+
+test('the lamp turns off, and the next visit remembers it', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const lamp = page.getByRole('switch', { name: 'Lamp' })
+  await expect(lamp).toBeChecked()
+  const { x, y } = await page.evaluate(() => window.room.object('lamp') ?? { x: 0, y: 0 })
+  await page.mouse.click(x, y)
+  await expect(lamp).not.toBeChecked()
+  await rest(page)
+  expect(await page.evaluate(() => window.room.isLampOn)).toBe(false)
+  await page.reload()
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await expect(lamp).not.toBeChecked()
+  await lamp.press('Enter')
+  await expect(lamp).toBeChecked()
+})
+
+test('the room comes back after the graphics card stops', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const before = await places(page)
+  await page.evaluate(() => {
+    const extension = window.room.engine.renderer.getContext().getExtension('WEBGL_lose_context')
+    Object.assign(window, { extension })
+    extension?.loseContext()
+  })
+  await expect(page.locator('.mirror-visible')).toBeVisible()
+  await page.evaluate(() => {
+    const extension = Reflect.get(window, 'extension') as WEBGL_lose_context | null
+    extension?.restoreContext()
+  })
+  await expect(page.locator('.mirror-visible')).toHaveCount(0)
+  await page.waitForFunction(() => window.room.books.length > 0 && !window.room.isMoving)
+  expect(await places(page)).toEqual(before)
+})
+
+test('without WebGL, the library is a list that opens its books', { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...values: unknown[]) {
+      return values[0] === 'webgl2' ? null : original.apply(this, values)
+    } as typeof HTMLCanvasElement.prototype.getContext
+  })
+  await page.goto('/')
+  const button = page.getByRole('button', { name: 'Hyperion by Dan Simmons' })
+  await expect(button).toBeVisible()
+  await button.click()
+  const book = page.getByRole('dialog', { name: 'Hyperion' })
+  await expect(book.getByText('Bantam Books')).toBeVisible()
+  await book.getByRole('button', { name: 'Put back' }).click()
+  await expect(book).toHaveCount(0)
+})
+
+test('a book in the hand goes back when the graphics card stops', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const before = await places(page)
+  await lift(page, await pointOf(page, 'Neuromancer'))
+  await page.mouse.move(400, 420, { steps: 4 })
+  await page.evaluate(() => {
+    const extension = window.room.engine.renderer.getContext().getExtension('WEBGL_lose_context')
+    extension?.loseContext()
+    setTimeout(() => extension?.restoreContext(), 500)
+  })
+  await expect(page.locator('.mirror-visible')).toBeVisible()
+  await expect(page.locator('.mirror-visible')).toHaveCount(0)
+  await page.waitForFunction(() => window.room.books.length > 0 && !window.room.isMoving)
+  expect(await page.evaluate(() => window.room.books.some(({ mode }) => mode === 'hand'))).toBe(false)
+  expect(await places(page)).toEqual(before)
+  await page.mouse.up()
+  await rest(page)
+  expect(await places(page)).toEqual(before)
+})
