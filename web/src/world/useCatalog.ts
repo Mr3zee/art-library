@@ -77,6 +77,14 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     }
   }, [engine, drawer, isPlacing, isListRunning])
 
+  // The books of a stopped graphics card don't fly on.
+  useEffect(
+    () => () => {
+      setIsInUse(false)
+    },
+    [engine],
+  )
+
   const close = () => {
     setIsOpen(false)
   }
@@ -95,7 +103,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
   })
   const { problem } = undo
   const found = lastAdded && !problem ? findBook(view, lastAdded.itemId) : null
-  const added: AddedBook | null = lastAdded && found && { ...lastAdded, text: `${found.placed.book.title} is on ${rowName(found.row)}.`, windowMillis: UNDO_MS }
+  const added: AddedBook | null = lastAdded && found && { ...lastAdded, text: `${found.placed.book.title} is on ${found.row === view.cart ? rowName(found.row) : `the shelf ${rowName(found.row)}`}.`, windowMillis: UNDO_MS }
   const side: CardSide = chosenSide === 'hand' && (!catalog.manual || catalog.inHand) ? 'find' : chosenSide
   // The card is in the drawer while the server puts its book into the library. After a failure it comes back.
   const isCardOut = isOpen && !isPlacing

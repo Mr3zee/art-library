@@ -51,6 +51,7 @@
 }
 
 /* The rows cut everything outside of them. */
+.paper .targets button:focus-visible,
 .paper .ribbon-pick:focus-visible {
   outline-offset: -0.14em;
 }
@@ -642,12 +643,16 @@
 }
 
 .catalog-fields input {
-  font-size: calc(var(--size-slip-text) * 0.9);
+  height: 1.12em;
+  font-size: calc(var(--size-slip-text) * 0.86);
+  line-height: 1.05;
 }
 
 .catalog-picture {
   position: relative;
   grid-area: 1 / 10 / 4 / 13;
+  /* A high picture doesn't make the lines beside it higher. */
+  contain: size;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -721,4 +726,9 @@
   color: var(--color-ink-pencil);
   font-family: var(--font-print);
   line-height: 1.15;
+}
+
+/* The foot of the card has less light than the other papers. */
+.catalog-text footer .paper-word[data-quiet='true']:not(:hover) {
+  color: var(--color-ink-print);
 }

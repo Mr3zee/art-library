@@ -194,6 +194,9 @@ export default function World() {
   const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld }, {
     open: openOnly,
     closeBook,
+    leave: () => {
+      catalog.close()
+    },
     pickUp: (itemId) => {
       model.pickUp(itemId)
     },
@@ -344,7 +347,7 @@ export default function World() {
         view={card}
         model={cardModel}
         shelves={shelves}
-        rect={catalogRect(framing, room, catalog.drawer)}
+        rect={catalogRect(framing, room, catalog.drawer, card.list?.isRunning ? (engine?.plan.sections.find(({ row }) => row.id === card.list?.rowId)?.bay ?? null) : null)}
         onShowBook={(itemId) => {
           catalog.close()
           engine?.reveal(itemId)

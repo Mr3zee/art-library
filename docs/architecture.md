@@ -942,16 +942,24 @@ Papers in front of the reader:
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
   read. The inks change in the dark moment between the two lights.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
-- `UndoSlip` shows each removal, each move of a shelf by hand, and each problem of the view models. It lies beside the
+- `UndoSlip` shows each removal, each move of a shelf by hand, each single new book, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
   after a new start of the graphics card too.
 - A removed book is in the mode `crate` of its `Actor` until the slip ends. It isn't in the layout of the library then.
+- `CatalogCard` is the index card of an open drawer. Its home is the drawer. It has one size for all its texts, so a new
+  text needs no new paper. The found books are a second paper on it (`ResultCards`), and `CardPile` shows the progress of
+  a list. While a list fills a shelf, the card stands in front of the other half of the bookcase.
+- `useCatalog` connects the drawer, the card, and the way of the new book. The drawer stays open until the last book is
+  out of it (`onDrawerFree`).
+- A new book starts in the drawer, small enough for it, and `uDrawer` cuts the part of the book below the edge of the
+  drawer. A list starts one book each `motion.emerge-pause`.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
 Test hook:
 
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
-  pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail.
+  pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail,
+  and `failNextLookup` makes the next lookup or search fail.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
 
 ## Federation (milestone 2)
