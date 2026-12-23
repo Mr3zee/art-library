@@ -150,6 +150,13 @@ for (const isOn of [true, false]) {
     await expect(unfinished).toHaveCount(0)
     const book = await openBook(page, 'Foundation')
     await look('book')
+    await book.getByRole('button', { name: 'Private note', exact: true }).click()
+    await look('empty private note')
+    // The page was hidden for the picture, so the field has no focus.
+    await book.getByRole('textbox', { name: 'Private note' }).fill('Bob has it')
+    await book.getByRole('button', { name: 'Write it down' }).click()
+    await expect(book.getByRole('button', { name: /^Change the private note/ })).toBeEnabled()
+    await look('book with a private note')
     await book.getByRole('button', { name: 'Write a line' }).click()
     await look('empty form')
     await book.getByRole('textbox', { name: 'Date read' }).fill('3/4/15')
