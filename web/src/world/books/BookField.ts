@@ -211,8 +211,8 @@ export class BookField {
           this.launch(actor)
           continue
         }
-        // The library can change again while a book is on its way back into the drawer.
-        if (actor.isStored) continue
+        // The library can change again while a book is on its way back into the drawer or away.
+        if (actor.isStored || actor.isGoingAway) continue
         if (returning?.itemIds.has(itemId) && (actor.isEmerging || this.boards.isInView(actor.place))) {
           stored.push(actor)
           continue
@@ -268,8 +268,8 @@ export class BookField {
       this.launch(actor)
     })
     if (heldId !== null && heldId !== held) this.lift(heldId)
-    // The new books are beside each other, so they share a lane. It is in front of the one of the hand.
-    const lane = arriving[0] ? this.nextLane(arriving[0]) : 1
+    // The new books are beside each other, so they share a lane. It is behind the hand, which can stay where it is.
+    const lane = arriving[0] ? this.nextLane(arriving[0], this.held) : 1
     for (const actor of arriving) {
       actor.setLane(lane)
       actor.arrive(this.floorOf(actor.place), 0, true)
@@ -308,7 +308,7 @@ export class BookField {
     if (landings.some((place) => !this.isStill(place.area) || !this.boards.isInView(place))) return false
     if (isGroup && active.some((actor) => (actor.mode === 'hand' ? !actor.isInLane : actor.isRiding || !actor.isAtCrate))) return false
     // The hand gives way to a group, new books wait in a lane, and a book from the crate is near the hook. The duster is in front of them.
-    if (hasArrivals && this.nextLane(null) > LAST_LANE) return false
+    if (hasArrivals && !this.isHandInFront(null, this.held)) return false
     if ((hasArrivals || isGroup) && AREAS.some((area) => !this.isStill(area))) return false
     if ((hasArrivals || hasReturn || (isGroup && active.some((actor) => actor.mode === 'hand'))) && !this.isWayFree(FRONT_MM + (LAST_LANE + 1) * LANE_MM, false)) return false
     const taken = heldId === null || heldId === this.heldId ? undefined : this.boards.of(heldId)
@@ -440,16 +440,20 @@ export class BookField {
     this.wake(held)
   }
 
-  /** A book over the drawer takes its lane. The book in the hand is in front of it, because the hand can go anywhere. */
-  private leaveDrawer(actor: Actor): boolean {
-    const { held } = this
+  /** There is a lane for new books behind the hand. The hand moves to the front for that. */
+  private isHandInFront(actor: Actor | null, held: Actor | null): boolean {
     const lane = this.nextLane(actor, held)
     if (held && held.lane <= lane && lane < LAST_LANE) {
       held.setLane(lane + 1)
       this.wake(held)
     }
-    if (held && (held.lane <= lane || !held.isInLane)) return false
-    if (lane > LAST_LANE || !this.isColumnFree(actor) || !this.isWayFree(FRONT_MM + (lane + 1) * LANE_MM, false)) return false
+    return lane <= LAST_LANE && (!held || (held.lane > lane && held.isInLane))
+  }
+
+  /** A book over the drawer takes its lane. The book in the hand is in front of it, because the hand can go anywhere. */
+  private leaveDrawer(actor: Actor): boolean {
+    const lane = this.nextLane(actor, this.held)
+    if (!this.isHandInFront(actor, this.held) || !this.isColumnFree(actor) || !this.isWayFree(FRONT_MM + (lane + 1) * LANE_MM, false)) return false
     actor.setLane(lane)
     return true
   }

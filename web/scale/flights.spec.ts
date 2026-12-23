@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { isbnOf, open, press, rest, slip, test } from './room.ts'
 
 const MATILDA = '9780142410370'
@@ -8,6 +9,10 @@ interface Flight {
   frames: number
   /** The way of the drawer in millimeters, at the first and at the last frame in which a book is lower than its edge. */
   least: number
+  /** The slip was there while new books were still in the drawer. */
+  isSlipEarly: boolean
+  /** The most books that waited in the drawer at the same time. */
+  waiting: number
 }
 
 const drawer = (page: Page) => page.locator(`[data-object="drawer-${String(DRAWER)}"]`)
@@ -16,7 +21,7 @@ const drawer = (page: Page) => page.locator(`[data-object="drawer-${String(DRAWE
 async function watch(page: Page) {
   await page.evaluate((index) => {
     const known = ((window as unknown as { known?: Set<string> }).known ??= new Set(window.room.boards.keys()))
-    const flight: Flight = { frames: 0, least: Infinity }
+    const flight: Flight = { frames: 0, least: Infinity, isSlipEarly: false, waiting: 0 }
     window.room.watchCollisions()
     Object.assign(window, { flight })
     let last = -1
@@ -25,6 +30,8 @@ async function watch(page: Page) {
       requestAnimationFrame(look)
       if (window.room.frames === last) return
       last = window.room.frames
+      flight.waiting = Math.max(flight.waiting, (window.room.engine.field as unknown as { queue: Map<string, unknown> }).queue.size)
+      if (window.room.engine.hasBooksInDrawer && document.querySelector('.slip:not([inert])')) flight.isSlipEarly = true
       const fresh = window.room.books.filter(({ itemId, mode }) => !known.has(itemId) && mode !== 'shelf')
       if (fresh.length === 0) return
       flight.frames++
@@ -108,15 +115,29 @@ test('Control Z takes a new book back into the open drawer', async ({ page }) =>
   expect(contacts).toEqual([])
 })
 
+/** More than 10 of these books wait in the drawer, so the faster pace of a long list applies. */
+const LIST = 14
+/** The longest time for a list: its books overlap on their ways, and here each one waits for the end of the one before it. */
+const listMs = (books: number) => books * design.tokens['motion.emerge']
+
 test('the books of a list go through nothing on their way to the cart and back', async ({ page }) => {
   await open(page)
   await press(page, `drawer-${String(DRAWER)}`)
   await page.getByRole('button', { name: /a list/i }).first().click()
-  await page.locator('.catalog-card:not([inert]) textarea').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
+  await page.locator('.catalog-card:not([inert]) textarea').fill(Array.from({ length: LIST }, (_, index) => isbnOf(index)).join('\n'))
   const there = await watch(page)
   await choice(page, /on the (wishlist )?cart/i).click()
-  await expect(slip(page)).toContainText('40 new books', { timeout: 60_000 })
-  expect((await there()).contacts).toEqual([])
+  // The books come with the answers of the server, and the last one leaves the drawer after its answer.
+  await page.waitForFunction((count) => {
+    const { known } = window as unknown as { known: Set<string> }
+    return [...window.room.boards.keys()].filter((itemId) => !known.has(itemId)).length === count && !window.room.engine.hasBooksInDrawer
+  }, LIST, { timeout: listMs(LIST) })
+  await expect(slip(page)).toContainText(`${String(LIST)} new books`)
+  await rest(page)
+  const out = await there()
+  expect(out.contacts).toEqual([])
+  expect(out.isSlipEarly).toBe(false)
+  expect(out.waiting).toBeGreaterThan(10)
   const back = await watch(page)
   await slip(page).getByRole('button', { name: 'Take the list back' }).click()
   await expectGone(page)
