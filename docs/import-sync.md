@@ -286,8 +286,8 @@ step has to be measured with real files before someone builds it.
   punctuation. The year, the publisher, the page count, and the language select one of several editions.
 - The limits for "similar" come from tests with sample files.
 - The user can change the edition of each book. The answer stays for later runs.
-- A bulk action takes "sure" and "likely" books, and books without a candidate. Only "unsure" books stay in the crate until
-  the user answers (P-077).
+- A bulk action takes "sure" and "likely" books. "Unsure" books and books without a candidate stay in the crate until the
+  user answers for each book (P-077, P-088).
 
 ### Editions and works
 

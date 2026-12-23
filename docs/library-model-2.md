@@ -391,26 +391,24 @@ Details of A:
 
 ### The sticker on the spine
 
-The room is about 1,370 mm wide, so 1 mm is about 1 pixel in a window with 1,440 pixels. The sticker has text of at most
-7.8 mm. Smaller digits for a longer number aren't legible at this distance, so the sticker changes its shape and keeps the
-size of its digits.
+The sticker shows the whole part of the rating as a number, with a ring around the number (P-083). The filled part of the
+ring shows the quarters.
 
-| Rating | Spine | Sticker |
-|---|---|---|
-| Whole | Each | As today: upright, at most 13 × 13 mm |
-| With a quarter | 22 mm or thicker | Upright, 19 × 13 mm, one line |
-| With a quarter | Thinner than 22 mm | Turned: the text runs from the top to the bottom, as the title of the spine |
+| Rating | Ring |
+|---|---|
+| Whole, such as 8 | A thin empty ring |
+| 8.25 | One quarter of the ring is filled |
+| 8.5 | One half of the ring is filled |
+| 8.75 | Three quarters of the ring are filled |
 
-- In the typewriter font, `8.75` is 2.04 times as wide as its size, and `8.5` is 1.49 times as wide.
-- A turned sticker on a spine of 12 mm or more has text of 7.8 mm and is 19 mm long.
-- On the thinnest spine (6 mm), the sticker is 4.4 mm wide. The text has 3.8 mm, the same as a whole number today, and the
-  sticker is 11 mm long.
-- `spineLayout` reserves the space of the sticker at the foot of the spine. The space is 20 mm today. A turned sticker
-  needs its length plus 7 mm, so the title gets shorter by up to 6 mm.
-- A small sticker is legible only when the book is near. The label of the book in the DOM mirror and the open book have the
-  same text.
+- Each sticker has the ring, so all stickers have one shape and one size.
+- The fill starts at the top and goes clockwise.
+- The number keeps the size of today, because the sticker never holds more than two digits.
+- The filled part and the empty part of the ring need a contrast that is visible from the distance of the room, with the
+  lamp on and off. On the thinnest spine (6 mm) the ring is about 4.4 mm wide.
+- The label of the book in the DOM mirror and the open book have the complete number, such as `8.75`.
 
-These sizes are computed, not seen. The step L2b checks them in screenshots with 1 and 2 device pixels for each CSS pixel.
+The step L2b checks the ring in screenshots with 1 and 2 device pixels for each CSS pixel.
 
 ### The date line
 
@@ -496,58 +494,22 @@ because the JavaScript types change.
 | Step | Content | Needs | Tests that must exist |
 |---|---|---|---|
 | L2a. Stamp with the quarter wheel | The wheel, the oval print, keys, screen reader, sound | L1a | Each of the 37 values by mouse, touch, and keyboard. The wheel on 10. Fast turns save only the last value. Reduced motion. |
-| L2b. Sticker | The turned and the wide sticker, the space on the spine | L1c | Screenshots of spines with 6, 12, 22, and 40 mm and the ratings 8, 8.5, 8.75, and 10, with 1 and 2 device pixels. The scene with 2,000 books keeps its frame time (P-030). |
+| L2b. Sticker | The number with the ring, the fill for the quarters | L1c | Screenshots of spines with 6, 12, 22, and 40 mm and the ratings 8, 8.25, 8.5, 8.75, and 10, with 1 and 2 device pixels, with the lamp on and off. The scene with 2,000 books keeps its frame time (P-030). |
 | L2c. Lines of the card | The date of today, "No date", the empty date line, the line "Not finished" with its form and undo | L1b, L1c, L2a | The two pencil lines for each status. The order of the lines after a save. The focus after each action. |
 | L2d. Folded note | The sheet, its corner in the pocket, the draft | L1d | The corner is there only with notes. The note on a book of the cart. The room of a friend has no corner. |
 
 L2b and L2d can run at the same time as L2a. Each step ends with a check in Firefox, Safari, and Chrome (P-040).
 
-## Questions for the stakeholder
+## Answers of the stakeholder
 
-The first option of each question is the recommended default.
+The stakeholder answered the questions of this design on 2026-12-24. The answers are the rows P-082 to P-088 of the
+[decision log](DECISIONS.md).
 
-**1. A dropped book with a rating gets a finished read later. What happens to the old rating?**
-
-| Option | Consequence |
+| Question | Answer |
 |---|---|
-| **A. It stays as the first line "Not finished". The sticker shows the rating of the latest read.** | No text gets lost. The card shows how the opinion changed. |
-| B. The first read takes over the rating and the review | One line on the card. The user edits the old text or writes over it. |
-| C. As A, but the sticker shows the old rating while the status is dropped | It fits a second try that failed. The sticker then depends on the ribbon. |
-
-**2. How does the user stamp a quarter?**
-
-| Option | Consequence |
-|---|---|
-| **A. A brass wheel on the stamp with four faces** | A whole rating is one press. A quarter needs a turn and a press. |
-| B. The stamp slides along a scale with marks | One movement, but very small places |
-| C. A turn of the stamp while it is down | The most physical way, but nothing shows it |
-
-**3. Where are the private notes?**
-
-| Option | Consequence |
-|---|---|
-| **A. On a folded note in the pocket of the book** | Clearly separate from the reviews. A corner shows that the note exists. |
-| B. On the back of the library card | A part of the card, but not visible from the front |
-
-**4. Is a read without a date the oldest or the newest one?**
-
-| Option | Consequence |
-|---|---|
-| **A. The oldest** | An old read that the user adds later doesn't change the sticker of a book with a dated read. |
-| B. The newest | A read that the user just wrote changes the sticker. Many imported books then show an old rating. |
-
-**5. Do friends see the rating and the review of a book that isn't finished?**
-
-| Option | Consequence |
-|---|---|
-| **A. Yes, with the switches for ratings and reviews** | One rule for all ratings. The owner hides a single book when necessary. |
-| B. Only with a fifth switch | More control, and one more choice before the first friendship |
-| C. No | Private by default, but the sticker of the owner and of the friend differ |
-
-**6. How does a thin spine show 8.75?**
-
-| Option | Consequence |
-|---|---|
-| **A. The sticker turns, and the text runs along the spine** | The digits have the size of today. Whole ratings stay upright, so a shelf has both directions. |
-| B. The sticker stays upright with two lines, `8` and `.75` | One direction, but the second line isn't legible from the distance of the room |
-| C. The sticker shows `8` and a short bar for the quarters | Legible from far, but the user must learn the bar |
+| A dropped book with a rating gets a finished read later. What happens to the old rating? | It stays as the line "Not finished". The sticker shows the rating of the latest read. |
+| How does the user stamp a quarter? | With a brass wheel on the stamp. |
+| Where are the private notes? | On a folded note in the pocket of the library card. |
+| Is a read without a date the oldest or the newest? | The oldest. |
+| Do friends see the rating and the review of a book that isn't finished? | Yes, with the existing switches for ratings and reviews. |
+| How does a spine show 8.75? | The whole number with a ring. The filled part of the ring shows the quarters. |
