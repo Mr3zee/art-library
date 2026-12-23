@@ -1,6 +1,9 @@
 package io.github.mr3zee.artlibrary.allinone
 
+import io.github.mr3zee.artlibrary.common.Environment
+import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TelemetryRecorder
+import io.github.mr3zee.artlibrary.common.TrustedProxies
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -26,9 +29,13 @@ private const val SEARCH = "canarysearch"
 private const val STATE = "canarystate"
 private const val BAGGAGE = "canarybaggage"
 private const val DATABASE_PASSWORD = "canarydbpassword"
+private const val ADDRESS = "203.0.113.77"
+private const val NETWORK = "2001:db8:c1c1:"
 
 /** A trace ID that the browser selects. */
 private val TRACE = "ab".repeat(16)
+
+private val PROXIES = TrustedProxies.fromEnvironment("PROXIES", Environment(mapOf("PROXIES" to LOOPBACK)))
 
 /** Sends marked values through all services and looks for them in the export and on the console. */
 class TelemetryPrivacyTest {
@@ -38,11 +45,12 @@ class TelemetryPrivacyTest {
     private val secrets = linkedMapOf(
         "user agent" to AGENT, "password" to SECRET, "search text" to SEARCH, "trace state" to STATE,
         "baggage" to BAGGAGE, "database password" to DATABASE_PASSWORD, "trace ID" to TRACE,
+        "address" to ADDRESS, "IPv6 network" to NETWORK,
         // The export has the bytes of the ID.
         "bytes of the trace ID" to "\u00ab".repeat(16),
     )
 
-    private inner class Browser(private val url: String) {
+    private inner class Browser(private val url: String, private val address: String) {
         var cookie = ""
 
         fun send(method: String, path: String, body: Any? = null, type: String = "application/json", expected: IntRange = 200..299): JsonElement? {
@@ -53,7 +61,7 @@ class TelemetryPrivacyTest {
             }
             val request = HttpRequest.newBuilder(URI("$url$path")).method(method, publisher)
                 .header("User-Agent", AGENT).header("traceparent", "00-$TRACE-${"cd".repeat(8)}-01").header("baggage", "who=$BAGGAGE")
-               .header("tracestate", "a=$STATE")
+                .header("tracestate", "a=$STATE").header("X-Forwarded-For", address)
                 .header("Cookie", cookie).header("Content-Type", type).build()
             val response = http.send(request, BodyHandlers.ofByteArray())
             response.header("Set-Cookie")?.let { cookie = it.substringBefore(';') }
@@ -147,14 +155,18 @@ class TelemetryPrivacyTest {
     }
 
     private fun record(test: (RealStack, TelemetryRecorder) -> Unit) = TelemetryRecorder("all-in-one").use { recorder ->
-        RealStack(telemetry = recorder.telemetry, urlParameters = "?sslpassword=$DATABASE_PASSWORD").use { test(it, recorder) }
+        RealStack(telemetry = recorder.telemetry, urlParameters = "?sslpassword=$DATABASE_PASSWORD", trustedProxies = PROXIES)
+            .use { test(it, recorder) }
     }
 
     @Test
     fun noMarkedValueLeavesTheServices() = record { stack, recorder ->
-        val ann = Browser(stack.url)
-        val kim = Browser(stack.url)
+        val ann = Browser(stack.url, ADDRESS)
+        val kim = Browser(stack.url, "${NETWORK}c2c2::77")
         val requests = useLibrary(ann, kim)
+
+        // The failures of the limit have the source too.
+        repeat(31) { kim.send("POST", "/api/v1/auth/login", """{"userName":"canarykim","password":"$SECRET$it"}""", expected = 401..429) }
 
         // The database rejects the second display name, and the message of the error has the name.
         stack.changeLibrary("CREATE UNIQUE INDEX one_display_name ON account (display_name)")

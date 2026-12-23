@@ -80,7 +80,7 @@ class Gateway private constructor(
     }
 }
 
-/** @param config only [GatewayConfig.publicUrl] and [GatewayConfig.webDir] have an effect */
+/** @param config the addresses and the port have no effect */
 internal fun Application.gatewayModule(
     backends: Backends,
     config: GatewayConfig,
@@ -95,6 +95,7 @@ internal fun Application.gatewayModule(
     limitRequestTime(limits)
     // The first plugin, so that the logs of the other plugins have the trace ID.
     install(KtorServerTelemetry) { setOpenTelemetry(telemetry.withoutPropagation()) }
+    install(requestSources(config.trustedProxies))
     install(SecurityHeaders)
     installApiErrors(cookie)
     install(CrossSiteProtection)

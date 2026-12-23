@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.PostgresServer
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.federation.Federation
 import io.github.mr3zee.artlibrary.federation.FederationConfig
@@ -38,6 +39,7 @@ class RealStack(
     private val postgres: PostgresServer = TestPostgres,
     private val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     private val urlParameters: String = "",
+    trustedProxies: TrustedProxies = TrustedProxies.NONE,
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
 ) : AutoCloseable {
     private val coverDir = Files.createTempDirectory("art-library-covers")
@@ -48,7 +50,7 @@ class RealStack(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name)),
         federation = FederationConfig(grpc(federationDatabase)),
-        gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
+        gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", trustedProxies = trustedProxies),
     )
     private val clients = mutableListOf<GatewayClient>()
     private lateinit var app: AllInOne

@@ -9,12 +9,14 @@ import io.github.mr3zee.artlibrary.library.account.AttemptLimit
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.account.SourceLimit
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
+import io.github.mr3zee.artlibrary.library.v1.RequestSource
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -35,19 +37,25 @@ import kotlinx.rpc.withService
 
 const val PASSWORD = "correct horse"
 
-private val NO_LIMITS = AttemptLimit(Int.MAX_VALUE, 1.minutes)
+val NO_LIMITS = AttemptLimit(Int.MAX_VALUE, 1.minutes).let { AttemptLimits(it, it, SourceLimit(it, it), SourceLimit(it, it)) }
 
 /** A library service with an empty database, and a gRPC client for it. */
 class TestServer(
     mode: RegistrationMode = RegistrationMode.OPEN,
-    limits: AttemptLimits = AttemptLimits(userName = NO_LIMITS, instance = NO_LIMITS),
+    limits: AttemptLimits = NO_LIMITS,
+    registrationLimits: AttemptLimits = limits,
     clock: Clock = Clock.System,
     passwords: PasswordHasher = Argon2PasswordHasher(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) : AutoCloseable {
     private val database = TestPostgres.createDatabase()
     private val server = startLibrary(
-        LibraryConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), registrationMode = mode, attemptLimits = limits),
+        LibraryConfig(
+            GrpcServiceConfig(LOOPBACK, port = 0, database),
+            registrationMode = mode,
+            attemptLimits = limits,
+            registrationLimits = registrationLimits,
+        ),
         telemetry,
         clock,
         passwords,
@@ -57,18 +65,20 @@ class TestServer(
     val library = client.withService<LibraryService>()
     val sharing = client.withService<SharingService>()
 
-    suspend fun register(name: String, code: String? = null, password: String = PASSWORD): RegisterResponse =
+    suspend fun register(name: String, code: String? = null, password: String = PASSWORD, from: String? = null): RegisterResponse =
         accounts.register(RegisterRequest {
             userName = name
             this.password = password
             displayName = " Name "
             code?.let { inviteCode = it }
+            from?.let { source = testSource(it) }
         })
 
-    suspend fun signIn(name: String, password: String = PASSWORD): AuthenticateResponse =
+    suspend fun signIn(name: String, password: String = PASSWORD, from: String? = null): AuthenticateResponse =
         accounts.authenticate(AuthenticateRequest {
             userName = name
             this.password = password
+            from?.let { source = testSource(it) }
         })
 
     suspend fun resolve(token: String) = accounts.resolveSession(ResolveSessionRequest { sessionToken = token }).account
@@ -102,6 +112,11 @@ class TestServer(
         client.shutdownNow()
         server.close()
     }
+}
+
+fun testSource(text: String) = RequestSource {
+    address = text
+    site = text
 }
 
 suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String? {

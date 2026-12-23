@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UpdateProfileRequest
+import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
 import io.github.mr3zee.artlibrary.domain.validatePassword
@@ -18,6 +19,7 @@ import io.github.mr3zee.artlibrary.domain.validateUserName
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.gateway.receiveJson
+import io.github.mr3zee.artlibrary.gateway.source
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
@@ -40,6 +42,7 @@ import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest as ProtoChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest as ProtoRegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.RequestSource as ProtoRequestSource
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest as ProtoUpdateProfileRequest
 
 /** Everyone can send a body to these routes, so the limit is small. */
@@ -54,7 +57,7 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
         install(RequestBodyLimit) { bodyLimit { MAX_AUTH_BYTES } }
 
         post("/register") {
-            val message = call.receiveJson<RegisterRequest>().toProto()
+            val message = call.receiveJson<RegisterRequest>().toProto(call.source)
             val codes = mapOf(
                 GrpcStatusCode.PERMISSION_DENIED to ApiErrorCode.REGISTRATION_CLOSED,
                 GrpcStatusCode.NOT_FOUND to ApiErrorCode.INVALID_INVITE,
@@ -72,6 +75,7 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
                     AuthenticateRequest {
                         userName = request.userName
                         password = request.password
+                        source = call.source.toProto()
                     },
                 )
             }
@@ -120,6 +124,7 @@ private fun Route.accountRoutes(accounts: AccountService, cookie: SessionCookie)
                     sessionToken = call.session.token
                     currentPassword = request.currentPassword
                     newPassword = validPassword
+                    source = call.source.toProto()
                 },
             )
         }
@@ -131,7 +136,7 @@ private fun Route.accountRoutes(accounts: AccountService, cookie: SessionCookie)
     }
 }
 
-private fun RegisterRequest.toProto(): ProtoRegisterRequest {
+private fun RegisterRequest.toProto(requestSource: RequestSource): ProtoRegisterRequest {
     val validUserName = validateUserName(userName).orBadRequest()
     val validPassword = validatePassword(password).orBadRequest()
     val validDisplayName = validateDisplayName(displayName).orBadRequest()
@@ -141,6 +146,15 @@ private fun RegisterRequest.toProto(): ProtoRegisterRequest {
         password = validPassword
         displayName = validDisplayName
         invite?.let { inviteCode = it }
+        source = requestSource.toProto()
+    }
+}
+
+private fun RequestSource.toProto(): ProtoRequestSource {
+    val from = this
+    return ProtoRequestSource {
+        address = from.address
+        site = from.site
     }
 }
 

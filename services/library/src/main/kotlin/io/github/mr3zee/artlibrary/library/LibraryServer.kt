@@ -30,7 +30,7 @@ fun startLibrary(
         passwords = passwords,
         signInLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
         passwordChangeLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
-        registrationLimiter = InMemoryAttemptLimiter(config.attemptLimits, clock),
+        registrationLimiter = InMemoryAttemptLimiter(config.registrationLimits, clock),
         clock = clock,
     )
     val libraries = Libraries(database, clock)
