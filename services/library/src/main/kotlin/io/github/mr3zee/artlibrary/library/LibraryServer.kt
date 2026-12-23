@@ -8,8 +8,10 @@ import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.grpc.AccountServiceImpl
 import io.github.mr3zee.artlibrary.library.grpc.LibraryServiceImpl
+import io.github.mr3zee.artlibrary.library.grpc.SharingServiceImpl
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.opentelemetry.api.OpenTelemetry
 import kotlin.time.Clock
 import kotlinx.rpc.registerService
@@ -33,4 +35,5 @@ fun startLibrary(
     val libraries = Libraries(database, clock)
     registerService<AccountService> { AccountServiceImpl(accounts) }
     registerService<LibraryService> { LibraryServiceImpl(libraries) }
+    registerService<SharingService> { SharingServiceImpl() }
 }

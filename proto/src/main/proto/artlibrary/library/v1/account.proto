@@ -78,6 +78,21 @@ service AccountService {
   // - UNAUTHENTICATED: `session_token` is not a session of the account.
   // - PERMISSION_DENIED: the current password is wrong.
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
+
+  // Finds an account by its user name or its ID. Only the `federation` service calls it. The caller never shows another
+  // user if the account exists.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the request has no key.
+  // - NOT_FOUND: no account has the key. A user name that breaks the rules also gets this error.
+  rpc FindAccount(FindAccountRequest) returns (FindAccountResponse);
+
+  // Returns all accounts, for the settings of the administrator. The first account is first.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  // - PERMISSION_DENIED: the account is not an administrator.
+  rpc ListAccounts(ListAccountsRequest) returns (ListAccountsResponse);
 }
 
 message Account {
@@ -183,3 +198,24 @@ message ChangePasswordRequest {
 }
 
 message ChangePasswordResponse {}
+
+message FindAccountRequest {
+  oneof key {
+    // The exact user name. The service doesn't change uppercase letters.
+    string user_name = 1;
+    string account_id = 2;
+  }
+}
+
+message FindAccountResponse {
+  Account account = 1;
+}
+
+message ListAccountsRequest {
+  // The administrator that makes the call.
+  string account_id = 1;
+}
+
+message ListAccountsResponse {
+  repeated Account accounts = 1;
+}

@@ -10,8 +10,12 @@ import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteResponse
 import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.EndSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
+import io.github.mr3zee.artlibrary.library.v1.FindAccountResponse
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
+import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
@@ -84,4 +88,10 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
         )
         ChangePasswordResponse {}
     }
+
+    override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse =
+        notImplementedYet("FindAccount")
+
+    override suspend fun listAccounts(message: ListAccountsRequest): ListAccountsResponse =
+        notImplementedYet("ListAccounts")
 }

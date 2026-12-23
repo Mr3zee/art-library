@@ -1,0 +1,186 @@
+syntax = "proto3";
+
+package artlibrary.library.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.library.v1";
+
+import "artlibrary/library/v1/library.proto";
+
+// What the friends of an account see.
+//
+// The rules at LibraryService apply. The gateway calls GetSharingSettings, UpdateSharingSettings, and SetItemHidden. Only the
+// `federation` service calls the other ones, after it checked the friendship. These calls trust it and check no friendship.
+//
+// "The visible library" is the library after the filter. "Hidden data" in docs/federation.md has the rules:
+// 1. The hidden items are removed from the shelves, from the cart, and from the items.
+// 2. The ratings, the dates, the reviews, and the cart are removed when their switch is off.
+// 3. Only the custom statuses that a visible item has stay.
+//
+// The answer for a library with hidden items is equal, byte for byte, to the answer after these items are deleted.
+service SharingService {
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  rpc GetSharingSettings(GetSharingSettingsRequest) returns (GetSharingSettingsResponse);
+
+  // Replaces all four switches and sets `reviewed_by_owner`. The revision of the library stays. The sharing counter
+  // increases.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the request has no switches.
+  // - NOT_FOUND: no account has the ID.
+  rpc UpdateSharingSettings(UpdateSharingSettingsRequest) returns (UpdateSharingSettingsResponse);
+
+  // Hides an item from all friends, or shows it again. An item on the cart can be hidden. A move keeps the value, and a
+  // new item is visible. The sharing counter increases.
+  //
+  // Changes: the item. The rules for the revision at LibraryService apply.
+  //
+  // Errors:
+  // - NOT_FOUND: no item of the account has the ID.
+  rpc SetItemHidden(SetItemHiddenRequest) returns (SetItemHiddenResponse);
+
+  // Returns the visible library, from one transaction. The caller adds the editions.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  rpc GetSharedLibrary(GetSharedLibraryRequest) returns (GetSharedLibraryResponse);
+
+  // Returns the edition of a visible item, for its cover.
+  //
+  // Errors:
+  // - NOT_FOUND: the account shows no item with this ID. The description is the same for an unknown item, a hidden one, one
+  //   on a cart that is off, and an unknown account.
+  rpc GetSharedItem(GetSharedItemRequest) returns (GetSharedItemResponse);
+
+  // Returns the sharing counter. The caller reads it before each message of a stream. When it changed, the caller calls
+  // GetSharedLibrary again and compares `version`.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  rpc GetSharingCounter(GetSharingCounterRequest) returns (GetSharingCounterResponse);
+}
+
+// A new account has all four switches on (P-042, P-043). They are the same for all friends.
+message SharingSwitches {
+  bool show_ratings = 1;
+  bool show_dates = 2;
+  bool show_reviews = 3;
+  bool show_wishlist = 4;
+}
+
+message SharingSettings {
+  SharingSwitches switches = 1;
+  // The owner saved the switches at least one time. False: the app shows them before the first friend request, the first
+  // acceptance, and the first invite link. No service enforces it.
+  bool reviewed_by_owner = 2;
+  // The number of reviews of the items that aren't hidden. The switches don't change it.
+  int32 review_count = 3;
+}
+
+// The visible library. The type has no field for "hidden", a number of hidden items, a stored position, the time of
+// AddItem, a revision, an account ID, or the ID of a read. Don't add one.
+message SharedLibrary {
+  string owner_display_name = 1;
+  // All shelves in the order of the bookcase. A shelf with only hidden items is an empty shelf.
+  repeated SharedShelf shelves = 2;
+  // Absent: the switch for the wishlist is off. An empty cart is present.
+  optional SharedCart cart = 3;
+  // The oldest is first.
+  repeated CustomStatus custom_statuses = 4;
+  // In the order of the shelves, then of the cart. An item is in exactly one list.
+  repeated SharedItem items = 5;
+}
+
+message SharedShelf {
+  // UUID.
+  string id = 1;
+  string name = 2;
+  // From left to right. The index is the position, so there is no gap.
+  repeated string item_ids = 3;
+}
+
+message SharedCart {
+  repeated string item_ids = 1;
+}
+
+message SharedItem {
+  // UUID.
+  string id = 1;
+  // UUID, for GetEditions. The caller never sends it to a friend.
+  string edition_id = 2;
+  // Present for each item on a shelf. Absent for each item on the cart.
+  optional ItemStatus status = 3;
+  optional BookFormat format = 4;
+  // In the order of `Item.reads`, also when the dates are off. The number of reads is visible.
+  repeated SharedRead reads = 5;
+}
+
+message SharedRead {
+  // Absent: the switch for the dates is off.
+  optional string date = 1;
+  // Absent: no rating, or the switch is off.
+  optional int32 rating = 2;
+  // Absent: no review, or the switch is off.
+  optional string review = 3;
+}
+
+message GetSharingSettingsRequest {
+  string account_id = 1;
+}
+
+message GetSharingSettingsResponse {
+  SharingSettings settings = 1;
+}
+
+message UpdateSharingSettingsRequest {
+  string account_id = 1;
+  SharingSwitches switches = 2;
+}
+
+message UpdateSharingSettingsResponse {
+  SharingSettings settings = 1;
+}
+
+message SetItemHiddenRequest {
+  string account_id = 1;
+  string item_id = 2;
+  bool hidden = 3;
+}
+
+message SetItemHiddenResponse {
+  LibraryChange change = 1;
+}
+
+message GetSharedLibraryRequest {
+  // The owner of the library.
+  string account_id = 1;
+}
+
+message GetSharedLibraryResponse {
+  SharedLibrary library = 1;
+  // 16 bytes. A hash of `library`, so it changes exactly when `library` changes. A change of a hidden item doesn't change
+  // it. The version that a friend gets also covers the editions: the caller hashes both.
+  bytes version = 2;
+  // The value at the same moment. For the `federation` service only: it changes also for changes that the friend can't see,
+  // so it never leaves the instance.
+  int64 sharing_counter = 3;
+}
+
+message GetSharedItemRequest {
+  // The owner of the item.
+  string account_id = 1;
+  string item_id = 2;
+}
+
+message GetSharedItemResponse {
+  // UUID.
+  string edition_id = 1;
+}
+
+message GetSharingCounterRequest {
+  string account_id = 1;
+}
+
+message GetSharingCounterResponse {
+  int64 sharing_counter = 1;
+}
