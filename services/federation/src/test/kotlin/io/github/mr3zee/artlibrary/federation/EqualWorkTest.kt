@@ -308,11 +308,17 @@ class EqualWorkTest {
     fun takesTheSameTimeForEachClosedLink() = federationTest(domain = "b.example") {
         for (name in CLOSED_LINKS - setOf("unknown")) person(name)
         val eve = Stranger(this, "s0.evil0.example").introduce()
+        // An instance without a friendship can send only a few messages in one day.
+        val ally = person("ally")
+        assertNull(eve.request("ally", Uuid.random()))
+        contact.messages.handleInbox()
+        ally.acceptFrom("eve")
         val random = Random(46)
         val times = (CLOSED_LINKS + CONTROL).associateWith { mutableListOf<Duration>() }
         repeat(WARM_UP + ROUNDS) { round ->
             clock.advance(1.hours)
             execute("DELETE FROM friendship WHERE friend_user_name LIKE 'sender%'")
+            execute("DELETE FROM friend_invite")
             val codes = closedLinks()
             for (name in times.keys.shuffled(random)) {
                 val id = Uuid.random()
