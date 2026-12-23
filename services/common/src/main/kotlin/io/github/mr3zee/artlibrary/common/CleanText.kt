@@ -1,9 +1,9 @@
-package io.github.mr3zee.artlibrary.federation.remote
+package io.github.mr3zee.artlibrary.common
 
 import java.lang.Character.UnicodeScript
 
 /**
- * Cleans a line of text that a friend sees or that comes from another instance, for example a name. Call it before the service stores, sends, or
+ * Cleans a line of text that a friend sees or that comes from another instance, for example a name, or the title of a manual edition. Call it before the service stores, sends, or
  * shows the text.
  *
  * The user reads a name before the agreement. So it must not have characters that nobody sees or that change the direction of the text
@@ -12,11 +12,11 @@ import java.lang.Character.UnicodeScript
  *
  * @return an empty text when nothing visible is left
  */
-internal fun cleanName(text: String): String =
+fun cleanName(text: String): String =
     clean(text) { if (Character.isWhitespace(it) || Character.isSpaceChar(it)) ' ' else null }.trim().replace(SPACES, " ")
 
 /** The same for a text with several lines. It keeps the line breaks, and at most one empty line between two lines. */
-internal fun cleanLines(text: String): String = clean(text.replace("\r\n", "\n")) { char ->
+fun cleanLines(text: String): String = clean(text.replace("\r\n", "\n")) { char ->
     when {
         char in LINE_BREAKS -> '\n'
         Character.isWhitespace(char) || Character.isSpaceChar(char) -> ' '
@@ -36,7 +36,7 @@ private fun String.withoutLongGaps(): String = buildString(length) {
 }
 
 /** The name of a user of this instance, as the friends see it. A name without a visible character becomes the user name. */
-internal fun shownName(displayName: String, userName: String): String = cleanName(displayName).ifEmpty { userName }
+fun shownName(displayName: String, userName: String): String = cleanName(displayName).ifEmpty { userName }
 
 private val SPACES = Regex(" {2,}")
 private val LINE_BREAKS = setOf('\n'.code, '\r'.code, 0x0B, 0x0C, 0x85, 0x2028, 0x2029)

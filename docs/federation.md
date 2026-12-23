@@ -197,15 +197,21 @@ sequenceDiagram
   A-->>U: Shows the full address and "this person will see your library"
   U->>A: Send
   Note over A: Stores SENT
+  A->>B: Read the public document
+  B-->>A: The list of keys
+  alt The key of the link isn't in the list, also not 1 hour later
+    Note over A: Sends nothing. Ends the request
+    A-->>U: The invite isn't valid. Ask for a new one
+  end
   A->>B: RequestFriendship with a proof of the code
-  Note over B: The proof is valid. Deletes the code, stores the friendship
+  Note over B: The proof is valid. Marks the link as used, stores the friendship
   B->>A: ConfirmFriendship
   Note over A,B: Both store ACTIVE
   B-->>V: Letter: who used the link
 ```
 
 The link works one time (P-045). The person who made the link already agreed, so nobody has to accept.
-A wrong or old code becomes a normal request. The maker of the link sees who used it.
+A wrong, old, or revoked code becomes a normal request. The maker of the link sees who used it.
 
 ### What each action does
 
@@ -218,6 +224,9 @@ A wrong or old code becomes a normal request. The maker of the link sees who use
 | Remove a friend | `ENDED` | `EndFriendship` | The friend disappears, without a reason |
 | Block | `ENDED`, and the address is on the block list of the user | `EndFriendship`, only when a sent request or a friendship exists | The same as for a removal. For a waiting request, the same as for a decline. |
 | Unblock | The address leaves the block list. No friendship returns. | None | Nothing |
+| Revoke an invite link (P-057) | The link is deleted. A used link stays, with an error. | None | Nothing. A later request with this link is a normal request. |
+| Send a request with an invite link that has a wrong key (P-058) | `SENT` until two documents without the key, then `ENDED` with the mark "invite not valid". Only the sender sees the mark, until the sender puts it away or the 30 days end. | None | Nothing. No message leaves the instance. |
+| Paste an invite link while a request from its address waits | When the instance has the key of the link: the same as "Accept". Otherwise: `SENT` with the link, and the letter stays. | `ConfirmFriendship`, or `RequestFriendship` after the check of the link | The friendship is active, or a new request |
 
 ### Messages and states
 
@@ -236,6 +245,7 @@ replaces it with an unproven key.
 |---|---|---|---|---|
 | None, or only `ENDED` | `RECEIVED`. With a valid invite proof: `CONFIRMING`. | `NOT_FOUND` | OK, no change | `NOT_FRIENDS` |
 | `SENT` | Both users agreed: `CONFIRMING` with the new ID. The own ID becomes the superseded ID. | `ACTIVE`, OK | `ENDED`, OK | `NOT_FRIENDS` |
+| `SENT` with an invite link whose key isn't confirmed | `SENT` stays. The user gets a normal letter, and accepts or declines it. Also with a valid invite proof. | `ACTIVE`, OK. The other instance has the ID only after the check of the link. | `ENDED`, OK | `NOT_FRIENDS` |
 | `RECEIVED` | `RECEIVED` with the new ID, in the same letter. With a valid invite proof: `CONFIRMING`. | `NOT_FOUND` | `ENDED`, OK | `NOT_FRIENDS` |
 | `DECLINED` | `DECLINED` with the new ID and the old expiry. No new letter. With a valid invite proof: `CONFIRMING`. | `NOT_FOUND` | `DECLINED` stays and is marked as canceled, OK | `NOT_FRIENDS` |
 | `CONFIRMING` | `RECEIVED` with the new ID: the sender canceled the accepted request. With a valid invite proof: `CONFIRMING`. | Only when both requests crossed: `ACTIVE` with the smaller ID, OK. Otherwise `NOT_FOUND`. | `ENDED`, OK | `ACTIVE`, and the answer |
@@ -248,6 +258,20 @@ replaces it with an unproven key.
 - The three rows about another key apply first. A request with another key never counts as an agreement, also not when the
   user has a sent request to this address, and also not with a valid invite proof. When the user accepts the letter, the
   user confirms the new key: the old record ends, and the new ID becomes `CONFIRMING` with the new key.
+- **A crossing request and an invite link.** The user agreed to the instance with the key in the link, and not to each instance with this
+  address. So a crossing request is an agreement only when the key of the link is the key of the signature, or an older key with a proof in
+  its list. Otherwise, a false certificate for the domain could start the friendship before the check of the link, and read the library. The
+  neighbors of this rule:
+
+  | Own request | The crossing request |
+  |---|---|
+  | By address, without a link | An agreement. The document at the first contact is the only proof. |
+  | With a link, and the document has the key of the link | An agreement, also when the own request didn't arrive yet |
+  | With a link, and the own request arrived | An agreement. The own request went out only after the check of the link. |
+  | With a link whose key isn't confirmed | A letter. The own request continues. |
+  | With a link, and the other user uses an own link of this user | As in the two rows before. Without the key of the first link, it is a letter, and the code of the second link stays open. |
+  | With a link whose key isn't confirmed, and a rule for the account | Dropped, because nobody agreed yet |
+
 - In the states `RECEIVED`, `DECLINED`, and `CONFIRMING`, a message with another key gets the same answer as "None"
   (T-091). Otherwise an instance could send a request to a guessed name, change its own key, and learn from
   `FRIENDSHIP_PAUSED` that the user exists. P-046 forbids that. `CONFIRMING` belongs to this group, because the other
@@ -257,11 +281,13 @@ replaces it with an unproven key.
 - For a read, the check of the state comes before the check of the key. So only an `ACTIVE` record answers with
   `FRIENDSHIP_PAUSED`.
 - A rule for the account drops a new request also in the other states, except `SENT` with the same key: there, both users agreed
-  already. The record becomes `CONFIRMING`. During the pause, it gives no access, and the confirmation waits in the outbox.
+  already, when the key of an invite link is confirmed. The record becomes `CONFIRMING`. During the pause, it gives no access, and the confirmation waits in the outbox.
 - When a record has the current key of the domain, a request with an older key of the domain is dropped. A letter about the
   old key would ask the user to end a good friendship.
 - For a read, only the records in `ACTIVE` and `CONFIRMING` count. The other instance selects the ID of its requests, and one ID
   can be in the records of two users. A request or a decline must not change the answer to a read (P-046).
+- A record that ended because of an invite link with a wrong key counts as "None" in each row. A later request of the other user is a
+  normal letter and no agreement.
 - A message with the ID that the record already has changes nothing.
 - A message with an ID that doesn't match, or with a wrong user, gets the same answer as "None".
 - The service ignores a new request when the user blocks the address or its domain, also with an invite proof.
@@ -307,7 +333,8 @@ remove the card, and one of them adds the other again. "Sent" and `CONFIRMING` e
 this text on a card that is "not available".
 
 A user who sends a request to a person whose request waits accepts this request. After a decline, the user sends a new request,
-because the letter is gone: the user can't see its key, and the other user can have canceled. When the old request still exists, the two
+because the letter is gone: the user can't see its key, and the other user can have canceled. An invite link accepts a waiting request only
+when the instance has the key of the link. When the old request still exists, the two
 requests cross, and both users are friends. The new request keeps the key of the declined one. So when the instance has a new
 key now, the user sees the new lock before the request goes out. On one instance, the declined request is accepted.
 
@@ -338,11 +365,12 @@ https://b.example/invite#to=kim@b.example&key=<key ID of b.example>&code=<26 cha
 |---|---|
 | The code has 130 random bits, works one time, and expires after 7 days. A user has at most 20 open codes. | Nobody can guess it. |
 | The code and the address are in the fragment (after `#`). | A browser doesn't send the fragment, so server logs and link previews don't get the code. |
-| The link has the key ID of the maker's instance. The instance of the sender sends the request only when this key ID is in the key list of the document. | It protects the first contact. Otherwise a false certificate could confirm the friendship and read the library of the sender. |
+| The link has the key ID of the maker's instance. The instance of the sender sends the request only when this key ID is in the key list of the document, and until then a request from this address is only a letter. Without the key in two documents, the sender gets the [notice](#the-notice-about-a-wrong-key) that the invite isn't valid. | It protects the first contact. Otherwise a false certificate could confirm the friendship and read the library of the sender. |
 | The user pastes the link into the own room. The page at `/invite` only says this. It doesn't say whether the user or the code is valid. It exists only when the web app is public. | The link needs no public page. |
 | Before the request is sent, the app shows the complete address with A-labels and the text "This person will see your library", with the switches. | The friendship starts at once. A look-alike domain must be visible first. |
 | The maker gets a letter with the address of the person who used the link. | A forwarded link can reach another person. |
 | A valid code needs no free place in the list of waiting requests. | A full list must not stop a wanted friend. |
+| The maker sees the own links and can revoke an open one. The list never has the code. See [F17](#f17-friends-follow-ups). | A link can reach a wrong chat. |
 
 An instance without a domain has invite links too, for friends on the same instance. Such a link starts with the address in
 `GATEWAY_PUBLIC_URL`. It has only the user name in `to`, and no `key`. `InviteLink` in `shared/domain` writes and
@@ -357,7 +385,8 @@ reads both forms:
 When the maker already has 500 friends and sent requests, a valid code makes a normal request, and the code stays open. The
 sender sees "sent" and no error, so the sender doesn't learn the reason (P-046).
 
-When the user already has a request from the maker, the use of the link accepts this request, and the code stays open.
+When the user already has a request from the maker, and it has the key of the link, the use of the link accepts this request, and the code
+stays open. A request with another key stays a letter, and the instance sends a new request with the link.
 
 The request doesn't have the code. It has a proof:
 
@@ -365,9 +394,9 @@ The request doesn't have the code. It has a proof:
 - `invite_proof` = HMAC-SHA-256 with `key` over `friendship_id` in base64url, the address of the sender, and the address
   of the maker, each on its own line.
 
-The receiver stores only `key` and the expiry. It compares the proof with each open code of the recipient, in constant
+The receiver stores only `key`, the times, and the last 4 characters of the code. It deletes `key` when a person uses the link. It compares the proof with each open code of the recipient, in constant
 time. So a third party that reads the request can't use the code for its own domain. The stored `key` is as good as
-the code: a stolen database opens the invites that are still open, for at most 7 days.
+the code: a stolen database opens the invites that are still open, for at most 7 days. The 4 characters leave 110 random bits.
 
 ### Who learns what
 
@@ -378,7 +407,8 @@ the code: a stolen database opens the invites that are still open, for at most 7
 | Decline, block of a waiting request | Nothing | |
 | End | The friendship ended, and which side ended it | The same |
 | Visit | The library that the owner shows | The name of the visitor, the time, and the covers that the visitor opens. The app doesn't show them to the owner (P-049). A changed instance or its administrator can record them. |
-| Copy of a book to the own wishlist | The book | Nothing. The copy makes no call to the instance of the owner. |
+| Request with an invite link that has another key | The key in the link isn't in the public document. | Nothing, except for a load of the public document |
+| Copy of a book to the own wishlist | The book, and for a manual copy the cover | One more read of a cover when the copy is a manual edition. It looks the same as a cover in a visit. |
 
 "You can't see the friends of a friend" (P-010) holds because of these rules:
 
@@ -428,7 +458,8 @@ library, account IDs, sessions, the account that made a manual edition, and othe
   friends existed, so they must see this choice first.
 - The switches are the same for all friends. Rules for single friends need groups, and groups are a step to a
   social network.
-- When the owner hides the dates, the reads keep their order.
+- When the owner hides the dates, the reads keep their order. A read without a date (P-069) then looks the same as each other
+  read.
 
 ## Discovery and trust
 
@@ -1132,16 +1163,18 @@ sequenceDiagram
   alt The book has a public source or an ISBN
     A->>S: Get the edition and its cover
     S-->>A: Edition
-  else The owner typed the book
-    Note over A: Creates an own edition from the text, without the cover
+  else The own catalog doesn't find the book
+    A->>B: ReadSharedCover, signed, as in a visit
+    B-->>A: Cover
+    Note over A: Checks the image and builds it again
+    Note over A: Creates an own manual edition from the text and the cover
   end
   Note over A: Adds the edition to the own wishlist
   A-->>U: The copy lies on my cart
-  Note over B: Gets no call, changes nothing
+  Note over B: Changes nothing
 ```
 
 The copy is a new book of the visitor (P-047). It has no rating, review, or status of the friend.
-A private cover photo stays with the owner.
 
 ### Calls
 
@@ -1195,7 +1228,7 @@ The reader's instance doesn't trust the content:
   A rating outside 4 to 40 quarters becomes no rating.
   The comments in `shared_library.proto` have the list.
 - It removes control characters, characters that change the text direction, and characters that nobody sees from all texts. A review keeps its
-  line breaks. The rule is in `remote/RemoteText.kt`.
+  line breaks. The rule is in `CleanText.kt` of `services/common`.
 - The two joiners (U+200C, U+200D) and the emoji selector (U+FE0F) stay where they change the form of the text: between two Arabic letters
   that would join, after a virama of an Indic script, and in an emoji. Everywhere else, the rule removes them.
 - The same rule applies to each display name before a friend sees it: in a friend request, in a confirmation, and for a user of the own
@@ -1239,7 +1272,7 @@ What stays visible:
 
 - A friend who saw a book before the owner hid it can notice that it is gone.
 - With the dates off, the order of the reads and their number stay visible.
-- With the ratings or the reviews off, a missing value looks the same as a read without one.
+- With the dates, the ratings, or the reviews off, a hidden value looks the same as a missing one.
 
 `library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
 name, also when a friend can't see the change. `federation` reads the state of the friendship and this counter
@@ -1301,33 +1334,34 @@ who has the address.
 ### Copy to the own wishlist
 
 A visitor can put a copy of a visible book on the own cart (P-047). The app already has the data of the edition from the
-visit. So the copy uses only the existing routes of the own instance, and the contract needs no new call:
+visit. The own catalog goes first. When it doesn't find the book, the copy has the text and the cover that the friend shows (P-060).
+The contract between instances needs no new call:
 
 | The friend's edition has | Steps on the own instance |
 |---|---|
-| A key of Open Library or Google Books | `POST /books/import` with the key. The result counts only when its title is equal without case and punctuation. Then `POST /library/items` for the cart. With another title, the next row applies. |
+| A key of Open Library or Google Books | `POST /books/import` with the key. The result counts only when it is the same book, see below. Then `POST /library/items` for the cart. With another book, the next row applies. |
 | A key, but the own instance doesn't have this source or doesn't find the key, and an ISBN | `GET /books/lookup` with the ISBN, then the cart |
-| No key (a manual edition), and an ISBN | `GET /books/lookup`. The result counts only when its title is equal without case and punctuation. Otherwise the text copy. |
-| Nothing that a public source knows | The text copy: `POST /books/manual` with the typed text, then the cart |
+| No key (a manual edition), and an ISBN | `GET /books/lookup`. The result counts only when it is the same book, see below. Otherwise the manual copy. |
+| Nothing that the own catalog finds | The manual copy: `POST /friends/{friendId}/items/{itemId}/cover/copy` when the friend shows a cover, `POST /books/manual` with the text and the new cover, then the cart |
 
 - `WishlistCopy` in `shared/client` has these steps.
-- The text copy omits each optional value that the own rules reject, for example a number of pages above the own limit or an
-  ISBN with a wrong check digit. The visitor can't correct a value of a friend.
-- The app compares the titles because a hostile library can show one book and have the key of another one.
-- The catalog gives the same error for a source that is down and for a source that the instance doesn't have. So a book with
-  only a Google Books key ends with "Try again later" on an instance without an API key.
-- The own catalog gets the edition and the cover from the public source, not from the friend.
+- The manual copy omits each optional value that the own rules reject, for example a number of pages above the own limit or an
+  ISBN with a wrong check digit. It cuts a title above the own limit. The visitor can't correct a value of a friend.
+- A hostile library can show one book and have the key of another one. So the title of the result must be equal without case and
+  punctuation, and one word of an author must be equal when both editions have authors.
+- A source that the instance doesn't have is `SOURCE_NOT_CONFIGURED` and counts as "not found". So a book with only a Google Books key
+  becomes a manual copy on an instance without an API key.
+- When the own catalog finds the book, the edition and the cover come from the public source, not from the friend.
 - The item is new. The status, the format, the reads, and the reviews of the friend aren't in the copy.
-- The visitor's instance makes no call to the owner's instance for the copy. So the owner's instance stores nothing
-  and doesn't learn about it.
+- The visitor's instance makes at most two reads of one cover at the owner's instance. No message says that they are for a copy.
 - The copy stays after the friendship ends, because it is data of the visitor. This is the only data that stays.
 
-The text copy of a manual edition:
+The manual copy:
 
 | Part | Copied | Consequence for the privacy |
 |---|---|---|
-| Title, subtitle, authors, publisher, date, pages, language, size, ISBN | Yes, into a new manual edition that belongs to the visitor | The visitor could type the same text. The owner sees a note next to the switch for hidden books: "A friend can copy the text of a book that you show". |
-| Cover | No | The cover can be a private photo. A copy would stay after the end of the friendship, and the owner couldn't remove it. The book gets a generated look, and the visitor can upload a cover. |
+| Title, subtitle, authors, publisher, date, pages, language, size, ISBN | Yes, into a new manual edition that belongs to the visitor | The visitor could type the same text. `catalog` cleans the text of each manual edition with the rule for names (T-101). The owner needs a note next to the switch for hidden books: "A friend can copy the text and the cover of a book that you show". The web app doesn't have it yet (D-F17-4). |
+| Cover | Yes (P-060) | The cover can be a private photo. The copy stays after the end of the friendship, and the owner can't remove it. The visitor could also save the picture from the screen. The owner can hide the book. |
 | The name of the owner or a link to the original | No | A book on the cart never shows who has it. |
 
 A manual edition of the friend is visible only as part of a visible item. The answer has no ID of the edition and no
@@ -1339,9 +1373,11 @@ Failures:
 |---|---|
 | The visitor has the edition already | Nothing changes. The cart sign shows "You have this book". |
 | The visitor has a manual edition with the same title, authors, and ISBN | The same. The app compares before it creates one, so a second copy doesn't make a second book. |
-| The public source isn't available | Nothing changes, and the sign shows "Try again later". The app doesn't make a text copy, because the real edition would be a second book later. |
+| The public source isn't available | Nothing changes, and the sign shows "Try again later". The app doesn't make a manual copy, because the real edition would be a second book later. |
+| The friend shows a cover, and the copy of the cover fails | The copy has no cover, and `CopyResult.Added.isCoverMissing` is true. The book gets a generated look, and the visitor can upload a cover. |
+| The own catalog finds the book after the copy | Nothing changes by itself: the copy is a book of the visitor (P-037). It has the same title, authors, and ISBN, so a second copy is "already in the library". |
 | The edition exists, but the step for the cart fails | The app keeps the ID of the edition and repeats only this step after a reload of the own library. "Already in the library" then counts as a success. An edition without an item stays in the catalog, as today for adding a book. |
-| The friendship ends during the copy | The copy finishes, because it doesn't need the friend. |
+| The friendship ends during the copy | The copy finishes. A cover that isn't complete is missing. |
 
 ### Caching
 
@@ -1483,11 +1519,16 @@ This is the text for the self-hoster:
 | Stranger looks for contacts between instances with forged requests | One general answer with equal work, and no load inside a call | A very precise measurement of time. The required test limits it, on an idle and on a full server. |
 | **Malicious user on an honest instance** | The limit of 20 requests in 1 day, a block of the address or of the domain, no text in a request. The administrator can stop federation for one account (P-052). | A display name with an insult, or one that looks like another name. The app always shows the address too. |
 | **Network attacker** | TLS, the signature, the nonce, the destination | The two domains and the time |
-| Attacker with control of DNS or a false certificate | The pin with signatures in both directions, and the recheck over 6 hours. The CAA record makes a false certificate harder. | The attacker can read visits and requests, but can't change them. A new endpoint needs a signature, so it gets no call. At the first contact, the attacker can give a false key. Friends can compare the key ID in the settings drawer. |
-| **Static web host** of the document, or a cache in front of it | The pin, and old lists are ignored. The key signs the endpoints, and nobody calls an endpoint without this signature. | At the first contact, the host can give a false key with an own endpoint. It can stop new contacts, and hold the messages of all friends as long as it shows a false endpoint. It can show an old document with the same key and an older endpoint. With a false key, it can pause the visits for the recheck of 6 hours. The visitor sees that the own instance checks the lock. No data leaves in this time. |
+| Attacker with control of DNS or a false certificate | The pin with signatures in both directions, and the recheck over 6 hours. The CAA record makes a false certificate harder. | The attacker can read visits and requests, but can't change them. A new endpoint needs a signature, so it gets no call. At the first contact by address, the attacker can give a false key. Friends can compare the key ID in the settings drawer. |
+| **False certificate for the domain of an invite link**: the attacker makes the loads of the document fail, and sends an own request from the address in the link | The key in the link. Without it, the own request doesn't go out, and a request from the address is only a letter. A link never accepts such a letter. | The attacker gets a letter with the expected address in the mail slot. The letter doesn't say that a link has another key. A user who accepts it trusts the false key, as at the first contact by address. |
+| **Static web host** of the document, or a cache in front of it | The pin, and old lists are ignored. The key signs the endpoints, and nobody calls an endpoint without this signature. | At the first contact, the host can give a false key with an own endpoint. It can stop new contacts, end a request with a valid invite link when it shows a document without the key for 1 hour, and hold the messages of all friends as long as it shows a false endpoint. It can show an old document with the same key and an older endpoint. With a false key, it can pause the visits for the recheck of 6 hours. The visitor sees that the own instance checks the lock. No data leaves in this time. |
 | TLS proxy of a third party | Signatures in both directions: it can't change a call without notice | It reads all visits and requests. A tunnel that carries TLS bytes avoids it. |
 | **Operator of a tunnel or of a rented server** in front of a home instance | TLS ends at home. The CAA record makes a false certificate harder. Signatures in both directions. | Refused service, and data about contacts. With a false certificate, the operator can read visits and requests. |
-| Friend copies a manual edition | Only the text, never the cover | The text stays with the friend. |
+| Friend copies a book | Only a visible book. A note next to the switch for hidden books must tell the owner, and it doesn't exist yet (D-F17-4). | The text and the cover stay with the friend. |
+| Hostile friend plants an edition in the catalog of the visitor | The copy is a manual edition of the visitor. The search and the lookup never return a manual edition, and only its creator can change it. A key or an ISBN with another title or other authors doesn't count. | The visitor has a book with false data on the own cart, and can remove it. |
+| Hostile friend sends a dangerous picture as a cover | The cover comes only from the signed call to the pinned instance, and never from an address in an answer. `federation` builds the JPEG again. Then `catalog` checks it as an upload: 2 MiB, 40 million pixels, 100 scans, 8 seconds. It stores only an image that it wrote itself. | An error in the JPEG decoder of the JDK, as for each upload |
+| Sender uses an invite link with a wrong key to look for a user or for a decision of the recipient | The [notice](#the-notice-about-a-wrong-key) depends only on the link and on two loads of the public document. | None |
+| Person with a revoked link tests if it was valid | The revoked link is deleted, so it is an unknown code: the same answer and the same work | None |
 | **Compromised instance key** | Rotation, and the domain as a second proof | Requests and answers of the thief until the peers know the new key, at most 24 hours. A signed `EndFriendship` of the thief ends friendships for good. |
 | Compromised server | None | The attacker has everything that the instance has. |
 | **New owner of a domain** | The key pin pauses the friendships after the recheck. The new key can't end or confirm a friendship, and the outbox waits. | New friendships are possible with the new owner. The app shows "New lock" for a known address. |
@@ -1611,7 +1652,7 @@ identity.
 |---|---|
 | `federation` (new) | All of this document. Database `federation`. |
 | `library` | A counter for the changes of everything that a friend can see or that is hidden. `AccountService.FindAccount` by user name or ID, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedOutline`, `GetSharedItems`, `GetSharedItem`, `GetSharingCounter`, `GetSharingSettings`, `UpdateSharingSettings`, and `SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
-| `catalog` | None. `GetEditions` and `ReadCover` are enough. |
+| `catalog` | `ImportEdition` has its own error for a source that the instance doesn't have. `GetEditions`, `ReadCover`, and `UploadCover` have no change. |
 | `gateway` | The [routes](architecture.md#friends-and-visits), the document, and the administrator routes. `federation` isn't part of its readiness. |
 | `services/common` | The server and the client for other instances, with signatures, limits, and TLS. The policy of the verifier, and the check of the address. |
 | `services/all-in-one` | It starts four services. |
@@ -1629,7 +1670,7 @@ Tables in the `federation` database:
 | `account_rule` | Accounts with federation turned off |
 | `friendship` | ID, superseded ID, key of the other instance, waiting new ID, account, own user name, friend user name, friend domain (null for the own instance), display name, state, pause, mark "not available", times. A unique index allows one live record for an account and an address. |
 | `user_block` | Account, address or domain |
-| `friend_invite` | Key made from the code, account, expiry |
+| `friend_invite` | ID, account, key made from the code (absent after the use), last characters of the code, times of the start, the use, and the expiry |
 | `inbox` | Friend requests and ends that the service accepted and didn't process yet, in their order for each pair |
 | `outbox` | Account, address, order, friendship ID, message, next try, number of tries |
 
@@ -1637,7 +1678,7 @@ The registrable domain counts the waiting requests of one sender.
 
 Two friends on one instance have two rows in `friendship`, one for each account. One transaction changes both.
 
-The routes of the gateway are in [HTTP API](architecture.md#friends-and-visits). The copy to the own wishlist has no new route.
+The routes of the gateway are in [HTTP API](architecture.md#friends-and-visits). The copy to the own wishlist has one own route, for the cover.
 
 ### The door and the visit
 
@@ -1801,7 +1842,7 @@ The real authorization also checks the state before the key.
 |---|---|---|
 | Checks of a request | `RequestVerifier` does all checks in one function. No other code can accept a request. | `FederationGuardTest`, and `rejectsEachChangedByteOfARequest` with changed HTTP/2 frames |
 | General answer | One status without text and trailers for each failure before a valid signature, also for an exception | `givesOneGeneralAnswer`, `hidesAFailureOfTheKeyStore`, `hidesAFailureOfTheGuard` |
-| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: 10,000 calls on an idle and 10,000 on a full server, with loads. On each machine, it excludes a difference above about 33 microseconds. One check has about 280. On a quiet laptop, it finds about 12. |
+| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: at least 10,000 calls on an idle and 10,000 on a full server, with loads. A noisy machine makes more calls, until the result is exact enough. On each machine, it excludes a difference above about 35 microseconds. One check has about 280 on a laptop and 550 in CI. On a quiet laptop, it finds about 12. |
 | Equal loads | See [Limits](#limits). | `hidesTheVictimFromTheOwnerOfACanary` |
 | Proof of an error | `isSigned` is true only for an error whose signature this call checked. An error of the own code in the block, or of another call, isn't signed. A block can have only one call. | `countsOnlyTheAnswerOfThisCallAsSigned`, `allowsOneCallInABlock` |
 | A peer that doesn't read | The server resets the stream 2 seconds after the time limit. | `takesThePlaceOfAPeerThatDoesNotRead`, `closesIdleAndOldConnections` |
@@ -1991,7 +2032,7 @@ declined.
 | Task | Tests |
 |---|---|
 | `:services:federation:test` | All tests except the next two rows, also `SecrecyExplorationTest`. A part of `build`. |
-| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. On a busy machine, run it alone. |
+| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. On a busy machine, run it alone. In CI, the job `timing` runs it. |
 | `:services:federation:slowTest` | `RemoteExplorationTest`, `ExplorationTest`, and the tests of `TlsVisitTest` that wait for a time limit. Not a part of `build`. CI runs it on `main`. |
 
 `RemoteExplorationTest` starts with the seed 1. For other walks, set the variable `WALK_SEED` and run the test with `--rerun`.
@@ -2018,7 +2059,7 @@ declined.
 | The memory and the places of the visits | `grpc/VisitLimits.kt` |
 | Answers to other instances | `remote/SharedLibraryServiceImpl.kt` |
 | Visits to other instances | `remote/RemoteVisits.kt`, and `grpc/VisitServiceImpl.kt` for the messages to the gateway |
-| Checks of an answer | `remote/RemoteRoom.kt`, `remote/RemoteCover.kt`, `remote/RemoteText.kt` |
+| Checks of an answer | `remote/RemoteRoom.kt`, `remote/RemoteCover.kt`, `CleanText.kt` in `services/common` |
 | Connections for visits | `remote/InstanceConnections.kt` |
 | Memory of an answer before the parser | `LibraryAnswerMemory.kt` in `services/common` |
 
@@ -2224,6 +2265,111 @@ The suites don't compare these values, and they are different in memory:
 | F8 | The gateway maps all reasons of `RoomClosed`, the new lock, and the letter "asks again" already. A condition or a letter that the gateway doesn't know is an error 500, because both services have the same release. An unknown value in a `SharedItem` isn't an error. |
 | F8 | The gateway sends `document` without a change. After `NOT_FOUND`, it doesn't show the reason. |
 
+### F17: friends follow-ups
+
+The package builds the backend and the client for P-057, P-058, and P-060.
+
+#### The own invite links
+
+`Friends.invites` has each own link that didn't expire. `CreateInvite` returns the complete link one time, and no other call returns it.
+
+| Field | Value |
+|---|---|
+| `id` | For `RevokeInvite`. It isn't a secret and isn't in the link. |
+| `created_at`, `expires_at` | 7 days between them |
+| `hint` | The last 4 characters of the code, so that the user finds the link in a chat. Absent for a link from before this version. |
+| `state` | `OPEN` or `USED` |
+
+| Case | Result |
+|---|---|
+| Revoke an open link | The row is deleted. The place is free for a new link at once. |
+| Revoke a used link | `FAILED_PRECONDITION`, in the gateway 409 `INVITE_USED`. The friendship stays, and the link stays in the list as `USED`. To end the friendship, the user removes the friend. |
+| Revoke a link of another user, a revoked, an expired, or an unknown link | `NOT_FOUND` with one text |
+| The request arrived before the revoke, and the service didn't handle it yet | It becomes a normal request. |
+| The revoke and the use run at the same time | Both take the lock of the account. The first one wins, and both users see the same result. |
+
+A request with a revoked link gets the answer, the statements, and the time of a request with an unknown, used, or expired code (P-046).
+The row is deleted or has no `key`, so the comparison never sees it.
+
+#### The notice about a wrong key
+
+`SentRequest.state` is `SENT` or `INVITE_NOT_VALID`. `Delivery` checks the link before the first try to send the request:
+
+1. The key ID of the link is in the key list of the document: the request goes out.
+2. It isn't in the list: the request stays `SENT`, and the instance loads the document again. The link can be newer than the last document.
+3. Two documents don't have the key: the request ends with `INVITE_NOT_VALID`, and nothing went out.
+
+**The two documents.** One document isn't enough, because a cache or a static host can show an old one. All of these must be true:
+
+- The instance loaded both after the request, with at least 1 hour between them.
+- Both are verified: the document isn't old data for the pin, no recheck of a key runs, and an endpoint has a proof.
+- No document between them has the key. Each document with the key starts the count again, also one that isn't verified.
+
+A failed load doesn't count, and it doesn't start the count again. `outbox.link_missed_at` has the time of the first document.
+`KnownPeers.update` writes it with the result of each load, under the lock of the domain.
+
+**After the first try**, the check never runs again (`outbox.is_tried`, stored before the call). The other instance can have the request, also
+when its answer got lost. So the request stays `SENT`, and `CancelRequest` sends `EndFriendship`. When the instance has a new key without a
+proof then, the request waits until the user confirms the lock, as each other request.
+
+The notice is no oracle for P-046:
+
+- It depends on two values only: the key ID in the link, which the sender has, and the public document, which everybody can read.
+- The check comes before the first try to send the message and never uses an answer about the request. So the other instance can't influence it with data about the user.
+- The result is the same for a user who exists, doesn't exist, declines, or blocks the sender.
+- A link with the right key and a wrong, used, revoked, or expired code stays `SENT`, as each other request without success.
+- The other instance sees only a load of its public document, as before each first contact. The load has no name of a user.
+
+| Case | State for the sender |
+|---|---|
+| The key isn't in one document after the request | `SENT` |
+| The key isn't in two documents with 1 hour between them, for each recipient | `INVITE_NOT_VALID` |
+| An old document, and the right one within 1 hour | `SENT`, and the request goes out |
+| The request went out one time, and the key of the instance changed later | `SENT` |
+| Unknown user, decline, block, full list, no federation for the account | `SENT` |
+| Wrong, used, revoked, or expired code | `SENT` |
+| The instance isn't reachable, or an administrator there blocks the own instance | `SENT` |
+| The instance has a new key without a proof | `SENT` with the new lock. After the user confirms the lock, `INVITE_NOT_VALID` for a link with the old key, when the request never went out |
+| A link for a user on the own instance | `SENT`, or a friendship. The key in the link has no meaning there. The code decides. |
+
+- The notice disappears with `CancelRequest`, a new request to the address, an acceptance, a block, or after 30 days. It counts in the 20
+  requests of one day, but not in the 500 friends and requests.
+- The code of the link isn't used, because the other instance never saw it.
+- The in-memory gateway has the same two checks and the same rule for a letter. Its clock must move by 1 hour before the notice appears.
+- When the request replaced an older one without a link, the letter about the older one stays at the recipient until it expires. Its acceptance finds
+  no record. Then the recipient can send an own request.
+
+#### The cover of a copy
+
+`POST /friends/{friendId}/items/{itemId}/cover/copy` has no body. The gateway reads the cover with `VisitService.ReadFriendCover`, so the
+friendship, the visibility, the signature, and the limits are the ones of a visit. It takes the large image, or the medium one when the large one has
+more than 2 MiB. It gives the bytes to `CatalogService.UploadCover` and returns the new `BookCover`. An image that isn't complete never
+reaches the catalog.
+
+#### Where the tests are
+
+| Rule | Test |
+|---|---|
+| The list, the revoke, the races, the notice and each neighbor case, the migration | `InviteLinksTest` in `services/federation` |
+| A false instance with the address of a link, before and after the use of the link | `InviteLinksTest`, `TransitionsTest` |
+| The same statements and the same time for a revoked, used, expired, and unknown link | `EqualWorkTest` |
+| The routes | `FriendsRoutesTest`, `FriendCoverRouteTest` |
+| The rules on one instance | `FriendsApiSuite`, `VisitApiSuite` |
+| The steps of the copy | `WishlistCopyTest` |
+| No search and no lookup returns a manual edition | `CatalogServiceTest.nobodyFindsAManualEdition` |
+| Two real instances | `TwoInstancesTest` |
+
+#### For security review 2
+
+| Look at | Question |
+|---|---|
+| `Recipient.receive`, `ReceivedMessages.handleRequest`, `PeerKeys.confirms` | Is there another way from `SENT` with a link to a friendship without the key of the link? |
+| `Friends.nextStep`, `isConfirmedBy` | The same for a letter that is there before the link |
+| A letter from the address of a pending link | It looks like each other letter. Must it say that a link for this address has another key? |
+| `Outbox.linkKeyId` | It is one more statement for each request. Is it the same for each recipient (P-046)? |
+| `Outbox.checkLinks`, `Delivery.checkInvite` | Can a hostile host end a request faster than in 1 hour, or can the notice show something about the recipient? |
+| A confirmed new lock after the first try | The request goes to the new key, also when the link has the old one. The user confirmed this key. |
+
 ### F8 and F10: limits
 
 - One book with many long reviews can be larger than one page. The next page continues it with `more_reads`.
@@ -2253,7 +2399,7 @@ The suites in `shared/client-testing` are the specification for F3, F4, F6, and 
 |---|---|
 | F7 | Compare the titles also after an import with a source key. |
 | F11 | The self-test has its own result for split DNS. |
-| F12 | A restored database can bring back an ended friendship. The guide says it. |
+| F12 | A restored database can bring back an ended friendship. The guide says it. It can also bring back a revoked invite link until its expiry, and make a used link open again. |
 
 ## References
 

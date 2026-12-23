@@ -7,11 +7,14 @@ import io.github.mr3zee.artlibrary.api.friends.FriendBlock
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.FriendInvite
 import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.Letter
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.NewLock
+import io.github.mr3zee.artlibrary.api.friends.OwnInvite
 import io.github.mr3zee.artlibrary.api.friends.SentRequest
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.Validation
@@ -30,11 +33,14 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget as ApiBlockTarget
 import io.github.mr3zee.artlibrary.friends.v1.Friend as ProtoFriend
 import io.github.mr3zee.artlibrary.friends.v1.FriendCondition as ProtoFriendCondition
 import io.github.mr3zee.artlibrary.friends.v1.Friends as ProtoFriends
+import io.github.mr3zee.artlibrary.friends.v1.Invite as ProtoInvite
+import io.github.mr3zee.artlibrary.friends.v1.InviteState as ProtoInviteState
 import io.github.mr3zee.artlibrary.friends.v1.InviteTicket as ProtoInviteTicket
 import io.github.mr3zee.artlibrary.friends.v1.Letter as ProtoLetter
 import io.github.mr3zee.artlibrary.friends.v1.LetterKind as ProtoLetterKind
 import io.github.mr3zee.artlibrary.friends.v1.NewLock as ProtoNewLock
 import io.github.mr3zee.artlibrary.friends.v1.SentRequest as ProtoSentRequest
+import io.github.mr3zee.artlibrary.friends.v1.SentRequestState as ProtoSentRequestState
 
 internal fun ProtoFriends.toApi() = Friends(
     ownAddress = ownAddress.toDomain().toString(),
@@ -43,6 +49,7 @@ internal fun ProtoFriends.toApi() = Friends(
     sentRequests = sentRequests.map { it.toApi() },
     letters = letters.map { it.toApi() },
     blocks = blocks.map { it.toApi() },
+    invites = invites.map { it.toApi() },
 )
 
 private fun Address.toDomain() = FriendAddress(userName, if (presence.hasDomain) domain else null)
@@ -72,6 +79,26 @@ private fun ProtoSentRequest.toApi() = SentRequest(
     sentAt = sentAt.toInstant(),
     expiresAt = expiresAt.toInstant(),
     newLock = if (presence.hasNewLock) newLock.toApi() else null,
+    state = state.toApi(),
+)
+
+private fun ProtoSentRequestState.toApi(): SentRequestState = when (this) {
+    ProtoSentRequestState.SENT -> SentRequestState.SENT
+    ProtoSentRequestState.INVITE_NOT_VALID -> SentRequestState.INVITE_NOT_VALID
+    ProtoSentRequestState.UNSPECIFIED, is ProtoSentRequestState.UNRECOGNIZED ->
+        error("The federation service returned the state $this of a sent request.")
+}
+
+private fun ProtoInvite.toApi() = OwnInvite(
+    id = id,
+    createdAt = createdAt.toInstant(),
+    expiresAt = expiresAt.toInstant(),
+    hint = if (presence.hasHint) hint else null,
+    state = when (val state = state) {
+        ProtoInviteState.OPEN -> InviteState.OPEN
+        ProtoInviteState.USED -> InviteState.USED
+        ProtoInviteState.UNSPECIFIED, is ProtoInviteState.UNRECOGNIZED -> error("The federation service returned the invite state $state.")
+    },
 )
 
 private fun ProtoLetter.toApi() = Letter(
@@ -102,7 +129,7 @@ private fun Block.toApi() = FriendBlock(
 /** @param publicUrl the start of the link when the instance has no domain */
 internal fun CreateInviteResponse.toApi(publicUrl: String): FriendInvite {
     val link = InviteLink(maker.toDomain(), ticket.code, if (ticket.presence.hasKeyId) ticket.keyId else null)
-    return FriendInvite(link.toText(publicUrl), expiresAt.toInstant())
+    return FriendInvite(inviteId, link.toText(publicUrl), expiresAt.toInstant())
 }
 
 /** Trims and checks an address that the user typed. */

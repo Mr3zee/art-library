@@ -37,4 +37,10 @@ class PartialDateTest {
         assertEquals(texts, texts.reversed().map(::date).sorted().map { it.toString() })
         assertEquals(texts, texts.reversed().sorted())
     }
+
+    @Test
+    fun aMissingDateIsTheOldest() {
+        val dates = listOf("2020-01-02", "2020-01", "2020", "0001", null).map { text -> text?.let { PartialDate.parse(it).valueOrNull() } }
+        assertEquals(dates, dates.reversed().sortedWith(newestDateFirst))
+    }
 }

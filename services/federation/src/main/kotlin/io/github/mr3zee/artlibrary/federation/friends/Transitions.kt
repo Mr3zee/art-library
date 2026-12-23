@@ -70,6 +70,7 @@ internal class FriendRequest(
  * @property isBlocking the recipient blocks the sender, or accepts no request from other instances
  * @property isSeen the ID of the request isn't new
  * @property hasInvite the request has the valid proof of an open invite of the recipient
+ * @property hasUnconfirmedLink the own request has an invite link with another key than the one of this request
  * @property friends the number of friends and sent requests
  * @property waiting the number of received requests that wait
  * @property waitingOfOwner the number of them from the same registrable domain
@@ -80,6 +81,7 @@ internal class Recipient(
     val isBlocking: Boolean,
     val isSeen: Boolean,
     val hasInvite: Boolean,
+    val hasUnconfirmedLink: Boolean,
     val friends: Int,
     val waiting: Int,
     val waitingOfOwner: Int,
@@ -135,6 +137,9 @@ internal fun Recipient.receive(request: FriendRequest): ReceivedRequest {
         // The record has the new key already. A letter about the old one would ask the user to end a good friendship.
         return if (request.hasOldKey) nothing else one(waitNextTo(new, request))
     }
+
+    // The link says that this isn't the instance of the maker, so a false certificate gets only a letter. An invite of the recipient changes nothing.
+    if (main?.state == SENT && hasUnconfirmedLink) return one(waitNextTo(new, request))
 
     // These records have a place already.
     val hasPlace = main?.state == SENT || main?.state == CONFIRMING || main?.state == ACTIVE || friends < FriendLimits.MAX_FRIENDS
@@ -369,6 +374,26 @@ internal fun Records.receiveConfirmAnswer(id: Uuid, superseded: Uuid?, commonId:
     if (commonId != id && commonId != superseded || !main.matches(commonId)) return emptyList()
     val otherId = if (commonId == main.friendshipId) main.supersededId else main.friendshipId
     return listOf(main.activateRemote(commonId, otherId, checkNotNull(main.displayName)))
+}
+
+/**
+ * The key in the invite link isn't in the document of the other instance, so the own request with [id] never leaves (P-058). For all
+ * messages, the record is ENDED. Only its user still sees it.
+ *
+ * @return nothing when the users agreed in another way already
+ */
+internal fun Records.endForInvalidInvite(id: Uuid, now: Instant): List<Friendship> {
+    if (main?.state != SENT || main.friendshipId != id) return emptyList()
+    return listOf(main.end(now).copy(hasInvalidInvite = true)) + promoted()
+}
+
+/**
+ * The own user sends a new request, which becomes [Records.main]. A received request stays as a letter next to it: the user has an invite link
+ * with another key than the one of the letter.
+ */
+internal fun Records.makePlaceForRequest(now: Instant): List<Friendship> = when {
+    main?.state == RECEIVED && waiting?.state != RECEIVED -> listOfNotNull(waiting?.end(now), main.copy(isWaiting = true))
+    else -> listOfNotNull(main?.end(now))
 }
 
 /**

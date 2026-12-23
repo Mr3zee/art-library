@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.toApi
 import io.github.mr3zee.artlibrary.api.library.toDomain
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.library.partialDate
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.ItemStatus
@@ -27,6 +28,7 @@ import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
 import io.github.mr3zee.artlibrary.domain.afterNewRead
+import io.github.mr3zee.artlibrary.domain.newestDateFirst
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
 import io.github.mr3zee.artlibrary.domain.validateIndex
@@ -291,13 +293,13 @@ private fun List<String>.inserted(id: String, index: Int): List<String> {
 
 private fun MemoryAccount.sortedReads(reads: List<BookRead>): List<BookRead> =
     reads.sortedWith(
-        compareByDescending<BookRead> { PartialDate.parse(it.date).orBadRequest() }
+        compareBy<BookRead, PartialDate?>(newestDateFirst) { read -> read.partialDate }
             .thenByDescending { readNumbers.getValue(it.id) },
     )
 
 private fun ReadRequest.toRead(id: String) = BookRead(
     id = id,
-    date = PartialDate.parse(date).orBadRequest().toString(),
+    date = date?.let { PartialDate.parse(it).orBadRequest().toString() },
     ratingQuarters = ratingQuarters?.let { Rating.ofQuarters(it).orBadRequest().quarters },
     review = validateReview(review).orBadRequest().ifEmpty { null },
 )

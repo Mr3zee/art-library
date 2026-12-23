@@ -18,6 +18,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 /**
  * The required test of "Request signing" in `docs/federation.md`: a stranger sends requests in the name of a known, an
@@ -29,11 +30,12 @@ import kotlin.time.Duration.Companion.minutes
  * the interval wider, but it doesn't move it.
  *
  * The power: the test finds each difference that is larger than the width of the interval plus 1% of a check. With a width
- * above [MAX_WIDTH], noise could hide a leak. The test then measures again and fails after three tries. So a green test
- * excludes a difference above about 33 microseconds on each machine. One check has 280 on a laptop. On a quiet laptop, the
- * width is 4 to 9 microseconds. [findsAGuardThatSkipsTheCheck] proves on each run that the statistics find a missing check.
+ * above [MAX_WIDTH], noise could hide a leak. The test then adds rounds, and it fails when [MAX_TIME] isn't enough. So a green
+ * test excludes a difference above about 35 microseconds on each machine. One check has 280 on a laptop and 550 on a runner of
+ * GitHub. [findsAGuardThatSkipsTheCheck] proves on each run that the statistics find a missing check.
  *
- * The task `timingTest` runs it alone, because other tests in the same process make the interval wider.
+ * The task `timingTest` runs it, because other tests in the same process make the interval wider. In CI, this task has its
+ * own job, because other tasks at the same time have the same effect.
  *
  * The clock of the guard moves with the calls. So the limits for failures don't end the loads in a part of the test.
  */
@@ -125,17 +127,11 @@ class GeneralAnswerTest {
         override fun toString() = "%.1f (%.1f to %.1f) microseconds, limit %.1f".format(median, low, high, limit)
     }
 
-    /** Returns the difference to the known domain for each other domain. */
-    private fun measure(guard: CallGuard, withLoad: Boolean, rounds: Int = ROUNDS): Map<FederationDomain, Shift> {
-        repeat(TRIES) {
-            val shifts = measureOnce(guard, withLoad, rounds)
-            println("Guard: ${guard.javaClass.simpleName}, with load: $withLoad, loads of documents: ${loads.get()}, $shifts")
-            if (shifts.values.all { it.width <= MAX_WIDTH }) return shifts
-        }
-        error("This machine is too busy to measure a difference of $MAX_WIDTH microseconds.")
-    }
-
-    private fun measureOnce(guard: CallGuard, withLoad: Boolean, rounds: Int): Map<FederationDomain, Shift> {
+    /**
+     * Returns the difference to the known domain for each other domain. It adds rounds until [isEnough], so a noisy machine
+     * needs more rounds. It never decides with too few.
+     */
+    private fun measure(guard: CallGuard, withLoad: Boolean, isEnough: (Map<FederationDomain, Shift>) -> Boolean): Map<FederationDomain, Shift> {
         val unchecked = UncheckedLimits(1.hours, calls = 32)
         val domains = listOf(known, unknown, blocked, changed)
         val order = Random(3)
@@ -146,20 +142,32 @@ class GeneralAnswerTest {
                     val answers = mutableSetOf<String>()
                     repeat(WARM_UP) { send(channel, domains[it % domains.size], answers) }
                     val forged = checkNotNull(RequestSignature.parse(forgedHeaders(known)))
-                    val checks = LongArray(rounds)
-                    val times = domains.associateWith { LongArray(rounds) }
-                    repeat(rounds) { round ->
-                        // Seven rounds have at most 28 failures and 7 unknown names, below each limit.
-                        if (round % 7 == 0) clock.advance(1.minutes)
-                        for (domain in domains.shuffled(order)) times.getValue(domain)[round] = send(channel, nameInRound(domain, round), answers)
-                        val start = System.nanoTime()
-                        forged.isSignedBy(key, "/$CAPABILITIES", message)
-                        checks[round] = System.nanoTime() - start
-                    }
-                    assertEquals(1, answers.size, answers.toString())
-                    assertTrue(answers.single().startsWith("UNAUTHENTICATED null ["), answers.toString())
-                    val limit = checks.sorted()[rounds / 2] / 100_000.0
-                    (domains - known).associateWith { shift(times.getValue(it), times.getValue(known), limit) }
+                    val checks = mutableListOf<Long>()
+                    val differences = (domains - known).associateWith { mutableListOf<Long>() }
+                    val end = TimeSource.Monotonic.markNow() + MAX_TIME
+                    var shifts: Map<FederationDomain, Shift>
+                    var isDone: Boolean
+                    do {
+                        repeat(BLOCK) {
+                            val round = checks.size
+                            // Seven rounds have at most 28 failures and 7 unknown names, below each limit.
+                            if (round % 7 == 0) clock.advance(1.minutes)
+                            val times = domains.shuffled(order).associateWith { send(channel, nameInRound(it, round), answers) }
+                            for ((domain, list) in differences) list += times.getValue(domain) - times.getValue(known)
+                            val start = System.nanoTime()
+                            forged.isSignedBy(key, "/$CAPABILITIES", message)
+                            checks += System.nanoTime() - start
+                        }
+                        assertEquals(1, answers.size, answers.toString())
+                        assertTrue(answers.single().startsWith("UNAUTHENTICATED null ["), answers.toString())
+                        val limit = checks.sorted()[checks.size / 2] / 100_000.0
+                        shifts = differences.mapValues { shift(it.value, limit) }
+                        isDone = isEnough(shifts)
+                    } while (!isDone && end.hasNotPassedNow())
+                    val result = "${guard.javaClass.simpleName}, with load: $withLoad, rounds: ${checks.size}, loads of documents: ${loads.get()}, $shifts"
+                    println("Guard: $result")
+                    assertTrue(isDone, "No result after $MAX_TIME. $result")
+                    shifts
                 } finally {
                     load?.close()
                 }
@@ -167,25 +175,32 @@ class GeneralAnswerTest {
         }
     }
 
-    private fun shift(times: LongArray, reference: LongArray, limit: Double): Shift {
-        val rounds = times.size
-        val sorted = times.indices.map { (times[it] - reference[it]) / 1_000.0 }.sorted()
+    private fun shift(differences: List<Long>, limit: Double): Shift {
+        val rounds = differences.size
+        val sorted = differences.map { it / 1_000.0 }.sorted()
         // The number of values below the median has a binomial distribution. 3.9 is the normal quantile for 99.99%.
         val distance = (3.9 * sqrt(rounds.toDouble()) / 2).toInt() + 1
         return Shift(sorted[rounds / 2 - distance], sorted[rounds / 2], sorted[rounds / 2 + distance], limit)
     }
 
-    /** Strangers who fill all places for incomplete requests, and send forged requests at the same time. */
+    /**
+     * Strangers who fill all places for incomplete requests, and send forged requests at the same time.
+     *
+     * A sender keeps about two processors busy: one for its own work, and one for the check in the guard. The senders leave two
+     * for the measured requests. Three senders on two processors need about 10,000 rounds and not 2,500 to 4,000, because the
+     * measured times then show the wait for a processor and not the work.
+     */
     private inner class Load(port: Int) : AutoCloseable {
         private val isRunning = AtomicBoolean(true)
-        private val threads = List(3) { index ->
+        private val senders = (Runtime.getRuntime().availableProcessors() / 2 - 1).coerceIn(1, 3)
+        private val threads = List(senders) { index ->
             thread(isDaemon = true, name = "load-$index") {
                 withPlainChannel(port) { channel ->
                     val waiting = ArrayDeque<RawListener>()
                     val answers = mutableSetOf<String>()
                     while (isRunning.get()) {
                         waiting.removeAll { it.answer.isDone }
-                        while (waiting.size < 10) {
+                        while (waiting.size < 30 / senders) {
                             waiting += RawListener().also { listener ->
                                 val call = channel.newCall(bytesMethod(CAPABILITIES), CallOptions.DEFAULT)
                                 call.start(listener, Metadata())
@@ -205,9 +220,14 @@ class GeneralAnswerTest {
     }
 
     private fun assertEqual(withLoad: Boolean) {
-        val shifts = measure(guard(), withLoad)
+        var rounds = 0
+        val shifts = measure(guard(), withLoad) { shifts ->
+            rounds += BLOCK
+            // Only the width decides about the end, not the difference. So more rounds don't make a false result more probable.
+            rounds >= MIN_ROUNDS && shifts.values.all { it.width <= MAX_WIDTH }
+        }
         // In the run without other callers, each unknown name has its load.
-        if (!withLoad) assertTrue(loads.get() >= ROUNDS, "${loads.get()} loads")
+        if (!withLoad) assertTrue(loads.get() >= rounds, "${loads.get()} loads")
         for ((domain, shift) in shifts) assertTrue(!shift.isVisible, "$domain: $shift")
     }
 
@@ -217,20 +237,24 @@ class GeneralAnswerTest {
     @Test
     fun isEqualOnAFullServer() = assertEqual(withLoad = true)
 
+    /** The width doesn't matter here: an interval that is completely beside zero already shows the leak. */
     @Test
     fun findsAGuardThatSkipsTheCheck() {
         for (withLoad in listOf(false, true)) {
-            val shifts = measure(LeakyGuard(guard()), withLoad, rounds = 1_000)
-            for (domain in listOf(unknown, changed)) assertTrue(shifts.getValue(domain).isVisible, "$domain: $shifts")
+            measure(LeakyGuard(guard()), withLoad) { shifts -> listOf(unknown, changed).all { shifts.getValue(it).isVisible } }
         }
     }
 
     private companion object {
-        /** With four domains, one measurement has 10,000 calls. */
-        const val ROUNDS = 2_500
+        const val BLOCK = 500
+
+        /** With four domains, one measurement has at least 10,000 calls. */
+        const val MIN_ROUNDS = 2_500
         const val WARM_UP = 4_000
         const val MAX_WIDTH = 30.0
-        const val TRIES = 3
+
+        /** A machine that needs more time can't measure the difference, and the test fails. */
+        val MAX_TIME = 5.minutes
         val random = SecureRandom()
     }
 }

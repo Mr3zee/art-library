@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.domain.BookLook
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -419,6 +420,31 @@ class BookcaseViewModelTest {
     }
 
     @Test
+    fun aBookWithoutADatedReadIsAfterTheOthers() = runTest {
+        val library = gateway.library.getLibrary()
+        val shelf = library.shelves.first { it.itemIds.size >= 5 }
+        val place = ItemPlace.OnShelf(shelf.id)
+        val (undated, mixed, unread) = shelf.itemIds
+        for (read in shelf.itemIds.take(3).flatMap { id -> library.items.first { it.id == id }.reads }) gateway.library.deleteRead(read.id)
+        gateway.library.addRead(undated, ReadRequest(ratingQuarters = 20))
+        gateway.library.addRead(mixed, ReadRequest("0001", ratingQuarters = 39))
+        gateway.library.addRead(mixed, ReadRequest(ratingQuarters = 4))
+        model().start().use { model ->
+            fun order(sort: ShelfSort): List<String> {
+                model.takeDuster()
+                model.aimDuster(shelf.id)
+                model.tidyUp(sort)
+                return model.state.value.row(place)!!.books.map { it.face.itemId }.filter { it in listOf(undated, mixed, unread) }
+            }
+            // The dated read is the latest one, and its rating counts.
+            assertEquals(listOf(mixed, undated, unread), order(ShelfSort.RATING))
+            val byAuthor = order(ShelfSort.AUTHOR)
+            val byDate = order(ShelfSort.DATE)
+            assertEquals(listOf(mixed) + (byAuthor - mixed), byDate)
+        }
+    }
+
+    @Test
     fun rollsBackATidyUpOfAShelfThatChanged() = runTest {
         model().start().use { model ->
             val shelf = shelf(1)
@@ -483,7 +509,7 @@ class BookcaseViewModelTest {
         val store = LibraryStore(api)
         model(store).start().use { bookcase ->
             val dispatcher = UnconfinedTestDispatcher(testScheduler)
-            OpenBookViewModel(store, UndoStore(store, dispatcher), Drafts(dispatcher), dispatcher).use { open ->
+            OpenBookViewModel(store, UndoStore(store, dispatcher), Drafts(dispatcher), DateOrder.DAY_FIRST, dispatcher).use { open ->
                 open.subscribe {}
                 val shelf = shelf(0)
                 val ids = saved(shelf)

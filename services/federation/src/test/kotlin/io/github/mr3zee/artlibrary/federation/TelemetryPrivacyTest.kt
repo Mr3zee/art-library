@@ -68,6 +68,13 @@ class TelemetryPrivacyTest {
         friend.send("canary-me@own.example", ticket.code, ticket.keyId)
         me.waitFor { it.friends.size == 1 }
         friend.waitFor { it.friends.size == 1 }
+        val unused = me.createInvite()
+        me.revoke(unused.inviteId)
+        me.send("canary-unknown@$friendDomain", unused.ticket.code, "c".repeat(26))
+        secrets += mapOf(
+            "revoked code" to unused.ticket.code, "revoked invite" to unused.inviteId, "unknown user" to "canary-unknown",
+            "key of a wrong link" to "c".repeat(26),
+        )
         val id = app.friendshipId("canary-friend-name@$friendDomain")
         secrets += mapOf(
             "own user" to "canary-me", "friend" to "canary-friend-name", "display name" to "Canary Display", "domain" to friendDomain,

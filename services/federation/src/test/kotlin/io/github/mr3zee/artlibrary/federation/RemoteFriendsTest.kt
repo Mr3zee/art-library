@@ -208,11 +208,11 @@ class RemoteFriendsTest {
         clock.advance(2.days)
         settle()
         assertEquals(0, network.calls.count { it.request is RequestFriendshipRequest })
-        assertEquals(1, ann.view().sentRequests.size)
-        // The user pastes the correct link.
+        // The code is still open. The user pastes the correct link.
         ann.send("kim@b.example", ticket.code, ticket.keyId)
         settle()
         assertEquals(FriendCondition.OPEN, ann.view().condition())
+        assertEquals(0, ann.view().sentRequests.size)
     }
 
     @Test

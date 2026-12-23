@@ -56,6 +56,8 @@
   flex-direction: column;
   padding: calc(var(--mm) * 5) calc(var(--mm) * 5) 0;
   outline: none;
+  /* On the card of a small book, the date and the rating are smaller, so a line has a place for both. */
+  container-type: inline-size;
 }
 
 .page .page-card:focus-visible,
@@ -166,6 +168,12 @@
   position: relative;
   display: flex;
   flex-wrap: wrap;
+}
+
+/* A read without a date has an empty ruled line. */
+.page-line > .page-date {
+  min-height: var(--line);
+  font-size: min(var(--size-page-hand), 7.5cqi);
 }
 
 .page-line .page-rating {
@@ -305,6 +313,7 @@
 
 .entry input {
   width: 100%;
+  font-size: min(var(--size-page-hand), 14cqi);
   height: var(--line);
   line-height: var(--line);
 }
@@ -321,7 +330,7 @@
 
 .entry-hint {
   color: var(--color-ink-pencil);
-  font-size: var(--size-page-pencil);
+  font-size: min(var(--size-page-pencil), 8cqi);
 }
 
 .page-card li .entry-note[data-problem='true'] {
@@ -375,23 +384,33 @@
 }
 
 .page-rating {
+  /* The place of a printed number, the ring of the stamp, and the ring of a rating with a quarter. */
+  --cell: min(calc(var(--mm) * 6), 6cqi);
+  --ring: min(calc(var(--mm) * 6), calc(var(--cell) * 1.2));
+  --quarter-ring: min(calc(var(--mm) * 8.6), 13cqi);
   display: flex;
   align-items: center;
   height: var(--line);
   font-family: var(--font-typewriter);
-  font-size: var(--size-page-small);
+  font-size: min(var(--size-page-small), 5.7cqi);
   line-height: calc(var(--mm) * 5.6);
+}
+
+/* The numbers of the form are the places for the finger, so they are as large as the row permits. */
+.entry .page-rating {
+  --cell: min(calc(var(--mm) * 6), 7.6cqi);
 }
 
 .page-rating i,
 .page-rating button {
+  flex: none;
   box-sizing: border-box;
-  width: calc(var(--mm) * 6);
-  height: calc(var(--mm) * 6);
+  width: var(--cell);
+  height: var(--ring);
   border: calc(var(--mm) * 0.5) solid transparent;
   border-radius: 50%;
   text-align: center;
-  line-height: calc(var(--mm) * 5.2);
+  line-height: calc(var(--ring) - var(--mm) * 0.8);
   font-style: normal;
   color: var(--color-ink-faded);
 }
@@ -401,7 +420,7 @@
   padding: 0;
   background: none;
   font: inherit;
-  line-height: calc(var(--mm) * 5.2);
+  line-height: calc(var(--ring) - var(--mm) * 0.8);
   cursor: pointer;
 }
 
@@ -411,18 +430,35 @@
   color: var(--color-ink-stamp);
 }
 
-/* The text of a quarter is wider than a printed number. The ring grows over the free paper at its two sides. */
-.page-rating [data-quarter='true'] {
+/* The 10 has two digits, so it has a larger place when the places are small. */
+.page-rating i:last-child {
+  width: var(--ring);
+}
+
+.page-rating i[data-stamped='true']:not(:last-child) {
+  width: var(--ring);
+  margin-inline: calc((var(--cell) - var(--ring)) / 2);
+}
+
+/* The text of a quarter is wider than a printed number. The ring grows over the paper at its two sides. */
+.page-rating [data-quarter='true'],
+.page-rating i[data-quarter='true']:not(:last-child) {
   position: relative;
-  width: calc(var(--mm) * 8.6);
-  margin-inline: calc(var(--mm) * -1.3);
-  border-radius: calc(var(--mm) * 3);
+  width: var(--quarter-ring);
+  margin-inline: calc((var(--cell) - var(--quarter-ring)) / 2);
+  border-radius: calc(var(--ring) / 2);
   font-size: 0.8em;
 }
 
-/* The 10 has two digits, so it has less free paper. */
-.page-rating [data-quarter='true']:nth-child(9) {
-  margin-inline: calc(var(--mm) * -1.9) calc(var(--mm) * -0.7);
+/* The ink of the stamp covers the printed numbers next to it. */
+.page-rating i:has(+ [data-quarter='true']),
+.page-rating i[data-quarter='true'] + i {
+  visibility: hidden;
+}
+
+/* In the form, the 10 is next to the ring and stays visible. */
+.page-rating button[data-quarter='true']:nth-child(9) {
+  margin-inline: calc((var(--cell) - var(--quarter-ring)) / 2 - var(--mm) * 0.6) calc((var(--cell) - var(--quarter-ring)) / 2 + var(--mm) * 0.6);
 }
 
 /* The ink is there when the stamp hits the paper, and it is a little too much at first. */

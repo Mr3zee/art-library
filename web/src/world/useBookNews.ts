@@ -21,8 +21,8 @@ function newsOf(before: OpenBookView, { book, entry, problem }: OpenBookView): s
   if (before.entry?.isSaving && !entry) {
     const { readId, understoodDate } = before.entry
     const read = book.reads.find(({ id }) => id === readId) ?? book.reads.find(({ id }) => !old.reads.some((each) => each.id === id && !each.isSaving))
-    const date = read ? dateText(read.date) : understoodDate
-    return `The line${date ? ` of ${date}` : ''} is on the card.`
+    const date = read?.date ? dateText(read.date) : read ? null : understoodDate
+    return `The line ${date ? `of ${date}` : 'without a date'} is on the card.`
   }
   const [status, format] = [book.ribbon && statusName(book.ribbon), book.format]
   if (status !== (old.ribbon && statusName(old.ribbon))) return status ? `The ribbon is ${status} now.` : 'The book has no ribbon now.'

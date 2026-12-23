@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.federation.friends
 
+import io.github.mr3zee.artlibrary.domain.DomainPattern
 import io.github.mr3zee.artlibrary.domain.FriendAddress
+import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.federation.FriendInviteTable
 import io.github.mr3zee.artlibrary.federation.FriendshipTable
 import io.github.mr3zee.artlibrary.federation.LetterTable
@@ -22,6 +24,7 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
@@ -118,6 +121,7 @@ internal object FriendStore {
             it[startedAt] = record.startedAt.toSql()
             it[expiresAt] = record.expiresAt?.toSql()
             it[endedAt] = record.endedAt?.toSql()
+            it[hasInvalidInvite] = record.hasInvalidInvite
         }
     }
 
@@ -250,19 +254,64 @@ internal object FriendStore {
         LetterTable.deleteWhere { LetterTable.id inList ids }
     }
 
+    // Own requests with an invite link that isn't valid (P-058). The records ended, and the user still sees them.
+
+    /** Returns the requests with their number in the common order. */
+    fun invalidInvites(accountId: Uuid, now: Instant): List<Pair<Long, Friendship>> = FriendshipTable.selectAll()
+        .where { hasInvalidInvite(accountId) and (FriendshipTable.startedAt greater (now - FriendLimits.REQUEST_LIFETIME).toSql()) }
+        .map { it[FriendshipTable.sequence] to it.toFriendship() }
+
+    fun removeInvalidInvite(accountId: Uuid, id: Uuid): Boolean =
+        hideInvalidInvites(hasInvalidInvite(accountId) and (FriendshipTable.id eq id)) > 0
+
+    /** The user made a new decision about the address. */
+    fun removeInvalidInvitesTo(accountId: Uuid, address: FriendAddress) {
+        hideInvalidInvites(hasInvalidInvite(accountId) and isFrom(address))
+    }
+
+    fun removeInvalidInvitesTo(accountId: Uuid, domain: DomainPattern) {
+        val ids = FriendshipTable.selectAll().where { hasInvalidInvite(accountId) }.map { it.toFriendship() }
+            .filter { it.friend.domain?.let(domain::matches) == true }.map { it.id }
+        hideInvalidInvites(FriendshipTable.id inList ids)
+    }
+
+    private fun hasInvalidInvite(accountId: Uuid): Op<Boolean> =
+        (FriendshipTable.accountId eq accountId) and (FriendshipTable.hasInvalidInvite eq true)
+
+    private fun hideInvalidInvites(condition: Op<Boolean>): Int =
+        FriendshipTable.update({ condition }) { it[hasInvalidInvite] = false }
+
     // Invites.
 
-    fun countInvites(accountId: Uuid, now: Instant): Int = FriendInviteTable.selectAll()
+    /** Returns the open and the used invites. */
+    fun invites(accountId: Uuid, now: Instant): List<Invite> = FriendInviteTable.selectAll()
         .where { (FriendInviteTable.accountId eq accountId) and (FriendInviteTable.expiresAt greater now.toSql()) }
-        .count().toInt()
+        .orderBy(FriendInviteTable.sequence)
+        .map {
+            Invite(
+                id = it[FriendInviteTable.id],
+                createdAt = it[FriendInviteTable.createdAt].toKotlin(),
+                expiresAt = it[FriendInviteTable.expiresAt].toKotlin(),
+                hint = it[FriendInviteTable.hint],
+                isUsed = it[FriendInviteTable.usedAt] != null,
+            )
+        }
 
-    fun addInvite(accountId: Uuid, key: ByteArray, expiresAt: Instant) {
+    fun addInvite(accountId: Uuid, invite: Invite, key: ByteArray) {
         FriendInviteTable.insert {
+            it[id] = invite.id
             it[FriendInviteTable.key] = key
             it[FriendInviteTable.accountId] = accountId
-            it[FriendInviteTable.expiresAt] = expiresAt.toSql()
+            it[createdAt] = invite.createdAt.toSql()
+            it[expiresAt] = invite.expiresAt.toSql()
+            it[hint] = invite.hint
         }
     }
+
+    /** Deletes an open invite. After that, its code is an unknown one for all checks (P-046). */
+    fun revokeInvite(accountId: Uuid, id: Uuid, now: Instant): Boolean = FriendInviteTable.deleteWhere {
+        (FriendInviteTable.id eq id) and (FriendInviteTable.accountId eq accountId) and usedAt.isNull() and (expiresAt greater now.toSql())
+    } > 0
 
     fun hasInvite(accountId: Uuid, key: ByteArray, now: Instant): Boolean = FriendInviteTable.selectAll()
         .where {
@@ -273,11 +322,18 @@ internal object FriendStore {
 
     /** Returns the keys of the open invites. */
     fun inviteKeys(accountId: Uuid, now: Instant): List<ByteArray> = FriendInviteTable.selectAll()
-        .where { (FriendInviteTable.accountId eq accountId) and (FriendInviteTable.expiresAt greater now.toSql()) }
-        .map { it[FriendInviteTable.key] }
+        .where {
+            (FriendInviteTable.accountId eq accountId) and FriendInviteTable.key.isNotNull() and
+                (FriendInviteTable.expiresAt greater now.toSql())
+        }
+        .map { checkNotNull(it[FriendInviteTable.key]) }
 
-    fun removeInvite(key: ByteArray) {
-        FriendInviteTable.deleteWhere { FriendInviteTable.key eq key }
+    /** The maker sees the used invite until it expires. */
+    fun useInvite(key: ByteArray, now: Instant) {
+        FriendInviteTable.update({ FriendInviteTable.key eq key }) {
+            it[FriendInviteTable.key] = null
+            it[usedAt] = now.toSql()
+        }
     }
 
     // Cleanup.
@@ -346,5 +402,6 @@ internal object FriendStore {
         key = this[FriendshipTable.friendKey]?.toKey(),
         isWaiting = this[FriendshipTable.isWaiting],
         mark = this[FriendshipTable.mark],
+        hasInvalidInvite = this[FriendshipTable.hasInvalidInvite],
     )
 }

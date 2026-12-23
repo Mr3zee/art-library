@@ -38,8 +38,8 @@ data class SetFormatRequest(val format: BookFormat?)
 /** The body of `POST /api/v1/library/items/{itemId}/reads` and `PUT /api/v1/library/reads/{readId}`. */
 @Serializable
 data class ReadRequest(
-    /** `2015`, `2015-03`, or `2015-03-14`. */
-    val date: String,
+    /** `2015`, `2015-03`, or `2015-03-14`. `null`: the user doesn't know the date. */
+    val date: String? = null,
     /** 4 to 40: the rating times 4. */
     val ratingQuarters: Int? = null,
     /** At most 10,000 characters. A blank review becomes `null`. */
