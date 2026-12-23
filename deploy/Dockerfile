@@ -42,7 +42,8 @@ RUN useradd --system --no-create-home app \
     # A new volume on this directory gets its owner.
     && install --directory --owner=app /data/covers
 USER app
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
+# The rest of the memory of the container is for the classes, the threads, and the network buffers.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=60"
 
 # The health checks of catalog, library, and federation call the gRPC health service with this tool.
 FROM runtime AS grpc-runtime

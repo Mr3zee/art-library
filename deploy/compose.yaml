@@ -7,9 +7,22 @@ x-healthcheck: &healthcheck
   start_period: 30s
   start_interval: 1s
 
+# Docker keeps at most 30 MB of the log of each container.
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: 10m
+    max-file: "3"
+
+# The memory limits of the default services are 3.3 GB together, for a server with 4 GB. Each JVM uses 60% of its limit as the
+# heap. README.md says how to raise a limit.
 services:
   postgres:
     image: postgres:18-alpine
+    mem_limit: ${POSTGRES_MEMORY:-512m}
+    logging: *logging
+    # An error can have the values of a row in its details and its statement. A user name is such a value.
+    command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
@@ -30,12 +43,16 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: catalog
+    mem_limit: ${CATALOG_MEMORY:-768m}
+    logging: *logging
     environment:
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
       CATALOG_USER_AGENT: ${CATALOG_USER_AGENT:-}
       CATALOG_GOOGLE_BOOKS_API_KEY: ${CATALOG_GOOGLE_BOOKS_API_KEY:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
     volumes:
       - catalog-covers:/data/covers
     depends_on:
@@ -50,12 +67,16 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: library
+    mem_limit: ${LIBRARY_MEMORY:-640m}
+    logging: *logging
     environment:
       LIBRARY_DB_URL: jdbc:postgresql://postgres:5432/library
       LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
       INSTANCE_NAME: ${INSTANCE_NAME:-}
       REGISTRATION_MODE: ${REGISTRATION_MODE:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -68,12 +89,16 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: federation
+    mem_limit: ${FEDERATION_MEMORY:-768m}
+    logging: *logging
     environment:
       FEDERATION_DB_URL: jdbc:postgresql://postgres:5432/federation
       FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-federation}
       CATALOG_ADDRESS: catalog:8481
       LIBRARY_ADDRESS: library:8482
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
     depends_on:
       postgres:
         condition: service_healthy
@@ -86,12 +111,16 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: gateway
+    mem_limit: ${GATEWAY_MEMORY:-640m}
+    logging: *logging
     environment:
       CATALOG_ADDRESS: catalog:8481
       LIBRARY_ADDRESS: library:8482
       FEDERATION_ADDRESS: federation:8483
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8480}:8480"
     depends_on:
@@ -113,6 +142,8 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: all-in-one
+    mem_limit: ${ALL_IN_ONE_MEMORY:-1536m}
+    logging: *logging
     environment:
       CATALOG_DB_URL: jdbc:postgresql://postgres:5432/catalog
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
@@ -126,6 +157,8 @@ services:
       FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-federation}
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      LOG_FORMAT: ${LOG_FORMAT:-}
+      LOG_LEVEL: ${LOG_LEVEL:-}
     volumes:
       - catalog-covers:/data/covers
     ports:
@@ -140,6 +173,8 @@ services:
   # Grafana, Loki, Tempo, and Prometheus in one container, for development only.
   observability:
     image: grafana/otel-lgtm:0.44.0
+    mem_limit: ${OBSERVABILITY_MEMORY:-1536m}
+    logging: *logging
     profiles: [observability]
     ports:
       - "127.0.0.1:${GRAFANA_PORT:-3000}:3000"
