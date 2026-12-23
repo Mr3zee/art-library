@@ -37,6 +37,7 @@ export class CardRibbons {
     const mesh = new InstancedMesh(geometry, material, MOST)
     mesh.count = 0
     mesh.frustumCulled = false
+    mesh.castShadow = true
     mesh.receiveShadow = true
     // The color of an instance needs its attribute before the first compile.
     mesh.setColorAt(0, new Color())
@@ -47,7 +48,7 @@ export class CardRibbons {
     const turn = new Matrix4().makeRotationZ(Math.PI / 2)
     strips.slice(0, MOST).forEach(({ x, y, length, color }, index) => {
       const breadth = tokens['size.ribbon']
-      this.strips.setMatrixAt(index, new Matrix4().makeTranslation(x, y - breadth / 2, 1).multiply(turn))
+      this.strips.setMatrixAt(index, new Matrix4().makeTranslation(x, y - breadth / 2, 1.6).multiply(turn))
       this.strips.setColorAt(index, new Color(color))
       this.sizes.setXYZ(index, breadth, length, 1)
       // No two strips lie equally flat.
@@ -91,5 +92,7 @@ function createRoll(): BufferGeometry {
     profile.push([start + step * 0.18, 0.5], [start + step * 0.78, 0.5], [start + step, 0.43])
   }
   profile.push([1, 0])
+  // From the outside to the middle, so the front of the surface looks to the reader.
+  profile.reverse()
   return new LatheGeometry(points(profile), 56).rotateX(Math.PI / 2)
 }

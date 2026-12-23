@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { Group, Mesh, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -15,7 +15,8 @@ import type { Framing } from './framing.ts'
 import { createMaterials } from './materials/materials.ts'
 import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
 import { createBodies, type Bodies } from './objects/index.ts'
-import type { Body, Item, RoomItem } from './objects/RoomObject.ts'
+import type { Body, Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
+import { labelSize } from './objects/ShelfFittings.ts'
 import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
 import type { Room } from './room.ts'
@@ -80,6 +81,7 @@ export class Engine {
   private view: BookcaseView | null = null
   private items: readonly Item[] = []
   private hovered: Item | null = null
+  private focusedItem: string | null = null
   private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
@@ -328,6 +330,7 @@ export class Engine {
     this.view = view
     if (this.density === 0) return
     const { room } = this
+    const before = this.plan.sections.map(({ row }) => row.id)
     this.plan = planShelving(view, room)
     this.cart = planCart(view.cart.boards, room, tokens)
     this.buildBoards()
@@ -355,6 +358,7 @@ export class Engine {
         openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
         heldId: view.heldItemId ?? null,
         tidyRow: isTidy ? tidyUp.shelfId : null,
+        hasOtherShelves: before.length > 0 && isOtherOrder(before, this.plan.sections.map(({ row }) => row.id)),
       },
       this.density,
     )
@@ -379,6 +383,8 @@ export class Engine {
     this.contents[area].position.y = (area === 'cart' ? this.cart.top : this.room.opening.top) + position
     this.field.scroll(area, position, stop)
     this.keepInFront()
+    this.papers.place()
+    this.placeFocusLine()
     this.changeShadows()
   }
 
@@ -473,6 +479,16 @@ export class Engine {
 
   /** Draws a line of light around an object, for the keyboard. */
   focusItem(name: string | null) {
+    this.focusedItem = name
+    if (name !== null) this.itemOf(name)?.onFocus?.()
+    const box = this.placeFocusLine()
+    if (box) this.rig.reveal(box.min.x, box.max.x)
+    this.motor.redraw()
+  }
+
+  /** The line stays around its object while the boards move. */
+  private placeFocusLine() {
+    const name = this.focusedItem
     const hotspot = name === null ? null : this.itemOf(name)?.hotspot()
     this.focusLine.visible = !!hotspot
     if (hotspot) {
@@ -483,9 +499,49 @@ export class Engine {
       this.focusLine.scale.set(width, height, 1)
       const size = this.materials.focus.uniforms['uSize']
       if (size) size.value = [width, height]
-      this.rig.reveal(min.x, max.x)
     }
-    this.motor.redraw()
+    return hotspot?.box ?? null
+  }
+
+  /** A point of the room on the window, in CSS pixels, and the pixels for one millimeter there. */
+  project(x: number, y: number, z: number): { x: number; y: number; scale: number } {
+    const { innerWidth: width, innerHeight: height } = window
+    const point = this.touchPoint.set(x, y, z).project(this.rig.camera)
+    const left = ((point.x + 1) / 2) * width
+    const top = ((1 - point.y) / 2) * height
+    const next = this.touchPoint.set(x + 100, y, z).project(this.rig.camera)
+    return { x: left, y: top, scale: (((next.x + 1) / 2) * width - left) / 100 }
+  }
+
+  /** The middle of the label of a shelf in the room. */
+  labelPlace(shelfId: string): { x: number; y: number } | null {
+    const top = this.room.opening.top + this.travels.bookcase.position
+    const { opening } = this.room
+    const place = this.objects.labels.placeOf(shelfId, opening.top - top, opening.bottom - top)
+    return place && { x: place.x, y: place.y + top }
+  }
+
+  /** The place where the pointer finds a label, or `null` when the boards hide it. */
+  labelSpot(shelfId: string): Hotspot | null {
+    const place = this.labelPlace(shelfId)
+    const { opening } = this.room
+    if (!place || place.y > opening.top || place.y < opening.bottom) return null
+    const { width, height } = labelSize()
+    const { x, y } = place
+    return { order: 3, box: new Box3(new Vector3(x - width / 2, y - height / 2 - 2, -2), new Vector3(x + width / 2, y + height / 2 + 2, 4)) }
+  }
+
+  dragLabel(shelfId: string, x: number, y: number) {
+    this.objects.labels.drag(shelfId, x, y - this.contents.bookcase.position.y)
+  }
+
+  /** The position of the shelf at a point of the bookcase front. The free space after the last shelf counts as the end. */
+  shelfIndexAt(x: number, y: number): number | null {
+    const { opening } = this.room
+    if (x < opening.left || x > opening.right || y > opening.top || y < opening.bottom - this.room.plank) return null
+    const hit = this.locate(x, Math.max(y + this.room.plank, opening.bottom + 1))
+    const index = this.plan.sections.findIndex(({ row }) => row.id === hit?.rowId)
+    return index < 0 ? this.plan.sections.length - 1 : index
   }
 
   fontsChanged() {
@@ -499,6 +555,11 @@ export class Engine {
     this.materials.dispose()
     this.motor.dispose()
   }
+}
+
+/** The shelves changed their places. A new shelf at the end changes no place. */
+function isOtherOrder(before: readonly string[], now: readonly string[]): boolean {
+  return before.some((id, index) => now[index] !== id)
 }
 
 const VEIL_Z = 96

@@ -5,6 +5,7 @@
   color: var(--color-ink-print);
   font-family: var(--font-print);
   user-select: text;
+  --way: 1;
   will-change: transform;
 }
 
@@ -246,4 +247,86 @@
 
 .ink-pad {
   pointer-events: none;
+}
+
+.label-editor input {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0.3em;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--color-ink-print);
+  caret-color: var(--color-ink-pen);
+  font-family: var(--font-label);
+  font-weight: 600;
+  text-align: center;
+}
+
+.label-editor input:focus-visible {
+  outline: none;
+}
+
+.label-editor input::placeholder {
+  color: var(--color-ink-faded);
+  font-weight: 400;
+}
+
+.label-editor input[data-wet='true'] {
+  opacity: 0.6;
+}
+
+.label-tag {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  box-sizing: border-box;
+  padding: 0.7em 1.1em 0.5em;
+  font-size: var(--size-slip-note);
+  /* The words come when the tag is open. */
+  opacity: calc((var(--way) - 0.8) * 5);
+}
+
+.label-tag > div {
+  display: flex;
+  justify-content: space-between;
+  align-self: stretch;
+}
+
+.label-tag p {
+  margin: 0;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--size-slip-text) * 0.86);
+  line-height: 1.05;
+}
+
+.label-tag p[data-problem='true'] {
+  color: var(--color-ink-stamp);
+}
+
+.label-tag button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.label-tag ul {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  margin: 0.2em 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.label-tag li button {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

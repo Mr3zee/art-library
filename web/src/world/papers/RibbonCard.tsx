@@ -20,6 +20,7 @@ const HEAD = 15
 const FOOT = 13
 const ROW = 14.5
 const STRIP = 19
+const GAP = 6
 const ROLL = 17
 /** The rolls start below the field for the name. */
 const ROLLS_TOP = 48
@@ -33,20 +34,23 @@ interface RibbonCardProps {
   /** CSS pixels for one millimeter. */
   unit: number
   onClose: () => void
+  onGone: () => void
 }
 
 /**
  * A sample card with a strip of each ribbon. The user picks the ribbon of the book, and winds a new ribbon or changes one
  * of the own ribbons on the same card.
  */
-export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose }: RibbonCardProps) {
+export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, onGone }: RibbonCardProps) {
   const width = rect.width / unit
   const height = rect.height / unit
   const ribbons = useRef<CardRibbons | null>(null)
+  const draw = useRef<(card: CardRibbons) => void>(() => undefined)
   const [build] = useState(() => (materials: Materials): PaperParts => {
     const sheet = createPaperSheet(materials, width, height, materials.indexCard)
     const own = new CardRibbons(materials)
     ribbons.current = own
+    draw.current(own)
     return {
       parts: [...sheet.parts, own.group],
       dispose: () => {
@@ -72,11 +76,10 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose }:
   const color = view.statusDraft?.color
 
   useLayoutEffect(() => {
-    const { current } = ribbons
-    if (!current) return
     const toCard = ({ left, top, height: tall }: Cell) => ({ x: left - width / 2, y: height / 2 - top - tall / 2 })
-    current.setStrips(hasRolls ? [] : shown.map((option, index) => ({ ...toCard(cells[index] ?? area), length: STRIP, color: colorOf(option) })))
-    current.setRolls(
+    draw.current = (current) => {
+      current.setStrips(hasRolls ? [] : shown.map((option, index) => ({ ...toCard(cells[index] ?? area), length: STRIP, color: colorOf(option) })))
+      current.setRolls(
       hasRolls
         ? COLORS.map((each, index) => {
             const { left, top, width: size } = rolls[index] ?? area
@@ -84,7 +87,9 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose }:
             return { x: left + size / 2 - width / 2, y: height / 2 - top - size / 2, radius: size * (each === color ? 0.45 : 0.37), color: each }
           })
         : [],
-    )
+      )
+    }
+    if (ribbons.current) draw.current(ribbons.current)
     engine?.changeShadows()
   })
 
@@ -136,6 +141,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose }:
       z={CARD_Z}
       home={(): ScreenPose => ({ x: rect.left + rect.width * 0.6, y: window.innerHeight + rect.height * 0.62, scale: 1, angle: 0.13, z: CARD_Z })}
       build={build}
+      onGone={onGone}
       style={{ '--mm': `${String(unit)}px` } as CSSProperties}
     >
       <div ref={root} data-scale role="dialog" aria-label={isWriting ? 'Ribbon of your own' : 'Ribbons'} className="ribbon-card-text" style={{ '--mm': `${String(unit)}px` } as CSSProperties} onKeyDown={onKeyDown}>
@@ -175,7 +181,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose }:
                 className="ribbon-pick"
                 aria-pressed={cut ? undefined : option.isSelected}
                 title={option.name}
-                style={{ paddingLeft: (STRIP + 4) * unit }}
+                style={{ paddingLeft: (STRIP + GAP) * unit }}
                 onClick={() => {
                   pick(option)
                 }}

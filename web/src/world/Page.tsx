@@ -66,6 +66,11 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const [isChoosing, setIsChoosing] = useState(false)
   const [isStamping, setIsStamping] = useState(false)
   const [isRefused, setIsRefused] = useState(false)
+  /** The ribbon card or the stamp is over the pages, so the 3D scene must have the text. */
+  const [isCardThere, setIsCardThere] = useState(false)
+  const [isStampBusy, setIsStampBusy] = useState(false)
+  const isCovered = hasScene && (isCardThere || isStampBusy)
+  const [isHidden, setIsHidden] = useState(false)
   const { entry, statusDraft, shelfOnlyReason } = view
   const isWriting = !!entry && !entry.isSaving
 
@@ -109,29 +114,52 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       clearTimeout(timer)
       timer = setTimeout(() => {
         latestPaint.current()
-      }, REPAINT_MS)
+      }, isCovered ? 0 : REPAINT_MS)
     }
     repaint()
     const observer = new MutationObserver(repaint)
     observer.observe(current, { subtree: true, childList: true, characterData: true, attributes: true })
     // A field changes its value without a change of the elements.
-    for (const name of ['input', 'scroll', 'animationend', 'transitionend']) current.addEventListener(name, repaint, true)
+    for (const name of ['input', 'scroll', 'animationstart', 'animationend', 'transitionend']) current.addEventListener(name, repaint, true)
     return () => {
       clearTimeout(timer)
       observer.disconnect()
-      for (const name of ['input', 'scroll', 'animationend', 'transitionend']) current.removeEventListener(name, repaint, true)
+      for (const name of ['input', 'scroll', 'animationstart', 'animationend', 'transitionend']) current.removeEventListener(name, repaint, true)
     }
-  }, [scale, pixelRatio, hasScene])
+  }, [scale, pixelRatio, hasScene, isCovered])
 
   useEffect(() => {
-    if (!isReading || !root.current) return
+    engine?.stamp.listen(setIsStampBusy)
+    return () => {
+      engine?.stamp.listen(() => undefined)
+    }
+  }, [engine])
+  // The picture must be on the screen before the elements go away.
+  useLayoutEffect(() => {
+    if (isCovered) {
+      latestPaint.current()
+      engine?.pulled.showInk(true)
+    }
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => {
+        setIsHidden(isCovered)
+      })
+    })
+    return () => {
+      cancelAnimationFrame(frame)
+    }
+  }, [engine, isCovered])
+
+  const isClear = isReading && !isCovered && !isHidden
+  useEffect(() => {
+    if (!isClear || !root.current) return
     // The two texts are at the same place, so the change isn't visible.
     const fade = (parseFloat(getComputedStyle(root.current).transitionDuration) || 0) * 1000
     const timer = setTimeout(() => engine?.pulled.showInk(false), fade + 30)
     return () => {
       clearTimeout(timer)
     }
-  }, [engine, isReading])
+  }, [engine, isClear])
 
   useEffect(() => {
     card.current?.focus({ preventScroll: true })
@@ -160,6 +188,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       return
     }
     engine?.pulled.pullRibbon()
+    setIsCardThere(true)
     setIsChoosing(true)
   }
   const pages = pagesOf(book)
@@ -185,6 +214,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       aria-label={book.title}
       data-scale
       data-ready={isReading || !hasScene}
+      data-covered={isHidden}
       data-plain={!hasScene}
       style={{ ...place, '--mm': `${String(spread?.scale ?? PLAIN_SCALE)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
     >
@@ -246,6 +276,9 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       rect={onWindow({ left: pages.width * 0.09, top: pages.height * 0.035, width: pages.width * 0.86, height: pages.height * 0.92 })}
       unit={scale || PLAIN_SCALE}
       onClose={closeCard}
+      onGone={() => {
+        setIsCardThere(false)
+      }}
     />
     </>
   )

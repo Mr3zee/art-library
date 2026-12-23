@@ -14,6 +14,7 @@ import { hangDuster, putDuster } from './objects/DusterObject.ts'
 import { describeItems, updateBodies } from './objects/index.ts'
 import type { RoomState } from './objects/RoomObject.ts'
 import { Page, type PageHandle } from './Page.tsx'
+import { LabelEditor } from './papers/LabelEditor.tsx'
 import { slipRect } from './papers/slipRect.ts'
 import { UndoSlip } from './papers/UndoSlip.tsx'
 import { useSlip } from './useSlip.ts'
@@ -23,6 +24,7 @@ import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
+import { useLabels } from './useLabels.ts'
 import { useNightPicture } from './useNightPicture.ts'
 import { useNotices } from './useNotices.ts'
 import { useOpenBook } from './useOpenBook.ts'
@@ -95,7 +97,13 @@ export default function World() {
   useLayoutEffect(() => {
     if (isReady) engine?.arrange(view)
   }, [engine, isReady, view])
-  const { onReturned, onLanded } = useLatest({
+  const { onReturned, onLanded, onLabelClosed } = useLatest({
+    onLabelClosed: (item: string) => {
+      // The item of a new shelf comes with the next render.
+      requestAnimationFrame(() => {
+        focus.focusItem(item)
+      })
+    },
     onReturned: (itemId: string) => {
       openBook.forget()
       // The mirror is active again after the next render.
@@ -123,13 +131,15 @@ export default function World() {
   }, [settings.isSoundOn])
   useNotices(engine, view, model)
 
+  const labelActions = useLabels(shelves, shelvesModel)
+
   // The objects of the room. The shelves move without React, and only a new stop renders their values.
   const [, refresh] = useReducer((count: number) => count + 1, 0)
   useEffect(() => {
     engine?.listenToShelves(refresh)
   }, [engine])
   const state: RoomState = {
-    engine, view, model, settings, settingsModel, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+    engine, view, model, settings, settingsModel, shelves, labelActions, undo, undoModel, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
   const items = describeItems(state)
   useLayoutEffect(() => {
@@ -171,7 +181,8 @@ export default function World() {
   }, [engine, pointer, view])
 
   const escape = (): boolean => {
-    if (shown) closeBook(true)
+    if (shelves.draft && !shown) shelvesModel.cancelLabel()
+    else if (shown) closeBook(true)
     else if (isHeld) {
       pointer?.cancel()
       model.putBack()
@@ -268,6 +279,13 @@ export default function World() {
           }}
         />
       )}
+      <LabelEditor
+        engine={hasScene ? engine : null}
+        shelves={shelves}
+        model={shelvesModel}
+        screen={screen}
+        onClosed={onLabelClosed}
+      />
       <UndoSlip
         engine={hasScene ? engine : null}
         note={slip.note}

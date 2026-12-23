@@ -6,7 +6,7 @@ import type { Room } from '../room.ts'
 import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addFrame, addKnob, addScrew } from './furniture.ts'
-import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
+import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 
@@ -27,10 +27,19 @@ function instances(geometry: BufferGeometry, material: Material, count: number, 
 }
 
 interface Label {
+  shelfId: string
   picture: number
-  x: number
+  x: Spring
   y: Spring
+  /** The distance to the front while the hand moves the label. */
+  z: Spring
+  /** From 0 for a label that isn't there to 1 for a fixed one. */
+  in: Spring
+  isLeaving: boolean
 }
+
+/** A label in the hand is in front of the books. */
+const HAND_Z = 60
 
 /**
  * The brass holders with the names of the shelves. When a shelf gets one more board, the labels below it move down with
@@ -43,8 +52,11 @@ export class ShelfLabels implements Body {
   private readonly paper: InstancedMesh
   private readonly rects = new InstancedBufferAttribute(new Float32Array(MAX_LABELS * 4), 4)
   private labels = new Map<string, Label>()
+  private hidden: readonly string[] = []
+  private dragged: string | null = null
   private sheet: TextSheet | null = null
   private names = ''
+  private sections: readonly Section[] = []
   private readonly materials: Materials
   private readonly room: Room
   private readonly motor: Motor
@@ -65,6 +77,7 @@ export class ShelfLabels implements Body {
 
   /** @param density pixels for one millimeter */
   arrange(sections: readonly Section[], rows: readonly RowView[], density: number) {
+    this.sections = sections
     const names = JSON.stringify([density, rows.map((row) => row.name)])
     if (names !== this.names) {
       this.names = names
@@ -78,6 +91,7 @@ export class ShelfLabels implements Body {
       this.materials.label.needsUpdate = true
     }
     const before = this.labels
+    const isFirst = before.size === 0
     this.labels = new Map()
     const { bays, row: height, plank, visibleRows } = this.room
     for (const { row, bay, start } of sections) {
@@ -87,12 +101,26 @@ export class ShelfLabels implements Body {
       for (let board = 0; board < row.boards; board += visibleRows) {
         const key = `${row.id} ${String(board)}`
         const y = -(start + board + 1) * height + plank * 0.45
-        const label = before.get(key) ?? { picture: 0, x: 0, y: new Spring(y, 0.1, tokens['motion.settle']) }
+        const x = (place.left + place.right) / 2
+        const settle = tokens['motion.settle']
+        const label = before.get(key) ?? { shelfId: row.id, picture: 0, x: new Spring(x, 0.1, settle), y: new Spring(y, 0.1, settle), z: new Spring(0, 0.1, settle), in: new Spring(isFirst ? 1 : 0, 0.002, settle), isLeaving: false }
         label.picture = rows.indexOf(row)
-        label.x = (place.left + place.right) / 2
+        label.in.aim(1)
+        label.isLeaving = false
+        // A label that goes to another bay passes in front of the bookcase.
+        if (Math.abs(label.x.target - x) > 1) label.z.push(HAND_Z * 14)
+        label.x.aim(x)
         label.y.aim(y)
         this.labels.set(key, label)
       }
+    }
+    for (const [key, label] of before) {
+      if (this.labels.has(key)) continue
+      // The picture has the names of the other shelves only, so the holder goes away without its paper.
+      label.isLeaving = true
+      label.picture = -1
+      label.in.aim(0)
+      this.labels.set(key, label)
     }
     this.motor.start(this.step)
   }
@@ -101,11 +129,17 @@ export class ShelfLabels implements Body {
     let isMoving = false
     let index = 0
     const matrix = new Matrix4()
-    for (const label of this.labels.values()) {
+    for (const [key, label] of this.labels) {
       if (index === MAX_LABELS) break
-      isMoving = label.y.step(seconds) || isMoving
-      matrix.makeTranslation(label.x, label.y.value, 0.2)
+      for (const spring of [label.x, label.y, label.z, label.in]) isMoving = spring.step(seconds) || isMoving
+      if (label.isLeaving && label.in.isAtRest) {
+        this.labels.delete(key)
+        continue
+      }
+      const size = this.isHidden(label) ? 0 : Math.max(0, label.in.value)
+      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + (1 - label.in.value) * HAND_Z)
       this.brass.setMatrixAt(index, matrix)
+      if (label.picture < 0) matrix.makeScale(0, 0, 0)
       this.paper.setMatrixAt(index, matrix)
       this.rects.setXYZW(index, ...(this.sheet?.rectOf(label.picture) ?? [0, 0, 0, 0]))
       index++
@@ -119,9 +153,67 @@ export class ShelfLabels implements Body {
     return isMoving
   }
 
+  private isHidden({ shelfId }: Label): boolean {
+    return this.hidden.includes(shelfId)
+  }
+
+  /** The labels of these shelves are in front of the reader, so their places are empty. */
+  hide(shelfIds: readonly string[]) {
+    if (this.hidden.join() === shelfIds.join()) return
+    this.hidden = shelfIds
+    this.motor.start(this.step)
+  }
+
+  /**
+   * The place of the label of a shelf in the scrolled boards.
+   *
+   * @param from the visible part, from the top. A long shelf has more than one label, and the first visible one counts.
+   */
+  placeOf(shelfId: string, from: number, to: number): { x: number; y: number } | null {
+    let found: { x: number; y: number } | null = null
+    for (const label of this.labels.values()) {
+      if (label.shelfId !== shelfId || label.isLeaving) continue
+      const place = { x: label.x.value, y: label.y.value }
+      if (place.y <= from && place.y >= to) return place
+      found ??= place
+    }
+    return found
+  }
+
+  /** The hand moves a label. @param x and `y`: a point in the scrolled boards */
+  drag(shelfId: string, x: number, y: number) {
+    this.dragged = shelfId
+    for (const label of this.labels.values()) {
+      if (label.shelfId !== shelfId) continue
+      label.x.jump(x)
+      label.y.jump(y)
+      label.z.aim(HAND_Z)
+    }
+    this.motor.start(this.step)
+  }
+
+  /** The hand lets the label go. It flies to the place that `arrange` gives it. */
+  release() {
+    const { dragged } = this
+    this.dragged = null
+    const height = this.room.row
+    const { bays, plank, visibleRows } = this.room
+    for (const { row, bay, start } of this.sections) {
+      const place = bays[bay]
+      if (!place || row.id !== dragged) continue
+      for (let board = 0; board < row.boards; board += visibleRows) {
+        const label = this.labels.get(`${row.id} ${String(board)}`)
+        label?.x.aim((place.left + place.right) / 2)
+        label?.y.aim(-(start + board + 1) * height + plank * 0.45)
+      }
+    }
+    for (const label of this.labels.values()) label.z.aim(0)
+    this.motor.start(this.step)
+  }
+
   /** The places of the labels in the scrolled boards, for the tests. */
   get visible() {
-    return [...this.labels.entries()].map(([key, { x, y }]) => ({ key, x, y: y.value, ...labelSize() }))
+    return [...this.labels.entries()].map(([key, { x, y }]) => ({ key, x: x.value, y: y.value, ...labelSize() }))
   }
 
   dispose() {
@@ -136,12 +228,18 @@ export class ShelfLabels implements Body {
 
 const HOLDER_SIDE = 9
 
-function labelSize() {
+export function labelSize() {
   return { width: tokens['size.label-width'] + 18, height: Math.min(tokens['size.plank'] * 0.78, 17) }
 }
 
+/** The size of the paper in its holder. */
+export function labelPaper() {
+  const { width, height } = labelSize()
+  return { width: width - HOLDER_SIDE * 2 + 1, height: height - 2 }
+}
+
 /** The holder with the middle of its back at the origin. */
-function buildHolder(): BufferGeometry {
+export function buildHolder(): BufferGeometry {
   const brass = new SolidBuilder()
   const { width, height } = labelSize()
   addFrame(brass, -width / 2 + HOLDER_SIDE - 1, -height / 2, 0, width - 2 * HOLDER_SIDE + 2, height, 1.6)
@@ -307,5 +405,45 @@ function buildLeaf(room: Room, rows: number) {
   return { wood: wood.build(), brass: brass.build() }
 }
 
-export const labels = defineObject({ create: (parts) => new ShelfLabels(parts) })
+export const labels = defineObject({
+  create: (parts) => new ShelfLabels(parts),
+  describe: (_, { engine, shelves, labelActions, isReady }): ButtonItem[] =>
+    isReady
+      ? shelves.labels.map(({ shelfId, name }) => ({
+          role: 'button',
+          name: `label ${shelfId}`,
+          label: `Label of the shelf ${name}`,
+          hotspot: () => engine?.labelSpot(shelfId) ?? null,
+          onFocus: () => {
+            engine?.revealShelf(shelfId)
+          },
+          use: () => {
+            labelActions.edit(shelfId)
+          },
+          grab: (start) => {
+            let isMoving = false
+            return {
+              move: ({ x, y }) => {
+                isMoving ||= Math.hypot(x - start.x, y - start.y) > DRAG_MM
+                if (isMoving) engine?.dragLabel(shelfId, x, y)
+              },
+              end: ({ x, y }) => {
+                if (!isMoving) labelActions.edit(shelfId)
+                else {
+                  const index = engine?.shelfIndexAt(x, y) ?? null
+                  if (index !== null) labelActions.move(shelfId, index)
+                  engine?.objects.labels.release()
+                }
+              },
+              cancel: () => {
+                engine?.objects.labels.release()
+              },
+            }
+          },
+        }))
+      : [],
+})
+
+/** A shorter way of the hand is a click. */
+const DRAG_MM = 9
 export const doors = defineObject({ create: (parts) => new CabinetDoors(parts) })

@@ -14,6 +14,13 @@ const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as con
 
 export type Materials = ReturnType<typeof createMaterials>
 
+/** The color of the lamp with its strongest part at 1. The light of the room makes its effect on the pages a little stronger. */
+function lampColor(tokens: Tokens): Color {
+  const color = new Color(tokens['color.light'])
+  const most = Math.max(color.r, color.g, color.b)
+  return new Color(color.r / most, (color.g / most) ** 1.25, (color.b / most) ** 1.25)
+}
+
 /** Creates all materials of the room and draws their textures. */
 export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
   const baker = new Baker(renderer)
@@ -30,7 +37,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     uSpace: { value: 1 },
     uFocus: { value: new Color(tokens['color.focus']).multiplyScalar(1.4) },
   }
-  const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkSize: { value: [1, 1] } }
+  const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkLight: { value: lampColor(tokens) }, uInkSize: { value: [1, 1] } }
   const featherPicture = createFeatherPicture()
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }

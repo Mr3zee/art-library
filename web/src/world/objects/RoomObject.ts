@@ -1,4 +1,4 @@
-import type { BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView } from 'art-library-client'
+import type { BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
 import type { Box3, Group } from 'three'
 import type { Area } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
@@ -37,6 +37,13 @@ export interface BodyParts {
   travels: Record<Area, Travel>
 }
 
+/** What the labels of the shelves do. A label that is still on its way to the server ends first. */
+export interface LabelActions {
+  edit: (shelfId: string) => void
+  add: () => void
+  move: (shelfId: string, index: number) => void
+}
+
 /** What an object knows about the app, for each render of React. */
 export interface RoomState {
   /** `null` in a browser without WebGL, and while the graphics card starts again. */
@@ -45,6 +52,10 @@ export interface RoomState {
   model: ReturnType<typeof createBookcaseViewModel>
   settings: SettingsView
   settingsModel: ReturnType<typeof createSettingsViewModel>
+  shelves: ShelvesView
+  labelActions: LabelActions
+  undo: UndoView
+  undoModel: UndoViewModel
   /** The library and the fonts are there. */
   isReady: boolean
   /** The book that had the focus last. */
@@ -78,6 +89,8 @@ interface ItemBase {
   label: string
   /** `null` while the item isn't there. The pointer asks for it in each frame. */
   hotspot: () => Hotspot | null
+  /** The keyboard comes to the item, for example to bring its shelf into the view. */
+  onFocus?: () => void
 }
 
 interface PressItem extends ItemBase {

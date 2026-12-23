@@ -28,6 +28,8 @@ export interface PaperSpec {
   parts: readonly Object3D[]
   /** Called with the distance from the rest in CSS pixels, for a tool that stands on the paper. */
   onPlace?: (x: number, y: number) => void
+  /** Called with the part of the way, from 0 at the home to 1 in front of the reader. */
+  onWay?: (value: number) => void
   dispose: () => void
 }
 
@@ -151,6 +153,8 @@ export class Paper {
         ? 'none'
         : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)})`
     element.dataset['still'] = String(value === 1)
+    element.style.setProperty('--way', value.toFixed(3))
+    this.spec.onWay?.(value)
     this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2)
   }
 

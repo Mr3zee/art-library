@@ -6,9 +6,10 @@ import { cartLever, lever } from './LeverObject.ts'
 import { note, sign } from './PaperSigns.ts'
 import type { RoomItem, RoomObject, RoomState } from './RoomObject.ts'
 import { doors, labels } from './ShelfFittings.ts'
+import { spareLabel } from './SpareLabel.ts'
 
 /** All objects of the room, in the order of the Tab key. */
-const roomObjects = { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, doors }
+const roomObjects = { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, doors }
 
 type RoomObjects = typeof roomObjects
 export type Bodies = { [Name in keyof RoomObjects]: ReturnType<RoomObjects[Name]['create']> }

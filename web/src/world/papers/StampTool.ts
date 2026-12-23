@@ -37,6 +37,8 @@ export class StampTool {
   private now: Pose = { x: 0, y: 0, height: 0, tilt: 1 }
   private time = 0
 
+  private onBusy: (isBusy: boolean) => void = () => undefined
+
   constructor(stage: PaperStage) {
     this.stage = stage
     this.feet = { rating: this.build('rating'), format: this.build('format') }
@@ -73,6 +75,11 @@ export class StampTool {
     return group
   }
 
+  /** @param onBusy tells when the stamp passes over the text of the page, and when it is gone */
+  listen(onBusy: (isBusy: boolean) => void) {
+    this.onBusy = onBusy
+  }
+
   /** The stamp waits on its pad while the reader writes a line. @param rest its place, or `null` without a pad */
   waitAt(rest: { x: number; y: number } | null, unit: number) {
     this.rest = rest
@@ -102,6 +109,7 @@ export class StampTool {
     this.time = 0
     this.choose(foot)
     playSound('stamp', { delay: tokens['motion.stamp'] / 1000 })
+    this.onBusy(true)
     this.stage.motor.start(this.step)
   }
 
@@ -135,6 +143,7 @@ export class StampTool {
         if (this.rest) this.choose('rating')
         else this.group.visible = false
         this.stage.onChange()
+        this.onBusy(false)
         return false
       }
     }

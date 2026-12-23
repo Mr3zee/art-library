@@ -1,4 +1,4 @@
-import { BackSide, DoubleSide, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type MeshStandardMaterialParameters, type Texture } from 'three'
+import { BackSide, DoubleSide, type Color, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type MeshStandardMaterialParameters, type Texture } from 'three'
 import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
 
 /** The furniture that a piece scrolls in. */
@@ -13,6 +13,8 @@ export interface ShelfUniforms extends Record<string, IUniform> {
 export interface InkUniforms extends Record<string, IUniform> {
   uInk: IUniform<Texture | null>
   uInkShare: IUniform<number>
+  /** The color of the lamp. The picture takes it out, because the layer with the real text has no light on it. */
+  uInkLight: IUniform<Color>
   /** The width of a page, and the height of the picture. */
   uInkSize: IUniform<[width: number, height: number]>
 }
@@ -102,7 +104,7 @@ export function createSolidMaterial(
         float worn = 0.0;
         ${detail ? 'uniform sampler2D uDetail; varying vec2 vDetailUv;' : ''}
         ${shelf ? `${clip}\nuniform vec2 uRow;\nvarying vec3 vInShelf;` : ''}
-        ${ink ? 'uniform sampler2D uInk; uniform float uInkShare; varying vec2 vInkUv;' : ''}`,
+        ${ink ? 'uniform sampler2D uInk; uniform float uInkShare; uniform vec3 uInkLight; varying vec2 vInkUv;' : ''}`,
       )
       .replace(
         '#include <map_fragment>',
@@ -126,8 +128,10 @@ export function createSolidMaterial(
           vec4 text = texture2D(uInk, vInkUv) * uInkShare;
           vec3 color = text.a > 0.004 ? text.rgb / text.a : vec3(0.0);
           color = mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
-          // The lamp makes the ink brighter than the text of the layer that takes its place.
-          diffuseColor.rgb = mix(diffuseColor.rgb, color * 0.5, text.a);
+          // The browser blends the edges of its letters without the curve of the screen. In linear light, they are thinner.
+          float cover = 1.0 - pow(1.0 - text.a, 2.2);
+          // The lamp makes the ink brighter and warmer than the text of the layer that takes its place.
+          diffuseColor.rgb = mix(diffuseColor.rgb, color * 0.42 / uInkLight, cover);
         }`
             : ''
         }`,

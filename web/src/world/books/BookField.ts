@@ -12,6 +12,8 @@ import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import type { Pose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
+const ANOTHER_BAY_MM = 300
+
 /** The books of the library on their boards. */
 export interface Arrangement {
   boards: Record<Area, Place[][]>
@@ -20,6 +22,8 @@ export interface Arrangement {
   heldId: string | null
   /** The shelf that the duster sorted, when this change is a tidy-up. */
   tidyRow: string | null
+  /** The shelves have another order, or one of them is gone. */
+  hasOtherShelves: boolean
 }
 
 const RADIANS = Math.PI / 180
@@ -80,7 +84,7 @@ export class BookField {
   }
 
   /** Puts the books on the boards. A book with a new place goes there from its old one. */
-  arrange({ boards, openings, heldId, tidyRow }: Arrangement, density: number) {
+  arrange({ boards, openings, heldId, tidyRow, hasOtherShelves }: Arrangement, density: number) {
     const isFirst = !this.hasBooks
     const before = this.boards.set(boards, openings)
     this.hasBooks ||= this.boards.size > 0
@@ -106,7 +110,7 @@ export class BookField {
         } else this.remove(actor)
         continue
       }
-      if (this.follow(actor, place, itemId === held)) moved.push(actor)
+      if (this.follow(actor, place, itemId === held, hasOtherShelves)) moved.push(actor)
     }
     for (const [itemId, place] of wanted) {
       const old = before.get(itemId)
@@ -150,7 +154,7 @@ export class BookField {
   }
 
   /** Gives a book its new place. Returns `true` when the book must leave its board for it. */
-  private follow(actor: Actor, place: Place, wasHeld: boolean): boolean {
+  private follow(actor: Actor, place: Place, wasHeld: boolean, hasOtherShelves: boolean): boolean {
     const old = actor.place
     const { itemId } = place.book
     actor.place = place
@@ -166,6 +170,8 @@ export class BookField {
     }
     if (actor.mode === 'flight') return !isSamePlace(old, place)
     if (old.row !== place.row || old.placed.board !== place.placed.board) return true
+    // The whole shelf has another place. Its books pass in front of the other ones.
+    if (hasOtherShelves && (old.board !== place.board || Math.abs(old.x - place.x) > ANOTHER_BAY_MM)) return true
     // The book stays on its board. The board can be lower, because the shelf above has a new one.
     actor.x.aim(place.x)
     if (old.board !== place.board) {

@@ -24,7 +24,10 @@ function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
   const style = getComputedStyle(element)
   const opacity = Number(style.opacity)
   if (style.display === 'none' || opacity === 0 || (style.visibility === 'hidden' && element.dataset['ink'] === undefined)) return
-  if (element instanceof HTMLTextAreaElement) return
+  if (element instanceof HTMLTextAreaElement) {
+    if (element.value === '') paintValue(context, element, element.getBoundingClientRect(), style)
+    return
+  }
   const box = element.getBoundingClientRect()
   context.save()
   context.globalAlpha *= opacity
@@ -43,11 +46,17 @@ function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
   context.restore()
 }
 
-/** The value of a field with one line. A placeholder isn't ink. */
-function paintValue(context: CanvasRenderingContext2D, field: HTMLInputElement, box: DOMRect, style: CSSStyleDeclaration) {
+/** The value of a field with one line, or its placeholder. */
+function paintValue(context: CanvasRenderingContext2D, field: HTMLInputElement | HTMLTextAreaElement, box: DOMRect, style: CSSStyleDeclaration) {
   setFont(context, style)
   const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = context.measureText('x')
-  context.fillText(field.value, box.left + parseFloat(style.paddingLeft), box.top + (box.height + ascent - descent) / 2, box.width)
+  const isEmpty = field.value === ''
+  if (isEmpty) {
+    const hint = getComputedStyle(field, '::placeholder')
+    context.fillStyle = hint.color
+    context.globalAlpha *= Number(hint.opacity)
+  }
+  context.fillText(isEmpty ? field.placeholder : field.value, box.left + parseFloat(style.paddingLeft), box.top + (box.height + ascent - descent) / 2, box.width)
 }
 
 function setFont(context: CanvasRenderingContext2D, style: CSSStyleDeclaration) {

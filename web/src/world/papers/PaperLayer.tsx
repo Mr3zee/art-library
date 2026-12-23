@@ -5,7 +5,7 @@ import type { Paper, PaperSpec, ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import './papers.css'
 
-export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace'>
+export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace' | 'onWay'>
 
 export interface PaperLayerProps {
   /** `null` without the 3D scene. The layer is then a plain sheet. */

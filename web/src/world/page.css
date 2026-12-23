@@ -17,6 +17,12 @@
   transition: opacity var(--motion-fade);
 }
 
+/* The pages of the 3D scene have the text while something is over them. */
+.page[data-covered='true'] {
+  opacity: 0;
+  transition: none;
+}
+
 .page-ink {
   position: absolute;
   inset: 0;
