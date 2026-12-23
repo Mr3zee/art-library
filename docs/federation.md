@@ -2018,6 +2018,12 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
     needs one time for each of them. With one time for all, the sum of the small differences would be visible.
   - The messages of one sender have turns, and a turn ends with the fixed time, not with the work. So a read or a confirmation at the same
     time as the job can't see when the work was over.
+  - These paths have the fixed time: a request, a cancel, and a block of an address by a user of this instance; a request, a confirmation, and an
+    end from another instance; and each waiting message, in the job and in a call. A read has no fixed time. It has the same statements
+    for each caller who isn't a friend, and its lookup of the owner runs only after both users agreed.
+  - The fixed times of one sender add up. A visit after 60 waiting messages of the same sender, the limit for 1 hour, takes 3.4 seconds. After the
+    deletion of an account with 500 friends on one other instance, that instance needs at least 25 seconds for the 500 messages, in
+    the background. See D-CI3-5 in [tech-debt.md](tech-debt.md).
   - Equal statements alone aren't enough. PostgreSQL inserts a row for one recipient and changes a row for another one, so the same
     statements took up to 0.15 ms more or less. Before, only the lookup had a fixed time, of 20 ms, and this difference was visible.
   - The work needs less than 15 ms in 95% of the calls on 2 busy processors. When it needs more than 50 ms, the small difference stays.
