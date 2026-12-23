@@ -62,6 +62,9 @@ screen reader, and the line of light for the focus then work without more code.
 - A text that the user types is a DOM layer, not a picture. For a paper that comes to the reader, use `PaperLayer` in
   `src/world/papers`: give it the rectangle on the window, the home of the paper, and a function that builds its 3D parts.
   `UndoSlip.tsx` is the smallest example.
+- The words on a paper sound like the room: "Write it down", "Leave it", "Put away". The accessible name starts with the
+  same words and says what happens.
+- A label or another object that a finger must hold first has `needsLongPress`. An earlier move of the finger scrolls.
 - A problem of a view model goes to the slip. Add it to `useSlip.ts`.
 - A color, a roughness, and a time come from a design token.
 

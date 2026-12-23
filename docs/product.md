@@ -62,6 +62,10 @@ Every function of the app is an object in the room (P-006, P-021):
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
 | Add a book | Card catalog drawer | Type an ISBN or a title on an index card. The book comes out of the drawer. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
+| Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. The slip can take the move back. |
+| New shelf | Spare label holders on the wall | Take one and type the name. |
+| Give a book away | Wooden crate on the floor | Drop the book into the crate. It stands there until the slip is gone. |
+| Take something back | Paper slip | The slip comes after each removal and each move of a shelf. Its line of ink dries up in 8 seconds. |
 | Put a book back | Paper "Put back" tab on the open book | Press the tab. The book closes and returns to its place. The tab is visible when it has the keyboard focus. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
