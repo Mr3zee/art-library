@@ -27,6 +27,13 @@ import { Travel } from './Travel.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
 
+export interface FrameWatcher {
+  /** The time of a frame of a motion. */
+  onTime: (milliseconds: number) => void
+  /** Called after the motions of each frame. */
+  onFrame: (isMoving: boolean) => void
+}
+
 export interface EngineListeners {
   onRead: (isReading: boolean) => void
   onReturned: (itemId: string) => void
@@ -86,6 +93,7 @@ export class Engine {
   private hovered: Item | null = null
   private focusedItem: string | null = null
   private landing: string | null = null
+  private isGapMarked = false
   private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
@@ -97,7 +105,7 @@ export class Engine {
   onStill: () => void = () => undefined
   /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
   private followed: { target: number; x: number } | null = null
-  private onFrameTime: ((milliseconds: number) => void) | null = null
+  private watcher: FrameWatcher | null = null
   private wasMoving = false
   /** The number of the frames since the start. */
   frames = 0
@@ -292,10 +300,11 @@ export class Engine {
   tick(seconds: number) {
     this.frames++
     if (this.frames === SHOWN_FRAMES) this.onShown()
-    if (this.wasMoving) this.onFrameTime?.(seconds * 1000)
+    if (this.wasMoving) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
     this.motor.tick(this.wasMoving ? seconds : 1 / 60, this.wasMoving ? seconds * 1000 : 0)
     this.wasMoving = this.motor.isMoving
+    this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
@@ -308,7 +317,10 @@ export class Engine {
     // An engine that is on the screen already doesn't tell it again.
     if (this.frames >= SHOWN_FRAMES) onShown()
     this.pulled.onRead = onRead
-    this.pulled.onReturned = onReturned
+    this.pulled.onReturned = (itemId) => {
+      this.markGap(false)
+      onReturned(itemId)
+    }
     this.field.onLanded = onLanded
     this.field.onDrawerFree = onDrawerFree
   }
@@ -318,8 +330,12 @@ export class Engine {
     for (const travel of Object.values(this.travels)) travel.onGoal = listener
   }
 
-  watchFrameTime(listener: ((milliseconds: number) => void) | null) {
-    this.onFrameTime = listener
+  watchFrames(watcher: FrameWatcher | null) {
+    this.watcher = watcher
+  }
+
+  reportFrameTime(milliseconds: number) {
+    this.watcher?.onTime(milliseconds)
   }
 
   /** The window has a new size. Only the camera changes. */
@@ -558,7 +574,7 @@ export class Engine {
   /** The line stays around its object while the boards move. */
   private placeFocusLine() {
     const name = this.focusedItem
-    const hotspot = this.landing !== null ? this.labelSpot(this.landing) : name === null ? null : this.itemOf(name)?.hotspot()
+    const hotspot = this.isGapMarked ? this.gapSpot() : this.landing !== null ? this.labelSpot(this.landing) : name === null ? null : this.itemOf(name)?.hotspot()
     this.focusLine.visible = !!hotspot
     if (hotspot) {
       const { min, max } = hotspot.box
@@ -605,6 +621,36 @@ export class Engine {
     const id = index === null ? null : (this.plan.sections[index]?.row.id ?? null)
     if (this.landing === id) return
     this.landing = id
+    this.placeFocusLine()
+    this.motor.redraw()
+  }
+
+  /** The empty place of the open book on its board, or `null` when the boards hide it. */
+  private gapSpot(): Hotspot | null {
+    const { awayId } = this.pulled
+    const place = awayId === null ? undefined : this.field.placeOf(awayId)
+    if (!place) return null
+    const { x, area, book } = place
+    const floor = this.field.floorOf(place)
+    const { top, bottom } = area === 'cart' ? this.cart : this.room.opening
+    if (floor < bottom - 1 || floor + book.heightMm > top) return null
+    return { order: 0, box: new Box3(new Vector3(x, floor, -2), new Vector3(x + book.thicknessMm, floor + book.heightMm, 4)) }
+  }
+
+  /** The pointer is over the empty place of the open book. */
+  isOverGap(x: number, y: number): boolean {
+    const spot = this.gapSpot()
+    return spot !== null && this.aim(x, y).intersectBox(spot.box.expandByScalar(FOCUS_MARGIN), this.touchPoint) !== null
+  }
+
+  get hasGapMark(): boolean {
+    return this.isGapMarked && this.focusLine.visible
+  }
+
+  /** The line of light around the empty place of the open book. */
+  markGap(isMarked: boolean) {
+    if (this.isGapMarked === isMarked) return
+    this.isGapMarked = isMarked
     this.placeFocusLine()
     this.motor.redraw()
   }

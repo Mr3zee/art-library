@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedCart
 import io.github.mr3zee.artlibrary.federation.v1.SharedCustomStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
+import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import kotlinx.coroutines.flow.flowOf
@@ -34,7 +35,7 @@ class FederationLimitsTest {
         assertContains(instance, "at most 8 KiB (${number(FederationLimits.REQUEST_HEADER_BYTES)} bytes)")
         assertContains(instance, "at most 1 MiB (${number(FederationLimits.ANSWER_MESSAGE_BYTES)} bytes)")
         val shared = contract("shared_library.proto")
-        assertContains(shared, "at most ${number(library.answerMessages)} messages and at most 64 MiB (${number(library.answerBytes)} bytes)")
+        assertContains(shared, "at most ${number(library.answerMessages)} messages and at most 1 MiB (${number(library.answerBytes)} bytes)")
         assertContains(shared, "at most ${number(FederationLimits.of(COVER).answerMessages)} messages")
         assertContains(shared, "At most 8 MiB (${number(FederationLimits.COVER_BYTES)} bytes)")
     }
@@ -44,18 +45,18 @@ class FederationLimitsTest {
         assertEquals(listOf(30, 15, 10).map { it.seconds }, listOf(LIBRARY, COVER, CAPABILITIES).map { FederationLimits.of(it).time })
     }
 
-    /** 20,000 IDs, 500 shelves, and 100 statuses must fit into one message, because the header can't be split. */
+    /** 2,000 shelves and 100 statuses must fit into one message, because the header can't be split. */
     @Test
     fun transfersTheLargestHeader() {
         fun name(length: Int) = "\uD83D\uDCDA".repeat(length)
         fun id(index: Int) = index.toString().padStart(36, '0')
         val header = SharedLibraryHeader {
             ownerDisplayName = name(60)
-            shelves = List(500) { shelf ->
+            shelves = List(2_000) { shelf ->
                 SharedShelf {
                     id = id(shelf)
                     name = name(60)
-                    itemIds = List(40) { id(shelf * 40 + it) }
+                    itemCount = 100
                 }
             }
             cart = SharedCart {}
@@ -66,17 +67,21 @@ class FederationLimitsTest {
                     color = "#123456"
                 }
             }
-            itemCount = 20_000
-            version = ByteString(ByteArray(16))
+            itemCount = 200_000
         }
-        val answer = ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Header(header) }
+        val start = SharedPageStart {
+            version = ByteString(ByteArray(16))
+            library = header
+            nextPageToken = ByteString(ByteArray(256))
+        }
+        val answer = ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Start(start) }
         TestInstance(services = TestServices(library = flowOf(answer))).use { instance ->
             TlsProxy(instance.port).use { proxy ->
                 val received = withClient(testClient(proxy.port)) {
                     it.withService<SharedLibraryService>().readSharedLibrary(ReadSharedLibraryRequest {}).single()
                 }
-                val shelves = assertIs<ReadSharedLibraryResponse.Part.Header>(received.part).value.shelves
-                assertEquals(20_000, shelves.sumOf { it.itemIds.size })
+                val shelves = assertIs<ReadSharedLibraryResponse.Part.Start>(received.part).value.library.shelves
+                assertEquals(200_000, shelves.sumOf { it.itemCount })
             }
         }
     }

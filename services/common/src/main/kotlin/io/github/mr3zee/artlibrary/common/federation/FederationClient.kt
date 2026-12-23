@@ -14,6 +14,7 @@ import java.net.InetAddress
 import java.net.InetSocketAddress
 import java.security.KeyStore
 import java.security.cert.X509Certificate
+import java.util.concurrent.TimeUnit
 import javax.net.ssl.TrustManagerFactory
 import javax.net.ssl.X509TrustManager
 
@@ -41,8 +42,7 @@ class FederationClients internal constructor(
     private val clock: FederationClock,
 ) {
     constructor(telemetry: OpenTelemetry, extraAuthorities: List<X509Certificate> = emptyList()) : this(
-        telemetry, extraAuthorities, FederationLimits::of, MemoryBudget(FederationLimits.HELD_ANSWER_BYTES),
-        FederationClock.System,
+        telemetry, extraAuthorities, FederationLimits::of, heldAnswers(), FederationClock.System,
     )
 
     private val trust = trustManager(extraAuthorities)
@@ -59,6 +59,10 @@ class FederationClients internal constructor(
             GrpcClient("${endpoint.host}:${endpoint.port}") { credentials = tls {} }
         }
 }
+
+/** The memory for the answers that the clients of one process hold. One registrable domain has half of it. */
+internal fun heldAnswers(total: Long = answerMemory()) =
+    MemoryBudget(total, share = total / 2)
 
 /** Trusts the certificate authorities of the JDK and [extraAuthorities]. */
 internal fun trustManager(extraAuthorities: List<X509Certificate>): X509TrustManager {
@@ -89,6 +93,8 @@ private class FederationChannelFactory(
             .withOption(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
             .maxInboundMetadataSize(FederationLimits.REQUEST_HEADER_BYTES)
             .maxInboundMessageSize(FederationLimits.ANSWER_MESSAGE_BYTES)
+            .keepAliveTime(KEEP_ALIVE_SECONDS, TimeUnit.SECONDS)
+            .keepAliveTimeout(KEEP_ALIVE_TIMEOUT_SECONDS, TimeUnit.SECONDS)
             .intercept(signatures)
             .intercept(federationClientTelemetry(telemetry))
         return ReconnectingChannelBuilder(builder)
@@ -96,5 +102,12 @@ private class FederationChannelFactory(
 
     private companion object {
         const val CONNECT_TIMEOUT_MILLIS = 5_000
+
+        /**
+         * A ping during a call finds a connection that ended without a sign, for example after a restart of a router. A call on a connection
+         * without a use in the last 10 seconds sends a ping at once.
+         */
+        const val KEEP_ALIVE_SECONDS = 10L
+        const val KEEP_ALIVE_TIMEOUT_SECONDS = 5L
     }
 }

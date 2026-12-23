@@ -19,7 +19,7 @@ internal fun sampleRoom(displayName: String): VisitedLibrary {
             id = "visited-$index",
             edition = book.toEdition().toVisited(),
             status = if (isOnCart) null else StatusRef.BuiltIn(if (index % 3 == 0) BuiltInStatus.UNREAD else BuiltInStatus.READ),
-            reads = if (isOnCart || index % 3 == 0) emptyList() else listOf(VisitedRead("20${10 + index}", rating = 5 + index % 6)),
+            reads = if (isOnCart || index % 3 == 0) emptyList() else listOf(VisitedRead("20${10 + index}", ratingQuarters = 20 + index * 3 % 21)),
         )
     }
     val ids = items.map { it.id }
@@ -79,7 +79,7 @@ fun InMemoryGateway.addDemoFriends() {
 private fun MemoryState.addSmallLibrary(account: MemoryAccount) {
     val shelf = account.library.shelves.single()
     val items = seedOtherBooks.take(8).mapIndexed { index, book ->
-        val read = BookRead(nextId("read"), "2024-0${index + 1}", rating = 3 + index, review = "A note about ${book.title}.")
+        val read = BookRead(nextId("read"), "2024-0${index + 1}", ratingQuarters = 12 + index * 5, review = "A note about ${book.title}.")
         account.readNumbers[read.id] = nextNumber()
         val isOnCart = index >= 6
         LibraryItem(

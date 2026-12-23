@@ -86,7 +86,10 @@ internal object PeerStore {
         this[PeerTable.candidateKey] = keys?.candidate?.key?.toByteArray()
         this[PeerTable.candidateChecks] = keys?.candidate?.checks ?: 0
         this[PeerTable.candidateCheckAt] = keys?.candidate?.nextCheck?.toSql()
-        this[PeerTable.endpoints] = peer.endpoints.joinToString(" ") { "${it.host}:${it.port}" }
+        this[PeerTable.endpoints] = peer.pinEndpoints.toText()
+        this[PeerTable.endpointsVersion] = peer.pinEndpoints.version
+        this[PeerTable.offeredEndpoints] = peer.offeredEndpoints.toText()
+        this[PeerTable.offeredEndpointsVersion] = peer.offeredEndpoints.version
         this[PeerTable.endpointChecks] = peer.endpointChecks
         this[PeerTable.features] = peer.features?.joinToString(" ")
         this[PeerTable.featuresAt] = peer.featuresAt?.toSql()
@@ -184,6 +187,15 @@ internal object PeerStore {
     private fun ByteArray.toKeys(): List<InstancePublicKey> =
         (indices step KEY_BYTES).map { copyOfRange(it, it + KEY_BYTES).toKey() }
 
+    private fun SignedEndpoints.toText() = list.joinToString(" ") { "${it.host}:${it.port}" }
+
+    private fun String.toEndpoints(version: Long?) = SignedEndpoints(
+        split(' ').filter { it.isNotEmpty() }.map {
+            PublicEndpoint(checkNotNull(FederationDomain.parse(it.substringBefore(':'))), it.substringAfter(':').toInt())
+        },
+        version,
+    )
+
     private fun ResultRow.toPeer(): Peer {
         val pin = this[PeerTable.pinnedKey]?.let { PinnedKey(it.toKey(), this[PeerTable.olderKeys].toKeys()) }
         val offered = this[PeerTable.offeredKey]?.let { PinnedKey(it.toKey(), checkNotNull(this[PeerTable.offeredOlderKeys]).toKeys()) }
@@ -194,9 +206,8 @@ internal object PeerStore {
             domain = checkNotNull(FederationDomain.parse(this[PeerTable.domain])),
             loadAt = this[PeerTable.loadAt].toKotlin(),
             keys = pin?.let { PeerKeys(it, offered, candidate) },
-            endpoints = this[PeerTable.endpoints].split(' ').filter { it.isNotEmpty() }.map {
-                PublicEndpoint(checkNotNull(FederationDomain.parse(it.substringBefore(':'))), it.substringAfter(':').toInt())
-            },
+            pinEndpoints = this[PeerTable.endpoints].toEndpoints(this[PeerTable.endpointsVersion]),
+            offeredEndpoints = this[PeerTable.offeredEndpoints].toEndpoints(this[PeerTable.offeredEndpointsVersion]),
             endpointChecks = this[PeerTable.endpointChecks],
             features = this[PeerTable.features]?.split(' ')?.filter { it.isNotEmpty() }?.toSet(),
             featuresAt = this[PeerTable.featuresAt]?.toKotlin(),

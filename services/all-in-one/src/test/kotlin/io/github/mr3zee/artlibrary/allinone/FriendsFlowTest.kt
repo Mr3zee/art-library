@@ -100,7 +100,7 @@ class FriendsFlowTest {
         val shown = ann.addBook(ManualBookRequest("Shown"))
         val secret = ann.addBook(ManualBookRequest("Secret title"))
         ann.addBook(ManualBookRequest("Wish"), isOnCart = true)
-        for (item in listOf(shown, secret)) ann.library.addRead(item, ReadRequest("2024", 8, "Review of $item"))
+        for (item in listOf(shown, secret)) ann.library.addRead(item, ReadRequest("2024", 32, "Review of $item"))
         var room = bob.visits.visit(friend)
         assertEquals(listOf("Shown", "Secret title", "Wish"), room.room().titles())
 
@@ -115,7 +115,7 @@ class FriendsFlowTest {
         val switches = SharingSwitches.DEFAULT
         ann.sharing.setSwitches(switches.copy(showReviews = false))
         val read = refresh().items.first().reads.single()
-        assertEquals(Triple("2024", 8, null), Triple(read.date, read.rating, read.review))
+        assertEquals(Triple("2024", 32, null), Triple(read.date, read.ratingQuarters, read.review))
         ann.sharing.setSwitches(switches.copy(showReviews = false, showWishlist = false))
         assertEquals(listOf("Shown"), refresh().titles())
         assertNull(room.room().cart)
@@ -132,7 +132,7 @@ class FriendsFlowTest {
         assertTrue(ann.library.getLibrary().items.single { it.id == secret }.hidden)
     }
 
-    /** The room has more than one message. The owner changes it while the visitor reads. */
+    /** The room has more than one page. The owner changes it while the visitor reads. */
     @Test
     fun visitDuringChangesIsNeverMixed() = friendsTest { ann, bob ->
         val friend = befriend(ann, bob)
@@ -145,13 +145,13 @@ class FriendsFlowTest {
         val visitDuringChanges = CompletableDeferred<Unit>()
         coroutineScope {
             val owner = launch {
-                // The first and the last book are in different messages. The changes go on until a visit works between them.
+                // The first and the last book are in different pages. The changes go on until a visit works between them.
                 while (changes < 40 || !visitDuringChanges.isCompleted) {
                     val isHidden = changes % 4 == 0
                     ann.sharing.setHidden(items.first(), isHidden)
                     ann.sharing.setHidden(items.last(), isHidden)
                     changes += 2
-                    delay(30.milliseconds)
+                    delay(200.milliseconds)
                 }
                 ann.sharing.setHidden(items.first(), false)
                 ann.sharing.setHidden(items.last(), false)
@@ -164,7 +164,7 @@ class FriendsFlowTest {
                     counts += room.items.size
                     if (changesBefore > 0) visitDuringChanges.complete(Unit)
                 } catch (e: GatewayException) {
-                    assertEquals(ApiErrorCode.FRIEND_OFFLINE, e.error?.code, "$e")
+                    assertEquals(ApiErrorCode.FRIEND_LIBRARY_CHANGED, e.error?.code, "$e")
                 }
             }
         }

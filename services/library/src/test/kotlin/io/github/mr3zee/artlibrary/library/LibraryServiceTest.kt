@@ -90,8 +90,8 @@ class LibraryServiceTest {
 
     private suspend fun move(itemId: String, place: Place, index: Int) = calls.moveItem(itemId, place, index).applied()
 
-    private suspend fun addRead(itemId: String, date: String, rating: Int? = null, review: String? = null): String =
-        calls.addRead(itemId, content(date, rating, review)).also { it.change.applied() }.readId
+    private suspend fun addRead(itemId: String, date: String, ratingQuarters: Int? = null, review: String? = null): String =
+        calls.addRead(itemId, content(date, ratingQuarters, review)).also { it.change.applied() }.readId
 
     private suspend fun addStatus(name: String = "Lent", color: String = "#aabbcc"): String =
         calls.createStatus(name, color).also { it.change.applied() }.statusId
@@ -307,8 +307,8 @@ class LibraryServiceTest {
     @Test
     fun updateAndDeleteOfReadKeepStatus() = test {
         val item = add()
-        val readId = addRead(item, "2020", rating = 8, review = " Good.\nVery. ")
-        assertEquals(content("2020", 8, "Good.\nVery."), item(item).reads.single().content)
+        val readId = addRead(item, "2020", ratingQuarters = 32, review = " Good.\nVery. ")
+        assertEquals(content("2020", 32, "Good.\nVery."), item(item).reads.single().content)
         calls.setStatus(item, unread).applied()
 
         calls.updateRead(readId, content("2021", review = " ")).applied().assertParts(items = listOf(item))
@@ -326,15 +326,29 @@ class LibraryServiceTest {
     }
 
     @Test
+    fun savesEachRating() = test {
+        val item = add()
+        val readId = addRead(item, "2020")
+        for (quarters in 4..40) {
+            calls.updateRead(readId, content("2020", quarters)).applied()
+            assertEquals(content("2020", quarters), item(item).reads.single().content)
+        }
+    }
+
+    @Test
     fun rejectsWrongRead() = test {
         val item = add()
-        val readId = addRead(item, "9999-12-31", rating = 10, review = "ж".repeat(LibraryLimits.REVIEW_MAX_LENGTH))
+        val readId = addRead(item, "9999-12-31", ratingQuarters = 40, review = "ж".repeat(LibraryLimits.REVIEW_MAX_LENGTH))
         val wrong = listOf(
             content(""),
             content("2020-02-30"),
             content("0000"),
-            content("2020", rating = 0),
-            content("2020", rating = 11),
+            content("2020", ratingQuarters = -4),
+            content("2020", ratingQuarters = 0),
+            content("2020", ratingQuarters = 3),
+            content("2020", ratingQuarters = 41),
+            // As a smallint, this number is 4.
+            content("2020", ratingQuarters = 65_540),
             content("2020", review = "a".repeat(LibraryLimits.REVIEW_MAX_LENGTH + 1)),
             content("2020", review = "a\u0000"),
         )
@@ -484,8 +498,8 @@ class LibraryServiceTest {
     fun reportsFirstErrorInDocumentedOrder() = test {
         val wish = add(CART)
         // A wrong value and an unknown ID.
-        invalid { calls.addRead("x", content("2020", rating = 11)) }
-        invalid { calls.updateRead("x", content("2020", rating = 11)) }
+        invalid { calls.addRead("x", content("2020", ratingQuarters = 41)) }
+        invalid { calls.updateRead("x", content("2020", ratingQuarters = 41)) }
         invalid { calls.moveItem("x", CART, -1) }
         // A wrong value and a wrong state.
         invalid { calls.addRead(wish, content("tomorrow")) }
@@ -647,7 +661,8 @@ class LibraryServiceTest {
             "UPDATE item SET shelf_id = '$bobsShelf' WHERE id = '$item'",
             "UPDATE item SET built_in_status = NULL WHERE id = '$item'",
             "UPDATE item SET custom_status_id = '$status' WHERE id = '$item'",
-            "UPDATE read SET rating = 11 WHERE id = '$readId'",
+            "UPDATE read SET rating_quarters = 3 WHERE id = '$readId'",
+            "UPDATE read SET rating_quarters = 41 WHERE id = '$readId'",
             "UPDATE read SET date = '2020-3' WHERE id = '$readId'",
             "DELETE FROM shelf WHERE id = '${firstShelf()}'",
         )

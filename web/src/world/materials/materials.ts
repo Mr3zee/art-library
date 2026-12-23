@@ -5,7 +5,7 @@ import type { Binding } from '../books/caseGeometry.ts'
 import { Baker } from './bake.ts'
 import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
 import { createEnvironment } from './environment.ts'
-import { createFeatherPicture } from './featherPicture.ts'
+import { createFeatherMaterials } from './featherMaterial.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
 import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import { bakeSurfaces } from './surfaces.ts'
@@ -39,7 +39,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
   }
   const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkTone: { value: 1 }, uInkSize: { value: [1, 1] } }
   const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) } }
-  const featherPicture = createFeatherPicture()
+  const feathers = createFeatherMaterials(baker, tokens)
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }
   const wood = (shelf?: ShelfUniforms) =>
@@ -171,14 +171,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       normalMap: surfaces.cloth.normal,
       normalScale: new Vector2(0.5, 0.5),
     }),
-    feather: new MeshStandardMaterial({
-      map: featherPicture,
-      roughness: tokens['material.feather.roughness'],
-      side: DoubleSide,
-      vertexColors: true,
-      alphaTest: 0.4,
-      alphaToCoverage: true,
-    }),
+    feather: feathers.look,
+    featherShadow: feathers.shadow,
     cover: {
       CLOTH: createCoverMaterial('CLOTH', surfaces.cloth, book, tokens, covers),
       LEATHER: createCoverMaterial('LEATHER', surfaces.leather, book, tokens, covers),
@@ -208,11 +202,11 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     ink,
     night,
     book,
+    featherBend: feathers.bend,
     shelves,
     dispose: () => {
       baker.dispose()
       environment.dispose()
-      featherPicture.dispose()
       for (const value of Object.values(all)) {
         const materials = 'isMaterial' in value ? [value] : (Object.values(value) as Material[])
         for (const material of materials) material.dispose()

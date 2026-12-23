@@ -340,7 +340,10 @@ export function createPagesMaterial(surface: Surface, uniforms: BookUniforms, to
   return material
 }
 
-/** The status ribbon. In `traits`, X is the stiffness, Y is the swing to the side, and Z is the swing to the front. */
+/**
+ * The status ribbon. In `traits`, X is the stiffness, Y is the swing to the side, and Z is the swing to the front. A
+ * ribbon has no depth, so Z of `bookSize` is its curl: 1 for a ribbon that hangs free, and 0 for one that lies on a page.
+ */
 export function createRibbonMaterial(uniforms: BookUniforms, tokens: Tokens): MeshStandardMaterial {
   const material = new MeshStandardMaterial({ roughness: tokens['material.ribbon.roughness'], side: DoubleSide })
   material.onBeforeCompile = (shader) => {
@@ -353,7 +356,7 @@ export function createRibbonMaterial(uniforms: BookUniforms, tokens: Tokens): Me
         float along = min(0.0, anchor.y);
         float bend = pow(-along, max(1.0, traits.x));
         inBook.x += traits.y * bend * min(bookSize.y, 60.0);
-        inBook.z += (traits.z * along * along - 0.04 * sin(along * 5.0)) * min(bookSize.y, 40.0);`,
+        inBook.z += (traits.z * along * along - 0.04 * bookSize.z * sin(along * 5.0)) * min(bookSize.y, 40.0);`,
     )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${clipPars}\nvarying float vAcross;`)

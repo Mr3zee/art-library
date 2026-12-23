@@ -81,6 +81,8 @@ export class PointerControl {
   private hoveredKey = ''
   private lastHit = ''
   private isOverCrate = false
+  /** The mouse is over the text of the open book or over a paper, and not over the room. */
+  private isOverPaper = false
 
   constructor(engine: Engine, actions: PointerActions) {
     this.engine = engine
@@ -165,7 +167,13 @@ export class PointerControl {
       this.setCursor(isTag ? 'pointer' : '')
       return
     }
-    const target = this.actions.isReading() || this.actions.isHeld() ? null : this.pick(this.x, this.y)
+    if (this.actions.isReading()) {
+      // A press on any place of the room puts the book back. Its own place shows where it goes.
+      this.engine.markGap(!this.isOverPaper && this.engine.isOverGap(this.x / this.width, this.y / this.height))
+      this.setCursor('pointer')
+      return
+    }
+    const target = this.actions.isHeld() ? null : this.pick(this.x, this.y)
     const key = target ? (target.kind === 'book' ? target.place.book.itemId : target.item.name) : ''
     if (key === this.hoveredKey) return
     this.hoveredKey = key
@@ -185,6 +193,7 @@ export class PointerControl {
     this.hasHover = event.pointerType !== 'touch'
     if (event.pointerType === 'touch' && !this.actions.isDusterInHand()) return
     if (this.isDragging) return
+    this.isOverPaper = isOnPaper(event)
     this.frame ||= requestAnimationFrame(this.update)
   }
 
@@ -199,11 +208,12 @@ export class PointerControl {
   private dropHover() {
     this.hoveredKey = ''
     this.engine.hover(null)
+    this.engine.markGap(false)
   }
 
   private readonly onDown = (event: PointerEvent) => {
     // On a Mac, a click with Control opens the menu.
-    if (event.button !== 0 || event.ctrlKey || this.press || (event.target as Element).closest('.page, [data-layer]')) return
+    if (event.button !== 0 || event.ctrlKey || this.press || isOnPaper(event)) return
     this.x = event.clientX
     this.y = event.clientY
     if (this.actions.isReading()) {
@@ -468,7 +478,7 @@ export class PointerControl {
   }
 
   private readonly onWheel = (event: WheelEvent) => {
-    if ((event.target as Element).closest('.page, [data-layer]')) return
+    if (isOnPaper(event)) return
     // A pinch has the key Control. The browser zooms the page then.
     if (event.ctrlKey) return
     event.preventDefault()
@@ -479,6 +489,11 @@ export class PointerControl {
     if (this.engine.rig.canPan && Math.abs(x) > Math.abs(y)) this.engine.rig.panBy((x * unit) / this.scale)
     else this.engine.travels[this.areaAt(event.clientX)].push(y * unit * WHEEL_MM)
   }
+}
+
+/** The open book and the papers have their own controls. */
+function isOnPaper({ target }: Event): boolean {
+  return target instanceof Element && target.closest('.page, [data-layer]') !== null
 }
 
 function isForDuster(item: Item): item is ButtonItem {

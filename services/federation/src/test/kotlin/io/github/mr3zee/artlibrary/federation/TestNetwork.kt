@@ -9,25 +9,39 @@ import io.github.mr3zee.artlibrary.common.federation.FederationReason
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.federation.KeyRotation
+import io.github.mr3zee.artlibrary.common.federation.OwnCalls
+import io.github.mr3zee.artlibrary.common.federation.TestAddresses
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
+import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.remote.Caller
 import io.github.mr3zee.artlibrary.federation.remote.Destination
 import io.github.mr3zee.artlibrary.federation.remote.InstanceCalls
+import io.github.mr3zee.artlibrary.federation.remote.InstanceConnections
 import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.v1.ConfirmFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.ConfirmFriendshipResponse
 import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesResponse
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverResponse
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.opentelemetry.api.OpenTelemetry
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.GrpcStatusException
+import kotlinx.rpc.grpc.statusCode
 
 internal fun domain(text: String): FederationDomain = checkNotNull(FederationDomain.parse(text)) { text }
 
@@ -45,7 +59,7 @@ internal enum class Fate {
 }
 
 /** @property request the message, or `null` for `GetCapabilities` */
-internal class SentCall(val from: String, val to: String, val request: Any?)
+internal class SentCall(val from: String, val to: String, val request: Any?, val endpoints: List<String> = emptyList())
 
 /**
  * The network between the services of a test. It has the rules of the real transport: the receiver knows the key of the caller or
@@ -71,6 +85,10 @@ internal class TestNetwork {
     /** Runs after the handler of the receiver and before the caller gets the answer. */
     var beforeAnswer: suspend (SentCall) -> Unit = {}
 
+    /** A hostile instance signs any answer to a visit. The service still builds the real one first. */
+    var changeLibrary: suspend (List<ReadSharedLibraryResponse>) -> List<ReadSharedLibraryResponse> = { it }
+    var changeCover: suspend (List<ReadSharedCoverResponse>) -> List<ReadSharedCoverResponse> = { it }
+
     private val late = mutableListOf<suspend () -> Unit>()
 
     /** The requests that are still on their way arrive in any order. A signature is valid for 5 minutes, so they can't be older. */
@@ -92,7 +110,12 @@ internal class TestNetwork {
         override fun createLoader() = DocumentLoader { load(own, it.toString()) }
         override suspend fun loadOwnDocument(domain: FederationDomain) =
             if (own in withoutWayToItself) DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) else load(own, domain.toString())
-        override fun createCalls(signer: RequestSigner) = Calls(own)
+        override fun createProbes(domain: FederationDomain, endpoint: PublicEndpoint, signer: RequestSigner, ownCalls: OwnCalls) =
+            // DNS has no address for any host.
+            TestAddresses(emptySet(), emptyList())
+                .createProbes(domain, 443, endpoint.host, endpoint.port, OpenTelemetry.noop(), signer, ownCalls)
+
+        override fun createCalls(signer: RequestSigner, connections: InstanceConnections) = Calls(own)
         override suspend fun refreshOwnAddresses() = true
     }
 
@@ -118,8 +141,18 @@ internal class TestNetwork {
         override suspend fun endFriendship(to: Destination, request: EndFriendshipRequest) =
             call(to, request) { receiver, caller -> receiver.contact.messages.end(caller, request) }
 
+        override suspend fun <T> readSharedLibrary(
+            to: Destination, request: ReadSharedLibraryRequest, check: (List<ReadSharedLibraryResponse>) -> T,
+        ): T = check(call(to, request) { receiver, caller ->
+            changeLibrary(receiver.contact.sharedLibraries.readLibrary(caller, request).toList())
+        })
+
+        override suspend fun <T> readSharedCover(
+            to: Destination, request: ReadSharedCoverRequest, check: (List<ReadSharedCoverResponse>) -> T,
+        ): T = check(call(to, request) { receiver, caller -> changeCover(receiver.contact.sharedLibraries.readCover(caller, request).toList()) })
+
         private suspend fun <T> call(to: Destination, request: Any?, handle: suspend (TestFederation, Caller) -> T): T {
-            val sent = SentCall(own, to.domain.toString(), request).also { calls += it }
+            val sent = SentCall(own, to.domain.toString(), request, to.endpoints.map { "${it.host}:${it.port}" }).also { calls += it }
             val fate = fate(sent)
             if (fate == Fate.LATE) late += { receive(own, to, handle) }
             if (fate == Fate.FORGED) throw unsigned(GrpcStatusCode.NOT_FOUND)
@@ -149,6 +182,8 @@ internal class TestNetwork {
             handle(receiver, Caller(domain(from), known))
         } catch (e: FederationException) {
             throw e.toFailure()
+        } catch (e: GrpcStatusException) {
+            throw CallFailure(isSigned = true, e.status.statusCode)
         }
     }
 
@@ -176,17 +211,29 @@ internal fun FederationException.toFailure(): CallFailure {
         FederationError.INSTANCE_NOT_ALLOWED -> GrpcStatusCode.PERMISSION_DENIED to FederationReason.INSTANCE_NOT_ALLOWED
         FederationError.RATE_LIMITED -> GrpcStatusCode.RESOURCE_EXHAUSTED to FederationReason.RATE_LIMITED
         FederationError.INVALID_ARGUMENT -> GrpcStatusCode.INVALID_ARGUMENT to null
-        else -> error("$error isn't an answer to these calls")
+        FederationError.NO_COVER -> GrpcStatusCode.NOT_FOUND to FederationReason.NO_COVER
+        FederationError.LIBRARY_TOO_LARGE -> GrpcStatusCode.RESOURCE_EXHAUSTED to FederationReason.LIBRARY_TOO_LARGE
+        FederationError.ABORTED -> GrpcStatusCode.ABORTED to null
+        FederationError.UNAVAILABLE -> GrpcStatusCode.UNAVAILABLE to null
     }
     return CallFailure(isSigned = true, code, reason, retryAfter)
 }
 
-/** A document of [domain]. Each key signs the next one. */
-internal fun documentOf(domain: String, vararg keys: InstanceKey, host: String = domain, isSigned: Boolean = true): InstanceDocument {
+/** The numbers of the endpoints in the documents of the tests. They are higher than the ones of a service, which come from the clock. */
+private val endpointsVersions = AtomicLong(10_000_000_000)
+
+/** A document of [domain]. Each key signs the next one. A later document has a higher number for its endpoints. */
+internal fun documentOf(
+    domain: String,
+    vararg keys: InstanceKey,
+    host: String = domain,
+    isSigned: Boolean = true,
+    version: Long = endpointsVersions.incrementAndGet(),
+): InstanceDocument {
     val signed = keys.mapIndexed { index, key ->
         InstanceDocument.SignedKey(key.publicKey, keys.getOrNull(index - 1)?.let { KeyRotation.sign(domain(domain), it, key.publicKey) })
     }
-    val text = InstanceDocument.write(domain(domain), signed, domain(host), 443, keys.last())
+    val text = InstanceDocument.write(domain(domain), signed, domain(host), 443, version, keys.last())
         .let { if (isSigned) it else it.replace("endpoints_signature", "nothing") }
     return checkNotNull(InstanceDocument.parse(text.encodeToByteArray(), domain(domain)))
 }
@@ -285,6 +332,38 @@ internal class Stranger(private val app: TestFederation, val domain: String, var
 
     suspend fun read(id: Uuid, from: String = "eve") = send {
         app.contact.messages.authorizeRead(caller, ByteString(id.toByteArray()), from)
+    }
+
+    fun library(id: Uuid, from: String = "eve", version: ByteString? = null, token: ByteString? = null): Flow<ReadSharedLibraryResponse> =
+        app.contact.sharedLibraries.readLibrary(caller, ReadSharedLibraryRequest {
+            friendshipId = ByteString(id.toByteArray())
+            readerUserName = from
+            version?.let { knownVersion = it }
+            token?.let { pageToken = it }
+        })
+
+    fun cover(id: Uuid, item: String, from: String = "eve"): Flow<ReadSharedCoverResponse> =
+        app.contact.sharedLibraries.readCover(caller, ReadSharedCoverRequest {
+            friendshipId = ByteString(id.toByteArray())
+            readerUserName = from
+            itemId = item
+        })
+
+    /** Returns the error of the answer, or the number of its messages. */
+    suspend fun outcome(answer: Flow<*>): String {
+        var messages = 0
+        return send { answer.collect { messages++ } }?.name ?: "$messages messages"
+    }
+
+    /** The stranger is a friend of [person] after this. Returns the ID of the friendship. */
+    suspend fun befriend(person: Person, from: String = "eve"): Uuid {
+        introduce()
+        val id = Uuid.random()
+        request(person.name, id, from)
+        app.contact.messages.handleInbox()
+        person.acceptFrom(from)
+        read(id, from)
+        return id
     }
 }
 

@@ -8,7 +8,6 @@ import io.github.mr3zee.artlibrary.friends.v1.LetterKind
 import io.github.mr3zee.artlibrary.friends.v1.RemoveInstanceRuleRequest
 import io.github.mr3zee.artlibrary.friends.v1.RuleList
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
-import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
@@ -114,7 +113,7 @@ class RemoteExplorationTest {
                 Action.INVITE -> side.invites[me.invite()] = world.clock.now() + 7.days
                 Action.PAUSE -> pause(side)
                 Action.CONTINUE -> endPause(side)
-                Action.ROTATE -> side.app.settings.startKeyRotation(StartKeyRotationRequest {})
+                Action.ROTATE -> side.app.startRotation()
             }
         }
         history += "${me.name} $action ${status ?: "OK"}"

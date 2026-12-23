@@ -75,7 +75,6 @@ export class PulledBook {
   private ribbons: InstancedBufferAttribute[] = []
   private ribbonMeshes: InstancedMesh[] = []
   private tail: Mesh | null = null
-  private tab: Mesh | null = null
   private picture: CoverPicture | null = null
   private ink: CanvasTexture | null = null
   /** The place of the picture on the window, for the size of the window that it was drawn for. */
@@ -110,6 +109,11 @@ export class PulledBook {
   /** From 0 on the board to 1 in front of the reader. */
   get progress(): number {
     return this.way.value
+  }
+
+  /** The book whose place on its board is empty now, or `null`. */
+  get awayId(): string | null {
+    return this.book?.itemId ?? null
   }
 
   get openAngle(): number {
@@ -317,12 +321,6 @@ export class PulledBook {
     })
     // The card comes out of its pocket when the cover is open.
     this.card.position.y = -pages.card.height * CARD_IN_POCKET * (1 - smooth(0.62, 1, this.cover.value))
-    if (this.tab) {
-      // The tab comes out from behind the page when the cover is open.
-      const shown = smooth(0.7, 1, this.cover.value)
-      this.tab.position.y = pages.tab.height * (1 - shown) - pages.tab.height + 1
-      this.tab.visible = shown > 0.01
-    }
     if (this.tail) {
       const length = smooth(0.55, 1, this.cover.value) * Math.max(0, this.drop.value)
       this.tail.scale.y = Math.max(0.001, length)
@@ -357,7 +355,7 @@ export class PulledBook {
     const { thicknessMm: thickness, heightMm: height, widthMm: width } = book
     const pages = pagesOf(book)
     const fold = foldOf(book)
-    materials.ink.uInkSize.value = [pages.width, pages.fullHeight]
+    materials.ink.uInkSize.value = [pages.width, pages.height]
 
     const pixels = Math.min((spreadPixels(book) * Math.min(2, window.devicePixelRatio)), MAX_COVER_PX / height)
     this.covers.hold(book)
@@ -398,10 +396,6 @@ export class PulledBook {
     const top = thickness - board
     const page: Sheet = { left: 0, top: overhang + 0.7, width: pages.width - overhang - 2.2, height: height - 2 * overhang - 1.4 }
     group.add(this.onPage(createSheet(page, 'left'), page, top - 0.12, fold))
-    // The tab is glued to the back of the page.
-    const { tab } = pages
-    this.tab = this.onPage(createSheet(tab, 'none'), tab, top - 0.6, fold)
-    group.add(this.tab)
     this.loose.forEach((sheet, index) => {
       sheet.clear()
       sheet.position.set(top - 0.1 + index * 0.05, 0, -fold)
@@ -431,7 +425,8 @@ export class PulledBook {
       const ribbonWidth = Math.min(tokens['size.ribbon'], thickness * 0.5)
       const head = single(createRibbon(), materials.ribbon, [ribbonWidth, ribbonLength(book), 1], [HEAD_STIFFNESS, 0, 0, 2], ribbon)
       head.position.set(ribbonPlace(book), height, 0)
-      const tail = single(createTail(), materials.ribbon, [tokens['size.ribbon'], height + tokens['size.ribbon-drop'], 1], [TAIL_STIFFNESS, 0, 0, 2], ribbon)
+      // It is flat. A curl would go through the page.
+      const tail = single(createTail(), materials.ribbon, [tokens['size.ribbon'], height + tokens['size.ribbon-drop'], 0], [TAIL_STIFFNESS, 0, 0, 2], ribbon)
       tail.rotation.y = Math.PI / 2
       tail.position.set(top + 0.5, height - overhang, -fold - 1.4)
       group.add(head, tail)

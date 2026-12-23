@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
@@ -192,7 +193,7 @@ private fun generatedReads(random: Random): List<BookRead> {
         BookRead(
             id = "",
             date = year.toString(),
-            rating = random.nextInt(0, 11).takeIf { it > 0 },
+            ratingQuarters = random.nextInt(Rating.MIN_QUARTERS - 1, Rating.MAX_QUARTERS + 1).takeIf { it >= Rating.MIN_QUARTERS },
             review = List(random.nextInt(1, 60)) { "word" }.joinToString(" ").takeIf { random.nextBoolean() },
         )
     }

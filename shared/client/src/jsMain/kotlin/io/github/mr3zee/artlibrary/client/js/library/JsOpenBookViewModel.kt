@@ -56,8 +56,9 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
         model.finishDate()
     }
 
-    fun stampRating(rating: Int?) {
-        model.stampRating(rating)
+    /** @param quarters 4 to 40: the rating times 4, or `null` to remove the stamp */
+    fun stampRating(quarters: Int?) {
+        model.stampRating(quarters)
     }
 
     fun typeReview(text: String) {

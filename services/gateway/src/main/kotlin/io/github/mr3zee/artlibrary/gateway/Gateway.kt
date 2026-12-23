@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.gateway
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.common.withoutPropagation
+import io.github.mr3zee.artlibrary.gateway.admin.federationAdminRoutes
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
 import io.github.mr3zee.artlibrary.gateway.auth.withSession
@@ -112,6 +113,7 @@ internal fun Application.gatewayModule(
                 sharingRoutes(backends.sharing)
                 friendsRoutes(backends.friends, config.publicUrl)
                 visitRoutes(backends.visits, visitAnswers)
+                federationAdminRoutes(backends.instanceSettings, backends.accounts)
             }
         }
         instanceDocumentRoute(backends.instanceSettings, backends.accounts)

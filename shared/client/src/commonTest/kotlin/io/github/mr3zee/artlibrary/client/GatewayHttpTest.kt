@@ -269,6 +269,7 @@ class GatewayHttpTest {
         }
         gateway.visits.visit("a/b")
         gateway.visits.visit("f", "v+/=")
+        gateway.visits.nextPage("a/b", "p+/=")
         gateway.sharing.getSharing()
         gateway.sharing.setSwitches(SharingSwitches.DEFAULT)
         gateway.sharing.setHidden("a/b", true)
@@ -283,7 +284,8 @@ class GatewayHttpTest {
                 """PUT friends/a%2Fb/lock {"confirmedKeyId":"k"}""", "POST friends/invites ",
                 """POST friends/blocks {"target":{"type":"ADDRESS","address":"kim"}}""",
                 """POST friends/blocks {"target":{"type":"DOMAIN","domain":"b.example"}}""", "DELETE friends/blocks/a%2Fb ",
-                "GET friends/a%2Fb/library ", "GET friends/f/library?version=v%2B%2F%3D ", "GET library/sharing ",
+                "GET friends/a%2Fb/library ", "GET friends/f/library?version=v%2B%2F%3D ",
+                "GET friends/a%2Fb/library?page=p%2B%2F%3D ", "GET library/sharing ",
                 """PUT library/sharing {"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true}""",
                 """PUT library/items/a%2Fb/hidden {"hidden":true}""",
             ),

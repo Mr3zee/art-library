@@ -15,6 +15,9 @@ export const IS_FULL = Boolean(process.env['SCALE_FULL'])
 /** The CI has no graphics card and needs about 20 seconds only to load the room, so it skips these tests in a pull request. */
 export const NIGHTLY = '@nightly'
 
+/** A test that measures times or frames. It runs when no other test does, see `scripts/scale.ts`. */
+export const ALONE = '@alone'
+
 export const BOOKS = 2000
 export const CART_BOOKS = 150
 /** A part of a millimeter, and a pixel on the screen. */

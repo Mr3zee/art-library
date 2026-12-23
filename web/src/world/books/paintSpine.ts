@@ -54,7 +54,7 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
   }
   context.restore()
   const rating = book.reads[0]?.rating
-  if (rating) paintSticker(context, book, rating)
+  if (rating) paintSticker(context, book, rating.text)
 }
 
 function paintOrnament(context: CanvasRenderingContext2D, book: BookView, layout: SpineLayout, ink: string, panel: string) {
@@ -170,7 +170,7 @@ function placeAcross(context: CanvasRenderingContext2D, book: BookView, layout: 
 }
 
 /** The paper label with the rating at the foot of the spine. */
-function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: number) {
+function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating: string) {
   const width = Math.min(13, book.thicknessMm - 1.6)
   const height = Math.min(13, width * 1.3)
   context.save()
@@ -182,11 +182,11 @@ function paintSticker(context: CanvasRenderingContext2D, book: BookView, rating:
   context.lineWidth = 0.35
   context.strokeRect(-width / 2 + 0.9, -height / 2 + 0.9, width - 1.8, height - 1.8)
   context.fillStyle = tokens['color.ink.print']
-  const size = Math.min(tokens['size.sticker-text'], width * (rating > 9 ? 0.62 : 0.86))
+  const size = Math.min(tokens['size.sticker-text'], width * (rating.length > 1 ? 1.24 / rating.length : 0.86))
   context.font = `600 ${String(size)}px "${tokens['font.typewriter']}"`
   context.direction = 'ltr'
   context.letterSpacing = '0px'
   context.textAlign = 'center'
-  context.fillText(String(rating), 0, size * 0.08)
+  context.fillText(rating, 0, size * 0.08)
   context.restore()
 }

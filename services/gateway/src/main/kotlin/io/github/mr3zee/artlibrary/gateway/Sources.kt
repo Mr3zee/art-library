@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.gateway
 
+import io.github.mr3zee.artlibrary.api.federation.ProxyState
 import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.common.federation.Network
@@ -11,6 +12,7 @@ import io.ktor.util.AttributeKey
 import org.slf4j.LoggerFactory
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -30,6 +32,9 @@ internal fun ApplicationCall.passwordSource(): RequestSource {
     if (!source.result.isComplete) source.check.reportMissingClient()
     return source.result.source
 }
+
+/** What [ProxyCheck] saw in the last hour, for the administrator. */
+internal val ApplicationCall.proxyState: ProxyState get() = attributes[sourceKey].check.state
 
 /** Counts a request that needs no session. Each route without a session calls it first, except the health routes. */
 internal fun ApplicationCall.limitPublicRequest() {
@@ -75,6 +80,17 @@ internal class ProxyCheck(private val proxies: TrustedProxies, time: TimeSource 
     private val unknownProxy = Reminder(time)
     private val missingClient = Reminder(time)
 
+    /**
+     * A problem ends one hour after its last request. A client in the own network can send the header without a proxy, so one wrong
+     * request must not show a problem forever.
+     */
+    val state: ProxyState
+        get() = when {
+            unknownProxy.isRecent -> ProxyState.NOT_TRUSTED
+            missingClient.isRecent -> ProxyState.CLIENT_NOT_NAMED
+            else -> ProxyState.NO_PROBLEM
+        }
+
     /** Call it for a request with `X-Forwarded-For`. */
     fun reportUnknownProxy(peer: InetAddress) {
         if (peer in proxies || PRIVATE_NETWORKS.none { peer in it } || !unknownProxy.isDue()) return
@@ -97,8 +113,15 @@ internal class ProxyCheck(private val proxies: TrustedProxies, time: TimeSource 
     private class Reminder(private val time: TimeSource) {
         private var last: TimeMark? = null
 
+        /** The last problem, also when it was too early for one more log line. */
+        private var seen: TimeMark? = null
+
+        @get:Synchronized
+        val isRecent: Boolean get() = seen?.let { it.elapsedNow() < 1.hours } == true
+
         @Synchronized
         fun isDue(): Boolean {
+            seen = time.markNow()
             if (last?.let { it.elapsedNow() < 10.minutes } == true) return false
             last = time.markNow()
             return true

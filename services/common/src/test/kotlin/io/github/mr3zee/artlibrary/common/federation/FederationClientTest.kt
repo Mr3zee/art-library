@@ -68,7 +68,7 @@ class FederationClientTest {
         val instance = TestInstance()
         visit(instance, signer) { library, other ->
             val parts = library.readSharedLibrary(request).toList().map { it.part }
-            assertEquals(listOf(0, 1, 2), parts.map { assertIs<ReadSharedLibraryResponse.Part.Header>(it).value.itemCount })
+            assertEquals(listOf(0, 1, 2), parts.map { assertIs<ReadSharedLibraryResponse.Part.Start>(it).value.firstItem })
             assertEquals(listOf("x"), other.getCapabilities(GetCapabilitiesRequest {}).features)
         }
         assertEquals(2, signer.signed.size)
@@ -210,10 +210,11 @@ class FederationClientTest {
         visit(change = { a -> ProxiedAnswer(listOf(ByteArray(1024 * 1024 + 1)), a.status, a.trailers) }) { library, _ ->
             assertEquals(Status.Code.RESOURCE_EXHAUSTED, unverified { library.readSharedLibrary(request).toList() }.status.code)
         }
-        assertEquals(63, check(messages = 63, padding = 1024 * 1024 - 100))
-        assertNull(check(messages = 65, padding = 1024 * 1024 - 100))
-        assertEquals(4_096, check(messages = 4_096, padding = 0))
-        assertNull(check(messages = 4_097, padding = 0))
+        // One page of a library.
+        assertEquals(10, check(messages = 10, padding = 100_000))
+        assertNull(check(messages = 11, padding = 100_000))
+        assertEquals(64, check(messages = 64, padding = 0))
+        assertNull(check(messages = 65, padding = 0))
     }
 
     @Test

@@ -6,21 +6,29 @@ import io.github.mr3zee.artlibrary.catalog.stripes
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.suite.AuthApiSuite
 import io.github.mr3zee.artlibrary.client.suite.BooksApiSuite
+import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
 import io.github.mr3zee.artlibrary.client.suite.LibraryApiSuite
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
 import io.github.mr3zee.artlibrary.common.closeAll
-import kotlinx.coroutines.runBlocking
+import io.github.mr3zee.artlibrary.federation.TestInternet
+import io.github.mr3zee.artlibrary.library.account.AttemptLimits
+import io.github.mr3zee.artlibrary.library.account.SourceLimit
+import io.opentelemetry.api.OpenTelemetry
 import java.awt.Color
+import java.nio.file.Files
 import kotlin.test.AfterTest
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
+import kotlinx.coroutines.runBlocking
 
 /** The stacks of one test. */
 private class Stacks : AutoCloseable {
     private val stacks = mutableListOf<RealStack>()
 
-    fun newClient(mode: RegistrationMode, clock: TestClock): GatewayApi =
-        RealStack(mode, clock).also { stacks += it }.client()
+    fun newClient(mode: RegistrationMode, clock: TestClock, registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION): GatewayApi =
+        RealStack(mode, clock, registrationLimits = registrationLimits).also { stacks += it }.client()
 
     override fun close() = closeAll(stacks)
 }
@@ -60,7 +68,10 @@ class RealLibraryApiTest : LibraryApiSuite() {
 class RealFriendsApiTest : FriendsApiSuite() {
     private val stacks = Stacks()
 
-    override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+    /** Some tests need more than 100 users, and all of them have the same source. The default is 30 attempts in 1 minute and 20 accounts in 1 day. */
+    private val manyAccounts = AttemptLimits.REGISTRATION.copy(requests = SourceLimit(100, 1.minutes), successes = SourceLimit(200, 1.days))
+
+    override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock, manyAccounts)
     override fun run(test: suspend () -> Unit) = runBlocking { test() }
 
     @AfterTest
@@ -75,4 +86,34 @@ class RealVisitApiTest : VisitApiSuite() {
 
     @AfterTest
     fun stop() = stacks.close()
+}
+
+/** The instance has the domain `a.example`, a reverse proxy with TLS, and no other instance in its network. */
+class RealFederationAdminApiTest : FederationAdminApiSuite() {
+    private val stacks = Stacks()
+    private val open = mutableListOf<AutoCloseable>()
+
+    override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+
+    override fun newFederatedGateway(): GatewayApi {
+        val internet = TestInternet(listOf("a.example"))
+        lateinit var stack: RealStack
+        val site = internet.Site("a.example", { stack.port }, { stack.externalPort }).also { open += it }
+        stack = RealStack(
+            clock = clock,
+            configureFederation = { config ->
+                config.copy(
+                    domain = "a.example", publicEndpoint = site.endpoint, externalPort = 0,
+                    keyFile = Files.createTempDirectory("federation-key").resolve("instance.key"),
+                )
+            },
+            startsFederation = { internet.startFederation(it, OpenTelemetry.noop(), clock) },
+        ).also { open += it }
+        return stack.client()
+    }
+
+    override fun run(test: suspend () -> Unit) = runBlocking { test() }
+
+    @AfterTest
+    fun stop() = closeAll(open + stacks)
 }

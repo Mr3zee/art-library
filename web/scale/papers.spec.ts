@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, press, rest, slip, test, WINDOWS } from './room.ts'
+import { ALONE, announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 
 /** Winds own ribbons until the card says that there are enough. */
@@ -169,7 +169,7 @@ for (const isOn of [true, false]) {
   })
 }
 
-test('the ink is on the picture of the page when the stamp lifts', { tag: NIGHTLY }, async ({ page }) => {
+test('the ink is on the picture of the page when the stamp lifts', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
   await book.getByRole('button', { name: 'Write a line' }).click()
@@ -469,4 +469,34 @@ test('without WebGL, the lists have the labels, the crate, and the ribbon', { ta
   await page.getByRole('button', { name: /^Status/ }).click()
   await page.getByRole('button', { name: 'Postponed', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Status: Postponed' })).toBeVisible()
+})
+
+test('nothing covers the ribbon of the open book, from the head of the page to its free end', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const check = async (name: string) => {
+    for (const [width, height] of WINDOWS) {
+      await page.setViewportSize({ width, height })
+      await rest(page)
+      const ribbon = await page.evaluate(() => window.room.findRibbonGaps())
+      const box = await page.locator('.page-title').boundingBox()
+      if (!ribbon || !box) throw new Error('There is no ribbon.')
+      const at = `${name} ${String(width)}x${String(height)}`
+      expect(ribbon.gaps, at).toEqual([])
+      // The cover is a little larger than the pages.
+      expect(Math.abs(ribbon.top - box.y) / box.height, at).toBeLessThan(0.04)
+      expect(ribbon.bottom, at).toBeGreaterThan(box.y + box.height * 1.02)
+    }
+    await page.setViewportSize({ width: 1150, height: 650 })
+    await rest(page)
+  }
+  for (const title of ['Foundation', 'Dune']) {
+    const book = await openBook(page, title)
+    await check(title)
+    await page.keyboard.press('Escape')
+    await expect(book).toHaveCount(0)
+    await rest(page)
+  }
+  await turnLampOff(page)
+  await openBook(page, 'Foundation')
+  await check('lamp off')
 })

@@ -35,7 +35,6 @@ import { useNightPicture } from './useNightPicture.ts'
 import { useNotices } from './useNotices.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
-import { useQuality } from './useQuality.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
 import './world.css'
 
@@ -61,7 +60,6 @@ export default function World() {
   const [engine, setEngine] = useState<Engine | null>(null)
   const [canDraw] = useState(hasWebGl)
   const [isLost, setIsLost] = useState(false)
-  const quality = useQuality(engine)
   const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
   const { announcement, announce } = useAnnouncements(view)
   const world = useRef<HTMLElement>(null)
@@ -99,16 +97,18 @@ export default function World() {
   const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
 
   // The state goes to the engine before the browser draws. The order matters: the pictures need the density.
-  const { shadowSize } = quality
-  useLayoutEffect(() => {
-    engine?.objects.lamp.setShadowSize(shadowSize)
-  }, [engine, shadowSize])
   useLayoutEffect(() => {
     if (hasFonts) engine?.setPixelRatio(settledRatio)
   }, [engine, hasFonts, settledRatio])
   useLayoutEffect(() => {
     if (isReady) engine?.arrange(view)
   }, [engine, isReady, view])
+  const { isClosing, setIsReading } = openBook
+  /** The element that had the focus when the book started to return. */
+  const focusAtClose = useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    if (isClosing) focusAtClose.current = document.activeElement
+  }, [isClosing])
   const { onReturned, onLanded, onLabelClosed, onDrawerFree } = useLatest({
     onLabelClosed: (item: string) => {
       // The item of a new shelf comes with the next render.
@@ -118,15 +118,16 @@ export default function World() {
     },
     onReturned: (itemId: string) => {
       openBook.forget()
-      // The mirror is active again after the next render.
+      // The mirror is active again after the next render. The user can already be in a label or on the slip then.
       requestAnimationFrame(() => {
-        focus.focusBook(itemId)
+        focus.offerFocus(itemId, focusAtClose.current)
       })
     },
-    onLanded: focus.offerFocus,
+    onLanded: (itemId: string) => {
+      focus.offerFocus(itemId)
+    },
     onDrawerFree: catalog.onDrawerFree,
   })
-  const { setIsReading } = openBook
   useEffect(() => {
     engine?.listen({
       onRead: setIsReading,
@@ -290,7 +291,7 @@ export default function World() {
         <Stage
           engine={engine}
           room={room}
-          pixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio, quality.pixelRatio)}
+          maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
           onEngine={setEngine}
           onLost={setIsLost}
@@ -327,7 +328,7 @@ export default function World() {
           engine={engine}
           book={shown}
           view={shownView}
-          isClosing={openBook.isClosing}
+          isClosing={isClosing}
           model={openBook.model}
           spread={spread}
           pixelRatio={settledRatio}
