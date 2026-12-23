@@ -42,11 +42,11 @@ dependencies {
 tasks.test {
     val contract = rootProject.layout.projectDirectory.dir("proto/src/main/proto/artlibrary/federation/v1")
     inputs.dir(contract).withPropertyName("federationContract").withPathSensitivity(PathSensitivity.RELATIVE)
-    systemProperty("federation.contract", contract.asFile.path)
+    pathProperty("federation.contract", contract.asFile)
 
     // `LogStatementsTest` reads the code of all services.
     val services = rootProject.layout.projectDirectory.dir("services")
     inputs.files(fileTree(services) { include("*/src/main/**/*.kt") })
         .withPropertyName("servicesSources").withPathSensitivity(PathSensitivity.RELATIVE)
-    systemProperty("services.sources", services.asFile.path)
+    pathProperty("services.sources", services.asFile)
 }
