@@ -61,6 +61,8 @@ A session ends 30 days after its last use (T-040). The library stores the new en
 - One lookup or import uses Open Library at a time. A lookup that waits for the full 8 seconds returns
   `UNAVAILABLE` and doesn't ask Google Books.
 - Equal lookups at the same time share one request to the source.
+- A lookup and a batch use the record of a source only when it has the requested ISBN, as an ISBN-10 or an ISBN-13. The
+  catalog stores the edition for this ISBN for good, so another record would give each reader the wrong book.
 
 ### Batches of ISBNs
 
@@ -94,7 +96,6 @@ single books. The state of the job is in the database of the catalog, so the job
   one. The other ISBNs go first. In an outage, the groups keep their size.
 - The Books API can disappear. When it returns 404 or 410, the catalog logs one error and uses the requests of a lookup for
   each ISBN. It tries the Books API again after 6 hours.
-- An edition that doesn't have the requested ISBN isn't a result.
 - The jobs take turns, so a small job doesn't wait for the end of a large one.
 - The client can choose a random key for a job. A second start with the same key returns the same job, as long as the catalog
   has it. So a client that lost the answer sends the same request again. The catalog doesn't compare the lists of ISBNs.

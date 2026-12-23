@@ -36,11 +36,11 @@ internal class OpenLibrary(
     private val turn = Mutex()
 
     // This address redirects to the address of the edition.
-    override suspend fun findByIsbn(isbn: Isbn13): SourceEdition? = findAt("/isbn/$isbn", isbn.value)
+    override suspend fun findByIsbn(isbn: Isbn13): SourceEdition? = findAt("/isbn/$isbn", isbn)
 
     override suspend fun findByKey(key: String): SourceEdition? = findAt("/books/$key", isbn = null)
 
-    private suspend fun findAt(path: String, isbn: String?): SourceEdition? {
+    private suspend fun findAt(path: String, isbn: Isbn13?): SourceEdition? {
         QueueClock.queue { turn.lock() }
         return try {
             fetch(path, isbn)
@@ -49,11 +49,12 @@ internal class OpenLibrary(
         }
     }
 
-    private suspend fun fetch(path: String, isbn: String?): SourceEdition? {
+    private suspend fun fetch(path: String, isbn: Isbn13?): SourceEdition? {
         val record = http.getJson("$SITE$path.json")?.let { followMerge(it, path) } ?: return null
         if (record.editionKey() == null) throw SourceException("The edition has no valid key")
+        if (isbn != null && !record.isEditionOf(isbn)) return null
         val workKey = record.workKey()
-        return toEdition(record, isbn, findWork(workKey, record, indexed = workKey?.let { findIndexedWork(it) }))
+        return toEdition(record, isbn?.value, findWork(workKey, record, indexed = workKey?.let { findIndexedWork(it) }))
     }
 
     /** Returns `null` when [record] isn't an edition. */
@@ -86,7 +87,7 @@ internal class OpenLibrary(
      * The documentation says that the Books API can disappear. Then each ISBN has its own requests, as in [findByIsbn].
      */
     override suspend fun findAllByIsbn(isbns: List<Isbn13>): Map<Isbn13, Answer<SourceEdition?>> {
-        if (!hasBooksApi) return isbns.associateWith { Answer.Value(fetch("/isbn/$it", it.value)) }
+        if (!hasBooksApi) return isbns.associateWith { Answer.Value(fetch("/isbn/$it", it)) }
         val parameters = mapOf("bibkeys" to isbns.joinToString(",") { "ISBN:$it" }, "jscmd" to "details", "format" to "json")
         val answer = try {
             http.getJson("$SITE/api/books", parameters)
@@ -104,9 +105,7 @@ internal class OpenLibrary(
             }
             val edition = followMerge(record, "/isbn/$isbn") ?: return@associateWith null
             if (edition.editionKey() == null) unreadable += isbn
-            if (edition.hasIsbn(isbn)) return@associateWith edition
-            log.warn("The edition {} of Open Library doesn't have the requested ISBN {}", edition.string("key"), isbn)
-            null
+            edition.takeIf { it.isEditionOf(isbn) }
         }
         val works = findIndexedWorks(records.values.mapNotNull { it?.workKey() }.distinct())
         return records.mapValues { (isbn, record) ->
@@ -119,6 +118,14 @@ internal class OpenLibrary(
                 }
             }
         }
+    }
+
+    /**
+     * The catalog stores the edition for the ISBN for good, so the record must have the ISBN. Open Library finds an ISBN
+     * only in the records that have it, so another record is an error, for example after a wrong merge.
+     */
+    private fun JsonObject.isEditionOf(isbn: Isbn13): Boolean = hasIsbn(isbn).also { has ->
+        if (!has) log.warn("The edition {} of Open Library doesn't have the requested ISBN {}", string("key"), isbn)
     }
 
     private fun useSingleRequests(): Nothing {

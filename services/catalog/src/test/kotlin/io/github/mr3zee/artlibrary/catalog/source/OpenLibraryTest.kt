@@ -249,6 +249,23 @@ class OpenLibraryTest {
     }
 
     @Test
+    fun lookupIgnoresRecordWithoutTheIsbn() = runBlocking {
+        fun record(isbns: String) = """{"key": "/books/OL1M", "type": {"key": "/type/edition"}, "title": "T", $isbns}"""
+        for (isbns in listOf(""""isbn_13": ["9780980200447"]""", """"isbn_13": [], "isbn_10": ["x"]""")) {
+            web.text("$OPEN_LIBRARY/isbn/$FOX_ISBN.json", record(isbns))
+            assertNull(source.findByIsbn(isbn(FOX_ISBN)), isbns)
+        }
+        // The fields have free text.
+        for (isbns in listOf(""""isbn_10": ["0-14-032872-6 (paperback)"]""", """"isbn_13": ["ISBN 978 0 14 032872 1"]""")) {
+            web.text("$OPEN_LIBRARY/isbn/$FOX_ISBN.json", record(isbns))
+            assertEquals(setOf(FOX_ISBN), source.findByIsbn(isbn(FOX_ISBN))?.isbns, isbns)
+        }
+        // The import of a search result has no requested ISBN.
+        web.text("$OPEN_LIBRARY/books/OL1M.json", record(""""isbn_13": ["9780980200447"]"""))
+        assertEquals("OL1M", source.findByKey("OL1M")?.key)
+    }
+
+    @Test
     fun batchIgnoresRecordWithoutTheIsbn() = runBlocking {
         val (other, isbn10, broken) = listOf("9780261103573", FOX_ISBN, "9780306406157")
         val edition = """"type": {"key": "/type/edition"}, "title": "T""""

@@ -27,6 +27,9 @@ service CatalogService {
   // from GOOGLE_BOOKS. For the same source, it returns the oldest one. It never returns a manual edition,
   // because another account can have typed it.
   //
+  // The record of a source counts only when it has the ISBN, as an ISBN-10 or an ISBN-13. Another record is the same as
+  // no edition.
+  //
   // When the download of the cover fails, the edition has no cover. The next LookupByIsbn or ImportEdition
   // of the stored edition tries the download again. A failure of this download is not an error.
   //
