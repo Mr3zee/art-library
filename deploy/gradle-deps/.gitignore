@@ -1,0 +1,3 @@
+# The image build reads this directory, so it must exist. CI puts the Gradle dependency cache here.
+*
+!.gitignore
