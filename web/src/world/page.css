@@ -44,8 +44,8 @@
   outline: none;
 }
 
-.page-card:focus-visible,
-.page-tab:focus-visible {
+.page .page-card:focus-visible,
+.page .page-tab:focus-visible {
   outline: calc(var(--mm) * 0.7) solid var(--color-focus);
   outline-offset: calc(var(--mm) * 0.8);
 }
@@ -104,8 +104,246 @@
   color: var(--color-ink-pen);
 }
 
+/* A line opens and closes its space, so the lines below it move. */
 .page-card li {
+  display: grid;
+  grid-template-rows: 1fr;
+}
+
+.page-card li > * {
+  min-height: 0;
   overflow: hidden;
+}
+
+.page-card li[data-state='new'] {
+  animation: line-comes var(--motion-write) ease-out;
+}
+
+.page-card li[data-state='leaving'] {
+  animation: line-goes var(--motion-strike) ease-in-out forwards;
+}
+
+@keyframes line-comes {
+  from {
+    grid-template-rows: 0fr;
+    opacity: 0;
+  }
+}
+
+/* First the pen strikes the line through, and then it lifts away. */
+@keyframes line-goes {
+  0%,
+  55% {
+    grid-template-rows: 1fr;
+    opacity: 1;
+    transform: none;
+  }
+
+  100% {
+    grid-template-rows: 0fr;
+    opacity: 0;
+    transform: translateY(calc(var(--mm) * -5));
+  }
+}
+
+.page-line {
+  position: relative;
+}
+
+.page-line p {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.page-card li[data-state='leaving'] .page-line::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(
+    to bottom,
+    transparent 0 calc(var(--line) * 0.5),
+    var(--color-ink-pen) calc(var(--line) * 0.5) calc(var(--line) * 0.55),
+    transparent calc(var(--line) * 0.55) var(--line)
+  );
+  animation: stroke calc(var(--motion-strike) * 0.45) ease-out both;
+}
+
+@keyframes stroke {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+
+  to {
+    clip-path: inset(0 0 0 0);
+  }
+}
+
+/* The ink is wet until the server has the line. */
+.page-line > .page-date,
+.page-line > p,
+.page-line > .page-rating {
+  transition: opacity var(--motion-light);
+}
+
+.page-card li[data-wet='true'] .page-line > :not(button) {
+  opacity: 0.55;
+}
+
+.page-line-edit,
+.page-free,
+.page-ribbon,
+.page-hint {
+  border: none;
+  background: none;
+  cursor: pointer;
+}
+
+.page-line-edit {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  width: 100%;
+  padding: 0;
+}
+
+.page-line-edit:disabled {
+  cursor: default;
+}
+
+/* The words that wait for the user are in pencil. */
+.page-free,
+.page-hint {
+  padding: 0;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-pencil);
+  line-height: inherit;
+  text-align: start;
+}
+
+.page-free {
+  display: block;
+  width: 100%;
+  height: var(--line);
+}
+
+.page-note {
+  color: var(--color-ink-stamp);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-pencil);
+  line-height: calc(var(--line) * 0.75);
+}
+
+@media (hover: hover) {
+  .page-line-edit:enabled:hover ~ .page-date,
+  .page-free:hover,
+  .page-hint:hover {
+    text-decoration: underline;
+    text-decoration-thickness: calc(var(--mm) * 0.35);
+    text-underline-offset: calc(var(--mm) * 1);
+  }
+}
+
+.page button:focus-visible {
+  outline: calc(var(--mm) * 0.7) solid var(--color-focus);
+  outline-offset: calc(var(--mm) * -0.7);
+}
+
+/* The form of a line. All rows have the height of the ruled lines, so the writing stays on them. */
+.entry {
+  font-family: var(--font-handwriting);
+}
+
+.entry-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: calc(var(--mm) * 2);
+  height: var(--line);
+}
+
+.entry input,
+.entry textarea {
+  margin: 0;
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  outline: none;
+  background: none;
+  caret-color: var(--color-ink-pen);
+}
+
+.entry input {
+  flex: 1 1 40%;
+  width: 40%;
+  min-width: 0;
+  height: var(--line);
+  line-height: var(--line);
+}
+
+.entry input:focus-visible,
+.entry textarea:focus-visible {
+  outline: none;
+}
+
+.entry ::placeholder {
+  color: var(--color-ink-faded);
+  opacity: 0.75;
+}
+
+.entry-hint {
+  flex: 0 1 auto;
+  color: var(--color-ink-pencil);
+  font-size: var(--size-page-pencil);
+  line-height: calc(var(--line) * 0.5);
+  text-align: end;
+}
+
+.entry-hint[data-problem='true'],
+.entry-note[data-problem='true'] {
+  color: var(--color-ink-stamp);
+}
+
+.entry-review {
+  display: grid;
+}
+
+.entry-review > * {
+  grid-area: 1 / 1;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: var(--line);
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-hand);
+  line-height: var(--line);
+  letter-spacing: normal;
+}
+
+.entry-review > [data-ink] {
+  visibility: hidden;
+}
+
+.entry-review > textarea {
+  height: 100%;
+  resize: none;
+}
+
+.entry-note {
+  color: var(--color-ink-pencil);
+  font-size: var(--size-page-pencil);
+  line-height: var(--line);
+}
+
+.entry-actions {
+  display: flex;
+  gap: calc(var(--mm) * 5);
+  align-items: center;
+  height: var(--line);
+  font-size: calc(var(--size-page-type) * 0.92);
 }
 
 .page-rating {
@@ -118,7 +356,8 @@
   line-height: calc(var(--mm) * 5.6);
 }
 
-.page-rating i {
+.page-rating i,
+.page-rating button {
   box-sizing: border-box;
   width: calc(var(--mm) * 6);
   height: calc(var(--mm) * 6);
@@ -130,9 +369,50 @@
   color: var(--color-ink-faded);
 }
 
-.page-rating i[data-stamped='true'] {
+.page-rating button {
+  position: relative;
+  padding: 0;
+  background: none;
+  font: inherit;
+  line-height: calc(var(--mm) * 5.2);
+  cursor: pointer;
+}
+
+.page-rating i[data-stamped='true'],
+.page-rating button[data-stamped='true'] {
   border-color: var(--color-ink-stamp);
   color: var(--color-ink-stamp);
+}
+
+/* The ink is there when the stamp hits the paper, and it is a little too much at first. */
+[data-landing='true'] {
+  animation: ink-lands var(--motion-light) var(--motion-stamp) backwards;
+}
+
+@keyframes ink-lands {
+  from {
+    border-color: transparent;
+    color: var(--color-ink-faded);
+  }
+
+  1% {
+    border-color: var(--color-ink-stamp);
+    color: var(--color-ink-stamp);
+    filter: contrast(1.6) saturate(1.5);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-landing='true'],
+  .page-card li[data-state='new'] {
+    animation: none;
+  }
+}
+
+@media (hover: hover) {
+  .page-rating button:hover {
+    color: var(--color-ink-stamp);
+  }
 }
 
 .page-pocket {
@@ -181,14 +461,52 @@
   font-size: calc(var(--size-page-text) * 1.12);
 }
 
+.page-format {
+  display: flex;
+  flex-wrap: wrap;
+  gap: calc(var(--mm) * 2);
+  align-items: center;
+  justify-content: center;
+  min-height: calc(var(--mm) * 10);
+  margin-bottom: calc(var(--mm) * 3);
+}
+
 .page-stamp {
-  margin-bottom: calc(var(--mm) * 5) !important;
-  padding: calc(var(--mm) * 0.8) calc(var(--mm) * 3) !important;
+  padding: calc(var(--mm) * 0.8) calc(var(--mm) * 3);
+  background: none;
+  cursor: pointer;
   border: calc(var(--mm) * 0.6) solid var(--color-ink-stamp);
   border-radius: calc(var(--mm) * 1);
   font-family: var(--font-stamp);
   font-size: var(--size-page-type);
   color: var(--color-ink-stamp);
+}
+
+.page-stamp[hidden] {
+  display: none;
+}
+
+/* The prints that the book doesn't have. */
+.page-format[data-open='true'] .page-stamp {
+  padding: calc(var(--mm) * 0.8) calc(var(--mm) * 1.2);
+  animation: appear var(--motion-write) backwards;
+}
+
+.page-format[data-open='true'] .page-stamp[data-set='false'] {
+  border-color: var(--color-ink-faded);
+  border-style: dashed;
+  color: var(--color-ink-pencil);
+}
+
+@keyframes appear {
+  from {
+    opacity: 0;
+  }
+}
+
+.page-ribbon {
+  position: absolute;
+  padding: 0;
 }
 
 .page-tab {

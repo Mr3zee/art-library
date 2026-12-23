@@ -1,84 +1,144 @@
-import type { BookView, ReadView } from 'art-library-client'
-import { useEffect, useLayoutEffect, useRef, type CSSProperties } from 'react'
+import type { BookView, OpenBookView, OpenBookViewModel } from 'art-library-client'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
-import { dateText, formatName, statusName, surnames } from './books/text.ts'
+import { dateText, statusName } from './books/text.ts'
+import type { Engine } from './Engine.ts'
+import { FormatStamp } from './papers/FormatStamp.tsx'
+import { InkPad } from './papers/InkPad.tsx'
+import { LibraryCard } from './papers/LibraryCard.tsx'
+import type { StampFoot } from './papers/StampTool.ts'
+import { RibbonCard } from './papers/RibbonCard.tsx'
+import { tokens } from '../design/design.ts'
 import './page.css'
 
-const RATINGS = Array.from({ length: 10 }, (_, index) => index + 1)
-/** The smallest text of the pages on a small screen. */
+/** The picture of the text waits until the reader stops to write. */
 const REPAINT_MS = 220
 
+/** What the room can ask from the open book. */
+export interface PageHandle {
+  /**
+   * Closes the innermost thing in the book: the ribbon card, the stamps, or the line that the user writes.
+   *
+   * @param isKey the Escape key. A press beside the book keeps the line for the next time.
+   * @returns `false` when there was nothing to close
+   */
+  dismiss: (isKey: boolean) => boolean
+  /** Draws the picture of the text now, before the book moves. */
+  paint: () => void
+}
+
 interface PageProps {
+  ref: Ref<PageHandle>
+  engine: Engine | null
   book: BookView
+  view: OpenBookView
+  model: OpenBookViewModel
   /** The place of the pages on the screen, or `null` when there is no 3D scene. */
   spread: Spread | null
   pixelRatio: number
   /** The book lies open in front of the reader. */
   isReading: boolean
-  /** Gets a picture of the text for the time in which the book moves. */
-  onInk: (canvas: HTMLCanvasElement) => void
-  /** The elements are visible, so the picture isn't necessary. */
-  onSettled: () => void
   onClose: () => void
 }
 
 /** What the Tab key reaches. */
 const FOCUSABLE = ['[tabindex="0"]', 'a[href]', ...['button', 'input', 'select', 'textarea', '[contenteditable]'].map((each) => `${each}:not(:disabled, [tabindex="-1"])`)].join()
 
+/** The elements that the Tab key goes through while a book is open: the book, its papers, and the slip. */
+function tabStops(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.page, .paper')]
+    .flatMap((layer) => [...layer.querySelectorAll<HTMLElement>(FOCUSABLE)])
+    .filter((stop) => !stop.closest('[inert], [hidden]'))
+}
+
 /**
  * The text of the open book. The elements are over the pages of the 3D scene all the time, and they take their places
  * from the same numbers. They are visible when the book is at rest. While it moves, the pages have a picture of them.
  */
-export function Page({ book, spread, pixelRatio, isReading, onInk, onSettled, onClose }: PageProps) {
-  const root = useRef<HTMLDivElement>(null)
+export function Page({ ref, engine, book, view, model, spread, pixelRatio, isReading, onClose }: PageProps) {
   const ink = useRef<HTMLDivElement>(null)
+  const root = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
+  const ribbon = useRef<HTMLButtonElement>(null)
   const hasScene = spread !== null
   const isPainted = useRef(false)
+  const [isChoosing, setIsChoosing] = useState(false)
+  const [isStamping, setIsStamping] = useState(false)
+  const [isRefused, setIsRefused] = useState(false)
+  const { entry, statusDraft, shelfOnlyReason } = view
+  const isWriting = !!entry && !entry.isSaving
+
+  const paint = () => {
+    if (!ink.current || !engine) return
+    const canvas = document.createElement('canvas')
+    paintInk(ink.current, canvas, pixelRatio)
+    engine.pulled.setInk(canvas)
+    isPainted.current = true
+  }
+  const closeCard = () => {
+    setIsChoosing(false)
+    ribbon.current?.focus({ preventScroll: true })
+  }
+  useImperativeHandle(ref, () => ({
+    dismiss: (isKey) => {
+      if (isChoosing) {
+        if (statusDraft && isKey) model.cancelStatus()
+        else closeCard()
+      } else if (isStamping) setIsStamping(false)
+      else if (isWriting && isKey) model.cancelEntry()
+      else return false
+      return true
+    },
+    paint,
+  }))
 
   // The first picture must be there before the first frame. A new size of the window doesn't change the picture, and only a
   // much larger book needs more pixels, so a later one can wait.
   const scale = spread?.scale ?? 0
+  const latestPaint = useRef(paint)
   useLayoutEffect(() => {
-    if (!hasScene) return
-    const paint = () => {
-      if (!ink.current) return
-      const canvas = document.createElement('canvas')
-      paintInk(ink.current, canvas, pixelRatio)
-      onInk(canvas)
-      isPainted.current = true
+    latestPaint.current = paint
+    if (hasScene && !isPainted.current) paint()
+  })
+  useEffect(() => {
+    const { current } = ink
+    if (!hasScene || !current) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const repaint = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => {
+        latestPaint.current()
+      }, REPAINT_MS)
     }
-    if (!isPainted.current) {
-      paint()
-      return
-    }
-    const timer = setTimeout(paint, REPAINT_MS)
+    repaint()
+    const observer = new MutationObserver(repaint)
+    observer.observe(current, { subtree: true, childList: true, characterData: true, attributes: true })
+    // A field changes its value without a change of the elements.
+    for (const name of ['input', 'scroll', 'animationend', 'transitionend']) current.addEventListener(name, repaint, true)
     return () => {
       clearTimeout(timer)
+      observer.disconnect()
+      for (const name of ['input', 'scroll', 'animationend', 'transitionend']) current.removeEventListener(name, repaint, true)
     }
-  }, [book, scale, pixelRatio, hasScene, onInk])
+  }, [scale, pixelRatio, hasScene])
 
   useEffect(() => {
     if (!isReading || !root.current) return
-    const { current } = root
     // The two texts are at the same place, so the change isn't visible.
-    const settle = () => {
-      onSettled()
-    }
-    const fade = (parseFloat(getComputedStyle(current).transitionDuration) || 0) * 1000
-    const timer = setTimeout(settle, fade + 30)
+    const fade = (parseFloat(getComputedStyle(root.current).transitionDuration) || 0) * 1000
+    const timer = setTimeout(() => engine?.pulled.showInk(false), fade + 30)
     return () => {
       clearTimeout(timer)
     }
-  }, [isReading, onSettled])
+  }, [engine, isReading])
 
   useEffect(() => {
     card.current?.focus({ preventScroll: true })
     // The focus stays in the book. The listener is on the window, because a click can remove the focus.
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== 'Tab' || !root.current) return
-      const stops = [...root.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
+      if (event.key !== 'Tab') return
+      const stops = tabStops()
       const current = stops.findIndex((stop) => stop === document.activeElement)
       const next = current < 0 ? 0 : current + (event.shiftKey ? -1 : 1)
       stops.at(next % stops.length)?.focus({ preventScroll: true })
@@ -90,41 +150,47 @@ export function Page({ book, spread, pixelRatio, isReading, onInk, onSettled, on
     }
   }, [])
 
+  const stamp = (foot: StampFoot) => (element: HTMLElement) => {
+    const { left, top, width, height } = element.getBoundingClientRect()
+    engine?.stamp.press(foot, left + width / 2, top + height / 2, scale)
+  }
+  const askForStatus = () => {
+    if (shelfOnlyReason) {
+      setIsRefused(true)
+      return
+    }
+    engine?.pulled.pullRibbon()
+    setIsChoosing(true)
+  }
   const pages = pagesOf(book)
   const at = ({ left, top, width, height }: Sheet): CSSProperties => ({ left: mm(left + pages.width), top: mm(top), width: mm(width), height: mm(height) })
   const place: CSSProperties = spread
     ? { left: spread.x - pages.width * spread.scale, top: spread.y, width: mm(pages.width * 2), height: mm(pages.fullHeight) }
     : {}
   const text = { ...pages.card, height: pages.pocket.top - pages.card.top }
+  /** The place of a sheet on the window. */
+  const onWindow = ({ left, top, width, height }: Sheet) => {
+    const { x, y } = spread ?? { x: window.innerWidth / 2, y: window.innerHeight * 0.05 }
+    const unit = scale || PLAIN_SCALE
+    return { left: x + left * unit, top: y + top * unit, width: width * unit, height: height * unit }
+  }
+  const canChoose = isChoosing && (isReading || !hasScene)
+  const ribbonLeft = 0.6
   return (
+    <>
     <div
       ref={root}
       className="page"
       role="dialog"
-      aria-modal
       aria-label={book.title}
       data-scale
       data-ready={isReading || !hasScene}
       data-plain={!hasScene}
-      style={{ ...place, '--mm': `${String(spread?.scale ?? 2)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
+      style={{ ...place, '--mm': `${String(spread?.scale ?? PLAIN_SCALE)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
     >
-      <div ref={ink} className="page-ink">
+      <div ref={ink} className="page-ink" inert={isChoosing}>
         <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
-          <header>
-            <span dir="auto">{surnames(book.authors) || 'Unknown author'}</span>
-            <strong dir="auto">{book.title}</strong>
-          </header>
-          <div className="page-columns" aria-hidden>
-            <span>Date read</span>
-            <span>Rating</span>
-          </div>
-          {/* The free lines are for the next entries. */}
-          <ol data-rules data-clip>
-            {book.reads.map((read) => (
-              <Read key={read.id} read={read} />
-            ))}
-            {book.reads.length === 0 && <li className="visually-hidden">No reads yet</li>}
-          </ol>
+          <LibraryCard book={book} view={view} model={model} onStamp={stamp('rating')} />
         </div>
         <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
           <span>Art Library</span>
@@ -136,42 +202,57 @@ export function Page({ book, spread, pixelRatio, isReading, onInk, onSettled, on
             {book.subtitle && <p dir="auto">{book.subtitle}</p>}
           </header>
           <footer>
-            {book.format && (
-              <p className="page-stamp">
-                <span className="visually-hidden">Format: </span>
-                {formatName(book.format)}
+            <FormatStamp book={book} model={model} isOpen={isStamping} onOpen={setIsStamping} onStamp={stamp('format')} />
+            {book.ribbon ? (
+              <p className="page-status">{statusName(book.ribbon)}</p>
+            ) : (
+              <button type="button" className="page-hint" aria-describedby={isRefused ? 'status-reason' : undefined} onClick={askForStatus}>
+                No ribbon yet
+              </button>
+            )}
+            {isRefused && shelfOnlyReason && (
+              <p id="status-reason" className="page-note" role="status">
+                {shelfOnlyReason}
               </p>
             )}
-            {book.ribbon && <p className="page-status">{statusName(book.ribbon)}</p>}
             {book.publisher && <p dir="auto">{book.publisher}</p>}
             <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>
             {book.isPlaceholder && <p>The catalog has no data about this book.</p>}
           </footer>
         </div>
+        {book.ribbon && (
+          <button
+            ref={ribbon}
+            type="button"
+            className="page-ribbon"
+            aria-label={`Status: ${statusName(book.ribbon)}`}
+            aria-haspopup="dialog"
+            aria-expanded={isChoosing}
+            style={at({ left: ribbonLeft, top: pages.height * 0.3, width: tokens['size.ribbon'] + 3, height: pages.height * 0.7 + tokens['size.ribbon-drop'] })}
+            onClick={askForStatus}
+          />
+        )}
         <button type="button" className="page-tab" style={at(pages.tab)} onClick={onClose}>
           Put back
         </button>
       </div>
     </div>
+    {engine && hasScene && <InkPad engine={engine} isOpen={isWriting && isReading} pocket={onWindow(pages.pocket)} unit={scale} />}
+    <RibbonCard
+      engine={hasScene ? engine : null}
+      isOpen={canChoose}
+      view={view}
+      model={model}
+      rect={onWindow({ left: pages.width * 0.09, top: pages.height * 0.035, width: pages.width * 0.86, height: pages.height * 0.92 })}
+      unit={scale || PLAIN_SCALE}
+      onClose={closeCard}
+    />
+    </>
   )
 }
+
+/** CSS pixels for one millimeter without the 3D scene. */
+const PLAIN_SCALE = 2
 
 const mm = (value: number) => `calc(var(--mm) * ${value.toFixed(3)})`
 
-function Read({ read }: { read: ReadView }) {
-  return (
-    <li>
-      <span className="page-date">{dateText(read.date, 'short')}</span>
-      {read.rating && (
-        <span className="page-rating" role="img" aria-label={`Rated ${String(read.rating)} of 10`}>
-          {RATINGS.map((value) => (
-            <i key={value} data-stamped={value === read.rating}>
-              {value}
-            </i>
-          ))}
-        </span>
-      )}
-      {read.review && <p dir="auto">{read.review}</p>}
-    </li>
-  )
-}

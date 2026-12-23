@@ -1,11 +1,11 @@
-import { createBookcaseViewModel, createSettingsViewModel } from 'art-library-client'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { createBookcaseViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel } from 'art-library-client'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { setSoundOn, startAudio } from '../sound/player.ts'
 import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
-import { spreadOf } from './books/spread.ts'
+import { pagesOf, spreadOf } from './books/spread.ts'
 import type { Engine } from './Engine.ts'
 import { hasWebGl } from './hasWebGl.ts'
 import { findNeighbor } from './library.ts'
@@ -13,7 +13,10 @@ import { Mirror } from './Mirror.tsx'
 import { hangDuster, putDuster } from './objects/DusterObject.ts'
 import { describeItems, updateBodies } from './objects/index.ts'
 import type { RoomState } from './objects/RoomObject.ts'
-import { Page } from './Page.tsx'
+import { Page, type PageHandle } from './Page.tsx'
+import { slipRect } from './papers/slipRect.ts'
+import { UndoSlip } from './papers/UndoSlip.tsx'
+import { useSlip } from './useSlip.ts'
 import { MAX_PIXEL_RATIO } from './quality.ts'
 import { createRoom } from './room.ts'
 import { Stage } from './Stage.tsx'
@@ -32,6 +35,8 @@ import './world.css'
 const fonts = loadFonts()
 
 const createBookcase = () => createBookcaseViewModel(gateway)
+const createShelves = () => createShelvesViewModel(gateway)
+const createUndo = () => createUndoViewModel(gateway)
 
 /**
  * The room. It gives the state of the view models to the engine, and the inputs of the user to the view models. An object
@@ -40,6 +45,8 @@ const createBookcase = () => createBookcaseViewModel(gateway)
 export default function World() {
   const screen = useScreen()
   const [view, model] = useViewModel(createBookcase)
+  const [shelves, shelvesModel] = useViewModel(createShelves)
+  const [undo, undoModel] = useViewModel(createUndo)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
   const [canDraw] = useState(hasWebGl)
@@ -51,6 +58,14 @@ export default function World() {
   const focus = useFocus(engine, view, world)
   const openBook = useOpenBook(engine)
   const { shown } = openBook
+  const page = useRef<PageHandle>(null)
+  const slip = useSlip({ undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model }, announce)
+  /** @param isKey the Escape key closes one thing after the other */
+  const closeBook = (isKey = false) => {
+    if (page.current?.dismiss(isKey)) return
+    page.current?.paint()
+    openBook.close()
+  }
 
   const { bays, boardMm, visibleBoards, spaceMm, cartBoardMm } = view.shape
   const room = useMemo(
@@ -129,7 +144,7 @@ export default function World() {
   const isBusy = shown !== null || isDusterInHand || isHeld
   const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld }, {
     open: openBook.open,
-    closeBook: openBook.close,
+    closeBook,
     pickUp: (itemId) => {
       model.pickUp(itemId)
     },
@@ -156,7 +171,7 @@ export default function World() {
   }, [engine, pointer, view])
 
   const escape = (): boolean => {
-    if (shown) openBook.close()
+    if (shown) closeBook(true)
     else if (isHeld) {
       pointer?.cancel()
       model.putBack()
@@ -194,9 +209,8 @@ export default function World() {
     return true
   })
 
-  const setInk = useCallback((canvas: HTMLCanvasElement) => engine?.pulled.setInk(canvas), [engine])
-  const hideInk = useCallback(() => engine?.pulled.showInk(false), [engine])
   const hasScene = canDraw && !isLost
+  const spread = shown && hasScene ? spreadOf(shown, screen.width, screen.height) : null
   return (
     <main className="world" ref={world} tabIndex={-1}>
       <h1 className="visually-hidden">Art Library</h1>
@@ -240,15 +254,27 @@ export default function World() {
       {shown && (
         <Page
           key={shown.itemId}
+          ref={page}
+          engine={engine}
           book={shown}
-          spread={hasScene ? spreadOf(shown, screen.width, screen.height) : null}
+          view={openBook.view}
+          model={openBook.model}
+          spread={spread}
           pixelRatio={settledRatio}
           isReading={openBook.isReading}
-          onInk={setInk}
-          onSettled={hideInk}
-          onClose={openBook.close}
+          onClose={() => {
+            page.current?.paint()
+            openBook.close()
+          }}
         />
       )}
+      <UndoSlip
+        engine={hasScene ? engine : null}
+        note={slip.note}
+        rect={slipRect(screen.width, screen.height, spread && shown ? spread.x + pagesOf(shown).width * spread.scale : null)}
+        onUndo={slip.undo}
+        onLeave={slip.leave}
+      />
     </main>
   )
 }

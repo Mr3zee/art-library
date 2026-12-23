@@ -198,7 +198,7 @@ export class PointerControl {
 
   private readonly onDown = (event: PointerEvent) => {
     // On a Mac, a click with Control opens the menu.
-    if (event.button !== 0 || event.ctrlKey || this.press || (event.target as Element).closest('.page')) return
+    if (event.button !== 0 || event.ctrlKey || this.press || (event.target as Element).closest('.page, [data-layer]')) return
     this.x = event.clientX
     this.y = event.clientY
     if (this.actions.isReading()) {
@@ -436,7 +436,7 @@ export class PointerControl {
   }
 
   private readonly onWheel = (event: WheelEvent) => {
-    if ((event.target as Element).closest('.page')) return
+    if ((event.target as Element).closest('.page, [data-layer]')) return
     // A pinch has the key Control. The browser zooms the page then.
     if (event.ctrlKey) return
     event.preventDefault()

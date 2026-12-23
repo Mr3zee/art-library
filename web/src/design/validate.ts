@@ -38,6 +38,10 @@ const READABLE_PAIRS: readonly (readonly [TokenName, TokenName])[] = [
   ['color.ink.print', 'color.paper.card'],
   ['color.ink.pen', 'color.paper.base'],
   ['color.ink.pen', 'color.paper.card'],
+  ['color.ink.pen', 'color.paper.slip'],
+  ['color.ink.pencil', 'color.paper.base'],
+  ['color.ink.pencil', 'color.paper.card'],
+  ['color.ink.pencil', 'color.paper.slip'],
 ]
 
 export function parseDesign(design: unknown): Design {

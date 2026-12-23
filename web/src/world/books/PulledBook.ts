@@ -15,6 +15,7 @@ import {
 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { CameraRig } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -67,8 +68,11 @@ export class PulledBook {
   private readonly cover = new Spring(0, 0.0004, COVER)
   private readonly fade = new Spring(1, 0.004, FADE)
   private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
+  /** How far the ribbon hangs out, from 0 to 1. A pull makes it longer for a moment. */
+  private readonly drop = new Spring(1, 0.001, tokens['motion.ribbon'])
   private readonly owned: { dispose: () => void }[] = []
   private ribbons: InstancedBufferAttribute[] = []
+  private ribbonMeshes: InstancedMesh[] = []
   private tail: Mesh | null = null
   private tab: Mesh | null = null
   private picture: CoverPicture | null = null
@@ -129,10 +133,34 @@ export class PulledBook {
       this.lastX = this.group.position.x
       this.speed = 0
       playSound('slide-out', { weight })
-    }
+    } else this.update(book)
     this.isOpen = true
     this.isLanding = false
     this.way.aim(1)
+    this.motor.start(this.step)
+  }
+
+  /** The status of the book changed: the old ribbon goes up into the book, and the new one falls out. */
+  private update(book: BookView) {
+    const before = this.book && ribbonColor(this.book, new Color())
+    this.book = book
+    const color = ribbonColor(book, new Color())
+    if (!color || before?.equals(color)) return
+    for (const ribbon of this.ribbonMeshes) {
+      ribbon.setColorAt(0, color)
+      if (ribbon.instanceColor) ribbon.instanceColor.needsUpdate = true
+    }
+    this.drop.jump(prefersReducedMotion() ? 1 : 0)
+    this.drop.aim(1)
+    this.sway.push(tokens['motion.ribbon-angle'] * RADIANS * 10)
+    playSound('ribbon')
+  }
+
+  /** The reader pulls the ribbon. */
+  pullRibbon() {
+    this.drop.push(1.6)
+    this.sway.push(tokens['motion.ribbon-angle'] * RADIANS * 6)
+    playSound('ribbon')
     this.motor.start(this.step)
   }
 
@@ -154,13 +182,16 @@ export class PulledBook {
     this.ink.minFilter = LinearFilter
     this.ink.anisotropy = 4
     this.materials.ink.uInk.value = this.ink
-    this.motor.requestFrame()
+    // The text of the page covers the picture while the reader reads or writes.
+    if (this.materials.ink.uInkShare.value > 0) this.motor.redraw()
   }
 
   /** Hides the picture of the text when the real text is there. */
   showInk(isVisible: boolean) {
-    this.materials.ink.uInkShare.value = isVisible ? 1 : 0
-    this.motor.requestFrame()
+    const share = isVisible ? 1 : 0
+    if (this.materials.ink.uInkShare.value === share) return
+    this.materials.ink.uInkShare.value = share
+    this.motor.redraw()
   }
 
   private setReading(isReading: boolean) {
@@ -198,7 +229,8 @@ export class PulledBook {
       }
     }
     this.place()
-    const isSwinging = this.swing(seconds)
+    const isDropping = this.drop.step(seconds)
+    const isSwinging = this.swing(seconds) || isDropping
     // The neighbors follow the book in each frame, also on its way back.
     this.field.setOpenness(smooth(0.03, 0.5, this.way.value))
     this.onChange()
@@ -254,7 +286,7 @@ export class PulledBook {
       this.tab.visible = shown > 0.01
     }
     if (this.tail) {
-      const length = smooth(0.55, 1, this.cover.value)
+      const length = smooth(0.55, 1, this.cover.value) * Math.max(0, this.drop.value)
       this.tail.scale.y = Math.max(0.001, length)
       this.tail.visible = length > 0.01
     }
@@ -366,7 +398,8 @@ export class PulledBook {
       tail.position.set(top + 0.5, height - overhang, -fold - 1.4)
       group.add(head, tail)
       this.tail = tail
-      this.ribbons = [head, tail].map((mesh) => mesh.geometry.getAttribute('traits') as InstancedBufferAttribute)
+      this.ribbonMeshes = [head, tail]
+      this.ribbons = this.ribbonMeshes.map((mesh) => mesh.geometry.getAttribute('traits') as InstancedBufferAttribute)
     }
     group.visible = true
   }
@@ -440,6 +473,7 @@ export class PulledBook {
     this.group.clear()
     this.group.visible = false
     this.ribbons = []
+    this.ribbonMeshes = []
     this.tail = null
     for (const each of this.owned.splice(0)) each.dispose()
   }

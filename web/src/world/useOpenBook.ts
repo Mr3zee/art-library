@@ -8,7 +8,8 @@ const create = () => createOpenBookViewModel(gateway)
 
 /** The book in front of the reader. It stays on the screen until it is back on its board. */
 export function useOpenBook(engine: Engine | null) {
-  const [{ book }, model] = useViewModel(create)
+  const [view, model] = useViewModel(create)
+  const { book } = view
   const [pulled, setPulled] = useState<BookView | null>(null)
   const [isReading, setIsReading] = useState(false)
   if (book && book !== pulled) setPulled(book)
@@ -18,6 +19,8 @@ export function useOpenBook(engine: Engine | null) {
     else engine.pulled.close()
   }, [engine, book])
   return {
+    view,
+    model,
     // Without the 3D scene, a book has no way to go back.
     shown: book ?? (engine ? pulled : null),
     isReading,

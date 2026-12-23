@@ -77,6 +77,25 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
     ),
+    slip: createSolidMaterial(
+      { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
+    ),
+    crateTag: paper(),
+    spareLabel: paper(),
+    /** Rough boards without wax. */
+    crate: createSolidMaterial(
+      { map: surfaces.oak.color, color: new Color(tokens['color.crate']).multiplyScalar(1.5), normalMap: surfaces.oak.normal, roughness: tokens['material.crate.roughness'] },
+      { hasRoots: true, wear: tokens['texture.wear.strength'] },
+    ),
+    twine: new MeshStandardMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }),
+    padFelt: new MeshStandardMaterial({
+      color: tokens['color.pad.felt'],
+      roughness: tokens['material.felt.roughness'],
+    }),
+    padTin: new MeshStandardMaterial({ color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),
+    /** A ribbon on a roll. Each roll has its own color. */
+    roll: new MeshStandardMaterial({ roughness: tokens['material.ribbon.roughness'] }),
     shelfShadow: { bookcase: createShelfShadow(shelves.bookcase), cart: createShelfShadow(shelves.cart) },
     wall: createSolidMaterial(
       { color: tokens['color.wall.base'], roughness: tokens['material.wallpaper.roughness'], normalMap: surfaces.wallpaper.normal },

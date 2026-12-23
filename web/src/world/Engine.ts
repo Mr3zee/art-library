@@ -16,6 +16,8 @@ import { createMaterials } from './materials/materials.ts'
 import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
 import { createBodies, type Bodies } from './objects/index.ts'
 import type { Body, Item, RoomItem } from './objects/RoomObject.ts'
+import { Papers } from './papers/Papers.ts'
+import { StampTool } from './papers/StampTool.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor } from './springs.ts'
@@ -55,6 +57,9 @@ export class Engine {
   readonly covers: CoverShelf
   readonly field: BookField
   readonly pulled: PulledBook
+  /** The papers in front of the reader, and the stamp. */
+  readonly papers: Papers
+  readonly stamp: StampTool
   /** The 3D parts of the objects. See `objects/index.ts`. */
   readonly objects: Bodies
   readonly travels: Record<Area, Travel>
@@ -100,6 +105,9 @@ export class Engine {
     this.covers = new CoverShelf(renderer)
     this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row)
     this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
+    this.papers = new Papers({ motor: this.motor, materials, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: this.changeShadows })
+    this.stamp = new StampTool(this.papers.stage)
+    this.papers.group.add(this.stamp.group)
     this.cart = planCart(1, room, tokens)
     const loadPictures = this.covers.onReady
     this.covers.onReady = () => {
@@ -111,6 +119,8 @@ export class Engine {
     this.pulled.onChange = changed
     this.rig.onMove = () => {
       this.pulled.place()
+      this.papers.place()
+      this.stamp.place()
       this.motor.redraw()
       this.onShift()
     }
@@ -157,7 +167,7 @@ export class Engine {
     this.focusLine.renderOrder = 5
     this.veil = this.add(createVeil(room), materials.veil, false)
     this.veil.visible = false
-    this.root.add(this.contents.bookcase, this.contents.cart, this.field.group, this.pulled.group)
+    this.root.add(this.contents.bookcase, this.contents.cart, this.field.group, this.pulled.group, this.papers.group)
     for (const area of AREAS) this.applyScroll(area)
   }
 
@@ -248,8 +258,8 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil } = this.materials
-    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil]) {
+    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll } = this.materials
+    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)
@@ -484,7 +494,7 @@ export class Engine {
   }
 
   dispose() {
-    for (const each of [...Object.values(this.travels), ...this.bodies, this.rig, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
+    for (const each of [...Object.values(this.travels), ...this.bodies, this.rig, this.papers, this.stamp, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()
     this.materials.dispose()
     this.motor.dispose()

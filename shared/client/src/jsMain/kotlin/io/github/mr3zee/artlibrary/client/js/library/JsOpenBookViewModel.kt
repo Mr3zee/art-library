@@ -12,11 +12,16 @@ import io.github.mr3zee.artlibrary.client.library.OpenBookState
 import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.clothPalette
 
 @JsExport
 @JsName("createOpenBookViewModel")
 fun createJsOpenBookViewModel(gateway: JsGateway): JsOpenBookViewModel =
     JsOpenBookViewModel(OpenBookViewModel(gateway.library, gateway.session.undo, gateway.session.drafts))
+
+/** The colors for the ribbons of the user, for [JsOpenBookViewModel.chooseStatusColor]. */
+@JsExport
+fun getStatusColors(): Array<String> = clothPalette.map { it.toString() }.toTypedArray()
 
 /** See `OpenBookViewModel` in `shared/client` for the rules of the actions. */
 @JsExport

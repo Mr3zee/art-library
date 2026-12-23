@@ -47,7 +47,7 @@ void test('a design needs light, and ink that is readable on its paper', () => {
   const problems = (tokens: Record<string, unknown>) => findDesignProblems(changed(tokens)).map((problem) => problem.split(' ')[0])
   assert.deepEqual(problems({ 'color.light': '#101010' }), ['color.light'])
   assert.deepEqual(problems({ 'color.moon': '#000020' }), ['color.moon'])
-  assert.deepEqual(problems({ 'color.ink.pen': '#b0b0b0' }), ['color.ink.pen', 'color.ink.pen'])
+  assert.deepEqual(problems({ 'color.ink.pen': '#b0b0b0' }), ['color.ink.pen', 'color.ink.pen', 'color.ink.pen'])
   // The color of a wall can be dark.
   assert.deepEqual(problems({ 'color.wall.base': '#000000' }), [])
 })

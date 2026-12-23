@@ -1,0 +1,177 @@
+import { BoxGeometry, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh } from 'three'
+import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import { playSound } from '../../sound/player.ts'
+import { points } from '../objects/furniture.ts'
+import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import { placeOnScreen, type PaperStage } from './Papers.ts'
+
+/** `rating` has a round foot for one number, and `format` has a long one for a word. */
+export type StampFoot = 'rating' | 'format'
+
+interface Pose {
+  x: number
+  y: number
+  /** The distance from the paper in millimeters of the book. */
+  height: number
+  /** How far the handle leans to the hand of the reader, from 0 to 1. */
+  tilt: number
+}
+
+/** The depth of the papers of the open book. */
+export const PAGE_Z = 258
+/** The hand waits a moment on the paper, lifts the stamp, and takes it away. In parts of the time of the fall. */
+const HOLD = 0.32
+const LEAVE = 1.5
+
+/** The rubber stamp. It has its place on the window, like the papers. */
+export class StampTool {
+  readonly group = new Group()
+  private readonly feet: Record<StampFoot, Group>
+  private readonly stage: PaperStage
+  /** The place where the stamp waits, or `null` when it comes from outside of the window. */
+  private rest: { x: number; y: number } | null = null
+  private unit = 1
+  private from: Pose = { x: 0, y: 0, height: 0, tilt: 1 }
+  private target: { x: number; y: number } | null = null
+  private now: Pose = { x: 0, y: 0, height: 0, tilt: 1 }
+  private time = 0
+
+  constructor(stage: PaperStage) {
+    this.stage = stage
+    this.feet = { rating: this.build('rating'), format: this.build('format') }
+    this.group.add(...Object.values(this.feet))
+    this.group.visible = false
+  }
+
+  private build(foot: StampFoot): Group {
+    const { materials } = this.stage
+    const wood = new SolidBuilder()
+    const rubber = new SolidBuilder()
+    const brass = new SolidBuilder()
+    const outward = new Matrix4().makeRotationX(Math.PI / 2)
+    const lift = (z: number) => new Matrix4().makeTranslation(0, 0, z).multiply(outward)
+    if (foot === 'rating') {
+      rubber.add(new CylinderGeometry(3.5, 3.7, 1.6, 36), lift(0.8))
+      wood.add(new CylinderGeometry(4.5, 4.7, 4.4, 40), lift(3.8), 0.9, 7)
+    } else {
+      rubber.add(new BoxGeometry(31, 1.6, 9.4), lift(0.8))
+      wood.block({ x: -17, y: -6, z: 1.6, width: 34, height: 12, depth: 6, bevel: 1, grain: 'x', seed: 11 })
+    }
+    const start = foot === 'rating' ? 6 : 7.6
+    brass.add(new CylinderGeometry(2.5, 2.7, 1.8, 32), lift(start + 0.9))
+    // A turned handle: a thin neck and a pear for the palm.
+    const profile = [[0, 0], [2, 0], [1.7, 2], [1.5, 5], [1.9, 9], [3.3, 14], [4.4, 18.6], [4.5, 21.5], [3.7, 24.6], [2, 26.4], [0, 27]] as const
+    wood.add(new LatheGeometry(points(profile), 40), lift(start + 1.8), 0.72, 4)
+    const group = new Group()
+    group.add(new Mesh(wood.build(), materials.wood), new Mesh(rubber.build(), materials.rubber), new Mesh(brass.build(), materials.brass))
+    group.traverse((object) => {
+      object.castShadow = true
+      object.receiveShadow = true
+    })
+    group.visible = false
+    return group
+  }
+
+  /** The stamp waits on its pad while the reader writes a line. @param rest its place, or `null` without a pad */
+  waitAt(rest: { x: number; y: number } | null, unit: number) {
+    this.rest = rest
+    this.unit = unit
+    if (this.target) return
+    if (rest) this.show('rating', { ...rest, height: PAD_MM, tilt: 0.62 })
+    else this.group.visible = false
+    this.stage.onChange()
+  }
+
+  /** The place of the pad moves with its paper. */
+  follow(offsetX: number, offsetY: number) {
+    if (this.target || !this.rest) return
+    this.show('rating', { x: this.rest.x + offsetX, y: this.rest.y + offsetY, height: PAD_MM, tilt: 0.62 })
+  }
+
+  /** Presses the stamp on a point of the window. The ink must appear after `motion.stamp`. */
+  press(foot: StampFoot, x: number, y: number, unit: number) {
+    this.unit = unit
+    if (prefersReducedMotion()) {
+      playSound('stamp')
+      return
+    }
+    // A second press starts where the hand is now.
+    this.from = this.target && this.group.visible ? { ...this.now } : this.away()
+    this.target = { x, y }
+    this.time = 0
+    this.choose(foot)
+    playSound('stamp', { delay: tokens['motion.stamp'] / 1000 })
+    this.stage.motor.start(this.step)
+  }
+
+  /** The place before and after a press. */
+  private away(): Pose {
+    return this.rest ? { ...this.rest, height: PAD_MM, tilt: 0.62 } : { x: window.innerWidth * 0.62, y: window.innerHeight + 120, height: 60, tilt: 1 }
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const { target, from } = this
+    if (!target) return false
+    this.time += seconds * 1000
+    const fall = tokens['motion.stamp']
+    const share = this.time / fall
+    if (share < 1) {
+      // The hand brings the stamp over the place, and then it falls with all its weight.
+      const across = ease(Math.min(1, share / 0.72))
+      const down = Math.max(0, (share - 0.6) / 0.4) ** 2
+      const height = from.height + (24 - from.height) * across
+      this.show(null, { x: mix(from.x, target.x, across), y: mix(from.y, target.y, across), height: height * (1 - down), tilt: mix(from.tilt, 0.5, across) * (1 - down * 0.6) })
+    } else if (share < 1 + HOLD) {
+      this.show(null, { ...target, height: 0, tilt: 0.2 })
+    } else {
+      const end = this.away()
+      const part = Math.min(1, (share - 1 - HOLD) / LEAVE)
+      const across = ease(part)
+      const arc = Math.sin(Math.PI * Math.min(1, part * 1.1)) * 16
+      this.show(null, { x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: end.height * across + Math.max(0, arc), tilt: mix(0.2, end.tilt, across) })
+      if (part === 1) {
+        this.target = null
+        if (this.rest) this.choose('rating')
+        else this.group.visible = false
+        this.stage.onChange()
+        return false
+      }
+    }
+    this.stage.onChange()
+    return true
+  }
+
+  private choose(foot: StampFoot) {
+    for (const [name, group] of Object.entries(this.feet)) group.visible = name === foot
+    this.group.visible = true
+  }
+
+  private show(foot: StampFoot | null, pose: Pose) {
+    if (foot) this.choose(foot)
+    this.now = pose
+    this.place()
+  }
+
+  readonly place = () => {
+    if (!this.group.visible) return
+    const { x, y, height, tilt } = this.now
+    // The height is in millimeters of the book, and the first call tells their size in the room.
+    placeOnScreen(this.group, this.stage, x, y, PAGE_Z, this.unit)
+    placeOnScreen(this.group, this.stage, x, y, PAGE_Z + height * this.group.scale.x, this.unit)
+    this.group.rotation.set(tilt * 0.95, tilt * 0.42, 0)
+  }
+
+  dispose() {
+    this.stage.motor.stop(this.step)
+    this.group.traverse((object) => {
+      if (object instanceof Mesh) (object as Mesh).geometry.dispose()
+    })
+  }
+}
+
+/** The height of the ink pad with its felt. */
+export const PAD_MM = 4.4
+
+const mix = (from: number, to: number, share: number) => from + (to - from) * share
+const ease = (share: number) => share * share * (3 - 2 * share)

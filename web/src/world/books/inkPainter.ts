@@ -4,7 +4,8 @@ import { graphemes } from './textFit.ts'
  * Draws the text of elements into a canvas, at the same place and with the same letters. The open book shows this
  * picture while it moves, and the elements take its place when it is at rest.
  *
- * It knows text, solid borders, and the ruled lines of `data-rules`. An element with `data-clip` cuts its content.
+ * It knows text, solid borders, and the ruled lines of `data-rules`. An element with `data-clip` cuts its content. A field
+ * has no text nodes, so it shows its value, or an element with `data-ink` has the same text for the picture.
  *
  * @param scale pixels of the canvas for one CSS pixel
  */
@@ -21,9 +22,12 @@ export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: nu
 
 function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
   const style = getComputedStyle(element)
-  if (style.display === 'none' || style.visibility === 'hidden') return
+  const opacity = Number(style.opacity)
+  if (style.display === 'none' || opacity === 0 || (style.visibility === 'hidden' && element.dataset['ink'] === undefined)) return
+  if (element instanceof HTMLTextAreaElement) return
   const box = element.getBoundingClientRect()
   context.save()
+  context.globalAlpha *= opacity
   if (element.dataset['clip'] !== undefined) {
     context.beginPath()
     context.rect(box.left, box.top, box.width, box.height)
@@ -31,11 +35,28 @@ function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
   }
   paintBorders(context, box, style)
   if (element.dataset['rules'] !== undefined) paintRules(context, element, box, style)
+  if (element instanceof HTMLInputElement) paintValue(context, element, box, style)
   for (const child of element.childNodes) {
     if (child instanceof HTMLElement) paintElement(context, child)
     else if (child instanceof Text) paintText(context, child, style)
   }
   context.restore()
+}
+
+/** The value of a field with one line. A placeholder isn't ink. */
+function paintValue(context: CanvasRenderingContext2D, field: HTMLInputElement, box: DOMRect, style: CSSStyleDeclaration) {
+  setFont(context, style)
+  const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = context.measureText('x')
+  context.fillText(field.value, box.left + parseFloat(style.paddingLeft), box.top + (box.height + ascent - descent) / 2, box.width)
+}
+
+function setFont(context: CanvasRenderingContext2D, style: CSSStyleDeclaration) {
+  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
+  context.fillStyle = style.color
+  context.direction = style.direction === 'rtl' ? 'rtl' : 'ltr'
+  context.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
+  context.textAlign = 'left'
+  context.textBaseline = 'alphabetic'
 }
 
 function paintBorders(context: CanvasRenderingContext2D, box: DOMRect, style: CSSStyleDeclaration) {
@@ -79,12 +100,7 @@ export const RULE_SHARE = 0.045
 
 function paintText(context: CanvasRenderingContext2D, node: Text, style: CSSStyleDeclaration) {
   if (node.data.trim() === '') return
-  context.font = `${style.fontStyle} ${style.fontWeight} ${style.fontSize} ${style.fontFamily}`
-  context.fillStyle = style.color
-  context.direction = style.direction === 'rtl' ? 'rtl' : 'ltr'
-  context.letterSpacing = style.letterSpacing === 'normal' ? '0px' : style.letterSpacing
-  context.textAlign = 'left'
-  context.textBaseline = 'alphabetic'
+  setFont(context, style)
   const { fontBoundingBoxAscent: ascent, fontBoundingBoxDescent: descent } = context.measureText('x')
   for (const line of linesOf(node)) {
     const text = style.textTransform === 'uppercase' ? line.text.toUpperCase() : line.text

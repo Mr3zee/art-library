@@ -1,0 +1,164 @@
+import type { BookView, OpenBookView, OpenBookViewModel, ReadView } from 'art-library-client'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { playSound } from '../../sound/player.ts'
+import { dateText, surnames } from '../books/text.ts'
+import { EntryForm, Numbers } from './EntryForm.tsx'
+import { firstLines, nextLines, type Line } from './lines.ts'
+
+interface LibraryCardProps {
+  book: BookView
+  view: OpenBookView
+  model: OpenBookViewModel
+  /** Presses the stamp on an element. */
+  onStamp: (element: HTMLElement) => void
+}
+
+/** The lines of the library card. The oldest read is the first line, and the next free line is below the last one. */
+export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onStamp }: LibraryCardProps) {
+  const [reads, setReads] = useState(book.reads)
+  const [lines, setLines] = useState(() => firstLines(oldestFirst(book.reads)))
+  if (reads !== book.reads) {
+    setReads(book.reads)
+    setLines(nextLines(lines, oldestFirst(book.reads)))
+  }
+  const list = useRef<HTMLOListElement>(null)
+  const free = useRef<HTMLButtonElement>(null)
+  /** The user asked for the form or closed it, so the focus follows. */
+  const wantsFocus = useRef(false)
+  const [isRefused, setIsRefused] = useState(false)
+
+  const open = entry && !entry.isSaving ? entry : null
+  const openKey = open ? (open.readId ?? 'new') : null
+  const lastKey = useRef(openKey)
+  useLayoutEffect(() => {
+    // The last lines and the free one are the important ones.
+    if (list.current) list.current.scrollTop = list.current.scrollHeight
+  }, [])
+  useEffect(() => {
+    const before = lastKey.current
+    lastKey.current = openKey
+    if (before === openKey) return
+    if (openKey !== null) {
+      if (wantsFocus.current || document.activeElement === document.body) list.current?.querySelector<HTMLElement>('.entry input')?.focus({ preventScroll: true })
+    } else if (document.activeElement === document.body || document.activeElement?.closest('.page')) {
+      const line = before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"] button`)
+      ;(line || free.current)?.focus({ preventScroll: true })
+    }
+    wantsFocus.current = false
+  }, [openKey])
+
+  const start = (action: () => void) => {
+    wantsFocus.current = true
+    playSound('pen')
+    action()
+  }
+  const form = open && (
+    <EntryForm
+      key={open.readId ?? 'new'}
+      entry={open}
+      model={model}
+      onStamp={onStamp}
+      onRemove={
+        open.readId === null || open.readId === undefined
+          ? null
+          : () => {
+              playSound('strike')
+              model.removeEntry(open.readId ?? '')
+            }
+      }
+    />
+  )
+  return (
+    <>
+      <header>
+        <span dir="auto">{surnames(book.authors) || 'Unknown author'}</span>
+        <strong dir="auto">{book.title}</strong>
+      </header>
+      <div className="page-columns" aria-hidden>
+        <span>Date read</span>
+        <span>Rating</span>
+      </div>
+      <ol ref={list} data-rules data-clip aria-label="Reads">
+        {lines.map((line) =>
+          open?.readId === line.read.id && line.state !== 'leaving' ? (
+            <li key={line.key} data-read={line.read.id}>
+              {form}
+            </li>
+          ) : (
+            <ReadLine
+              key={line.key}
+              line={line}
+              isWet={line.read.isSaving || (entry?.isSaving === true && entry.readId === line.read.id)}
+              onEdit={() => {
+                start(() => {
+                  model.editEntry(line.read.id)
+                })
+              }}
+              onGone={() => {
+                setLines((all) => all.filter(({ key }) => key !== line.key))
+              }}
+            />
+          ),
+        )}
+        {book.reads.length === 0 && !open && <li className="visually-hidden">No reads yet</li>}
+        {open && !book.reads.some(({ id }) => id === open.readId) ? (
+          <li data-state="new">{form}</li>
+        ) : (
+          <li>
+            <button
+              ref={free}
+              type="button"
+              className="page-free"
+              aria-describedby={isRefused ? 'card-reason' : undefined}
+              onClick={() => {
+                if (shelfOnlyReason) setIsRefused(true)
+                else
+                  start(() => {
+                    model.writeEntry()
+                  })
+              }}
+            >
+              Write a line
+            </button>
+            {isRefused && shelfOnlyReason && (
+              <p id="card-reason" className="page-note" role="status">
+                {shelfOnlyReason}
+              </p>
+            )}
+          </li>
+        )}
+      </ol>
+    </>
+  )
+}
+
+const oldestFirst = (reads: readonly ReadView[]) => reads.toReversed()
+
+interface ReadLineProps {
+  line: Line<ReadView>
+  /** The server doesn't have the line yet, so its ink is still wet. */
+  isWet: boolean
+  onEdit: () => void
+  onGone: () => void
+}
+
+function ReadLine({ line: { read, state }, isWet, onEdit, onGone }: ReadLineProps) {
+  return (
+    <li
+      data-read={read.id}
+      data-state={state}
+      data-wet={isWet}
+      aria-hidden={state === 'leaving'}
+      onAnimationEnd={(event) => {
+        if (event.animationName === 'line-goes') onGone()
+      }}
+    >
+      <div className="page-line">
+        <button type="button" className="page-line-edit" aria-label={`Change the line of ${dateText(read.date)}`} disabled={isWet || state === 'leaving'} onClick={onEdit} />
+        <span className="page-date">{dateText(read.date, 'short')}</span>
+        {read.rating && <Numbers rating={read.rating} />}
+        {read.review && <p dir="auto">{read.review}</p>}
+      </div>
+    </li>
+  )
+}

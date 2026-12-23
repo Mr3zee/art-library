@@ -1,0 +1,170 @@
+import { Group, type Object3D } from 'three'
+import { tokens } from '../../design/design.ts'
+import type { Materials } from '../materials/materials.ts'
+import { Spring, type Motor } from '../springs.ts'
+import type { Rect } from './rect.ts'
+
+/** Where the middle of a paper is on the window, in CSS pixels. */
+export interface ScreenPose {
+  x: number
+  y: number
+  /** The size, in parts of the size in front of the reader. */
+  scale: number
+  /** In radians, clockwise. */
+  angle: number
+  /** The depth in millimeters of the room. */
+  z: number
+}
+
+export interface PaperSpec {
+  /** The text on the paper. Its CSS gives it the place of `rect`. */
+  element: HTMLElement
+  rect: Rect
+  z: number
+  /** CSS pixels for one unit of the 3D part. */
+  unit: number
+  /** Where the paper comes from and where it goes back. The place can move. */
+  home: () => ScreenPose
+  parts: readonly Object3D[]
+  /** Called with the distance from the rest in CSS pixels, for a tool that stands on the paper. */
+  onPlace?: (x: number, y: number) => void
+  dispose: () => void
+}
+
+/** What the papers need from the engine. */
+export interface PaperStage {
+  motor: Motor
+  materials: Materials
+  /** A point of the room at the depth `z` under a point of the window from 0 to 1. */
+  pointAt: (x: number, y: number, z: number) => { x: number; y: number }
+  onChange: () => void
+}
+
+/**
+ * The papers and the tools in front of the reader. All of them have their place on the window, so a paper of the 3D scene
+ * and the DOM text on it take the same numbers. The text rides on its paper: each frame of a motion moves both.
+ */
+export class Papers {
+  readonly group = new Group()
+  readonly stage: PaperStage
+  private readonly papers = new Set<Paper>()
+
+  constructor(stage: PaperStage) {
+    this.stage = stage
+  }
+
+  add(spec: PaperSpec): Paper {
+    const paper = new Paper(spec, this.stage)
+    this.papers.add(paper)
+    this.group.add(paper.group)
+    return paper
+  }
+
+  remove(paper: Paper) {
+    if (!this.papers.delete(paper)) return
+    this.group.remove(paper.group)
+    paper.dispose()
+    this.stage.onChange()
+  }
+
+  /** The camera moved. */
+  readonly place = () => {
+    for (const paper of this.papers) paper.place()
+  }
+
+  get isMoving(): boolean {
+    return [...this.papers].some((paper) => !paper.isAtRest)
+  }
+
+  dispose() {
+    for (const paper of [...this.papers]) this.remove(paper)
+  }
+}
+
+export class Paper {
+  readonly group = new Group()
+  private readonly spec: PaperSpec
+  private readonly stage: PaperStage
+  private readonly way = new Spring(0, 0.0006, tokens['motion.paper'])
+  private onGone: (() => void) | null = null
+
+  constructor(spec: PaperSpec, stage: PaperStage) {
+    this.spec = spec
+    this.stage = stage
+    this.group.add(...spec.parts)
+    this.place()
+  }
+
+  get isAtRest(): boolean {
+    return this.way.isAtRest
+  }
+
+  open() {
+    this.onGone = null
+    this.way.aim(1)
+    this.stage.motor.start(this.step)
+  }
+
+  /** @param onGone the paper is at its home, and the caller can remove it */
+  close(onGone: () => void) {
+    this.onGone = onGone
+    this.way.aim(0)
+    this.stage.motor.start(this.step)
+  }
+
+  /** The window has a new size. */
+  setRect(rect: Rect, unit: number) {
+    this.spec.rect = rect
+    this.spec.unit = unit
+    this.place()
+    this.stage.onChange()
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    // A paper that goes away doesn't swing back over its home.
+    const isMoving = this.way.step(seconds) && !(this.way.target === 0 && this.way.value <= 0.002)
+    if (!isMoving) this.way.jump(this.way.target)
+    this.place()
+    this.stage.onChange()
+    if (!isMoving && this.way.target === 0) {
+      const { onGone } = this
+      this.onGone = null
+      onGone?.()
+    }
+    return isMoving
+  }
+
+  readonly place = () => {
+    const { rect, element, z, home, unit } = this.spec
+    const start = home()
+    const { value } = this.way
+    const mix = (from: number, to: number) => from + (to - from) * value
+    const x = mix(start.x, rect.left + rect.width / 2)
+    const y = mix(start.y, rect.top + rect.height / 2)
+    const scale = Math.max(0.001, mix(start.scale, 1))
+    const angle = start.angle * (1 - value)
+    const depth = mix(start.z, z)
+    placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
+    this.group.rotation.z = -angle
+    element.style.transform =
+      value === 1
+        ? 'none'
+        : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)})`
+    element.dataset['still'] = String(value === 1)
+    this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2)
+  }
+
+  dispose() {
+    this.stage.motor.stop(this.step)
+    this.spec.dispose()
+  }
+}
+
+/** Puts an object at a depth under a point of the window. @param unit CSS pixels for one unit of the object */
+export function placeOnScreen(object: Object3D, stage: PaperStage, x: number, y: number, z: number, unit: number) {
+  const { innerWidth: width, innerHeight: height } = window
+  const point = stage.pointAt(x / width, y / height, z)
+  const next = stage.pointAt((x + 100) / width, y / height, z)
+  object.position.set(point.x, point.y, z)
+  object.scale.setScalar(((next.x - point.x) / 100) * unit)
+}
