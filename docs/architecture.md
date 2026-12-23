@@ -794,9 +794,9 @@ Rules for the modules:
 
 | Table | Holds |
 |---|---|
-| `instance` | One row: the own domain and the mode for other instances |
+| `instance` | One row: the own domain, the mode for other instances, and the own endpoint with its number |
 | `instance_key` | The public keys of this instance in their order: signature by the key before, state (`OLD`, `CURRENT`, `NEXT`), backup confirmed or not. The private key is only in the key file. |
-| `peer` | Another instance that an own user has contact with, or that sent a message in the last 31 days: pinned key and its older keys, new key without a proof, key in the recheck, endpoints, number of loads with endpoints without a proof, features, times of the loads and the calls, reachable or not, last error and its day, time of its last message |
+| `peer` | Another instance that an own user has contact with, or that sent a message in the last 31 days: pinned key and its older keys, new key without a proof, key in the recheck, endpoints with a proof and their number for each key, number of loads with endpoints without a proof, features, times of the loads and the calls, reachable or not, last error and its day, time of its last message |
 | `peer_rule` | The block list and the allowlist of the administrator |
 | `account_rule` | The accounts with federation turned off |
 | `friendship` | The record of one account for one address: ID for the account, ID of the friendship, superseded ID, address and account ID of the friend, key of the other instance, display name, state, own request or not, canceled or not, waiting next to another record or not, answer to the last visit, times |

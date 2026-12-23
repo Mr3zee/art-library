@@ -456,6 +456,7 @@ The document has the keys and the host of the interface:
   "endpoints": [
     { "host": "books.b.example", "port": 443 }
   ],
+  "endpoints_version": 1782040000,
   "endpoints_signature": "<base64url, 64 bytes, by the last key>",
   "protocols": ["artlibrary.federation.v1"]
 }
@@ -469,12 +470,17 @@ The document has the keys and the host of the interface:
 | `domain` must equal the requested domain | A copied document must not work for another domain. |
 | The last key is the current key. Only the current key is valid. | A replaced key stops at once for each peer that loaded the document. |
 | Each key after the first one has a valid signature by the key before it | A false list must not make a real key look old. |
-| The last key signs the endpoints. Without a valid signature, the keys are still valid, but a new endpoint gets no call. | Someone who controls the web host or a cache for a moment must not get the messages and the visits. |
+| The last key signs the endpoints and their number `endpoints_version`. Without a valid signature, the keys are still valid, but a new endpoint gets no call. | Someone who controls the web host or a cache for a moment must not get the messages and the visits. |
+| `endpoints_version` rises with each change of the endpoints. A new endpoint with the same or a lower number gets no call. | An old document has a valid signature too. Its endpoint can belong to somebody else now. |
 | The caller tries the endpoints in order | An instance can have a second address, for example during a move. |
 | The document has no users | [WebFinger][rfc7033] answers for single users, and its section 9.3 names the discovery of valid addresses as an abuse. |
 
-The signed text of the endpoints is `art-library-endpoints-v1`, the domain, the last public key in base64url, and then `host:port` of
-each endpoint in the order of the document. Each value is on its own line. Each line has a line feed at the end, also the last one.
+The signed text of the endpoints is `art-library-endpoints-v1`, the domain, the last public key in base64url, `endpoints_version` as a
+decimal number, and then `host:port` of each endpoint in the order of the document. Each value is on its own line. Each line has a line
+feed at the end, also the last one.
+
+The number is from 1 to 253,402,300,799. When the endpoints change, the instance takes the highest of its last number plus 1 and the
+current Unix time in seconds. So the number also rises after the restore of a backup that doesn't know the last one.
 
 - The gateway serves the document of its own instance, because it already serves HTTPS through the reverse proxy.
 - The document changes only with a new key or a new endpoint. So a static web server can serve it. A user can have
@@ -520,10 +526,19 @@ The recheck protects against a short attack on DNS or on the web host:
 - The pin protects both directions, because requests and answers have signatures. A false certificate gives an
   attacker the content, but not the power to change it.
 
-**Endpoints without a proof.** The document has the trusted key, but other endpoints than before, and no valid signature for them. The
-instance keeps the old endpoints and holds all messages for the domain. It loads the document again after 1, 3, and 6 hours, and then each
-day. The settings show the error "no valid document". The hold ends with a valid signature, or when the document has the
-old endpoints again. No user can accept such an endpoint. At the first contact, the instance stores the key and makes no call.
+**Endpoints without a proof.** The document has the trusted key and other endpoints than before. They have no valid signature, or their
+number isn't higher than the last one:
+
+- The instance continues to call the last endpoints with a proof. So a false document stops no message and no visit.
+- It loads the document again after 1, 3, and 6 hours, and then each hour. The settings show the error "no valid document", also after a
+  call with success.
+- The error ends with a higher number and a valid signature, or when the document has the last endpoints again.
+- No user can accept such an endpoint.
+- Without an endpoint that has a proof, for example at the first contact, the instance stores the key and holds all messages.
+
+The instance stores the endpoints and the highest number for the pinned key and for the offered key separately. So the owner of an offered
+key leaves nothing behind when the pinned key returns. After a rotation with a proof, the endpoints stay, and the numbers of the new key
+start again.
 
 The instance loads the document again in these cases:
 
@@ -1891,7 +1906,8 @@ Rules of this implementation:
 - **A held message stops nobody.** A message for an old key waits, and the messages of a later friendship go out before it.
 - **A rotation during a call, or while a message waits in the inbox:** the message counts as one with the new key, because a proof
   connects the two keys. Compare a record only with `ReceivedMessages.currentKeyOf`, and not with the key of the signature.
-- **No message leaves during a recheck**, or while the document has an endpoint without a proof (`Peer.holdsMessages`). Otherwise a short attack on DNS gets the names and the IDs in a message, before any pause.
+- **No message leaves during a recheck**, or without an endpoint that has a proof (`Peer.holdsMessages`). Otherwise a short attack on DNS gets the names and the IDs in a message, before any pause.
+- **A false endpoint stops nothing.** `Peer.endpoints` always has the last endpoints with a proof by the current key.
 - **Order of the locks:** the accounts, then the domains. A change of a key locks the domain and no account.
 - **Keys of the database** go through a cache. The check of a key takes about 1 ms, so a record with a key made an answer slower than no
   record. The timing test found it. The start reads all keys one time.
@@ -1936,6 +1952,7 @@ declined.
 | F11 | `StartKeyRotation` loads the document one time in the call, for at most 5 seconds. For a static document, the service then checks each minute. |
 | F11 | A home network that can't reach its own public address from inside can't load its own document. Then `StartKeyRotation` fails with `FAILED_PRECONDITION`, and the description has the reason in English. |
 | F11 | `FinishKeyRotation` needs a route. Its value is `InstanceKey.nextKeyId`. Show it only while a rotation waits, with a warning: when other instances can't load the new document, all contact with them stops until they can. |
+| F12 | After the restore of a backup, `endpoints_version` can be lower than the number that the other instances know. That matters only when the endpoint in the backup is the same as in the configuration, and the instance had another one in between. Then change the endpoint two times, or rotate the key. |
 | F11 | An instance with an endpoint without a proof has the error `NO_DOCUMENT` in the list of known instances. |
 | F12 | `accept-key` and `new-identity` change the table `instance_key` and the key file. `KeyFile` writes a new key to `instance.key.next` first. During a rotation, a backup needs both files. |
 | F12 | A new identity must delete the rows `OLD` and `NEXT` in `instance_key`, so that the document has only the new key. |

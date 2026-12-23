@@ -91,9 +91,9 @@ internal enum class PeerError { NO_CONNECTION, NO_DOCUMENT, NO_VALID_SIGNATURE, 
  * Another instance that an own user has contact with, or that sent a message in the last [ROW_LIFETIME].
  *
  * @property keys `null` when no document arrived yet
- * @property endpoints from the document with the current key, and only with a signature by it
- * @property endpointChecks the document has other endpoints without a valid signature: the number of later loads with them. Otherwise
- *   `null`.
+ * @property pinEndpoints the last endpoints with a signature by the pinned key, or by a key that it replaced with a proof
+ * @property offeredEndpoints the last endpoints with a signature by the offered key
+ * @property endpointChecks the document has other endpoints without a proof: the number of later loads with them. Otherwise `null`.
  * @property features `null` when they aren't known
  * @property featuresAt the last answer to `GetCapabilities`, or `null` when the next call is due
  * @property loadedAt the last try to load the document
@@ -105,7 +105,8 @@ internal data class Peer(
     val domain: FederationDomain,
     val loadAt: Instant,
     val keys: PeerKeys? = null,
-    val endpoints: List<PublicEndpoint> = emptyList(),
+    val pinEndpoints: SignedEndpoints = SignedEndpoints.NONE,
+    val offeredEndpoints: SignedEndpoints = SignedEndpoints.NONE,
     val endpointChecks: Int? = null,
     val features: Set<String>? = null,
     val featuresAt: Instant? = null,
@@ -119,14 +120,37 @@ internal data class Peer(
 ) {
     val isOffline: Boolean get() = callFailures >= FAILURES_OF_OFFLINE
 
+    /** The endpoints for a call. They have a proof by the current key, also when the document has other ones now. */
+    val endpoints: List<PublicEndpoint> get() = (if (keys?.offered != null) offeredEndpoints else pinEndpoints).list
+
     /**
-     * No message leaves during a recheck: a short attack on DNS must not get the names and the IDs in it. It is the same for endpoints
-     * without a proof: somebody else controls the document.
+     * No call goes out during a recheck: a short attack on DNS must not get the names and the IDs in it. It is the same without endpoints
+     * that have a proof.
      */
-    val holdsMessages: Boolean get() = keys?.candidate != null || endpointChecks != null
+    val holdsMessages: Boolean get() = keys == null || keys.candidate != null || endpoints.isEmpty()
+
+    /** The offered key becomes the pinned key. */
+    fun acceptOffer(): Peer {
+        val offered = keys?.offered ?: return this
+        return copy(
+            keys = PeerKeys(offered, candidate = keys.candidate),
+            pinEndpoints = offeredEndpoints,
+            offeredEndpoints = SignedEndpoints.NONE,
+        )
+    }
 
     private companion object {
         const val FAILURES_OF_OFFLINE = 5
+    }
+}
+
+/**
+ * @property version the highest number that the key signed. `null` before the first document of the key. A lower number shows an old document,
+ *   and its endpoint can belong to somebody else now.
+ */
+internal data class SignedEndpoints(val list: List<PublicEndpoint>, val version: Long?) {
+    companion object {
+        val NONE = SignedEndpoints(emptyList(), version = null)
     }
 }
 
@@ -141,8 +165,7 @@ internal fun Peer.withLoad(load: DocumentLoad, now: Instant): PeerUpdate {
         val delay = (FIRST_LOAD_RETRY * (1 shl loadFailures.coerceAtMost(10))).coerceAtMost(LAST_LOAD_RETRY)
         return PeerUpdate(copy(loadedAt = now, loadAt = now + delay, loadFailures = loadFailures + 1), emptySet())
     }
-    val loaded = copy(
-        keys = update.keys,
+    val loaded = withKeys(update.keys).copy(
         loadedAt = now,
         loadAt = update.keys.candidate?.nextCheck ?: (now + DOCUMENT_LIFETIME),
         loadFailures = 0,
@@ -153,18 +176,49 @@ internal fun Peer.withLoad(load: DocumentLoad, now: Instant): PeerUpdate {
 }
 
 /**
- * Uses the endpoints of a document with the current key. Without a valid signature, a new endpoint gets no call: the owner of the domain, of
- * the web host, or of a false certificate can write it. The next loads are at the times of the recheck, so a short attack ends soon.
+ * Uses the endpoints of a document with the current key. A new endpoint needs a signature with a higher number than before. Without it, the
+ * owner of the domain, of the web host, or of a false certificate can have written it, or it comes from an old document. The calls then
+ * continue to the last endpoints with a proof, and the administrator sees the error.
  */
 private fun Peer.withEndpointsOf(document: InstanceDocument, now: Instant): Peer {
+    val known = if (keys?.offered != null) offeredEndpoints else pinEndpoints
     val listed = document.publicEndpoints()
-    if (document.hasSignedEndpoints || listed == endpoints) return copy(endpoints = listed, endpointChecks = null)
+    val version = document.endpointsVersion
+    val isNew = version != null && (known.version == null || version > known.version)
+    if (isNew || listed == known.list) {
+        val signed = SignedEndpoints(listed, if (isNew) version else known.version)
+        val hadError = lastError == PeerError.NO_DOCUMENT
+        return withCurrentEndpoints(signed).copy(
+            endpointChecks = null,
+            lastError = lastError.takeIf { !hadError },
+            lastErrorDay = lastErrorDay.takeIf { !hadError },
+        )
+    }
     val checks = if (endpointChecks == null) 0 else endpointChecks + 1
     return copy(
         endpointChecks = checks,
-        loadAt = now + (RECHECK_GAPS.getOrNull(checks) ?: DOCUMENT_LIFETIME),
+        loadAt = now + (RECHECK_GAPS.getOrNull(checks) ?: LAST_LOAD_RETRY),
         lastError = PeerError.NO_DOCUMENT,
         lastErrorDay = now.toJavaInstant().atOffset(ZoneOffset.UTC).toLocalDate(),
+    )
+}
+
+private fun Peer.withCurrentEndpoints(endpoints: SignedEndpoints) =
+    if (keys?.offered != null) copy(offeredEndpoints = endpoints) else copy(pinEndpoints = endpoints)
+
+/** The endpoints stay with the key that signed them. A key with a proof takes the endpoints of the key before it and counts from the start. */
+private fun Peer.withKeys(new: PeerKeys): Peer {
+    val old = keys
+    return copy(
+        keys = new,
+        pinEndpoints = if (old == null || old.pin.key == new.pin.key) pinEndpoints else pinEndpoints.copy(version = null),
+        offeredEndpoints = when {
+            new.offered == null || old?.offered == null -> SignedEndpoints.NONE
+            old.offered.key == new.offered.key -> offeredEndpoints
+            // Without a proof between them, the new key has no endpoints before its own document.
+            old.offered.key in new.offered.olderKeys -> offeredEndpoints.copy(version = null)
+            else -> SignedEndpoints.NONE
+        },
     )
 }
 

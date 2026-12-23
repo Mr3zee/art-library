@@ -27,16 +27,17 @@ import java.util.Base64
  * [parse].
  *
  * @property currentKey the last key, the only one that is valid
- * @property endpoints in the order in which a caller tries them. Call them only when [hasSignedEndpoints] is true.
- * @property hasSignedEndpoints the current key signed the endpoints. Otherwise somebody else can have changed them: the domain or the
- *   host of the document is enough for that.
+ * @property endpoints in the order in which a caller tries them. Call them only with [endpointsVersion].
+ * @property endpointsVersion the number that the current key signed together with the endpoints. It rises with each change, so a lower one
+ *   belongs to an old document. `null` without a valid signature: somebody else can have changed the endpoints. The domain or the host of
+ *   the document is enough for that.
  * @property protocols the packages of the contract, for example `artlibrary.federation.v1`
  */
 class InstanceDocument private constructor(
     val domain: FederationDomain,
     private val keyList: List<ListedKey>,
     val endpoints: List<Endpoint>,
-    val hasSignedEndpoints: Boolean,
+    val endpointsVersion: Long?,
     val protocols: List<String>,
 ) {
     class Endpoint internal constructor(val host: FederationDomain, val port: Int)
@@ -81,6 +82,9 @@ class InstanceDocument private constructor(
         private const val MAX_PROTOCOLS = 20
         private const val VERSION = 1
 
+        /** The largest number is the last second of the year 9999, so a higher one is always possible in a `Long`. */
+        val ENDPOINTS_VERSIONS = 1..253_402_300_799L
+
         // Unknown names are for later releases. A second value for a known name isn't valid.
         private val JSON = Json { ignoreUnknownKeys = true }
         private val PROTOCOL = Regex("[a-z0-9_.]{1,100}")
@@ -89,6 +93,7 @@ class InstanceDocument private constructor(
          * Returns the text of the document of [domain].
          *
          * @param keys the oldest key is first. Each key after the first one needs its signature by the key before it.
+         * @param endpointsVersion a number that is higher than the one of each document with another endpoint
          * @param signer the last one of [keys]
          * @param marker a name for the list of protocols that no other instance uses. It tells this document from a copy of an older one.
          * @throws IllegalArgumentException when [parse] doesn't accept the text
@@ -98,6 +103,7 @@ class InstanceDocument private constructor(
             keys: List<SignedKey>,
             host: FederationDomain,
             port: Int,
+            endpointsVersion: Long,
             signer: SigningKey,
             marker: String? = null,
         ): String {
@@ -120,14 +126,19 @@ class InstanceDocument private constructor(
                         put("port", port)
                     }
                 }
-                put("endpoints_signature", encodeBase64Url(EndpointsSignature.sign(domain, signer, listOf("$host:$port"))))
+                put("endpoints_version", endpointsVersion)
+                put(
+                    "endpoints_signature",
+                    encodeBase64Url(EndpointsSignature.sign(domain, signer, endpointsVersion, listOf("$host:$port"))),
+                )
                 putJsonArray("protocols") {
                     add(FEDERATION_PACKAGE)
                     marker?.let(::add)
                 }
             }
             val text = JSON.encodeToString(JsonObject.serializer(), document)
-            requireNotNull(parse(text.encodeToByteArray(), domain)) { "The own document isn't valid." }
+            val parsed = requireNotNull(parse(text.encodeToByteArray(), domain)) { "The own document isn't valid." }
+            require(parsed.endpointsVersion == endpointsVersion) { "The number of the endpoints isn't valid: $endpointsVersion." }
             return text
         }
 
@@ -160,9 +171,12 @@ class InstanceDocument private constructor(
                 Endpoint(FederationDomain.parse(entry.host) ?: return null, entry.port)
             }
             // A document without the signature is still valid, because its keys have their own proof.
-            val hasSignedEndpoints = content.endpointsSignature?.let { decodeBase64Url(it, SIGNATURE_BYTES) }
-                ?.let { EndpointsSignature.isSigned(domain, keys.last().key, endpoints.map { "${it.host}:${it.port}" }, it) } == true
-            return InstanceDocument(domain, keys, endpoints, hasSignedEndpoints, content.protocols)
+            val signature = content.endpointsSignature?.let { decodeBase64Url(it, SIGNATURE_BYTES) }
+            val endpointsVersion = content.endpointsVersion?.takeIf { version ->
+                version in ENDPOINTS_VERSIONS && signature != null &&
+                    EndpointsSignature.isSigned(domain, keys.last().key, version, endpoints.map { "${it.host}:${it.port}" }, signature)
+            }
+            return InstanceDocument(domain, keys, endpoints, endpointsVersion, content.protocols)
         }
     }
 }
@@ -218,19 +232,24 @@ object KeyRotation {
 }
 
 /**
- * The proof of the endpoints: the current key signs them. Each use of a key has its own first line in the signed text, so no signature works
+ * The proof of the endpoints: the current key signs them with their number. Each use of a key has its own first line in the signed text, so no signature works
  * for another use.
  */
 internal object EndpointsSignature {
     /** @param endpoints `host:port`, in the order of the document */
-    fun sign(domain: FederationDomain, key: SigningKey, endpoints: List<String>): ByteArray =
-        key.sign(text(domain, key.publicKey, endpoints))
+    fun sign(domain: FederationDomain, key: SigningKey, version: Long, endpoints: List<String>): ByteArray =
+        key.sign(text(domain, key.publicKey, version, endpoints))
 
-    fun isSigned(domain: FederationDomain, key: InstancePublicKey, endpoints: List<String>, signature: ByteArray): Boolean =
-        key.verify(text(domain, key, endpoints), signature)
+    fun isSigned(
+        domain: FederationDomain,
+        key: InstancePublicKey,
+        version: Long,
+        endpoints: List<String>,
+        signature: ByteArray,
+    ): Boolean = key.verify(text(domain, key, version, endpoints), signature)
 
-    private fun text(domain: FederationDomain, key: InstancePublicKey, endpoints: List<String>): ByteArray =
-        (listOf("art-library-endpoints-v1", domain.toString(), encodeBase64Url(key.toByteArray())) + endpoints)
+    private fun text(domain: FederationDomain, key: InstancePublicKey, version: Long, endpoints: List<String>): ByteArray =
+        (listOf("art-library-endpoints-v1", domain.toString(), encodeBase64Url(key.toByteArray()), version.toString()) + endpoints)
             .joinToString("") { "$it\n" }.encodeToByteArray()
 }
 
@@ -253,6 +272,7 @@ private class DocumentContent(
     val endpoints: List<EndpointContent>,
     val protocols: List<String>,
     val endpointsSignature: String?,
+    val endpointsVersion: Long?,
 ) {
     companion object : DeserializationStrategy<DocumentContent> {
         private val keyList = ListSerializerOf(KeyContent)
@@ -265,6 +285,7 @@ private class DocumentContent(
             element("endpoints", endpointList.descriptor)
             element("protocols", texts.descriptor)
             element<String>("endpoints_signature", isOptional = true)
+            element<Long>("endpoints_version", isOptional = true)
         }
 
         override fun deserialize(decoder: Decoder) = decoder.fields(descriptor) { index ->
@@ -274,9 +295,10 @@ private class DocumentContent(
                 2 -> decodeSerializableElement(descriptor, index, keyList)
                 3 -> decodeSerializableElement(descriptor, index, endpointList)
                 4 -> decodeSerializableElement(descriptor, index, texts)
-                else -> decodeStringElement(descriptor, index)
+                5 -> decodeStringElement(descriptor, index)
+                else -> decodeLongElement(descriptor, index)
             }
-        }.run { DocumentContent(required(0), required(1), required(2), required(3), required(4), get(5) as String?) }
+        }.run { DocumentContent(required(0), required(1), required(2), required(3), required(4), get(5) as String?, get(6) as Long?) }
     }
 }
 

@@ -143,9 +143,9 @@ internal class KnownPeers(
      */
     private fun acceptUnusedOffer(peer: Peer, now: Instant) {
         val keys = peer.keys ?: return
-        val offered = keys.offered ?: return
+        if (keys.offered == null) return
         if (PeerStore.hasRecord(peer.domain, OWN_DECISION, now, keys.pin.key)) return
-        PeerStore.save(peer.copy(keys = PeerKeys(offered, candidate = keys.candidate)))
+        PeerStore.save(peer.acceptOffer())
     }
 
     private suspend fun refresh(domain: FederationDomain, now: Instant) {

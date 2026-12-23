@@ -253,7 +253,7 @@ internal class InstanceContact private constructor(
             options: FederationOptions,
         ): InstanceContact = runBlocking {
             val endpoint = config.publicEndpoint ?: PublicEndpoint(domain, HTTPS_PORT)
-            val keys = OwnKeys.open(database, domain, endpoint, KeyFile(config.keyFile))
+            val keys = OwnKeys.open(database, domain, endpoint, KeyFile(config.keyFile), clock.now())
             peers.open()
             network.refreshOwnAddresses()
             InstanceContact(domain, keys, peers, network, accounts, instance, database, clock, options)

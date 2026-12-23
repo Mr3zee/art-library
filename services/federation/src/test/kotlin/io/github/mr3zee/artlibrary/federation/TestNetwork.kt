@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesResponse
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
@@ -45,7 +46,7 @@ internal enum class Fate {
 }
 
 /** @property request the message, or `null` for `GetCapabilities` */
-internal class SentCall(val from: String, val to: String, val request: Any?)
+internal class SentCall(val from: String, val to: String, val request: Any?, val endpoints: List<String> = emptyList())
 
 /**
  * The network between the services of a test. It has the rules of the real transport: the receiver knows the key of the caller or
@@ -119,7 +120,7 @@ internal class TestNetwork {
             call(to, request) { receiver, caller -> receiver.contact.messages.end(caller, request) }
 
         private suspend fun <T> call(to: Destination, request: Any?, handle: suspend (TestFederation, Caller) -> T): T {
-            val sent = SentCall(own, to.domain.toString(), request).also { calls += it }
+            val sent = SentCall(own, to.domain.toString(), request, to.endpoints.map { "${it.host}:${it.port}" }).also { calls += it }
             val fate = fate(sent)
             if (fate == Fate.LATE) late += { receive(own, to, handle) }
             if (fate == Fate.FORGED) throw unsigned(GrpcStatusCode.NOT_FOUND)
@@ -181,12 +182,21 @@ internal fun FederationException.toFailure(): CallFailure {
     return CallFailure(isSigned = true, code, reason, retryAfter)
 }
 
-/** A document of [domain]. Each key signs the next one. */
-internal fun documentOf(domain: String, vararg keys: InstanceKey, host: String = domain, isSigned: Boolean = true): InstanceDocument {
+/** The numbers of the endpoints in the documents of the tests. They are higher than the ones of a service, which come from the clock. */
+private val endpointsVersions = AtomicLong(10_000_000_000)
+
+/** A document of [domain]. Each key signs the next one. A later document has a higher number for its endpoints. */
+internal fun documentOf(
+    domain: String,
+    vararg keys: InstanceKey,
+    host: String = domain,
+    isSigned: Boolean = true,
+    version: Long = endpointsVersions.incrementAndGet(),
+): InstanceDocument {
     val signed = keys.mapIndexed { index, key ->
         InstanceDocument.SignedKey(key.publicKey, keys.getOrNull(index - 1)?.let { KeyRotation.sign(domain(domain), it, key.publicKey) })
     }
-    val text = InstanceDocument.write(domain(domain), signed, domain(host), 443, keys.last())
+    val text = InstanceDocument.write(domain(domain), signed, domain(host), 443, version, keys.last())
         .let { if (isSigned) it else it.replace("endpoints_signature", "nothing") }
     return checkNotNull(InstanceDocument.parse(text.encodeToByteArray(), domain(domain)))
 }

@@ -121,7 +121,7 @@ internal class Delivery(
         return isDue && peers.isKnown(peer.domain) && peer.canCall(now)
     }
 
-    private fun Peer.canCall(now: Instant) = keys != null && !holdsMessages && (callAt == null || callAt <= now)
+    private fun Peer.canCall(now: Instant) = !holdsMessages && (callAt == null || callAt <= now)
 
     private suspend fun askForFeatures(domain: FederationDomain) {
         val peer = peer(domain) ?: return
@@ -273,7 +273,13 @@ internal class Delivery(
 
     private suspend fun succeed(peer: Peer, change: (Peer) -> Peer = { it }) {
         val wasOffline = peers.change(peer.domain) { stored ->
-            change(stored).copy(callFailures = 0, callAt = null, isReachable = true, lastError = null, lastErrorDay = null)
+            // The calls work with the old endpoints, but the document still needs the administrator.
+            val hasFalseEndpoints = stored.endpointChecks != null
+            change(stored).copy(
+                callFailures = 0, callAt = null, isReachable = true,
+                lastError = stored.lastError.takeIf { hasFalseEndpoints },
+                lastErrorDay = stored.lastErrorDay.takeIf { hasFalseEndpoints },
+            )
         }?.isOffline == true
         // The other messages waited only because of the failures of the instance.
         if (wasOffline) database.write { Outbox.retryAllNow(peer.domain.toString(), clock.nowInMicros()) }
