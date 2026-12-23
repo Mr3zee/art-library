@@ -97,6 +97,6 @@ test('Control Z takes a new book back into the open drawer', async ({ page }) =>
   await rest(page)
   const { frames, least, problems } = await back()
   expect(frames).toBeGreaterThan(ENOUGH)
-  expect(problems).toEqual({})
   expect(least).toBeGreaterThan(OPEN)
+  expect(problems).toEqual({})
 })

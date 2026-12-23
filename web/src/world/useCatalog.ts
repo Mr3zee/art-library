@@ -31,9 +31,12 @@ interface Sources {
 
 export type Catalog = ReturnType<typeof useCatalog>
 
-/** A longer title doesn't fit on the slip together with the place. */
-const TITLE_LENGTH = 44
-const cut = (title: string) => (title.length <= TITLE_LENGTH ? title : `${title.slice(0, TITLE_LENGTH).trimEnd()}…`)
+/** The letters that fit on the slip. The place is more important than the end of a long title. */
+const SLIP_LENGTH = 54
+function fitTitle(place: string, title: string): string {
+  const length = Math.max(12, SLIP_LENGTH - place.length)
+  return title.length <= length ? title : `${title.slice(0, length).trimEnd()}…`
+}
 
 const isDone = (list: CardCatalogView['list']) => !!list && !list.isRunning && !list.lines.some(({ state }) => state === 'FAILED' || state === 'WAITING')
 
@@ -169,7 +172,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
   const added: AddedBooks | null = lastAdded && first && place !== undefined ? {
     ...lastAdded,
     itemIds: found.map(({ placed }) => placed.book.itemId),
-    text: lastAdded.isList ? `${place}: ${String(found.length)} new ${found.length === 1 ? 'book' : 'books'}.` : `${place}: ${cut(first.placed.book.title)}`,
+    text: lastAdded.isList ? `${place}: ${String(found.length)} new ${found.length === 1 ? 'book' : 'books'}.` : `${place}: ${fitTitle(place, first.placed.book.title)}`,
     windowMillis: UNDO_MS,
   } : null
   const kind: CardKind = chosenKind === 'hand' && (!manual || inHand) ? 'find' : chosenKind

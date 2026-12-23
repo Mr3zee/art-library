@@ -1,5 +1,5 @@
 import type { BookInHandView, CardCatalogView, CardCatalogViewModel } from 'art-library-client'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { playSound } from '../../sound/player.ts'
 import type { Catalog } from '../useCatalog.ts'
 import { CoverPrint } from './CoverPrint.tsx'
@@ -25,11 +25,12 @@ export function CardHead({ letters, children }: { letters: string; children: Rea
 }
 
 /** A line with a small box in front of it. The user ticks the one that is right. */
-export function Tick({ children, label, isOff = false, onTick }: { children: string; label: string; isOff?: boolean; onTick: () => void }) {
+export function Tick({ children, label, isOff = false, isFirst = false, onTick }: { children: string; label: string; isOff?: boolean; isFirst?: boolean; onTick: () => void }) {
   return (
     <button
       type="button"
       className="card-tick"
+      {...(isFirst ? { 'data-first': true } : {})}
       aria-label={label}
       aria-disabled={isOff}
       onClick={() => {
@@ -158,17 +159,13 @@ interface ShelfSideProps extends SideProps {
 
 /** The other side of a card, with the names of the shelves. */
 export function ShelfSide({ catalog, letters, names, title, label, leaveText, onChoose }: ShelfSideProps) {
-  const list = useRef<HTMLUListElement>(null)
-  useEffect(() => {
-    list.current?.querySelector('button')?.focus({ preventScroll: true })
-  }, [])
   return (
     <>
       <CardHead letters={letters}>{title}</CardHead>
-      <ul ref={list} className="card-shelves" aria-label={label}>
-        {names.map(({ id, name }) => (
+      <ul className="card-shelves" aria-label={label}>
+        {names.map(({ id, name }, index) => (
           <li key={id}>
-            <Tick label={name} onTick={() => { onChoose(id) }}>
+            <Tick label={name} isFirst={index === 0} onTick={() => { onChoose(id) }}>
               {name}
             </Tick>
           </li>

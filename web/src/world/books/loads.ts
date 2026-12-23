@@ -1,4 +1,11 @@
-import type { Place } from './Actor.ts'
+/** The part of a place that decides which books go together. */
+export interface StandingBook {
+  area: string
+  board: number
+  row: string
+  x: number
+  book: { thicknessMm: number }
+}
 
 /** The first books of a list come one by one, so the reader sees each of them. The other ones come in stacks. */
 const SINGLES = 10
@@ -17,7 +24,7 @@ export const isStacked = (before: number): boolean => before >= SINGLES
  * @param places the places in the order in which the books go
  * @param limit the number of the wanted loads
  */
-export function inLoads(places: readonly Place[], limit = Infinity): Place[][] {
+export function inLoads<Place extends StandingBook>(places: readonly Place[], limit = Infinity): Place[][] {
   const loads: Place[][] = []
   for (const place of places) {
     const load = loads.at(-1)

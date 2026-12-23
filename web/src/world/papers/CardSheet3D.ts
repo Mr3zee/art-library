@@ -58,7 +58,7 @@ export class CardSheet {
     // The builder gives the paper the size of its grain.
     const uv = card.getAttribute('uv')
     for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) / 24, uv.getY(index) / 24)
-    solid.add(card, new Matrix4().makeTranslation(0, 0, -THICKNESS), isGuide ? 0.86 : 1, 3)
+    solid.add(card, new Matrix4().makeTranslation(0, 0, -THICKNESS), isGuide ? 0.94 : 1, 3)
     card.dispose()
     const sheet = new Mesh(solid.build(), isGuide ? materials.slip : materials.indexCard)
     sheet.castShadow = sheet.receiveShadow = true

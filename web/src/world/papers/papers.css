@@ -749,7 +749,7 @@
 
 .catalog-fields label span {
   flex: none;
-  color: var(--color-ink-pencil);
+  color: var(--color-ink-print);
   font-family: var(--font-typewriter);
   font-size: calc(var(--size-card-line) * 0.56);
 }
