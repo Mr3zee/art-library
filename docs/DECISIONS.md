@@ -89,6 +89,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-078 | 2026-12-24 | The project will run the first public instance. The legal work and the operation are for much later. Until then the work is development only, and the architecture stays ready for a hosted instance. The open questions about the operation stay in [Questions for the hosted instance](cloud-questions.md). | Question |
 | P-079 | 2026-12-24 | An administrator can turn an account off, delete it, and make a one-time link for a new password. The user sees a letter in the room when such a link was used. The books and the friends of an account stay hidden from the administrator. | Question |
 | P-080 | 2026-12-24 | An instance doesn't look for new versions (P-056). The settings drawer shows the version and a link to the releases. | Stakeholder |
+| P-081 | 2026-12-24 | No control floats outside a world object. A visible control is a part of an object or is written on a paper that belongs to an object. The open book has no "Put back" button: a click on the room outside the book, or the Escape key, puts the book back. | Demo |
 
 ## Technical decisions
 
