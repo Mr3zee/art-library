@@ -189,9 +189,11 @@ export class BookInstances {
   }
 
   /** The matrix and the size of the cover that the graphics card draws, for the tests. */
-  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number] } {
-    const { sizes } = this.cases[actor.binding]
+  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number]; cut: number } {
+    const { sizes, traits } = this.cases[actor.binding]
     return {
+      // The number of the area that cuts the book, or `FREE`.
+      cut: traits.getW(actor.index) & 3,
       matrix: Array.from(this.matricesOf(actor).slice(actor.index * 16, actor.index * 16 + 16)),
       size: [sizes.getX(actor.index), sizes.getY(actor.index), sizes.getZ(actor.index)],
     }

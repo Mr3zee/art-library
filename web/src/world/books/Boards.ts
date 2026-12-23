@@ -1,6 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { tokens } from '../../design/design.ts'
 import type { Area, Place } from './Actor.ts'
+import type { Sides } from './rowSpace.ts'
 
 export const AREAS = ['bookcase', 'cart'] as const
 
@@ -27,9 +28,19 @@ export class Boards {
   /** The first board at the end of the travel, or `null` while it isn't known. */
   private readonly stops: Record<Area, number | null> = { bookcase: 0, cart: 0 }
 
+  /** The sides of the boards. A bookcase has more than one part. */
+  readonly sides: Record<Area, readonly Sides[]>
+
   /** @param row the height of a board with its books */
-  constructor(row: number) {
+  constructor(row: number, sides: Record<Area, readonly Sides[]>) {
     this.row = row
+    this.sides = sides
+  }
+
+  /** The number of the visible boards. */
+  rowsOf(area: Area): number {
+    const { top, bottom } = this.openings[area]
+    return Math.round((top - bottom) / this.row)
   }
 
   get size(): number {
@@ -48,7 +59,8 @@ export class Boards {
   }
 
   /** Returns what changed. */
-  scroll(area: Area, position: number, stop: number | null): { hasMoved: boolean; hasNewRange: boolean; hasNewStop: boolean } {
+  scroll(area: Area, position: number, stop: number | null): { distance: number; hasMoved: boolean; hasNewRange: boolean; hasNewStop: boolean } {
+    const distance = position - this.scrolls[area]
     const hasMoved = this.scrolls[area] !== position
     const hasNewStop = this.stops[area] !== stop
     this.scrolls[area] = position
@@ -57,7 +69,7 @@ export class Boards {
     const range = this.ranges[area]
     const hasNewRange = first !== range[0] || last !== range[1]
     this.ranges[area] = [first, last]
-    return { hasMoved, hasNewRange, hasNewStop }
+    return { distance, hasMoved, hasNewRange, hasNewStop }
   }
 
   /** The visible boards, and one more at each end. */
@@ -114,12 +126,6 @@ export class Boards {
     const { top, bottom } = this.openings[area]
     const first = this.scrolls[area] / this.row
     return board > first - 0.99 && board < first + (top - bottom) / this.row - 0.01
-  }
-
-  /** The nearest board to the view, for a book that comes from far away. */
-  clamp({ area, board }: Place): number {
-    const [first, last] = this.ranges[area]
-    return Math.max(first - 1, Math.min(last + 1, board))
   }
 
   /** The height of the board under a book. */

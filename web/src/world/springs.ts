@@ -48,6 +48,12 @@ export class Spring {
     this.velocity = 0
   }
 
+  /** Something is in the way of the motion. The target stays. */
+  hold(value: number, velocity: number) {
+    this.value = value
+    this.velocity = velocity
+  }
+
   push(velocity: number) {
     if (!prefersReducedMotion()) this.velocity += velocity
   }

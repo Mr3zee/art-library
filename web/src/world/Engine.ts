@@ -72,7 +72,7 @@ export class Engine {
   readonly objects: Bodies
   readonly travels: Record<Area, Travel>
   private readonly root = new Group()
-  private readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
+  readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
   private readonly focusLine: Mesh
   private readonly veil: Mesh
   private readonly geometries = new Set<BufferGeometry>()
@@ -91,7 +91,6 @@ export class Engine {
   private focusedItem: string | null = null
   private landing: string | null = null
   private isGapMarked = false
-  private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
   private waitingId: string | null = null
@@ -101,6 +100,8 @@ export class Engine {
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
   private watcher: FrameWatcher | null = null
+  /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
+  inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
   /** The number of the frames since the start. */
   frames = 0
@@ -114,7 +115,7 @@ export class Engine {
     this.materials = materials
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
-    this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row)
+    this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row, { bookcase: room.bays, cart: [{ left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth }] })
     this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
     this.papers = new Papers({ motor: this.motor, materials, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: this.changeShadows })
     this.stamp = new StampTool(this.papers.stage)
@@ -159,7 +160,9 @@ export class Engine {
       }
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
-    for (const body of this.bodies) {
+    this.objects.duster.frontOf = () => this.field.front
+    for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
+      body.group.name = name
       body.onMove = changed
       ;(body.area ? this.contents[body.area] : this.root).add(body.group)
     }
@@ -202,15 +205,15 @@ export class Engine {
   private buildFurniture() {
     const { materials, room } = this
     const place = buildRoom(room)
-    this.add(place.wall, materials.wall, false)
+    this.add(place.wall, materials.wall, false).name = 'wall'
     this.add(place.wainscot, materials.wainscot, false)
-    this.add(place.floor, materials.floor, false)
+    this.add(place.floor, materials.floor, false).name = 'floor'
     this.add(place.rail, materials.wood, false)
-    this.add(buildCase(room, tokens).wood, materials.wood)
+    this.add(buildCase(room, tokens).wood, materials.wood).name = 'bookcase'
     const cart = buildCart(room, this.cart, tokens)
-    this.add(cart.wood, materials.wood)
-    this.add(cart.brass, materials.brass)
-    this.add(cart.rubber, materials.rubber)
+    this.add(cart.wood, materials.wood).name = 'cart'
+    this.add(cart.brass, materials.brass).name = 'cart'
+    this.add(cart.rubber, materials.rubber).name = 'cart'
     const shades = buildFootShades(room, tokens)
     for (const [geometry, material] of [[shades.flat, materials.shade], [shades.round, materials.footShade]] as const) {
       this.add(geometry, material, false).receiveShadow = false
@@ -224,12 +227,14 @@ export class Engine {
       this.replace(this.boards)
       this.boardRows = rows
       this.boards = this.add(buildBoards(this.room, rows, tokens).wood, this.materials.shelfWood.bookcase, true, this.contents.bookcase)
+      this.boards.name = 'bookcase boards'
       this.boards.customDepthMaterial = this.materials.shelfShadow.bookcase
     }
     if (this.cart.boards > this.cartRows) {
       this.replace(this.cartBoards)
       this.cartRows = this.cart.boards
       this.cartBoards = this.add(buildCartBoards(this.room, this.cartRows, tokens).wood, this.materials.shelfWood.cart, true, this.contents.cart)
+      this.cartBoards.name = 'cart boards'
       this.cartBoards.customDepthMaterial = this.materials.shelfShadow.cart
     }
   }
@@ -272,8 +277,8 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll } = this.materials
-    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll]) {
+    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, crate, twine, padFelt, padTin, roll } = this.materials
+    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, crate, twine, padFelt, padTin, roll]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)
@@ -290,7 +295,10 @@ export class Engine {
     if (this.frames === SHOWN_FRAMES) this.onShown()
     if (this.wasMoving) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
-    this.motor.tick(this.wasMoving ? seconds : 1 / 60, this.wasMoving ? seconds * 1000 : 0)
+    const time = this.wasMoving ? seconds : 1 / 60
+    const frameMs = this.wasMoving ? seconds * 1000 : 0
+    if (this.inspect) this.inspect(time, (part) => { this.motor.tick(part, frameMs) })
+    else this.motor.tick(time, frameMs)
     this.wasMoving = this.motor.isMoving
     this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
@@ -352,7 +360,6 @@ export class Engine {
     this.view = view
     if (this.density === 0) return
     const { room } = this
-    const before = this.plan.sections.map(({ row }) => row.id)
     this.plan = planShelving(view, room)
     this.cart = planCart(view.cart.boards, room, tokens)
     this.buildBoards()
@@ -371,16 +378,12 @@ export class Engine {
     this.travels.bookcase.setLimit(room.row, this.plan.rows - room.visibleRows)
     this.travels.cart.setLimit(room.row, this.cart.boards - this.cart.rows)
     for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
-    const tidyUp = view.lastTidyUp
-    const isTidy = tidyUp !== null && tidyUp !== undefined && tidyUp.number !== this.tidyUps
-    this.tidyUps = tidyUp?.number ?? 0
     this.field.arrange(
       {
         boards,
         openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
         heldId: view.heldItemId ?? null,
-        tidyRow: isTidy ? tidyUp.shelfId : null,
-        hasOtherShelves: before.length > 0 && isOtherOrder(before, this.plan.sections.map(({ row }) => row.id)),
+        dustedAt: this.objects.duster.passesAt,
       },
       this.density,
     )
@@ -451,7 +454,11 @@ export class Engine {
   /** The next change of the library removes the book, and the crate gets it. */
   give(itemId: string) {
     const place = this.field.lastPlaceOf(itemId)
-    if (place) this.field.give(place, this.objects.crate.poseOf(place.book))
+    if (!place) return
+    const { crate } = this.objects
+    const { pose, leaving } = crate.placeFor(place.book, this.field.inCrate.filter((book) => book.itemId !== itemId))
+    for (const each of leaving) this.field.sink(each, true)
+    this.field.give(place, pose, crate.rim)
   }
 
   open(book: BookView) {
@@ -629,11 +636,6 @@ export class Engine {
     this.materials.dispose()
     this.motor.dispose()
   }
-}
-
-/** The shelves changed their places. A new shelf at the end changes no place. */
-function isOtherOrder(before: readonly string[], now: readonly string[]): boolean {
-  return before.some((id, index) => now[index] !== id)
 }
 
 const VEIL_Z = 96
