@@ -80,11 +80,30 @@ class RemoteLimitsTest {
         assertEquals(0, kim.view().letters.size)
         // The end arrives before its request.
         val late = Uuid.random()
-        assertNull(eve.end("kim", late))
+        assertNull(eve.end("kim", late, from = "max"))
         handle()
-        assertNull(eve.request("kim", late))
+        assertNull(eve.request("kim", late, from = "max"))
         handle()
         assertEquals(0, kim.view().letters.size)
+        assertEquals(0, select("SELECT 1 FROM inbox") { 1 }.size)
+    }
+
+    /** The answer to a confirmation and to a read depends on the messages before it, also when the service didn't handle them yet. */
+    @Test
+    fun earlierMessagesOfThePairComeFirst() = test {
+        val kim = person("kim")
+        val eve = Stranger(this, "evil.example").introduce()
+        kim.send("eve@evil.example")
+        val id = friendshipId("eve@evil.example")
+        assertNull(eve.end("kim", id))
+        assertEquals(FederationError.NO_REQUEST, eve.confirm("kim", id))
+
+        kim.send("eve@evil.example")
+        val second = friendshipId("eve@evil.example")
+        assertNull(eve.confirm("kim", second))
+        assertNull(eve.read(second))
+        assertNull(eve.end("kim", second))
+        assertEquals(FederationError.NOT_FRIENDS, eve.read(second))
     }
 
     /** An instance can't use the ID of a friendship with a third instance, or of another user. */

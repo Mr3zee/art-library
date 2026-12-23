@@ -238,8 +238,12 @@ class RemoteExplorationTest {
         for (seed in 1..WALKS) {
             val walk = Walk(this, seed)
             try {
-                network.fate = { listOf(Fate.ARRIVES, Fate.ARRIVES, Fate.ARRIVES, Fate.REQUEST_LOST, Fate.ANSWER_LOST, Fate.LATE).random(walk.random) }
-                network.beforeAnswer = { if (walk.random.nextInt(6) == 0) walk.act(ACTIONS.filter { it != Action.ROTATE }.random(walk.random), walk.sides.random(walk.random)) }
+                network.fate = { FATES.random(walk.random) }
+                network.beforeAnswer = {
+                    if (walk.random.nextInt(6) == 0) {
+                        walk.act(ACTIONS.filter { it != Action.ROTATE }.random(walk.random), walk.sides.random(walk.random))
+                    }
+                }
                 repeat(STEPS) { walk.step() }
                 walk.calmDown()
                 walk.check()
@@ -258,6 +262,7 @@ class RemoteExplorationTest {
     private companion object {
         const val WALKS = 25
         const val STEPS = 30
+        val FATES = Fate.entries + List(3) { Fate.ARRIVES }
 
         /** Some actions are more frequent, so that most steps change something. */
         val ACTIONS = Action.entries + List(5) { Action.SEND } + List(5) { Action.ACCEPT } + List(2) { Action.UNBLOCK } +

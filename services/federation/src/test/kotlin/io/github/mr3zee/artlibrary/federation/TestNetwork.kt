@@ -39,6 +39,9 @@ internal enum class Fate {
 
     /** The caller gives up, and the request arrives later. */
     LATE,
+
+    /** A proxy, or an attacker on the network, answers with NOT_FOUND. The answer has no valid signature. */
+    FORGED,
 }
 
 /** @property request the message, or `null` for `GetCapabilities` */
@@ -115,6 +118,7 @@ internal class TestNetwork {
             val sent = SentCall(own, to.domain.toString(), request).also { calls += it }
             val fate = fate(sent)
             if (fate == Fate.LATE) late += { receive(own, to, handle) }
+            if (fate == Fate.FORGED) throw unsigned(GrpcStatusCode.NOT_FOUND)
             if (fate == Fate.REQUEST_LOST || fate == Fate.LATE) throw unsigned(GrpcStatusCode.UNAVAILABLE)
             val answer = runCatching { receive(own, to, handle) }
             beforeAnswer(sent)

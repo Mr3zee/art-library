@@ -285,6 +285,8 @@ class TransitionsTest {
         // An ID that nobody asked for, and an answer about an older friendship.
         assertEquals(emptyList(), answer(confirming, new))
         assertEquals(emptyList(), answer(confirming, commonId = null, id = new))
+        // The record has the ID, and the message didn't.
+        assertEquals(emptyList(), confirming.receiveConfirmAnswer(old, superseded = null, commonId = superseded, now))
         for (state in listOf(SENT, RECEIVED, DECLINED)) assertEquals(emptyList(), answer(Records(record(state)), commonId = null), "$state")
         assertEquals(emptyList(), answer(Records(null), commonId = null))
     }

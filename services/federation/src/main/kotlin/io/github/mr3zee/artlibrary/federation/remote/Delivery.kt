@@ -168,7 +168,14 @@ internal class Delivery(
                 .distinctBy { it.accountId to it.to }
                 .firstOrNull { it.nextTryAt <= now }
         } ?: return false
-        send(message, peer, key)
+        try {
+            send(message, peer, key)
+        } catch (e: Exception) {
+            // Otherwise a failure that always happens repeats without a delay.
+            currentCoroutineContext().ensureActive()
+            postpone(message, 1.minutes)
+            throw e
+        }
         return true
     }
 

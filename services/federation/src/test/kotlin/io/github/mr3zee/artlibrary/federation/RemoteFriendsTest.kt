@@ -311,6 +311,24 @@ class RemoteFriendsTest {
         assertEquals(FriendCondition.OPEN, kim.view().condition())
     }
 
+    /** Only a signed NOT_FOUND ends an accepted request. */
+    @Test
+    fun forgedNotFoundEndsNothing() = twoInstances {
+        ann.send("kim@b.example")
+        settle()
+        kim.acceptFrom("ann")
+        network.fate = { Fate.FORGED }
+        repeat(5) {
+            clock.advance(6.hours)
+            settle()
+        }
+        assertEquals(FriendCondition.WAITING, kim.view().condition())
+        network.fate = { Fate.ARRIVES }
+        clock.advance(12.hours)
+        settle()
+        assertEquals(FriendCondition.OPEN, kim.view().condition())
+    }
+
     @Test
     fun signedNotFoundEndsAnAcceptedRequest() = twoInstances {
         ann.send("kim@b.example")
