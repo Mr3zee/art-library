@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.common.federation.RateLimiter
 import io.github.mr3zee.artlibrary.common.federation.VerifiedCaller
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
+import io.github.mr3zee.artlibrary.federation.grpc.OwnerIsOffException
 import io.github.mr3zee.artlibrary.federation.grpc.PagePlace
 import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.SnapshotState
@@ -137,7 +138,16 @@ internal class SharedLibraryServiceImpl(
             listOf("other instance", "${owner.ownerId}", caller.domain.toString(), userName, friendshipId.toHexString())
     }
 
-    fun readLibrary(caller: Caller, message: ReadSharedLibraryRequest): Flow<ReadSharedLibraryResponse> = flow {
+    /** The administrator can turn the owner off after the check of the friendship. */
+    private fun <T> pausedWhenOff(send: suspend FlowCollector<T>.() -> Unit): Flow<T> = flow {
+        try {
+            send()
+        } catch (_: OwnerIsOffException) {
+            throw FederationException(FederationError.FRIENDSHIP_PAUSED)
+        }
+    }
+
+    fun readLibrary(caller: Caller, message: ReadSharedLibraryRequest): Flow<ReadSharedLibraryResponse> = pausedWhenOff {
         val reader = Reader(caller, message.friendshipId, message.readerUserName)
         // The token has no effect before this check. So a caller without a friendship gets the same answer with each token.
         val allowed = reader.authorize()
@@ -203,7 +213,7 @@ internal class SharedLibraryServiceImpl(
 
     private fun startMessage(start: SharedPageStart) = ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Start(start) }
 
-    fun readCover(caller: Caller, message: ReadSharedCoverRequest): Flow<ReadSharedCoverResponse> = flow {
+    fun readCover(caller: Caller, message: ReadSharedCoverRequest): Flow<ReadSharedCoverResponse> = pausedWhenOff {
         val reader = Reader(caller, message.friendshipId, message.readerUserName)
         val owner = reader.authorize()
         limits.countCover(reader.friendshipWith(owner))

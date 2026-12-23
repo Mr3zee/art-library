@@ -60,6 +60,7 @@ internal fun Route.coverRoutes(catalog: CatalogService) {
             val response = grpcCall(mapOf(GrpcStatusCode.INVALID_ARGUMENT to ApiErrorCode.INVALID_COVER)) {
                 catalog.uploadCover(
                     UploadCoverRequest {
+                        accountId = call.accountId
                         content = ByteString(bytes)
                         contentType = type.toString()
                     },

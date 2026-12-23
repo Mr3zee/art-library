@@ -182,7 +182,7 @@ internal class RemoteVisits(
                 is Access.Closed -> return@withTimeoutOrNull Answer.NoAccess(access.reason)
                 is Access.Open -> access.friend
             }
-            val reader = accounts.byId(accountId)?.userName ?: return@withTimeoutOrNull Answer.NoAccess(RoomClosedReason.NOT_FRIENDS)
+            val reader = accounts.byId(accountId)?.takeIf { it.isActive }?.userName ?: return@withTimeoutOrNull Answer.NoAccess(RoomClosedReason.NOT_FRIENDS)
             try {
                 val value = places.withPlaceOf(friend.destination.domain.registrable) { read(friend, reader) }
                 return@withTimeoutOrNull if (value == null) Answer.Failed(null) else Answer.Valid(friend, value)
@@ -228,7 +228,7 @@ internal class RemoteVisits(
     /** The visit had success. Without a change, it writes nothing. */
     suspend fun finish(accountId: Uuid, friend: RemoteFriend, displayName: String?) {
         if (friend.mark == null && (displayName == null || displayName == friend.displayName)) return
-        val reader = accounts.byId(accountId)?.userName ?: return
+        val reader = accounts.byId(accountId)?.takeIf { it.isActive }?.userName ?: return
         change(accountId, friend, reader) {
             if (friend.mark != null) FriendStore.setMark(friend.recordId, null)
             if (displayName != null) FriendStore.updateDisplayName(friend.recordId, displayName)

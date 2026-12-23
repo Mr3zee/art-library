@@ -55,12 +55,16 @@ private const val EDITIONS_OF_PAGE_PART = 100
 /** The number of tries to get a page, when the owner changes the library during the read. */
 private const val MAX_TRIES = 3
 
+/** An administrator turned the account of the owner off. For a friend, it is the same as a pause. */
+internal class OwnerIsOffException : Exception()
+
 /** Tells if the friend can still get the data of a page. */
 internal enum class SnapshotState { CURRENT, CHANGED, NO_OWNER }
 
 /**
  * What the users of this instance show to their friends. It has the same data for a friend on this instance and on another one. The caller
- * checks the friendship. No function logs an owner, a book, or a friend (P-049).
+ * checks the friendship. No function logs an owner, a book, or a friend (P-049). Each function that reads the library throws an
+ * [OwnerIsOffException] when the account of the owner is off.
  */
 internal class OwnLibraries(private val sharing: SharingService, private val catalog: CatalogService) {
     private val libraryReads = Semaphore(MAX_LIBRARY_READS)
@@ -111,7 +115,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         val builder = PageBuilder(start, header)
         var tries = 0
         while (!builder.isComplete) {
-            val part = findInBackend { libraryReads.withPermit { sharing.getSharedItems(itemsAfter(owner, builder)) } }
+            val part = findOfOwner { libraryReads.withPermit { sharing.getSharedItems(itemsAfter(owner, builder)) } }
                 ?: return PageRead.NoOwner
             if (part.sharingCounter != builder.place.counter) {
                 if (++tries == MAX_TRIES) return PageRead.Changed
@@ -170,7 +174,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
     suspend fun stateOf(owner: Owner, place: PagePlace, beforeComparison: () -> Unit = {}): SnapshotState {
         var current = place
         repeat(MAX_TRIES) {
-            val answer = findInBackend { sharing.getSharingCounter(GetSharingCounterRequest { accountId = owner.id.toString() }) }
+            val answer = findOfOwner { sharing.getSharingCounter(GetSharingCounterRequest { accountId = owner.id.toString() }) }
                 ?: return SnapshotState.NO_OWNER
             if (answer.sharingCounter == current.counter) return SnapshotState.CURRENT
             when (val found = findCurrent(owner, current, beforeComparison)) {
@@ -277,6 +281,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         val response = callBackend(
             GrpcStatusCode.NOT_FOUND,
             GrpcStatusCode.RESOURCE_EXHAUSTED,
+            GrpcStatusCode.FAILED_PRECONDITION,
             timeLimit = READ_TIME_LIMIT,
         ) {
             libraryReads.withPermit { sharing.getSharedOutline(GetSharedOutlineRequest { accountId = ownerId.toString() }) }
@@ -286,6 +291,18 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         when (e.status.statusCode) {
             GrpcStatusCode.NOT_FOUND -> OutlineRead.NoOwner
             GrpcStatusCode.RESOURCE_EXHAUSTED -> OutlineRead.TooLarge
+            GrpcStatusCode.FAILED_PRECONDITION -> throw OwnerIsOffException()
+            else -> throw e
+        }
+    }
+
+    /** Returns `null` for the answer NOT_FOUND. */
+    private suspend fun <T : Any> findOfOwner(call: suspend () -> T): T? = try {
+        callBackend(GrpcStatusCode.NOT_FOUND, GrpcStatusCode.FAILED_PRECONDITION, call = call)
+    } catch (e: GrpcStatusException) {
+        when (e.status.statusCode) {
+            GrpcStatusCode.NOT_FOUND -> null
+            GrpcStatusCode.FAILED_PRECONDITION -> throw OwnerIsOffException()
             else -> throw e
         }
     }
@@ -306,7 +323,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
 
     suspend fun isVisible(ownerId: Uuid, itemId: String): Boolean = findEdition(ownerId, itemId) != null
 
-    private suspend fun findEdition(ownerId: Uuid, itemId: String): String? = findInBackend {
+    private suspend fun findEdition(ownerId: Uuid, itemId: String): String? = findOfOwner {
         sharing.getSharedItem(GetSharedItemRequest {
             accountId = ownerId.toString()
             this.itemId = itemId
