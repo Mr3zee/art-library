@@ -31,20 +31,19 @@ import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import kotlin.time.Duration.Companion.seconds
-import kotlin.time.TimeMark
-import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
+import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.asException
 import kotlinx.rpc.grpc.status
 import kotlinx.rpc.grpc.statusCode
-import org.slf4j.LoggerFactory
 
 /** The gateway waits this time for a visit. */
 private val VISIT_TIME_LIMIT = 32.seconds
@@ -54,7 +53,8 @@ private const val MAX_TRIES = 3
 
 /**
  * The reads of complete libraries at the same time, for all visits. Each one holds a connection to the database of
- * `library` for up to 0.5 seconds, and the owners need the 10 connections for their own work.
+ * `library` for up to 0.5 seconds, and the owners need the 10 connections for their own work. The limit also covers the
+ * memory of a read that only compares the version.
  */
 internal const val MAX_LIBRARY_READS = 4
 
@@ -65,11 +65,15 @@ internal class VisitServiceImpl(
     private val friends: Friends,
     private val sharing: SharingService,
     private val catalog: CatalogService,
+    private val limits: VisitLimits,
 ) : VisitService {
     private val libraryReads = Semaphore(MAX_LIBRARY_READS)
 
     override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow {
-        val reason = sendRoom(message)
+        // The limit is for a slow reader too: the visit holds its memory until the last message leaves.
+        val reason = withTimeout(VISIT_TIME_LIMIT) {
+            limits.withVisitOf(message.accountId) { sendRoom(message) }
+        }
         if (reason != null) {
             emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Closed(RoomClosed { this.reason = reason }) })
         }
@@ -77,33 +81,68 @@ internal class VisitServiceImpl(
 
     /** Returns the reason when the room is closed, or `null` after the complete room. */
     private suspend fun FlowCollector<ReadFriendLibraryResponse>.sendRoom(message: ReadFriendLibraryRequest): RoomClosedReason? {
-        val deadline = TimeSource.Monotonic.markNow() + VISIT_TIME_LIMIT
         repeat(MAX_TRIES) {
             val friend = friends.visitedFriend(message.accountId, message.friendId) ?: return RoomClosedReason.NOT_FRIENDS
-            val shared = when (val read = readLibrary(friend.ownerId.toString(), deadline)) {
-                is LibraryRead.Closed -> return read.reason
-                is LibraryRead.Open -> read.response
+            // The size isn't known before the read, so the visit reserves the memory of a large room.
+            when (val end = limits.withMemory { memory -> sendRoom(friend, message, memory) }) {
+                VisitEnd.Complete -> return null
+                VisitEnd.Outdated -> Unit
+                is VisitEnd.Closed -> return end.reason
             }
-            val (editions, missing) = readEditions(shared.library.items.map { it.editionId }.distinct())
-            val room = buildRoom(shared, editions, missing) ?: return RoomClosedReason.TOO_LARGE
-            val access = Access(message, friend.ownerId.toString(), shared, deadline)
-
-            val first = access.findReasonToClose()
-            if (first == RoomClosedReason.CHANGED) return@repeat
-            if (first != null) return first
-            val isKnown = message.presence.hasKnownVersion && message.knownVersion == room.header.version
-            val header = if (isKnown) unchanged(room.header) else room.header
-            emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Header(header) })
-            if (!isKnown) for (batch in room.batches) {
-                access.findReasonToClose()?.let { return it }
-                emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Batch(batch) })
-            }
-            access.findReasonToClose()?.let { return it }
-            friends.updateDisplayName(friend, shared.library.ownerDisplayName)
-            return null
         }
         // The library changes faster than this service reads it. The gateway handles a second CHANGED in the same way.
         return RoomClosedReason.OFFLINE
+    }
+
+    private sealed interface VisitEnd {
+        data object Complete : VisitEnd
+
+        /** The library changed before the first message, so a new try is possible. */
+        data object Outdated : VisitEnd
+        class Closed(val reason: RoomClosedReason) : VisitEnd
+    }
+
+    private suspend fun FlowCollector<ReadFriendLibraryResponse>.sendRoom(
+        friend: VisitedFriend,
+        message: ReadFriendLibraryRequest,
+        memory: VisitLimits.Reservation,
+    ): VisitEnd {
+        val (room, access) = when (val prepared = prepare(friend, message)) {
+            is Prepared.Closed -> return VisitEnd.Closed(prepared.reason)
+            is Prepared.Open -> prepared
+        }
+        val isKnown = message.presence.hasKnownVersion && message.knownVersion == room.header.version
+        memory.resizeTo(room.memoryBytes)
+
+        val first = access.findReasonToClose()
+        if (first == RoomClosedReason.CHANGED) return VisitEnd.Outdated
+        if (first != null) return VisitEnd.Closed(first)
+        val header = if (isKnown) unchanged(room.header) else room.header
+        emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Header(header) })
+        if (!isKnown) for (batch in room.batches) {
+            access.findReasonToClose()?.let { return VisitEnd.Closed(it) }
+            emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Batch(batch) })
+        }
+        access.findReasonToClose()?.let { return VisitEnd.Closed(it) }
+        friends.updateDisplayName(friend, room.header.ownerDisplayName)
+        return VisitEnd.Complete
+    }
+
+    private sealed interface Prepared {
+        data class Open(val room: Room, val access: Access) : Prepared
+        class Closed(val reason: RoomClosedReason) : Prepared
+    }
+
+    /** The answers of `library` and `catalog` are free after this function. Only the room stays. */
+    private suspend fun prepare(friend: VisitedFriend, message: ReadFriendLibraryRequest): Prepared {
+        val ownerId = friend.ownerId.toString()
+        val shared = when (val read = readLibrary(ownerId)) {
+            is LibraryRead.Closed -> return Prepared.Closed(read.reason)
+            is LibraryRead.Open -> read.response
+        }
+        val (editions, missing) = readEditions(shared.library.items.map { it.editionId }.distinct())
+        val room = buildRoom(shared, editions, missing) ?: return Prepared.Closed(RoomClosedReason.TOO_LARGE)
+        return Prepared.Open(room, Access(message, ownerId, shared.version, shared.sharingCounter))
     }
 
     private fun unchanged(header: SharedLibraryHeader) = SharedLibraryHeader {
@@ -115,12 +154,9 @@ internal class VisitServiceImpl(
     private inner class Access(
         private val message: ReadFriendLibraryRequest,
         private val ownerId: String,
-        start: GetSharedLibraryResponse,
-        private val deadline: TimeMark,
+        private val version: ByteString,
+        private var counter: Long,
     ) {
-        private val version = start.version
-        private var counter = start.sharingCounter
-
         /** Returns `null` when the next message can leave. The end of a friendship wins over a change. */
         suspend fun findReasonToClose(): RoomClosedReason? {
             val change = findChange()
@@ -137,7 +173,7 @@ internal class VisitServiceImpl(
                 val current = findInBackend { sharing.getSharingCounter(GetSharingCounterRequest { accountId = ownerId }) }
                     ?: return RoomClosedReason.NOT_FRIENDS
                 if (current.sharingCounter == counter) return null
-                when (val read = readLibrary(ownerId, deadline)) {
+                when (val read = readLibrary(ownerId)) {
                     // A library that is too large now has another version too.
                     is LibraryRead.Closed -> return read.reason.takeIf { it != RoomClosedReason.TOO_LARGE } ?: RoomClosedReason.CHANGED
                     is LibraryRead.Open -> {
@@ -154,11 +190,11 @@ internal class VisitServiceImpl(
         class Closed(val reason: RoomClosedReason) : LibraryRead
     }
 
-    private suspend fun readLibrary(ownerId: String, deadline: TimeMark): LibraryRead = try {
+    private suspend fun readLibrary(ownerId: String): LibraryRead = try {
         val response = callBackend(
             GrpcStatusCode.NOT_FOUND,
             GrpcStatusCode.RESOURCE_EXHAUSTED,
-            timeLimit = -deadline.elapsedNow(),
+            timeLimit = VISIT_TIME_LIMIT,
         ) {
             libraryReads.withPermit { sharing.getSharedLibrary(GetSharedLibraryRequest { accountId = ownerId }) }
         }
@@ -171,14 +207,15 @@ internal class VisitServiceImpl(
         }
     }
 
-    /** Returns the editions by their IDs, and the IDs that the catalog doesn't have. */
+    /**
+     * Returns the editions by their IDs, and the IDs that the catalog doesn't have. A log line about them would show the visit
+     * to the administrator (P-049). The gateway logs them when the owner loads the library.
+     */
     private suspend fun readEditions(ids: List<String>): Pair<Map<String, Edition>, Set<String>> {
         val editions = ids.chunked(MAX_EDITIONS_PER_CALL).flatMap { part ->
             callBackend { catalog.getEditions(GetEditionsRequest { this.ids = part }) }.editions
         }.associateBy { it.id }
-        val missing = ids.toSet() - editions.keys
-        if (missing.isNotEmpty()) log.error("The catalog doesn't have the editions {}", missing)
-        return editions to missing
+        return editions to ids.toSet() - editions.keys
     }
 
     override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = flow {
@@ -223,10 +260,6 @@ internal class VisitServiceImpl(
 
     /** The same for an unknown friend, an unknown or hidden item, and an item without a cover. */
     private fun noCover(): Nothing = throw GrpcStatusCode.NOT_FOUND.asException("This cover doesn't exist.")
-
-    private companion object {
-        private val log = LoggerFactory.getLogger(VisitServiceImpl::class.java)
-    }
 }
 
 private fun SharedCoverSize.toCatalog(): CoverSize = when (this) {

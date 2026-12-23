@@ -40,14 +40,22 @@ private const val MAX_SHELVES = 500
 private const val MAX_ITEMS = 20_000
 private const val MAX_STATUSES = 100
 private const val MAX_READS = 1_000
-private const val MAX_ROOM_BYTES = 64L * 1024 * 1024
+internal const val MAX_ROOM_BYTES = 64L * 1024 * 1024
 private const val MAX_BATCH_BYTES = 1024 * 1024
 
 /** More than the tag and the length of an item in a batch, or of a batch in a message. */
 private const val FRAME_BYTES = 8
 
-/** The complete answer for a visitor. */
-internal class Room(val header: SharedLibraryHeader, val batches: List<SharedLibraryBatch>)
+/** The measured memory of the objects of one item and of one read, without their texts. */
+private const val ITEM_OBJECT_BYTES = 2L * 1024
+private const val READ_OBJECT_BYTES = 400L
+
+/**
+ * The complete answer for a visitor.
+ *
+ * @property memoryBytes the memory that the answer needs until its last message leaves, as an estimate
+ */
+internal class Room(val header: SharedLibraryHeader, val batches: List<SharedLibraryBatch>, val memoryBytes: Long)
 
 /**
  * Adds the editions to a visible library. An item in [missingEditions] is absent everywhere, as a hidden item.
@@ -114,7 +122,8 @@ internal fun buildRoom(shared: GetSharedLibraryResponse, editions: Map<String, E
         if (roomBytes + batchBytes > MAX_ROOM_BYTES) return null
     }
     if (current.isNotEmpty()) finishBatch()
-    return Room(header, batches)
+    val objectBytes = items.size * ITEM_OBJECT_BYTES + items.sumOf { it.reads.size } * READ_OBJECT_BYTES
+    return Room(header, batches, memoryBytes = roomBytes + objectBytes)
 }
 
 /** The first 16 bytes of a SHA-256 hash over parts. The length of each part is in the hash too. */

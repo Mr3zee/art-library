@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.federation
 
+import ch.qos.logback.classic.spi.ILoggingEvent
+import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
@@ -11,6 +13,7 @@ import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -18,8 +21,11 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
 import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -29,8 +35,10 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 import kotlin.uuid.Uuid
+import ch.qos.logback.classic.Logger as LogbackLogger
 
 /** Bob visits Ann. Cat isn't a friend. */
 class VisitServiceTest {
@@ -46,7 +54,10 @@ class VisitServiceTest {
         }
     }
 
-    private fun test(block: suspend Visit.() -> Unit) = federationTest {
+    private fun test(
+        configure: (FederationConfig) -> FederationConfig = { it },
+        block: suspend Visit.() -> Unit,
+    ) = federationTest(configure = configure) {
         val (ann, bob, cat) = listOf("ann", "bob", "cat").map { person(it) }
         befriend(ann, bob)
         Visit(this, ann, bob, cat, bob.friendId("ann")).block()
@@ -330,8 +341,9 @@ class VisitServiceTest {
                 read()
             }
         }
+        val visitors = List(40) { newVisitor("visitor$it") }
         coroutineScope {
-            val visits = List(40) { async { visit() } }
+            val visits = visitors.map { (person, id) -> async { person.visit(id) } }
             // The owners work during the whole burst.
             var longest = 0.milliseconds
             while (visits.any { !it.isCompleted }) {
@@ -343,6 +355,129 @@ class VisitServiceTest {
             assertTrue(longest < 50.milliseconds, "$longest")
         }
         assertEquals(4, most.get())
+    }
+
+    // The memory of all visits, and the visits of one account.
+
+    private suspend fun Visit.newVisitor(name: String): Pair<Person, String> {
+        val person = app.person(name)
+        person.send("ann", ann.invite())
+        return person to person.friendId("ann")
+    }
+
+    /** Stops each visit before its header, until [release]. Then its room is ready and holds its memory. */
+    private class Gate(private val app: TestFederation) {
+        private val isOpen = CompletableDeferred<Unit>()
+        val waiting = AtomicInteger()
+
+        init {
+            app.library.beforeCounter = {
+                waiting.incrementAndGet()
+                isOpen.await()
+            }
+        }
+
+        suspend fun awaitVisits(count: Int) = withTimeout(30.seconds) { while (waiting.get() < count) delay(5.milliseconds) }
+
+        fun release() {
+            app.library.beforeCounter = {}
+            isOpen.complete(Unit)
+        }
+    }
+
+    /** A budget of 100 MiB. A visit reserves 64 MiB, and a room of about 30 MiB keeps its part. */
+    @Test
+    fun visitsShareTheMemory() = test({ it.copy(visitMemoryMib = 100, visitMaxWait = 500.milliseconds) }) {
+        owner.setBooks { List(50) { largeBook() } }
+        val (first, second, third) = List(3) { newVisitor("visitor$it") }
+        val gate = Gate(app)
+        coroutineScope {
+            val running = mutableListOf(async { first.first.visit(first.second) })
+            gate.awaitVisits(1)
+            // 30 MiB and 64 MiB fit.
+            running += async { second.first.visit(second.second) }
+            gate.awaitVisits(2)
+            // 60 MiB and 64 MiB don't.
+            assertStatus(GrpcStatusCode.UNAVAILABLE) { third.first.visit(third.second) }
+            assertEquals(2, gate.waiting.get())
+
+            // The calls of the owner need no memory of the visits.
+            val time = measureTime {
+                ann.view()
+                ann.send("cat")
+                cat.acceptFrom("ann")
+            }
+            assertTrue(time < 2.seconds, "$time")
+            gate.release()
+            assertTrue(running.awaitAll().all { it.closed() == null && it.items().size == 50 })
+        }
+        // All memory is back, also the one of the visit that gave up.
+        repeat(3) { assertEquals(null, third.first.visit(third.second).closed()) }
+    }
+
+    /** The room needs more than the whole budget: 200,000 short reads of 400 bytes. It still opens, alone. */
+    @Test
+    fun largestRoomGetsAllMemory() = test({ it.copy(visitMemoryMib = 64, visitMaxWait = 300.milliseconds) }) {
+        val (other, id) = newVisitor("visitor")
+        owner.setBooks { List(200) { FakeBook(reviews = List(1_000) { "x" }) } }
+        val gate = Gate(app)
+        coroutineScope {
+            val first = async { visit() }
+            gate.awaitVisits(1)
+            assertStatus(GrpcStatusCode.UNAVAILABLE) { other.visit(id) }
+            gate.release()
+            assertEquals(200, first.await().items().size)
+        }
+        assertEquals(null, other.visit(id).closed())
+    }
+
+    @Test
+    fun visitWaitsForMemory() = test({ it.copy(visitMemoryMib = 64) }) {
+        val (other, id) = newVisitor("visitor")
+        owner.setBooks { List(20) { largeBook() } }
+        val gate = Gate(app)
+        coroutineScope {
+            val first = async { visit() }
+            gate.awaitVisits(1)
+            val second = async { other.visit(id) }
+            delay(300.milliseconds)
+            assertEquals(1, gate.waiting.get())
+            gate.release()
+            assertTrue(listOf(first, second).awaitAll().all { it.closed() == null })
+        }
+    }
+
+    @Test
+    fun accountHasTwoVisitsAtTheSameTime() = test({ it.copy(visitMaxWait = 300.milliseconds) }) {
+        val (other, id) = newVisitor("visitor")
+        val gate = Gate(app)
+        coroutineScope {
+            val running = List(2) { async { visit() } }
+            gate.awaitVisits(2)
+            assertStatus(GrpcStatusCode.UNAVAILABLE) { visit() }
+            assertEquals(2, gate.waiting.get())
+            // The limit is for one account.
+            val others = async { other.visit(id) }
+            gate.awaitVisits(3)
+            gate.release()
+            assertTrue((running + others).awaitAll().all { it.closed() == null })
+        }
+        assertEquals(null, visit().closed())
+    }
+
+    /** A visitor who closes the browser gives back the place and the memory. */
+    @Test
+    fun canceledVisitGivesBackItsPlace() = test({ it.copy(visitMemoryMib = 64, visitMaxWait = 5.seconds) }) {
+        repeat(3) {
+            val gate = Gate(app)
+            coroutineScope {
+                val canceled = async { visit() }
+                gate.awaitVisits(1)
+                canceled.cancel()
+            }
+            app.library.beforeCounter = {}
+            assertEquals(null, visit().closed())
+        }
     }
 
     // Covers.
@@ -397,6 +532,22 @@ class VisitServiceTest {
     }
 
     // P-049.
+
+    @Test
+    fun missingEditionLeavesNoLogLine() = test {
+        val lost = FakeBook()
+        owner.setBooks { listOf(lost) }
+        app.catalog.missing += lost.editionId
+        val root = LoggerFactory.getLogger(Logger.ROOT_LOGGER_NAME) as LogbackLogger
+        val appender = ListAppender<ILoggingEvent>().apply { start() }
+        root.addAppender(appender)
+        try {
+            assertEquals(0, visit().header().itemCount)
+        } finally {
+            root.detachAppender(appender)
+        }
+        assertEquals(emptyList(), appender.list.map { it.formattedMessage })
+    }
 
     @Test
     fun visitLeavesNoTrace() {

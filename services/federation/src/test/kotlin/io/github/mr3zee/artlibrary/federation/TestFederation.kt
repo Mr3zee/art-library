@@ -60,6 +60,7 @@ class TestFederation(
     val clock: TestClock = TestClock(),
     val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     val database: DatabaseConfig = TestPostgres.createDatabase(),
+    configure: (FederationConfig) -> FederationConfig = { it },
 ) : AutoCloseable {
     val library = FakeLibrary()
     val catalog = FakeCatalog()
@@ -72,7 +73,7 @@ class TestFederation(
     }.start()
     private val backendAddress = "$LOOPBACK:${backends.port}"
     val server = startFederation(
-        FederationConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), backendAddress, backendAddress, domain, mode),
+        configure(FederationConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), backendAddress, backendAddress, domain, mode)),
         telemetry,
         clock,
     )
@@ -175,8 +176,12 @@ suspend fun befriend(first: Person, second: Person) {
     second.acceptFrom(first.name)
 }
 
-fun federationTest(domain: String? = null, mode: FederationMode = FederationMode.OPEN, test: suspend TestFederation.() -> Unit) =
-    TestFederation(domain, mode).use { runBlocking { it.test() } }
+fun federationTest(
+    domain: String? = null,
+    mode: FederationMode = FederationMode.OPEN,
+    configure: (FederationConfig) -> FederationConfig = { it },
+    test: suspend TestFederation.() -> Unit,
+) = TestFederation(domain, mode, configure = configure).use { runBlocking { it.test() } }
 
 suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String? {
     val status = assertFailsWith<GrpcStatusException> { call() }.status

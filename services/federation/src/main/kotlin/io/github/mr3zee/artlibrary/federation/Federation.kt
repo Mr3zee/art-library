@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.federation.friends.Friends
 import io.github.mr3zee.artlibrary.federation.grpc.FriendsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.InstanceSettingsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryAccounts
+import io.github.mr3zee.artlibrary.federation.grpc.VisitLimits
 import io.github.mr3zee.artlibrary.federation.grpc.VisitServiceImpl
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
@@ -57,7 +58,10 @@ fun startFederation(config: FederationConfig, telemetry: OpenTelemetry, clock: C
             val accounts = LibraryAccounts(library.withService<AccountService>())
             friends = Friends(database, accounts, instance, clock)
             // One object for all calls, because it limits the reads of all visits together.
-            val visits = VisitServiceImpl(friends, library.withService<SharingService>(), catalog.withService<CatalogService>())
+            val visits = VisitServiceImpl(
+                friends, library.withService<SharingService>(), catalog.withService<CatalogService>(),
+                VisitLimits(config.visitMemoryMib, config.visitMaxWait),
+            )
             registerService<FriendsService> { FriendsServiceImpl(friends, instance.domain) }
             registerService<VisitService> { visits }
             registerService<InstanceSettingsService> { InstanceSettingsServiceImpl(instance, accounts) }

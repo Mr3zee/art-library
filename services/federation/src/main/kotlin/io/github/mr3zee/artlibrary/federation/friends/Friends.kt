@@ -291,7 +291,13 @@ internal class Friends(
         if (name != friend.displayName) database.write { FriendStore.updateDisplayName(friend.recordId, name) }
     }
 
-    suspend fun cleanUp() = database.write { FriendStore.cleanUp(clock.nowInMicros()) }
+    /** Each batch is one transaction. */
+    suspend fun cleanUp() {
+        val now = clock.nowInMicros()
+        do {
+            val hasMore = database.write { FriendStore.cleanUp(now) }
+        } while (hasMore)
+    }
 
     // Parts of the actions.
 

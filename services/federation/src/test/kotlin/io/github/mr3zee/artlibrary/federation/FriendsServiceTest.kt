@@ -275,6 +275,25 @@ class FriendsServiceTest {
         assertFriends(ann, bob)
     }
 
+    @Test
+    fun cleanupContinuesUntilNothingIsLeft() = test { ann, _, _ ->
+        execute(
+            """
+            INSERT INTO friendship (id, friendship_id, account_id, friend_user_name, state, is_own_request, is_canceled,
+                started_at, expires_at)
+            SELECT gen_random_uuid(), gen_random_uuid(), '${ann.owner.id}', 'user' || n, 'SENT', true, false,
+                timestamptz '${clock.now()}' - interval '30 days', timestamptz '${clock.now()}'
+            FROM generate_series(1, 2500) n
+            """,
+        )
+        fun states() = select("SELECT state, count(*) FROM friendship GROUP BY 1") { it.getString(1) to it.getInt(2) }
+        server.friends.cleanUp()
+        assertEquals(listOf("ENDED" to 2500), states())
+        clock.advance(30.days)
+        server.friends.cleanUp()
+        assertEquals(emptyList(), states())
+    }
+
     // P-046.
 
     /** Each reason gives the same answers to each later action of the sender. */

@@ -247,13 +247,16 @@ internal object FriendStore {
     /**
      * Stores the end of all expired records, and deletes the old markers and the expired invites. It skips the rows that
      * another transaction uses, so it never waits. The next run gets them.
+     *
+     * @return true when a batch was full, so more rows can be there
      */
-    fun cleanUp(now: Instant) {
+    fun cleanUp(now: Instant): Boolean {
         val expired = lockFree(FriendshipTable.expiresAt lessEq now.toSql())
         FriendshipTable.update({ FriendshipTable.id inList expired }) { it.setExpired() }
         val old = lockFree(FriendshipTable.endedAt lessEq (now - END_MARKER_LIFETIME).toSql())
         FriendshipTable.deleteWhere { FriendshipTable.id inList old }
         FriendInviteTable.deleteWhere { expiresAt lessEq now.toSql() }
+        return expired.size == CLEANUP_BATCH || old.size == CLEANUP_BATCH
     }
 
     private fun lockFree(condition: Op<Boolean>): List<Uuid> {
