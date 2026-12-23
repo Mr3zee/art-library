@@ -42,6 +42,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
@@ -274,9 +275,11 @@ class SharedLibraryServiceTest {
         val request = ReadSharedLibraryRequest { friendshipId = ByteString(id.toByteArray()); readerUserName = "eve" }
         val time = measureTime {
             val end = assertFailsWith<FederationException> {
-                libraries.readLibrary(eve.caller, request).collect {
-                    assertTrue(memory.usedMib in 1..7, "${memory.usedMib}")
-                    awaitCancellation()
+                withTimeout(20.seconds) {
+                    libraries.readLibrary(eve.caller, request).collect {
+                        assertTrue(memory.usedMib in 1..7, "${memory.usedMib}")
+                        awaitCancellation()
+                    }
                 }
             }
             assertEquals(FederationError.ABORTED, end.error)

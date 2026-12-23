@@ -2114,7 +2114,7 @@ The suites don't compare these values, and they are different in memory:
 
 ### F8 and F10: limits
 
-- One book with many long reviews can be larger than one page. The next page continues it with `continued_reads`.
+- One book with many long reviews can be larger than one page. The next page continues it with `more_reads`.
 - A focus change and several tabs cause many reads. Answers with `unchanged` have their own limit.
 - `RESOURCE_EXHAUSTED` has two reasons: `LIBRARY_TOO_LARGE` and `RATE_LIMITED`.
 - The largest valid first message has 2,000 shelves and 100 statuses. The test with the largest valid answer checks it.

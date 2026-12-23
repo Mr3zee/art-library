@@ -547,6 +547,29 @@ class FederationCallTest {
         }
     }
 
+    /** The messages are small enough each. The common budget has enough memory for both. */
+    @Test
+    fun limitsTheMemoryOfOneAnswer() {
+        val services = TestServices(library = flow { repeat(2) { emit(TestServices.message(1, padding = 1_000)) } })
+        val memory = MemoryBudget(1_000_000)
+        instance(services).use { instance ->
+            TlsProxy(instance.port).use { proxy ->
+                for ((limit, isAccepted) in listOf(20_000L to false, 30_000L to true)) {
+                    withClient(testClient(proxy.port, limits = { FederationLimits.of(it).copy(answerMemory = limit) }, memory = memory)) { client ->
+                        val answer = runCatching {
+                            signer.call(RECEIVER, receiverKey.publicKey) {
+                                client.withService<SharedLibraryService>().readSharedLibrary(request).toList()
+                            }
+                        }
+                        assertEquals(isAccepted, answer.isSuccess, "$answer")
+                        if (!isAccepted) assertFalse(assertIs<FederationCallException>(answer.exceptionOrNull()).isSigned)
+                        assertEquals(1_000_000, memory.free)
+                    }
+                }
+            }
+        }
+    }
+
     @Test
     fun endsAnAnswerAboveTheLimitsAtTheServer() {
         val services = TestServices(library = flow { repeat(5_000) { emit(TestServices.message(it)) } })
