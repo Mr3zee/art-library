@@ -22,4 +22,5 @@ dependencies {
     testImplementation(projects.shared.client)
     testImplementation(libs.logback.classic)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.opentelemetry.sdk.testing)
 }

@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.gateway.friends.INSTANCE_DOCUMENT_PATH
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
@@ -48,7 +49,7 @@ private val PAGE_POLICY = listOf(
 
 internal val SecurityHeaders = createApplicationPlugin("SecurityHeaders") {
     onCall { call ->
-        val policy = if (isApiPath(call.request.path())) API_POLICY else PAGE_POLICY
+        val policy = if (isDataPath(call.request.path())) API_POLICY else PAGE_POLICY
         call.response.headers.run {
             append("Content-Security-Policy", policy)
             append("Cross-Origin-Opener-Policy", "same-origin")
@@ -60,11 +61,13 @@ internal val SecurityHeaders = createApplicationPlugin("SecurityHeaders") {
         }
     }
     onCallRespond { call ->
-        if (isApiPath(call.request.path()) && HttpHeaders.CacheControl !in call.response.headers) {
+        if (isDataPath(call.request.path()) && HttpHeaders.CacheControl !in call.response.headers) {
             call.response.headers.append(HttpHeaders.CacheControl, "no-store")
         }
     }
 }
+
+private fun isDataPath(path: String): Boolean = isApiPath(path) || path == INSTANCE_DOCUMENT_PATH
 
 internal fun isApiPath(path: String): Boolean = firstSegment(path) == "api"
 

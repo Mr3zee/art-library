@@ -4,9 +4,11 @@ import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.common.grpcServer
+import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.gateway.Gateway
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
+import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.opentelemetry.api.OpenTelemetry
@@ -18,16 +20,18 @@ internal class RunningGateway(
     library: LibraryService,
     accounts: AccountService,
     limits: TimeLimits = TimeLimits(),
+    visits: VisitService = unused(),
 ) : AutoCloseable {
     private val services = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
             registerService<CatalogService> { catalog }
             registerService<LibraryService> { library }
             registerService<AccountService> { accounts }
+            registerService<VisitService> { visits }
         }
     }.start()
     private val gateway = "$LOOPBACK:${services.port}".let { address ->
-        Gateway.start(GatewayConfig(LOOPBACK, port = 0, address, address), OpenTelemetry.noop(), limits)
+        Gateway.start(GatewayConfig(LOOPBACK, port = 0, address, address, federationAddress = address), OpenTelemetry.noop(), limits)
     }
 
     val port = gateway.port

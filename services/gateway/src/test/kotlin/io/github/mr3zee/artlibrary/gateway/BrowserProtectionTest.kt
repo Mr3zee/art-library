@@ -21,16 +21,19 @@ import kotlin.test.assertNull
 class BrowserProtectionTest {
     /** The routes that work without a session. A new route needs a session, unless this list has it. */
     private val open = setOf(
-        "GET /api/v1/health", "GET /api/v1/ready", "GET /api/v1/instance",
+        "GET /api/v1/health", "GET /api/v1/ready", "GET /api/v1/instance", "GET /.well-known/art-library",
         "POST /api/v1/auth/register", "POST /api/v1/auth/login", "POST /api/v1/auth/logout",
     )
+
+    private val unusedBackends =
+        Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
 
     /** Each route of the gateway as `METHOD path`. A path parameter has the value `x`. */
     private val routes: List<String> by lazy {
         lateinit var nodes: List<RoutingNode>
         testApplication {
             application {
-                gatewayModule(Backends(unused(), unused(), unused(), emptyMap()), testConfig, OpenTelemetry.noop())
+                gatewayModule(unusedBackends, testConfig, OpenTelemetry.noop())
                 nodes = routing {}.getAllRoutes()
             }
             startApplication()
@@ -43,8 +46,9 @@ class BrowserProtectionTest {
 
     @Test
     fun findsAllRoutes() {
-        // The number of rows in the HTTP tables of `docs/architecture.md`, and the two health routes.
-        assertEquals(34, routes.size, routes.joinToString("\n"))
+        // The number of rows in the HTTP tables of `docs/architecture.md`, the document of the instance, and the two health
+        // routes. The routes of the administrator for the federation don't exist yet.
+        assertEquals(50, routes.size, routes.joinToString("\n"))
         assertEquals(emptySet(), open - routes.toSet())
     }
 

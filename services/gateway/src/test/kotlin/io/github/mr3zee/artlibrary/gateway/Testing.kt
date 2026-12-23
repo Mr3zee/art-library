@@ -6,11 +6,15 @@ import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.friends.v1.FriendsService
+import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
+import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -84,11 +88,17 @@ internal fun testGateway(
     health: Map<String, Health> = emptyMap(),
     config: GatewayConfig = testConfig,
     limits: TimeLimits = TimeLimits(),
+    sharing: SharingService = unused(),
+    friends: FriendsService = unused(),
+    visits: VisitService = unused(),
+    instanceSettings: InstanceSettingsService = unused(),
+    telemetry: OpenTelemetry = OpenTelemetry.noop(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
-        gatewayModule(Backends(catalog, library, accounts, health), config, OpenTelemetry.noop(), limits)
+        val backends = Backends(catalog, library, accounts, sharing, friends, visits, instanceSettings, health)
+        gatewayModule(backends, config, telemetry, limits)
         routing { extraRoutes() }
     }
     test()

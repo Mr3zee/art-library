@@ -22,11 +22,13 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 
 /**
- * The time limits of a request. Each one is shorter than the limit of the client, which is 15 seconds, or 60 seconds
- * for the upload of a cover. So the gateway changes nothing after the client stopped waiting.
+ * The time limits of a request. Each one is shorter than the limit of the client, which is 15 seconds, 60 seconds for the
+ * upload of a cover, or 35 seconds for a visit. So the gateway changes nothing after the client stopped waiting.
  *
  * @property request from the start of the request to the end of the last call to a service
  * @property upload the same limit for the upload of a cover
+ * @property visit the same limit for the library of a friend. It covers the complete stream.
+ * @property friendCover the time until the first message of a friend's cover. The other messages have the limit of [grpcStream].
  * @property body for the body of a request
  * @property uploadBody for the image in the upload of a cover
  * @property rest for the rest of a body that the gateway doesn't need, for example after an error
@@ -36,6 +38,8 @@ import kotlin.time.TimeSource
 internal class TimeLimits(
     val request: Duration = 13.seconds,
     val upload: Duration = 55.seconds,
+    val visit: Duration = 32.seconds,
+    val friendCover: Duration = 17.seconds,
     val body: Duration = 10.seconds,
     val uploadBody: Duration = 40.seconds,
     val rest: Duration = 10.seconds,

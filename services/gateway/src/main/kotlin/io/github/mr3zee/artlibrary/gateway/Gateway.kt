@@ -7,6 +7,10 @@ import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
 import io.github.mr3zee.artlibrary.gateway.auth.withSession
 import io.github.mr3zee.artlibrary.gateway.books.booksRoutes
 import io.github.mr3zee.artlibrary.gateway.covers.coverRoutes
+import io.github.mr3zee.artlibrary.gateway.friends.friendsRoutes
+import io.github.mr3zee.artlibrary.gateway.friends.instanceDocumentRoute
+import io.github.mr3zee.artlibrary.gateway.friends.sharingRoutes
+import io.github.mr3zee.artlibrary.gateway.friends.visitRoutes
 import io.github.mr3zee.artlibrary.gateway.library.libraryRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
@@ -15,12 +19,14 @@ import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
 import io.ktor.server.netty.Netty
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.ktor.server.request.path
 import io.ktor.server.routing.route
 import io.ktor.server.routing.routing
 import io.netty.channel.ChannelHandlerContext
 import io.netty.handler.timeout.IdleStateEvent
 import io.netty.handler.timeout.IdleStateHandler
 import io.opentelemetry.api.OpenTelemetry
+import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.instrumentation.ktor.v3_0.KtorServerTelemetry
 import kotlinx.coroutines.runBlocking
 import org.slf4j.LoggerFactory
@@ -75,6 +81,8 @@ class Gateway private constructor(
     }
 }
 
+private val urlPath = AttributeKey.stringKey("url.path")
+
 /** @param config only [GatewayConfig.publicUrl] and [GatewayConfig.webDir] have an effect */
 internal fun Application.gatewayModule(
     backends: Backends,
@@ -86,7 +94,10 @@ internal fun Application.gatewayModule(
     timeLimits = limits
     limitRequestTime(limits)
     // The first plugin, so that the logs of the other plugins have the trace ID.
-    install(KtorServerTelemetry) { setOpenTelemetry(telemetry) }
+    install(KtorServerTelemetry) {
+        setOpenTelemetry(telemetry)
+        attributesExtractor { onStart { attributes.put(urlPath, loggedPath(request.path())) } }
+    }
     install(SecurityHeaders)
     installApiErrors(cookie)
     install(CrossSiteProtection)
@@ -99,8 +110,12 @@ internal fun Application.gatewayModule(
                 libraryRoutes(backends.library, backends.catalog)
                 booksRoutes(backends.catalog)
                 coverRoutes(backends.catalog)
+                sharingRoutes(backends.sharing)
+                friendsRoutes(backends.friends, config.publicUrl)
+                visitRoutes(backends.visits)
             }
         }
+        instanceDocumentRoute(backends.instanceSettings, backends.accounts)
         config.webDir?.let(::webApp)
     }
 }

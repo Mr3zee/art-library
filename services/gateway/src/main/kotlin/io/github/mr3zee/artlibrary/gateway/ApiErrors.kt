@@ -47,7 +47,7 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
             if (call.response.isCommitted) throw e
             if (e.status.value >= 500) {
                 val request = call.request
-                call.application.log.warn("{} {} failed: {}", request.httpMethod.value, request.path(), e.status, e)
+                call.application.log.warn("{} {} failed: {}", request.httpMethod.value, loggedPath(request.path()), e.status, e)
             }
             if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
             call.respond(e.status, ApiError(e.code, e.message))
@@ -81,6 +81,15 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
             if (content is HttpStatusCodeContent) call.respondUnsupportedMediaType()
         }
     }
+}
+
+/**
+ * The path for the logs and the traces. A path under `/friends` loses its IDs, because a line with the ID of a friend and the
+ * time shows a visit (P-049).
+ */
+internal fun loggedPath(path: String): String {
+    val segments = path.split('/').filter { it.isNotEmpty() }
+    return if (segments.size > 3 && segments.take(3) == listOf("api", "v1", "friends")) "/api/v1/friends/..." else path
 }
 
 private suspend fun ApplicationCall.respondUnsupportedMediaType() =
