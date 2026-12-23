@@ -220,10 +220,8 @@ export class BookField {
       actor.settle(this.floorOf(place))
       return 'stay'
     }
-    if (actor.mode === 'flight') {
-      if (isSamePlace(old, place)) return 'stay'
-      return actor.isRiding ? 'fly' : 'drop'
-    }
+    // A book in front of the shelf gets a new way together with the other ones.
+    if (actor.mode === 'flight') return isSamePlace(old, place) ? 'stay' : 'fly'
     return old.area === place.area && old.board === place.board ? 'slide' : 'fly'
   }
 

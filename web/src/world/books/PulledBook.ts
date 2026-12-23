@@ -299,7 +299,7 @@ export class PulledBook {
       if (this.cover.value < 0.1 && !this.isEntering) {
         this.way.aim(0)
         if (this.way.value < OUT_WAY + 0.02) {
-          this.isEntering = this.field.isPulledFree(book.itemId, true)
+          this.isEntering = prefersReducedMotion() || this.field.isPulledFree(book.itemId, true)
           if (!this.isEntering) this.way.hold(Math.max(this.way.value, OUT_WAY), 0)
         }
       }
