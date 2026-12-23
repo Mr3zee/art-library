@@ -1,10 +1,5 @@
 package io.github.mr3zee.artlibrary.client.friends
 
-import io.github.mr3zee.artlibrary.api.federation.AccountFederation
-import io.github.mr3zee.artlibrary.api.federation.FederationMode
-import io.github.mr3zee.artlibrary.api.federation.FederationSettings
-import io.github.mr3zee.artlibrary.api.federation.RuleList
-import io.github.mr3zee.artlibrary.api.federation.SelfTestReport
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.FriendInvite
 import io.github.mr3zee.artlibrary.api.friends.Friends
@@ -14,7 +9,6 @@ import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.GatewayException
-import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
 
 /** Sends no request. The status tells the caller that nothing changed. */
 private fun notImplemented(): Nothing =
@@ -41,16 +35,4 @@ internal object HttpSharingApi : SharingApi {
     override suspend fun getSharing(): SharingSettings = notImplemented()
     override suspend fun setSwitches(switches: SharingSwitches): SharingSettings = notImplemented()
     override suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange = notImplemented()
-}
-
-internal object HttpFederationAdminApi : FederationAdminApi {
-    override suspend fun getSettings(): FederationSettings = notImplemented()
-    override suspend fun setMode(mode: FederationMode): FederationSettings = notImplemented()
-    override suspend fun addRule(list: RuleList, pattern: String): FederationSettings = notImplemented()
-    override suspend fun removeRule(ruleId: String): FederationSettings = notImplemented()
-    override suspend fun getAccounts(): List<AccountFederation> = notImplemented()
-    override suspend fun setAccountEnabled(accountId: String, enabled: Boolean): List<AccountFederation> = notImplemented()
-    override suspend fun rotateKey(): FederationSettings = notImplemented()
-    override suspend fun confirmKeyBackup(keyId: String): FederationSettings = notImplemented()
-    override suspend fun runSelfTest(): SelfTestReport = notImplemented()
 }

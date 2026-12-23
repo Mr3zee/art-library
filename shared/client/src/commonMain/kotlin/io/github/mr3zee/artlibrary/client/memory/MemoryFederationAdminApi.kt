@@ -102,11 +102,12 @@ internal class MemoryFederationAdminApi(
             val document = """{"version":1,"domain":"${friends.ownDomain}","keys":[{"public_key":"demo"}]}"""
             InstanceKey(id, backupConfirmed = id == savedKeyId, document = document)
         }
-        val known = friends.records.mapNotNull { it.address.domain }.distinct().sorted().map { domain ->
+        val active = friends.records.filter { it.state == FriendshipState.ACTIVE }
+        val known = active.mapNotNull { it.address.domain }.distinct().sorted().map { domain ->
             KnownInstance(
                 domain = domain,
                 reachability = if (friends.instances.isOnline(domain)) Reachability.REACHABLE else Reachability.NOT_REACHABLE,
-                newLock = friends.records.any { it.address.domain == domain && it.keyId != friends.instances.keyId(domain) },
+                newLock = active.any { it.address.domain == domain && it.keyId != friends.instances.keyId(domain) },
             )
         }
         return FederationSettings(friends.ownDomain, friends.mode, key, friends.rules.toList(), known)

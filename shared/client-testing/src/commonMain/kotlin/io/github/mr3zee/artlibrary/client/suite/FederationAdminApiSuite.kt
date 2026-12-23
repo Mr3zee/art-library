@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationSettings
@@ -37,10 +38,24 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
 
     @Test
     fun onlyAdministratorHasAccess() = test {
+        val before = federation.addRule(RuleList.BLOCK, "b.example")
+        val ann = gateway.auth.me().id
         register("bob")
-        assertError(403, ApiErrorCode.FORBIDDEN) { federation.getSettings() }
-        assertError(403, ApiErrorCode.FORBIDDEN) { federation.getAccounts() }
-        assertError(403, ApiErrorCode.FORBIDDEN) { federation.setMode(FederationMode.OFF) }
+        val calls = listOf<suspend () -> Unit>(
+            { federation.getSettings() },
+            { federation.setMode(FederationMode.OFF) },
+            { federation.addRule(RuleList.BLOCK, "c.example") },
+            { federation.removeRule(before.rules.single().id) },
+            { federation.getAccounts() },
+            { federation.setAccountEnabled(ann, false) },
+            { federation.rotateKey() },
+            { federation.confirmKeyBackup(before.key?.id.orEmpty()) },
+            { federation.runSelfTest() },
+        )
+        for (call in calls) assertError(403, ApiErrorCode.FORBIDDEN, call)
+        gateway.auth.login(LoginRequest("ann", "correct horse"))
+        assertEquals(before, federation.getSettings())
+        assertTrue(federation.getAccounts().all { it.enabled })
     }
 
     @Test
@@ -88,6 +103,8 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
 
         federation.setMode(FederationMode.OFF)
         assertContact(false, "lee@b.example")
+        // A second request changes nothing, but the rules of the administrator apply first.
+        assertContact(false, "kim@b.example")
         assertFalse(gateway.friends.getFriends().otherInstancesAllowed)
         gateway.friends.sendRequest("bob")
     }

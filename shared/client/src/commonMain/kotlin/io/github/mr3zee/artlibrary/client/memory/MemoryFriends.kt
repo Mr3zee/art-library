@@ -206,9 +206,13 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
             record != null && lock != null -> addRequestLetter(account.id, sender, senderName)
             hasInvite -> {
                 invites.remove(code)
-                records.remove(record)
                 removeRequestLetters(account.id, sender)
-                accept(newRecord(account.id, sender, FriendshipState.RECEIVED, senderName))
+                // An own request keeps its ID. A friend who asks again starts a new friendship.
+                if (record?.isFriend == true) records.remove(record)
+                val request = record?.takeIf { !it.isFriend }
+                    ?: newRecord(account.id, sender, FriendshipState.RECEIVED, senderName)
+                request.displayName = senderName
+                accept(request)
                 letters += newLetter(account.id, LetterKind.INVITE_USED, sender, senderName, expiresAt = null)
             }
 
@@ -253,9 +257,10 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         } else if (letter != null) {
             val old = record(accountId, address)
             if (old?.isFriend != true && old?.state != FriendshipState.SENT) checkFriendLimit(accountId)
+            val id = if (old?.state == FriendshipState.SENT) old.id else letter.id
             letters.remove(letter)
             records.remove(old)
-            accept(newRecord(accountId, address, FriendshipState.RECEIVED, letter.displayName))
+            accept(newRecord(accountId, address, FriendshipState.RECEIVED, letter.displayName, id))
         }
     }
 
@@ -390,10 +395,16 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         state.nextId("letter"), state.nextNumber(), accountId, kind, address, displayName, state.clock.now(), expiresAt,
     )
 
-    fun newRecord(accountId: String, address: FriendAddress, start: FriendshipState, displayName: String): FriendRecord {
+    fun newRecord(
+        accountId: String,
+        address: FriendAddress,
+        start: FriendshipState,
+        displayName: String,
+        id: String = state.nextId("friend"),
+    ): FriendRecord {
         val now = state.clock.now()
         return FriendRecord(
-            id = state.nextId("friend"),
+            id = id,
             number = state.nextNumber(),
             accountId = accountId,
             address = address,

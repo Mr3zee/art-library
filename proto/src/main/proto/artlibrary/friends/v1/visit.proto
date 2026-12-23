@@ -14,6 +14,11 @@ import "artlibrary/federation/v1/shared_library.proto";
 // - The service checked an answer of another instance completely before it sends the first message: the signature, the
 //   structure, and each value. For a friend on this instance, it builds the answer from `SharingService.GetSharedLibrary`
 //   and `CatalogService.GetEditions`.
+// - An item with an edition in `GetEditionsResponse.missing_ids` isn't in the answer: not in the batches, not in a list, and
+//   not in `item_count`. A custom status that only this item has is absent too. The service logs an error. The visitor
+//   sees no placeholder.
+// - The limits of the contract between instances for the number of shelves, items, statuses, and reads, and for the size of
+//   the complete library, apply to a friend on this instance too. They count only the visible data.
 // - The service stores nothing of an answer, except the display name of the owner. It logs no visit (P-049).
 service VisitService {
   // Returns the room of a friend. The gateway waits for 32 seconds.
@@ -21,7 +26,21 @@ service VisitService {
   // The stream has one of these forms:
   // - A `header`, then the batches. The room is open.
   // - Only a `header` with `unchanged`. The room that the visitor sees is confirmed.
-  // - Only `closed`. The room doesn't open, or it closes.
+  // - `closed` as the only message, or after a `header` and any number of batches. The room doesn't open, or it closes.
+  //   `closed` discards everything before it and is always the last message.
+  //
+  // The answer is complete only when the stream ends with OK. The gateway holds it until then and sends no part of it to
+  // the browser before.
+  //
+  // Before each message, the service checks the access again:
+  // - The friendship ended, for each reason: `closed` with NOT_FRIENDS. A removal and a block look the same.
+  // - The friendship is with another instance, and a new lock or a rule of the own administrator paused it: `closed` with
+  //   PAUSED. The federation switch of an account has no effect on friends on this instance.
+  // - The friend is on this instance, and `GetSharingCounter` returns another value than at the start: the service calls
+  //   GetSharedLibrary again and compares `version`. The same version: the stream continues, because the visitor can't
+  //   see the change. Another version: `closed` with CHANGED.
+  // - The friend is on another instance: that instance made the same checks, see `ReadSharedLibrary`. After its ABORTED, the
+  //   service reads one more time before it sends the first message.
   //
   // The call confirms an open room too (the visit refresh). The app asks at least every 5 minutes with the
   // `known_version`, and closes the room when it can't get a confirmation. "Takes effect at once" in docs/federation.md
@@ -39,7 +58,11 @@ service VisitService {
   // Returns the cover of one visible item. The first message is `header`. All other messages are `chunk`. The cover comes
   // from the instance of the owner in each call. The gateway waits for 17 seconds.
   //
-  // Errors. Each one comes before the first message:
+  // Before each chunk, the service checks that the friendship is active and not paused, and that the friend still shows the
+  // item. Otherwise the stream ends with ABORTED for each reason. The gateway then breaks the answer to the browser, so
+  // the browser doesn't keep an incomplete image.
+  //
+  // Errors. Each one except ABORTED comes before the first message:
   // - NOT_FOUND: the account has no such friend, the friend shows no item with this ID, or the item has no cover. The
   //   description is the same in all cases.
   // - FAILED_PRECONDITION: the friendship is paused.
@@ -81,6 +104,9 @@ enum RoomClosedReason {
   ROOM_CLOSED_REASON_INCOMPATIBLE = 4;
   // The library breaks a limit of the contract. A retry doesn't help.
   ROOM_CLOSED_REASON_TOO_LARGE = 5;
+  // Only after a `header`: the visible data of a friend on this instance changed during the stream. The gateway calls one
+  // more time, when the time limit of the request allows it. After a second CHANGED, it handles it like OFFLINE.
+  ROOM_CLOSED_REASON_CHANGED = 6;
 }
 
 message ReadFriendCoverRequest {

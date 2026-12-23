@@ -75,7 +75,7 @@ internal class MemoryVisitApi(
         val record = friends.records.find { it.accountId == accountId && it.id == friendId }
             ?.takeIf { it.state == FriendshipState.ACTIVE } ?: notFriends()
         val library = if (record.address.domain == null) {
-            state.visibleLibrary(state.accounts.getValue(record.address.userName), friends)
+            state.visibleLibrary(state.accounts.getValue(record.address.userName), friends).also { it.checkLimits() }
         } else {
             readRemote(record)
         }
@@ -124,6 +124,13 @@ internal class MemoryVisitApi(
     private fun offline(): Nothing = fail(503, ApiErrorCode.FRIEND_OFFLINE, "Nobody answers the door. Try again later.")
 }
 
+/** The limits of `artlibrary.federation.v1`. They count only the visible data, also for a friend on this instance. */
+private fun VisitedLibrary.checkLimits() {
+    if (shelves.size > 500 || items.size > 20_000 || customStatuses.size > 100 || items.any { it.reads.size > 1_000 }) {
+        conflict(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, "This library is too large for a visit.")
+    }
+}
+
 /** Depends on all data that the visitor sees, and on nothing else. */
 private fun VisitedLibrary.version(): String = toString().let { "${it.hashCode()}-${it.reversed().hashCode()}-${it.length}" }
 
@@ -159,6 +166,7 @@ private fun MemoryState.visibleLibrary(owner: MemoryAccount, friends: MemoryFrie
     return owner.library.visible(owner.account.displayName, switches) { editions[it]?.edition }
 }
 
+/** An item without an edition in the catalog is absent everywhere, as a hidden item. */
 internal fun Library.visible(
     ownerName: String,
     switches: SharingSwitches,

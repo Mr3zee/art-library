@@ -46,7 +46,8 @@ service FriendsService {
   //
   // The result depends on the records of the account itself:
   // - None: a new SentRequest, which expires after 30 days.
-  // - A sent request, and the call has no invite: nothing changes. The old expiry stays.
+  // - A sent request, and the call has no invite: nothing changes. The old expiry stays. The rules of the administrator
+  //   apply first, so this case can also be PERMISSION_DENIED.
   // - A sent request, and the call has an invite: a new request replaces it, with a new ID and a new expiry.
   // - A received request that waits, or that the account declined: the call accepts it. The invite isn't used. When
   //   the other user canceled a declined request, the call sends a new one.
@@ -54,6 +55,21 @@ service FriendsService {
   //
   // When the other user is on this instance, a valid invite makes a friendship in this call, and also a request
   // when that user has a sent request to this account. The maker of the invite gets a letter.
+  //
+  // One exception: the maker already has 500 friends and sent requests. Then the call sends a normal request, the invite
+  // stays open, and the sender sees a SentRequest and no error. The maker gets a FRIEND_REQUEST letter.
+  //
+  // When several facts apply, the first one in this list decides:
+  // 1. A value that isn't valid: INVALID_ARGUMENT.
+  // 2. The two users are friends: ALREADY_EXISTS. An accepted request that waits for the other instance: nothing changes.
+  // 3. An own block: FAILED_PRECONDITION.
+  // 4. The rules of the administrator: PERMISSION_DENIED.
+  // 5. A request that the call would accept: ABORTED for a new lock, then RESOURCE_EXHAUSTED for 500 friends, then the
+  //    acceptance.
+  // 6. A sent request, and no invite: nothing changes.
+  // 7. The limits: RESOURCE_EXHAUSTED.
+  // Each fact comes from the data and the rules of the own side. The service looks for the recipient only after all of
+  // them, so neither an error nor the order tells anything about the recipient (P-046).
   //
   // Errors:
   // - INVALID_ARGUMENT: the address isn't valid or is the address of the account, or the invite is malformed.
@@ -76,7 +92,7 @@ service FriendsService {
 
   // Accepts the friend request in a letter. The letter disappears, and the other user becomes a Friend.
   //
-  // For the kind ASKS_AGAIN, the old friendship ends, and a new one starts.
+  // For the kind ASKS_AGAIN, the old friendship ends, and a new one starts. The ID of the old friend is then unknown.
   //
   // Errors:
   // - NOT_FOUND: the account has no letter with this ID. The sender can have canceled the request.
@@ -157,7 +173,9 @@ message Friends {
 }
 
 message Friend {
-  // UUID. A local ID, not the `friendship_id` between the instances. A new friendship has a new ID.
+  // UUID. A local ID, not the `friendship_id` between the instances. After an acceptance, the ID of the SentRequest or
+  // of the Letter stays as the ID of the Friend. When the account has both for one address, the ID of the SentRequest
+  // stays. So CancelRequest can find a request that the other user accepted. After an end, a new request has a new ID.
   string id = 1;
   Address address = 2;
   // 1 to 60 characters. The name at the start of the friendship. Each visit updates it. Show it next to the address and

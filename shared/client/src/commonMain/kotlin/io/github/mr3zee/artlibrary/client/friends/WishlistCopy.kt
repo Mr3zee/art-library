@@ -13,7 +13,11 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.domain.ManualEdition
+import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
+import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.isSameTitle
+import io.github.mr3zee.artlibrary.domain.validateManualEdition
 
 sealed interface CopyResult {
     /** The copy is on the cart. Apply [AddItemResponse.change] to the own library. */
@@ -98,19 +102,33 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi)
 private fun BookEdition.isSameSource(book: VisitedEdition): Boolean =
     source == book.sourceKey?.source && sourceKey == book.sourceKey?.key && isSameTitle(title, book.title)
 
-private fun BookEdition.isSameText(book: VisitedEdition): Boolean =
-    source == BookSource.MANUAL && isSameTitle(title, book.title) && authors == book.authors && isbn13 == book.isbn13
+private fun BookEdition.isSameText(book: VisitedEdition): Boolean {
+    // The own edition has only the values that the own rules accept.
+    val text = book.toManual()
+    return source == BookSource.MANUAL && isSameTitle(title, text.title) && authors == text.authors && isbn13 == text.isbn13
+}
 
+/**
+ * Omits each optional value that the own rules reject, for example 30,000 pages or an ISBN with a wrong check digit. The
+ * limits of the contract between instances are wider, and the visitor can't correct a value of a friend.
+ */
 private fun VisitedEdition.toManual() = ManualBookRequest(
     title = title,
-    subtitle = subtitle,
-    authors = authors,
-    publisher = publisher,
-    publishDate = publishDate,
-    pageCount = pageCount,
-    language = language,
-    heightMm = heightMm,
-    widthMm = widthMm,
-    thicknessMm = thicknessMm,
-    isbn13 = isbn13,
+    subtitle = subtitle.ifAccepted { copy(subtitle = it) },
+    authors = authors.map { it.trim() }.filter { it.isNotEmpty() && isAccepted { copy(authors = listOf(it)) } }
+        .take(ManualEditionLimits.MAX_AUTHORS),
+    publisher = publisher.ifAccepted { copy(publisher = it) },
+    publishDate = publishDate.ifAccepted { copy(publishDate = it) },
+    pageCount = pageCount.ifAccepted { copy(pageCount = it) },
+    language = language.ifAccepted { copy(language = it) },
+    heightMm = heightMm.ifAccepted { copy(heightMm = it) },
+    widthMm = widthMm.ifAccepted { copy(widthMm = it) },
+    thicknessMm = thicknessMm.ifAccepted { copy(thicknessMm = it) },
+    isbn13 = isbn13.ifAccepted { copy(isbn13 = it) },
 )
+
+private fun <T : Any> T?.ifAccepted(set: ManualEdition.(T) -> ManualEdition): T? = this?.takeIf { isAccepted { set(it) } }
+
+/** Checks one value with the title of an empty edition. */
+private fun isAccepted(set: ManualEdition.() -> ManualEdition): Boolean =
+    validateManualEdition(ManualEdition(title = "T").set()) is Validation.Valid

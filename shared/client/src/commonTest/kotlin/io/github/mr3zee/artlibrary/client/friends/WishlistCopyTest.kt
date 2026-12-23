@@ -62,6 +62,27 @@ class WishlistCopyTest {
         assertCopied(BookSource.MANUAL, VisitedEdition("Another book", sourceKey = malformed))
     }
 
+    /** The limits between instances are wider than the own limits, and a hostile library can send any value. */
+    @Test
+    fun omitsValuesThatTheOwnRulesReject() = runTest {
+        val book = VisitedEdition(
+            title = "Large book",
+            authors = listOf("Author", "a".repeat(201)),
+            publisher = "Publisher",
+            publishDate = "in spring",
+            pageCount = 30_000,
+            language = "English",
+            heightMm = 0,
+            widthMm = 120,
+            isbn13 = "9780441172710",
+        )
+        val copy = assertCopied(BookSource.MANUAL, book)
+        assertEquals(listOf("Author"), copy.authors)
+        assertEquals("Publisher" to 120, copy.publisher to copy.widthMm)
+        assertEquals(listOf(null, null, null, null, null), listOf(copy.publishDate, copy.pageCount, copy.language, copy.heightMm, copy.isbn13))
+        assertEquals(CopyResult.AlreadyInLibrary, copy(book))
+    }
+
     @Test
     fun makesNoTextCopyWhileTheSourceIsDown() = runTest {
         val down = object : BooksApi by gateway.books {

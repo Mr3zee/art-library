@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.friends.Friend
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
@@ -170,10 +171,41 @@ class SimulatedInstancesTest {
         assertEquals(0, accepted.letters.size + accepted.sentRequests.size)
     }
 
+    /** The order of the checks in the comment of `SendRequest`. */
+    @Test
+    fun ownRecordsComeBeforeTheRulesOfTheAdministrator() = runTest {
+        befriendKim()
+        gateway.friends.sendRequest("ada@b.example")
+        gateway.friends.addBlock(BlockTarget.Address("eve@b.example"))
+        gateway.federation.setMode(FederationMode.OFF)
+        assertError(409, ApiErrorCode.ALREADY_FRIENDS) { gateway.friends.sendRequest(kim) }
+        assertError(409, ApiErrorCode.ADDRESS_BLOCKED) { gateway.friends.sendRequest("eve@b.example") }
+        assertError(403, ApiErrorCode.FEDERATION_NOT_ALLOWED) { gateway.friends.sendRequest("ada@b.example") }
+    }
+
+    @Test
+    fun acceptedRequestKeepsItsId() = runTest {
+        others.addUser(kim, "Kim")
+        val request = gateway.friends.sendRequest(kim).sentRequests.single().id
+        others.sendRequest(kim, me, gateway.friends.createInvite().link)
+        assertEquals(request, friend().id)
+        assertError(409, ApiErrorCode.ALREADY_FRIENDS) { gateway.friends.cancelRequest(request) }
+    }
+
+    /** P-052: a request isn't a friendship, so the administrator doesn't see its domain. */
+    @Test
+    fun administratorSeesOnlyDomainsOfFriends() = runTest {
+        others.addUser("lee@c.example", "Lee")
+        others.sendRequest("lee@c.example", me)
+        gateway.friends.sendRequest("ada@d.example")
+        befriendKim()
+        assertEquals(listOf("b.example"), gateway.federation.getSettings().knownInstances.map { it.domain })
+    }
+
     @Test
     fun invitesWorkInBothDirections() = runTest {
         others.addUser(kim, "Kim")
-        val link = assertNotNull(InviteLink.parse(others.createInvite(kim)).valueOrNull())
+        val link = assertNotNull(InviteLink.parse(others.createInvite(kim), ownDomain = "a.example").valueOrNull())
         val ticket = InviteTicket(link.code, link.keyId)
         assertEquals(1, gateway.friends.sendRequest(link.address.toString(), ticket).friends.size)
         gateway.friends.removeFriend(friend().id)
@@ -210,6 +242,12 @@ class SimulatedInstancesTest {
         assertEquals(listOf("oskar@a.example"), state.letters.map { it.address })
         val room = assertNotNull(gateway.visits.visit(state.friends.first().id).library)
         assertEquals(7, room.items.size)
+        // A missing edition is absent everywhere, also from the shelf.
+        val mila = gateway.state.accounts.getValue("mila").library
+        val missing = mila.items.first().editionId
+        val visible = mila.visible("Mila", SharingSwitches.DEFAULT) { id -> gateway.state.editions[id]?.edition?.takeIf { id != missing } }
+        assertEquals(6, visible.items.size)
+        assertEquals(visible.items.map { it.id }, visible.shelves.flatMap { it.itemIds } + visible.cart.orEmpty())
         // The own library is the same with and without friends.
         assertEquals(InMemoryGateway().library.getLibrary(), gateway.library.getLibrary())
     }
