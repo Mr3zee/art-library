@@ -41,8 +41,7 @@ class FederationClients internal constructor(
     private val clock: FederationClock,
 ) {
     constructor(telemetry: OpenTelemetry, extraAuthorities: List<X509Certificate> = emptyList()) : this(
-        telemetry, extraAuthorities, FederationLimits::of, MemoryBudget(FederationLimits.HELD_ANSWER_BYTES),
-        FederationClock.System,
+        telemetry, extraAuthorities, FederationLimits::of, MemoryBudget(FederationLimits.HELD_ANSWER_BYTES, FederationLimits.HELD_ANSWER_BYTES_OF_OWNER), FederationClock.System,
     )
 
     private val trust = trustManager(extraAuthorities)

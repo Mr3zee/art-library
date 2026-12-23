@@ -54,6 +54,7 @@ class RequestSigner internal constructor(
         val binding = AnswerBinding(ownDomain, destination, path, nonce)
         SignedRequest(
             headers = request.toMetadata(),
+            owner = destination.registrable,
             namesAnotherKey = { binding.namesAnotherKey(expectedKey, it) },
             verify = { answer, trailers -> binding.isSigned(expectedKey, answer, trailers) },
         )

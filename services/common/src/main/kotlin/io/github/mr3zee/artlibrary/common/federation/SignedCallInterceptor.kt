@@ -27,11 +27,13 @@ internal fun interface CallSigner {
 
 /**
  * @property headers the headers with the signature
+ * @property owner the registrable domain of the other instance, for its part of the memory
  * @property namesAnotherKey tells if the trailers have the ID of another key of the other instance
  * @property verify tells if the trailers have a valid signature of the answer
  */
 internal class SignedRequest(
     val headers: Metadata,
+    val owner: String = "",
     val namesAnotherKey: (trailers: Metadata) -> Boolean = { false },
     val verify: (answer: AnswerSummary, trailers: Metadata) -> Boolean,
 )
@@ -105,10 +107,14 @@ private class SignedClientCall<Request, Response>(
     private var verified: VerifiedAnswer? = null
     private var isEnded = false
 
-    /** The part of [memory] that this call holds. */
+    /** The part of [memory] that this call holds for [owner]. */
     private var reserved = 0L
+    private var owner = ""
 
-    private class VerifiedAnswer(val messages: ArrayDeque<ByteArray>, val status: Status, val trailers: Metadata)
+    /** @property memory the reserved bytes for this message */
+    private class HeldMessage(val bytes: ByteArray, val memory: Long)
+
+    private class VerifiedAnswer(val messages: ArrayDeque<HeldMessage>, val status: Status, val trailers: Metadata)
 
     override fun start(listener: Listener<Response>, headers: Metadata) = sequential.execute {
         this.listener = listener
@@ -123,6 +129,7 @@ private class SignedClientCall<Request, Response>(
             check(!isStarted) { "A call between instances has one request message." }
             if (isEnded) return@execute
             isStarted = true
+            owner = request.owner
             headers.merge(request.headers)
             call.start(AnswerListener(request), headers)
             call.request(1)
@@ -149,10 +156,10 @@ private class SignedClientCall<Request, Response>(
         val answer = verified ?: return
         while (demand > 0 && !isEnded) {
             val message = answer.messages.removeFirstOrNull() ?: break
-            release(message.size.toLong())
+            release(message.memory)
             demand--
             val parsed = try {
-                method.parseResponse(message.inputStream())
+                method.parseResponse(message.bytes.inputStream())
             } catch (e: Exception) {
                 log.debug("A signed answer isn't a valid message", e)
                 return endUnverified(Status.INTERNAL, answer.trailers)
@@ -168,7 +175,7 @@ private class SignedClientCall<Request, Response>(
 
     private fun release(bytes: Long) {
         reserved -= bytes
-        memory.release(bytes)
+        memory.release(bytes, owner)
     }
 
     private fun end(status: Status, trailers: Metadata) {
@@ -183,7 +190,7 @@ private class SignedClientCall<Request, Response>(
     }
 
     private inner class AnswerListener(private val request: SignedRequest) : Listener<ByteArray>() {
-        private val messages = ArrayDeque<ByteArray>()
+        private val messages = ArrayDeque<HeldMessage>()
         private val digest = AnswerDigest()
         private var size = 0L
         private var cancelTimer: () -> Unit = {}
@@ -207,10 +214,11 @@ private class SignedClientCall<Request, Response>(
             if (size > limit.answerBytes || messages.size == limit.answerMessages) {
                 return@execute fail(Status.RESOURCE_EXHAUSTED)
             }
-            if (!memory.tryReserve(message.size.toLong())) return@execute fail(Status.RESOURCE_EXHAUSTED)
-            reserved += message.size
+            val needed = limit.memoryOf(message) ?: return@execute fail(Status.INTERNAL)
+            if (!memory.tryReserve(needed, owner)) return@execute fail(Status.RESOURCE_EXHAUSTED)
+            reserved += needed
             digest.add(message)
-            messages += message
+            messages += HeldMessage(message, needed)
             limit.timeBetweenMessages?.let { time ->
                 cancelTimer = clock.schedule(time) { sequential.execute { fail(Status.DEADLINE_EXCEEDED) } }
             }

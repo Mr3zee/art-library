@@ -12,6 +12,7 @@ internal const val FEDERATION_PACKAGE = "artlibrary.federation.v1"
  * @property time the complete call at the caller, and also the call at the receiver
  * @property answerBytes all messages of the answer together, after the decompression
  * @property timeBetweenMessages the time of the caller for the next message after the first one, or `null` without this limit
+ * @property memoryOf the memory of one message at the caller with its parsed objects, or `null` for bytes that aren't a message
  * @property compressed the receiver compresses the answer when the caller accepts it
  */
 internal data class CallLimits(
@@ -20,6 +21,7 @@ internal data class CallLimits(
     val answerMessages: Int,
     val timeBetweenMessages: Duration? = null,
     val compressed: Boolean = false,
+    val memoryOf: (message: ByteArray) -> Long? = { it.size.toLong() },
 )
 
 /**
@@ -49,6 +51,9 @@ internal object FederationLimits {
     /** All answers together that the clients hold. */
     const val HELD_ANSWER_BYTES = 256L * 1024 * 1024
 
+    /** The part of [HELD_ANSWER_BYTES] for the instances of one registrable domain. A library of 20,000 books needs up to 80 MiB. */
+    const val HELD_ANSWER_BYTES_OF_OWNER = 96L * 1024 * 1024
+
     val CONNECTION = ConnectionLimits(idle = 5.minutes, age = 30.minutes, grace = 1.minutes)
     val UNCHECKED = UncheckedLimits(5.seconds, calls = 256)
 
@@ -58,6 +63,7 @@ internal object FederationLimits {
         answerMessages = 4_096,
         timeBetweenMessages = 10.seconds,
         compressed = true,
+        memoryOf = ::memoryOfLibraryAnswer,
     )
 
     /** The messages have some bytes in addition to the image. */
