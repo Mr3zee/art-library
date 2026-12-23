@@ -170,13 +170,13 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
 | All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
-| Browser to gateway, for a visit | 35 seconds |
-| Gateway to `federation`, for a visit | 32 seconds |
+| Browser to gateway, for one page of a visit | 35 seconds |
+| Gateway to `federation`, for one page of a visit | 32 seconds |
 | Gateway to `federation`, for a cover of a friend | 17 seconds |
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
-| Gateway, until the browser read a complete library, the own one or one of a friend | 30 seconds after the last call to a service |
+| Gateway, until the browser read a complete own library or one page of a friend's library | 30 seconds after the last call to a service |
 | Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
 
@@ -187,12 +187,11 @@ change after the browser stopped waiting. These calls return a stream:
 |---|---|
 | Own cover | Each message: 10 seconds |
 | Cover of a friend | The first message: 17 seconds after the start of the request. Each other message: 17 seconds. |
-| Library of a friend | The complete stream, with the second read after a change: 32 seconds after the start of the request |
 
 ### Memory for libraries
 
-The gateway holds the JSON of a complete library until the browser read it. These limits apply to `GET /library`, and
-separately to the libraries of friends:
+The gateway holds the JSON of a complete library, or of one page of a friend's library, until the browser read it. These limits apply to
+`GET /library`, and separately to the pages of friends:
 
 | Limit | Value | Then |
 |---|---|---|
@@ -484,7 +483,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `POST /friends/invites` | | 201 `FriendInvite` | 429 `TOO_MANY_REQUESTS` |
 | `POST /friends/blocks` | `AddBlockRequest` | `Friends` | 400 `INVALID_ADDRESS`, 429 `TOO_MANY_REQUESTS` |
 | `DELETE /friends/blocks/{blockId}` | | `Friends` | 404 `NOT_FOUND` |
-| `GET /friends/{friendId}/library` | Query: `version`, optional | `VisitResponse` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
+| `GET /friends/{friendId}/library` | Query: `version` or `page`, both optional | `VisitPage` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_LOCK_CHECK`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_CHANGED`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
 | `GET /friends/{friendId}/items/{itemId}/cover` | Query: `size`, as for `GET /covers/{key}` | The bytes of the image | 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
@@ -496,11 +495,11 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
   request. `SentRequest` has no field for a reason. Each error comes from the data or the rules of the own side.
 - `{id}` in `PUT /friends/{id}/lock` is the ID of a friend or of a sent request.
 - The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
-- `VisitResponse.library` is absent when `version` is the current one. A `version` that the gateway can't read is an unknown
-  version, not an error. `GET /friends/{friendId}/library` returns
-  `Cache-Control: no-store`.
-- For a visit, the gateway holds the answer of `federation` until the stream ends with OK. `closed` can come after the header.
-  Then the gateway discards everything before it.
+- The first page has `room`: the shelves with their numbers of items. `room` is absent when `version` is the current one. A `version` that the
+  gateway can't read is an unknown version, not an error. `GET /friends/{friendId}/library` returns `Cache-Control: no-store`.
+- Each page except the last one has `nextPage`, the value of `page` for the next request. After 409 `FRIEND_LIBRARY_CHANGED`, start again without
+  `page`. A `page` that the gateway can't read has this answer too. `VisitApi.visit` in `shared/client` does all of this. See
+  [The pages of a visit](federation.md#the-pages-of-a-visit).
 - When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
 - A friend on another instance uses the same routes. `federation` makes the call, checks the answer, and stores nothing of it. The browser never
   contacts the other instance.
@@ -775,8 +774,8 @@ Rules for the modules:
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
   the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
-- `library` checks the limits of the contract between instances for the visible library: 500 shelves, 20,000 items, 1,000
-  reads for one item, and 64 MiB. Above a limit, `GetSharedLibrary` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
+- `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,
+  100 own statuses, and 1,000 reads for one item. Above a limit, `GetSharedOutline` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
 - The tables have no column for the art form. It comes with the second art form.
 
 `catalog` database:

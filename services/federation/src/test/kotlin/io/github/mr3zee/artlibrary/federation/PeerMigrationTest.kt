@@ -51,7 +51,7 @@ class PeerMigrationTest {
             // These endpoints belong to the offered key. So no call for the trusted key goes to them.
             assertEquals(emptyList(), c.pinEndpoints.list)
             assertEquals(listOf("c.example"), c.offeredEndpoints.list.map { "${it.host}" })
-            assertEquals(pinned, c.keys?.current)
+            assertEquals(pinned, c.keys?.pin?.key)
             assertEquals(offered, c.keys?.offered?.key)
             assertEquals(emptyList(), new.endpoints)
         }

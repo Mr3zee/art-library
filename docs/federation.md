@@ -850,15 +850,17 @@ and is responsible for the user name.
 | Headers of a request | 8 KiB. The transport accepts 32 KiB, so larger headers end only their own call. |
 | Message of a request | 64 KiB |
 | Message of a response | 1 MiB |
-| Shared library, complete stream | 64 MiB, and 4,096 messages |
+| One page of a shared library | 1 MiB, 64 messages, 500 items, and 2,500 reads. The memory of the parsed objects is at most 14 MiB, by an estimate before the parser. |
+| Shared library, all pages | 200,000 items, 2,000 shelves, 100 own statuses, and 1,000 reads of one item. These numbers only stop a broken library. |
 | Cover | 8 MiB, and 1,024 messages |
 | Calls at the same time in one connection | 32 |
 | Calls from one instance | 600 in 1 minute |
-| Library reads with a complete answer, for one friendship | 30 in 10 minutes |
+| First pages of a library with a complete answer, for one friendship | 30 in 10 minutes |
+| Later pages of a library, for one friendship | 1,200 in 10 minutes |
 | Library reads with `unchanged`, for one friendship | 120 in 10 minutes |
 | Covers for one friendship | 300 in 1 minute |
-| Library streams at the same time, sent | 4 for one instance. 256 MiB of memory in total, but at most an eighth of the heap. Half of it for one registrable domain. |
-| Answers at the same time, received | 256 MiB of memory in total, but at most an eighth of the heap. 96 MiB for one registrable domain, but at most three quarters of the total. The memory of the parsed objects counts too. |
+| Library pages at the same time, sent | 4 for one instance. 256 MiB of memory in total, but at most an eighth of the heap. Half of it for one registrable domain. A page that the reader doesn't take in 10 seconds ends. |
+| Answers at the same time, received | 256 MiB of memory in total, but at most an eighth of the heap. Half of it for one registrable domain. The memory of the parsed objects counts too, until the check of the answer ends. |
 | Calls at the same time for visits, to the instances of one registrable domain | 4 libraries and 8 covers |
 | Covers of friends on other instances at the same time, for one account | 6 |
 | Friend requests from one registrable domain | 60 in 1 hour |
@@ -911,17 +913,21 @@ and is responsible for the user name.
 | Gateway to `federation`, for a visit | 32 seconds |
 | `federation` to another instance: connect | 5 seconds |
 | `federation` to another instance: load the document | 5 seconds |
-| `ReadSharedLibrary` | 30 seconds in total, 10 seconds between two messages |
+| `ReadSharedLibrary`, one page | 30 seconds in total with the second try, 10 seconds between two messages. The sender ends a page after 10 seconds. |
+| Complete visit | None. Each page has its own limits. |
 | `ReadSharedCover` | 15 seconds in total |
 | All other calls | 10 seconds |
 
-A home server with an upload rate of 10 Mbit/s sends 3 MB in about 3 seconds. The library of 2,000 books without long
-reviews has about 1 to 2 MB (estimate: 500 to 1,000 bytes for each book).
+A home server with an upload rate of 10 Mbit/s sends a page of 384 KiB in about 0.3 seconds. In a test with two complete instances in one
+process, a visit of 50,000 books had 100 pages and took 8 seconds.
 
 ### Retries and delivery
 
-- A read has one retry after `UNAVAILABLE`, `ABORTED`, or an answer without a valid signature, when the time limit
-  allows it. The user can pull the lamp cord for another try.
+- A page has one retry after `UNAVAILABLE` or an answer without a valid signature, when the time limit allows it. The first page also has
+  one after `ABORTED`. The user can pull the lamp cord for another try.
+- After `ABORTED` on a later page, the client starts the visit again, at most 3 times in all. See [The pages of a visit](#the-pages-of-a-visit).
+- A connection gets no new call after a time limit or a transport error on it. HTTP/2 pings find a dead connection in 15 seconds: one ping
+  after 10 seconds without data during a call, and 5 seconds for its answer. No ping goes out without a call. The server allows one ping in 5 seconds.
 - The messages of a friendship go through a table of outgoing messages (an outbox) in the same transaction as the
   change of the record. A worker sends them.
 - All messages of one account to one address keep their order, see [Messages and states](#messages-and-states). An
@@ -1091,15 +1097,15 @@ sequenceDiagram
   participant A as Visitor's instance
   participant B as Owner's instance
   U->>A: Go through the door to a friend
-  A->>B: ReadSharedLibrary, signed
-  Note over B: Checks the signature and the friendship
-  Note over B: Removes hidden books, applies the switches for ratings, dates, reviews, wishlist
-  loop Each message of the stream
-    Note over B: Checks the friendship and the switches again
-    B-->>A: Shelves and books
+  loop Each page, until a page has no token
+    A->>B: ReadSharedLibrary with the token of the page before, signed
+    Note over B: Checks the signature and the friendship, then the token
+    Note over B: Removes hidden books, applies the switches for ratings, dates, reviews, wishlist
+    B-->>A: At most 500 books, signed. The first page also has the shelves.
+    Note over A: Checks the signature of the answer and the values, stores nothing
+    A-->>U: The page
   end
-  Note over A: Checks the signature of the answer and the values, stores nothing
-  A-->>U: The room, read-only
+  Note over U: Puts the pages together: the room, read-only
   U->>A: Open a book
   A->>B: ReadSharedCover
   B-->>A: Cover of a visible book
@@ -1139,20 +1145,41 @@ A private cover photo stays with the owner.
 | 1 | The browser calls `GET /api/v1/friends/{friendId}/library` on its gateway. |
 | 2 | The gateway checks the session and calls `federation` with the account ID and the friend ID. |
 | 3 | `federation` checks its own record, then calls `ReadSharedLibrary` on the other instance. |
-| 4 | The other `federation` checks the signature and the friendship. It gets the filtered library from its `library` service and the editions from its `catalog`. |
-| 5 | The messages return as a stream. The first `federation` checks the signature of the answer and the structure, and gives the complete result to the gateway. |
+| 4 | The other `federation` checks the signature and the friendship. It gets the filtered items of one page from its `library` service and the editions from its `catalog`. |
+| 5 | The messages of the page return as a stream. The first `federation` checks the signature of the answer and the structure, and gives the page to the gateway. |
+| 6 | The browser asks for the next page with `?page=`. `VisitApi.visit` in `shared/client` puts the pages together. |
 
-- A stream needs no page tokens and no stored snapshot, and it has the data of one moment. The room needs all books
-  before it can draw the shelves.
-- The first message has all shelves, so a later client can draw the empty bookcase first.
+### The pages of a visit
+
+A library of any size comes in pages, so its size never stops a visit. A friend on the same instance has the same pages.
+
+- **The order:** the items come in the order of the shelves, then the wishlist. A shelf has only its number of items. So the first page is
+  small for each library, and an item can't be in two lists.
+- **The size:** the sender puts at most 384 KiB of items into a page. The contract allows 1 MiB, so a later release can change this. One book
+  with many long reviews continues on the next page.
+- **No state:** no service stores a visit. The next page needs only its token.
+- **The token** has the place in the library, the version, and the sharing counter. The owner's instance encrypts it with AES-256-GCM. The key is
+  only in memory. So after a restart, an open visit starts again. The token is bound to the owner, the domain and the name of the reader, and the
+  friendship.
+  The visitor's instance puts it into an own token, bound to the account and the friend. That one also has the version and the counts, so a hostile
+  instance can't mix two libraries.
+- **A token gives no access.** Each page has the checks of the first one, and the friendship comes before the token. Without a friendship, the
+  answer is the same for a valid token, a wrong one, and none.
+- **One version:** all pages have the same `version`. A change that the friend can't see doesn't end a visit. After a visible change, the next page
+  is `ABORTED`. The client then gets 409 `FRIEND_LIBRARY_CHANGED` and starts again, at most 3 times in all. Then the user sees this
+  error.
+- **Changes in the catalog:** the catalog has no counter. The token has the sum of the hashes of the editions that didn't leave yet. When an
+  edition changed, the sum doesn't fit at the last page, and the visit starts again.
+- **The client** checks that the pages belong together. It removes an item with the ID of an earlier one. Only the client sees all
+  pages.
 
 The reader's instance doesn't trust the content:
 
 - It checks the answer against the limits of v1 in the contract, and not against `shared/domain`, because the two
   instances can have different releases.
-- It rejects the complete answer only for an error in the structure: a size, an ID that exists two times, a reference
-  without a target, or a wrong count. For a wrong single value, it uses a fallback, for example a cut text or no date.
-  The comment of `ReadSharedLibraryResponse` has the list.
+- It rejects the page only for an error in the structure: a size, an ID that exists two times in the page, or a count or a version that
+  doesn't fit the pages before. For a wrong single value, it uses a fallback, for example a cut text or no date.
+  The comments in `shared_library.proto` have the list.
 - It removes control characters, characters that change the text direction, and characters that nobody sees from all texts. A review keeps its
   line breaks. The rule is in `remote/RemoteText.kt`.
 - The two joiners (U+200C, U+200D) and the emoji selector (U+FE0F) stay where they change the form of the text: between two Arabic letters
@@ -1202,26 +1229,25 @@ What stays visible:
 
 `library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
 name, also when a friend can't see the change. `federation` reads the state of the friendship and this counter
-(`GetSharingCounter`) before each message. After a change of the counter, it filters the library again and compares the
+(`GetSharingCounter`) before a page leaves and before its signature. After a change of the counter, it filters the library again and compares the
 `version` of the visible data:
 
-- The `version` is the same: the stream continues.
-- The `version` is different: the stream ends with `ABORTED`, and the caller reads again. For a friend on the same instance,
-  the stream to the gateway ends with `closed` and the reason `CHANGED`, and the gateway reads again.
+- The `version` is the same: the visit continues.
+- The `version` is different: the page ends with `ABORTED`. For a friend on the same instance, the answer is `closed` with the reason `CHANGED`.
 
 So `ABORTED` never shows a change that the friend can't see, for example a new book that the owner hid at once. The counter
-isn't in an answer.
+is only in the encrypted token.
 
 The counter must not increase only for the switches and the hidden books (T-092). Otherwise the owner adds a visible book,
-and the stream ends only when the owner also changes a hidden book. The end then shows that something hidden changed. A
-stream would also continue after the owner removed a book or deleted a read.
+and the visit ends only when the owner also changes a hidden book. The end then shows that something hidden changed. A
+visit would also continue after the owner removed a book or deleted a read.
 
 These tests are a condition for the release:
 
 - A test reads one library two times: first with some hidden items, then after these items are deleted. The two answers
   must be equal byte for byte.
-- A test hides an invisible change behind a slow stream: the owner adds a book and hides it. The stream must continue, and
-  its bytes must be equal to a stream without the change.
+- A test makes an invisible change between two pages: the owner adds a book and hides it. The visit must continue, and its pages must be equal to
+  the pages without the change.
 
 ### Covers
 
@@ -1323,18 +1349,20 @@ The end of a friendship has this exact meaning:
 1. The user removes the friend, and the own instance commits the change. This is the moment of the end.
 2. Each call of the friend that starts after this moment gets `NOT_FRIENDS`. The own instance doesn't need the other
    instance for this.
-3. A running stream ends before its next message. A message has at most 1 MiB. Between two instances it ends with
-   `NOT_FOUND`, and inside one instance with `closed` and `NOT_FRIENDS`. The reason is the same for a removal and a block.
+3. The owner's instance checks each page before it leaves and before its signature. A page without this signature has no effect. Between two
+   instances the page ends with `NOT_FOUND`, and inside one instance with `closed` and `NOT_FRIENDS`. The reason is the same for a removal
+   and a block. The pages that already arrived stay visible until the client gets this answer.
 4. A room that is open on the screen of the friend stays visible until the app asks again. The app asks at least every
    5 minutes and when the window gets the focus. The request has the version of the room that the app has, so an
    unchanged room costs one small message. `VisitRefresh` in `shared/client` has the times.
 5. The room closes when the answer is `NOT_FRIENDS` or `FRIENDSHIP_PAUSED`. It also closes when the app can't get a
    valid answer: after a failure it asks again after 30 seconds, and after the second failure the visitor returns
    home. So a room is never open for more than 6 minutes without a confirmation, also when one instance is offline.
+   Each page of a visit is a confirmation.
 6. A cover in the cache of the browser stays for at most 15 minutes, or until the user signs out.
 
-The same rules apply when the owner hides a book or changes a switch. A running stream then ends before its next
-message, because the owner's instance checks the switches again. A message on its way can still have the old data.
+The same rules apply when the owner hides a book or changes a switch. The visit then has no
+next page, because the owner's instance checks the switches again. A page on its way can still have the old data.
 
 The design can't take back what a friend already saw. A changed instance can store a copy. The settings drawer
 states this next to the switches.
@@ -1431,13 +1459,17 @@ This is the text for the self-hoster:
 |---|---|---|
 | **Malicious instance** asks for foreign data | Each read needs an active friendship with this instance. The covers go by item. | It can act as each of its own users and store what they can see. |
 | Malicious instance sends hostile data | Limits, checks of the structure, fallbacks for single values, text only | A book list with false data. It is the library of that instance. |
+| Malicious instance has a library without an end, or changes it all the time | At most 200,000 items, a limit for each page, and 3 starts of a visit. No service stores a visit. | The browser of the visitor holds all pages. Very long reviews can use its memory until the user leaves the room (D-058). |
+| Malicious instance answers slowly, or stops in a page | A time limit for each page, its own share of the memory, and pings on the connection | The visits to this instance fail. |
+| A friend measures the time of each page to find changes of hidden books | The bytes are the same with and without the change. | After a change that the friend can't see, the next page takes longer, because the service compares the version again. The friend learns that something changed at this time, and not what. |
+| A friend asks again and again for the first page of a large library | 30 first pages in 10 minutes, and 4 reads of `library` at the same time | One first page of 200,000 items costs about 1 second of the database. |
 | Malicious instance selects internal addresses (SSRF) | The rules in [Safe connections](#safe-connections) | Requests to public addresses |
 | Malicious instance looks for books or photos of a visitor | Each cover comes from the owner's instance. The contract has no hash. | It sees which of its covers a visitor opens. |
 | Stranger looks for contacts between instances with forged requests | One general answer with equal work, and no load inside a call | A very precise measurement of time. The required test limits it, on an idle and on a full server. |
 | **Malicious user on an honest instance** | The limit of 20 requests in 1 day, a block of the address or of the domain, no text in a request. The administrator can stop federation for one account (P-052). | A display name with an insult, or one that looks like another name. The app always shows the address too. |
 | **Network attacker** | TLS, the signature, the nonce, the destination | The two domains and the time |
 | Attacker with control of DNS or a false certificate | The pin with signatures in both directions, and the recheck over 6 hours. The CAA record makes a false certificate harder. | The attacker can read visits and requests, but can't change them. A new endpoint needs a signature, so it gets no call. At the first contact, the attacker can give a false key. Friends can compare the key ID in the settings drawer. |
-| **Static web host** of the document, or a cache in front of it | The pin, and old lists are ignored. The key signs the endpoints, and nobody calls an endpoint without this signature. | At the first contact, the host can give a false key with an own endpoint. It can stop new contacts, and hold the messages of all friends as long as it shows a false endpoint. It can show an old document with the same key and an older endpoint. |
+| **Static web host** of the document, or a cache in front of it | The pin, and old lists are ignored. The key signs the endpoints, and nobody calls an endpoint without this signature. | At the first contact, the host can give a false key with an own endpoint. It can stop new contacts, and hold the messages of all friends as long as it shows a false endpoint. It can show an old document with the same key and an older endpoint. With a false key, it can pause the visits for the recheck of 6 hours. The visitor sees that the own instance checks the lock. No data leaves in this time. |
 | TLS proxy of a third party | Signatures in both directions: it can't change a call without notice | It reads all visits and requests. A tunnel that carries TLS bytes avoids it. |
 | **Operator of a tunnel or of a rented server** in front of a home instance | TLS ends at home. The CAA record makes a false certificate harder. Signatures in both directions. | Refused service, and data about contacts. With a false certificate, the operator can read visits and requests. |
 | Friend copies a manual edition | Only the text, never the cover | The text stays with the friend. |
@@ -1563,7 +1595,7 @@ identity.
 | Part | Change |
 |---|---|
 | `federation` (new) | All of this document. Database `federation`. |
-| `library` | A counter for the changes of everything that a friend can see or that is hidden. `AccountService.FindAccount` by user name or ID, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedLibrary`, `GetSharedItem`, `GetSharingCounter`, `GetSharingSettings`, `UpdateSharingSettings`, and `SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
+| `library` | A counter for the changes of everything that a friend can see or that is hidden. `AccountService.FindAccount` by user name or ID, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedOutline`, `GetSharedItems`, `GetSharedItem`, `GetSharingCounter`, `GetSharingSettings`, `UpdateSharingSettings`, and `SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
 | `catalog` | None. `GetEditions` and `ReadCover` are enough. |
 | `gateway` | The [routes](architecture.md#friends-and-visits), the document, and the administrator routes. `federation` isn't part of its readiness. |
 | `services/common` | The server and the client for other instances, with signatures, limits, and TLS. The policy of the verifier, and the check of the address. |
@@ -1872,14 +1904,12 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
   - A request without effect stores an `ENDED` row, so that a later cancel finds a row too.
 - The `version` for the friend is a hash of the header and of the items that the friend gets. An item that the catalog doesn't have isn't
   in it.
-- At most 4 calls of `GetSharedLibrary` run at the same time for all visits, because the owners use the same 10 database
+- At most 4 calls of `GetSharedOutline` and `GetSharedItems` run at the same time for all visits, because the owners use the same 10 database
   connections of `library`.
-- All visits share a memory budget, `FEDERATION_VISIT_MEMORY_MIB`. A visit reserves 64 MiB before the read. After the read,
-  it changes this to an estimate of its room, with 2 KiB for each item and 400 bytes for each read, until the last message
-  leaves. A library with very many short reads needs more than its reserve during the read. The reads that only compare a version aren't in the
-  budget. The limit of 4 calls covers them.
-- An account has at most 2 visits at the same time. A visit waits for at most 10 seconds for its place and as long for its
-  memory. Then the answer is `UNAVAILABLE`. A complete visit has at most 32 seconds, also with a slow reader.
+- All pages for the own users share a memory budget, `FEDERATION_VISIT_MEMORY_MIB`. A page reserves 8 MiB before the read. After the read, it changes
+  this to an estimate of its size. It holds the memory until the gateway has the answer.
+- An account reads at most 2 pages at the same time. A page waits for at most 10 seconds for its place and as long for its memory. Then the
+  answer is `UNAVAILABLE`. A page has at most 32 seconds.
 
 | For | Note |
 |---|---|
@@ -1967,6 +1997,8 @@ declined.
 | Part | Code |
 |---|---|
 | The visible library of an own user, for all friends | `grpc/OwnLibraries.kt`, `grpc/Room.kt` |
+| The token of a page | `grpc/PageTokens.kt` |
+| The memory and the places of the visits | `grpc/VisitLimits.kt` |
 | Answers to other instances | `remote/SharedLibraryServiceImpl.kt` |
 | Visits to other instances | `remote/RemoteVisits.kt`, and `grpc/VisitServiceImpl.kt` for the messages to the gateway |
 | Checks of an answer | `remote/RemoteRoom.kt`, `remote/RemoteCover.kt`, `remote/RemoteText.kt` |
@@ -1975,17 +2007,22 @@ declined.
 
 Rules of this implementation:
 
-- **The owner comes from the friendship.** Each check calls `ReceivedMessages.authorizeRead` again: before each message, before the end, and
+- **The owner comes from the friendship.** Each check calls `ReceivedMessages.authorizeRead` again: before each page, before its signature, and
   before each part of a cover. No name of an owner is in a request.
-- **A visible change ends the stream with `ABORTED`.** Before the first message, the service reads again instead, at most 3 times.
+- **The order of the checks of a page:** the friendship, the limits, the token. So the token shows nothing to a caller without a friendship.
+- **A visible change ends the visit with `ABORTED`.** The first page reads again instead, at most 3 times.
 - **The memory counts before the parser.** An empty read has 2 bytes in a message and about 200 times more as an object. So the client counts
-  the values in the bytes, with 100 bytes for each one. An answer above the share of its owner ends the visit with `OFFLINE`.
-- **The visit holds no common memory during the call.** So slow instances can't stop the visits to other friends.
-- **One more try:** after `ABORTED`, after a failure of the other instance, and after an answer without a signature. All tries together have 30
+  the objects and the values in the bytes, with a cost for each type. In the measurements, the parser needed at most 0.96 of the estimate. The
+  largest valid page needs about 12.9 MB, and the limit is 14 MiB.
+- **The memory of an answer is reserved until the end of its checks.** `HeldAnswer` gives it back.
+- **A page never waits for the complete budget.** It takes at most the share of its owner. So a slow instance can't stop the visits to other
+  friends.
+- **One more try:** after `ABORTED` on the first page, after a failure of the other instance, and after an answer without a signature. All tries together have 30
   seconds, and 15 seconds for a cover. After an answer without a signature, the service also loads the document, at most each 5 minutes.
 - **The marks:** a signed `NOT_FOUND` sets `NOT_AVAILABLE`. A signed `FRIENDSHIP_PAUSED` or `INSTANCE_NOT_ALLOWED` sets `PAUSED`. The next
   visit with success removes the mark. A cover changes no mark.
-- **No visit is in a log**, and no visit calls `KnownPeers.change` (P-049). The database changes only for a new display name and for a mark.
+- **No visit is in a log**, and a failed visit makes no new error day for the administrator (P-049). It can cause a load of the document, and this load can
+  change the row of the instance. Otherwise the database changes only for a new display name and for a mark.
 - **The connections:** a connection stays open for at most 5 minutes, and 1 minute without a call. At most 32 are open. After 5 minutes, the
   service resolves the name again. The messages about friendships have their own connections.
 
@@ -1993,42 +2030,60 @@ Rules of this implementation:
 |---|---|---|
 | No active record, or a signed `NOT_FOUND` | `NOT_FRIENDS` | `NOT_FOUND` |
 | A rule of the own administrator, a new lock, a signed `FRIENDSHIP_PAUSED` or `INSTANCE_NOT_ALLOWED` | `PAUSED` | `FAILED_PRECONDITION` |
-| A recheck of the key, or no endpoint with a proof: no call goes out | `OFFLINE` | `UNAVAILABLE` |
-| No valid signature, a wrong structure, a time limit, `RATE_LIMITED`, a second `ABORTED` | `OFFLINE` | `UNAVAILABLE` |
+| A recheck of the key: no call goes out. The own instance knows this from the public document, so it tells nothing about the friend. | `CHECKING_KEY` | `UNAVAILABLE` |
+| No endpoint with a proof: no call goes out | `OFFLINE` | `UNAVAILABLE` |
+| A wrong token, or a signed `ABORTED` for a later page or for the second time | `CHANGED` | `UNAVAILABLE` |
+| No valid signature, a wrong structure, a time limit, `RATE_LIMITED` | `OFFLINE` | `UNAVAILABLE` |
 | A signed `LIBRARY_TOO_LARGE` | `TOO_LARGE` | |
 | A signed `UNIMPLEMENTED` | `INCOMPATIBLE` | `UNAVAILABLE` |
 
 | Case | Test |
 |---|---|
-| Hidden is equal to deleted, invisible and visible changes, the end of a friendship during a stream, limits, large books | `SharedLibraryServiceTest` |
+| Hidden is equal to deleted, invisible and visible changes, the end of a friendship between two pages, the token, limits, large books | `SharedLibraryServiceTest` |
 | Each way to close a room, marks, errors without a signature, nothing stored | `RemoteVisitTest` |
 | Each error in the structure, and each fallback | `RemoteRoomTest` |
 | Files that aren't a small picture, data that isn't a part of the picture | `RemoteCoverTest` |
-| Changed frames, a hostile owner, a slow owner, a peer that doesn't read | `TlsVisitTest` |
-| The routes of the gateway with two complete instances | `TwoInstancesTest` in `services/all-in-one` |
+| Changed frames, a hostile owner, a slow owner, a peer that doesn't read, a dead connection, 5 visits of 50,000 books at the same time with the heap of the default container | `TlsVisitTest` |
+| The rows of an older release after the migration V3 | `PeerMigrationTest` |
+| The routes of the gateway with two complete instances, and a visit of 50,000 books | `TwoInstancesTest` in `services/all-in-one` |
+| The client puts the pages together | `VisitApiTest` in `shared/client`, and `VisitApiSuite` |
 
 | For | Note |
 |---|---|
 | F11 | The error `NO_DOCUMENT` of an instance now also means: the document has an endpoint without a proof, and the calls still work. Reachable and an error at the same time is normal. |
 | F11 | The settings must show no number and no time of a visit. The service has no such value. |
-| F12 | A visit needs no backup. `instance.endpoints_version` is a part of the database. |
-| F13 | `federation` has three limits for memory: 256 MiB for visits (`FEDERATION_VISIT_MEMORY_MIB`), and an eighth of the heap each for received answers and for sent libraries, at most 256 MiB. With the default container of 768 MiB, that is 57 MiB each. A visit to a friend on another instance with more than about 10,000 books then ends with `OFFLINE`. For the largest library of 20,000 books, set `FEDERATION_MEMORY` to `1500m`. |
-| F13 | A reverse proxy must pass a stream without a buffer for the complete answer, and it must allow 30 seconds for a call. |
+| F12 | A visit needs no backup. `instance.endpoints_version` is a part of the database. After a restore, the instance can have a number that its friends saw already for other endpoints. The restore must increase it (D-059). |
+| F13 | `federation` has three limits for memory: 64 MiB for the pages of own users (`FEDERATION_VISIT_MEMORY_MIB`), and an eighth of the heap each for received answers and for sent pages, at most 256 MiB. With the default container of 768 MiB, that is 57 MiB each. The size of a library needs no other value. More memory only allows more pages at the same time. |
+| F13 | A reverse proxy must pass a stream without a buffer for the complete answer, and it must allow 30 seconds for a call. It must allow one HTTP/2 ping in 10 seconds during a call. |
 | F13 | `TestInternet` in the test fixtures of `services/federation` connects complete instances with TLS in one process. |
 
 Security review 2 (F14) looks at these parts of F10:
 
 | Part | Question |
 |---|---|
-| `SharedLibraryServiceImpl`, `OwnLibraries.Snapshot` | Does an error, a size, a time, or the end of a stream show a hidden book, a switch, or a change that the friend can't see? |
+| `SharedLibraryServiceImpl`, `OwnLibraries` | Does an error, a size, a time, or the end of a visit show a hidden book, a switch, or a change that the friend can't see? |
 | `findCover` | Do a hidden item, an unknown one, and one of another user take the same time in `library` too? `EqualWorkTest` compares only the statements of `federation`. |
 | `ReadLimits` | Does `RATE_LIMITED` show something? Only the friend of the record gets it. The limits are only in memory, so a restart resets them. |
-| `memoryOfLibraryAnswer` | Is there a message that needs much more memory than the estimate? The estimate for one value is 100 bytes. |
-| `RemoteVisits` | Between the parser and the reservation of the visit, the objects are in no budget. The limits of 4 calls for one owner and 2 visits for one account bound them. |
+| `PageTokens`, `PagePlace`, `RemotePlace` | Can a friend use a token for another friendship, another account, or another version? Does its size, a time, or an error show the sharing counter? |
+| The order of the checks in `readLibrary` | Does a page with a token show more to a stranger than a first page? |
+| `OwnLibraries.stateOf`, `LibraryMeasure.editionSum` | Can a visit have data of two versions? The sum isn't a protection against an owner who wants a wrong result: the owner can show anything. |
+| `memoryOfLibraryAnswer` | Is there a message that needs more memory than the estimate? The highest measured part is 0.96. |
+| `HeldAnswer`, `VisitMemory` | Is there a way to end a call that doesn't give the memory back, or gives it back before the objects are free? |
+| `VisitBuilder` in `shared/client` | Which false pages can a hostile instance give to the browser? Only the client compares the IDs of different pages. |
 | `Jpeg` | The content of the Huffman tables and of the scans goes to the browser without a check. |
 | `cleanName` and `cleanLines` | Which characters still make two names look equal? Look-alike letters and many marks on one letter stay. |
 | `withEndpointsOf`, `withKeys`, `acceptOffer` in `Peer.kt` | Can the owner of an offered key, or an old document, change the endpoints of the pinned key? |
 | `InstanceConnections` | Can a connection serve another domain than the one that it was opened for? |
+
+Changes of `artlibrary.federation.v1` after the first version of F10. No release has the old form, so there is no compatibility path:
+
+| Message | Change |
+|---|---|
+| `ReadSharedLibraryRequest` | New `page_token` |
+| `ReadSharedLibraryResponse` | The stream has one page: `start` in place of `header`, then `batch` |
+| `SharedPageStart` | New: `version`, `unchanged`, `library` only in the first page, `first_item`, `next_page_token` |
+| `SharedLibraryHeader` | No `version` and no `unchanged` |
+| `SharedShelf`, `SharedCart` | `item_count` in place of the IDs of the items |
 
 ### F6: the gateway and the HTTP client
 
@@ -2040,7 +2095,8 @@ The suites don't compare these values, and they are different in memory:
 
 | Value | Real services | In memory |
 |---|---|---|
-| `VisitResponse.version` | 16 bytes as base64url | A hash of the text |
+| `VisitPage.version` | 16 bytes as base64url | A hash of the text |
+| `VisitPage.nextPage` | Encrypted bytes as base64url | A readable text |
 | Addresses in `VisitedCover` | `/api/v1/friends/{friendId}/items/{itemId}/cover` | The address of the own cover, often a `data:` URL |
 | The text of an error | From the service, or from `defaultMessage` in the gateway | From the in-memory gateway |
 
@@ -2048,8 +2104,9 @@ The suites don't compare these values, and they are different in memory:
 |---|---|
 | F5, F7 | Use `ApiErrorCode` and never the text of an error. |
 | F5, F7 | When `federation` isn't available, `GET /friends` and a visit return 503 `SERVICE_UNAVAILABLE`, and the own library works. A cover then returns 503 `FRIEND_OFFLINE`. |
-| F5, F7 | `FRIEND_OFFLINE` also comes when the owner changes the library two times during one visit. The retry of `VisitRefresh` is right for it. |
-| F5, F7 | A visit can take 35 seconds. An account has 2 visits at the same time, and a third one waits for up to 10 seconds. So cancel the request when the visitor leaves: the gateway then frees the place at once. |
+| F5, F7 | `FRIEND_LIBRARY_CHANGED` comes when the owner changes the library during each of the 3 starts of a visit. `FRIEND_LOCK_CHECK` comes during the recheck of a key. `VisitRefresh` tries again after both. |
+| F5, F7 | `VisitApi.visit` has `onPage`, for example to show the progress. Give the time of the request for the last page to `VisitRefresh.confirmed`. |
+| F5, F7 | A page can take 35 seconds. An account reads 2 pages at the same time, and a third one waits for up to 10 seconds. So cancel the request when the visitor leaves: the gateway then frees the place at once. |
 | F5, F7 | A cover that isn't visible any more returns 404. An image element gets no reason: draw the generated look, and let the visit refresh close the room. |
 | F5, F7 | An invite link starts with `GATEWAY_PUBLIC_URL`. When this value isn't the address in the browser, the link has another origin. |
 | F8 | The gateway maps all reasons of `RoomClosed`, the new lock, and the letter "asks again" already. A condition or a letter that the gateway doesn't know is an error 500, because both services have the same release. An unknown value in a `SharedItem` isn't an error. |
@@ -2057,12 +2114,10 @@ The suites don't compare these values, and they are different in memory:
 
 ### F8 and F10: limits
 
-- Without a limit for the sending side, 16 streams of 64 MiB hold 1 GiB.
-- One book with many long reviews can be larger than one message of 1 MiB. The sender splits it with `more_reads`.
+- One book with many long reviews can be larger than one page. The next page continues it with `continued_reads`.
 - A focus change and several tabs cause many reads. Answers with `unchanged` have their own limit.
 - `RESOURCE_EXHAUSTED` has two reasons: `LIBRARY_TOO_LARGE` and `RATE_LIMITED`.
-- The largest valid header has 20,000 IDs of 36 characters, 500 shelves, and 100 statuses: about 0.92 MB, below the limit of
-  1 MiB. The test with the largest valid answer checks it.
+- The largest valid first message has 2,000 shelves and 100 statuses. The test with the largest valid answer checks it.
 - The service can't count the connections of a client behind a proxy. The Caddy file has this limit.
 
 ### The suites of F1
