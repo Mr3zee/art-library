@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.TimeSource
 
 /** The editions of the catalog. `catalog.proto` has the rules of each function. */
 internal class EditionService(
@@ -29,6 +30,7 @@ internal class EditionService(
     private val sources: SourceQueries,
     scope: CoroutineScope,
     private val sourceTimeLimit: Duration,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
 ) {
     private val flights = SingleFlight<Any, Edition>(scope)
 
@@ -38,7 +40,7 @@ internal class EditionService(
             is IsbnParseResult.Invalid -> invalid(result.error.message)
         }
         return flights.run(isbn) {
-            val budget = SourceBudget(sourceTimeLimit)
+            val budget = SourceBudget(sourceTimeLimit, timeSource)
             val stored = editions.findByIsbn(isbn.value)
                 ?: editions.store(sources.findByIsbn(isbn, budget).withinLimits())
             withCover(stored, budget)
@@ -50,7 +52,7 @@ internal class EditionService(
         validateSearchLimit(limit).orInvalid()
         if (words.isEmpty()) return emptyList()
 
-        return sources.search(words, limit, SourceBudget(sourceTimeLimit))
+        return sources.search(words, limit, SourceBudget(sourceTimeLimit, timeSource))
     }
 
     suspend fun import(source: EditionSource?, key: String): Edition {
@@ -60,7 +62,7 @@ internal class EditionService(
             EditionSource.MANUAL, null -> invalid("This source has no import.")
         }
         return flights.run(source to key) {
-            val budget = SourceBudget(sourceTimeLimit)
+            val budget = SourceBudget(sourceTimeLimit, timeSource)
             val stored = editions.findByKey(source, key)
                 ?: editions.store(sources.findByKey(source, key, budget).withinLimits(), requestedKey = key)
             withCover(stored, budget)

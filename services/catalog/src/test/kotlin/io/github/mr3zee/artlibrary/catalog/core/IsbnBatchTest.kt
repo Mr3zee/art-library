@@ -100,7 +100,7 @@ class IsbnBatchTest {
         private val editions = CoverFiles.open(coverDir).let { files ->
             val converter = CoverConverter(test.backgroundScope)
             val service = CoverService(CoverRepository(database), files, converter, CoverVariants(files, converter, test.backgroundScope))
-            EditionService(repository, service, http, SourceQueries(sources), test.backgroundScope, 8.seconds)
+            EditionService(repository, service, http, SourceQueries(sources), test.backgroundScope, 8.seconds, test.testTimeSource)
         }
         private val background = test.backgroundScope.launch(dispatcher) {
             launch { covers.run() }

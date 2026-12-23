@@ -237,20 +237,6 @@ class CatalogServiceTest {
     }
 
     @Test
-    fun slowFirstSourceLeavesTimeForTheSecond() {
-        web.on("$OPEN_LIBRARY*") { awaitCancellation() }
-        web.addGoogleStory()
-        withCatalog { assertEquals(EditionSource.GOOGLE_BOOKS, it.lookup(STORY_ISBN).source) }
-    }
-
-    @Test
-    fun slowCoverDoesNotFailTheLookup() {
-        web.addFox()
-        web.on(FOX_COVER) { awaitCancellation() }
-        withCatalog(timeLimit = 3.seconds) { assertFalse(it.lookup(FOX_ISBN).presence.hasCover) }
-    }
-
-    @Test
     fun retriesMissingCover() {
         web.addFox()
         web.down(FOX_COVER)

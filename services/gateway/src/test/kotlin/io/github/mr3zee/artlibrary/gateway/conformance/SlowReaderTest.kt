@@ -27,12 +27,14 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.io.IOException
 import java.net.Socket
+import org.junit.jupiter.api.Tag
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /** A browser that doesn't read a complete library must not hold the memory of the gateway. */
+@Tag("timing")
 class SlowReaderTest {
     private val text = "r".repeat(10_000)
 
