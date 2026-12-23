@@ -615,6 +615,8 @@ Rules for the modules:
   because the positions in that change don't count the removed object.
 - After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
   again by itself. When the user tries again, it first looks for the result of the last try.
+- `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
+  size in the hand and on its board.
 - `Messages.kt` has all texts for the user, except for the texts of the checks in `shared/domain`.
 
 ## Data
@@ -764,6 +766,8 @@ Frames:
 - A small motion, such as the tip of a book, has at most about 60 frames in a second, also on a faster screen.
 - Only the books near the view have an actor. All books are five draw calls.
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
+- A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
+  the large one.
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
 
 DOM mirror (T-075):
