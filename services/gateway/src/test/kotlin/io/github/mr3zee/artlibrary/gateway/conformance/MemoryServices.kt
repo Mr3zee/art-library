@@ -574,6 +574,7 @@ private fun ApiAccount.toProto(): Account {
         displayName = api.displayName
         role = AccountRole.entries.single { it.toString() == api.role.name }
         api.passwordLinkUsedAt?.let { passwordLinkUsedAt = it.toTimestamp() }
+        api.lastPasswordLinkUseAt?.let { lastPasswordLinkUseAt = it.toTimestamp() }
     }
 }
 

@@ -112,7 +112,7 @@ internal fun ProtoOpinion.toCore() = OpinionValues(
 
 // Responses.
 
-/** @param isForOwner nobody else sees the letter about a password link */
+/** @param isForOwner nobody else sees the use of a password link */
 internal fun Account.toProto(isForOwner: Boolean = false) = ProtoAccount {
     id = this@toProto.id.toString()
     userName = this@toProto.userName
@@ -122,7 +122,10 @@ internal fun Account.toProto(isForOwner: Boolean = false) = ProtoAccount {
         AccountRole.ADMINISTRATOR -> ProtoAccountRole.ADMINISTRATOR
     }
     state = if (this@toProto.isOff) AccountState.OFF else AccountState.ACTIVE
-    if (isForOwner) this@toProto.passwordLinkUsedAt?.let { passwordLinkUsedAt = it.toProto() }
+    if (isForOwner) {
+        this@toProto.passwordLinkUsedAt?.let { passwordLinkUsedAt = it.toProto() }
+        this@toProto.lastPasswordLinkUseAt?.let { lastPasswordLinkUseAt = it.toProto() }
+    }
 }
 
 internal fun RegistrationMode.toProto(): ProtoRegistrationMode = when (this) {

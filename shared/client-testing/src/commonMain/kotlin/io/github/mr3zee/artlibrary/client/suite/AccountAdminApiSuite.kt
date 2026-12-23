@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
 import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
@@ -208,6 +209,8 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         auth.logout()
         assertEquals(usedAt, signIn("bob", "new password").passwordLinkUsedAt)
         repeat(2) { assertEquals(null, auth.removePasswordLetter().passwordLinkUsedAt) }
+        // Nobody can hide the use.
+        assertEquals(usedAt, auth.me().lastPasswordLinkUseAt)
         assertEquals(null, auth.me().passwordLinkUsedAt)
         signIn("ann")
         assertEquals(null, account("bob").passwordLinkExpiresAt)
@@ -219,7 +222,7 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
         clock.advance(24.hours)
         assertBadLink(code)
         assertEquals(null, account("bob").passwordLinkExpiresAt)
-        assertEquals(null, signIn("bob").passwordLinkUsedAt)
+        assertEquals(null to null, signIn("bob").let { it.passwordLinkUsedAt to it.lastPasswordLinkUseAt })
     }
 
     @Test
@@ -242,14 +245,31 @@ abstract class AccountAdminApiSuite : GatewaySuite() {
     }
 
     @Test
+    fun aChangeOfThePasswordCancelsTheLink() = test {
+        val code = newCode("bob")
+        signIn("bob")
+        assertError(403, ApiErrorCode.WRONG_PASSWORD) { auth.changePassword(ChangePasswordRequest("wrong", "own new password")) }
+        signIn("ann")
+        assertNotNull(account("bob").passwordLinkExpiresAt)
+        signIn("bob")
+        auth.changePassword(ChangePasswordRequest(PASSWORD, "own new password"))
+        assertBadLink(code)
+        signIn("ann")
+        assertEquals(null, account("bob").passwordLinkExpiresAt)
+        signIn("bob", "own new password")
+    }
+
+    @Test
     fun aLinkNeedsAnActiveAccount() = test {
         val code = newCode("bob")
         val codeOfCat = newCode("cat")
         accounts.setState(id("bob"), AccountState.OFF)
         assertBadLink(code)
         assertError(409, ApiErrorCode.CONFLICT) { accounts.createPasswordLink(id("bob")) }
+        // "Off" cancels it, also for the time after "on".
+        assertEquals(null, account("bob").passwordLinkExpiresAt)
         accounts.setState(id("bob"), AccountState.ACTIVE)
-        usePasswordLink(code)
+        assertBadLink(code)
         accounts.delete(id("cat"))
         assertBadLink(codeOfCat)
         for (unknown in listOf("", "wrong", "A".repeat(43))) assertBadLink(unknown)

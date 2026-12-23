@@ -332,7 +332,8 @@ The tables don't repeat these errors:
 `TOO_MANY_REQUESTS` means that a limit of [attempts](#attempt-limits) is reached.
 
 `Account.passwordLinkUsedAt` is the letter in the room: somebody set the password with a link from an administrator at this time. It
-stays until `DELETE /auth/password-letter`. A person who signed in with the new password can also put the letter away.
+stays until `DELETE /auth/password-letter`. A person who signed in with the new password can also put the letter away. So
+`Account.lastPasswordLinkUseAt` has the time of the last use too, and no route clears it. Only the user sees the two times.
 
 ### Accounts of the instance
 
@@ -358,8 +359,9 @@ active administrator. The changes run one after the other, so two administrators
 - The sessions end at once, also the ones in use. A sign-in gets the same answer as for a wrong password.
 - The friends see "not open at the moment", on this instance and on other ones. [What each action does](federation.md#what-each-action-does)
   has the details.
-- The invites for the instance, the invite links for friends, and an open password link have no effect.
-- After "on", all of this works as before, except the ended sessions. Invites and links that didn't expire work again.
+- An open password link is canceled. "Off" is the first reaction to a takeover, so an old link must not work after "on".
+- The invites for the instance and the invite links for friends have no effect.
+- After "on", all of this works as before, except the ended sessions and the canceled password link. Invites that didn't expire work again.
 
 **Deletion:**
 
@@ -374,17 +376,20 @@ active administrator. The changes run one after the other, so two administrators
   `ManagedAccountList.unfinishedDeletions` is the number of these rows.
 - `federation` does this work because it is the only service that calls both other ones.
 - `catalog` and `federation` keep the ID of the account for 1 day. It stops a call that started before the deletion.
-- No new account can have the user name, because the friends on other instances trust the old one. `library` keeps only its hash.
+- No new account can have the user name, because the friends on other instances trust the old one. `library` keeps only its SHA-256 hash.
+  This name is reserved, but not anonymous: names are short, so a person with the database can find them with a list of words.
 - A manual edition that another account has stays, without its creator.
 
 **The link for a new password:**
 
 - `NewPasswordLink.link` is `<GATEWAY_PUBLIC_URL>/password#code=<code>`. The code has 256 random bits. `library` stores only its hash, so
   no later answer can show the link again. The browser doesn't send the part after the `#` to a server.
-- It works one time in 24 hours. A new link replaces the open one.
+- It works one time in 24 hours. A new link replaces the open one. A change of the own password and "off" cancel it.
 - Its use sets the new password, ends all sessions, and leaves the letter for the user. It starts no session.
 - A link that is unknown, used, replaced, canceled, or expired gets the same answer after the same work. The same applies when its
-  account is off or deleted.
+  account is off or deleted, also when the deletion happens during the call.
+- An administrator who uses a link signs in as the user, and reads the books that no other route shows. The code can't prevent it. The old
+  password stops working, and the user sees the time in `lastPasswordLinkUseAt`.
 - An administrator can't make a link for the own account. The settings have the change of the own password.
 
 ### Source of a request
@@ -838,10 +843,10 @@ Rules for the modules:
 
 | Table | Holds |
 |---|---|
-| `account` | User name, display name, password hash, role, revision of the library, time of creation, the four sharing switches, mark that the owner saved the switches, sharing counter, off or not, time of the last used password link until the user puts the letter away |
+| `account` | User name, display name, password hash, role, revision of the library, time of creation, the four sharing switches, mark that the owner saved the switches, sharing counter, off or not, time of the last used password link, and the same time until the user puts the letter away |
 | `session` | Session token hash, account, expiry |
 | `invite` | Invite code hash, expiry, administrator who made it. A registration deletes the invite that it uses. |
-| `password_link` | The open link for a new password of an account: hash of the code, expiry. The use deletes it. |
+| `password_link` | The open link for a new password of an account: hash of the code, expiry. The use, a change of the password, and "off" delete it. |
 | `account_deletion` | The deleted accounts whose data in the other services isn't gone yet: ID, user name |
 | `reserved_user_name` | The hashes of the user names of deleted accounts |
 | `shelf` | Account, name, position in the bookcase |
@@ -1127,6 +1132,8 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
   the origin of the page.
 - The Compose file publishes the gateway, and Postgres for the development. Both listen only on `127.0.0.1` of the host.
   With the profile `observability`, it also publishes Grafana. The other services have no published port.
+- The gRPC ports of the services have no authentication. A process in the Compose network can call each of them: it can delete an account,
+  or make a password link and take over an account. So run no other container in this network, and publish no gRPC port.
 
 ## Observability
 

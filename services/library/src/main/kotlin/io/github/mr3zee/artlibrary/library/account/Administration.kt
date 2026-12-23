@@ -88,8 +88,12 @@ class Administration(
         val hasChanged = change(administratorId, accountId) { account ->
             val id = account[AccountTable.id]
             AccountTable.update({ AccountTable.id eq id }) { it[AccountTable.isOff] = isOff }
-            // A sign-in holds the lock of the account, so no session starts after this.
-            if (isOff) SessionTable.deleteWhere { SessionTable.accountId eq id }
+            if (isOff) {
+                // A sign-in holds the lock of the account, so no session starts after this.
+                SessionTable.deleteWhere { SessionTable.accountId eq id }
+                // "Off" is the first reaction to a takeover, so an older link must not work again after "on".
+                PasswordLinkTable.deleteWhere { PasswordLinkTable.accountId eq id }
+            }
             account[AccountTable.isOff] != isOff
         }
         if (!hasChanged) return

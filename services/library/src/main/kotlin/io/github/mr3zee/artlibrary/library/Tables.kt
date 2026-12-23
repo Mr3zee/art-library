@@ -41,6 +41,7 @@ internal object AccountTable : Table("account") {
     val friendsLetter = bool("friends_letter").databaseGenerated()
     val isOff = bool("is_off").databaseGenerated()
     val passwordLinkUsedAt = timestampWithTimeZone("password_link_used_at").nullable()
+    val lastPasswordLinkUseAt = timestampWithTimeZone("last_password_link_use_at").nullable()
 }
 
 internal object SessionTable : Table("session") {
@@ -129,12 +130,13 @@ internal fun findAccount(id: String): ResultRow? =
  * Finds an account and locks its row until the end of the transaction. All changes of the library and of
  * the password of one account take this lock, so they run one after the other.
  */
-internal fun lockAccount(id: Uuid?): ResultRow =
-    id?.let {
-        AccountTable.selectAll().where { AccountTable.id eq it }
-            .forUpdate(ForUpdateOption.PostgreSQL.ForNoKeyUpdate)
-            .singleOrNull()
-    } ?: accountNotFound()
+internal fun lockAccount(id: Uuid?): ResultRow = id?.let(::lockAccountIfPresent) ?: accountNotFound()
+
+/** [lockAccount] for a call that must not tell that the account is gone. */
+internal fun lockAccountIfPresent(id: Uuid): ResultRow? =
+    AccountTable.selectAll().where { AccountTable.id eq id }
+        .forUpdate(ForUpdateOption.PostgreSQL.ForNoKeyUpdate)
+        .singleOrNull()
 
 internal fun accountNotFound(): Nothing = notFound("This account doesn't exist.")
 

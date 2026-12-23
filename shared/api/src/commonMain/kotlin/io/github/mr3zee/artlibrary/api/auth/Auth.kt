@@ -26,6 +26,11 @@ data class Account(
      * without a letter.
      */
     val passwordLinkUsedAt: Instant? = null,
+    /**
+     * The last time that somebody set the password with a link from an administrator, or `null`. It stays after the letter, and nobody can
+     * clear it.
+     */
+    val lastPasswordLinkUseAt: Instant? = null,
 )
 
 @Serializable

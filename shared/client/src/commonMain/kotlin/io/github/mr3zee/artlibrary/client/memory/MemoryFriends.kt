@@ -408,7 +408,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         val id = account.account.id
         for (record in records.filter { it.accountId == id }) end(record)
         records.removeAll { it.address == account.localAddress() && it.state != FriendshipState.SENT }
-        letters.removeAll { it.accountId == id || it.address == account.localAddress() }
+        letters.removeAll { it.accountId == id }
         blocks.removeAll { it.accountId == id }
         invites.removeAll { it.accountId == id }
         invalidInvites.removeAll { it.accountId == id }
@@ -440,7 +440,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
     /** The user of the record ends it, and the other side gets the message `EndFriendship`. */
     private fun end(record: FriendRecord) {
-        records.remove(record)
+        remove(record)
         removeRequestLetters(record.accountId, record.address)
         if (record.address.domain != null) return
         val friend = state.accounts[record.address.userName]?.account ?: return
@@ -455,8 +455,14 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
             FriendshipState.DECLINED -> record.isCanceled = true
             // On one instance, the other user has an own sent request only when this request never arrived there.
             FriendshipState.SENT -> if (sender.domain != null) records.remove(record)
-            FriendshipState.RECEIVED, FriendshipState.CONFIRMING, FriendshipState.ACTIVE -> records.remove(record)
+            FriendshipState.RECEIVED, FriendshipState.CONFIRMING, FriendshipState.ACTIVE -> remove(record)
         }
+    }
+
+    /** The letter about a used invite goes with the friendship. */
+    private fun remove(record: FriendRecord) {
+        records.remove(record)
+        if (record.isFriend) letters.removeAll { it.accountId == record.accountId && it.address == record.address && it.kind == LetterKind.INVITE_USED }
     }
 
     private fun removeRequestLetters(accountId: String, address: FriendAddress) {

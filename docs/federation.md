@@ -221,9 +221,9 @@ A wrong, old, or revoked code becomes a normal request. The maker of the link se
 | Accept | `CONFIRMING`, then `ACTIVE` | `ConfirmFriendship` | The friendship is active |
 | Decline | `DECLINED` until the request expires | None | Nothing. The request stays "sent". |
 | Cancel a request | `ENDED` | `EndFriendship` | The request disappears |
-| Remove a friend | `ENDED` | `EndFriendship` | The friend disappears, without a reason |
+| Remove a friend | `ENDED`. The letter about the used invite of this friend goes too. | `EndFriendship` | The friend and the letter about the used invite disappear, without a reason |
 | Block | `ENDED`, and the address is on the block list of the user | `EndFriendship`, only when a sent request or a friendship exists | The same as for a removal. For a waiting request, the same as for a decline. |
-| An administrator turns the account off (P-079) | The records stay. The user can't sign in, and the messages in the outbox wait. | None | "Not open at the moment", as for a pause. A new request gets the usual answer and has no effect. |
+| An administrator turns the account off (P-079) | The records stay. The user can't sign in, and the messages in the outbox wait. | None | "Not open at the moment". A new request gets the usual answer and has no effect. |
 | An administrator deletes the account (P-079) | All records are gone. The end messages wait in the outbox until they arrive or 30 days are over. | `EndFriendship`, when a sent request or a friendship exists | The same as for a removal |
 | Unblock | The address leaves the block list. No friendship returns. | None | Nothing |
 | Revoke an invite link (P-057) | The link is deleted. A used link stays, with an error. | None | Nothing. A later request with this link is a normal request. |
@@ -235,6 +235,10 @@ For an account that is off or deleted:
 - `federation` asks `library` for the state at each call. It stores no copy, so the state has an effect at once.
 - An account that is off answers other instances as an account with a [rule](#messages-and-states). A new request is dropped, and a read
   gets `FRIENDSHIP_PAUSED`. The other user can still end the friendship.
+- A friend on another instance can't tell an account that is off from a pause by a rule. Two users of one instance have no rule between
+  them, so there "not open at the moment" always means that the account is off.
+- A friend can't tell a deletion from a removal, on this instance and on another one. Every end of a friendship removes the letter about
+  the used invite. The cleanup removes such a letter from an older release.
 - A user can send a request to a name before or after its deletion. The own request stays "sent" in both cases. A block of the name stays
   too. A change would show that the account existed (P-046).
 - An end message has the name of the deleted user, because the other instance needs it. So `federation` keeps this name for at most 30 days.

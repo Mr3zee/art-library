@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.account.SourceLimit
 import io.github.mr3zee.artlibrary.library.v1.AccountState
 import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
@@ -23,6 +24,7 @@ import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
 import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -116,6 +118,15 @@ class AdministrationTest {
         })
     }
 
+    private suspend fun TestServer.changePassword(account: String, token: String, new: String = "own new password") {
+        accounts.changePassword(ChangePasswordRequest {
+            accountId = account
+            sessionToken = token
+            currentPassword = PASSWORD
+            newPassword = new
+        })
+    }
+
     private suspend fun TestServer.deletions() =
         administration.listAccountDeletions(ListAccountDeletionsRequest {}).deletions.map { it.accountId to it.userName }
 
@@ -160,9 +171,12 @@ class AdministrationTest {
         assertEquals(expiry, entry.passwordLinkExpiresAt)
         assertFalse(list(ann).accounts.first().presence.hasPasswordLinkExpiresAt)
 
+        clock.advance(24.hours)
+        assertFalse(list(ann).accounts.last().presence.hasPasswordLinkExpiresAt)
+
+        link(ann, bob)
         setOff(ann, bob)
         assertEquals(AccountState.OFF, list(ann).accounts.last().state)
-        clock.advance(24.hours)
         assertFalse(list(ann).accounts.last().presence.hasPasswordLinkExpiresAt)
     }
 
@@ -317,13 +331,67 @@ class AdministrationTest {
         assertTrue(resolve(signedIn.sessionToken).presence.hasPasswordLinkUsedAt)
         val found = accounts.findAccount(FindAccountRequest { key = FindAccountRequest.Key.UserName("bob") }).account
         val listed = accounts.listAccounts(ListAccountsRequest { accountId = ann }).accounts
-        assertTrue((listed + found).none { it.presence.hasPasswordLinkUsedAt })
+        assertTrue((listed + found).none { it.presence.hasPasswordLinkUsedAt || it.presence.hasLastPasswordLinkUseAt })
         repeat(2) {
             val account = accounts.removePasswordLetter(RemovePasswordLetterRequest { accountId = bob.account.id }).account
-            assertEquals(bob.account, account)
+            assertFalse(account.presence.hasPasswordLinkUsedAt)
         }
-        assertEquals(bob.account, resolve(signedIn.sessionToken))
         assertStatus(GrpcStatusCode.NOT_FOUND) { accounts.removePasswordLetter(RemovePasswordLetterRequest { accountId = "x" }) }
+    }
+
+    /** An administrator who uses a link for another account can put the letter away, and the user still sees the use. */
+    @Test
+    fun nothingRemovesTheTimeOfTheLastUse() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob")
+        val id = bob.account.id
+        assertFalse(bob.account.presence.hasLastPasswordLinkUseAt)
+        useLink(link(ann, id).code, PASSWORD)
+        val usedAt = clock.now().epochSeconds
+        clock.advance(1.hours)
+
+        val session = signIn("bob").sessionToken
+        accounts.removePasswordLetter(RemovePasswordLetterRequest { accountId = id })
+        accounts.updateProfile(UpdateProfileRequest { accountId = id; displayName = "Bob" })
+        changePassword(id, session)
+        cancelLink(ann, id)
+        setOff(ann, id)
+        setOff(ann, id, value = false)
+        val account = resolve(signIn("bob", "own new password").sessionToken)
+        assertFalse(account.presence.hasPasswordLinkUsedAt)
+        assertEquals(usedAt, account.lastPasswordLinkUseAt.seconds)
+
+        // A new use changes it.
+        useLink(link(ann, id).code)
+        assertEquals(clock.now().epochSeconds, signIn("bob", NEW_PASSWORD).account.lastPasswordLinkUseAt.seconds)
+    }
+
+    /** The turn-off deletes the link. This is the check for a row that is there in any case. */
+    @Test
+    fun linkOfAnAccountThatIsOffIsNotValid() = test {
+        val ann = register("ann").account.id
+        val code = link(ann, register("bob").account.id).code
+        execute("UPDATE account SET is_off = true WHERE user_name = 'bob'")
+        assertStatus(GrpcStatusCode.NOT_FOUND) { useLink(code) }
+    }
+
+    /** The deletion commits between the first lookup of a call and its lock. The answer is the one for a name or a link that doesn't exist. */
+    @Test
+    fun deletionDuringACallIsNotVisible() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob")
+        val code = link(ann, register("cat").account.id).code
+        val dan = register("dan")
+        fun delete(name: String) = "DELETE FROM account WHERE user_name = '$name'"
+
+        val unknownName = assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("nobody") }
+        assertEquals(unknownName, assertStatus(GrpcStatusCode.UNAUTHENTICATED) { commitDuring(delete("bob")) { signIn("bob") } })
+        val unknownLink = assertStatus(GrpcStatusCode.NOT_FOUND) { useLink("unknown") }
+        assertEquals(unknownLink, assertStatus(GrpcStatusCode.NOT_FOUND) { commitDuring(delete("cat")) { useLink(code) } })
+        val noSession = assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(bob.sessionToken) }
+        assertEquals(noSession, assertStatus(GrpcStatusCode.UNAUTHENTICATED) {
+            commitDuring(delete("dan")) { changePassword(dan.account.id, dan.sessionToken) }
+        })
     }
 
     @Test
@@ -338,7 +406,8 @@ class AdministrationTest {
     @Test
     fun linksWithoutEffectAreAllEqual() = test {
         val ann = register("ann").account.id
-        val ids = List(6) { register("user$it").account.id }
+        val users = List(8) { register("user$it") }
+        val ids = users.map { it.account.id }
         val used = link(ann, ids[0]).code.also { useLink(it) }
         val replaced = link(ann, ids[1]).code
         val new = link(ann, ids[1]).code
@@ -347,6 +416,8 @@ class AdministrationTest {
         val deleted = link(ann, ids[3]).code.also { delete(ann, ids[3]) }
         val off = link(ann, ids[4]).code.also { setOff(ann, ids[4]) }
         assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { link(ann, ids[4]) }
+        val changed = link(ann, ids[6]).code.also { changePassword(ids[6], users[6].sessionToken) }
+        val onAgain = link(ann, ids[7]).code.also { for (value in listOf(true, false)) setOff(ann, ids[7], value) }
 
         suspend fun result(code: String): Pair<String?, List<String>> {
             var description: String? = null
@@ -355,11 +426,13 @@ class AdministrationTest {
         }
         val unknown = result("unknown")
         assertEquals(listOf("hash"), unknown.second)
-        for (code in listOf("", "A".repeat(43), used, replaced, canceled, deleted, off)) assertEquals(unknown, result(code))
+        for (code in listOf("", "A".repeat(43), used, replaced, canceled, deleted, off, changed, onAgain)) assertEquals(unknown, result(code))
         assertEquals(listOf("hash"), passwords.workOf { useLink(new) })
-        // On again, the link works for the rest of its time.
-        setOff(ann, ids[4], value = false)
-        useLink(off)
+        // The own password still works, and a wrong current password cancels nothing.
+        signIn("user6", "own new password")
+        val kept = link(ann, ids[7]).code
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { changePassword(ids[7], "wrong") }
+        useLink(kept)
 
         val last = link(ann, ids[5]).code
         clock.advance(24.hours)

@@ -73,7 +73,7 @@ service AccountService {
   // - NOT_FOUND: no account has the ID.
   rpc UpdateProfile(UpdateProfileRequest) returns (UpdateProfileResponse);
 
-  // Changes the password and ends all sessions of the account except `session_token`.
+  // Changes the password, ends all sessions of the account except `session_token`, and deletes its open password link.
   //
   // Errors:
   // - INVALID_ARGUMENT: the new password is not valid.
@@ -84,18 +84,21 @@ service AccountService {
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
 
   // Sets a new password with a link from AccountAdministrationService.CreatePasswordLink. The link then has no effect any more, all
-  // sessions of the account end, and `Account.password_link_used_at` gets the time. The call starts no session.
+  // sessions of the account end, and `Account.password_link_used_at` and `last_password_link_use_at` get the time. The call starts
+  // no session.
   //
   // It has an own count of attempts, for one source and for the instance.
   //
   // Errors:
   // - INVALID_ARGUMENT: the new password is not valid. The check doesn't look at the code.
   // - RESOURCE_EXHAUSTED: too many attempts. The description is the same for each limit.
-  // - NOT_FOUND: the code is unknown, used, replaced, canceled, or expired, or its account is off or deleted. The description and
+  // - NOT_FOUND: the code is unknown, used, replaced, canceled, or expired, or its account is off or deleted, or was off or got another
+  //   password since the creation of the link. The description and
   //   the work are the same in all cases.
   rpc UsePasswordLink(UsePasswordLinkRequest) returns (UsePasswordLinkResponse);
 
-  // Removes `Account.password_link_used_at`: the user read the letter about the link. A second call changes nothing.
+  // Removes `Account.password_link_used_at`: the user read the letter about the link. `last_password_link_use_at` stays. A second call
+  // changes nothing.
   //
   // Errors:
   // - NOT_FOUND: no account has the ID.
@@ -128,6 +131,8 @@ message Account {
   // Somebody set the password with a link of an administrator, and the user didn't put the letter about it away. Only the calls for
   // the user itself have it: FindAccount and ListAccounts never do.
   optional google.protobuf.Timestamp password_link_used_at = 6;
+  // The last use of a password link. It stays after the letter, and no call removes it. Only the calls for the user itself have it.
+  optional google.protobuf.Timestamp last_password_link_use_at = 7;
 }
 
 enum AccountState {

@@ -513,9 +513,11 @@ internal class Friends(
             Outbox.add(OutboxKind.END, record, now)
             return
         }
+        val other = FriendStore.byFriendshipId(record.friendAccountId ?: nobody(record.friend.userName), me.address, record.friendshipId)
         FriendStore.save(record.end(now))
-        FriendStore.byFriendshipId(record.friendAccountId ?: nobody(record.friend.userName), me.address, record.friendshipId)
-            ?.let { FriendStore.save(it.receiveEnd(now)) }
+        other?.let { FriendStore.save(it.receiveEnd(now)) }
+        // Both users agreed, so the additional work tells nobody anything.
+        if (record.isFriend) listOfNotNull(record, other).forEach { FriendStore.removeInviteUsedLetters(it.accountId, it.friend) }
     }
 
     /** @param inactive the accounts that are off */

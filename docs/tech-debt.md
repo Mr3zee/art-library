@@ -109,3 +109,4 @@ runs it.
 | D-A1-2 | An uploaded cover from before `cover_upload` has no owner. The deletion of an account doesn't find it, unless one of its editions uses it. The cleanup of C8 must include it. | `catalog` | A1 | Open |
 | D-A1-3 | A manual edition that another account has stays after the deletion of its creator. Nobody can edit it, and nothing deletes it when the last account removes the book. | `catalog` | A1 | Open |
 | D-A1-4 | The only administrator can't get a link for a new password. A forgotten password of this account needs a command on the server, as `new-identity` is one. | `library` | A1 | Open |
+| D-A1-5 | When an account adds a manual edition of another account while that account is deleted, the book can lose its edition: `federation` asks `library` for the used editions before `catalog` deletes the others. The time between the two calls is a few milliseconds, and the caller needs the ID of the edition. | `federation`, `catalog` | A1 | Open |

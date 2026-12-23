@@ -535,6 +535,36 @@ class FriendsServiceTest {
         assertFriends(ann, bob)
     }
 
+    /** Each way to end a friendship. Otherwise a letter that stays, or not, shows which way it was. */
+    @Test
+    fun letterAboutAnInviteGoesWithTheFriendship() = test { ann, bob, cat ->
+        val ends = listOf<suspend () -> Unit>(
+            { ann.removeFriend("bob") }, { bob.removeFriend("ann") }, { bob.block("ann") }, { ann.block("bob") },
+        )
+        cat.send("ann", ann.invite())
+        for ((index, end) in ends.withIndex()) {
+            bob.send("ann", ann.invite())
+            assertEquals(listOf("cat", "bob"), ann.view().letters.map { it.address.text }, "$index")
+            end()
+            // The letter about another friend stays.
+            assertEquals(listOf("cat"), ann.view().letters.map { it.address.text }, "$index")
+            assertEquals(1, select("SELECT 1 FROM letter") { 1 }.size, "$index")
+            for (person in listOf(ann, bob)) person.unblockAll()
+        }
+    }
+
+    @Test
+    fun cleanupRemovesALetterWithoutAFriend() = test { ann, bob, cat ->
+        bob.send("ann", ann.invite())
+        cat.send("ann", ann.invite())
+        server.friends.cleanUp()
+        assertEquals(listOf("bob", "cat"), ann.view().letters.map { it.address.text })
+        // As an older release left it.
+        execute("UPDATE friendship SET state = 'ENDED', display_name = NULL, ended_at = '${clock.now()}' WHERE friend_user_name = 'bob'")
+        server.friends.cleanUp()
+        assertEquals(listOf("cat"), ann.view().letters.map { it.address.text })
+    }
+
     @Test
     fun inviteBelongsToItsMakerAndExpires() = test { ann, bob, cat ->
         val code = ann.invite()

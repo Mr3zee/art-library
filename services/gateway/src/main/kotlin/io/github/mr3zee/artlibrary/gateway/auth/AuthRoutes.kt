@@ -201,6 +201,7 @@ internal fun ProtoAccount.toApi() = Account(
     displayName = displayName,
     role = role.toApi(),
     passwordLinkUsedAt = if (presence.hasPasswordLinkUsedAt) passwordLinkUsedAt.toInstant() else null,
+    lastPasswordLinkUseAt = if (presence.hasLastPasswordLinkUseAt) lastPasswordLinkUseAt.toInstant() else null,
 )
 
 internal fun ProtoAccountRole.toApi(): AccountRole = when (this) {

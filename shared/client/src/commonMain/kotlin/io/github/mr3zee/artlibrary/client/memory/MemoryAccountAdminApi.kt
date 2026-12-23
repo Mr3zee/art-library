@@ -36,6 +36,7 @@ internal class MemoryAccountAdminApi(
         if (state == AccountState.UNKNOWN) return administrator { badRequest("The state is unknown.") }
         return change(accountId) {
             it.isOff = state == AccountState.OFF
+            if (it.isOff) it.passwordLink = null
             list()
         }
     }

@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.library.accountNotFound
 import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.findAccount
 import io.github.mr3zee.artlibrary.library.lockAccount
+import io.github.mr3zee.artlibrary.library.lockAccountIfPresent
 import io.github.mr3zee.artlibrary.library.notFound
 import io.github.mr3zee.artlibrary.library.nowInMicros
 import io.github.mr3zee.artlibrary.library.orInvalid
@@ -211,6 +212,7 @@ class Accounts(
     /**
      * Checks [password], then runs [change] with the locked account. The stored hash can change between the
      * two steps: a sign-in raised its cost, or the password is another one. Then the check runs once more.
+     * A deletion between the two steps is a wrong password, so the answer doesn't show it.
      *
      * @param check runs before the comparison of the hashes, so its error comes first
      */
@@ -225,8 +227,9 @@ class Accounts(
         repeat(2) {
             if (!passwords.verify(password, hash)) wrong()
             val (result, currentHash) = database.write {
-                val account = lockAccount(found[AccountTable.id])
+                val account = lockAccountIfPresent(found[AccountTable.id])
                 check()
+                if (account == null) wrong()
                 val currentHash = account[AccountTable.passwordHash]
                 (if (currentHash == hash) change(account) else null) to currentHash
             }
@@ -323,6 +326,8 @@ class Accounts(
 
         changeWithPassword(found, currentPassword, { wrongPassword() }, check = { checkSession(tokenHash, id) }) {
             AccountTable.update({ AccountTable.id eq id }) { it[passwordHash] = newHash }
+            // The change closes each older way into the account.
+            PasswordLinkTable.deleteWhere { PasswordLinkTable.accountId eq id }
             SessionTable.deleteWhere { (SessionTable.accountId eq id) and (SessionTable.tokenHash neq tokenHash) }
         }
     }
@@ -342,14 +347,16 @@ class Accounts(
     /** Returns the user name. */
     private fun usePasswordLink(codeHash: ByteArray, passwordHash: String): String {
         val id = accountOfPasswordLink(codeHash) ?: noPasswordLink()
-        val account = lockAccount(id)
-        // Another call can have used, replaced, or canceled the link before the lock.
+        // Another call can have deleted the account, or used, replaced, or canceled the link, before the lock.
+        val account = lockAccountIfPresent(id) ?: noPasswordLink()
         if (accountOfPasswordLink(codeHash) != id) noPasswordLink()
         PasswordLinkTable.deleteWhere { accountId eq id }
         SessionTable.deleteWhere { accountId eq id }
         AccountTable.update({ AccountTable.id eq id }) {
             it[AccountTable.passwordHash] = passwordHash
-            it[passwordLinkUsedAt] = clock.now().toSql()
+            val now = clock.now().toSql()
+            it[passwordLinkUsedAt] = now
+            it[lastPasswordLinkUseAt] = now
         }
         return account[AccountTable.userName]
     }
@@ -451,6 +458,7 @@ class Accounts(
             role = this[AccountTable.role],
             isOff = this[AccountTable.isOff],
             passwordLinkUsedAt = this[AccountTable.passwordLinkUsedAt]?.toKotlin(),
+            lastPasswordLinkUseAt = this[AccountTable.lastPasswordLinkUseAt]?.toKotlin(),
         )
     }
 }

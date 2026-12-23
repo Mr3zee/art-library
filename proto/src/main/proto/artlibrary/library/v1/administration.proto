@@ -32,10 +32,10 @@ service AccountAdministrationService {
   // Off, from the commit on:
   // - The account has no session, and Authenticate answers as for an unknown user name.
   // - The calls of SharingService that a friend causes answer FAILED_PRECONDITION.
-  // - Its invites for the instance have no effect, and its password link has no effect. Both work again when the account is on
-  //   and they didn't expire.
+  // - Its password link is deleted.
+  // - Its invites for the instance have no effect. They work again when the account is on and they didn't expire.
   // - `federation` finds the state with FindAccount and ListInactiveAccounts.
-  // On: everything except the sessions is as before.
+  // On: everything except the sessions and the password link is as before.
   //
   // Errors:
   // - PERMISSION_DENIED

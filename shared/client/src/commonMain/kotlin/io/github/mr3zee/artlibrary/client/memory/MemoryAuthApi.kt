@@ -72,6 +72,7 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
             fail(403, ApiErrorCode.WRONG_PASSWORD, "The current password is wrong.")
         }
         session.password = newPassword
+        session.passwordLink = null
     }
 
     override suspend fun createInvite(): Invite = call {
@@ -88,11 +89,12 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
         val newPassword = validatePassword(request.newPassword).orBadRequest()
         val now = state.clock.now()
         val account = state.accounts.values.find { it.passwordLink?.first == request.code }
-            ?.takeIf { !it.isOff && now < checkNotNull(it.passwordLink).second }
+            ?.takeIf { now < checkNotNull(it.passwordLink).second }
             ?: fail(404, ApiErrorCode.INVALID_PASSWORD_LINK, "This link isn't valid any more. Ask your administrator for a new one.")
         account.passwordLink = null
         account.password = newPassword
-        account.account = account.account.copy(passwordLinkUsedAt = now.withoutNanos())
+        val usedAt = now.withoutNanos()
+        account.account = account.account.copy(passwordLinkUsedAt = usedAt, lastPasswordLinkUseAt = usedAt)
         if (state.signedIn == account) state.signedIn = null
     }
 

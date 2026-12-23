@@ -85,6 +85,48 @@ class AccountDeletionTest {
         assertEquals(emptyList(), database.tablesWith(zed.owner.id))
     }
 
+    /** Everything that each other user sees after the end, and after the next steps that show a difference. */
+    private suspend fun answersAfter(end: suspend TestFederation.(zed: Person) -> Unit): Map<String, List<String>> {
+        val answers = mutableMapOf<String, List<String>>()
+        TestFederation(hasJobs = false).use { app ->
+            val (zed, others) = app.personWithEverything()
+            val friendIds = others.mapValues { (_, person) -> person.view().friends.singleOrNull()?.id }
+            app.end(zed)
+            for ((name, person) in others) answers[name] = buildList {
+                add(person.view().toString())
+                friendIds[name]?.let { id ->
+                    add(person.visit(id).closed().toString())
+                    add(assertStatus(GrpcStatusCode.NOT_FOUND) { person.remove(id) }.toString())
+                }
+                if (name != "blocking") add(person.send("canary").toString())
+                app.clock.advance(31.days)
+                app.server.friends.cleanUp()
+                add(person.view().toString())
+                app.clock.advance(-31.days)
+            }.withoutRandomValues()
+        }
+        return answers
+    }
+
+    /** The IDs keep their order, and the end of an invite code is random. */
+    private fun List<String>.withoutRandomValues(): List<String> {
+        val ids = mutableMapOf<String, String>()
+        return map { text ->
+            text.replace(Regex("[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}")) { ids.getOrPut(it.value) { "id${ids.size}" } }
+                .replace(Regex("codeHint[^\\n,)]*|hint[^\\n,)]*"), "hint")
+        }
+    }
+
+    @Test
+    fun aDeletionLooksLikeTheEndOfEachFriendship() = runBlocking {
+        val afterRemoval = answersAfter { zed ->
+            for (name in listOf("friend", "guest", "host")) zed.removeFriend(name)
+            for (name in listOf("asked", "declining")) zed.cancelTo(name)
+        }
+        val afterDeletion = answersAfter { delete(it) }
+        for ((name, answers) in afterRemoval) assertEquals(answers, afterDeletion[name], name)
+    }
+
     @Test
     fun theCatalogKeepsOnlyWhatOtherAccountsUse() = test {
         val ann = person("ann")
