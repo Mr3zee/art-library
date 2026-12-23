@@ -2,7 +2,6 @@ import {
   Box3,
   CatmullRomCurve3,
   Group,
-  LatheGeometry,
   MathUtils,
   Mesh,
   Object3D,
@@ -21,9 +20,10 @@ import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addScrew, at, points } from './furniture.ts'
+import { addScrew, at } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
+import { turned } from './turned.ts'
 
 const SHADE = { radius: 60, height: 42 }
 const LAMP_Z = 24
@@ -100,7 +100,7 @@ export class LampObject implements Body {
     const { materials, body, drop } = this
     const { radius, height } = SHADE
     body.position.set(room.lamp.x, room.lamp.top, LAMP_Z)
-    const shape = (profile: readonly (readonly [number, number])[]) => new LatheGeometry(points(profile).reverse(), 96).translate(0, -drop, 0)
+    const shape = (profile: readonly (readonly [number, number])[]) => turned([...profile].reverse(), 96).translate(0, -drop, 0)
     body.add(
       new Mesh(
         shape([[12, 0], [15.6, -1.6], [19, -5.4], [25, -9.4], [34, -14], [43.6, -20.6], [51.4, -28.6], [56.6, -36.4], [radius, -height]]),
@@ -117,8 +117,8 @@ export class LampObject implements Body {
     const brass = new SolidBuilder()
     // The fitting: a ribbed cap, a gallery with three screws, and the socket.
     brass.add(
-      new LatheGeometry(
-        points([[13.4, -1.4], [14.8, 0], [14.8, 2.2], [13, 3], [12.4, 5], [9.4, 7.4], [8.6, 9], [9.4, 10], [9.4, 11.4], [8.6, 12.4], [9.4, 13.4], [9.4, 14.8], [8.4, 16], [6, 18.4], [4.6, 23], [4.8, 25], [3.4, 27], [2.4, 31], [0, 31.4]]),
+      turned(
+        [[13.4, -1.4], [14.8, 0], [14.8, 2.2], [13, 3], [12.4, 5], [9.4, 7.4], [8.6, 9], [9.4, 10], [9.4, 11.4], [8.6, 12.4], [9.4, 13.4], [9.4, 14.8], [8.4, 16], [6, 18.4], [4.6, 23], [4.8, 25], [3.4, 27], [2.4, 31], [0, 31.4]],
         48,
       ),
       at(0, -drop, 0),
@@ -127,7 +127,7 @@ export class LampObject implements Body {
       const x = Math.sin(angle) * 14.6
       addScrew(brass, x, -drop + 1.1, Math.cos(angle) * 14.6, 1.5, angle)
     }
-    brass.add(new LatheGeometry(points([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]]), 28), at(0, -drop, 0))
+    brass.add(turned([[4.6, -20], [6.4, -19], [6.4, -10], [8, -9]], 32), at(0, -drop, 0))
     body.add(new Mesh(brass.build(), materials.brass))
     body.add(new Mesh(braid(drop - 30), materials.cord))
     const halo = new Mesh(new PlaneGeometry(300, 300), materials.halo)
@@ -138,7 +138,7 @@ export class LampObject implements Body {
     const chain = new SolidBuilder()
     const count = Math.round(CORD_MM / 2.7)
     for (let index = 0; index < count; index++) chain.add(new SphereGeometry(1.05, 10, 8), at(0, -index * 2.7, 0))
-    chain.add(new LatheGeometry(points([[0, -11], [1.6, -10.8], [3.2, -9.4], [4.2, -6.6], [3.8, -4.2], [2.2, -2.4], [1.5, -1.6], [2.2, -0.8], [1.4, 0.6], [0, 1]]), 24), at(0, -CORD_MM, 0))
+    chain.add(turned([[0, -11], [1.6, -10.8], [3.2, -9.4], [4.2, -6.6], [3.8, -4.2], [2.2, -2.4], [1.5, -1.6], [2.2, -0.8], [1.4, 0.6], [0, 1]], 28), at(0, -CORD_MM, 0))
     this.string.add(new Mesh(chain.build(), materials.brass))
     this.string.position.set(radius * 0.42, -drop - height * 0.72, radius * 0.42)
     body.add(this.string)

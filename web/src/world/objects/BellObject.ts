@@ -1,11 +1,12 @@
-import { Box3, Group, LatheGeometry, MathUtils, Mesh, SphereGeometry, Vector3 } from 'three'
+import { Box3, Group, MathUtils, Mesh, SphereGeometry, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound, setSoundOn } from '../../sound/player.ts'
 import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addScrew, at, points, WALL_Z } from './furniture.ts'
+import { addScrew, at, WALL_Z } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
+import { turned } from './turned.ts'
 
 const RING_SPEED = 9
 const SHAKE = { ...tokens['motion.swing'], duration: tokens['motion.shake'] / 1000 }
@@ -31,25 +32,25 @@ export class BellObject implements Body {
     const bell = new SolidBuilder()
     // Two engraved double lines run around the bell, and the lip is thick.
     bell.add(
-      new LatheGeometry(
-        points([
+      turned(
+        [
           [15.4, -31.6], [17.6, -31.4], [18.6, -30.2], [18.4, -28.8], [16.8, -27.2], [15.6, -25.6], [15.2, -25.5], [15.1, -24.9], [14.7, -24.8], [14.6, -24.2], [14.1, -23.9],
           [12.9, -20], [12, -15.6], [11.6, -15.5], [11.5, -14.9], [11.1, -14.8], [11, -14.2], [10.6, -13.8], [9.6, -9.8], [7.6, -6.8], [5, -5.4], [3, -4.8], [2.6, -3], [3.6, -1.6], [3.8, 0], [2.8, 1.6], [0, 2.2],
-        ]),
+        ],
         72,
       ),
       at(0, 0, 0),
     )
     const tongue = new SolidBuilder()
-    tongue.add(new LatheGeometry(points([[0, -37.4], [2.6, -36.6], [3.7, -34.2], [2.8, -31.6], [1.2, -30], [0.9, -20], [0, -20]]), 24), at(0, 0, 0))
+    tongue.add(turned([[0, -37.4], [2.6, -36.6], [3.7, -34.2], [2.8, -31.6], [1.2, -30], [0.9, -20], [0, -20]], 28), at(0, 0, 0))
     const bracket = new SolidBuilder()
-    bracket.block({ x: -10, y: -8, z: -36, width: 20, height: 38, depth: 2.6, bevel: 1.1, grain: 'y', seed: 1 })
-    bracket.block({ x: -6, y: -4, z: -34, width: 12, height: 30, depth: 2.4, bevel: 1.1, grain: 'y', seed: 2 })
-    bracket.block({ x: -2.4, y: 3.6, z: -34, width: 4.8, height: 4.4, depth: 37, bevel: 1.4, grain: 'z', seed: 3 })
+    bracket.plate({ x: -10, y: -8, z: -36, width: 20, height: 38, depth: 2.6, bevel: 1.2, round: 5 })
+    bracket.plate({ x: -6.6, y: -4.6, z: -34, width: 13.2, height: 31.2, depth: 2.2, bevel: 1, round: 3.4, crown: 0.24 })
+    bracket.block({ x: -2.4, y: 3.6, z: -34, width: 4.8, height: 4.4, depth: 37, bevel: 1.6, grain: 'z', seed: 3, crown: 0.2 })
     bracket.add(new SphereGeometry(3.4, 20, 14), at(0, 5.8, 3.6))
     for (const y of [-1, 21]) addScrew(bracket, 0, y, -31.6, 2, y)
     this.hood = new Mesh(
-      new LatheGeometry(points([[21.4, -34], [21.6, -32], [18.8, -26], [16, -19], [14, -12], [11.4, -6], [6.4, -1.6], [3.6, 1.8], [0, 3.2]]), 56),
+      turned([[21, -34.2], [21.8, -33], [21.4, -31.6], [18.8, -26], [16, -19], [14, -12], [11.4, -6], [6.4, -1.6], [3.6, 1.8], [0, 3.2]], 56),
       materials.felt,
     )
     this.clapper.add(new Mesh(tongue.build(), materials.brass))

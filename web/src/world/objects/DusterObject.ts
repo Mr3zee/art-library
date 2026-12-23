@@ -2,7 +2,6 @@ import {
   Box3,
   CylinderGeometry,
   Group,
-  LatheGeometry,
   MathUtils,
   Matrix4,
   Mesh,
@@ -20,7 +19,7 @@ import { behind, type Box } from '../room.ts'
 import { CART } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { buildFeatherHead } from './featherHead.ts'
-import { at, lying, points, WALL_Z } from './furniture.ts'
+import { at, lying, WALL_Z } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot, type RoomState } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -401,7 +400,7 @@ export const duster = defineObject({
 
 function buildHook(): BufferGeometry {
   const hook = new SolidBuilder()
-  hook.add(new LatheGeometry(points([[0, 0], [9, 0], [9.4, 1], [8.4, 2.2], [5.4, 2.8], [2.6, 3.4]]), 32), at(0, 2, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
+  hook.add(turned([[0, 0], [9, 0], [9.5, 0.9], [8.6, 2], [7.4, 2.2], [6.8, 3], [4.6, 3.6], [2.6, 5.4]], 36), at(0, 2, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
   hook.add(new CylinderGeometry(1.7, 2.4, 32, 14), at(0, 0, -16).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
   hook.add(new SphereGeometry(3.6, 22, 14), at(0, 0.6, 0))
   return hook.build()

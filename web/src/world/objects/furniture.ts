@@ -1,17 +1,16 @@
 import {
   CylinderGeometry,
-  LatheGeometry,
   Matrix4,
   PlaneGeometry,
   SphereGeometry,
-  TorusGeometry,
   Vector2,
   type BufferGeometry,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
-import type { Room } from '../room.ts'
+import { behind, type Room } from '../room.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
+import { turned } from './turned.ts'
 
 /** The depth of the wall behind the furniture. */
 export const WALL_Z = -262
@@ -29,7 +28,7 @@ export const points = (profile: readonly (readonly [number, number])[]) => profi
 /** A turned knob that looks to the reader. */
 export function addKnob(brass: SolidBuilder, x: number, y: number, z: number, radius: number) {
   const profile = [[0, 0], [1.05, 0], [1.05, 0.12], [0.62, 0.2], [0.5, 0.35], [0.42, 0.75], [0.7, 1], [1, 1.35], [0.94, 1.75], [0.6, 2.05], [0, 2.15]] as const
-  brass.add(new LatheGeometry(points(profile.map(([r, h]) => [r * radius, h * radius] as const)), 24), facing(x, y, z))
+  brass.add(turned(profile.map(([r, h]) => [r * radius, h * radius] as const), 28, 2), facing(x, y, z))
 }
 
 /** A screw with a slot. */
@@ -227,7 +226,7 @@ export function buildRoom(room: Room) {
   return { wall: wall.build(), wainscot: wainscot.build(), floor: floor.build(), rail: rail.build() }
 }
 
-/** The dark places where the furniture stands on the floor. */
+/** The dark places where the furniture stands on the floor, and where metal lies on the wall. */
 export function buildFootShades(room: Room, tokens: Tokens) {
   const flat: BufferGeometry[] = []
   const round: BufferGeometry[] = []
@@ -237,6 +236,12 @@ export function buildFootShades(room: Room, tokens: Tokens) {
   flat.push(lay(new PlaneGeometry(width + 150, 130), room.bookcase.left + width / 2, 26))
   for (const { x, z } of wheelsOf(room, tokens)) round.push(lay(new PlaneGeometry(58, 40), x - 3, z + 2))
   round.push(lay(new PlaneGeometry(330, 300), (room.cart.left + room.cart.right) / 2 - 14, -depth / 2))
+  // The plate of the bell and the rosette of the hook lie on the wallpaper.
+  const bell = behind(room, room.bell.x, room.bell.y, WALL_Z)
+  round.push(new PlaneGeometry(52, 82).translate(bell.x - 2, bell.y + 9, WALL_Z + 0.5))
+  const hook = behind(room, room.duster.x, room.duster.y, WALL_Z)
+  round.push(new PlaneGeometry(38, 38).translate(hook.x - 1.5, hook.y + 7, WALL_Z + 0.5))
+  round.push(lay(new PlaneGeometry(tokens['size.crate-width'] * 1.9, 330), room.crate.x - 6, -14))
   const merged = { flat: mergeGeometries(flat), round: mergeGeometries(round) }
   for (const geometry of [...flat, ...round]) geometry.dispose()
   return merged
@@ -266,6 +271,10 @@ export function planCart(boards: number, room: Room, tokens: Tokens): CartPlan {
 /** The wheel and its fork, in parts of the diameter of the wheel. */
 const CASTER_HEIGHT = 1.42
 
+/** The profiles of a tire and of the disc in it, in parts of the radius of the wheel: a flat tread, and a dish with a rim. */
+const TIRE = [[0.5, -0.2], [0.62, -0.27], [0.76, -0.26], [0.79, -0.22], [0.83, -0.25], [0.94, -0.19], [1, -0.1], [1, 0.1], [0.94, 0.19], [0.83, 0.25], [0.79, 0.22], [0.76, 0.26], [0.62, 0.27], [0.5, 0.2]] as const
+const HUB = [[0.54, 0], [0.54, 0.24], [0.5, 0.29], [0.45, 0.26], [0.4, 0.16], [0.26, 0.15], [0.2, 0.24], [0, 0.26]] as const
+
 /** The library cart: two posts at each side, rails of brass, and casters with rubber tires. */
 export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   const wood = new SolidBuilder()
@@ -282,26 +291,32 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   for (const { x, z } of wheelsOf(room, tokens)) {
     // The tire touches the floor.
     const axle = floor + radius
-    rubber.add(new TorusGeometry(radius * 0.7, radius * 0.3, 14, 40), at(x, axle, z))
-    brass.add(new CylinderGeometry(radius * 0.52, radius * 0.52, radius * 0.34, 28), facing(x, axle, z))
+    rubber.add(turned(TIRE.map(([r, h]) => [r * radius, h * radius] as const), 56, 2), facing(x, axle, z))
+    for (const side of [1, -1]) brass.add(turned(HUB.map(([r, h]) => [r * radius, h * radius] as const), 40, 2), facing(x, axle, z).multiply(new Matrix4().makeRotationX(side === 1 ? 0 : Math.PI)))
     for (let spoke = 0; spoke < 5; spoke++) {
       const angle = (spoke / 5) * Math.PI * 2
       brass.add(new SphereGeometry(radius * 0.09, 8, 6), at(x + Math.cos(angle) * radius * 0.34, axle + Math.sin(angle) * radius * 0.34, z + radius * 0.18), 0.35)
     }
-    brass.add(new CylinderGeometry(radius * 0.16, radius * 0.16, radius * 1.05, 12), facing(x, axle, z))
+    brass.add(new CylinderGeometry(radius * 0.13, radius * 0.13, radius * 1.05, 16), facing(x, axle, z))
+    // The round nut at the front end of the axle.
+    brass.add(turned([[radius * 0.2, 0], [radius * 0.2, 0.7], [radius * 0.15, 1.3], [0, 1.6]], 20, 2), facing(x, axle, z + radius * 0.44 + 0.7))
     // The fork holds the wheel at both sides and turns under a plate.
     for (const side of [-1, 1]) {
-      brass.block({ x: x - radius * 0.2, y: axle - radius * 0.2, z: z + side * radius * 0.44 - 0.8, width: radius * 0.4, height: radius * 1.5, depth: 1.6, bevel: 0.5, grain: 'y', seed: 5 })
+      brass.plate({ x: x - radius * 0.27, y: axle - radius * 0.27, z: z + side * radius * 0.44 - 0.8, width: radius * 0.54, height: radius * 1.57, depth: 1.6, bevel: 0.6, round: radius * 0.26, crown: 0.3 })
     }
-    brass.block({ x: x - radius * 0.34, y: axle + radius * 1.24, z: z - radius * 0.56, width: radius * 0.68, height: 2, depth: radius * 1.12, bevel: 0.6, grain: 'x', seed: 6 })
-    brass.add(new CylinderGeometry(radius * 0.5, radius * 0.5, 2.2, 20), at(x, low - 0.4, z))
+    brass.block({ x: x - radius * 0.34, y: axle + radius * 1.24, z: z - radius * 0.56, width: radius * 0.68, height: 2, depth: radius * 1.12, bevel: 0.6, grain: 'x', seed: 6, crown: 0.2 })
+    brass.add(turned([[0, -1.6], [radius * 0.42, -1.6], [radius * 0.52, -0.9], [radius * 0.52, 0.3], [radius * 0.44, 0.9]], 32, 2), at(x, low - 0.4, z))
   }
   for (const x of [cart.left, cart.right - post]) {
     for (const z of [-post, -depth]) {
       wood.block({ x, y: low, z, width: post, height: top - low, depth: post, bevel: 2, grain: 'y', seed: 401 + Math.round(x + z) })
       // Brass at both ends of a post, and a turned ball on it.
-      for (const y of [low - 0.2, top - 9]) brass.block({ x: x - 0.7, y, z: z - 0.7, width: post + 1.4, height: 9, depth: post + 1.4, bevel: 0.8, grain: 'x', seed: 7 })
-      brass.add(new LatheGeometry(points([[0, 13], [2.6, 12.4], [5, 10], [5.4, 7.4], [4, 4.6], [2.4, 3.4], [2.4, 2.2], [5.4, 1.4], [5.8, 0], [0, 0]]).reverse(), 24), at(x + post / 2, top, z + post / 2))
+      for (const [y, rim] of [[low - 0.2, 7], [top - 9, 0]] as const) {
+        brass.block({ x: x - 0.7, y, z: z - 0.7, width: post + 1.4, height: 9, depth: post + 1.4, bevel: 1.7, grain: 'x', seed: 7, crown: 0.24 })
+        // The rolled rim where the cap ends on the wood.
+        brass.block({ x: x - 1.5, y: y + rim, z: z - 1.5, width: post + 3, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
+      }
+      brass.add(turned([[0, 0], [5.8, 0], [5.6, 1.2], [2.8, 2], [2.3, 2.8], [2.8, 3.6], [4.6, 5], [5.5, 7.4], [5, 10], [3, 12.2], [0, 13]], 32), at(x + post / 2, top, z + post / 2))
     }
     // Slats at the sides keep the books on the cart.
     for (let board = 0; board < plan.rows; board++) {
@@ -313,7 +328,11 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
     }
   }
   const bar = (y: number, z: number) => {
-    brass.add(new CylinderGeometry(2.1, 2.1, cart.right - cart.left - post, 18, 1), lying((cart.left + cart.right) / 2, y, z))
+    brass.add(new CylinderGeometry(2.1, 2.1, cart.right - cart.left - post, 24, 1), lying((cart.left + cart.right) / 2, y, z))
+    // A round flange where the bar goes into a post.
+    const flange = () => turned([[2, 2.4], [2.6, 2.2], [3, 1.4], [4.6, 1], [4.9, 0.4], [4.9, -0.2]].reverse() as [number, number][], 24, 2)
+    brass.add(flange(), lying(cart.right - post, y, z))
+    brass.add(flange(), at(cart.left + post, y, z).multiply(new Matrix4().makeRotationZ(-Math.PI / 2)))
   }
   bar(top - 14, -post / 2)
   bar(top - 14, -depth + post / 2)
