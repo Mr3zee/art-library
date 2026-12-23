@@ -83,11 +83,18 @@ single books. The state of the job is in the database of the catalog, so the job
 | Jobs that an account keeps | 20. A new job deletes the oldest ended ones. |
 | Life of a job | 24 hours after its start. The editions stay. |
 | Pause after a failure of a source | 10 seconds, then twice as long each time, up to 5 minutes. A longer `Retry-After` counts, up to 15 minutes. |
-| Attempts for one ISBN and one source | 5. After 1 hour, the next failure is the last one. |
-| Attempts for one cover | 3. Then the next lookup of the edition tries it again. |
+| Attempts for one ISBN and one source | 5. When the source had no success for 1 hour, all ISBNs of the jobs that are older than 1 hour stop waiting for it. |
+| ISBNs in one edition from a source | 20. The catalog ignores the others. |
+| Attempts for one cover | 3, or 1 when the cover doesn't exist, is too large, or has a host that isn't allowed. Then the next lookup of the edition tries it again. |
 
 - The requests of a user go first. A job sends a request to Open Library only when the full number of requests is available.
-  So a lookup never waits for more than one request of a job, and jobs and lookups together stay within the limit.
+  So a lookup never waits for more than one request of a job, and jobs and lookups together stay within the limit. After
+  30 seconds, a request of a job takes its turn between the lookups, so steady lookups don't stop the jobs.
+- One bad record can break the request for 50 ISBNs. The catalog tries such a group again as groups of 10, and then one by
+  one. The other ISBNs go first. In an outage, the groups keep their size.
+- The Books API can disappear. When it returns 404 or 410, the catalog logs one error and uses the requests of a lookup for
+  each ISBN. It tries the Books API again after 6 hours.
+- An edition that doesn't have the requested ISBN isn't a result.
 - The jobs take turns, so a small job doesn't wait for the end of a large one.
 - A failure of Open Library never makes the result `NOT_FOUND`. After the last attempt, the catalog asks Google Books. When
   that has no edition either, the result is `UNAVAILABLE`.
@@ -691,7 +698,7 @@ Rules for the modules:
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
 | `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
 | `isbn_batch` | The jobs for many ISBNs: account, time of the start, canceled or not |
-| `isbn_batch_item` | Job, position, ISBN-13, state, edition, and for a waiting ISBN: the source, the failed attempts, failure of an earlier source |
+| `isbn_batch_item` | Job, position, ISBN-13, state, edition, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
 | `cover_download` | The editions that wait for their cover in the background, failed attempts |
 
 `federation` database:

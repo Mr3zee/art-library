@@ -37,9 +37,17 @@ internal class RateLimit(
     /**
      * Waits until all [burst] requests are possible, and takes one of them. So the requests of the users go first, and
      * one of them never waits for more than one request of [BackgroundWork].
+     *
+     * After [MAX_IDLE_WAIT], the call takes its turn between the users, so steady lookups can't stop a job.
      */
-    suspend fun acquireWhenIdle() = QueueClock.queue {
-        while (true) delay(timeUntilIdle() ?: break)
+    suspend fun acquireWhenIdle() {
+        val end = timeSource.markNow() + MAX_IDLE_WAIT
+        while (true) {
+            val wait = timeUntilIdle() ?: return
+            val left = -end.elapsedNow()
+            if (left <= Duration.ZERO) return acquire()
+            QueueClock.queue { delay(minOf(wait, left)) }
+        }
     }
 
     /** Takes a request when all of them are possible. Otherwise returns the time until then. */
@@ -48,6 +56,10 @@ internal class RateLimit(
         if (full > now) return full - now
         full = now + interval
         null
+    }
+
+    private companion object {
+        val MAX_IDLE_WAIT = 30.seconds
     }
 }
 

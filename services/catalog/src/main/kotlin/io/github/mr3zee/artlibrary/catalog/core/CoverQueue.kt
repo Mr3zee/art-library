@@ -1,16 +1,15 @@
 package io.github.mr3zee.artlibrary.catalog.core
 
+import io.github.mr3zee.artlibrary.catalog.source.SourceRejectedException
 import io.github.mr3zee.artlibrary.catalog.source.SourceStatusException
 import io.github.mr3zee.artlibrary.catalog.storage.CoverDownloadRepository
 import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
-import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
 import java.io.IOException
 import java.util.UUID
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /**
@@ -48,15 +47,14 @@ internal class CoverQueue(
             return Duration.ZERO
         }
         return try {
-            withTimeoutOrNull(TIME_LIMIT) { download(stored.edition.id, url) }
-                ?: throw IOException("No answer in $TIME_LIMIT")
+            download(stored.edition.id, url)
             downloads.remove(id)
             backoff.reset()
             PAUSE
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
             currentCoroutineContext().ensureActive()
-            if (e is SourceStatusException && e.status in 400..499 && e.status !in TEMPORARY) {
-                log.warn("The cover {} doesn't exist: {}", url, e.message)
+            if (e.isPermanent()) {
+                log.warn("The cover {} isn't usable: {}", url, e.message)
                 downloads.remove(id)
                 return PAUSE
             }
@@ -67,11 +65,13 @@ internal class CoverQueue(
         }
     }
 
+    private fun Throwable.isPermanent() = this is SourceRejectedException ||
+        this is SourceStatusException && status in 400..499 && status !in TEMPORARY
+
     private companion object {
         private val log = LoggerFactory.getLogger(CoverQueue::class.java)
         val PAUSE = 2.seconds
         const val MAX_ATTEMPTS = 3
-        val TIME_LIMIT = 2.minutes
 
         /** The cover server uses 403 for too many requests. */
         val TEMPORARY = setOf(403, 408, 429)

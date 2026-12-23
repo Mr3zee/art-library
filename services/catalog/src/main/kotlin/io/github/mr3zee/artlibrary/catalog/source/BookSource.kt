@@ -18,7 +18,7 @@ internal interface BookSource {
     /** Returns `null` when the source has no edition with [isbn]. */
     suspend fun findByIsbn(isbn: Isbn13): SourceEdition?
 
-    /** The largest number of ISBNs for [findAllByIsbn]. */
+    /** The largest number of ISBNs for [findAllByIsbn]. It can change. */
     val batchSize: Int
 
     /** The pause of a job in the background after a call of [findAllByIsbn]. */
@@ -27,6 +27,8 @@ internal interface BookSource {
     /**
      * Returns an answer with the meaning of [findByIsbn] for each ISBN. [Answer.Unavailable] is a record that the catalog
      * can't read.
+     *
+     * Throws a [BatchNotSupportedException] when the caller must use the new [batchSize].
      */
     suspend fun findAllByIsbn(isbns: List<Isbn13>): Map<Isbn13, Answer<SourceEdition?>>
 
@@ -39,6 +41,12 @@ internal interface BookSource {
 
 /** The source answered, but not with the expected data. */
 internal open class SourceException(message: String, cause: Throwable? = null) : IOException(message, cause)
+
+/** Another try gives the same result: the content is too large, or the address isn't allowed. */
+internal class SourceRejectedException(message: String, cause: Throwable? = null) : SourceException(message, cause)
+
+/** The source has no request for several ISBNs any more. [BookSource.batchSize] is 1 then. */
+internal class BatchNotSupportedException(message: String) : SourceException(message)
 
 /** @property retryAfter the pause that the source asks for */
 internal class SourceStatusException(val status: Int, val retryAfter: Duration?) :

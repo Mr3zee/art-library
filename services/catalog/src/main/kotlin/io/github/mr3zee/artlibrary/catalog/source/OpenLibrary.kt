@@ -15,11 +15,17 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonObject
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** The [API of Open Library](https://openlibrary.org/developers/api). */
-internal class OpenLibrary(private val http: SourceHttp) : BookSource {
+internal class OpenLibrary(
+    private val http: SourceHttp,
+    private val timeSource: TimeSource.WithComparableMarks = TimeSource.Monotonic,
+) : BookSource {
     override val source = EditionSource.OPEN_LIBRARY
     override val name = "Open Library"
 
@@ -62,7 +68,13 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
         return edition.takeIf { it.type() == "/type/edition" }
     }
 
-    override val batchSize = 50
+    /** The end of the time without the Books API. */
+    @Volatile
+    private var singleRequestsUntil: ComparableTimeMark? = null
+
+    private val hasBooksApi get() = singleRequestsUntil?.hasPassedNow() != false
+
+    override val batchSize get() = if (hasBooksApi) 50 else 1
 
     // The rate limit makes the pauses.
     override val batchPause = Duration.ZERO
@@ -70,25 +82,53 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
     /**
      * Uses the [Books API](https://openlibrary.org/dev/docs/api/books), because it returns the same record for each ISBN
      * as [findByIsbn]. The search returns only one edition of each work.
+     *
+     * The documentation says that the Books API can disappear. Then each ISBN has its own requests, as in [findByIsbn].
      */
     override suspend fun findAllByIsbn(isbns: List<Isbn13>): Map<Isbn13, Answer<SourceEdition?>> {
+        if (!hasBooksApi) return isbns.associateWith { Answer.Value(fetch("/isbn/$it", it.value)) }
         val parameters = mapOf("bibkeys" to isbns.joinToString(",") { "ISBN:$it" }, "jscmd" to "details", "format" to "json")
-        val answer = http.getJson("$SITE/api/books", parameters) ?: throw SourceException("The Books API doesn't exist")
+        val answer = try {
+            http.getJson("$SITE/api/books", parameters)
+        } catch (e: SourceStatusException) {
+            if (e.status != 410) throw e
+            null
+        } ?: useSingleRequests()
         if (answer.isEmpty()) checkNoMatch(isbns)
+        val unreadable = mutableSetOf<Isbn13>()
         val records = isbns.associateWith { isbn ->
-            answer.obj("ISBN:$isbn")?.obj("details")?.let { followMerge(it, "/isbn/$isbn") }
+            val record = answer.obj("ISBN:$isbn")?.obj("details") ?: return@associateWith null
+            if (record.type() == "/type/redirect" && record.editionKey("location") == null) {
+                unreadable += isbn
+                return@associateWith null
+            }
+            val edition = followMerge(record, "/isbn/$isbn") ?: return@associateWith null
+            if (edition.editionKey() == null) unreadable += isbn
+            if (edition.hasIsbn(isbn)) return@associateWith edition
+            log.warn("The edition {} of Open Library doesn't have the requested ISBN {}", edition.string("key"), isbn)
+            null
         }
         val works = findIndexedWorks(records.values.mapNotNull { it?.workKey() }.distinct())
         return records.mapValues { (isbn, record) ->
             when {
+                isbn in unreadable -> Answer.Unavailable
                 record == null -> Answer.Value(null)
-                record.editionKey() == null -> Answer.Unavailable
                 else -> {
                     val workKey = record.workKey()
                     Answer.Value(toEdition(record, isbn.value, findWork(workKey, record, works[workKey])))
                 }
             }
         }
+    }
+
+    private fun useSingleRequests(): Nothing {
+        singleRequestsUntil = timeSource.markNow() + BOOKS_API_CHECK
+        log.error(
+            "The Books API of Open Library doesn't exist any more. Lists of ISBNs need requests for single books now, " +
+                "so they are slow. The next check is in {}.",
+            BOOKS_API_CHECK,
+        )
+        throw BatchNotSupportedException("The Books API doesn't exist")
     }
 
     /** The Books API also returns an empty answer with the status 200 after an error in its server. */
@@ -200,11 +240,19 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
 
         /** Leaves time for the other requests when the search is slow. */
         val WORK_SEARCH_TIME = 2.5.seconds
+        val BOOKS_API_CHECK = 6.hours
         const val WORK_FIELDS = "key,title,author_name"
         const val SEARCH_FIELDS = "key,title,author_name,editions,editions.key,editions.title,editions.isbn," +
             "editions.publisher,editions.publish_date"
         private val log = LoggerFactory.getLogger(OpenLibrary::class.java)
     }
+}
+
+/** Also accepts a field with more text than the ISBN. */
+private fun JsonObject.hasIsbn(isbn: Isbn13): Boolean {
+    val forms = listOfNotNull(isbn.value, isbn.toIsbn10())
+    val texts = (strings("isbn_13") + strings("isbn_10")).map { text -> text.filter { it.isLetterOrDigit() }.uppercase() }
+    return texts.any { text -> forms.any { it in text } }
 }
 
 private fun JsonObject.workKey(): String? = objects("works").firstNotNullOfOrNull { it.key("key", "/works/", WORK_KEY) }

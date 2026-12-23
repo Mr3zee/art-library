@@ -130,8 +130,9 @@ service CatalogService {
   // - LookupByIsbn, SearchEditions, and ImportEdition go first. A job never makes them wait for its queue.
   // - An edition is FOUND before the service has its cover. The cover comes later, and a failure of its download
   //   is not an error. The rule for a missing cover is the same as for LookupByIsbn.
-  // - When a source doesn't answer, the service tries it again after a pause, which gets longer. After 5 failures,
-  //   or after a failure more than 1 hour after the start, the ISBN is UNAVAILABLE.
+  // - When a source doesn't answer, the service tries it again after a pause, which gets longer. After 5 failures
+  //   for an ISBN, this source is not available for the ISBN. The same applies to all PENDING ISBNs of a job that
+  //   is older than 1 hour when the source had no success for 1 hour.
   // - The service deletes the job 24 hours after its start. The editions stay.
   //
   // Limits for the jobs that are RUNNING: 4 for one account, and 20,000 PENDING ISBNs for all accounts. An account

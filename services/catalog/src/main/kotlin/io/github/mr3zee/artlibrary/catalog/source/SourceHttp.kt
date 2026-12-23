@@ -81,7 +81,7 @@ internal class SourceHttp(
         var url = start
         repeat(MAX_REDIRECTS + 1) {
             if (!url.isPlainHttps() || !isAllowedHost(url.host)) {
-                throw SourceException("The address $url isn't allowed")
+                throw SourceRejectedException("The address $url isn't allowed")
             }
             if (url.host == OPEN_LIBRARY_HOST) waitForOpenLibrary()
             var result: Result<T>? = null
@@ -95,7 +95,7 @@ internal class SourceHttp(
             }
             result?.let { return it.getOrThrow() }
         }
-        throw SourceException("The address $start has too many redirects")
+        throw SourceRejectedException("The address $start has too many redirects")
     }
 
     private suspend fun waitForOpenLibrary() =
@@ -105,7 +105,7 @@ internal class SourceHttp(
     private fun parse(block: () -> Url): Url = try {
         block()
     } catch (e: URLParserException) {
-        throw SourceException("The address isn't valid", e)
+        throw SourceRejectedException("The address isn't valid", e)
     }
 
     private fun Url.isPlainHttps() = protocol == URLProtocol.HTTPS && port == 443 && user == null && password == null
@@ -116,7 +116,7 @@ internal class SourceHttp(
             throw SourceStatusException(status.value, headers[HttpHeaders.RetryAfter]?.toLongOrNull()?.seconds)
         }
         val content = bodyAsChannel().readBuffer(maxBytes + 1L).readByteArray()
-        if (content.size > maxBytes) throw SourceException("The answer has more than $maxBytes bytes")
+        if (content.size > maxBytes) throw SourceRejectedException("The answer has more than $maxBytes bytes")
         return content
     }
 

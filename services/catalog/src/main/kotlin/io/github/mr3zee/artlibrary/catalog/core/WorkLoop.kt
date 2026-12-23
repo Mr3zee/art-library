@@ -24,9 +24,10 @@ internal class WorkLoop(private val name: String) {
         while (true) {
             val pause = try {
                 step()
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 currentCoroutineContext().ensureActive()
-                log.warn("{} failed. The next attempt is in {}.", name, DATABASE_PAUSE, e)
+                // An OutOfMemoryError in one step must not stop the background work until a restart.
+                log.error("{} failed. The next attempt is in {}.", name, DATABASE_PAUSE, e)
                 DATABASE_PAUSE
             }
             if (pause == null) newWork.receive() else delay(pause)
@@ -46,8 +47,8 @@ internal class Backoff {
     private var next = FIRST
 
     /** Uses a longer pause when the source asks for it. */
-    fun pauseAfter(failure: Exception): Duration {
-        val pause = next
+    fun pauseAfter(failure: Throwable, longest: Duration = LONGEST): Duration {
+        val pause = minOf(next, longest)
         next = minOf(next * 2, LONGEST)
         val requested = (failure as? SourceStatusException)?.retryAfter ?: Duration.ZERO
         return maxOf(pause, minOf(requested, LONGEST_REQUESTED))

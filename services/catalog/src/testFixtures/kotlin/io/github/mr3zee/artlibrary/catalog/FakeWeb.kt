@@ -25,7 +25,7 @@ fun startCatalog(config: CatalogConfig, telemetry: OpenTelemetry, web: FakeWeb):
     startCatalog(config, telemetry, web.engine, openLibraryLimit = noLimit)
 
 /** The sites of the sources. An address without an answer returns the status 404. */
-class FakeWeb(dispatcher: CoroutineDispatcher = Dispatchers.IO) {
+class FakeWeb(dispatcher: CoroutineDispatcher = Dispatchers.IO, private val onRequest: (HttpRequestData) -> Unit = {}) {
     private val answers = linkedMapOf<String, suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData>()
     val requests = CopyOnWriteArrayList<HttpRequestData>()
 
@@ -36,6 +36,7 @@ class FakeWeb(dispatcher: CoroutineDispatcher = Dispatchers.IO) {
 
     private suspend fun answer(scope: MockRequestHandleScope, request: HttpRequestData): HttpResponseData {
         requests += request
+        onRequest(request)
         val url = request.url.toString()
         val answer = synchronized(answers) { answers.entries.lastOrNull { matches(it.key, url) }?.value }
         return if (answer == null) scope.respondError(HttpStatusCode.NotFound) else scope.answer(request)

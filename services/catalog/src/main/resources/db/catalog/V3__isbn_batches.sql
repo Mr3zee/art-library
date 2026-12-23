@@ -18,6 +18,8 @@ CREATE TABLE isbn_batch_item (
     source text NOT NULL,
     -- The failed attempts with this source.
     attempts integer NOT NULL DEFAULT 0,
+    -- How often the group of this item failed, except for an outage of the source. More splits mean a smaller group.
+    splits integer NOT NULL DEFAULT 0,
     -- An earlier source didn't answer, so the result can't be NOT_FOUND.
     unanswered boolean NOT NULL DEFAULT false,
     edition_id uuid REFERENCES edition (id),
@@ -25,7 +27,7 @@ CREATE TABLE isbn_batch_item (
     CHECK ((state = 'FOUND') = (edition_id IS NOT NULL))
 );
 
-CREATE INDEX isbn_batch_item_pending ON isbn_batch_item (source, attempts, position) WHERE state = 'PENDING';
+CREATE INDEX isbn_batch_item_pending ON isbn_batch_item (source, splits, attempts, position) WHERE state = 'PENDING';
 
 -- The editions that wait for the download of their cover in the background.
 CREATE TABLE cover_download (

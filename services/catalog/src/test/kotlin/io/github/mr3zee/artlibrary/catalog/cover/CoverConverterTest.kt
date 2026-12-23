@@ -44,7 +44,7 @@ class CoverConverterTest {
             CoverImage(ByteArray(0), type, 1, 1, emptyList())
         }
         suspend fun convert(type: String, inBackground: Boolean = false) =
-            assertNotNull(converter.convert(ByteArray(0), type, 1.minutes, inBackground))
+            assertNotNull(converter.convert(ByteArray(0), type, if (inBackground) 100.milliseconds else 1.minutes, inBackground))
 
         val conversions = mutableListOf(async { convert("slow") })
         while (started.isEmpty()) delay(10)

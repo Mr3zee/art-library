@@ -29,6 +29,9 @@ internal class StoredBatch(val isCanceled: Boolean, val items: List<StoredBatchI
 
 internal class StoredBatchItem(val isbn13: String, val state: BatchResultState, val editionId: UUID?)
 
+/** ISBNs for one request. @property splits how often a larger group with these ISBNs failed */
+internal class BatchGroup(val isbns: List<String>, val splits: Int)
+
 /** The limits for the jobs that have pending items, and the number of jobs that an account keeps. */
 internal class BatchLimits(val runningPerAccount: Int = 4, val pendingIsbns: Int = 20_000, val keptPerAccount: Int = 20)
 
@@ -74,6 +77,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
             this[IsbnBatchItems.state] = if (edition == null) BatchResultState.PENDING else BatchResultState.FOUND
             this[IsbnBatchItems.bookSource] = source.name
             this[IsbnBatchItems.attempts] = 0
+            this[IsbnBatchItems.splits] = 0
             this[IsbnBatchItems.unanswered] = false
             this[IsbnBatchItems.editionId] = edition
         }
@@ -104,14 +108,22 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
     }.singleOrNull()
 
     /**
-     * Returns at most [limit] ISBNs that wait for [source]. The jobs take turns, because the ISBNs with the same position
-     * in their jobs come together. So a small job doesn't wait for the end of a large one.
+     * Returns a group of ISBNs that wait for [source], or `null` when none waits. The jobs take turns, because the ISBNs
+     * with the same position in their jobs come together. So a small job doesn't wait for the end of a large one. The
+     * ISBNs of a group that failed come after all others.
+     *
+     * @param size returns the largest size of a group for its number of splits
      */
-    suspend fun next(source: EditionSource, limit: Int): List<String> = database.query {
-        IsbnBatchItems.innerJoin(IsbnBatches).select(IsbnBatchItems.isbn13).where { waitsFor(source) }
+    suspend fun next(source: EditionSource, size: (splits: Int) -> Int): BatchGroup? = database.query {
+        val waiting = waitsFor(source)
+        val splits = IsbnBatchItems.select(IsbnBatchItems.splits).where { waiting }
+            .orderBy(IsbnBatchItems.splits).limit(1).singleOrNull()?.get(IsbnBatchItems.splits) ?: return@query null
+        val isbns = IsbnBatchItems.innerJoin(IsbnBatches).select(IsbnBatchItems.isbn13)
+            .where { waiting and (IsbnBatchItems.splits eq splits) }
             .orderBy(IsbnBatchItems.attempts to SortOrder.ASC, IsbnBatchItems.position to SortOrder.ASC)
             .orderBy(IsbnBatches.createdOrder)
-            .limit(limit).map { it[IsbnBatchItems.isbn13] }.distinct()
+            .limit(size(splits)).map { it[IsbnBatchItems.isbn13] }.distinct()
+        BatchGroup(isbns, splits)
     }
 
     /**
@@ -140,16 +152,27 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
         }
     }
 
-    /**
-     * Counts a failed attempt for [isbns]. The items with [maxAttempts] and all items of the jobs from before [oldest]
-     * don't wait for [source] any more.
-     */
-    suspend fun fail(source: EditionSource, isbns: List<String>, maxAttempts: Int, oldest: Instant, next: EditionSource?) {
+    /** Counts a failed attempt for [isbns]. The items with [maxAttempts] don't wait for [source] any more. */
+    suspend fun fail(source: EditionSource, isbns: List<String>, maxAttempts: Int, next: EditionSource?) {
+        change {
+            val failed = waitsFor(source) and (IsbnBatchItems.isbn13 inList isbns)
+            IsbnBatchItems.update({ failed }) { it[attempts] = attempts + 1 }
+            leaveSource(failed and (IsbnBatchItems.attempts greaterEq maxAttempts), isAnswered = false, next)
+        }
+    }
+
+    /** Puts [isbns] into smaller groups, because one of them can break the request for all. */
+    suspend fun split(source: EditionSource, isbns: List<String>, splits: Int) {
         change {
             IsbnBatchItems.update({ waitsFor(source) and (IsbnBatchItems.isbn13 inList isbns) }) {
-                it[attempts] = attempts + 1
+                it[IsbnBatchItems.splits] = splits
             }
-            leaveSource(waitsFor(source) and (IsbnBatchItems.attempts greaterEq maxAttempts), isAnswered = false, next)
+        }
+    }
+
+    /** The items of the jobs from [oldest] or before don't wait for [source] any more. */
+    suspend fun leaveSource(source: EditionSource, oldest: Instant, next: EditionSource?) {
+        change {
             val oldBatches = IsbnBatches.select(IsbnBatches.id).where { IsbnBatches.createdAt lessEq oldest.toSql() }
             leaveSource(waitsFor(source) and (IsbnBatchItems.batchId inSubQuery oldBatches), isAnswered = false, next)
         }
@@ -168,6 +191,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
             IsbnBatchItems.update({ items }) {
                 it[bookSource] = next.name
                 it[attempts] = 0
+                it[splits] = 0
                 if (!isAnswered) it[unanswered] = true
             }
             return

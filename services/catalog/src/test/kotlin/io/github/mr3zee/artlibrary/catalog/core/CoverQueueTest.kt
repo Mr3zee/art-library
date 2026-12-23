@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog.core
 
+import io.github.mr3zee.artlibrary.catalog.source.SourceRejectedException
 import io.github.mr3zee.artlibrary.catalog.source.SourceStatusException
 import io.github.mr3zee.artlibrary.catalog.storage.CoverDownloadRepository
 import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
@@ -60,6 +61,20 @@ class CoverQueueTest {
         when (it) {
             "0" -> throw SourceStatusException(404, null)
             "1" -> throw IOException("Connection refused")
+        }
+    }) { queue, downloads, editions ->
+        queue.add(editions)
+        delay(5.minutes)
+        assertEquals(listOf("0" to 0L, "1" to 2L, "2" to 12L, "1" to 14L, "1" to 24L), requests)
+        assertNull(downloads.next())
+    }
+
+    @Test
+    fun rejectedCoverIsPermanentAndErrorDoesNotStopTheQueue() = test({
+        requests += it to currentTime / 1_000
+        when (it) {
+            "0" -> throw SourceRejectedException("The answer has more than 1 bytes")
+            "1" -> throw OutOfMemoryError("test")
         }
     }) { queue, downloads, editions ->
         queue.add(editions)

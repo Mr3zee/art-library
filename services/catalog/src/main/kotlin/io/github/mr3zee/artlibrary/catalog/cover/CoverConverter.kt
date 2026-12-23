@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog.cover
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -30,11 +31,13 @@ internal class CoverConverter(
     /**
      * Runs another conversion with the rules of [convert].
      *
-     * @param inBackground starts only when no other conversion runs or waits
+     * @param inBackground starts only when no other conversion runs or waits. [timeLimit] doesn't include this wait.
      */
     suspend fun <T : Any> run(timeLimit: Duration, inBackground: Boolean = false, conversion: suspend () -> T): T? {
+        val started = CompletableDeferred<Unit>()
         val running = scope.async(Dispatchers.Default) {
             if (inBackground) while (!mutex.tryLock()) delay(IDLE_CHECK) else mutex.lock()
+            started.complete(Unit)
             try {
                 conversion()
             } finally {
@@ -42,6 +45,7 @@ internal class CoverConverter(
             }
         }
         try {
+            if (inBackground) started.await()
             return withTimeoutOrNull(timeLimit) { running.await() }
         } finally {
             running.cancel()

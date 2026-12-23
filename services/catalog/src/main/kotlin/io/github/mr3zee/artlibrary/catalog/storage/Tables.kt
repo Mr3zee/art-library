@@ -73,6 +73,7 @@ internal object IsbnBatchItems : Table("isbn_batch_item") {
     val state = enumerationByName<BatchResultState>("state", 20)
     val bookSource = text("source")
     val attempts = integer("attempts")
+    val splits = integer("splits")
     val unanswered = bool("unanswered")
     val editionId = javaUUID("edition_id").nullable()
 }
