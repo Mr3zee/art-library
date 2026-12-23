@@ -1,8 +1,14 @@
 package io.github.mr3zee.artlibrary.federation
 
+import io.github.mr3zee.artlibrary.common.DatabaseConfig
+import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.federation.Network
+import io.github.mr3zee.artlibrary.common.federation.OwnCalls
+import io.github.mr3zee.artlibrary.common.federation.RequestSigner
+import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
+import io.github.mr3zee.artlibrary.federation.remote.PublicNetwork
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
 import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestRequest
@@ -23,8 +29,10 @@ import io.github.mr3zee.artlibrary.friends.v1.SelfTestReason
 import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
+import io.opentelemetry.api.OpenTelemetry
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.CoroutineScope
@@ -120,6 +128,31 @@ class SelfTestTest {
             instance.otherDocument = text
             assertEquals(good + (DOCUMENT to expected), instance.service.selfTest().toMap(), text)
         }
+    }
+
+    /** Many home routers don't connect the own public address from inside, so it isn't a failure and never OK. */
+    @Test
+    fun checksNothingWithoutAConnection() = test { instance ->
+        instance.site.close()
+        val missing = notChecked(SelfTestReason.NO_CONNECTION)
+        val report = instance.service.selfTest().toMap()
+        for (check in listOf(DOCUMENT, CERTIFICATE, HTTP2, SIGNED_CALL, INTERNAL_PORT_CLOSED, SOURCE_ADDRESS)) {
+            assertEquals(missing, report[check], "$check")
+        }
+        assertEquals(SelfTestOutcome.NOT_CHECKED, report[WEB_APP_PRIVATE]?.first)
+    }
+
+    /** The request has no field for a target either. */
+    @Test
+    fun hasOnlyTheTargetOfTheConfiguration() {
+        val config = FederationConfig(GrpcServiceConfig("127.0.0.1", 0, DatabaseConfig("unused", "unused", "unused")), domain = "a.example")
+        val network = PublicNetwork(config, setOf(domain("a.example"), domain("books.a.example")), OpenTelemetry.noop())
+        fun create(own: String, host: String) = network.createProbes(
+            domain(own), PublicEndpoint(domain(host), 443), RequestSigner(domain(own)) { InstanceKey.generate() }, OwnCalls(),
+        )
+        create("a.example", "books.a.example")
+        assertFailsWith<IllegalArgumentException> { create("b.example", "books.a.example") }
+        assertFailsWith<IllegalArgumentException> { create("a.example", "b.example") }
     }
 
     @Test

@@ -143,6 +143,8 @@ class TelemetryPrivacyTest {
         val version = checkNotNull(room).jsonObject.getValue("library").jsonObject["version"]?.jsonPrimitive?.content ?: "AAECAwQFBgcICQoLDA0ODw"
         kim.send("GET", "/api/v1/friends/$friend/library?version=$version")
         kim.send("GET", "/api/v1/friends/$friend/items/$item/cover?size=small", expected = 200..404)
+        val account = ann.send("GET", "/api/v1/admin/federation/accounts").also(::mark).text("accounts", "0", "accountId")
+        ann.send("PUT", "/api/v1/admin/federation/accounts/$account", """{"enabled":true}""")
         ann.send("GET", "/canarypath/unknown?canaryquery=1", expected = 200..404)
         secrets += "unknown path" to "canarypath"
         secrets += "query" to "canaryquery"
