@@ -13,7 +13,7 @@ const card = (page: Page) => page.locator('.catalog-card:not([inert])')
 const cards = (page: Page) => page.locator('.catalog-card')
 /** The guide behind the card. */
 const tab = (page: Page, name: string) => page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name })
-const CART = 'On the cart, with your wishes'
+const CART = 'On the wishlist cart'
 const SHELF = 'On a shelf, unread'
 const SHELF_OF_LIST = 'On a shelf, as unread books'
 const word = (page: Page, name: string) => card(page).getByRole('button', { name })
@@ -401,7 +401,7 @@ const findLostWords = (page: Page) =>
       const name = (control.getAttribute('aria-label') ?? control.textContent).slice(0, 30)
       const isInside = left >= paper.left - 1 && right <= paper.right + 1 && top >= paper.top - 1 && bottom <= paper.bottom + 1
       const target = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
-      return isInside && width > 0 && height > 0 && (isBehindBook || (target && control.contains(target))) ? [] : [name]
+      return isInside && width > 0 && height > 0 && (isBehindBook || (target && control.contains(target))) && (control.tagName !== 'BUTTON' || control.scrollWidth <= control.clientWidth + 1) ? [] : [name]
     })
   })
 
@@ -421,7 +421,7 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
     await expect(card(page).getByRole('button', { name: /on a shelf/i })).toBeVisible()
     await rest(page)
     expect(await findLostWords(page)).toEqual([])
-    await card(page).getByRole('button', { name: /on the cart/i }).click()
+    await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
     await expect(slip(page)).toContainText(/wishlist cart/)
     await rest(page)
     // The place is on the slip, also after a long title.
@@ -434,7 +434,7 @@ test('the words of a list on its way stay on the card with each title', async ({
   await openDrawer(page)
   await page.getByRole('button', { name: /a list/i }).first().click()
   await card(page).getByRole('textbox').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
-  await card(page).getByRole('button', { name: /on the cart/i }).click()
+  await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
   const stop = card(page).getByRole('button', { name: /stop here/i })
   await expect(stop).toBeVisible()
   await expect(card(page)).toHaveAttribute('data-still', 'true')
@@ -456,7 +456,7 @@ test('1,000 lines without a book stay on their cards', async ({ page }) => {
   await openDrawer(page)
   await page.getByRole('button', { name: /a list/i }).first().click()
   await card(page).getByRole('textbox').fill(Array.from({ length: 1000 }, (_, index) => `not an ISBN ${String(index)} ${LONG}`).join('\n'))
-  await card(page).getByRole('button', { name: /on the cart/i }).click()
+  await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
   await expect(card(page).getByRole('button', { name: /look again/i })).toBeVisible()
   await rest(page)
   expect(await findLostWords(page)).toEqual([])

@@ -137,8 +137,8 @@ export function FoundSide({ catalog, letters, hand, onShowBook }: SideProps & { 
           </button>
         ) : (
           <>
-            <Tick label="On the cart, with your wishes" onTick={() => { catalog.place(null) }}>
-              On the cart, with your wishes
+            <Tick label="On the wishlist cart" onTick={() => { catalog.place(null) }}>
+              On the wishlist cart
             </Tick>
             <Tick label="On a shelf, unread" onTick={() => { catalog.turn(true) }}>
               On a shelf, unread
