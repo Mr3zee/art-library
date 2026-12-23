@@ -198,13 +198,14 @@ export class Engine {
       }
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
-    const { duster, doors } = this.objects
+    const { duster, doors, labels } = this.objects
     duster.frontOf = () => this.field.front
     const hook = room.duster
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
     this.field.isDusterAway = (depth) => duster.isAway(depth)
-    doors.canTurn = (isOpening) => this.field.isFrontFree(isOpening)
+    doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening)
+    labels.canMove = () => !doors.isInWay
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth, isGroup))
     this.field.isStill = (area) => !this.travels[area].isMoving
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
@@ -376,6 +377,7 @@ export class Engine {
     this.field.pace = this.pace
     this.motor.tick(seconds * this.pace, frameMs)
     this.objects.doors.check()
+    this.objects.labels.check()
     this.objects.duster.check()
     if (this.next.length > 0) this.takeNext()
     if (this.wanted && this.canPullOut(this.wanted)) this.pullOut(this.wanted)
@@ -394,7 +396,7 @@ export class Engine {
     this.field.onLanded = onLanded
     this.field.onDrawerFree = () => {
       // A change that waits can still need the drawer.
-      if (!this.hasBooksInDrawer) onDrawerFree()
+      if (!this.hasBooksInDrawer && !this.source.book && !this.source.back) onDrawerFree()
     }
   }
 
@@ -488,6 +490,7 @@ export class Engine {
     this.field.expectList(list)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
     for (const place of this.field.stopsOf({ boards, heldId })) this.revealBoard(place)
+    this.field.easeHand()
     if (!this.field.canArrange({ boards, heldId })) return false
     if (isBack) this.field.sendBack(back.itemIds, back.drawer)
     this.plan = plan
@@ -641,7 +644,7 @@ export class Engine {
   /** The book stands at its place, and its board is in the view and doesn't move. */
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
-    if (this.next.length > 0 || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
+    if (this.next.length > 0 || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
     if (!place) return true
     this.revealBoard(place)
     return !this.travels[place.area].isMoving

@@ -30,6 +30,8 @@ const RADIANS = Math.PI / 180
 const GIVEN_MS = 8000
 /** The last lane. The papers of the reader are in front of it, so no book ever goes further out. */
 export const LAST_LANE = 4
+/** The hand doesn't push a book into the floor. A book that leans or swings has one of its corners lower than its foot. */
+const OVER_FLOOR_MM = 8
 /** The duster in front of a book needs this space. */
 const BEFORE_BOOK_MM = 45
 /** With many new books, only one of them in this time makes a sound. */
@@ -246,9 +248,12 @@ export class BookField {
     if (flying.size > 0) this.shuffleBooks(flying)
     // The other books make room before a book from the hand goes in.
     for (const actor of dropped) {
-      actor.setLane(Math.max(actor.lane, this.shuffle?.lanes ?? 0))
+      // A book that leaves can stand in the gap of this one, so it goes first.
+      const isLast = [...this.actors.values()].some((other) => other.isBehind)
+      actor.setLane(isLast ? LAST_LANE : Math.max(actor.usedLane, this.shuffle?.lanes ?? 0))
       this.limitTip(actor)
       actor.drop(this.floorOf(actor.place))
+      actor.isLast = isLast
       this.launch(actor)
     }
     // The library arrived: the books slide in, one board after the other, from the left to the right.
@@ -387,6 +392,7 @@ export class BookField {
       if (other === actor || (other.mode !== 'hand' && other.mode !== 'flight') || other.isBehindLanes || other.isInside || (other.isBehind && !other.hasLane)) return true
       // A group that didn't start yet lets the book pass.
       if (other.isRiding && this.shuffle?.time === 0) return true
+      if (other.isLast && other.isInLane) return true
       // The hand gives way to a book from the drawer.
       if ((isHandLost || actor.isAtDrawer) && other === this.held) return true
       return !isMeeting(region, this.wayOf(other))
@@ -401,10 +407,23 @@ export class BookField {
 
   /** A book that goes away comes out of its row and takes its lane. */
   private leaveRow(actor: Actor): boolean {
+    this.easeHand()
     const depth = FRONT_MM + (this.nextLane(actor) + 1) * LANE_MM
-    if (!this.isColumnFree(actor) || this.nextLane(actor) >= LAST_LANE || !this.isWayFree(depth, false)) return false
+    // A book that doesn't go to a drawer goes one more lane to the front.
+    const last = LAST_LANE - (!actor.isStored && [...this.actors.values()].some(({ isLast }) => isLast) ? 1 : 0)
+    if (!this.isColumnFree(actor) || this.nextLane(actor) >= last || !this.isWayFree(depth, false)) return false
     this.takeLane(actor)
     return true
+  }
+
+  /** The hand goes back to the first lane that is free after the books behind it landed. Without this, its lane only gets higher, and then there is no lane in front of it. */
+  easeHand() {
+    const { held } = this
+    if (!held || [...this.actors.values()].some((actor) => actor !== held && actor.mode === 'flight' && !(actor.isBehind && !actor.hasLane))) return
+    const lane = this.nextLane(held)
+    if (lane >= held.lane) return
+    held.setLane(lane)
+    this.wake(held)
   }
 
   /** A book over the drawer takes its lane. The book in the hand is in front of it, because the hand can go anywhere. */
@@ -427,8 +446,9 @@ export class BookField {
    * @param isOpening a group of books that didn't start yet waits for doors that open, and doors that close wait for the group
    */
   isFrontFree(isOpening: boolean): boolean {
+    if (this.pulled || this.awayId !== null) return false
     const isGroupReady = isOpening && this.shuffle?.time === 0
-    return [...this.actors.values()].every((actor) => actor.mode === 'shelf' || (actor.isAtCrate && !actor.isRiding) || (isGroupReady && actor.isRiding) || (isOpening && actor.isBehind && !actor.hasLane) || (isAlone(actor) && actor.isInLane && !actor.isGoingIn && !actor.isAtDrawer))
+    return [...this.actors.values()].every((actor) => actor.mode === 'shelf' || (actor.isAtCrate && !actor.isRiding) || (isGroupReady && actor.isRiding) || (isOpening && actor.isBehind && !actor.hasLane) || (isAlone(actor) && !actor.isShortOfLane && !actor.isGoingIn && !actor.isAtDrawer))
   }
 
   /** Books or the hand are in this part of the room, or they come there. */
@@ -1242,7 +1262,7 @@ export class BookField {
 
   /** The first lane in front of all books that are on their way now, so a later book is never behind an earlier one. */
   private nextLane(actor: Actor | null, held: Actor | null = null): number {
-    const lanes = [...this.actors.values()].map((other) => (other === actor || other === held || !isAlone(other) || !other.hasLane ? 0 : other.lane + (other.isGoingAway ? 2 : 1)))
+    const lanes = [...this.actors.values()].map((other) => (other === actor || other === held || !isAlone(other) || !other.hasLane || (other.isLast && (actor?.isStored === true || actor?.isGoingAway === true)) ? 0 : other.usedLane + (other.isGoingAway ? 2 : 1)))
     // A group that didn't start yet lets the books go that leave.
     const isFirst = actor !== null && (actor.isGoingAway || actor.isStored) && this.shuffle?.time === 0
     return Math.max(1, isFirst ? 0 : (this.shuffle?.lanes ?? 0), ...lanes)
@@ -1272,7 +1292,7 @@ export class BookField {
   carry(x: number, y: number) {
     const { held } = this
     if (!held) return
-    held.carryTo(x, y)
+    held.carryTo(x, Math.max(y, tokens['size.floor'] + OVER_FLOOR_MM))
     this.wakeFlights()
     this.wake(held)
   }

@@ -116,6 +116,8 @@ export const OUT_MM = 12
 const FALL_MM = 4
 /** The depth of a lane for a single book. A book in the hand swings, so it needs more than its own width. */
 export const LANE_MM = tokens['size.board-depth'] + 2
+/** A spring brings a book this near to its lane very soon, and it takes long for the rest. */
+const NEAR_LANE_MM = 6
 /** A book that leaves the library goes this much further to the front. */
 export const AWAY_MM = 160
 /** The hand can swing a book this much out of its lane. */
@@ -157,6 +159,8 @@ export class Actor {
   hasFocus = false
   /** The book is one of many that arrive together, so it makes no sound. */
   isSilent = false
+  /** The book lands after the books that leave the library in the same change. Until then it is in front of their lanes. */
+  isLast = false
   /** The book came out of a drawer and isn't on its board yet. */
   hasEmerged = false
   index = 0
@@ -288,6 +292,16 @@ export class Actor {
     return FRONT_MM + this.lane * LANE_MM + this.width
   }
 
+  /** The lane of the book, or the one where it still is on its way back to a nearer one. */
+  get usedLane(): number {
+    return Math.max(this.lane, Math.ceil((this.pose.z - this.width - FRONT_MM - NEAR_LANE_MM) / LANE_MM))
+  }
+
+  /** The book is behind the depth of its lane, where the doors turn. */
+  get isShortOfLane(): boolean {
+    return this.pose.z < this.laneZ - NEAR_LANE_MM
+  }
+
   /** The lane is higher than the ones of the books that change their places now. */
   setLane(lane: number) {
     this.lane = lane
@@ -317,6 +331,7 @@ export class Actor {
   private start(kind: FlightKind, legs: Leg[], delay = 0) {
     this.mode = 'flight'
     this.isCut = false
+    this.isLast = false
     this.ride = null
     // A heavy book is slower.
     const slower = 0.85 + this.weight * tokens['motion.weight'] * 0.5
@@ -563,6 +578,8 @@ export class Actor {
     const name = this.flight?.legs[0]?.name
     // The drawers don't travel, and the way across goes to the place where the board is now.
     if (this.mode === 'flight' && !this.ride && name && DRAWER_LEGS.has(name)) return
+    // A book that leaves its board and is out of the row doesn't come back.
+    if (this.isLeaving && this.isClear) return
     // The hand can't pull a book out of its row while the board moves away under it.
     if (this.mode === 'hand' && !this.isClear) {
       this.pose.y += distance

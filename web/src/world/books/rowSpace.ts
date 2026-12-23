@@ -39,6 +39,7 @@ function leftAt({ lean, thickness }: Standing, y: number): number {
 
 /** The least distance between the left ends of two books, so they only touch. */
 export function spaceBetween(left: Standing, right: Standing): number {
+  if (left.lean === 0 && right.lean === 0) return left.thickness
   const top = Math.min(
     left.height * Math.cos(left.lean) + (left.lean > 0 ? left.thickness * Math.sin(left.lean) : 0),
     right.height * Math.cos(right.lean) + (right.lean < 0 ? right.thickness * Math.sin(-right.lean) : 0),
@@ -63,16 +64,34 @@ export function moveRow(books: readonly RowBook[], sides: Sides | null) {
       const at = isBack ? books.length - 1 - step : step
       const book = books[at]
       if (!book || book.isFixed) continue
-      const [before, after] = [books[at - 1], books[at + 1]]
-      if (book.x !== book.wantedX) moveX(book, before, after, sides)
-      if (book.lean !== book.wantedLean) moveLean(book, before, after, sides)
+      if (book.x !== book.wantedX) moveX(book, books, at, sides)
+      if (book.lean !== book.wantedLean) moveLean(book, books, at, sides)
     }
   }
 }
 
-function moveX(book: RowBook, before: RowBook | undefined, after: RowBook | undefined, sides: Sides | null) {
-  const low = Math.max(before ? before.x + spaceBetween(before, book) : -Infinity, sides ? sides.left + book.x - headLeft(book) : -Infinity) - SLACK_MM
-  const high = Math.min(after ? after.x - spaceBetween(book, after) : Infinity, sides ? sides.right + book.x - headRight(book) : Infinity) + SLACK_MM
+/** The least place of a book. A thin one can be half out of the row in front of a thick one, so not only the next book counts. */
+function lowOf(book: RowBook, books: readonly RowBook[], at: number, sides: Sides | null): number {
+  let low = sides ? sides.left + book.x - headLeft(book) : -Infinity
+  for (let index = 0; index < at; index++) {
+    const before = books[index]
+    if (before) low = Math.max(low, before.x + spaceBetween(before, book))
+  }
+  return low
+}
+
+function highOf(book: RowBook, books: readonly RowBook[], at: number, sides: Sides | null): number {
+  let high = sides ? sides.right + book.x - headRight(book) : Infinity
+  for (let index = at + 1; index < books.length; index++) {
+    const after = books[index]
+    if (after) high = Math.min(high, after.x - spaceBetween(book, after))
+  }
+  return high
+}
+
+function moveX(book: RowBook, books: readonly RowBook[], at: number, sides: Sides | null) {
+  const low = lowOf(book, books, at, sides) - SLACK_MM
+  const high = highOf(book, books, at, sides) + SLACK_MM
   // A book that is in another one already goes away from it.
   if (book.wantedX > book.x) book.x = Math.max(book.x, Math.min(book.wantedX, high))
   else book.x = Math.min(book.x, Math.max(book.wantedX, low))
@@ -82,14 +101,14 @@ function moveX(book: RowBook, before: RowBook | undefined, after: RowBook | unde
  * Turns a book as far as its neighbors let it. Its foot gives way a little for that: a book that leans on another one and
  * has a third one at its foot can stand up only when it also slides.
  */
-function moveLean(book: RowBook, before: RowBook | undefined, after: RowBook | undefined, sides: Sides | null) {
+function moveLean(book: RowBook, books: readonly RowBook[], at: number, sides: Sides | null) {
   const { x, lean } = book
   /** Puts the book at the nearest free place with this lean. @returns `false` when there is none */
   const turn = (share: number): boolean => {
     book.lean = lean + (book.wantedLean - lean) * share
     book.x = x
-    const low = Math.max(before ? before.x + spaceBetween(before, book) : -Infinity, sides ? sides.left + x - headLeft(book) : -Infinity)
-    const high = Math.min(after ? after.x - spaceBetween(book, after) : Infinity, sides ? sides.right + x - headRight(book) : Infinity)
+    const low = lowOf(book, books, at, sides)
+    const high = highOf(book, books, at, sides)
     // A book that is in another one already doesn't go deeper.
     book.x = Math.max(low - slack.left, Math.min(high + slack.right, x))
     return book.x >= low - slack.left && book.x <= high + slack.right && Math.abs(book.x - x) <= GIVE_MM
@@ -97,8 +116,8 @@ function moveLean(book: RowBook, before: RowBook | undefined, after: RowBook | u
   const slack = { left: SLACK_MM, right: SLACK_MM }
   if (!turn(0)) {
     book.x = x
-    slack.left = Math.max(SLACK_MM, before ? before.x + spaceBetween(before, book) - x : 0, sides ? sides.left - headLeft(book) : 0)
-    slack.right = Math.max(SLACK_MM, after ? x + spaceBetween(book, after) - after.x : 0, sides ? headRight(book) - sides.right : 0)
+    slack.left = Math.max(SLACK_MM, lowOf(book, books, at, sides) - x)
+    slack.right = Math.max(SLACK_MM, x - highOf(book, books, at, sides))
   }
   if (turn(1)) return
   let [low, high] = [0, 1]

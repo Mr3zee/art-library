@@ -37,10 +37,17 @@ interface Label {
   /** From 0 for a label that isn't there to 1 for a fixed one. */
   in: Spring
   isLeaving: boolean
+  /** The way to the new place isn't free yet. */
+  isWaiting: boolean
 }
+
+/** The label is at its board, but it can still be in front of it. */
+const isPlaced = ({ x, y }: Label) => x.isAtRest && y.isAtRest
 
 /** A label in the hand is in front of the books. */
 const HAND_Z = 60
+/** A label goes to another board in front of the knobs of the doors, and behind the books. One that goes up passes in front of one that goes down. */
+const OVER_Z = { down: 20, up: 23.3 }
 
 /**
  * The brass holders with the names of the shelves. When a shelf gets one more board, the labels below it move down with
@@ -62,6 +69,8 @@ export class ShelfLabels implements Body {
   private readonly room: Room
   private readonly motor: Motor
   onMove: () => void = () => undefined
+  /** No door turns, and none is at the new places. */
+  canMove: () => boolean = () => true
 
   constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
@@ -104,12 +113,11 @@ export class ShelfLabels implements Body {
         const y = -(start + board + 1) * height + plank * 0.45
         const x = (place.left + place.right) / 2
         const settle = tokens['motion.settle']
-        const label = before.get(key) ?? { shelfId: row.id, picture: 0, x: new Spring(x, 0.1, settle), y: new Spring(y, 0.1, settle), z: new Spring(0, 0.1, settle), in: new Spring(isFirst ? 1 : 0, 0.002, settle), isLeaving: false }
+        const label = before.get(key) ?? { shelfId: row.id, picture: 0, x: new Spring(x, 0.1, settle), y: new Spring(y, 0.1, settle), z: new Spring(0, 0.1, settle), in: new Spring(isFirst ? 1 : 0, 0.002, settle), isLeaving: false, isWaiting: !isFirst }
         label.picture = rows.indexOf(row)
         label.in.aim(1)
         label.isLeaving = false
-        // A label that goes to another bay passes in front of the bookcase.
-        if (Math.abs(label.x.target - x) > 1) label.z.push(HAND_Z * 14)
+        if (label.x.target !== x || label.y.target !== y) label.isWaiting = true
         label.x.aim(x)
         label.y.aim(y)
         this.labels.set(key, label)
@@ -132,13 +140,14 @@ export class ShelfLabels implements Body {
     const matrix = new Matrix4()
     for (const [key, label] of this.labels) {
       if (index === MAX_LABELS) break
-      for (const spring of [label.x, label.y, label.z, label.in]) isMoving = spring.step(seconds) || isMoving
+      label.isWaiting &&= !label.isLeaving && !this.isWayFree(label)
+      if (!label.isWaiting) isMoving = this.move(label, seconds) || isMoving
       if (label.isLeaving && label.in.isAtRest) {
         this.labels.delete(key)
         continue
       }
       const size = this.isHidden(label) ? 0 : Math.max(0, label.in.value)
-      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + (1 - label.in.value) * HAND_Z)
+      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * HAND_Z)
       this.brass.setMatrixAt(index, matrix)
       if (label.picture < 0) matrix.makeScale(0, 0, 0)
       this.paper.setMatrixAt(index, matrix)
@@ -152,6 +161,31 @@ export class ShelfLabels implements Body {
     this.rects.needsUpdate = true
     this.onMove()
     return isMoving
+  }
+
+  /** The labels that go away leave first, then the other ones move, and then the new ones come. */
+  private isWayFree(label: Label): boolean {
+    const others = [...this.labels.values()].filter((other) => other !== label)
+    return this.canMove() && others.every((other) => !other.isLeaving && (label.in.value > 0 || other.in.value === 0 || (isPlaced(other) && other.z.isAtRest)))
+  }
+
+  /** Lifts the label from its board, moves it to the new place, and puts it there. */
+  private move(label: Label, seconds: number): boolean {
+    const isHeld = label.shelfId === this.dragged
+    const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
+    if (!isHeld) label.z.aim(isPlaced(label) ? 0 : over)
+    const isLifted = isHeld || label.z.value > over - 1
+    return [...(isLifted ? [label.x, label.y] : []), label.z, label.in].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
+  }
+
+  /** A label is on its way in front of the boards. */
+  get isInWay(): boolean {
+    return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
+  }
+
+  /** Lets the labels go that wait. */
+  check() {
+    if ([...this.labels.values()].some(({ isWaiting }) => isWaiting) && this.canMove()) this.motor.start(this.step)
   }
 
   private isHidden({ shelfId }: Label): boolean {
@@ -209,7 +243,6 @@ export class ShelfLabels implements Body {
         label?.y.aim(-(start + board + 1) * height + plank * 0.45)
       }
     }
-    for (const label of this.labels.values()) label.z.aim(0)
     this.motor.start(this.step)
   }
 

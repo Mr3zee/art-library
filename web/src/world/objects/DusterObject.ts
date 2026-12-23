@@ -172,8 +172,13 @@ export class DusterObject implements Body {
       else if (isInHand) this.take()
       else this.hang()
     }
-    this.next = this.isBusy() ? go : null
+    this.next = this.mustStay ? go : null
     if (!this.next) go()
+  }
+
+  /** Books wait for the way home of the duster, or one of them is in front of it. */
+  private get mustStay(): boolean {
+    return this.isBusy() || (this.isHome && !this.isHookFree())
   }
 
   /** The duster is on its hook, or it goes straight back to it from the front of the wall. */
@@ -348,7 +353,7 @@ export class DusterObject implements Body {
 
   /** The duster waits in front of its hook until the books are past it. */
   check() {
-    if (this.next && !this.isBusy()) {
+    if (this.next && !this.mustStay) {
       this.next()
       this.next = null
     }
