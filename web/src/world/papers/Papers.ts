@@ -2,6 +2,7 @@ import { Group, type Object3D } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { smooth } from '../books/pose.ts'
 import type { Rect } from './rect.ts'
 
 /** Where the middle of a paper is on the window, in CSS pixels. */
@@ -26,12 +27,25 @@ export interface PaperSpec {
   /** Where the paper comes from and where it goes back. The place can move. */
   home: () => ScreenPose
   parts: readonly Object3D[]
+  /** The angle in front of the reader, in radians, clockwise. */
+  tilt?: number
+  /** The paper stands in a drawer: first its lower edge comes up out of it, and then the paper comes to the reader. */
+  stands?: {
+    /** The drawer is open far enough. */
+    canRise: () => boolean
+    /** How far the drawer is from the place that `rect` expects, in CSS pixels. The camera can move to the side. */
+    drift: () => number
+  }
   /** Called with the distance from the rest in CSS pixels and with the depth, for a tool that stands on the paper. */
   onPlace?: (x: number, y: number, z: number) => void
   /** Called with the part of the way, from 0 at the home to 1 in front of the reader. */
   onWay?: (value: number) => void
   dispose: () => void
 }
+
+/** The part of the way after which the lower edge of a paper is above its drawer. */
+const RISEN = 0.4
+const TURN = { duration: tokens['motion.turn'] / 1000, bounce: 0 }
 
 /** What the papers need from the engine. */
 export interface PaperStage {
@@ -90,6 +104,9 @@ export class Paper {
   private readonly stage: PaperStage
   private readonly way = new Spring(0, 0.0006, tokens['motion.paper'])
   private onGone: (() => void) | null = null
+  /** A half turn of the paper, from 0 to 1. The other side is in front from the middle on. */
+  private readonly turn = new Spring(0, 0.002, TURN)
+  private onSide: (() => void) | null = null
   /** The distance to a new place in the same window, for example when the book beside the slip closes. */
   private readonly shiftX = new Spring(0, 0.1, tokens['motion.paper'])
   private readonly shiftY = new Spring(0, 0.1, tokens['motion.paper'])
@@ -119,6 +136,16 @@ export class Paper {
     this.stage.motor.start(this.step)
   }
 
+  /** Turns the paper over. @param onSide the paper shows only its edge now, so the text can change */
+  turnOver(onSide: () => void) {
+    const isTurning = this.onSide !== null
+    this.onSide = onSide
+    if (isTurning) return
+    this.turn.jump(0)
+    this.turn.aim(1)
+    this.stage.motor.start(this.step)
+  }
+
   /** The window has a new size, or the paper gets another place in it. Then it goes there. */
   setRect(rect: Rect, unit: number) {
     const { rect: old } = this.spec
@@ -143,11 +170,18 @@ export class Paper {
   }
 
   private readonly step = (seconds: number): boolean => {
+    if (this.way.target === 1 && this.way.value === 0 && this.spec.stands?.canRise() === false) return true
     // A paper that goes away doesn't swing back over its home.
     const isComing = this.way.step(seconds) && !(this.way.target === 0 && this.way.value <= 0.002)
     if (!isComing) this.way.jump(this.way.target)
     const isShifting = [this.shiftX.step(seconds), this.shiftY.step(seconds)].includes(true)
-    const isMoving = isComing || (isShifting && this.way.target === 1)
+    const isTurning = this.turn.step(seconds)
+    if (this.onSide && this.turn.value >= 0.5) {
+      this.onSide()
+      this.onSide = null
+    }
+    if (!isTurning) this.turn.jump(0)
+    const isMoving = isComing || ((isShifting || isTurning) && this.way.target === 1)
     this.place()
     this.stage.onChange()
     if (!isMoving && this.way.target === 0) {
@@ -159,22 +193,31 @@ export class Paper {
   }
 
   readonly place = () => {
-    const { rect, element, z, home, unit } = this.spec
+    const { rect, element, z, home, unit, tilt = 0, stands } = this.spec
     const start = home()
     const { value } = this.way
-    const mix = (from: number, to: number) => from + (to - from) * value
-    const x = mix(start.x, rect.left + rect.width / 2 + this.shiftX.value)
-    const y = mix(start.y, rect.top + rect.height / 2 + this.shiftY.value)
+    const share = stands ? smooth(RISEN * 0.9, 1, value) : value
+    const mix = (from: number, to: number) => from + (to - from) * share
+    const drift = Math.round(stands?.drift() ?? 0)
+    const x = mix(start.x, rect.left + rect.width / 2 + this.shiftX.value + drift)
     const scale = Math.max(0.001, mix(start.scale, 1))
-    const angle = start.angle * (1 - value)
-    const depth = mix(start.z, z)
-    placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
-    this.group.rotation.z = -angle
-    const isStill = value === 1 && this.shiftX.value === 0 && this.shiftY.value === 0
+    const rise = Math.min(1, value / RISEN)
+    const half = rect.height / 2
+    const y = stands
+      ? (start.y + half * start.scale) * (1 - rise) + (rect.top + rect.height + this.shiftY.value) * rise - half * scale
+      : mix(start.y, rect.top + half + this.shiftY.value)
+    const angle = mix(start.angle, tilt)
+    const turn = this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI
+    placeOnScreen(this.group, this.stage, x, y, mix(start.z, z), unit * scale)
+    // A paper that turns over comes to the reader, so its edge doesn't touch the furniture.
+    const depth = this.group.position.z + (half / unit) * this.group.scale.x * Math.abs(Math.sin(turn))
+    if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
+    this.group.rotation.set(-turn, 0, -angle)
+    const isStill = value === 1 && this.shiftX.value === 0 && this.shiftY.value === 0 && turn === 0 && drift === 0
     element.style.transform =
       isStill
-        ? 'none'
-        : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)})`
+        ? tilt === 0 ? 'none' : `rotate(${tilt.toFixed(4)}rad)`
+        : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)}, ${(scale * Math.cos(turn)).toFixed(4)})`
     element.dataset['still'] = String(isStill)
     element.style.setProperty('--way', value.toFixed(3))
     this.spec.onWay?.(value)

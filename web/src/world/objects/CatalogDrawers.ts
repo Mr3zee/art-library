@@ -4,14 +4,16 @@ import type { DrawerSpace } from '../books/Actor.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { buildDrawer, drawersOf, type DrawerPlace } from './furniture.ts'
+import { lettersOf } from './drawerLetters.ts'
+import { buildDrawer, DRAWER_FREE_MM, drawersOf, type DrawerPlace } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot } from './RoomObject.ts'
 import { TextSheet } from './TextSheet.ts'
 
 const OPEN_MM = 86
 const PEEK_MM = 5
 const SLIDE = { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 1000 }
-const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
+/** The index card of a drawer stands behind the books that come out of it. */
+const CARD_MM = 8
 
 /** The thickness of the front of a drawer, with its frame. */
 const FRONT_MM = 13
@@ -28,7 +30,7 @@ export class CatalogDrawers implements Body {
   private readonly labels: { width: number; height: number }
   private readonly materials: Materials
   private sheet: TextSheet | null = null
-  private openIndex: number | null = null
+  private readonly opened = new Set<number>()
   private hovered: number | null = null
   onMove: () => void = () => undefined
 
@@ -72,11 +74,7 @@ export class CatalogDrawers implements Body {
   print(density: number) {
     this.sheet?.texture.dispose()
     const { count } = this
-    const letter = (share: number) => LETTERS[Math.min(LETTERS.length - 1, Math.floor(share * LETTERS.length))] ?? ''
-    const texts = this.places.map((_, index) => {
-      const [first, last] = [letter(index / count), letter((index + 1) / count - 1 / LETTERS.length)]
-      return { ...this.labels, text: first === last ? first : `${first} – ${last}`, size: tokens['size.label-text'] * 0.9, font: 'font.typewriter' as const, lines: 1 }
-    })
+    const texts = this.places.map((_, index) => ({ ...this.labels, text: lettersOf(index, count), size: tokens['size.label-text'] * 0.9, font: 'font.typewriter' as const, lines: 1 }))
     this.sheet = new TextSheet(texts, density)
     texts.forEach((_, index) => this.rects.setXYZW(index, ...(this.sheet?.rectOf(index) ?? [0, 0, 1, 1])))
     this.rects.needsUpdate = true
@@ -88,24 +86,31 @@ export class CatalogDrawers implements Body {
     return this.places.length
   }
 
-  /** Opens a drawer and closes the other one. */
-  open(index: number | null) {
-    if (this.openIndex === index) return
-    this.openIndex = index
-    if (index === null) playSound('put-back', { weight: 0.5 })
-    else playSound('slide-out', { weight: 0.6 })
+  /** Opens some drawers and closes the other ones. */
+  open(indexes: readonly number[]) {
+    const isNew = indexes.some((index) => !this.opened.has(index))
+    if (!isNew && indexes.length === this.opened.size) return
+    this.opened.clear()
+    for (const index of indexes) this.opened.add(index)
+    if (isNew) playSound('slide-out', { weight: 0.6 })
+    else playSound('put-back', { weight: 0.5 })
     this.settle()
   }
 
-  /** The inner space of a drawer when it is open. */
+  /** How far a drawer is out, from 0 to 1. */
+  opennessOf(index: number): number {
+    return (this.slides[index]?.value ?? 0) / OPEN_MM
+  }
+
+  /** The free space of a drawer when it is open. */
   spaceOf(index: number): DrawerSpace {
     const { x, y, width, height } = this.places[index] ?? { x: 0, y: 0, width: 1, height: 1 }
-    return { x: x + width / 2, z: (OPEN_MM - FRONT_MM) / 2, width: width - 10, bottom: y + 2, top: y + height }
+    return { x: x + width / 2, back: OPEN_MM - FRONT_MM - DRAWER_FREE_MM + CARD_MM, front: OPEN_MM - FRONT_MM - 1, width: width - 14, bottom: y + 2, top: y + height }
   }
 
   private settle() {
     this.slides.forEach((slide, index) => {
-      slide.aim(index === this.openIndex ? OPEN_MM : index === this.hovered ? PEEK_MM : 0)
+      slide.aim(this.opened.has(index) ? OPEN_MM : index === this.hovered ? PEEK_MM : 0)
     })
     this.motor.start(this.step)
   }
@@ -119,6 +124,8 @@ export class CatalogDrawers implements Body {
       isMoving = slide.step(seconds) || isMoving
       matrix.makeTranslation(x, y, slide.value)
       for (const mesh of this.meshes) mesh.setMatrixAt(index, matrix)
+      // The front of an open drawer is nearer to the reader.
+      this.hotspots[index]?.box.max.setZ(slide.value + 6)
     })
     for (const mesh of this.meshes) mesh.instanceMatrix.needsUpdate = true
     this.onMove()
@@ -138,7 +145,7 @@ export class CatalogDrawers implements Body {
 export const drawers = defineObject({
   create: (parts) => new CatalogDrawers(parts),
   update: (body, { catalog }) => {
-    body.open(catalog.openDrawer)
+    body.open(catalog.openDrawers)
   },
   describe: (body, { catalog }): ButtonItem[] =>
     // Without the 3D scene, one drawer is enough.

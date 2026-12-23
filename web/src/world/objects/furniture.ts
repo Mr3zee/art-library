@@ -137,6 +137,8 @@ export function drawersOf(room: Room, tokens: Tokens): DrawerPlace[] {
 }
 
 const DRAWER_DEPTH = 130
+/** The free space between the first index card of a drawer and its front, where a hand takes the cards out. */
+export const DRAWER_FREE_MM = 42
 
 /** One drawer with its index cards. The origin is the lower left corner of its front. */
 export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
@@ -150,7 +152,8 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   const side = h * 0.72
   for (const x of [3, w - 6]) wood.block({ x, y: 1.5, z: -DRAWER_DEPTH, width: 4, height: side, depth: DRAWER_DEPTH - 12, bevel: 0.6, grain: 'z', seed: 43, tint: 0.95 })
   wood.block({ x: 3, y: 1.5, z: -DRAWER_DEPTH, width: w - 5, height: 2.5, depth: DRAWER_DEPTH - 12, bevel: 0.4, grain: 'z', seed: 44, tint: 0.9 })
-  for (let card = 0; card < 26; card++) {
+  const cards = Math.floor((DRAWER_DEPTH - 6 - 13 - DRAWER_FREE_MM) / 4.2)
+  for (let card = 0; card < cards; card++) {
     const isGuide = card % 7 === 3
     paper.block({ x: 8.5, y: 4, z: -DRAWER_DEPTH + 6 + card * 4.2, width: w - 16, height: side + (isGuide ? 3.4 : -1.2) + ((card * 37) % 5) * 0.16, depth: isGuide ? 0.9 : 2.6, bevel: 0.12, grain: 'x', seed: card, tint: isGuide ? 0.72 : 0.98 })
   }

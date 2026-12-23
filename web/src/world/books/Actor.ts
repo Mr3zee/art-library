@@ -39,22 +39,86 @@ const HAND_YAW = -24 * RADIANS
 /** The part of a drop until the book is in front of its place. Then it slides in. */
 const APPROACH = 0.64
 const FALL_MM = 4
-/** The parts of the way out of a drawer: up out of it, then to the front of the place, and then into the gap. */
-const RISE = 0.3
-const REACH = 0.8
-/** The turn of a book in a drawer. Its cover is to the reader, as on an index card. */
-const DRAWER_YAW = -66 * RADIANS
+/** The turn of a book that a hand carries from a drawer. The reader sees its cover, as on an index card. */
+const CARRY_YAW = -80 * RADIANS
 const DRAWER_SIZE = 0.6
+/** The free space in front of the furniture: the crate and an open drawer are behind it. */
+const LANE_MM = 96
+/** The space between the furniture and a book that turns in front of its gap. The knobs of the doors are behind it. */
+const TURN_MM = 24
+/** The parts of the way between a drawer and a board, from 0 in the drawer to 1 on the board. */
+const WAY = { risen: 0.2, lane: 0.36, arrived: 0.64, turned: 0.76, inside: 0.96 }
 
-/** An open drawer: its inner space in the room. */
+/** An open drawer: its free space in the room, in front of its index cards. */
 export interface DrawerSpace {
   /** The middle of the drawer. */
   x: number
-  z: number
+  back: number
+  front: number
   width: number
   bottom: number
   top: number
 }
+
+/** What a hand carries at one time between a drawer and a board: one book, or a small stack. The books keep their order. */
+export class Load {
+  readonly drawer: DrawerSpace
+  readonly books: readonly Actor[]
+  readonly width: number
+  readonly height: number
+  /** The size in the drawer. */
+  readonly size: number
+  private readonly thickness: number
+
+  constructor(drawer: DrawerSpace, books: readonly Actor[]) {
+    const [first, last] = [books[0], books.at(-1)]
+    this.drawer = drawer
+    this.books = books
+    this.width = Math.max(...books.map(({ place }) => place.book.widthMm))
+    this.height = Math.max(...books.map(({ place }) => place.book.heightMm))
+    this.thickness = first && last ? last.place.x - first.place.x + last.place.book.thicknessMm : 0
+    const [across, deep] = this.turned
+    this.size = Math.min(DRAWER_SIZE, (drawer.width - 4) / across, (drawer.front - drawer.back) / deep)
+  }
+
+  /** The width and the depth in the room while the covers look to the reader. */
+  private get turned(): readonly [number, number] {
+    const [sin, cos] = [Math.sin(-CARRY_YAW), Math.cos(CARRY_YAW)]
+    return [this.width * sin + this.thickness * cos, this.width * cos + this.thickness * sin]
+  }
+
+  /**
+   * The place of a book on the way: up out of the drawer, forward into the free space in front of the furniture, along it
+   * to the front of the gap, a turn there, and straight in. Nothing solid is on this way. The way back is the same.
+   *
+   * @param goal the place of the book on its board, upright
+   * @param share from 0 in the drawer to 1 on the board
+   */
+  readPose(pose: Pose, book: Actor, goal: Pose, share: number) {
+    const { drawer, width, height, size } = this
+    const { risen, lane, arrived, turned, inside } = WAY
+    const offset = book.place.x - (this.books[0] ?? book).place.x
+    const forward = smooth(risen, lane, share)
+    const across = smooth(risen + 0.02, arrived, share)
+    const turn = smooth(arrived - 0.06, turned, share)
+    const slide = smooth(turned, inside, share)
+    const yaw = CARRY_YAW * (1 - turn)
+    const depth = width * Math.cos(yaw)
+    const scale = mix(size, 1, forward)
+    const start = drawer.top - 4 - height * size
+    const over = drawer.top + 4 + 10 * smooth(risen * 0.5, lane, share)
+    pose.size = scale
+    pose.yaw = yaw
+    pose.tip = 0
+    pose.lean = 0
+    pose.x = mix(drawer.x - (this.turned[0] * size) / 2, goal.x - offset, across) + Math.cos(yaw) * offset * scale
+    pose.y = mix(mix(start, over, smooth(0, risen, share)), goal.y + FALL_MM * (1 - smooth(0.93, 1, share)), across)
+    const clear = mix(mix(drawer.back, LANE_MM, forward), TURN_MM, turn)
+    pose.z = mix(clear + depth * scale, goal.z, slide) - Math.sin(yaw) * offset * scale
+  }
+}
+
+const mix = (from: number, to: number, share: number) => from + (to - from) * share
 const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 
 /** A book near the view, with its motions. */
@@ -77,6 +141,8 @@ export class Actor {
   readonly handTip: Spring
   /** How much of the picture on the cover and of the text on the spine is visible. */
   readonly cover: Spring
+  /** The picture that is on the cover now. */
+  picture: string | null = null
   readonly text: Spring
   readonly ribbon: Spring
   readonly weight: number
@@ -100,10 +166,11 @@ export class Actor {
   private readonly stop = createPose()
   /** The place in the crate. */
   private readonly crate = createPose()
-  /** The place in the drawer, and over it. */
-  private readonly inDrawer = createPose()
-  private readonly overDrawer = createPose()
-  private drawerTop = 0
+  /** The way between a drawer and the board: the books that go together, and the part of the way from the drawer. */
+  private load: Load | null = null
+  private way = 1
+  /** The distance from the way at the start of the way back. */
+  private readonly aside = createPose()
 
   constructor(place: Place, floor: number) {
     const weight = weightOf(place.book)
@@ -228,33 +295,40 @@ export class Actor {
     if (this.flight) this.flight.duration = tokens['motion.sink'] / 1000
   }
 
-  private setDrawer({ x, z, width, bottom, top }: DrawerSpace) {
-    const { widthMm, heightMm } = this.place.book
-    const [across, back] = [widthMm * Math.sin(-DRAWER_YAW), widthMm * Math.cos(DRAWER_YAW)]
-    const size = Math.min(DRAWER_SIZE, (width - 8) / across)
-    Object.assign(this.inDrawer, createPose(), { x: x - (across * size) / 2, y: bottom - heightMm * size, z: z + (back * size) / 2, yaw: DRAWER_YAW, size })
-    Object.assign(this.overDrawer, this.inDrawer, { y: top + 6 })
-    this.drawerTop = top
-  }
-
-  /**
-   * The book comes out of a drawer and goes to its place.
-   *
-   * @param delay the seconds until the book starts. It isn't visible before.
-   */
-  emerge(drawer: DrawerSpace, delay: number) {
-    this.setDrawer(drawer)
-    Object.assign(this.pose, this.inDrawer)
+  /** The book comes out of a drawer and goes to its place. The place can change on the way. */
+  emerge(load: Load) {
+    this.load = load
+    this.way = 0
     this.hasEmerged = true
-    this.fly('emerge', delay)
+    this.readGoal(0)
+    load.readPose(this.pose, this, this.goal, 0)
+    this.fly('emerge')
     if (this.flight) this.flight.duration = tokens['motion.emerge'] / 1000
   }
 
-  /** The book goes back into a drawer. */
-  store(drawer: DrawerSpace) {
-    this.setDrawer(drawer)
-    this.fly('store')
-    if (this.flight) this.flight.duration = (tokens['motion.emerge'] / 1000) * 0.8
+  /**
+   * The book goes back into a drawer. A book that is still on its way out turns around.
+   *
+   * @param delay the seconds until the book leaves its board
+   */
+  store(load: Load, delay: number, floor: number) {
+    const isOnWay = this.isEmerging
+    if (!isOnWay) {
+      this.load = load
+      this.way = 1
+    }
+    this.readGoal(floor)
+    this.goal.lean = 0
+    const { aside, pose } = this
+    this.load?.readPose(aside, this, this.goal, this.way)
+    for (const key of ['x', 'y', 'z', 'tip', 'lean', 'yaw'] as const) aside[key] = pose[key] - aside[key]
+    this.fly('store', isOnWay ? 0 : delay)
+    if (this.flight) this.flight.duration = (tokens['motion.emerge'] / 1000) * 0.85
+  }
+
+  /** The library keeps the book after all, so it turns around. */
+  comeBack() {
+    if (this.flight) Object.assign(this.flight, { kind: 'emerge', delay: 0, duration: tokens['motion.emerge'] / 1000 })
   }
 
   /** The book is on its way from a drawer to its place. The place can change on the way. */
@@ -267,9 +341,19 @@ export class Actor {
     return this.flight?.kind === 'store'
   }
 
-  /** A part of the book is still in a drawer, or already. */
+  /** The book is on its way out of its row, and its neighbors must wait. */
+  get isInGap(): boolean {
+    return this.isStored && this.way > WAY.turned
+  }
+
+  /** The drawer must be open for this book. */
+  get needsDrawer(): boolean {
+    return this.isStored || this.isInDrawer
+  }
+
+  /** A part of the book is in a drawer or right above it. */
   get isInDrawer(): boolean {
-    return (this.flight?.kind === 'emerge' || this.flight?.kind === 'store') && this.pose.y < this.drawerTop
+    return (this.isEmerging || this.isStored) && this.way < WAY.lane
   }
 
   /** The book is on its way into the crate, in it, or on its way down. */
@@ -304,6 +388,11 @@ export class Actor {
       const isTipping = this.tip.step(seconds)
       const isPulled = this.pull.step(seconds)
       const isLeaning = this.lean.step(seconds)
+      // The neighbor stops the head of a book that falls to the side.
+      if (this.lean.target > 0 && this.lean.value > this.lean.target) {
+        this.lean.value = this.lean.target
+        this.lean.velocity *= -0.2
+      }
       const isSliding = this.x.step(seconds)
       const isShifting = this.shift.step(seconds)
       this.readShelf(floor)
@@ -318,8 +407,15 @@ export class Actor {
         return 'given'
       }
       if (isOver) {
-        hasLanded = this.flight?.kind === 'drop' || this.flight?.kind === 'arrive' || this.flight?.kind === 'emerge'
+        const isCarried = this.isEmerging
+        hasLanded = this.flight?.kind === 'drop' || this.flight?.kind === 'arrive' || isCarried
         this.settle(floor)
+        // It stands straight for a moment, and then it leans on its neighbor.
+        if (isCarried) {
+          this.load = null
+          this.lean.jump(0)
+          this.readShelf(floor)
+        }
       }
       isMoving = true
     }
@@ -367,24 +463,7 @@ export class Actor {
       mixPose(pose, flight.from, stop, share ** 2 * (3 - 2 * share))
       return share >= 1
     }
-    if (flight.kind === 'store') {
-      if (share < 0.6) mixPose(pose, flight.from, this.overDrawer, smooth(0, 0.6, share))
-      else mixPose(pose, this.overDrawer, this.inDrawer, smooth(0.6, 1, share))
-      return share >= 1
-    }
-    if (flight.kind === 'emerge') {
-      if (share < RISE) {
-        mixPose(pose, this.inDrawer, this.overDrawer, smooth(0, RISE, share))
-        return false
-      }
-      Object.assign(stop, goal, { z: 36, y: goal.y + FALL_MM, lean: 0 })
-      if (share < REACH) mixPose(pose, this.overDrawer, stop, smooth(RISE, REACH, share))
-      else {
-        mixPose(pose, stop, goal, smooth(REACH, 0.97, share))
-        pose.y = goal.y + FALL_MM * (1 - smooth(0.93, 1, share))
-      }
-      return share >= 1
-    }
+    if (flight.kind === 'emerge' || flight.kind === 'store') return this.stepCarry(seconds, flight)
     if (flight.kind === 'leave') {
       Object.assign(stop, flight.from, { z: flight.from.z + 260, y: flight.from.y + 30, yaw: HAND_YAW })
       mixPose(pose, flight.from, stop, smooth(0, 1, share))
@@ -407,6 +486,21 @@ export class Actor {
       pose.y = goal.y + FALL_MM * (1 - smooth(0.88, 1, share))
     }
     return share >= 1
+  }
+
+  /** Moves the book on the way between its drawer and its board, in the one direction or in the other. */
+  private stepCarry(seconds: number, flight: Flight): boolean {
+    const { goal, pose, aside } = this
+    if (flight.time < flight.delay) return false
+    const isBack = flight.kind === 'store'
+    const step = flight.time === Infinity ? 1 : seconds / flight.duration
+    this.way = Math.min(1, Math.max(0, this.way + (isBack ? -step : step)))
+    goal.lean = 0
+    this.load?.readPose(pose, this, goal, this.way)
+    // A book leaves its row as it stands there, and gets straight in front of it.
+    const share = isBack ? smooth(WAY.arrived, WAY.turned, this.way) : 0
+    for (const key of ['x', 'y', 'z', 'tip', 'lean', 'yaw'] as const) pose[key] += aside[key] * share
+    return this.way === (isBack ? 0 : 1)
   }
 
   /** The ribbon is a small pendulum on the head of the book. */

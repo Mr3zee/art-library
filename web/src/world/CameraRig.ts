@@ -119,6 +119,14 @@ export class CameraRig {
     this.motor.start(this.step)
   }
 
+  /** Moves the camera to the stop of a place, also when the place is in the view already. */
+  goTo(x: number) {
+    if (!this.framing || !this.canPan) return
+    clearTimeout(this.timer)
+    this.x.aim(nearestStop(this.framing, x))
+    this.motor.start(this.step)
+  }
+
   private readonly settle = () => {
     if (!this.framing) return
     this.x.aim(nearestStop(this.framing, this.x.target))

@@ -1,33 +1,38 @@
 import type { ManualCardView } from 'art-library-client'
 import { useRef, useState, type DragEvent, type KeyboardEvent } from 'react'
 import { playSound } from '../../sound/player.ts'
-import type { SideProps } from './FindSide.tsx'
+import { CardHead, type SideProps } from './FindSide.tsx'
 
-/** The name of each field on the card, and its columns of 12. */
-const FIELDS: Record<string, { name: string; columns: string; hint?: string; isNumber?: boolean }> = {
+/** The name of each field on the card, its side, and its columns of 12. */
+const FIELDS: Record<string, { name: string; columns: string; isBack?: boolean; hint?: string; isNumber?: boolean }> = {
   TITLE: { name: 'Title', columns: '1 / 10' },
-  SUBTITLE: { name: 'Subtitle', columns: '1 / 10' },
   AUTHORS: { name: 'Authors', columns: '1 / 10', hint: 'Commas between the names' },
-  PUBLISHER: { name: 'Publisher', columns: '1 / 8' },
-  PUBLISH_DATE: { name: 'Published', columns: '8 / 13', hint: 'A day, a month, or a year' },
-  PAGE_COUNT: { name: 'Pages', columns: '1 / 4', isNumber: true },
-  LANGUAGE: { name: 'Language', columns: '4 / 7', hint: 'Two letters, such as en' },
-  ISBN: { name: 'ISBN', columns: '7 / 13' },
-  HEIGHT: { name: 'Height, mm', columns: '1 / 5', isNumber: true },
-  WIDTH: { name: 'Width, mm', columns: '5 / 9', isNumber: true },
-  THICKNESS: { name: 'Thickness, mm', columns: '9 / 13', isNumber: true },
+  PUBLISHER: { name: 'Publisher', columns: '1 / 10' },
+  PUBLISH_DATE: { name: 'Published', columns: '1 / 10', hint: 'A day, a month, or a year' },
+  SUBTITLE: { name: 'Subtitle', columns: '1 / 13', isBack: true },
+  ISBN: { name: 'ISBN', columns: '1 / 13', isBack: true },
+  PAGE_COUNT: { name: 'Pages', columns: '1 / 6', isBack: true, isNumber: true },
+  LANGUAGE: { name: 'Language', columns: '6 / 13', isBack: true, hint: 'Two letters, such as en' },
+  HEIGHT: { name: 'Height', columns: '1 / 5', isBack: true, isNumber: true, hint: 'In millimeters' },
+  WIDTH: { name: 'Width', columns: '5 / 9', isBack: true, isNumber: true, hint: 'In millimeters' },
+  THICKNESS: { name: 'Thick', columns: '9 / 13', isBack: true, isNumber: true, hint: 'In millimeters' },
 }
+const ORDER = Object.keys(FIELDS)
 
-/** The card that the user writes by hand, with a place for a picture of the cover. */
-export function HandSide({ catalog, model, card }: SideProps & { card: ManualCardView }) {
+/** The card that the user writes by hand, with a place for a picture of the cover. The details are on its other side. */
+export function HandSide({ catalog, model, letters, card, isBack }: SideProps & { card: ManualCardView; isBack: boolean }) {
   const [active, setActive] = useState<string | null>(null)
   const { fields, cover, isSaving } = card
+  const shown = ORDER.filter((field) => !!FIELDS[field]?.isBack === isBack).flatMap((name) => fields.find(({ field }) => field === name) ?? [])
   const focused = fields.find(({ field }) => field === active)
-  const wrong = focused?.problem ? focused : fields.find(({ problem }) => !!problem)
+  const wrong = focused?.problem ? focused : (shown.find(({ problem }) => !!problem) ?? fields.find(({ problem }) => !!problem))
   const problem = wrong?.problem ?? card.problem?.text ?? cover.problem ?? null
   const save = () => {
     playSound('pen')
     model.saveManual()
+    // The reason is beside its line.
+    const refused = model.getSnapshot().manual?.fields.filter((field) => !!field.problem) ?? []
+    if (refused.length > 0 && !refused.some(({ field }) => !!FIELDS[field]?.isBack === isBack)) catalog.turn(!isBack)
   }
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.key !== 'Enter' || event.nativeEvent.isComposing || !(event.target instanceof HTMLInputElement)) return
@@ -36,23 +41,25 @@ export function HandSide({ catalog, model, card }: SideProps & { card: ManualCar
   }
   return (
     <>
-      <h3>New book by hand</h3>
+      <CardHead letters={letters}>{isBack ? 'By hand, other side' : 'New book by hand'}</CardHead>
       <div className="catalog-fields" onKeyDown={onKeyDown}>
-        {fields.map(({ field, text, problem: own }) => {
+        {shown.map(({ field, text, problem: own }, index) => {
           const { name, columns, isNumber } = FIELDS[field] ?? { name: field, columns: 'auto' }
           return (
             <label key={field} style={{ gridColumn: columns }}>
               <span>{name}</span>
               <input
                 type="text"
-                {...(field === 'TITLE' ? { 'data-first': true, 'aria-required': true } : {})}
+                {...(index === 0 ? { 'data-first': true } : {})}
+                {...(field === 'TITLE' ? { 'aria-required': true } : {})}
+                {...(FIELDS[field]?.hint === 'In millimeters' ? { 'aria-label': `${name === 'Thick' ? 'Thickness' : name}, mm` } : {})}
                 inputMode={isNumber ? 'numeric' : 'text'}
                 autoComplete="off"
                 spellCheck={false}
                 dir="auto"
                 readOnly={isSaving}
                 aria-invalid={!!own}
-                aria-describedby="catalog-note"
+                aria-describedby="hand-note"
                 value={text}
                 onChange={(event) => {
                   model.typeManual(field, event.target.value)
@@ -68,30 +75,32 @@ export function HandSide({ catalog, model, card }: SideProps & { card: ManualCar
             </label>
           )
         })}
-        <Picture model={model} card={card} />
+        {!isBack && <Picture model={model} card={card} />}
       </div>
-      <p id="catalog-note" className="catalog-note" data-problem={!!problem} aria-live="polite">
+      <p id="hand-note" className="card-note" data-problem={!!problem} aria-live="polite">
         {problem ? `${wrong && wrong !== focused ? `${FIELDS[wrong.field]?.name ?? ''}: ` : ''}${problem}` : isSaving ? 'The ink dries…' : hintOf(card, active)}
       </p>
-      <footer>
+      <div className="card-row">
         <button type="button" className="paper-word" aria-label="Write it down and take the book" aria-disabled={isSaving} onClick={save}>
           Write it down
+        </button>
+        <button type="button" className="paper-word" onClick={() => { catalog.turn(!isBack) }}>
+          Turn it over
         </button>
         <button
           type="button"
           className="paper-word"
           data-quiet
-          aria-label="Leave it and forget what is on the card"
+          aria-label="Tear it up and forget what is on the card"
+          aria-disabled={isSaving}
           onClick={() => {
+            playSound('paper')
             model.cancelManual()
           }}
         >
-          Leave it
+          Tear it up
         </button>
-        <button type="button" className="paper-word" data-quiet aria-label="Put away the card and keep what is on it" onClick={() => { catalog.close(true) }}>
-          Put away
-        </button>
-      </footer>
+      </div>
     </>
   )
 }

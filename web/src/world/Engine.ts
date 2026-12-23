@@ -409,19 +409,28 @@ export class Engine {
     this.rig.reveal(x, x + book.thicknessMm)
   }
 
-  /**
-   * The next new books come out of this drawer, or `null` when none come.
-   *
-   * @param isMany the books of a list. The view follows them until the user moves it.
-   */
-  expectBooks(drawer: number | null, isMany = false) {
+  /** The books of a list come out of this drawer, or `null` when none come. The view follows them until the user moves it. */
+  expectList(drawer: number | null) {
     this.followed = null
-    this.field.expect(drawer === null ? null : this.objects.drawers.spaceOf(drawer), isMany)
+    this.field.expectList(drawer === null ? null : this.objects.drawers.spaceOf(drawer))
   }
 
-  /** The next change of the library takes the book away. Returns `true` when the reader sees how it goes into the drawer. */
-  sendBack(itemId: string, drawer: number): boolean {
-    return this.field.sendBack(itemId, this.objects.drawers.spaceOf(drawer))
+  /** This new book comes out of a drawer, or `null` when it doesn't come. */
+  expectBook(book: BookView | null, drawer: number) {
+    this.field.expectBook(book && { book, drawer: this.objects.drawers.spaceOf(drawer) })
+  }
+
+  /** The next change of the library takes the books away. Returns `true` when the reader sees how they go into the drawer. */
+  sendBack(itemIds: readonly string[], drawer: number): boolean {
+    this.field.onOut = () => {
+      this.revealDrawer(drawer)
+    }
+    return this.field.sendBack(itemIds, this.objects.drawers.spaceOf(drawer))
+  }
+
+  /** Moves the camera to an open drawer. */
+  revealDrawer(drawer: number) {
+    this.rig.goTo(this.objects.drawers.spaceOf(drawer).x)
   }
 
   private showNew({ area, board, x, book }: Place, isMany: boolean): boolean {

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode, type RefObject } from 'react'
 import type { Engine } from '../Engine.ts'
 import { useNight } from '../useNight.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -6,7 +6,7 @@ import type { Paper, PaperSpec, ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import './papers.css'
 
-export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace' | 'onWay'>
+export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace' | 'onWay' | 'tilt'>
 
 export interface PaperLayerProps {
   /** `null` without the 3D scene. The layer is then a plain sheet. */
@@ -20,6 +20,9 @@ export interface PaperLayerProps {
   /** Where the paper comes from. It can ask the engine for a place that moves. */
   home: (engine: Engine) => ScreenPose
   build: (materials: Materials) => PaperParts
+  stands?: PaperSpec['stands']
+  /** Gets the paper of the 3D scene, for a caller that turns it over. */
+  handleRef?: RefObject<Paper | null>
   onGone?: () => void
   style?: CSSProperties
   children: ReactNode
@@ -44,27 +47,29 @@ export function PaperLayer(props: PaperLayerProps) {
   )
 }
 
-function Layer({ engine, className, isOpen, rect, unit, z, home, build, onGone, style, children }: PaperLayerProps) {
+function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, handleRef, onGone, style, children }: PaperLayerProps) {
   const element = useRef<HTMLDivElement>(null)
   const paper = useRef<Paper | null>(null)
   const isNight = useNight(engine)
-  const latest = useRef({ rect, unit, home, onGone })
+  const latest = useRef({ rect, unit, home, stands, onGone })
   useLayoutEffect(() => {
-    latest.current = { rect, unit, home, onGone }
+    latest.current = { rect, unit, home, stands, onGone }
   })
   const { left, top, width, height } = rect
   useLayoutEffect(() => {
     const { current } = element
     if (!engine || !current) return
-    const { rect, unit } = latest.current
-    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), ...build(engine.materials) })
+    const { rect, unit, stands } = latest.current
+    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? 0 } } : {}), ...build(engine.materials) })
     paper.current = added
+    if (handleRef) handleRef.current = added
     return () => {
       paper.current = null
+      if (handleRef) handleRef.current = null
       engine.papers.remove(added)
     }
     // A sheet with another shape needs other parts. A new size of the window only moves them.
-  }, [engine, z, build])
+  }, [engine, z, build, handleRef])
   useLayoutEffect(() => {
     paper.current?.setRect({ left, top, width, height }, unit)
   }, [left, top, width, height, unit])

@@ -17,7 +17,7 @@ import { describeItems, updateBodies } from './objects/index.ts'
 import type { GivenBook, LabelActions, RoomState } from './objects/RoomObject.ts'
 import { Page, type PageHandle } from './Page.tsx'
 import { CatalogCard } from './papers/CatalogCard.tsx'
-import { catalogRect } from './papers/catalogRect.ts'
+import { placeCard } from './papers/catalogRect.ts'
 import { LabelEditor } from './papers/LabelEditor.tsx'
 import { placeOnWindow, slipRect } from './papers/slipRect.ts'
 import { UndoSlip } from './papers/UndoSlip.tsx'
@@ -154,7 +154,7 @@ export default function World() {
   // One paper at a time is in front of the reader.
   const openOnly = (itemId: string) => {
     catalog.close()
-    if (catalog.added?.itemId === itemId) catalog.forgetAdded()
+    if (catalog.added?.itemIds.includes(itemId)) catalog.forgetAdded()
     openBook.open(itemId)
   }
   const catalogLabelActions: LabelActions = {
@@ -230,7 +230,7 @@ export default function World() {
       pointer?.cancel()
       model.putBack()
     } else if (isDusterInHand) hangDuster({ model, focusItem: focus.focusItem })
-    else if (catalog.isCardOut) catalog.close(true)
+    else if (catalog.isCardOut) catalog.back(true)
     else return false
     return true
   }
@@ -269,6 +269,10 @@ export default function World() {
   const hasScene = canDraw && !isLost
   const framing = frameRoom(screen.width, screen.height, room, tokens)
   const front = crateFront(room)
+  // The card of a list makes way for its books.
+  const targetBay = engine?.plan.sections.find(({ row }) => row.id === catalog.listTarget)?.bay
+  const target = targetBay === undefined ? room.cart : room.bays[targetBay]
+  const listTarget = catalog.listTarget === null || !target ? null : (target.left + target.right) / 2
   const slipPlace = {
     bookRight: null as number | null,
     crate: hasScene ? placeOnWindow(framing, front.box, front.z) : null,
@@ -347,7 +351,7 @@ export default function World() {
         view={card}
         model={cardModel}
         shelves={shelves}
-        rect={catalogRect(framing, room, catalog.drawer, card.list?.isRunning ? (engine?.plan.sections.find(({ row }) => row.id === card.list?.rowId)?.bay ?? null) : null)}
+        place={placeCard(framing, room, catalog.drawer, listTarget)}
         onShowBook={(itemId) => {
           catalog.close()
           engine?.reveal(itemId)

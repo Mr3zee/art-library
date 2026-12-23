@@ -1,7 +1,7 @@
 import type { OpenBookView, OpenBookViewModel, ShelvesView, ShelvesViewModel, UndoView, UndoViewModel } from 'art-library-client'
 import { useEffect } from 'react'
 import { useLatest } from '../useLatest.ts'
-import type { AddedBook, Catalog } from './useCatalog.ts'
+import type { AddedBooks, Catalog } from './useCatalog.ts'
 import type { ShelfMove, useLabels } from './useLabels.ts'
 import type { SlipNote } from './papers/UndoSlip.tsx'
 
@@ -32,7 +32,7 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
   const latest = useLatest({
     announce,
     undo: () => {
-      announce(added ? 'The book is back in the drawer.' : 'It is back.')
+      announce(added ? (added.isList ? 'The books are back in the drawer.' : 'The book is back in the drawer.') : 'It is back.')
       if (added) catalog.takeBack()
       else if (move) labels.undoMove()
       else undoModel.undo()
@@ -69,9 +69,9 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
   return { note, undo: latest.undo, leave: latest.leave }
 }
 
-function noteOf(problem: string | null, added: AddedBook | null, move: ShelfMove | null, slip: UndoView['slip']): SlipNote | null {
+function noteOf(problem: string | null, added: AddedBooks | null, move: ShelfMove | null, slip: UndoView['slip']): SlipNote | null {
   if (problem !== null) return { kind: 'problem', key: `problem ${problem}`, text: problem }
-  if (added) return { kind: 'added', key: `added ${String(added.number)}`, text: added.text, startedAtMillis: added.startedAtMillis, windowMillis: added.windowMillis }
+  if (added) return { kind: added.isList ? 'list' : 'added', key: `added ${String(added.number)}`, text: added.text, startedAtMillis: added.startedAtMillis, windowMillis: added.windowMillis }
   if (move) return { kind: 'move', key: `move ${String(move.number)}`, text: move.text, startedAtMillis: move.startedAtMillis, windowMillis: move.windowMillis }
   return slip ? { kind: 'removal', key: `removal ${String(slip.number)}`, text: slip.text, startedAtMillis: slip.startedAtMillis, windowMillis: slip.windowMillis } : null
 }

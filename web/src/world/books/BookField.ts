@@ -4,12 +4,14 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Motor } from '../springs.ts'
-import { Actor, type Area, type DrawerSpace, type Place } from './Actor.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import { Actor, Load, type Area, type DrawerSpace, type Place } from './Actor.ts'
 import { BookInstances } from './BookInstances.ts'
 import { Boards, isSamePlace, type Opening } from './Boards.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import type { Pose } from './pose.ts'
+import { inLoads, isStacked } from './loads.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
 const ANOTHER_BAY_MM = 300
@@ -35,6 +37,18 @@ const ARRIVAL_MM = 190
 const FAR_MM = 10_000
 /** With many new books, only one of them in this time makes a sound. */
 const THUD_MS = 320
+/** A new book waits this long for the picture of its cover, so it doesn't change on its way. */
+const PICTURE_MS = 1200
+/** The place of a new book is so near to its drawer that the next book must wait until this one is in its row. */
+const NEAR_MM = 260
+
+/** A new book in the drawer. */
+interface NewBook {
+  place: Place
+  drawer: DrawerSpace
+  isMany: boolean
+  since: number
+}
 
 /**
  * All books of the room and their motions. Only the books near the view have an actor. The books move without React. A
@@ -66,12 +80,22 @@ export class BookField {
   private heldId: string | null = null
   private awayId: string | null = null
   private giving: { place: Place; pose: Pose } | null = null
-  /** The open drawer that the next new books come from. */
-  private source: { drawer: DrawerSpace; isMany: boolean } | null = null
-  /** The book that goes back into its drawer with the next change of the library. */
-  private returning: { itemId: string; drawer: DrawerSpace } | null = null
-  /** When the next new book can start. */
+  /** The drawer that the books of a list come from. */
+  private listDrawer: DrawerSpace | null = null
+  /** The single new book that comes with a later change of the library. */
+  private expected: { book: BookView; drawer: DrawerSpace } | null = null
+  /** The index card of a new book is still on its way into the drawer. */
+  private isBlocked = false
+  /** The new books that are still in the drawer, by their IDs. */
+  private readonly queue = new Map<string, NewBook>()
+  /** The books of the list that left the drawer. */
+  private leftDrawer = 0
+  /** The books that go back into their drawer with the next change of the library. */
+  private returning: { itemIds: ReadonlySet<string>; drawer: DrawerSpace } | null = null
+  /** When the next new books can start. */
   private nextStart = 0
+  /** Books are on their way out of their rows, and the other books stay where they are until then. */
+  private isHolding = false
   private lastThud = 0
   private hadBooksInDrawer = false
   /**
@@ -81,6 +105,8 @@ export class BookField {
   onEmerge: (place: Place, isMany: boolean) => boolean = () => true
   /** The last book left the drawer, or it is in it. */
   onDrawerFree: () => void = () => undefined
+  /** The books that go back into the drawer are out of their rows. */
+  onOut: () => void = () => undefined
   /** A book landed in the crate. */
   onGiven: (weight: number) => void = () => undefined
   /** How far the pulled book is out of its gap, from 0 to 1. */
@@ -114,8 +140,15 @@ export class BookField {
     this.requestTexts()
     this.materials.book.uClip.value = [openings.bookcase.bottom, openings.bookcase.top, openings.cart.bottom, openings.cart.top]
 
-    if (this.source && !isFirst) this.takeOut(this.source, before)
-    const wanted = this.boards.nearView()
+    for (const [itemId, book] of this.queue) {
+      const place = this.boards.of(itemId)
+      if (place) book.place = place
+      else this.queue.delete(itemId)
+    }
+    if (!isFirst) this.takeOut(before)
+    const wanted = this.wanted
+    const stored = this.returning ? [...this.actors.values()].filter((actor) => this.returning?.itemIds.has(actor.place.book.itemId) && !this.boards.of(actor.place.book.itemId)) : []
+    if (stored.length > 0) this.isHolding = true
     const moved: Actor[] = []
     const first: Actor[] = []
     for (const actor of this.actors.values()) {
@@ -130,14 +163,7 @@ export class BookField {
           this.wake(actor)
           continue
         }
-        if (itemId === this.returning?.itemId) {
-          actor.store(this.returning.drawer)
-          this.materials.book.uDrawer.value = this.returning.drawer.bottom
-          this.returning = null
-          this.hadBooksInDrawer = true
-          this.wake(actor)
-          continue
-        }
+        if (stored.includes(actor)) continue
         if (this.boards.isNearView(actor.place) && !isFirst) {
           actor.fly('leave')
           actor.isCut = !this.boards.isInView(actor.place)
@@ -147,6 +173,7 @@ export class BookField {
       }
       if (this.follow(actor, place, itemId === held, hasOtherShelves)) moved.push(actor)
     }
+    if (this.returning && stored.length > 0) this.takeIn(stored, this.returning.drawer)
     for (const [itemId, place] of wanted) {
       const old = before.get(itemId)
       const actor = this.add(place)
@@ -188,44 +215,129 @@ export class BookField {
     this.mount()
   }
 
-  /**
-   * The next new books come out of this drawer, or `null` when none come.
-   *
-   * @param isMany the books come one after the other, and they are quiet
-   */
-  expect(drawer: DrawerSpace | null, isMany = false) {
-    this.source = drawer && { drawer, isMany }
+  /** The new books come out of this drawer, or `null` when none come. After the first ones, they come in stacks. */
+  expectList(drawer: DrawerSpace | null) {
+    this.listDrawer = drawer
+    if (drawer) this.leftDrawer = 0
   }
 
-  /** The next change of the library takes this book away, and it goes into the drawer. */
-  sendBack(itemId: string, drawer: DrawerSpace): boolean {
-    if (!this.actors.has(itemId)) return false
-    this.returning = { itemId, drawer }
+  expectBook(expected: { book: BookView; drawer: DrawerSpace } | null) {
+    this.expected = expected
+  }
+
+  /** While something else moves in the drawer, the new book waits. */
+  block(isBlocked: boolean) {
+    this.isBlocked = isBlocked
+  }
+
+  /** The next change of the library takes these books away, and the ones near the view go into the drawer. */
+  sendBack(itemIds: readonly string[], drawer: DrawerSpace): boolean {
+    if (!itemIds.some((itemId) => this.actors.has(itemId))) return false
+    this.returning = { itemIds: new Set(itemIds), drawer }
     return true
   }
 
-  /** A book is in the drawer or on its way out. */
+  /** A book is in the drawer, or on its way out or in. */
   get hasBooksInDrawer(): boolean {
-    for (const actor of this.moving) if (actor.isInDrawer) return true
+    if (this.queue.size > 0) return true
+    for (const actor of this.moving) if (actor.needsDrawer) return true
     return false
   }
 
-  private takeOut({ drawer, isMany }: { drawer: DrawerSpace; isMany: boolean }, before: ReadonlyMap<string, Place>) {
-    const now = performance.now()
+  /** The books near the view that aren't in the drawer. */
+  private get wanted(): Map<string, Place> {
+    const wanted = this.boards.nearView()
+    for (const itemId of this.queue.keys()) wanted.delete(itemId)
+    return wanted
+  }
+
+  private takeOut(before: ReadonlyMap<string, Place>) {
+    const { expected, listDrawer } = this
+    if (!expected && !listDrawer) return
     for (const place of this.boards.all) {
       const { itemId } = place.book
-      if (before.has(itemId) || this.actors.has(itemId)) continue
-      if (!isMany) this.source = null
-      if (!this.onEmerge(place, isMany)) continue
-      const actor = this.add(place)
-      const start = Math.max(now, this.nextStart)
-      this.nextStart = start + tokens['motion.emerge-pause']
-      actor.emerge(drawer, (start - now) / 1000)
-      actor.isSilent = isMany
+      if (before.has(itemId) || this.actors.has(itemId) || this.queue.has(itemId)) continue
+      // The book in the drawer has no ID of an item yet, but each edition has its own look.
+      const isSingle = expected?.book.title === place.book.title && expected.book.variation === place.book.variation
+      const drawer = isSingle ? expected.drawer : listDrawer
+      if (!drawer) continue
+      if (isSingle) this.expected = null
+      this.queue.set(itemId, { place, drawer, isMany: !isSingle, since: performance.now() })
       this.materials.book.uDrawer.value = drawer.bottom
-      this.hadBooksInDrawer = true
-      this.wake(actor)
+      this.covers.request(place.book)
     }
+    if (this.queue.size === 0) return
+    this.hadBooksInDrawer = true
+    this.motor.start(this.step)
+  }
+
+  /** The next books leave the drawer when the way is free: the first ones of a list alone, and then small stacks. */
+  private readonly release = () => {
+    const now = performance.now()
+    let hasChanged = false
+    while (this.queue.size > 0 && (now >= this.nextStart || prefersReducedMotion())) {
+      // A single book doesn't wait for the rest of a list.
+      const waiting = [...this.queue.values()].sort((a, b) => Number(a.isMany) - Number(b.isMany))
+      const [first] = waiting
+      if (!first || (this.isBlocked && !first.isMany)) break
+      const count = isStacked(this.leftDrawer) && first.isMany ? (inLoads(waiting.map(({ place }) => place), 1)[0]?.length ?? 1) : 1
+      const next = waiting.slice(0, count)
+      const front = next.at(-1) ?? first
+      if (this.covers.isLoading(front.place.book) && now - front.since < PICTURE_MS) break
+      // Only the front of a stack is visible. A picture that comes later fades in over the title.
+      this.covers.drawTitle(front.place.book)
+      const isShown = this.onEmerge(first.place, first.isMany)
+      for (const { place } of next) this.queue.delete(place.book.itemId)
+      hasChanged = true
+      if (!isShown) {
+        // The user looks at other shelves. The books are on theirs without a flight.
+        const near = this.boards.nearView()
+        for (const { place } of next) if (near.has(place.book.itemId)) this.add(place)
+        continue
+      }
+      const actors = next.map(({ place }) => this.add(place))
+      const load = new Load(first.drawer, actors)
+      for (const actor of actors) {
+        actor.emerge(load)
+        actor.isSilent = first.isMany
+        this.wake(actor)
+      }
+      this.leftDrawer += next.length
+      const { x, area, board } = first.place
+      const isNear = Math.abs(x - first.drawer.x) < NEAR_MM && this.floorOf({ area, board }) - first.drawer.top < NEAR_MM
+      this.nextStart = now + tokens['motion.emerge-pause'] * (isNear ? 2 : 1)
+    }
+    if (hasChanged) this.mount()
+  }
+
+  /** Books go back into the drawer. The books that stand together go together. */
+  private takeIn(stored: Actor[], drawer: DrawerSpace) {
+    this.returning = null
+    this.materials.book.uDrawer.value = drawer.bottom
+    this.hadBooksInDrawer = true
+    const byId = new Map(stored.map((actor) => [actor.place.book.itemId, actor]))
+    const places = stored.map(({ place }) => place).sort((a, b) => a.area.localeCompare(b.area) || a.board - b.board || a.x - b.x)
+    inLoads(places).forEach((group, order) => {
+      const actors = group.flatMap(({ book }) => byId.get(book.itemId) ?? [])
+      const load = new Load(drawer, actors)
+      for (const actor of actors) {
+        actor.store(load, (order * tokens['motion.emerge-pause']) / 1000, this.floorOf(actor.place))
+        this.wake(actor)
+      }
+    })
+  }
+
+  /** The other books of the rows can move now. */
+  private endHold() {
+    this.isHolding = false
+    for (const actor of this.actors.values()) {
+      if (actor.mode !== 'shelf') continue
+      actor.x.aim(actor.place.x)
+      actor.shift.aim(0)
+      if (!actor.x.isAtRest || !actor.shift.isAtRest) this.wake(actor)
+    }
+    this.relax()
+    this.onOut()
   }
 
   /** Gives a book its new place. Returns `true` when the book must leave its board for it. */
@@ -234,8 +346,13 @@ export class BookField {
     const { itemId } = place.book
     actor.place = place
     if (actor.mode === 'hand' && itemId === this.heldId) return false
-    // A book from the crate or from the drawer goes back like one from the hand.
-    if (wasHeld || actor.mode === 'hand' || actor.isGiven || actor.isStored) {
+    // A book from the crate goes back like one from the hand.
+    if (actor.isStored) {
+      actor.comeBack()
+      this.wake(actor)
+      return false
+    }
+    if (wasHeld || actor.mode === 'hand' || actor.isGiven) {
       actor.fly('drop')
       this.wake(actor)
       return false
@@ -250,10 +367,10 @@ export class BookField {
     // The whole shelf has another place. Its books pass in front of the other ones.
     if (hasOtherShelves && (old.board !== place.board || Math.abs(old.x - place.x) > ANOTHER_BAY_MM)) return true
     // The book stays on its board. The board can be lower, because the shelf above has a new one.
-    actor.x.aim(place.x)
+    if (!this.isHolding) actor.x.aim(place.x)
     if (old.board !== place.board) {
       actor.shift.jump(actor.shift.value + (place.board - old.board) * this.row)
-      actor.shift.aim(0)
+      if (!this.isHolding) actor.shift.aim(0)
     }
     if (!actor.x.isAtRest || !actor.shift.isAtRest) this.wake(actor)
     return false
@@ -286,7 +403,7 @@ export class BookField {
     if (hasNewStop && stop !== null) this.requestTexts()
     if (!hasMoved) return
     if (hasNewRange) {
-      const wanted = this.boards.nearView()
+      const { wanted } = this
       for (const [itemId, actor] of this.actors) if (!wanted.delete(itemId) && !this.isBusy(actor)) this.remove(actor)
       for (const place of wanted.values()) this.add(place)
       this.mount()
@@ -310,14 +427,17 @@ export class BookField {
       const { book } = actor.place
       const cover = this.covers.request(book)
       // A book that comes into the view with a known cover or text has it at once.
-      if (cover?.state === 'ready' && actor.cover.isAtRest) actor.cover.jump(1)
+      if (cover?.state === 'ready' && actor.cover.isAtRest) {
+        actor.cover.jump(1)
+        actor.picture = cover.url
+      }
       if (actor.text.isAtRest) actor.text.jump(this.atlas.find(book)?.isPainted ? 1 : 0)
       actor.isAway = book.itemId === this.awayId
       actor.hasFocus = book.itemId === this.focusedId
     }
     this.instances.fill(this.actors.values())
     this.relax()
-    if (this.moving.size > 0) this.motor.start(this.step)
+    if (this.moving.size + this.queue.size > 0) this.motor.start(this.step)
     this.onChange()
   }
 
@@ -357,11 +477,18 @@ export class BookField {
   private readonly paintCovers = (): boolean => {
     if (this.covers.paint()) {
       for (const actor of this.actors.values()) {
-        if (actor.cover.target === 1 || !this.covers.isReady(actor.place.book)) continue
+        const { book } = actor.place
+        if (!this.covers.isReady(book)) continue
+        const picture = this.covers.request(book)?.url ?? null
+        if (actor.cover.target === 1 && actor.picture === picture) continue
+        actor.picture = picture
+        actor.cover.jump(0)
         actor.cover.aim(1)
+        this.instances.writePictures(actor)
         this.wake(actor)
       }
     }
+    this.instances.uploadPictures()
     return this.covers.hasWork
   }
 
@@ -381,6 +508,7 @@ export class BookField {
   }
 
   private readonly step = (seconds: number): boolean => {
+    this.release()
     let isGone = false
     for (const actor of this.moving) {
       const state = actor.step(seconds, this.floorOf(actor.place))
@@ -398,12 +526,13 @@ export class BookField {
       this.instances.writeShares(actor)
     }
     if (isGone) this.mount()
+    if (this.isHolding && ![...this.moving].some(({ isInGap }) => isInGap)) this.endHold()
     const { hasBooksInDrawer } = this
     if (this.hadBooksInDrawer && !hasBooksInDrawer) this.onDrawerFree()
     this.hadBooksInDrawer = hasBooksInDrawer
     this.instances.uploadTraits()
     this.uploadMatrices()
-    return this.moving.size > 0
+    return this.moving.size + this.queue.size > 0
   }
 
   /**
@@ -578,6 +707,7 @@ export class BookField {
   }
 
   private relax() {
+    if (this.isHolding) return
     const away = this.awayId === null ? undefined : this.actors.get(this.awayId)
     const leans = away && leansBeside(away, this.openness, this.neighborOf)
     for (const actor of this.actors.values()) {

@@ -46,8 +46,8 @@ export interface LabelActions {
 
 /** The open drawer of the card catalog. */
 export interface CatalogDrawer {
-  /** The drawer that is open for the card or for new books, or `null`. */
-  openDrawer: number | null
+  /** The drawers that are open for the card or for new books. */
+  openDrawers: readonly number[]
   /** The drawer whose card is in front of the reader, or `null`. */
   cardDrawer: number | null
   /** Takes the card out of a drawer, or puts it away. */

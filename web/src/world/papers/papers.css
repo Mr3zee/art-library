@@ -376,13 +376,26 @@
   white-space: nowrap;
 }
 
+@keyframes ink-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .catalog-text {
-  display: flex;
-  flex-direction: column;
+  /* All sizes on the card come from the distance between two printed lines. */
+  --line: var(--size-card-line);
+  --head: var(--size-card-head);
+  position: relative;
   box-sizing: border-box;
   height: 100%;
-  padding: 1.1em 1.25em 0.7em;
+  padding: 0 calc(var(--size-card-line) * 0.818);
+  overflow: hidden;
+  background:
+    linear-gradient(var(--color-paper-margin) 0 0) 0 calc(var(--head) - (var(--size-card-line) * 0.091)) / 100% calc(var(--size-card-line) * 0.068) no-repeat,
+    repeating-linear-gradient(transparent 0 calc(var(--line) - 1px), var(--color-paper-rule) calc(var(--line) - 1px) var(--line)) 0 var(--head) / 100% calc(var(--line) * 7) no-repeat;
   font-size: var(--size-slip-note);
+  line-height: var(--line);
   animation: ink-in var(--motion-fade) ease-out;
 }
 
@@ -390,49 +403,57 @@
   outline: none;
 }
 
-@keyframes ink-in {
-  from {
-    opacity: 0;
-  }
+.catalog-text header {
+  display: flex;
+  align-items: end;
+  justify-content: space-between;
+  box-sizing: border-box;
+  height: var(--head);
+  padding-bottom: calc(var(--size-card-line) * 0.182);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-card-line) * 0.636);
+  line-height: 1.2;
+  white-space: nowrap;
 }
 
-.catalog-text h3 {
-  flex: none;
-  margin: 0 0 0.5em;
-  font-family: var(--font-typewriter);
-  font-size: 1.1em;
+.catalog-text :is(h3, h4, p) {
+  margin: 0;
   font-weight: 400;
 }
 
-.catalog-text p {
-  margin: 0;
+.catalog-text h3 {
+  font-size: inherit;
 }
 
 .catalog-text input,
 .catalog-lines {
+  display: block;
   box-sizing: border-box;
   width: 100%;
+  height: var(--line);
   margin: 0;
   padding: 0;
   border: none;
-  border-bottom: 0.05em solid var(--color-paper-rule);
   border-radius: 0;
   background: none;
   color: var(--color-ink-pen);
   caret-color: var(--color-ink-pen);
   font-family: var(--font-handwriting);
   font-size: var(--size-slip-text);
-  line-height: 1.15;
+  line-height: var(--line);
 }
 
-.paper .catalog-text input:focus-visible,
-.catalog-lines:focus-visible {
+.paper .catalog-text input:focus-visible {
   outline: none;
-  border-bottom-color: var(--color-ink-pen);
+  box-shadow: inset 0 calc(var(--size-card-line) * -0.068) var(--color-ink-pen);
+}
+
+.paper .catalog-lines:focus-visible {
+  outline: none;
 }
 
 .catalog-text input[aria-invalid='true'] {
-  border-bottom-color: var(--color-ink-stamp);
+  box-shadow: inset 0 calc(var(--size-card-line) * -0.068) var(--color-ink-stamp);
 }
 
 .catalog-text ::placeholder {
@@ -440,45 +461,145 @@
   opacity: 1;
 }
 
-.catalog-line {
-  flex: none;
+.catalog-text .paper-word {
+  display: block;
+  max-width: 100%;
+  height: var(--line);
+  padding: calc(var(--size-card-line) * 0.091) calc(var(--size-card-line) * 0.091) 0;
+  overflow: hidden;
+  line-height: calc(var(--line) - (var(--size-card-line) * 0.091));
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-/* Two lines, so the words below don't jump. */
-.catalog-note {
-  flex: none;
-  min-height: 2.1em;
-  margin-top: 0.25em;
+.catalog-text .paper-word[data-quiet='true'] {
+  color: var(--color-ink-print);
+}
+
+.paper .catalog-text button:focus-visible {
+  outline-offset: -0.14em;
+}
+
+/* A longer text ends with dots, so nothing goes over the edge of the card. */
+.card-note {
+  display: -webkit-box;
+  height: calc(var(--line) * 2);
+  overflow: hidden;
+  overflow-wrap: anywhere;
   color: var(--color-ink-pencil);
   font-family: var(--font-handwriting);
-  font-size: calc(var(--size-slip-text) * 0.86);
-  line-height: 1.05;
+  font-size: calc(var(--size-card-line) * 0.818);
+  line-height: var(--line);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.catalog-note[data-problem='true'] {
+.card-note[data-lines='1'] {
+  height: var(--line);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.card-note[data-lines='3'] {
+  height: calc(var(--line) * 3);
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.card-note[data-problem='true'] {
   color: var(--color-ink-stamp);
 }
 
-.catalog-body {
+/* The last line of the card. */
+.card-row {
+  position: absolute;
+  inset: calc(var(--head) + var(--line) * 6) calc(var(--size-card-line) * 0.818) auto;
   display: flex;
-  flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.6em;
-  min-height: 0;
-}
-
-.catalog-text footer {
-  display: flex;
-  flex: none;
   justify-content: space-between;
-  margin-top: auto;
-  padding-top: 0.3em;
-  white-space: nowrap;
 }
 
 .catalog-text [aria-disabled='true'] {
   opacity: 0.6;
+  cursor: default;
+}
+
+.card-tick {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--size-card-line) * 0.318);
+  max-width: 100%;
+  height: var(--line);
+  padding: calc(var(--size-card-line) * 0.091) calc(var(--size-card-line) * 0.091) 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-slip-note);
+  line-height: 1;
+  text-align: start;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.card-tick svg {
+  flex: none;
+  width: calc(var(--size-card-line) * 0.591);
+  height: calc(var(--size-card-line) * 0.591);
+  overflow: visible;
+  fill: none;
+  stroke: var(--color-ink-print);
+  stroke-width: 1;
+}
+
+.card-tick path + path {
+  opacity: 0;
+  stroke: var(--color-ink-stamp);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+}
+
+.card-tick:is(:active, :focus-visible):not([aria-disabled='true']) path + path {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .card-tick:hover:not([aria-disabled='true']) path + path {
+    opacity: 1;
+  }
+}
+
+.catalog-tabs {
+  position: absolute;
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+}
+
+/* Only the tabs of the guide are in front of the reader. */
+.catalog-guide,
+.catalog-pile {
+  pointer-events: none;
+}
+
+.catalog-tabs button {
+  margin: 0 calc(var(--size-card-line) * 0.364);
+  padding: calc(var(--size-card-line) * 0.136) 0 0;
+  overflow: hidden;
+  border: none;
+  background: none;
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-slip-note);
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.catalog-tabs button[aria-current='true'] {
+  color: var(--color-ink-print);
   cursor: default;
 }
 
@@ -494,7 +615,7 @@
   box-sizing: border-box;
   width: 100%;
   height: 100%;
-  padding: 0.35em 0.9em 0;
+  padding: 0.4em 1.1em 0;
   overflow: hidden;
   border: none;
   background: none;
@@ -524,45 +645,27 @@
   }
 }
 
-.catalog-more {
-  position: absolute;
-  top: calc(100% + 0.7em);
-  left: 0.7em;
-  font-size: var(--size-slip-note);
-}
-
-.catalog-found {
-  display: grid;
-  flex: 1;
-  grid-template: max-content 1fr auto / 9.8em 1fr;
-  gap: 0.4em 1.2em;
-  min-height: 0;
-}
-
 .catalog-cover {
-  position: relative;
-  grid-row: 1 / 3;
-  align-self: start;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  box-sizing: border-box;
-  width: 100%;
-  height: auto;
-  aspect-ratio: 2 / 3;
-  overflow: hidden;
-  padding: 0.6em;
-  font-family: var(--font-print);
-  text-align: center;
-  overflow-wrap: anywhere;
+  position: absolute;
+  top: calc(var(--head) + (var(--size-card-line) * 0.409));
+  left: calc(var(--size-card-line) * 0.818);
+  rotate: -0.8deg;
+  box-shadow: 0 1px 0.4em color-mix(in srgb, var(--color-shadow) 55%, transparent);
 }
 
-.catalog-cover img {
+.paper[data-night='true'] .catalog-cover {
+  filter: brightness(0.5) saturate(0.8);
+}
+
+.catalog-cover > * {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
   object-fit: cover;
+}
+
+.catalog-cover img {
   opacity: 0;
   transition: opacity var(--motion-fade);
 }
@@ -571,98 +674,120 @@
   opacity: 1;
 }
 
-.catalog-facts {
-  font-family: var(--font-print);
-  font-size: 1.1em;
-  line-height: 1.2;
+.card-facts,
+.card-choice {
+  margin-left: calc(var(--size-card-line) * 5.091);
 }
 
-/* A long title or a long list of authors ends with dots. The cover and the book itself have all of it. */
-.catalog-facts > * {
+.card-facts {
+  height: calc(var(--line) * 4);
+  overflow: hidden;
+  color: var(--color-ink-print);
+  font-family: var(--font-print);
+  font-size: calc(var(--size-card-line) * 0.682);
+}
+
+/* A long title or a long list of authors ends with dots. The book itself has all of it. */
+.card-facts > * {
   display: -webkit-box;
   overflow: hidden;
   overflow-wrap: anywhere;
   -webkit-box-orient: vertical;
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
+}
+
+.card-facts h4 {
+  font-size: calc(var(--size-card-line) * 0.773);
   -webkit-line-clamp: 2;
   line-clamp: 2;
 }
 
-.catalog-facts h3 {
-  margin-bottom: 0.2em;
-  -webkit-line-clamp: 3;
-  line-clamp: 3;
-}
-
-.catalog-small {
+.card-facts h4 ~ p + p {
   color: var(--color-ink-pencil);
-  font-size: 0.86em;
 }
 
-.catalog-places {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 0.25em;
-  min-height: 0;
-  overflow: hidden;
+.card-choice .card-note {
+  height: var(--line);
+  -webkit-line-clamp: 1;
+  line-clamp: 1;
 }
 
-.catalog-places .catalog-note {
-  min-height: 0;
+/* A reason has two lines, and the facts lose theirs. */
+.card-facts:has(+ .card-choice [data-problem='true']) {
+  height: calc(var(--line) * 3);
 }
 
-.catalog-places .paper-word {
-  line-height: 1.15;
+.card-choice .card-note[data-problem='true'] {
+  height: calc(var(--line) * 2);
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
 }
 
-.catalog-found footer {
-  grid-column: 1 / 3;
+.card-shelves {
+  height: calc(var(--line) * 6);
+  margin: 0;
+  padding: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  list-style: none;
+}
+
+.card-shelves li {
+  height: var(--line);
+  scroll-snap-align: start;
+}
+
+.card-shelves .card-tick {
+  width: 100%;
 }
 
 .catalog-fields {
   position: relative;
   display: grid;
-  flex: none;
   grid-template-columns: repeat(12, 1fr);
-  gap: 0.15em 0.7em;
+  grid-auto-rows: var(--line);
+  column-gap: calc(var(--size-card-line) * 0.364);
 }
 
 .catalog-fields label {
+  display: flex;
+  align-items: baseline;
+  gap: calc(var(--size-card-line) * 0.273);
   min-width: 0;
 }
 
 .catalog-fields label span {
-  display: block;
-  overflow: hidden;
+  flex: none;
   color: var(--color-ink-pencil);
   font-family: var(--font-typewriter);
-  font-size: 0.78em;
-  line-height: 1.1;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  font-size: calc(var(--size-card-line) * 0.56);
 }
 
 .catalog-fields input {
-  height: 1.12em;
-  font-size: calc(var(--size-slip-text) * 0.86);
-  line-height: 1.05;
+  flex: 1;
+  min-width: 0;
+  font-size: calc(var(--size-card-line) * 0.864);
 }
 
 .catalog-picture {
-  position: relative;
-  grid-area: 1 / 10 / 4 / 13;
+  grid-area: 1 / 10 / 5 / 13;
   /* A high picture doesn't make the lines beside it higher. */
   contain: size;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: end;
-  gap: 0.2em;
+  justify-content: center;
   box-sizing: border-box;
+  margin: calc(var(--size-card-line) * 0.227) 0 calc(var(--size-card-line) * 0.182);
   overflow: hidden;
-  border: 0.08em dashed var(--color-ink-pencil);
+  border: 1px dashed var(--color-ink-pencil);
   color: var(--color-ink-pencil);
   font-family: var(--font-handwriting);
+  font-size: calc(var(--size-card-line) * 0.727);
+  line-height: 1.1;
   text-align: center;
 }
 
@@ -678,57 +803,79 @@
   animation: ink-in var(--motion-fade) ease-out;
 }
 
-.catalog-picture .paper-word {
-  font-size: 0.86em;
-  line-height: 1.1;
+.catalog-text .catalog-picture .paper-word {
+  height: auto;
+  padding: 1px 0;
+  font-size: calc(var(--size-card-line) * 0.56);
+  line-height: 1.25;
   text-align: center;
+  white-space: normal;
 }
 
 .catalog-lines {
-  flex: 1;
-  min-height: 0;
+  height: calc(var(--line) * 5);
+  overflow: hidden auto;
   resize: none;
   overscroll-behavior: contain;
-  background: repeating-linear-gradient(transparent 0 1.1em, var(--color-paper-rule) 1.1em 1.15em) local;
+  scrollbar-width: thin;
 }
 
 .catalog-count {
-  box-sizing: border-box;
-  max-width: calc(100% - 10.8em);
+  max-width: calc(100% - (var(--size-card-line) * 5.364));
   color: var(--color-ink-pen);
   font-family: var(--font-handwriting);
-  font-size: calc(var(--size-slip-text) * 1.1);
-  line-height: 1.1;
+  font-size: var(--size-slip-text);
+}
+
+.catalog-count > p {
+  height: var(--line);
+  white-space: nowrap;
+}
+
+.catalog-count > p:first-child {
+  height: calc(var(--line) * 2);
+  line-height: calc(var(--line) * 2);
 }
 
 .catalog-count b {
-  font-size: 1.8em;
+  font-size: 1.7em;
   font-weight: 400;
 }
 
-.catalog-count + .catalog-note {
-  margin-top: auto;
+.card-line {
+  overflow: hidden;
+  font-family: var(--font-print);
+  font-size: calc(var(--size-card-line) * 0.636);
+  text-overflow: ellipsis;
 }
 
 .catalog-failed {
-  flex: 1;
-  min-height: 0;
   margin: 0;
   padding: 0;
-  overflow: hidden auto;
-  overscroll-behavior: contain;
   list-style: none;
 }
 
-.catalog-failed span {
-  display: block;
-  margin-bottom: 0.4em;
-  color: var(--color-ink-pencil);
-  font-family: var(--font-print);
-  line-height: 1.15;
+.catalog-failed li {
+  display: grid;
+  grid-template: var(--line) calc(var(--size-card-line) * 0.682) / 1fr auto;
 }
 
-/* The foot of the card has less light than the other papers. */
-.catalog-text footer .paper-word[data-quiet='true']:not(:hover) {
-  color: var(--color-ink-print);
+.catalog-failed span {
+  grid-column: 1 / 3;
+  overflow: hidden;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-print);
+  font-size: calc(var(--size-card-line) * 0.568);
+  line-height: calc(var(--size-card-line) * 0.636);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The lines with their reasons don't stand on the printed lines. */
+.catalog-text:has(.catalog-failed) {
+  background-size: 100% calc(var(--size-card-line) * 0.068), 100% var(--line);
+}
+
+.catalog-failed input {
+  border-bottom: 1px solid var(--color-paper-rule);
 }

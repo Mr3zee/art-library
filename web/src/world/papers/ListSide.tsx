@@ -1,123 +1,105 @@
 import { getCartRowId, type IsbnListView } from 'art-library-client'
 import { useState } from 'react'
 import { playSound } from '../../sound/player.ts'
-import type { SideProps } from './FindSide.tsx'
+import { CardHead, Tick, type SideProps } from './FindSide.tsx'
 import { countLines } from './pile.ts'
-import { Targets } from './Targets.tsx'
-
-/** A list of ISBNs: the user pastes it, the books come one after the other, and the lines without a book stay. */
-export function ListSide({ list, ...props }: SideProps & { list: IsbnListView | null }) {
-  if (!list) return <NewList {...props} />
-  if (list.isRunning) return <RunningList {...props} list={list} />
-  return <EndedList key={list.lines.length} {...props} list={list} />
-}
 
 const CART = getCartRowId()
+/** The lines without a book on one card. The other ones are on the next cards. */
+const PER_CARD = 3
 
-function NewList({ catalog, model, names }: SideProps) {
-  const [text, setText] = useState('')
-  const [isChoosing, setIsChoosing] = useState(false)
+/** The empty card for a list of ISBNs. */
+export function NewList({ catalog, model, letters, text }: SideProps & { text: string }) {
   const count = countLines(text)
-  const add = (rowId: string) => {
-    if (count === 0) return
-    playSound('pen')
-    model.addList(text, rowId)
-  }
   return (
     <>
-      <h3>A list of new books</h3>
-      {isChoosing ? (
-        <div className="catalog-places catalog-body">
-          <Targets label="Shelves for the books" names={names} leaveText="Not on a shelf" onChoose={add} onCancel={() => { setIsChoosing(false) }} />
-        </div>
-      ) : (
-        <textarea
-          data-first
-          className="catalog-lines"
-          aria-label="ISBNs, one on each line"
-          aria-describedby="catalog-note"
-          placeholder={'One ISBN on each line'}
-          autoComplete="off"
-          spellCheck={false}
-          value={text}
-          onChange={(event) => {
-            setText(event.target.value)
-          }}
-        />
-      )}
-      <p id="catalog-note" className="catalog-note" aria-live="polite">
+      <CardHead letters={letters}>A list of new books</CardHead>
+      <textarea
+        data-first
+        className="catalog-lines"
+        aria-label="ISBNs, one on each line"
+        aria-describedby="list-note"
+        placeholder="One ISBN on each line"
+        autoComplete="off"
+        spellCheck={false}
+        value={text}
+        onChange={(event) => {
+          model.typeList(event.target.value)
+        }}
+      />
+      <p id="list-note" className="card-note" data-lines="1" aria-live="polite">
         {count === 0 ? 'Only ISBNs, no titles.' : `${String(count)} ${count === 1 ? 'line' : 'lines'}. Where do the books go?`}
       </p>
-      <footer>
-        <button type="button" className="paper-word" aria-label="Put them on the cart, to your wishes" aria-disabled={count === 0} onClick={() => { add(CART) }}>
+      <div className="card-row">
+        <Tick label="On the cart, with your wishes" isOff={count === 0} onTick={() => { catalog.startList(CART) }}>
           On the cart
-        </button>
-        <button type="button" className="paper-word" aria-label="Put them on a shelf, as unread books" aria-disabled={count === 0} onClick={() => { if (count > 0) setIsChoosing(true) }}>
+        </Tick>
+        <Tick label="On a shelf, as unread books" isOff={count === 0} onTick={() => { catalog.turn(true) }}>
           On a shelf
-        </button>
-        <button type="button" className="paper-word" data-quiet aria-label="Leave it and go back to one book" onClick={() => { catalog.turnTo('find') }}>
-          Leave it
-        </button>
-      </footer>
+        </Tick>
+      </div>
     </>
   )
 }
 
 const countOf = (list: IsbnListView, state: string) => list.lines.filter((line) => line.state === state).length
 
-function RunningList({ catalog, model, list }: SideProps & { list: IsbnListView }) {
+/** The other side of the list: how many books are in, and the lines without a book. */
+export function ListWork({ list, ...props }: SideProps & { list: IsbnListView }) {
+  return list.isRunning ? <RunningList {...props} list={list} /> : <EndedList {...props} list={list} />
+}
+
+function RunningList({ model, letters, list }: SideProps & { list: IsbnListView }) {
   const added = countOf(list, 'ADDED')
   const failed = countOf(list, 'FAILED')
   const latest = list.lines.findLast(({ state }) => state === 'ADDED')
   return (
     <>
-      <h3>A list of new books</h3>
+      <CardHead letters={letters}>A list of new books</CardHead>
       <div className="catalog-count">
         <p>
           <b>{added}</b> of {list.lines.length} books are in
         </p>
-        {failed > 0 && <p className="catalog-note">{failed === 1 ? '1 line waits for you.' : `${String(failed)} lines wait for you.`}</p>}
-        {latest?.note && <p className="catalog-small" dir="auto">{latest.note}</p>}
+        <p className="card-line" dir="auto">{latest?.note}</p>
+        <p className="card-note" data-lines="1">{failed === 0 ? '' : failed === 1 ? '1 line waits for you.' : `${String(failed)} lines wait for you.`}</p>
       </div>
-      <p className="catalog-note">{list.waitsForUndo ? 'The books wait until the slip is gone.' : 'Looking in the catalogs…'}</p>
-      <footer>
+      <p className="card-note" data-lines="1">{list.waitsForUndo ? 'The books wait until the slip is gone.' : 'Looking in the catalogs…'}</p>
+      <div className="card-row">
         <button type="button" className="paper-word" aria-label="Stop here: no more books come" onClick={() => { model.stopList() }}>
           Stop here
         </button>
-        <button type="button" className="paper-word" data-quiet aria-label="Put away the card. The books still come." onClick={() => { catalog.close(true) }}>
-          Put away
-        </button>
-      </footer>
+      </div>
     </>
   )
 }
 
-function EndedList({ catalog, model, list }: SideProps & { list: IsbnListView }) {
-  const failed = list.lines.filter(({ state }) => state === 'FAILED')
-  const [texts, setTexts] = useState<Record<number, string>>({})
-  const [added, owned, waiting] = [countOf(list, 'ADDED'), countOf(list, 'OWNED'), countOf(list, 'WAITING')]
+function EndedList({ catalog, model, letters, list }: SideProps & { list: IsbnListView }) {
+  const failed = list.lines.flatMap((line, index) => (line.state === 'FAILED' ? [{ line, index }] : []))
+  const [wanted, setPage] = useState(0)
+  const pages = Math.max(1, Math.ceil(failed.length / PER_CARD))
+  const page = Math.min(wanted, pages - 1)
+  const [added, owned, twice, waiting] = [countOf(list, 'ADDED'), countOf(list, 'OWNED'), countOf(list, 'TWICE'), countOf(list, 'WAITING')]
   const books = (count: number) => (count === 1 ? '1 book is' : `${String(count)} books are`)
-  const news = [`${books(added)} in.`, owned > 0 ? `${books(owned)} here already.` : '', waiting > 0 ? `${String(waiting)} still to come.` : ''].filter(Boolean).join(' ')
+  const news = [
+    `${books(added)} in.`,
+    owned > 0 ? `${books(owned)} here already.` : '',
+    twice > 0 ? `${String(twice)} ${twice === 1 ? 'is' : 'are'} on the list twice.` : '',
+    waiting > 0 ? `${String(waiting)} still to come.` : '',
+  ].filter(Boolean).join(' ')
   const lookAgain = () => {
     playSound('pen')
-    const text = failed.map((line, index) => texts[index] ?? line.text).join('\n')
-    // A list without a line has nothing to look for.
-    if (countLines(text) === 0) model.forgetList()
-    else model.addList(text, list.rowId)
+    model.lookAgain()
   }
-  const leave = () => {
-    model.forgetList()
-    catalog.turnTo('find')
-  }
+  const rest = failed.length + waiting
   return (
     <>
-      <h3>A list of new books</h3>
-      <p className={failed.length > 0 ? 'catalog-note' : 'catalog-count'} aria-live="polite">
-        {news}
+      <CardHead letters={letters}>A list of new books</CardHead>
+      <p className="card-note" data-lines={failed.length > 0 ? 1 : 3} data-problem={!!list.problem} aria-live="polite">
+        {list.problem ? list.problem.text : news}
       </p>
       {failed.length > 0 && (
-        <ol className="catalog-failed" aria-label="Lines without a book">
-          {failed.map((line, index) => (
+        <ol className="catalog-failed" aria-label="Lines without a book" key={page}>
+          {failed.slice(page * PER_CARD, (page + 1) * PER_CARD).map(({ line, index }) => (
             <li key={index}>
               <input
                 type="text"
@@ -126,9 +108,9 @@ function EndedList({ catalog, model, list }: SideProps & { list: IsbnListView })
                 autoComplete="off"
                 spellCheck={false}
                 dir="auto"
-                value={texts[index] ?? line.text}
+                value={line.correction ?? line.text}
                 onChange={(event) => {
-                  setTexts({ ...texts, [index]: event.target.value })
+                  model.correctLine(index, event.target.value)
                 }}
                 onKeyDown={(event) => {
                   if (event.key !== 'Enter' || event.nativeEvent.isComposing) return
@@ -136,15 +118,15 @@ function EndedList({ catalog, model, list }: SideProps & { list: IsbnListView })
                   lookAgain()
                 }}
               />
-              <span id={`failed-${String(index)}`}>{line.note}</span>
+              <button type="button" className="paper-word" aria-label={`Write the card by hand for line ${String(index + 1)}`} onClick={() => { model.writeLineByHand(index); catalog.turnTo('hand') }}>
+                By hand
+              </button>
+              <span id={`failed-${String(index)}`}>{line.note?.split('. ')[0]?.replace(/\.?$/, '.')}</span>
             </li>
           ))}
         </ol>
       )}
-      <p className="catalog-note" data-problem={!!list.problem} aria-live="polite">
-        {list.problem?.text ?? (failed.length > 0 ? 'Correct the lines, or let them go.' : '')}
-      </p>
-      <footer>
+      <div className="card-row">
         {waiting > 0 ? (
           <button type="button" className="paper-word" aria-label="Go on with the list" onClick={() => { model.continueList() }}>
             Go on
@@ -156,13 +138,24 @@ function EndedList({ catalog, model, list }: SideProps & { list: IsbnListView })
             </button>
           )
         )}
-        <button type="button" className="paper-word" data-quiet aria-label={failed.length + waiting > 0 ? 'Let it go: forget the rest of the list' : 'Take another one: start a new card'} onClick={leave}>
-          {failed.length + waiting > 0 ? 'Let it go' : 'Take another one'}
+        {pages > 1 && (
+          <button type="button" className="paper-word" aria-label={`Next card, ${String(page + 1)} of ${String(pages)}`} onClick={() => { playSound('paper'); setPage((page + 1) % pages) }}>
+            {`Next card ${String(page + 1)}/${String(pages)}`}
+          </button>
+        )}
+        <button
+          type="button"
+          className="paper-word"
+          data-quiet
+          aria-label={rest > 0 ? 'Tear it up: forget the rest of the list' : 'Another list'}
+          onClick={() => {
+            playSound('paper')
+            model.forgetList()
+          }}
+        >
+          {rest > 0 ? 'Tear it up' : 'Another list'}
         </button>
-        <button type="button" className="paper-word" data-quiet aria-label="Put away the card" onClick={() => { catalog.close(true) }}>
-          Put away
-        </button>
-      </footer>
+      </div>
     </>
   )
 }
