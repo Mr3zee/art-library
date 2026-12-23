@@ -46,8 +46,8 @@ const CONE = Math.atan2(SHADE.radius, SHADE.height + BULB.y)
 const INK_TONE = { lamp: 0.7, moon: 0.45 }
 /** The switch is at the lower end of the way of the cord. */
 const CLICK_SECONDS = 0.07
-/** The eye gets used to the night slowly, and to the lamp at once. */
-const EYE = { night: tokens['motion.light'] / 1000, lamp: tokens['motion.light'] / 3500 }
+/** The eye gets used to the night in this time. In the light of the lamp, it follows the light at once. */
+const EYE_SECONDS = tokens['motion.light'] / 2000
 /** The part of the light around the furniture that the eye sees beside the light of the lamp. */
 const NIGHT_BESIDE_LAMP = 0.4
 /** With less light of the lamp than this, the papers have the inks of the night. */
@@ -122,11 +122,14 @@ export class LampObject implements Body {
     const { radius, height } = SHADE
     body.position.set(room.lamp.x, room.lamp.top, LAMP_Z)
     const shape = (profile: readonly (readonly [number, number])[]) => turned([...profile].reverse(), 96).translate(0, -drop, 0)
-    body.add(
-      new Mesh(
+    const shade = new Mesh(
         shape([[12, 0], [15.6, -1.6], [19, -5.4], [25, -9.4], [34, -14], [43.6, -20.6], [51.4, -28.6], [56.6, -36.4], [radius, -height]]),
         materials.enamel,
-      ),
+      )
+    // At night, the shade has a shadow on the wall.
+    shade.castShadow = true
+    body.add(
+      shade,
       // The white enamel shows at the rim.
       new Mesh(
         shape([[radius - 0.4, -height + 0.6], [radius + 1.5, -height - 0.3], [radius + 2.2, -height - 1.5], [radius + 1.5, -height - 2.7], [radius - 0.6, -height - 3]]),
@@ -224,7 +227,8 @@ export class LampObject implements Body {
     }
     const isHeatChanging = this.filament.step(seconds)
     if (this.eye === night) return isHeatChanging
-    this.eye = night + (this.eye - night) * Math.exp(-seconds / (this.isOn ? EYE.lamp : EYE.night / 2))
+    if (this.isOn) this.eye = Math.min(this.eye, 1 - this.filament.light)
+    else this.eye = 1 - (1 - this.eye) * Math.exp(-seconds / EYE_SECONDS)
     if (Math.abs(this.eye - night) < 0.004) this.eye = night
     return true
   }
@@ -240,6 +244,11 @@ export class LampObject implements Body {
   /** The room has so little light of the lamp that the papers need the inks of the night. */
   get isNight(): boolean {
     return this.hasNightInks
+  }
+
+  /** From 0 in the light of the lamp to 1 when the eye is used to the night. */
+  get night(): number {
+    return this.eye
   }
 
   private apply() {
@@ -278,7 +287,11 @@ export class LampObject implements Body {
     for (const listener of this.listeners) listener()
   }
 
-  /** The middle of the bulb, for the tests. */
+  /** For the tests. */
+  get swingAngle(): number {
+    return this.swing.value
+  }
+
   get isLampOn(): boolean {
     return this.isOn
   }

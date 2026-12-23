@@ -5,7 +5,7 @@ import type { Room } from '../room.ts'
 /** The size of the picture of a beam. A beam has only soft edges. */
 const PICTURE = 128
 /** The part of the light of the lamp that goes up, from the pale things below it. */
-const BOUNCE_UP = 0.13
+const BOUNCE_UP = 0.03
 /** The rows and columns of the panes in the window. */
 const PANES = { columns: 2, rows: 3 }
 /** The light of the night outside of the beam that comes through the window. */

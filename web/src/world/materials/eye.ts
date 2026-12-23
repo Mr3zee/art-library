@@ -23,7 +23,7 @@ export function createEye(renderer: WebGLRenderer, tokens: Tokens): Eye {
       float night = toneMappingExposure - 1.0;
       float tone = dot( color, vec3( 0.2126, 0.7152, 0.0722 ) );
       vec3 gray = dot( color, vec3( 0.12, 0.64, 0.24 ) ) * vec3( 0.82, 0.98, 1.3 );
-      color = mix( color, gray, night * ${LOST_COLOR} * ( 1.0 - smoothstep( 0.05, 0.3, tone ) ) );
+      color = mix( color, gray, night * ${LOST_COLOR} * ( 1.0 - smoothstep( 0.02, 0.16, tone ) ) );
       return NeutralToneMapping( color * ${tokens['light.exposure'].toFixed(4)} / toneMappingExposure );
     }\n`,
   )

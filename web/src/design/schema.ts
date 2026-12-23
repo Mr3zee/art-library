@@ -109,7 +109,7 @@ export const tokenSchema = {
   'light.moon': number('ratio', 0.6, 3),
   'light.night': number('ratio', 0.5, 1.5),
   /** The least brightness of a page in front of the reader with the lamp off, in parts of the color of its paper. */
-  'light.night-page': number('ratio', 0.3, 0.6),
+  'light.night-page': number('ratio', 0.24, 0.6),
   'light.exposure': number('ratio', 0.75, 2),
   /** The light of the parts of the lamp itself: the bulb, the inner side and the rim of the shade, and the air around it. */
   'light.bulb': number('ratio', 1, 12),
