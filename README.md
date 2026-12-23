@@ -88,7 +88,7 @@ commands for tests. The Gradle build cache in your home directory is common to a
 | Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
 | Run only the end-to-end tests of the services | `./gradlew :services:all-in-one:test` |
 | Run the slow tests, which `build` leaves out | `./gradlew :services:all-in-one:slowTest :services:federation:slowTest` |
-| Run only the tests that depend on real time, a part of `build` | `./gradlew timingTest`. On a busy machine, run `./gradlew build -x timingTest` first. |
+| Run only the tests that depend on real time, a part of `build` | `./gradlew timingTest --max-workers=1`. On a busy machine, run `./gradlew build -x timingTest` first. CI has an own job for them. |
 | Update `kotlin-js-store/yarn.lock` after a change of an npm package | `./gradlew kotlinUpgradeYarnLock` |
 
 Check a running gateway:

@@ -1,5 +1,5 @@
 // Tests with the tag `timing` wait for real time or measure it. On a busy machine, run them alone:
-// `build -x timingTest`, and then `timingTest`.
+// `build -x timingTest`, and then `timingTest --max-workers=1`. CI does this in two jobs.
 plugins {
     id("artlibrary.kotlin-jvm")
 }
