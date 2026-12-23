@@ -21,9 +21,12 @@ import kotlin.io.path.readBytes
  * name `{key}-{longest side}`.
  */
 internal class CoverFiles private constructor(private val directory: Path) {
-    suspend fun write(key: String, content: ByteArray) = withContext(Dispatchers.IO) {
+    suspend fun write(key: String, content: ByteArray) = withContext(Dispatchers.IO) { writeNow(key, content) }
+
+    /** Blocks the thread. Does nothing when the file exists. */
+    fun writeNow(key: String, content: ByteArray) {
         val target = path(key)
-        if (target.exists()) return@withContext
+        if (target.exists()) return
         target.parent.createDirectories()
         val temporary = Files.createTempFile(directory, "upload-", ".tmp")
         try {
@@ -38,6 +41,13 @@ internal class CoverFiles private constructor(private val directory: Path) {
             temporary.deleteIfExists()
         }
     }
+
+    /** Blocks the thread. A missing file isn't an error. */
+    fun deleteNow(key: String) {
+        path(key).deleteIfExists()
+    }
+
+    suspend fun delete(key: String) = withContext(Dispatchers.IO) { deleteNow(key) }
 
     /** Returns `null` when the file doesn't exist. */
     suspend fun open(key: String): FileChannel? = withContext(Dispatchers.IO) {

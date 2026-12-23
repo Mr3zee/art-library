@@ -109,3 +109,8 @@ runs it.
 | D-WP5B4-2 | After an answer such as "service isn't available", the typed password stays in its field and in the view model without a time limit. This makes a second try easy. | Web | WP5b-4 | Open |
 | D-WP5B4-3 | After too many attempts, the card shows a fixed time to wait. The real limits are from 1 minute to 1 day. The server must send the time. | Web, gateway | WP5b-4 | Open |
 | D-WP5B4-4 | Without a session, the levers and the "New shelf" sign are visible and don't react. | Web | WP5b-4 | Open |
+| D-A1-1 | `GET /admin/accounts` returns all accounts in one answer, as `GET /admin/federation/accounts` does. An instance with many thousands of accounts needs pages. | `library`, gateway | A1 | Open |
+| D-A1-2 | An uploaded cover from before `cover_upload` has no owner. The deletion of an account doesn't find it, unless one of its editions uses it. The cleanup of C8 must include it. | `catalog` | A1 | Open |
+| D-A1-3 | A manual edition that another account has stays after the deletion of its creator. Nobody can edit it, and nothing deletes it when the last account removes the book. | `catalog` | A1 | Open |
+| D-A1-4 | The only administrator can't get a link for a new password. A forgotten password of this account needs a command on the server, as `new-identity` is one. | `library` | A1 | Open |
+| D-A1-5 | When an account adds a manual edition of another account while that account is deleted, the book can lose its edition: `federation` asks `library` for the used editions before `catalog` deletes the others. The time between the two calls is a few milliseconds, and the caller needs the ID of the edition. | `federation`, `catalog` | A1 | Open |

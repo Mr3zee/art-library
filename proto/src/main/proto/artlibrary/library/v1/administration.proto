@@ -1,0 +1,177 @@
+syntax = "proto3";
+
+package artlibrary.library.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.library.v1";
+
+import "google/protobuf/timestamp.proto";
+import "artlibrary/library/v1/account.proto";
+
+// What an administrator does with the accounts, and the work that a deletion leaves for the other services.
+//
+// Rules for all calls:
+// - No answer has data of a library, and no answer has a number of books or friends. Don't add one (P-079).
+// - An ID that no account has is NOT_FOUND.
+// - When several errors apply, the first one in the list of the call wins.
+//
+// Rules for the calls with `administrator_id`:
+// - PERMISSION_DENIED: this account doesn't exist, is off, or isn't an administrator. The check is in the transaction of the
+//   change, and these changes run one after the other.
+// - FAILED_PRECONDITION: a change of the own account. So the account that makes a change always stays, and the instance always
+//   has an active administrator.
+// - Each change writes one log line without an account.
+service AccountAdministrationService {
+  // Returns all accounts, also the ones that are off. The first account is first. An account in deletion isn't in the list.
+  //
+  // Errors:
+  // - PERMISSION_DENIED
+  rpc ListManagedAccounts(ListManagedAccountsRequest) returns (ListManagedAccountsResponse);
+
+  // Turns an account off or on. A second call with the same value changes nothing.
+  //
+  // Off, from the commit on:
+  // - The account has no session, and Authenticate answers as for an unknown user name.
+  // - The calls of SharingService that a friend causes answer FAILED_PRECONDITION.
+  // - Its password link is deleted.
+  // - Its invites for the instance have no effect. They work again when the account is on and they didn't expire.
+  // - `federation` finds the state with FindAccount and ListInactiveAccounts.
+  // On: everything except the sessions and the password link is as before.
+  //
+  // Errors:
+  // - PERMISSION_DENIED
+  // - FAILED_PRECONDITION: the own account.
+  // - NOT_FOUND
+  rpc SetAccountOff(SetAccountOffRequest) returns (SetAccountOffResponse);
+
+  // Deletes the account with all its data in this service, and stores a deletion for the other services, in one transaction.
+  // `federation` works the deletion off, see ListAccountDeletions. No other account can ever have the user name (the friends on
+  // other instances trust the old one).
+  //
+  // Errors:
+  // - PERMISSION_DENIED
+  // - FAILED_PRECONDITION: the own account.
+  // - NOT_FOUND: also for an account that is deleted already.
+  rpc DeleteAccount(DeleteAccountRequest) returns (DeleteAccountResponse);
+
+  // Makes a link for a new password. A new link replaces the open one of the account.
+  //
+  // Errors:
+  // - PERMISSION_DENIED
+  // - FAILED_PRECONDITION: the own account, or the account is off.
+  // - NOT_FOUND
+  rpc CreatePasswordLink(CreatePasswordLinkRequest) returns (CreatePasswordLinkResponse);
+
+  // Ends the open link of an account. Without one, it changes nothing.
+  //
+  // Errors:
+  // - PERMISSION_DENIED
+  // - FAILED_PRECONDITION: the own account.
+  // - NOT_FOUND
+  rpc CancelPasswordLink(CancelPasswordLinkRequest) returns (CancelPasswordLinkResponse);
+
+  // The calls below are only for `federation`, which works the deletions off. It is the only service that calls the two other ones.
+
+  // Returns the IDs of the accounts that are off.
+  rpc ListInactiveAccounts(ListInactiveAccountsRequest) returns (ListInactiveAccountsResponse);
+
+  // Returns the deletions that aren't complete. The oldest is first. An entry stays until FinishAccountDeletion, so the work
+  // starts again after a crash. Each step must work also when it ran before.
+  rpc ListAccountDeletions(ListAccountDeletionsRequest) returns (ListAccountDeletionsResponse);
+
+  // Returns the editions of the request that an account has on a shelf or on the cart.
+  rpc FindUsedEditions(FindUsedEditionsRequest) returns (FindUsedEditionsResponse);
+
+  // Removes the deletion: `federation` and `catalog` have no data of the account any more. An unknown ID changes nothing.
+  rpc FinishAccountDeletion(FinishAccountDeletionRequest) returns (FinishAccountDeletionResponse);
+}
+
+// The complete view of an administrator on one account.
+message ManagedAccount {
+  // UUID.
+  string id = 1;
+  string user_name = 2;
+  string display_name = 3;
+  AccountRole role = 4;
+  AccountState state = 5;
+  google.protobuf.Timestamp created_at = 6;
+  // The end of the open password link. Absent: no link is open.
+  optional google.protobuf.Timestamp password_link_expires_at = 7;
+}
+
+message ListManagedAccountsRequest {
+  string administrator_id = 1;
+}
+
+message ListManagedAccountsResponse {
+  repeated ManagedAccount accounts = 1;
+  // The accounts that are gone, and whose data in the other services isn't.
+  int32 unfinished_deletions = 2;
+}
+
+message SetAccountOffRequest {
+  string administrator_id = 1;
+  string account_id = 2;
+  bool off = 3;
+}
+
+message SetAccountOffResponse {}
+
+message DeleteAccountRequest {
+  string administrator_id = 1;
+  string account_id = 2;
+}
+
+message DeleteAccountResponse {}
+
+message CreatePasswordLinkRequest {
+  string administrator_id = 1;
+  string account_id = 2;
+}
+
+message CreatePasswordLinkResponse {
+  // Secret, 256 random bits. Letters, digits, `-`, and `_`. The service stores only its hash.
+  string code = 1;
+  // 24 hours after the call.
+  google.protobuf.Timestamp expires_at = 2;
+}
+
+message CancelPasswordLinkRequest {
+  string administrator_id = 1;
+  string account_id = 2;
+}
+
+message CancelPasswordLinkResponse {}
+
+message ListInactiveAccountsRequest {}
+
+message ListInactiveAccountsResponse {
+  repeated string account_ids = 1;
+}
+
+message ListAccountDeletionsRequest {}
+
+message ListAccountDeletionsResponse {
+  repeated AccountDeletion deletions = 1;
+}
+
+message AccountDeletion {
+  // UUID.
+  string account_id = 1;
+  // `federation` tells the friends on other instances about the end, and its messages have this name.
+  string user_name = 2;
+}
+
+message FindUsedEditionsRequest {
+  // UUIDs.
+  repeated string edition_ids = 1;
+}
+
+message FindUsedEditionsResponse {
+  repeated string used_edition_ids = 1;
+}
+
+message FinishAccountDeletionRequest {
+  string account_id = 1;
+}
+
+message FinishAccountDeletionResponse {}

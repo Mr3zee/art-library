@@ -64,7 +64,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
         source: EditionSource,
         now: Instant,
         expired: Instant,
-    ): UUID? = change {
+    ): UUID? = change(accountId) {
         if (key != null) {
             val hasKey = (IsbnBatches.accountId eq accountId) and (IsbnBatches.clientKey eq key)
             IsbnBatches.deleteWhere { hasKey and (createdAt lessEq expired.toSql()) }
@@ -290,7 +290,9 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
 
     private fun waitsFor(source: EditionSource) = isPending and (IsbnBatchItems.bookSource eq source.name)
 
-    private suspend fun <T> change(block: JdbcTransaction.() -> T): T = database.write {
+    /** @param accountId the account that gets new data */
+    private suspend fun <T> change(accountId: String? = null, block: JdbcTransaction.() -> T): T = database.write {
+        accountId?.let { requireAccount(it) }
         lockIsbnBatches()
         block()
     }
@@ -301,6 +303,6 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
  * exact, and a reader sees the versions of the items in their order.
  */
 internal fun JdbcTransaction.lockIsbnBatches() {
-    // The service has no other advisory lock.
+    // `AccountDataRepository.kt` has the other advisory locks.
     exec("SELECT pg_advisory_xact_lock(1)", explicitStatementType = StatementType.SELECT)
 }

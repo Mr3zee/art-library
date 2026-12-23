@@ -3,9 +3,13 @@ package io.github.mr3zee.artlibrary.federation.friends
 import io.github.mr3zee.artlibrary.domain.DomainPattern
 import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.domain.FriendLimits
+import io.github.mr3zee.artlibrary.federation.AccountRuleTable
+import io.github.mr3zee.artlibrary.federation.DeletedAccountTable
 import io.github.mr3zee.artlibrary.federation.FriendInviteTable
 import io.github.mr3zee.artlibrary.federation.FriendshipTable
+import io.github.mr3zee.artlibrary.federation.InboxTable
 import io.github.mr3zee.artlibrary.federation.LetterTable
+import io.github.mr3zee.artlibrary.federation.OutboxTable
 import io.github.mr3zee.artlibrary.federation.SeenRequestTable
 import io.github.mr3zee.artlibrary.federation.UserBlockTable
 import io.github.mr3zee.artlibrary.federation.instance.domainAndParents
@@ -24,10 +28,12 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.inSubQuery
 import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.notExists
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.UpdateStatement
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
@@ -94,10 +100,16 @@ internal object FriendStore {
 
     /**
      * Stores the [rows] of a transition. The waiting messages of a friendship that isn't live any more leave the outbox, except the
-     * message about its end.
+     * message about its end. When the change ends a friendship, its letters about used invites go too.
      */
     fun save(before: Records, rows: List<Friendship>) {
         rows.forEach(::save)
+        val row = rows.firstOrNull()
+        if (row != null) {
+            val isEnd = before.main?.isFriend == true && before.after(rows).main?.isFriend != true
+            // Always one statement. Otherwise the work shows that the user accepted a request, before the other instance knows it (P-046).
+            removeInviteUsedLetters(if (isEnd) row.accountId else nobody(row.friend.userName), row.friend)
+        }
         Outbox.removeRequestsAndConfirms(before.all.map { it.id }, before.idsThatEndWith(rows))
     }
 
@@ -245,6 +257,14 @@ internal object FriendStore {
         }
     }
 
+    /** Every end of a friendship removes them. So the friend can't tell a removal from the deletion of the other account. */
+    fun removeInviteUsedLetters(accountId: Uuid, friend: FriendAddress) {
+        LetterTable.deleteWhere {
+            (LetterTable.accountId eq accountId) and (friendUserName eq friend.userName) and
+                (friend.domain?.let { friendDomain eq it } ?: friendDomain.isNull())
+        }
+    }
+
     fun removeLetter(accountId: Uuid, id: Uuid): Boolean =
         LetterTable.deleteWhere { (LetterTable.id eq id) and (LetterTable.accountId eq accountId) } > 0
 
@@ -336,6 +356,53 @@ internal object FriendStore {
         }
     }
 
+    // The deletion of an account.
+
+    fun setDeleted(accountId: Uuid, now: Instant) {
+        DeletedAccountTable.insertIgnore {
+            it[DeletedAccountTable.accountId] = accountId
+            it[deletedAt] = now.toSql()
+        }
+    }
+
+    /** With the lock of the account, the answer stays true or false until the transaction ends. */
+    fun isDeleted(accountId: Uuid): Boolean =
+        DeletedAccountTable.selectAll().where { DeletedAccountTable.accountId eq accountId }.count() > 0
+
+    /** Returns the domains of all records of the account. */
+    fun domainsOf(id: Uuid): Set<String> = FriendshipTable.select(FriendshipTable.friendDomain).withDistinct()
+        .where { (FriendshipTable.accountId eq id) and FriendshipTable.friendDomain.isNotNull() }
+        .mapNotNullTo(mutableSetOf()) { it[FriendshipTable.friendDomain] }
+
+    /**
+     * Deletes what the service has about the account, except the messages about ended friendships and their records. The live records must
+     * have ended before.
+     *
+     * A sent request and a block of another user stay. The other user must not see that the name belonged to an account (P-046).
+     */
+    fun deleteAccount(id: Uuid, userName: String, now: Instant) {
+        FriendInviteTable.deleteWhere { accountId eq id }
+        UserBlockTable.deleteWhere { accountId eq id }
+        LetterTable.deleteWhere { accountId eq id }
+        LetterTable.deleteWhere { (friendUserName eq userName) and friendDomain.isNull() }
+        SeenRequestTable.deleteWhere { accountId eq id }
+        AccountRuleTable.deleteWhere { accountId eq id }
+        InboxTable.deleteWhere { recipientUserName eq userName }
+        Outbox.keepOnlyEnds(id, userName, now)
+
+        val ofOtherUsers = (FriendshipTable.friendUserName eq userName) and FriendshipTable.friendDomain.isNull()
+        FriendshipTable.update({ ofOtherUsers and (FriendshipTable.state eq FriendshipState.SENT) }) { it[friendAccountId] = null }
+        FriendshipTable.deleteWhere { ofOtherUsers and (state neq FriendshipState.SENT) }
+        FriendshipTable.deleteWhere {
+            (accountId eq id) and notExists(OutboxTable.selectAll().where { OutboxTable.recordId eq FriendshipTable.id })
+        }
+    }
+
+    /** Deletes the record of a deleted account after its last message. */
+    fun deleteRecord(id: Uuid) {
+        FriendshipTable.deleteWhere { FriendshipTable.id eq id }
+    }
+
     // Cleanup.
 
     /**
@@ -347,13 +414,28 @@ internal object FriendStore {
     fun cleanUp(now: Instant): Boolean {
         val expired = lockFree(FriendshipTable.expiresAt lessEq now.toSql())
         FriendshipTable.update({ FriendshipTable.id inList expired }) { it.setExpired() }
+        removeLettersWithoutFriend()
         val old = lockFree(FriendshipTable.endedAt lessEq (now - END_MARKER_LIFETIME).toSql())
         FriendshipTable.deleteWhere { FriendshipTable.id inList old }
         FriendInviteTable.deleteWhere { expiresAt lessEq now.toSql() }
         SeenRequestTable.deleteWhere { seenAt lessEq (now - SEEN_LIFETIME).toSql() }
         StrangerMessages.removeOld(now)
+        // The administrator can have changed a rule during the deletion.
+        AccountRuleTable.deleteWhere { accountId inSubQuery DeletedAccountTable.select(DeletedAccountTable.accountId) }
+        DeletedAccountTable.deleteWhere { deletedAt lessEq (now - DELETED_LIFETIME).toSql() }
         Outbox.removeExpired(now)
         return expired.size == CLEANUP_BATCH || old.size == CLEANUP_BATCH
+    }
+
+    /** For a confirmation that expired, and for the letters that an older release kept after the end of a friendship. */
+    private fun removeLettersWithoutFriend() {
+        val friendship = FriendshipTable.selectAll().where {
+            (FriendshipTable.accountId eq LetterTable.accountId) and (FriendshipTable.friendUserName eq LetterTable.friendUserName) and
+                ((FriendshipTable.friendDomain eq LetterTable.friendDomain) or
+                    (FriendshipTable.friendDomain.isNull() and LetterTable.friendDomain.isNull())) and
+                (FriendshipTable.state inList AGREED)
+        }
+        LetterTable.deleteWhere { notExists(friendship) }
     }
 
     private fun lockFree(condition: Op<Boolean>): List<Uuid> {
@@ -363,6 +445,9 @@ internal object FriendStore {
     }
 
     private const val CLEANUP_BATCH = 1_000
+
+    /** Much longer than a call can take. */
+    private val DELETED_LIFETIME = 1.days
 
     /** The sender sends a request again for 30 days. */
     private val SEEN_LIFETIME = 31.days

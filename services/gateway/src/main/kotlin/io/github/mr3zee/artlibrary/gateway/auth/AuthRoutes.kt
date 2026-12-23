@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UpdateProfileRequest
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
@@ -29,13 +30,16 @@ import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.presence
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.install
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.post
 import io.ktor.server.routing.put
@@ -48,6 +52,7 @@ import io.github.mr3zee.artlibrary.library.v1.RegisterRequest as ProtoRegisterRe
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
 import io.github.mr3zee.artlibrary.library.v1.RequestSource as ProtoRequestSource
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest as ProtoUpdateProfileRequest
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest as ProtoUsePasswordLinkRequest
 
 /** Everyone can send a body to these routes, so the limit is small. */
 private const val MAX_AUTH_BYTES = 16L * 1024
@@ -90,6 +95,22 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
             call.rememberSession(response.sessionToken)
             cookie.set(call, response.sessionToken)
             call.respond(response.account.toApi())
+        }
+        // An answer never tells if the link exists or whose it is, and it starts no session.
+        post("/password-link") {
+            call.limitPublicRequest()
+            val request = call.receiveJson<UsePasswordLinkRequest>()
+            val validPassword = validatePassword(request.newPassword).orBadRequest()
+            grpcCall(mapOf(GrpcStatusCode.NOT_FOUND to ApiErrorCode.INVALID_PASSWORD_LINK)) {
+                accounts.usePasswordLink(
+                    ProtoUsePasswordLinkRequest {
+                        code = request.code
+                        newPassword = validPassword
+                        source = call.passwordSource().toProto()
+                    },
+                )
+            }
+            call.respond(HttpStatusCode.NoContent)
         }
         post("/logout") {
             val token = cookie.read(call)
@@ -142,6 +163,10 @@ private fun Route.accountRoutes(accounts: AccountService, cookie: SessionCookie)
         }
         call.respond(HttpStatusCode.NoContent)
     }
+    delete("/password-letter") {
+        val response = grpcCall { accounts.removePasswordLetter(RemovePasswordLetterRequest { accountId = call.accountId }) }
+        call.respond(response.account.toApi())
+    }
     post("/invites") {
         val response = grpcCall { accounts.createInvite(CreateInviteRequest { accountId = call.accountId }) }
         call.respond(HttpStatusCode.Created, Invite(response.code, response.expiresAt.toInstant()))
@@ -174,12 +199,16 @@ internal fun ProtoAccount.toApi() = Account(
     id = id,
     userName = userName,
     displayName = displayName,
-    role = when (val role = role) {
-        ProtoAccountRole.MEMBER -> AccountRole.MEMBER
-        ProtoAccountRole.ADMINISTRATOR -> AccountRole.ADMINISTRATOR
-        ProtoAccountRole.UNSPECIFIED, is ProtoAccountRole.UNRECOGNIZED -> error("The library returned the role $role.")
-    },
+    role = role.toApi(),
+    passwordLinkUsedAt = if (presence.hasPasswordLinkUsedAt) passwordLinkUsedAt.toInstant() else null,
+    lastPasswordLinkUseAt = if (presence.hasLastPasswordLinkUseAt) lastPasswordLinkUseAt.toInstant() else null,
 )
+
+internal fun ProtoAccountRole.toApi(): AccountRole = when (this) {
+    ProtoAccountRole.MEMBER -> AccountRole.MEMBER
+    ProtoAccountRole.ADMINISTRATOR -> AccountRole.ADMINISTRATOR
+    ProtoAccountRole.UNSPECIFIED, is ProtoAccountRole.UNRECOGNIZED -> error("The library returned the role $this.")
+}
 
 private fun ProtoRegistrationMode.toApi(): RegistrationMode = when (this) {
     ProtoRegistrationMode.OPEN -> RegistrationMode.OPEN

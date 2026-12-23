@@ -1,5 +1,10 @@
 package io.github.mr3zee.artlibrary.api
 
+import io.github.mr3zee.artlibrary.api.admin.AccountState
+import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
+import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
+import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
@@ -150,6 +155,17 @@ class JsonFormatTest {
         assertEquals(setOf("id", "createdAt", "expiresAt", "hint", "state"), names)
     }
 
+    /** An administrator never sees the books or the friends of an account, and no number of them (P-079). Don't add one here. */
+    @Test
+    fun managedAccountHasOnlyTheKnownFields() {
+        fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
+        assertEquals(setOf("accounts", "unfinishedDeletions"), names(ManagedAccountList.serializer()))
+        assertEquals(
+            setOf("id", "userName", "displayName", "role", "state", "createdAt", "passwordLinkExpiresAt"),
+            names(ManagedAccount.serializer()),
+        )
+    }
+
     /** A new field here can show hidden data. "Hidden data" in `docs/federation.md` has the rules. */
     @Test
     fun visitHasOnlyTheKnownFields() {
@@ -173,6 +189,8 @@ class JsonFormatTest {
         assertEquals(ApiErrorCode.UNKNOWN, json.decodeFromString<ApiError>("""{"code":"LATER","message":""}""").code)
         val friend = """{"id":"f","address":"kim","displayName":"Kim","condition":"LATER"}"""
         assertEquals(FriendCondition.UNKNOWN, json.decodeFromString<Friend>(friend).condition)
+        val account = """{"id":"a","userName":"ann","displayName":"Ann","createdAt":"2026-12-23T10:00:00Z","state":"LATER"}"""
+        assertEquals(AccountState.UNKNOWN, json.decodeFromString<ManagedAccount>(account).state)
         val letter = """{"id":"l","kind":"LATER","address":"kim","displayName":"Kim","receivedAt":"2026-12-23T10:00:00Z"}"""
         assertEquals(LetterKind.UNKNOWN, json.decodeFromString<Letter>(letter).kind)
         val times = """"sentAt":"2026-12-23T10:00:00Z","createdAt":"2026-12-23T10:00:00Z","expiresAt":"2026-12-23T10:00:00Z""""
@@ -186,5 +204,7 @@ class JsonFormatTest {
     fun hidesSecretsInText() {
         assertFalse("secret" in SendFriendRequest("kim", InviteTicket("secret")).toString())
         assertFalse("secret" in FriendInvite("i", "secret", Instant.parse("2026-12-23T10:00:00Z")).toString())
+        assertFalse("secret" in NewPasswordLink("secret", Instant.parse("2026-12-23T10:00:00Z")).toString())
+        assertFalse("secret" in UsePasswordLinkRequest("secret", "secret").toString())
     }
 }

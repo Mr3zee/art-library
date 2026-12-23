@@ -62,8 +62,9 @@ class EqualWorkTest {
         declining.declineFrom("ann")
         ann.cancelTo(declining.name)
         blocking.block("ann")
+        person("off").owner.isOff = true
 
-        val names = listOf("unknown", waiting.name, declining.name, blocking.name, full.name)
+        val names = listOf("unknown", waiting.name, declining.name, blocking.name, full.name, "off")
         for (code in listOf(null, "a".repeat(26))) {
             val sends = names.associateWith { statementsOf { ann.send(it, code) } }
             val expected = sends.getValue("unknown")
@@ -117,9 +118,10 @@ class EqualWorkTest {
 
     /** Each recipient has another state for `eve@evil.example`. No answer may tell which one, or that the user exists. */
     private suspend fun TestFederation.recipients(eve: Stranger, sender: String): List<String> {
-        val names = listOf("waiting", "declining", "confirming", "friend", "blocking", "disabled", "full")
+        val names = listOf("waiting", "declining", "confirming", "friend", "blocking", "disabled", "off", "full")
         val people = names.associateWith { person(it) }
         settings.setAccountFederation(SetAccountFederationRequest { accountId = people.getValue("disabled").owner.id; enabled = false })
+        people.getValue("off").owner.isOff = true
         execute(
             """
             INSERT INTO friendship (id, friendship_id, account_id, friend_user_name, friend_domain, display_name, state, is_own_request, is_canceled, started_at, expires_at)

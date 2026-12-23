@@ -1,0 +1,103 @@
+package io.github.mr3zee.artlibrary.library.grpc
+
+import io.github.mr3zee.artlibrary.library.account.Administration
+import io.github.mr3zee.artlibrary.library.account.AccountRole
+import io.github.mr3zee.artlibrary.library.account.ManagedAccount
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
+import io.github.mr3zee.artlibrary.library.v1.AccountDeletion
+import io.github.mr3zee.artlibrary.library.v1.AccountState
+import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkResponse
+import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteAccountResponse
+import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsRequest
+import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsResponse
+import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionRequest
+import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionResponse
+import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsResponse
+import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsResponse
+import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
+import io.github.mr3zee.artlibrary.library.v1.ManagedAccount as ProtoManagedAccount
+
+internal class AccountAdministrationServiceImpl(private val administration: Administration) : AccountAdministrationService {
+    override suspend fun listManagedAccounts(message: ListManagedAccountsRequest): ListManagedAccountsResponse = answer {
+        val all = administration.list(message.administratorId)
+        ListManagedAccountsResponse {
+            accounts = all.accounts.map { it.toProto() }
+            unfinishedDeletions = all.unfinishedDeletions
+        }
+    }
+
+    override suspend fun setAccountOff(message: SetAccountOffRequest): SetAccountOffResponse = answer {
+        administration.setOff(message.administratorId, message.accountId, message.off)
+        SetAccountOffResponse {}
+    }
+
+    override suspend fun deleteAccount(message: DeleteAccountRequest): DeleteAccountResponse = answer {
+        administration.delete(message.administratorId, message.accountId)
+        DeleteAccountResponse {}
+    }
+
+    override suspend fun createPasswordLink(message: CreatePasswordLinkRequest): CreatePasswordLinkResponse = answer {
+        val link = administration.createPasswordLink(message.administratorId, message.accountId)
+        CreatePasswordLinkResponse {
+            code = link.code
+            expiresAt = link.expiresAt.toProto()
+        }
+    }
+
+    override suspend fun cancelPasswordLink(message: CancelPasswordLinkRequest): CancelPasswordLinkResponse = answer {
+        administration.cancelPasswordLink(message.administratorId, message.accountId)
+        CancelPasswordLinkResponse {}
+    }
+
+    override suspend fun listInactiveAccounts(message: ListInactiveAccountsRequest): ListInactiveAccountsResponse = answer {
+        val ids = administration.inactiveAccounts()
+        ListInactiveAccountsResponse { accountIds = ids.map { it.toString() } }
+    }
+
+    override suspend fun listAccountDeletions(message: ListAccountDeletionsRequest): ListAccountDeletionsResponse = answer {
+        val open = administration.deletions()
+        ListAccountDeletionsResponse {
+            deletions = open.map {
+                AccountDeletion {
+                    accountId = it.accountId.toString()
+                    userName = it.userName
+                }
+            }
+        }
+    }
+
+    override suspend fun findUsedEditions(message: FindUsedEditionsRequest): FindUsedEditionsResponse = answer {
+        val used = administration.usedEditions(message.editionIds)
+        FindUsedEditionsResponse { usedEditionIds = used.map { it.toString() } }
+    }
+
+    override suspend fun finishAccountDeletion(message: FinishAccountDeletionRequest): FinishAccountDeletionResponse = answer {
+        administration.finishDeletion(message.accountId)
+        FinishAccountDeletionResponse {}
+    }
+}
+
+private fun ManagedAccount.toProto() = ProtoManagedAccount {
+    val account = this@toProto
+    id = account.id.toString()
+    userName = account.userName
+    displayName = account.displayName
+    role = when (account.role) {
+        AccountRole.MEMBER -> ProtoAccountRole.MEMBER
+        AccountRole.ADMINISTRATOR -> ProtoAccountRole.ADMINISTRATOR
+    }
+    state = if (account.isOff) AccountState.OFF else AccountState.ACTIVE
+    createdAt = account.createdAt.toProto()
+    account.passwordLinkExpiresAt?.let { passwordLinkExpiresAt = it.toProto() }
+}
