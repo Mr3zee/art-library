@@ -238,7 +238,8 @@ export class PointerControl {
       timer: undefined,
     }
     this.press = press
-    if (target?.kind === 'item' && target.item.grab) {
+    const isLongPress = press.isTouch && target?.kind === 'item' && target.item.role !== 'slider' && target.item.needsLongPress === true
+    if (target?.kind === 'item' && target.item.grab && !isLongPress) {
       press.state = 'holding'
       press.grip = target.item.grab(this.pointAt(0))
       return
@@ -249,9 +250,11 @@ export class PointerControl {
     if (travel.isMoving) {
       press.state = 'scrolling'
       travel.follow(0)
-    } else if (target?.kind === 'book') {
+    } else if (target?.kind === 'book' || isLongPress) {
       press.timer = setTimeout(() => {
-        if (this.press === press && press.state === 'pressed') this.lift(press)
+        if (this.press !== press || press.state !== 'pressed') return
+        if (isLongPress) this.pickUp(press)
+        else this.lift(press)
       }, LONG_PRESS_MS)
     }
   }
@@ -285,6 +288,13 @@ export class PointerControl {
       press.state = isSideways ? 'panning' : 'scrolling'
       this.scrollWithFinger(press)
     } else if (press.target?.kind === 'book') this.lift(press)
+  }
+
+  private pickUp(press: Press) {
+    if (press.target?.kind !== 'item' || !press.target.item.grab) return
+    press.state = 'holding'
+    press.grip = press.target.item.grab(this.pointAt(0))
+    press.grip.onLift?.()
   }
 
   /** The room stays under the finger. */

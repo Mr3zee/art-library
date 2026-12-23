@@ -15,9 +15,8 @@ import type { Rect } from './rect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 
 const LABEL_Z = 150
-/** The tag under the holder, in CSS pixels. A new shelf has nothing to move or to remove. */
-const TAG = { gap: 9, height: 138, short: 50, inset: 8 }
-const MARGIN = 12
+const TAG = { gap: tokens['size.tag-gap'], height: tokens['size.tag-height'], short: tokens['size.tag-short'], inset: tokens['size.tag-inset'] }
+const MARGIN = tokens['size.near-margin']
 
 /** One label in front of the reader, until it is back on its shelf. */
 interface Session {
@@ -156,7 +155,9 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
     else return
     event.preventDefault()
   }
-  const move = (step: number) => {
+  /** The word stays active at the end of its way. A button that is disabled loses the focus, and the label would close. */
+  const move = (step: number, canMove: boolean) => {
+    if (!canMove) return
     playSound('label')
     if (label) model.moveShelf(label.shelfId, index + step)
   }
@@ -207,10 +208,10 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
             <>
               <div>
                 <span>Move it</span>
-                <button type="button" className="paper-word" data-quiet aria-label="Move the shelf one place earlier" disabled={index <= 0} onClick={() => { move(-1) }}>
+                <button type="button" className="paper-word" data-quiet aria-label="Move the shelf one place earlier" aria-disabled={index <= 0} onClick={() => { move(-1, index > 0) }}>
                   Earlier
                 </button>
-                <button type="button" className="paper-word" data-quiet aria-label="Move the shelf one place later" disabled={index >= shelves.labels.length - 1} onClick={() => { move(1) }}>
+                <button type="button" className="paper-word" data-quiet aria-label="Move the shelf one place later" aria-disabled={index >= shelves.labels.length - 1} onClick={() => { move(1, index < shelves.labels.length - 1) }}>
                   Later
                 </button>
               </div>

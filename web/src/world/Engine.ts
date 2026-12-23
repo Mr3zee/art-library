@@ -82,6 +82,7 @@ export class Engine {
   private items: readonly Item[] = []
   private hovered: Item | null = null
   private focusedItem: string | null = null
+  private landing: string | null = null
   private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
@@ -433,8 +434,8 @@ export class Engine {
 
   /** The next change of the library removes the book, and the crate gets it. */
   give(itemId: string) {
-    const book = this.field.bookOf(itemId)
-    if (book) this.field.give(itemId, this.objects.crate.poseOf(book))
+    const place = this.field.lastPlaceOf(itemId)
+    if (place) this.field.give(place, this.objects.crate.poseOf(place.book))
   }
 
   open(book: BookView) {
@@ -507,7 +508,7 @@ export class Engine {
   /** The line stays around its object while the boards move. */
   private placeFocusLine() {
     const name = this.focusedItem
-    const hotspot = name === null ? null : this.itemOf(name)?.hotspot()
+    const hotspot = this.landing !== null ? this.labelSpot(this.landing) : name === null ? null : this.itemOf(name)?.hotspot()
     this.focusLine.visible = !!hotspot
     if (hotspot) {
       const { min, max } = hotspot.box
@@ -547,6 +548,15 @@ export class Engine {
     const { width, height } = labelSize()
     const { x, y } = place
     return { order: 3, box: new Box3(new Vector3(x - width / 2, y - height / 2 - 2, -2), new Vector3(x + width / 2, y + height / 2 + 2, 4)) }
+  }
+
+  /** The line of light around the label of the shelf whose place a label from the hand would take. */
+  markLanding(index: number | null) {
+    const id = index === null ? null : (this.plan.sections[index]?.row.id ?? null)
+    if (this.landing === id) return
+    this.landing = id
+    this.placeFocusLine()
+    this.motor.redraw()
   }
 
   dragLabel(shelfId: string, x: number, y: number) {

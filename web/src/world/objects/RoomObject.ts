@@ -1,6 +1,6 @@
 import type { BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
 import type { Box3, Group } from 'three'
-import type { Area } from '../books/Actor.ts'
+import type { Area, Place } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
@@ -44,6 +44,12 @@ export interface LabelActions {
   move: (shelfId: string, index: number) => void
 }
 
+export interface GivenBook {
+  title: string
+  /** Its last place on the boards. It is `null` without the 3D scene. */
+  place: Place | null
+}
+
 /** What an object knows about the app, for each render of React. */
 export interface RoomState {
   /** `null` in a browser without WebGL, and while the graphics card starts again. */
@@ -56,6 +62,8 @@ export interface RoomState {
   labelActions: LabelActions
   undo: UndoView
   undoModel: UndoViewModel
+  /** The book in the crate, while the user can take it back. */
+  given: GivenBook | null
   /** The library and the fonts are there. */
   isReady: boolean
   /** The book that had the focus last. */
@@ -76,6 +84,8 @@ export interface GrabPoint {
 
 /** The hand holds an item. */
 export interface Grip {
+  /** A long press of a finger picked the item up. */
+  onLift?: () => void
   move?: (point: GrabPoint) => void
   /** @param isClick the press was short and didn't move */
   end: (point: GrabPoint, isClick: boolean) => void
@@ -100,6 +110,8 @@ interface PressItem extends ItemBase {
   useWithKeys?: () => void
   /** The item is something to pull. Then the pointer calls it instead of `use`. */
   grab?: (point: GrabPoint) => Grip
+  /** A finger picks the item up only after a long press. An earlier move scrolls, as it does over a book. */
+  needsLongPress?: boolean
 }
 
 export interface ButtonItem extends PressItem {

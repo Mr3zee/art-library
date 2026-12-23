@@ -10,7 +10,8 @@ import type { Rect } from './rect.ts'
 import { CardRibbons } from './Ribbons3D.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
-import { layOutRolls, layOutStrips, type Cell } from './swatches.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import { layOutRolls, layOutStrips, shareOfStrip, type Cell } from './swatches.ts'
 
 const COLORS = getStatusColors()
 const CARD_Z = 263
@@ -18,12 +19,15 @@ const CARD_Z = 263
 const EDGE = 6
 const HEAD = 15
 const FOOT = 13
+/** The reason why there is no new ribbon takes two lines. */
+const FOOT_WITH_REASON = 20
 const ROW = 14.5
-const STRIP = 19
-const GAP = 6
-/** Two columns have less space for the names. */
-const SHORT_STRIP = 11
-const SHORT_GAP = 4
+const STRIP = 15
+const GAP = 5.5
+/** A longer name is a little smaller, so two lines have space for it. */
+const LONG_NAME = 16
+/** The words under a list that scrolls. */
+const MORE = 9
 const ROLL = 17
 /** The rolls start below the field for the name. */
 const ROLLS_TOP = 48
@@ -70,20 +74,28 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   if (cut && !isWriting) setCut(null)
 
   const { statuses, statusLimitReason } = view
-  const area = { left: EDGE, top: HEAD, width: width - 2 * EDGE, height: height - HEAD - FOOT }
+  const foot = statusLimitReason && !isWriting ? FOOT_WITH_REASON : FOOT
+  const area = { left: EDGE, top: HEAD, width: width - 2 * EDGE, height: height - HEAD - foot }
   const builtIn = statuses.filter(({ status }) => status)
   const shown = cut ? builtIn : statuses
-  const cells = layOutStrips(shown.length, cut ? { ...area, top: ROLLS_TOP, height: height - ROLLS_TOP - FOOT } : area, ROW)
+  const list = layOutStrips(shown.length, cut ? { ...area, top: ROLLS_TOP, height: height - ROLLS_TOP - FOOT } : area, ROW, MORE)
+  /** How far the list is scrolled, in millimeters. */
+  const [scrolled, setScrolled] = useState(0)
+  const scroll = list.isLong ? scrolled : 0
+  const below = shown.length - Math.round(scroll / list.row) - list.visible
   const rolls = layOutRolls(COLORS.length, { left: EDGE, top: ROLLS_TOP, width: width - 2 * EDGE, height: height - ROLLS_TOP - FOOT - 2 }, ROLL)
-  const isNarrow = (cells[0]?.width ?? 0) < area.width
-  const strip = isNarrow ? SHORT_STRIP : STRIP
   const hasRolls = isWriting && !cut
   const color = view.statusDraft?.color
 
   useLayoutEffect(() => {
-    const toCard = ({ left, top, height: tall }: Cell) => ({ x: left - width / 2, y: height / 2 - top - tall / 2 })
     draw.current = (current) => {
-      current.setStrips(hasRolls ? [] : shown.map((option, index) => ({ ...toCard(cells[index] ?? area), length: strip, color: colorOf(option) })))
+      const strips = shown.map((option, index) => ({
+        x: list.area.left - width / 2,
+        y: height / 2 - list.area.top - (index + 0.5) * list.row + scroll,
+        length: STRIP * shareOfStrip(list, index, scroll),
+        color: colorOf(option),
+      }))
+      current.setStrips(hasRolls ? [] : strips.filter(({ length }) => length > 0))
       current.setRolls(
       hasRolls
         ? COLORS.map((each, index) => {
@@ -99,6 +111,16 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   })
 
   const root = useRef<HTMLDivElement>(null)
+  const rows = useRef<HTMLDivElement>(null)
+  const scrollTo = (top: number, isSmooth = true) => {
+    rows.current?.scrollTo({ top: top * list.row * unit, behavior: isSmooth && !prefersReducedMotion() ? 'smooth' : 'auto' })
+  }
+  /** The keyboard comes to a row that isn't in the visible part. */
+  const reveal = (index: number) => {
+    const first = Math.round(scroll / list.row)
+    if (index < first) scrollTo(index, false)
+    else if (index >= first + list.visible) scrollTo(index - list.visible + 1, false)
+  }
   // The focus goes to the first thing that the user does on each side of the card.
   const side = cut ? 'cut' : isWriting ? 'write' : 'pick'
   useEffect(() => {
@@ -128,6 +150,13 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
     }
   }
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Escape' && cut) {
+      // One step back. The card itself stays.
+      setCut(null)
+      event.preventDefault()
+      event.stopPropagation()
+      return
+    }
     const step = { ArrowDown: 1, ArrowUp: -1 }[event.key]
     if (!step || event.target instanceof HTMLInputElement) return
     const all = [...(root.current?.querySelectorAll<HTMLElement>('.ribbon-pick') ?? [])]
@@ -178,21 +207,37 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
             </p>
           </div>
         )}
-        {!hasRolls &&
-          shown.map((option, index) => (
-            <div key={option.statusId ?? option.status} className="ribbon-row" style={at(cells[index] ?? area)}>
+        {!hasRolls && (
+          <div
+            ref={rows}
+            className="ribbon-rows"
+            data-long={list.isLong}
+            style={at(list.area)}
+            onScroll={(event) => {
+              setScrolled(event.currentTarget.scrollTop / unit)
+            }}
+          >
+          {shown.map((option, index) => (
+            <div
+              key={option.statusId ?? option.status}
+              className="ribbon-row"
+              style={{ height: list.row * unit }}
+              onFocus={() => {
+                reveal(index)
+              }}
+            >
               <button
                 type="button"
                 className="ribbon-pick"
                 aria-pressed={cut ? undefined : option.isSelected}
                 title={option.name}
-                style={{ paddingLeft: (strip + (isNarrow ? SHORT_GAP : GAP)) * unit }}
+                style={{ paddingLeft: (STRIP + GAP) * unit }}
                 onClick={() => {
                   pick(option)
                 }}
               >
                 {!engine && <i style={{ background: colorOf(option) }} />}
-                <span dir="auto">{option.name}</span>
+                <span dir="auto" data-long={option.name.length > LONG_NAME}>{option.name}</span>
               </button>
               {option.statusId && !cut && (
                 <button
@@ -204,11 +249,26 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
                     model.editStatus(option.statusId ?? '')
                   }}
                 >
-                  edit
+                  Change
                 </button>
               )}
             </div>
           ))}
+          </div>
+        )}
+        {!hasRolls && list.isLong && (
+          <button
+            type="button"
+            className="paper-word ribbon-more"
+            data-quiet
+            style={{ top: (list.area.top + list.area.height) * unit, height: MORE * unit }}
+            onClick={() => {
+              scrollTo(below > 0 ? Math.round(scroll / list.row) + list.visible : 0)
+            }}
+          >
+            {below > 0 ? `${String(below)} more below` : 'Back to the first ones'}
+          </button>
+        )}
         {hasRolls &&
           COLORS.map((each, index) => (
             <button
@@ -228,12 +288,12 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
           {isWriting ? (
             <>
               {!cut && (
-                <button type="button" className="paper-word" onClick={() => { model.saveStatus() }}>
-                  Save
+                <button type="button" className="paper-word" aria-label="Write it down and save the ribbon" onClick={() => { model.saveStatus() }}>
+                  Write it down
                 </button>
               )}
-              <button type="button" className="paper-word" data-quiet onClick={() => { if (cut) setCut(null); else model.cancelStatus() }}>
-                Cancel
+              <button type="button" className="paper-word" data-quiet aria-label={cut ? 'Keep it: the ribbon stays' : 'Leave it and drop the changes'} onClick={() => { if (cut) setCut(null); else model.cancelStatus() }}>
+                {cut ? 'Keep it' : 'Leave it'}
               </button>
               {draft?.statusId && !cut && (
                 <button type="button" className="paper-word" data-quiet onClick={remove}>
@@ -249,8 +309,8 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
             </button>
           )}
           {!isWriting && (
-            <button type="button" className="paper-word" data-quiet onClick={onClose}>
-              Close
+            <button type="button" className="paper-word" data-quiet aria-label="Put away the ribbons" onClick={onClose}>
+              Put away
             </button>
           )}
         </footer>

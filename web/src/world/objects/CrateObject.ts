@@ -20,6 +20,12 @@ const TAG = { width: 62, height: 25 }
 /** The hand finds the crate also a little above and beside it. */
 const REACH = { beside: 26, above: 210 }
 
+/** The front of the crate with its tag, for the papers that must not cover it. */
+export function crateFront({ crate, floor }: Room) {
+  const half = tokens['size.crate-width'] / 2
+  return { box: { left: crate.x - half, right: crate.x + half, bottom: floor, top: floor + tokens['size.crate-height'] }, z: BACK + DEPTH + 4 }
+}
+
 /** A wooden crate for the books that the user gives away. A book stands in it until the user can't take it back. */
 export class CrateObject implements Body {
   readonly group = new Group()
@@ -174,14 +180,14 @@ export class CrateObject implements Body {
 
 export const crate = defineObject({
   create: (parts) => new CrateObject(parts),
-  update: (_, { engine, undo }) => {
+  update: (body, { engine, undo, given, isReady }) => {
     // The time to take the book back is over, or the user removed something else.
     if (undo.slip?.removed !== 'BOOK') engine?.field.sinkGiven()
+    else if (isReady && given?.place && !engine?.field.given) engine?.field.standInCrate(given.place, body.poseOf(given.place.book))
   },
-  describe: (body, { engine, undo, undoModel, announce, isReady }) => {
+  describe: (body, { undo, undoModel, given, announce, isReady }) => {
     if (!isReady) return []
     const hasBook = undo.slip?.removed === 'BOOK'
-    const title = hasBook ? engine?.field.given?.title : undefined
     const takeBack = () => {
       if (hasBook) {
         announce('It is back.')
@@ -195,10 +201,10 @@ export const crate = defineObject({
       {
         role: 'button',
         name: 'crate',
-        label: hasBook ? `Take ${title ?? 'the book'} back out of the crate` : 'Crate for books to give away',
+        label: hasBook ? `Take ${given?.title ?? 'the book'} back out of the crate` : 'Crate for books to give away',
         hotspot: () => {
           if (!body) return null
-          const book = hasBook ? engine?.field.given : null
+          const book = given?.place?.book
           return book ? body.spotWith(book) : body.hotspot
         },
         use: takeBack,

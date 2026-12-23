@@ -50,12 +50,17 @@
   outline-offset: 0.1em;
 }
 
+/* The rows cut everything outside of them. */
+.paper .ribbon-pick:focus-visible {
+  outline-offset: -0.14em;
+}
+
 .slip-text {
   display: flex;
   flex-direction: column;
   height: 100%;
   box-sizing: border-box;
-  padding: 0.95em 1.1em 0.55em;
+  padding: 0.95em 0.8em 0.55em;
   font-size: var(--size-slip-note);
 }
 
@@ -77,6 +82,7 @@
 .slip-actions {
   display: flex;
   justify-content: space-between;
+  white-space: nowrap;
 }
 
 .slip-line {
@@ -128,8 +134,22 @@
   text-align: center;
 }
 
-.ribbon-row {
+.ribbon-rows {
   position: absolute;
+  overflow: hidden;
+}
+
+/* The scene shows only the strips of the visible rows, so the list stops on a whole row. */
+.ribbon-rows[data-long='true'] {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+
+.ribbon-row {
+  scroll-snap-align: start;
   display: flex;
   align-items: center;
 }
@@ -146,13 +166,17 @@
   cursor: pointer;
 }
 
+/* A long name takes two lines. */
 .ribbon-pick span {
   display: inline-block;
   max-width: 100%;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.05;
   vertical-align: middle;
+}
+
+.ribbon-pick span[data-long='true'] {
+  font-size: calc(var(--size-page-text) * 0.86);
 }
 
 .ribbon-pick i {
@@ -176,6 +200,13 @@
   }
 }
 
+.ribbon-more {
+  position: absolute;
+  inset-inline: calc(var(--mm) * 6);
+  text-align: center;
+}
+
+.ribbon-more,
 .ribbon-row .paper-word {
   font-family: var(--font-handwriting);
   font-size: var(--size-page-pencil);
@@ -234,7 +265,12 @@
   inset: auto calc(var(--mm) * 6) calc(var(--mm) * 3);
   display: flex;
   justify-content: space-between;
+  align-items: end;
   font-size: calc(var(--size-page-type) * 0.95);
+}
+
+.ribbon-card footer .paper-word {
+  white-space: nowrap;
 }
 
 .ribbon-card footer p {
@@ -310,8 +346,9 @@
   color: var(--color-ink-stamp);
 }
 
-.label-tag button:disabled {
-  opacity: 0.45;
+/* The hand can't move the shelf further. The word stays readable. */
+.label-tag button[aria-disabled='true'] {
+  text-decoration: line-through;
   cursor: default;
 }
 

@@ -191,6 +191,14 @@ export class Actor {
     this.fly('give')
   }
 
+  /** The book is in the crate already. */
+  stand(pose: Pose) {
+    Object.assign(this.crate, pose)
+    Object.assign(this.pose, pose)
+    this.mode = 'crate'
+    this.flight = null
+  }
+
   sink() {
     this.fly('sink')
     if (this.flight) this.flight.duration = tokens['motion.sink'] / 1000

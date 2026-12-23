@@ -1,14 +1,42 @@
 import { tokens } from '../../design/design.ts'
+import { LENS } from '../CameraRig.ts'
+import type { Framing } from '../framing.ts'
 import type { Rect } from './rect.ts'
 
-const SLIP = { height: 112, margin: 14, least: 176 }
+export interface SlipPlace {
+  /** The right edge of the open book, or `null`. */
+  bookRight: number | null
+  /** The crate with its tag. */
+  crate: Rect | null
+  /** The camera can move to the side, so the crate has no fixed place on the window. */
+  canPan: boolean
+}
 
-/** The slip has the same place for each removal: the lower right corner, beside or below the open book. */
-export function slipRect(width: number, height: number, bookRight: number | null): Rect {
-  const beside = bookRight === null ? width : width - bookRight - SLIP.margin * 1.6
-  const wanted = Math.min(tokens['size.slip-width'], width - 2 * SLIP.margin)
-  // A slip beside the book is a little narrower. When there is no place beside the book, it lies below the book.
-  const size = beside >= SLIP.least + SLIP.margin ? Math.min(wanted, beside - SLIP.margin) : wanted
-  const tall = size < tokens['size.slip-width'] * 0.9 ? SLIP.height * 1.2 : SLIP.height
-  return { left: width - size - SLIP.margin, top: height - tall - SLIP.margin, width: size, height: tall }
+/**
+ * The slip lies in the lower right corner: beside or below the open book, and otherwise beside the crate, because the
+ * user can still take the book out of it.
+ */
+export function slipRect(width: number, height: number, { bookRight, crate, canPan }: SlipPlace): Rect {
+  const margin = tokens['size.near-margin']
+  const most = Math.min(tokens['size.slip-width'], width - 2 * margin)
+  const left = bookRight ?? (crate && !canPan ? crate.left + crate.width : null)
+  // In a tight space, the slip is in the middle between the object and the edge of the window.
+  const space = left === null ? 0 : width - left
+  const beside = space - margin
+  const isBeside = beside >= tokens['size.slip-least']
+  // A narrow slip needs one more line.
+  const size = isBeside ? Math.min(most, beside) : most
+  const tall = tokens['size.slip-height'] * (size < tokens['size.slip-width'] * 0.9 ? 1.2 : 1)
+  const gap = Math.min(margin, (space - size) / 2)
+  if (bookRight !== null || !crate) return { left: width - size - (isBeside ? gap : margin), top: height - tall - margin, width: size, height: tall }
+  if (isBeside) return { left: crate.left + crate.width + gap, top: height - tall - margin, width: size, height: tall }
+  return { left: width - size - margin, top: Math.max(margin, crate.top - tall - margin), width: size, height: tall }
+}
+
+/** A box of the room on the window, in CSS pixels, when the camera is at its first stop. @param z the depth of its front */
+export function placeOnWindow({ width, height, scale, y, stops }: Framing, box: { left: number; right: number; bottom: number; top: number }, z: number): Rect {
+  const distance = height / scale / 2 / LENS
+  const nearer = (scale * distance) / (distance - z)
+  const x = stops[0] ?? 0
+  return { left: width / 2 + (box.left - x) * nearer, top: height / 2 - (box.top - y) * nearer, width: (box.right - box.left) * nearer, height: (box.top - box.bottom) * nearer }
 }

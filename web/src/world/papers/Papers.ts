@@ -90,6 +90,10 @@ export class Paper {
   private readonly stage: PaperStage
   private readonly way = new Spring(0, 0.0006, tokens['motion.paper'])
   private onGone: (() => void) | null = null
+  /** The distance to a new place in the same window, for example when the book beside the slip closes. */
+  private readonly shiftX = new Spring(0, 0.1, tokens['motion.paper'])
+  private readonly shiftY = new Spring(0, 0.1, tokens['motion.paper'])
+  private window = { width: window.innerWidth, height: window.innerHeight }
 
   constructor(spec: PaperSpec, stage: PaperStage) {
     this.spec = spec
@@ -115,8 +119,23 @@ export class Paper {
     this.stage.motor.start(this.step)
   }
 
-  /** The window has a new size. */
+  /** The window has a new size, or the paper gets another place in it. Then it goes there. */
   setRect(rect: Rect, unit: number) {
+    const { rect: old } = this.spec
+    const { innerWidth: width, innerHeight: height } = window
+    const isSameWindow = this.window.width === width && this.window.height === height
+    this.window = { width, height }
+    const [x, y] = [old.left + old.width / 2 - rect.left - rect.width / 2, old.top + old.height / 2 - rect.top - rect.height / 2]
+    if (!isSameWindow) {
+      this.shiftX.jump(0)
+      this.shiftY.jump(0)
+    } else if (x !== 0 || y !== 0) {
+      this.shiftX.jump(this.shiftX.value + x)
+      this.shiftY.jump(this.shiftY.value + y)
+      this.shiftX.aim(0)
+      this.shiftY.aim(0)
+      this.stage.motor.start(this.step)
+    }
     this.spec.rect = rect
     this.spec.unit = unit
     this.place()
@@ -125,8 +144,10 @@ export class Paper {
 
   private readonly step = (seconds: number): boolean => {
     // A paper that goes away doesn't swing back over its home.
-    const isMoving = this.way.step(seconds) && !(this.way.target === 0 && this.way.value <= 0.002)
-    if (!isMoving) this.way.jump(this.way.target)
+    const isComing = this.way.step(seconds) && !(this.way.target === 0 && this.way.value <= 0.002)
+    if (!isComing) this.way.jump(this.way.target)
+    const isShifting = [this.shiftX.step(seconds), this.shiftY.step(seconds)].includes(true)
+    const isMoving = isComing || (isShifting && this.way.target === 1)
     this.place()
     this.stage.onChange()
     if (!isMoving && this.way.target === 0) {
@@ -142,18 +163,19 @@ export class Paper {
     const start = home()
     const { value } = this.way
     const mix = (from: number, to: number) => from + (to - from) * value
-    const x = mix(start.x, rect.left + rect.width / 2)
-    const y = mix(start.y, rect.top + rect.height / 2)
+    const x = mix(start.x, rect.left + rect.width / 2 + this.shiftX.value)
+    const y = mix(start.y, rect.top + rect.height / 2 + this.shiftY.value)
     const scale = Math.max(0.001, mix(start.scale, 1))
     const angle = start.angle * (1 - value)
     const depth = mix(start.z, z)
     placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
     this.group.rotation.z = -angle
+    const isStill = value === 1 && this.shiftX.value === 0 && this.shiftY.value === 0
     element.style.transform =
-      value === 1
+      isStill
         ? 'none'
         : `translate(${(x - rect.left - rect.width / 2).toFixed(2)}px, ${(y - rect.top - rect.height / 2).toFixed(2)}px) rotate(${angle.toFixed(4)}rad) scale(${scale.toFixed(4)})`
-    element.dataset['still'] = String(value === 1)
+    element.dataset['still'] = String(isStill)
     element.style.setProperty('--way', value.toFixed(3))
     this.spec.onWay?.(value)
     this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, depth)

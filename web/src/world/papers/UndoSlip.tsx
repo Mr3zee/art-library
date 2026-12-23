@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
@@ -8,9 +9,9 @@ import type { Rect } from './rect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
 
-/** What the slip says: the last removal, or a problem. */
+/** What the slip says: the last removal, the last move of a shelf, or a problem. */
 export type SlipNote =
-  | { kind: 'removal'; key: string; text: string; startedAtMillis: number; windowMillis: number }
+  | { kind: 'removal' | 'move'; key: string; text: string; startedAtMillis: number; windowMillis: number }
   | { kind: 'problem'; key: string; text: string }
 
 interface UndoSlipProps {
@@ -22,8 +23,7 @@ interface UndoSlipProps {
   onLeave: () => void
 }
 
-/** CSS pixels for one millimeter of the slip, so its paper has the same grain as the pages. */
-const UNIT = 2.2
+const UNIT = tokens['size.slip-grain']
 /** In front of the open book and its papers. */
 const SLIP_Z = 300
 
@@ -44,17 +44,17 @@ export function UndoSlip({ engine, note, rect, onUndo, onLeave }: UndoSlipProps)
   return (
     <PaperLayer engine={engine} className="slip" isOpen={note !== null} rect={rect} unit={UNIT} z={SLIP_Z} home={belowWindow(rect)} build={build}>
       {kept && (
-        <div role="group" aria-label={kept.kind === 'removal' ? 'Slip for the last removal' : 'Note'} className="slip-text" key={kept.key}>
+        <div role="group" aria-label={{ removal: 'Slip for the last removal', move: 'Slip for the last move', problem: 'Note' }[kept.kind]} className="slip-text" key={kept.key}>
           <p dir="auto" data-problem={kept.kind === 'problem'}>{kept.text}</p>
-          {kept.kind === 'removal' && <InkLine startedAt={kept.startedAtMillis} window={kept.windowMillis} />}
+          {kept.kind !== 'problem' && <InkLine startedAt={kept.startedAtMillis} window={kept.windowMillis} />}
           <div className="slip-actions">
-            {kept.kind === 'removal' && (
+            {kept.kind !== 'problem' && (
               <button type="button" className="paper-word" onClick={onUndo}>
                 Take it back
               </button>
             )}
-            <button type="button" className="paper-word" data-quiet={kept.kind === 'removal'} onClick={onLeave}>
-              {kept.kind === 'removal' ? 'Let it go' : 'Put away'}
+            <button type="button" className="paper-word" data-quiet={kept.kind !== 'problem'} onClick={onLeave}>
+              {kept.kind === 'problem' ? 'Put away' : 'Let it go'}
             </button>
           </div>
         </div>

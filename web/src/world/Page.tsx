@@ -253,7 +253,9 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
             aria-expanded={isChoosing}
             style={at({ left: ribbonLeft, top: pages.height * 0.3, width: tokens['size.ribbon'] + 3, height: pages.height * 0.7 + tokens['size.ribbon-drop'] })}
             onClick={askForStatus}
-          />
+          >
+            {!hasScene && 'Change the ribbon'}
+          </button>
         )}
         <button type="button" className="page-tab" style={at(pages.tab)} onClick={onClose}>
           Put back

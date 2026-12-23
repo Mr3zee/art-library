@@ -63,7 +63,7 @@ export class BookField {
   private focusedId: string | null = null
   private heldId: string | null = null
   private awayId: string | null = null
-  private giving: { itemId: string; pose: Pose } | null = null
+  private giving: { place: Place; pose: Pose } | null = null
   /** A book landed in the crate. */
   onGiven: (weight: number) => void = () => undefined
   /** How far the pulled book is out of its gap, from 0 to 1. */
@@ -106,7 +106,7 @@ export class BookField {
       wanted.delete(itemId)
       if (!place) {
         if (itemId === heldId || actor.isGiven) continue
-        if (itemId === this.giving?.itemId) {
+        if (itemId === this.giving?.place.book.itemId) {
           actor.give(this.giving.pose)
           this.giving = null
           this.wake(actor)
@@ -341,14 +341,24 @@ export class BookField {
    *
    * @param pose its place in the crate
    */
-  give(itemId: string, pose: Pose) {
+  give(place: Place, pose: Pose) {
     this.sinkGiven()
-    this.giving = { itemId, pose }
+    this.giving = { place, pose }
   }
 
-  /** The book in the crate, while the user can take it back. */
+  /** The book in the crate, while the user can take it back. An older one can still sink. */
   get given(): BookView | null {
-    return [...this.actors.values()].find((actor) => actor.isGiven)?.place.book ?? null
+    return this.giving?.place.book ?? [...this.actors.values()].find((actor) => actor.isGiven && !actor.isSinking)?.place.book ?? null
+  }
+
+  /** The graphics card started again, and the book in the crate wasn't in its place in the library. */
+  standInCrate(place: Place, pose: Pose) {
+    const actor = this.add(place)
+    actor.stand(pose)
+    this.atlas.request([place.book], [])
+    this.motor.start(this.paint)
+    this.mount()
+    this.wake(actor)
   }
 
   /** The user can't take the book back anymore. */
@@ -495,8 +505,12 @@ export class BookField {
   }
 
   bookOf(itemId: string): BookView | undefined {
-    // A book in the hand that isn't over a board has no place in the library.
-    return (this.placeOf(itemId) ?? this.actors.get(itemId)?.place)?.book
+    return this.lastPlaceOf(itemId)?.book
+  }
+
+  /** A book in the hand that isn't over a board has no place in the library, but it had one before. */
+  lastPlaceOf(itemId: string): Place | undefined {
+    return this.placeOf(itemId) ?? this.actors.get(itemId)?.place
   }
 
   get places(): Place[] {

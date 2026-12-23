@@ -195,6 +195,7 @@ export class ShelfLabels implements Body {
   /** The hand lets the label go. It flies to the place that `arrange` gives it. */
   release() {
     const { dragged } = this
+    if (dragged === null) return
     this.dragged = null
     const height = this.room.row
     const { bays, plank, visibleRows } = this.room
@@ -420,22 +421,32 @@ export const labels = defineObject({
           use: () => {
             labelActions.edit(shelfId)
           },
+          needsLongPress: true,
           grab: (start) => {
             let isMoving = false
             return {
+              onLift: () => {
+                engine?.dragLabel(shelfId, start.x, start.y)
+              },
               move: ({ x, y }) => {
                 isMoving ||= Math.hypot(x - start.x, y - start.y) > DRAG_MM
-                if (isMoving) engine?.dragLabel(shelfId, x, y)
+                if (!isMoving) return
+                engine?.dragLabel(shelfId, x, y)
+                engine?.markLanding(engine.shelfIndexAt(x, y))
               },
               end: ({ x, y }) => {
-                if (!isMoving) labelActions.edit(shelfId)
-                else {
+                engine?.markLanding(null)
+                if (!isMoving) {
+                  engine?.objects.labels.release()
+                  labelActions.edit(shelfId)
+                } else {
                   const index = engine?.shelfIndexAt(x, y) ?? null
                   if (index !== null) labelActions.move(shelfId, index)
                   engine?.objects.labels.release()
                 }
               },
               cancel: () => {
+                engine?.markLanding(null)
                 engine?.objects.labels.release()
               },
             }

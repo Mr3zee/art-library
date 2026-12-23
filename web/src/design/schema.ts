@@ -203,7 +203,19 @@ export const tokenSchema = {
   'size.slip-width': number('px', 200, 320),
   'size.slip-text': number('px', 16, 28),
   'size.slip-note': number('px', 11, 18),
+  'size.slip-height': number('px', 96, 170),
+  /** A slip beside the open book can be this narrow. */
+  'size.slip-least': number('px', 150, 200),
   'size.near-label': number('px', 200, 340),
+  /** The paper tag under the label. A new shelf has a short one, because it has nothing to move or to remove. */
+  'size.tag-height': number('px', 120, 200),
+  'size.tag-short': number('px', 40, 90),
+  'size.tag-gap': number('px', 4, 24),
+  'size.tag-inset': number('px', 0, 24),
+  /** The distance of the papers from the edge of the window and from other objects. */
+  'size.near-margin': number('px', 6, 28),
+  /** The grain of the slip: pixels for one millimeter of its paper. */
+  'size.slip-grain': number('ratio', 1.5, 4),
 
   // The room, in millimeters.
   'size.wall-above': number('mm', 0, 120),
