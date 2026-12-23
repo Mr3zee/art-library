@@ -1,0 +1,87 @@
+import { useEffect, useLayoutEffect, useState } from 'react'
+import type { Engine } from '../Engine.ts'
+import { isHolding, library } from './hold.ts'
+import { openShutter, reachStage } from './shutter.ts'
+
+interface Load {
+  engine: Engine | null
+  /** `false` without WebGL: the shutter opens on the lists. */
+  hasScene: boolean
+  /** The empty room is drawn. */
+  isShown: boolean
+  hasFonts: boolean
+  isSessionKnown: boolean
+  hasLibrary: boolean
+  /** There are no books to wait for: nobody is signed in, or the library didn't load. */
+  isWithoutBooks: boolean
+}
+
+/** The room is still for this number of frames before the shutter opens. */
+const STILL_FRAMES = 3
+
+/**
+ * Moves the sign of progress on the shutter, and opens the shutter when the room is ready and at rest (P-102).
+ *
+ * @returns `isOpen`: the reader can use the room. `isLifted`: the shutter is gone, so a screen reader can hear the room.
+ */
+export function useShutter({ engine, hasScene, isShown, hasFonts, isSessionKnown, hasLibrary, isWithoutBooks }: Load) {
+  const [isHeld, setIsHeld] = useState(isHolding)
+  const [isOpen, setIsOpen] = useState(false)
+  const [isLifted, setIsLifted] = useState(false)
+  useEffect(() => {
+    void library.then(() => {
+      setIsHeld(false)
+    })
+  }, [])
+  const isDrawn = isShown || !hasScene
+  useEffect(() => {
+    if (isDrawn) reachStage('room')
+  }, [isDrawn])
+  useEffect(() => {
+    if (hasFonts) reachStage('fonts')
+  }, [hasFonts])
+  useEffect(() => {
+    if (isSessionKnown) reachStage('session')
+  }, [isSessionKnown])
+  useEffect(() => {
+    if (hasLibrary && !isHeld) reachStage('library')
+  }, [hasLibrary, isHeld])
+
+  // Nobody sees the motions behind the shutter, so they end at once.
+  useLayoutEffect(() => {
+    if (!engine || isOpen) return
+    engine.showEmptyShelves(true)
+    engine.setHidden(true)
+    return () => {
+      engine.setHidden(false)
+    }
+  }, [engine, isOpen])
+
+  const isReady = isDrawn && hasFonts && !isHeld && (hasLibrary || isWithoutBooks)
+  useEffect(() => {
+    if (!isReady || isOpen) return
+    let request = 0
+    let frames = -1
+    let still = 0
+    const look = () => {
+      const isStill = !hasScene || (engine !== null && !engine.motor.isMoving && engine.frames === frames)
+      still = isStill ? still + 1 : 0
+      frames = engine?.frames ?? -1
+      if (still < STILL_FRAMES) request = requestAnimationFrame(look)
+      else setIsOpen(true)
+    }
+    look()
+    return () => {
+      cancelAnimationFrame(request)
+    }
+  }, [engine, hasScene, isReady, isOpen])
+  useEffect(() => {
+    if (!isOpen) return
+    void openShutter(hasScene).then(() => {
+      setIsLifted(true)
+    })
+    // The shutter opens one time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isOpen])
+  return { isOpen, isLifted }
+}

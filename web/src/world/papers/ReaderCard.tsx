@@ -8,6 +8,8 @@ import type { DeskControls } from '../useDesk.ts'
 import { DeskPaper } from './DeskPaper.tsx'
 
 interface ReaderCardProps {
+  /** The shutter in front of the room is open, so the pen can go to the card. */
+  isRoomOpen: boolean
   engine: Engine | null
   plan: DeskPlan
   card: ReaderCardView
@@ -34,7 +36,7 @@ const TITLES: Record<string, string> = { SIGN_IN: "Reader's card", REGISTER: 'Ne
 const sideOf = (card: ReaderCardView): string => card.form?.kind ?? 'ACCOUNT'
 
 /** The card of the reader in the slot of the front desk. Each new form is on the other side of the card. */
-export function ReaderCard({ engine, plan, card, model, desk, announce }: ReaderCardProps) {
+export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announce }: ReaderCardProps) {
   const { isCardUp } = desk
   const isKnown = card.phase !== 'UNKNOWN'
   const wanted = sideOf(card)
@@ -57,7 +59,7 @@ export function ReaderCard({ engine, plan, card, model, desk, announce }: Reader
     wasKnown.current = isKnown
   }, [isKnown])
 
-  const isActive = isCardUp && !desk.isDrawerOpen && !isWaiting
+  const isActive = isRoomOpen && isCardUp && !desk.isDrawerOpen && !isWaiting
   if (!isKnown || (!engine && !isCardUp)) return null
   return (
     <DeskPaper engine={engine} name="card" className="reader-card" size={DESK.card} unit={plan.unit} isInert={!isActive}>

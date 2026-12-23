@@ -34,7 +34,7 @@ export class CameraRig {
   /** The furniture that the reader left for the desk. */
   private leftX = 0
   private readonly motor: Motor
-  framing: Framing | null = null
+  private framing: Framing | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
   private fingerSpeed = 0
   private fingerAt = 0

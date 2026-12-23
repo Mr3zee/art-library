@@ -2,18 +2,26 @@ import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
 import type { Tokens } from './src/design/schema.ts'
 import { parseDesign } from './src/design/validate.ts'
-import { MATCH, PICTURES, SLATS } from './src/world/first/pictures.ts'
-import { createRoom, type Room } from './src/world/room.ts'
+import { STAGES } from './src/world/first/progress.ts'
+import { ABOVE, BANDS, placeCloth } from './src/world/first/roll.ts'
 
-/** The same as in `nightRoom.ts`. */
-const SHAPE = { bays: 2, boardMm: 440, visibleBoards: 2, spaceMm: 268, cartBoardMm: 186 }
-const NAMES = ['a', 'b', 'c'] as const
+/** The wood of the shutter in `slats.webp`. One picture has the length of one tile of the grain, so it repeats without a seam. */
+export const SLATS = { count: 6, width: 1300, height: 34, pixels: { width: 720, height: 204 } }
+
+/** Without the app, the paper with the link to try again comes after this time. */
+const LIMIT_S = 20
+
+/** `?bar=slats` in a page with demo data: the light between the slats shows the progress, and not the knob on the rail. */
+const CHOICE = 'first-bar.js'
+const CHOICE_SCRIPT = `if (new URLSearchParams(location.search).get('bar') === 'slats') document.documentElement.dataset.bar = 'slats'`
 
 /**
- * Three prototypes of the first picture, for a choice by eye: `?first=a`, `b`, or `c`. They are only in a page with the
- * demo data, because the page of the gateway allows no script in the HTML. The chosen one needs no script there.
+ * The first picture of the page (P-102): a shutter of oak slats with a sign of progress. It is there with the first paint,
+ * before the scripts. It is only HTML and CSS without a script and without `style` attributes, because the policy of the
+ * gateway allows no others. `src/world/first/shutter.ts` moves it.
  */
 export function firstPicture(): Plugin {
+  // The values go into the HTML of the page, so only a valid design is safe.
   const { tokens } = parseDesign(JSON.parse(readFileSync(new URL('src/design/warm-study.design.json', import.meta.url), 'utf8')))
   let isDemo = false
   return {
@@ -22,162 +30,100 @@ export function firstPicture(): Plugin {
       const gateway: unknown = process.env['VITE_GATEWAY'] ?? config.env['VITE_GATEWAY']
       isDemo = gateway === 'demo' || (gateway === undefined && config.command === 'serve')
     },
-    transformIndexHtml: (html) => (isDemo ? html.replace('<!-- first-picture -->', demo(tokens)) : html.replace(/\s*<!-- first-picture -->/, '')),
+    transformIndexHtml: {
+      order: 'post',
+      handler: (html) => html.replace('<!-- first-picture -->', () => `${isDemo ? `<script src="/${CHOICE}"></script>` : ''}${drawShutter(tokens, isDemo)}`),
+    },
+    generateBundle() {
+      if (isDemo) this.emitFile({ type: 'asset', fileName: CHOICE, source: CHOICE_SCRIPT })
+    },
+    configureServer: (server) => {
+      server.middlewares.use(`/${CHOICE}`, (_, response) => {
+        response.setHeader('Content-Type', 'text/javascript')
+        response.end(CHOICE_SCRIPT)
+      })
+    },
   }
 }
 
-/** The parts of the page for each prototype. */
-export function drawFirst(tokens: Tokens): Record<(typeof NAMES)[number], string> {
-  const room = createRoom(SHAPE, tokens)
-  const base = baseStyles(room, tokens)
-  return {
-    a: `<style>${base}${lampStyles(room, tokens)}</style><div id="first" class="first-a" data-phase="load" aria-hidden="true"><i class="first-picture"></i><i class="first-lamp"><i class="first-halo"></i><i class="first-bulb"></i></i></div>`,
-    b: `<style>${base}${shutterStyles(tokens)}</style><div id="first" class="first-b" data-phase="load" aria-hidden="true"><i class="first-shutter"><i class="first-leaks"></i>${plate(tokens)}<i class="first-rail">${pull(tokens)}</i></i></div>`,
-    c: `<style>${base}${matchStyles(room, tokens)}</style><div id="first" class="first-c" data-phase="load" aria-hidden="true"><i class="first-picture"></i>${match(tokens)}</div>`,
-  }
+export function drawShutter(tokens: Tokens, hasChoice: boolean): string {
+  const slats = '<i class="first-slats"><i class="first-leaks"><i></i></i></i>'
+  const things = `${plate()}<i class="first-rail"><i class="first-gauge"><i class="first-run"><i class="first-knob"></i></i></i>${pull()}</i>`
+  const bands = BANDS.map((_, index) => `<i class="first-band"><i class="first-cloth">${slats}${index === 0 ? things : ''}</i></i>`).join('')
+  return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE : '')).replace(/\s*\n\s*/g, '')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${note()}</div>`
 }
 
-function demo(tokens: Tokens): string {
-  const parts = drawFirst(tokens)
-  return `${NAMES.map((name) => `<template id="first-${name}">${parts[name]}</template>`).join('')}<script>{
-      const part = document.getElementById('first-' + new URLSearchParams(location.search).get('first'))
-      if (part) {
-        for (const night of document.querySelectorAll('.night')) night.remove()
-        document.currentScript.after(part.content.cloneNode(true))
-      }
-    }</script>`
-}
+const px = (value: number) => `${String(value)}px`
 
-const image = (name: string) => `url(data:image/webp;base64,${readFileSync(new URL(`src/world/first/${name}.webp`, import.meta.url)).toString('base64')})`
-const round = (value: number) => String(Math.round(value * 100) / 100)
-
-/**
- * The style sheet does the same as `frameRoom`: `--s` is one millimeter of the bookcase front, and `--x` and `--y` are the
- * left and the upper edge of the room in the window.
- */
-function baseStyles(room: Room, tokens: Tokens): string {
-  const side = tokens['size.stile'] + tokens['size.margin']
-  const readable = (tokens['scene.min-spine-text'] / tokens['size.spine-text.min']) * room.width
-  return `
-      #first, #first i { position: absolute; display: block; }
-      #first { position: fixed; inset: 0; z-index: 5; overflow: clip; pointer-events: none; container-type: size; }
-      #first > * {
-        --s: min(100cqh / ${round(room.height)}, 100cqw / ${round(room.width)});
-        --x: calc(50cqw - ${round(room.width / 2)} * var(--s));
-        --y: calc((100cqh - ${round(room.height)} * var(--s)) * 0.64);
-      }
-      ${narrow(room, readable)} {
-        #first > * { --s: min(100cqh / ${round(room.height)}, 100cqw / ${round(room.bayWidth + 2 * side)}); --x: 0px; }
-      }`
-}
-
-const narrow = (room: Room, readable: number) => `@media (max-width: ${round(readable)}px) and (max-aspect-ratio: ${round(room.width)}/${round(room.height)})`
-const narrowOf = (room: Room, tokens: Tokens) => narrow(room, (tokens['scene.min-spine-text'] / tokens['size.spine-text.min']) * room.width)
-
-function pictureStyles(room: Room, tokens: Tokens, light: 'night' | 'match'): string {
-  const place = (kind: 'wide' | 'narrow') => {
-    const { left, right, bottom, top } = PICTURES[kind].area
-    return `left: calc(var(--x) + ${round(left)} * var(--s)); top: calc(var(--y) + ${round(room.height - top)} * var(--s)); width: calc(${round(right - left)} * var(--s)); height: calc(${round(top - bottom)} * var(--s)); background-image: ${image(`${light}-${kind}`)};`
-  }
-  return `
-      .first-picture { background-size: 100% 100%; ${place('wide')} }
-      ${narrowOf(room, tokens)} { .first-picture { ${place('narrow')} } }`
-}
-
-function lampStyles(room: Room, tokens: Tokens): string {
-  // The lower edge of the shade, see `LampObject`.
-  const y = 74 + 3
-  return `${pictureStyles(room, tokens, 'night')}
-      html { background: #0a2126; }
-      .first-picture { transition: opacity 0.6s ease-in-out; }
-      .first-lamp { left: calc(var(--x) + ${round(room.lamp.x)} * var(--s)); top: calc(var(--y) + ${round(y)} * var(--s)); opacity: 0.6; transition: opacity 1.4s ease-out; }
-      .first-halo { width: calc(900 * var(--s)); height: calc(900 * var(--s)); left: calc(-450 * var(--s)); top: calc(-430 * var(--s)); background: radial-gradient(closest-side, #ffb96a80, #ffad5c4d 12%, #ff9f4a26 32%, #ff96400f 62%, #ff964000); animation: first-breath 2.6s ease-in-out infinite alternate; }
-      .first-bulb { width: calc(116 * var(--s)); height: calc(22 * var(--s)); left: calc(-58 * var(--s)); top: calc(-13 * var(--s)); background: radial-gradient(closest-side, #fff3da, #ffc97f 22%, #f09a48cc 50%, #b8561800); animation: first-breath 2.6s ease-in-out infinite alternate; }
-      @keyframes first-breath { from { opacity: 0.4; } to { opacity: 1; } }
-      ${narrowOf(room, tokens)} { .first-lamp { left: 100cqw; } .first-bulb { display: none; } .first-halo { scale: 1.5; } }
-      [data-phase='room'] .first-lamp { opacity: 1; }
-      :is([data-phase='room'], [data-phase='lit'], [data-phase='desk'], [data-phase='dark'], [data-phase='list']) .first-picture { opacity: 0; }
-      [data-phase='lit'] .first-lamp { animation: first-catch 0.8s ease-out forwards; }
-      [data-phase='lit'] .first-picture { transition-duration: 0.45s; }
-      @keyframes first-catch { 28% { opacity: 1; } to { opacity: 0; } }
-      :is([data-phase='desk'], [data-phase='dark'], [data-phase='list']) .first-lamp { opacity: 0; transition-duration: 0.35s; }
-      ${calm("#first :is(.first-halo, .first-bulb) { animation: none; opacity: 0.6; } #first[data-phase='lit'] .first-lamp { animation: none; opacity: 0; transition-duration: 0.4s; } .first-picture { transition-duration: 0.4s; }")}`
-}
-
-/** The setting of the system, and "Calm" in the drawer as soon as the script knows it. */
-const calm = (rules: string) => `@media (prefers-reduced-motion: reduce) { html:not([data-motion='full']) { ${rules} } }
-      html[data-motion='reduced'] { ${rules} }`
-
-function shutterStyles(tokens: Tokens): string {
-  const slat = SLATS.height
-  const tile = `${String(SLATS.width)}px ${String(SLATS.count * slat)}px`
-  const wood = image('slats')
+function styles(tokens: Tokens): string {
+  const slat = px(SLATS.height)
   const dark = tokens['color.shadow']
-  // From above: the gap, the lit upper edge, the round front, and the shade before the next gap.
-  const form = `repeating-linear-gradient(to top, #050201 0, #050201 2px, ${dark}e6 3px, ${dark}99 9px, ${dark}40 18px, ${dark}14 25px, #ffdca81f 30px, #ffe6bf59 32px, ${dark}66 33.2px, #050201 ${String(slat)}px)`
+  const tile = `${px(SLATS.width)} ${px(SLATS.count * SLATS.height)}`
+  const wood = `url(data:image/webp;base64,${readFileSync(new URL('src/world/first/slats.webp', import.meta.url)).toString('base64')})`
+  // From below: the gap, the shade under the round front, the lit upper edge, and the shade before the next gap.
+  const form = `repeating-linear-gradient(to top, #050201 0, #050201 2px, ${dark}e6 3px, ${dark}99 9px, ${dark}40 18px, ${dark}14 25px, #ffdca81f 30px, #ffe6bf59 32px, ${dark}66 33.2px, #050201 ${slat})`
+  const brass = `#e8c67c, ${tokens['color.brass.base']} 18%, #8f6728 55%, #a97e36 80%, ${tokens['color.brass.dark']}`
+  let sum = 0
+  const marks = Object.values(STAGES).slice(0, -1).map((share) => `linear-gradient(#2c1c07b0 0 0) ${String((sum += share))}% 0 / 1px 100% no-repeat`)
+  const bands = BANDS.map((band, index) => `
+    .first-band:nth-child(${String(index + 1)}) { top: ${px(band.top)}; ${band.height === null ? 'bottom: 0' : `height: ${px(band.height)}`}; }
+    .first-band:nth-child(${String(index + 1)}) > .first-cloth { top: ${px(-ABOVE - band.top)}; transform: ${placeCloth(band, 0)}; }`)
   return `
-      html { background: #0c0704; }
-      .first-shutter { inset: -60px 0 0; background: radial-gradient(120% 90% at 62% 30%, #0a04002e 0, #0a040073 55%, #080300cc 100%), ${form} 0 100% / 100% auto, ${wood} 50% 100% / ${tile}; background-blend-mode: normal, normal, normal; padding-bottom: 0; box-shadow: 0 26px 60px 10px #000c; will-change: transform; }
-      .first-leaks { inset: 0; background: repeating-linear-gradient(to top, #ffce8a 0, #ffdca6 1.4px, #ff9f45b0 2.4px, #ff9a3c4d 5px, #ff9a3c1f 11px, #0000 19px, #0000 29px, #ff9a3c40 32px, #ffb35c ${String(slat)}px); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000 100%); opacity: 0.3; transition: opacity 1.4s ease-out; animation: first-leak 3s ease-in-out infinite alternate; }
-      @keyframes first-leak { from { filter: opacity(0.55); } to { filter: opacity(1); } }
-      [data-phase='room'] .first-leaks { opacity: 1; }
-      .first-plate { position: absolute; left: 50%; top: 47%; width: max(250px, 15cqw); aspect-ratio: 250 / 74; translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
-      .first-rail { inset: auto 0 0; height: max(58px, 3.4cqw); background: linear-gradient(#050201 0, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 90%, #050201), ${wood} 30% 0 / ${tile}; box-shadow: 0 -3px 6px #000a; }
-      .first-pull { position: absolute; left: 50%; top: 24%; width: max(132px, 7.7cqw); aspect-ratio: 132 / 34; translate: -50% 0; filter: drop-shadow(0 4px 3px #000a); }
-      :is([data-phase='lit'], [data-phase='desk'], [data-phase='dark']) .first-shutter { animation: first-lift 0.95s forwards; }
-      @keyframes first-lift { 0% { transform: none; animation-timing-function: ease-out; } 9% { transform: translateY(5px); animation-timing-function: cubic-bezier(0.5, 0, 0.35, 1); } 100% { transform: translateY(calc(-100% - 80px)); } }
-      .first-shutter { transition: opacity 0.4s; }
-      [data-phase='list'] .first-shutter { opacity: 0; }
-      ${calm("#first .first-leaks { animation: none; } #first:not([data-phase='load'], [data-phase='room']) .first-shutter { animation: none; opacity: 0; }")}`
+    html { background: #0c0704; }
+    #first { --wood: ${wood}; --first-progress: 0; --u: max(1px, 0.06cqw); --rail: calc(88 * var(--u)); position: fixed; inset: 0; z-index: 5; overflow: clip; container-type: size; pointer-events: none; }
+    #first i, .first-plate, .first-pull { position: absolute; display: block; }
+    .first-status { position: absolute; width: 1px; height: 1px; margin: 0; overflow: clip; clip-path: inset(50%); white-space: nowrap; }
+    .first-band { left: 0; right: 0; overflow: clip; }
+    .first-cloth { left: 0; right: 0; height: calc(100cqh + ${px(ABOVE)}); transform-origin: 0 ${px(ABOVE)}; pointer-events: auto; touch-action: none; }
+    ${bands.join('')}
+    .first-slats { inset: 0 0 var(--rail); background: radial-gradient(120% 90% at 62% 30%, #0a04002e, #0a040073 55%, #080300cc), ${form}, var(--wood) 50% 100% / ${tile}; }
+    .first-leaks { inset: 0; opacity: calc(0.15 + 0.6 * var(--first-progress)); }
+    .first-leaks > i { inset: 0; background: repeating-linear-gradient(to top, #ffce8a 0, #ffdca6 1.4px, #ff9f45b0 2.4px, #ff9a3c4d 5px, #ff9a3c1f 11px, #0000 19px, #0000 29px, #ff9a3c40 32px, #ffb35c ${slat}); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000); opacity: 0.8; }
+    .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + 40)}; background: linear-gradient(#050201d9, #05020180 30%, #05020126 70%, #05020100); }
+    .first-plate { left: 50%; top: calc(${px(ABOVE)} + 46cqh); width: calc(250 * var(--u)); translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
+    .first-rail { inset: auto 0 0; height: var(--rail); background: linear-gradient(#050201, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 92%, #050201), var(--wood) 30% 0 / ${tile}; box-shadow: 0 -3px 6px #000a, 0 14px 40px 8px #000a; }
+    .first-gauge { left: 50%; top: calc(14 * var(--u)); width: min(calc(360 * var(--u)), calc(100cqw - 48px)); height: calc(17 * var(--u)); translate: -50% 0; border-radius: 3px; background:
+      radial-gradient(circle at calc(8 * var(--u)) 50%, #3a260a 0 1px, #c99b4b 1.5px calc(3.2 * var(--u)), #3a260a calc(3.6 * var(--u)), #0000 calc(4 * var(--u))),
+      radial-gradient(circle at calc(100% - 8 * var(--u)) 50%, #3a260a 0 1px, #c99b4b 1.5px calc(3.2 * var(--u)), #3a260a calc(3.6 * var(--u)), #0000 calc(4 * var(--u))),
+      linear-gradient(${brass}); box-shadow: 0 0 0 1px #3d290c, 0 1px 0 1px #ffe2b540; }
+    .first-run { inset: 0 calc(26 * var(--u)); background: linear-gradient(#0000 36%, #0b0502 36% 62%, #f3d99880 62% 67%, #0000 67%), ${marks.join(', ')}; }
+    .first-run::before { content: ''; position: absolute; inset: 36% calc(-9 * var(--u)) 38%; background: #0b0502; border-radius: 9px; }
+    .first-knob { inset: 0; transform: translateX(calc(100% * var(--first-progress))); }
+    .first-knob::after { content: ''; position: absolute; top: 50%; width: calc(24 * var(--u)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle at 42% 34%, #fff0c0, #e8c67c 16%, #b98d3e 40%, #8f6728 46%, #d5ab58 52%, #a97e36 72%, #5f4217); box-shadow: 0 0 0 1px #3d290c, 0 4px 5px #000b; }
+    .first-pull { left: 50%; bottom: calc(9 * var(--u)); width: calc(132 * var(--u)); translate: -50% 0; filter: drop-shadow(0 4px 3px #000a); }
+    .first-note { position: absolute; left: 50%; top: calc(46cqh + 60 * var(--u)); width: 236px; padding: 26px 18px 18px; translate: -50% 0; rotate: -1.6deg; box-sizing: border-box; pointer-events: auto; text-align: center; font: 17px/1.4 Georgia, serif; color: ${tokens['color.ink.print']}; background: linear-gradient(100deg, ${tokens['color.paper.light']}, ${tokens['color.paper.base']} 70%, ${tokens['color.paper.dark']}); box-shadow: 0 1px 1px #0008, 0 7px 12px #0009; visibility: hidden; animation: first-late 0.4s ${String(LIMIT_S)}s both; }
+    .first-note::before { content: ''; position: absolute; left: 50%; top: 7px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: radial-gradient(circle at 38% 32%, #fff0c0, #d5ab58 30%, #8f6728 75%, #5f4217); box-shadow: 0 3px 3px #0007; }
+    .first-note p { margin: 0 0 6px; }
+    .first-note a { color: ${tokens['color.ink.pen']}; }
+    @media (max-height: 520px) { .first-note { left: calc(50% + 125 * var(--u) + 124px); top: 26cqh; } }
+    @keyframes first-late { from { visibility: hidden; opacity: 0; } to { visibility: visible; opacity: 1; } }
+    #first[data-phase] .first-note { animation: none; }
+    #first[data-phase='failed'] .first-note { animation: first-late 0.4s both; }
+    #first ~ #root .room { transition: none; }
+    @keyframes first-breath { from { opacity: 0.45; } to { opacity: 1; } }
+    html[data-motion='full'] #first:not([data-phase='failed']) .first-leaks > i { animation: first-breath 2.8s ease-in-out infinite alternate; }
+    html[data-motion='full'] .first-leaks { transition: opacity 0.8s, clip-path 0.7s ease-out; }
+    html[data-motion='full'] .first-knob { transition: transform 0.6s cubic-bezier(0.35, 0, 0.2, 1); }
+    html[data-motion='full'] [data-lift='fast'] :is(.first-knob, .first-leaks) { transition-duration: 0.2s; }`
 }
 
-function brass(id: string, tokens: Tokens): string {
-  return `<linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#e8c67c"/><stop offset=".18" stop-color="${tokens['color.brass.base']}"/><stop offset=".55" stop-color="#8f6728"/><stop offset=".8" stop-color="#a97e36"/><stop offset="1" stop-color="${tokens['color.brass.dark']}"/></linearGradient>`
-}
+/** The light comes up from the rail, slat by slat. Without progress, all gaps are dark. */
+const SLATS_CHOICE = `
+    html[data-bar='slats'] #first .first-gauge { display: none; }
+    html[data-bar='slats'] .first-leaks { opacity: 1; clip-path: inset(calc(100% - round(100% * var(--first-progress), ${px(SLATS.height)})) 0 0); }
+    html[data-bar='slats'] .first-leaks > i { mask: radial-gradient(90% 130% at 50% 60%, #000, #000c 50%, #0005); }`
 
-function plate(tokens: Tokens): string {
+const brassOf = (id: string) => `<linearGradient id="${id}" x2="0" y2="1"><stop stop-color="#e8c67c"/><stop offset=".18" stop-color="#b98d3e"/><stop offset=".55" stop-color="#8f6728"/><stop offset=".8" stop-color="#a97e36"/><stop offset="1" stop-color="#5f4217"/></linearGradient>`
+
+function plate(): string {
   const screws = [14, 236].map((x) => `<circle cx="${String(x)}" cy="37" r="4.2" fill="#c99b4b" stroke="#4d3510"/><path d="M${String(x - 3)} 35l6 4" stroke="#3a260a" stroke-width="1.4"/>`).join('')
   const text = (y: number, fill: string) => `<text x="125" y="${String(y)}" text-anchor="middle" font-family="Georgia,serif" font-size="25" letter-spacing="2" fill="${fill}">Art Library</text>`
-  return `<svg class="first-plate" viewBox="0 0 250 74"><defs>${brass('first-brass', tokens)}</defs><rect x="1" y="1" width="248" height="72" rx="7" fill="url(#first-brass)" stroke="#3d290c"/><rect x="25.500" y="8.500" width="199" height="57" rx="3" fill="none" stroke="#4d3510" stroke-opacity=".7"/><path d="M26 66.500h198" stroke="#f3d998" stroke-opacity=".5"/>${screws}${text(47, '#f3d99899')}${text(46, '#2c1c07')}</svg>`
+  return `<svg class="first-plate" viewBox="0 0 250 74"><defs>${brassOf('first-brass')}</defs><rect x="1" y="1" width="248" height="72" rx="7" fill="url(#first-brass)" stroke="#3d290c"/><rect x="25.5" y="8.5" width="199" height="57" rx="3" fill="none" stroke="#4d3510" stroke-opacity=".7"/><path d="M26 66.500h198" stroke="#f3d998" stroke-opacity=".5"/>${screws}${text(47, '#f3d99899')}${text(46, '#2c1c07')}</svg>`
 }
 
-function pull(tokens: Tokens): string {
-  return `<svg class="first-pull" viewBox="0 0 132 34"><defs>${brass('first-cup', tokens)}</defs><path d="M2 3q0-2 2-2h124q2 0 2 2v3q-4 26-40 27H42Q6 32 2 6z" fill="url(#first-cup)" stroke="#3d290c"/><path d="M8 7h116" stroke="#f6e0a8" stroke-opacity=".7"/><path d="M30 31q36 3 72 0" stroke="#2a1a05" stroke-width="3" stroke-opacity=".6" fill="none"/></svg>`
-}
+const pull = () =>
+  '<svg class="first-pull" viewBox="0 0 132 34"><path d="M2 3q0-2 2-2h124q2 0 2 2v3q-4 26-40 27H42Q6 32 2 6z" fill="url(#first-brass)" stroke="#3d290c"/><path d="M8 7h116" stroke="#f6e0a8" stroke-opacity=".7"/><path d="M30 31q36 3 72 0" stroke="#2a1a05" stroke-width="3" stroke-opacity=".6" fill="none"/></svg>'
 
-function matchStyles(room: Room, tokens: Tokens): string {
-  /** The place on the plane of the bookcase front that is behind the flame. */
-  const place = (kind: 'wide' | 'narrow') => {
-    const { x, y, z } = MATCH[kind]
-    const { width, height } = PICTURES[kind].window
-    const view = kind === 'wide' ? { x: room.width / 2, height: room.height } : { x: Math.max(width / (width / 522) / 2, 261), height: (height / width) * 522 }
-    const middle = view.height / 2 - (view.height - room.height) * 0.36
-    const distance = view.height / 2 / Math.tan((tokens['scene.lens'] * Math.PI) / 360)
-    const share = distance / (distance - z)
-    return `left: calc(var(--x) + ${round(view.x + (x - view.x) * share)} * var(--s)); top: calc(var(--y) + ${round(room.height - (middle + (y - middle) * share))} * var(--s));`
-  }
-  return `${pictureStyles(room, tokens, 'match')}
-      html { background: #020303; }
-      .first-picture { transition: opacity 0.6s; animation: first-flare 0.7s ease-out; }
-      @keyframes first-flare { from { opacity: 0.25; } 35% { opacity: 1; filter: brightness(1.7); } to { filter: none; } }
-      .first-match { position: absolute; overflow: visible; width: 1px; height: 1px; ${place('wide')} }
-      ${narrowOf(room, tokens)} { .first-match { ${place('narrow')} } }
-      .first-fire { transform-origin: 0 6px; animation: first-flicker 1.7s ease-in-out infinite; transition: scale 0.16s ease-in, opacity 0.16s; }
-      .first-shine { animation: first-shine 1.1s ease-in-out infinite alternate; }
-      .first-stick { transition: opacity 0.7s 0.15s, translate 0.8s 0.1s ease-in; }
-      .first-smoke { opacity: 0; }
-      @keyframes first-flicker { 0%, 100% { transform: none; } 18% { transform: skewX(-3deg) scaleY(1.05); } 37% { transform: skewX(2deg) scale(0.97, 0.94); } 55% { transform: skewX(4deg) scaleY(1.08); } 78% { transform: skewX(-2deg) scale(1.03, 0.97); } }
-      @keyframes first-shine { from { opacity: 0.75; } to { opacity: 1; } }
-      @keyframes first-smoke { 0% { opacity: 0; transform: translateY(4px) scaleX(0.6); } 25% { opacity: 0.5; } 100% { opacity: 0; transform: translateY(-50px) scaleX(1.6); } }
-      #first:not([data-phase='load']) .first-picture { opacity: 0; }
-      :is([data-phase='lit'], [data-phase='desk'], [data-phase='dark'], [data-phase='list']) :is(.first-fire, .first-shine) { opacity: 0; scale: 0.3; animation: none; }
-      :is([data-phase='lit'], [data-phase='desk'], [data-phase='dark'], [data-phase='list']) .first-stick { opacity: 0; translate: 6px 60px; }
-      [data-phase='desk'] .first-stick { transition: opacity 0.2s; translate: none; }
-      :is([data-phase='lit'], [data-phase='dark']) .first-smoke { animation: first-smoke 1.3s ease-out; }
-      ${calm("#first :is(.first-picture, .first-fire, .first-shine, .first-smoke) { animation: none; scale: none; } #first .first-stick { translate: none; }")}`
-}
-
-function match(tokens: Tokens): string {
-  const light = tokens['color.light']
-  return `<svg class="first-match" viewBox="0 0 1 1"><defs><radialGradient id="first-shine"><stop stop-color="#ffc877" stop-opacity=".5"/><stop offset=".2" stop-color="#ff9d42" stop-opacity=".2"/><stop offset="1" stop-color="#ff8a2a" stop-opacity="0"/></radialGradient><linearGradient id="first-flame" x2="0" y2="1"><stop stop-color="#ff9a35" stop-opacity=".2"/><stop offset=".35" stop-color="#ffc564"/><stop offset=".72" stop-color="#fff2cf"/><stop offset=".92" stop-color="#ffb04e" stop-opacity=".8"/><stop offset="1" stop-color="#4f7fd0" stop-opacity=".5"/></linearGradient><linearGradient id="first-wood" x1="0" y1="0" x2=".3" y2="1"><stop stop-color="#17100b"/><stop offset=".13" stop-color="#2a1a10"/><stop offset=".2" stop-color="${light}"/><stop offset=".55" stop-color="#a8763f"/><stop offset="1" stop-color="#3a2210" stop-opacity="0"/></linearGradient></defs><circle class="first-shine" r="120" fill="url(#first-shine)"/><g class="first-stick"><path d="M-2.200 9.500L1.800 8L44 128l-4.500 1.500z" fill="url(#first-wood)"/><ellipse cy="8" rx="3.400" ry="4.600" fill="#1b110c" transform="rotate(-20 0 8)"/></g><path class="first-fire" d="M0-32C2-20 9.500-11 8.500 1C8 8.500 4 12 0 12S-8 8.500-8.500 1C-9-9-2-17 0-32z" fill="url(#first-flame)"/><path class="first-smoke" d="M0 2c-7-14 8-20 1-36s6-20 2-34" fill="none" stroke="#b9bcc2" stroke-width="3" stroke-linecap="round" stroke-opacity=".5"/></svg>`
-}
+/** A link to the page itself loads it again, also without a script. */
+const note = () =>
+  `<div class="first-note"><p>The library didn’t open.</p><noscript><style>#first .first-note { visibility: visible; animation: none; }</style><p>It needs JavaScript.</p></noscript><a href="">Try again</a></div>`

@@ -82,7 +82,6 @@ export class DeskObject implements Body {
   private readonly cover = new Spring(0, 0.001, { duration: tokens['motion.settle'].duration, bounce: 0 })
   private readonly notch = new Spring(NOTCHES[1], 0.02, tokens['motion.pull'])
   private readonly glow = new Spring(0, 0.004, { duration: tokens['motion.light'] / 1000, bounce: 0 })
-  private dark = 0
   private plan: DeskPlan | null = null
   private readonly listeners = new Map<PaperName, (place: PaperPlace) => void>()
   private onFace: (() => void) | null = null
@@ -300,13 +299,6 @@ export class DeskObject implements Body {
     this.start()
   }
 
-  /** @param share the part of the light of the desk that is missing, while the room is dark at the start */
-  setDark(share: number) {
-    if (this.dark === share) return
-    this.dark = share
-    this.apply()
-  }
-
   setVeiled(isVeiled: boolean) {
     this.veil.visible = isVeiled
   }
@@ -370,7 +362,7 @@ export class DeskObject implements Body {
     this.cap.position.y = FELT + CAP.lift * smooth(0, 0.3, cover) * (1 - smooth(0.7, 1, cover)) + 1.8 * smooth(0.7, 1, cover)
     this.knob.position.x = this.notch.value
     const { x, y, z, power } = LIGHT
-    this.light.intensity = power * Math.max(0, this.glow.value) * (1 - this.dark) * (x * x + y * y + z * z)
+    this.light.intensity = power * Math.max(0, this.glow.value) * (x * x + y * y + z * z)
   }
 
   /** One side of the card looks like the other one, so the second half of the turn starts at -90 degrees. */

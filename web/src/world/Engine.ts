@@ -312,7 +312,7 @@ export class Engine {
   tick(seconds: number) {
     this.frames++
     if (this.frames === SHOWN_FRAMES) this.onShown()
-    if (this.wasMoving) this.reportFrameTime(seconds * 1000)
+    if (this.wasMoving && !this.motor.isHurried) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
     this.motor.tick(this.wasMoving ? seconds : 1 / 60, this.wasMoving ? seconds * 1000 : 0)
     this.wasMoving = this.motor.isMoving
@@ -421,6 +421,11 @@ export class Engine {
       mesh.position.y = isEmpty ? 0 : rows * this.room.row - 0.3
     }
     this.changeShadows()
+  }
+
+  /** The shutter is in front of the room, so nobody sees its motions. */
+  setHidden(isHidden: boolean) {
+    this.motor.isHurried = isHidden
   }
 
   /** For the tests. */
