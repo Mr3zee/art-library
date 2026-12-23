@@ -97,6 +97,7 @@ const tidyUp = async (page: Page, book: { x: number; y: number }, sort: number) 
   await press(page, `tag-${String(sort)}`)
 }
 
+// Not `ALONE`: the check reads the pose of each drawn frame, so a slow machine gives fewer samples and no false contacts.
 for (const books of LIBRARIES) {
   const size = books === 0 ? 'a small library' : `${String(books)} books`
 

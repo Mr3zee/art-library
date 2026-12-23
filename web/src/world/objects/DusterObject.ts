@@ -300,8 +300,15 @@ export class DusterObject implements Body {
     // The duster comes straight off its hook, and it goes back only when it is in front of it.
     const isAtHook = Math.hypot(this.x.value - this.hook.x, this.y.value - this.hook.y) < NEAR_HOOK_MM
     if (this.state === 'hook') this.z.aim(isAtHook ? this.hook.z : this.depth)
+    else {
+      // A book can start its way after the duster has its depth.
+      this.depth = Math.max(this.depth, this.frontOf())
+      this.z.aim(this.depth)
+    }
     const isFree = this.state === 'hook' || this.z.value > CLEAR_Z
     for (const spring of isFree ? [this.x, this.y, this.z, this.angle, this.shown] : [this.z, this.shown]) isMoving = spring.step(seconds) || isMoving
+    // The hook stops the handle, so it can't swing into the wall.
+    if (this.z.value < this.hook.z) this.z.hold(this.hook.z, 0)
     isMoving ||= !isFree
     // The feathers are soft, so they stay behind the handle and swing after a stop.
     const sway = tokens['motion.sway'] * 1.8 * DEGREES

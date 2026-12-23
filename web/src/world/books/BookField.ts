@@ -309,7 +309,10 @@ export class BookField {
 
   /** The depth in front of all books that are on their way, or 0. */
   get front(): number {
-    return Math.max(0, ...[...this.actors.values()].filter((actor) => actor.mode !== 'shelf' && !actor.isBehindLanes && actor.mode !== 'crate' && actor.pose.z > actor.rest + OUT_MM).map(({ pose }) => pose.z + 30))
+    const depths = [...this.actors.values()]
+      .filter((actor) => actor.mode === 'hand' || actor.mode === 'flight')
+      .map((actor) => (actor.isRiding ? actor.pose.z : Math.max(actor.pose.z, actor.laneZ)) + 30)
+    return Math.max(0, ...depths)
   }
 
   /** The number of the board at a height. */
@@ -522,9 +525,11 @@ export class BookField {
       [...this.actors.values()].some((actor) => {
         if (!isAlone(actor)) return false
         if (actor.isComingOut) return true
+        // A book that is still in its row takes a lane in front of this group later.
+        if (actor.mode === 'flight' && actor.isBehind && !actor.hasLane) return false
         // The hand comes out first, unless a book of the last plan is still in front of it.
         if (actor.mode === 'hand') return !actor.isInLane && !this.isBehindRider(actor)
-        return !actor.isGiven && actor.order < shuffle.order
+        return (!actor.isGiven || (actor.isPassing && actor.lane < shuffle.lanes)) && actor.order < shuffle.order
       })
     shuffle.waited += seconds
     if (!isBlocked || (shuffle.waited > MAX_WAIT && !this.isPulledFirst(shuffle.order))) shuffle.time = seconds
@@ -571,6 +576,8 @@ export class BookField {
         if (isInWay) return 'wait'
         continue
       }
+      // A book that is still in its row takes its lane later, in front of the books that are out now.
+      if (actor.isClear && other.isBehind && !other.isComingOut && !other.hasLane) continue
       // A book in a lane nearer to the shelf is in the way, also when its flight is a later one.
       if (isAlone(other) && isAlone(actor) ? other.lane >= actor.lane : other.order >= actor.order) continue
       const isHeld = other.mode === 'hand'
@@ -785,13 +792,14 @@ export class BookField {
    */
   private takeLane(actor: Actor): boolean {
     const lanes = [...this.actors.values()].map((other) => {
-      if (other === actor || !other.isClear || other.isGivingWay) return 0
+      if (other === actor || other.isGivingWay || !(other.isClear || (other.hasLane && !(actor.hasLane && other.order > actor.order)))) return 0
       if (other.isRiding) return Math.ceil((other.pose.z - FRONT_MM) / LANE_MM)
       return isAlone(other) ? other.lane + 1 : 0
     })
     const least = Math.max(1, this.shuffle?.lanes ?? 0)
     const lane = Math.max(least, ...lanes)
-    if (lane > Math.max(least, MOST_LANES)) return false
+    // The other books wait for a book that is half out of its row, so it can go one lane further.
+    if (lane > Math.max(least, actor.isComingOut ? MOST_LANES + 1 : MOST_LANES)) return false
     if (actor.lane !== lane) actor.setLane(lane)
     return true
   }

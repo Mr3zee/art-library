@@ -938,6 +938,7 @@ Ways of the books (P-089):
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
   After three lanes, the next book waits in its row.
+- A book that is still in its row blocks no other book. It takes its lane when it starts, in front of the books that are out.
 - A book that waits in front of its gap goes a lane further out when another book must come out behind it.
 - `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.
 - A flying book has gates (`Gate` in `Actor.ts`). It goes into its gap only when the books beside the gap made room.

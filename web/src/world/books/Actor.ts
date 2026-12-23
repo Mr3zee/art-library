@@ -390,6 +390,18 @@ export class Actor {
     return !this.isRiding && this.flight?.legs[0]?.name === 'in' && this.flight.from === null
   }
 
+  /** The book has its lane and is on the way to it, also when it moved less than a millimeter. */
+  get hasLane(): boolean {
+    if (this.isClear) return false
+    return this.mode === 'hand' ? this.handZ.velocity !== 0 : this.flight?.legs[0]?.name === 'lane' && this.flight.from !== null
+  }
+
+  /** A given book is still on its way to the crate, in front of the shelves. */
+  get isPassing(): boolean {
+    const name = this.flight?.legs[0]?.name
+    return name === 'lane' || name === 'over'
+  }
+
   /** The book must come out of its row, but it can't yet. */
   get isBehind(): boolean {
     return !this.isClear && (this.mode === 'hand' || this.flight?.legs[0]?.name === 'lane')
