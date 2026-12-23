@@ -428,7 +428,8 @@ library, account IDs, sessions, the account that made a manual edition, and othe
   friends existed, so they must see this choice first.
 - The switches are the same for all friends. Rules for single friends need groups, and groups are a step to a
   social network.
-- When the owner hides the dates, the reads keep their order.
+- When the owner hides the dates, the reads keep their order. A read without a date (P-069) then looks the same as each other
+  read.
 
 ## Discovery and trust
 
@@ -1239,7 +1240,7 @@ What stays visible:
 
 - A friend who saw a book before the owner hid it can notice that it is gone.
 - With the dates off, the order of the reads and their number stay visible.
-- With the ratings or the reviews off, a missing value looks the same as a read without one.
+- With the dates, the ratings, or the reviews off, a hidden value looks the same as a missing one.
 
 `library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
 name, also when a friend can't see the change. `federation` reads the state of the friendship and this counter

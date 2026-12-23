@@ -295,6 +295,29 @@ abstract class VisitApiSuite : FriendsSuite() {
     }
 
     @Test
+    fun aMissingDateLooksLikeAHiddenDate() = test {
+        val book = add("A", review = "Good")
+        val read = person("ann") { library.getLibrary() }.items.first { it.id == book }.reads.single().id
+        suspend fun setDate(date: String?) = person("ann") { library.updateRead(read, ReadRequest(date, 29, "Good")) }
+
+        val dated = visit()
+        setDate(null)
+        val undated = visit(dated.version)
+        assertNotEquals(dated.version, undated.version)
+        assertEquals(listOf(VisitedRead(ratingQuarters = 29, review = "Good")), undated.library?.items?.single()?.reads)
+
+        switches(SharingSwitches.DEFAULT.copy(showDates = false))
+        val hidden = visit()
+        assertEquals(undated.library, hidden.library)
+        for (date in listOf("2024-05", "2025", null)) {
+            setDate(date)
+            assertEquals(hidden, visit())
+        }
+        switches(SharingSwitches.DEFAULT)
+        assertEquals(undated, visit())
+    }
+
+    @Test
     fun invisibleSwitchKeepsVersion() = test {
         add("A")
         val version = visit().version

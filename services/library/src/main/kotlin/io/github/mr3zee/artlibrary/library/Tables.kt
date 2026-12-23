@@ -12,7 +12,9 @@ import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.Expression
 import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
@@ -80,10 +82,14 @@ internal object ItemTable : Table("item") {
 internal object ReadTable : Table("read") {
     val id = uuid("id")
     val itemId = uuid("item_id")
-    val date = text("date")
+    val date = text("date").nullable()
     val ratingQuarters = short("rating_quarters").nullable()
     val review = text("review").nullable()
     val sequence = long("sequence").databaseGenerated()
+
+    /** The order of the reads of one item. All queries use it. Postgres has null first in a descending order without `NULLS LAST`. */
+    val newestFirst: Array<Pair<Expression<*>, SortOrder>> =
+        arrayOf(date to SortOrder.DESC_NULLS_LAST, sequence to SortOrder.DESC)
 }
 
 /** Reads data in one transaction. All queries of [block] see the data of the same moment, and they take no locks. */

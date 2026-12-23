@@ -414,7 +414,7 @@ All these routes need a session.
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND` |
-| `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
+| `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `POST /library/shelves` | `CreateShelfRequest` | 201 `CreateShelfResponse` | |
@@ -586,7 +586,7 @@ in `services/all-in-one`. The tests of `library` and `catalog` must check the ru
 - When several errors apply, the order is: session, values, IDs, state.
 - A login doesn't check the limits of the values. A value out of the limits returns
   `INVALID_CREDENTIALS`.
-- A blank optional text means "not set" and isn't an error: subtitle, publisher, date, language, ISBN,
+- A blank optional text means "not set" and isn't an error: subtitle, publisher, publication date, language, ISBN,
   cover key, invite code, review, and the query parameter `moveItemsTo`.
 
 ### Failed calls
@@ -645,7 +645,9 @@ list. The client applies it with `Library.with`.
 
 ### Order
 
-- Reads: newest date first. For equal dates, the read that was added last is first.
+- Reads: newest date first, then the reads without a date (P-085). For equal dates and for reads without a date, the read that
+  was added last is first. `ReadTable.newestFirst` has this order for all queries of `library`, and `newestDateFirst` in
+  `shared/domain` has it for the clients and the tidy-up.
 - Dates: a date without a month or a day is before the dates in the same year or month. The texts have
   the same order in Postgres with `COLLATE "C"`.
 - Custom statuses: the oldest is first.
@@ -772,7 +774,7 @@ Rules for the modules:
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
 | `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
-| `read` | Item, date, rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
+| `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status.

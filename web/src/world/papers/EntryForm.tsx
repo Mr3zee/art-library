@@ -54,7 +54,6 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
           aria-label="Date read"
           aria-describedby={`${id}-date`}
           aria-invalid={!!entry.dateProblem}
-          placeholder="May 2024"
           autoComplete="off"
           spellCheck={false}
           enterKeyHint="done"
@@ -69,7 +68,7 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
       </div>
       {/* The note keeps its line, so the lines below don't jump while the user types. A long problem takes one more. */}
       <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
-        {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, or a year')}
+        {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
       </p>
       <Stamps rating={entry.rating} model={model} onStamp={onStamp} />
       <div className="entry-review">

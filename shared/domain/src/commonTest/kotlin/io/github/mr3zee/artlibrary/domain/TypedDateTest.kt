@@ -6,9 +6,16 @@ import kotlin.test.assertIs
 import kotlin.test.assertTrue
 
 class TypedDateTest {
-    private fun read(text: String): String? = parseTypedDate(text).valueOrNull()?.toString()
+    /** Reads a text that means the same in each locale. */
+    private fun parse(text: String): Validation<PartialDate> {
+        val dayFirst = parseTypedDate(text, DateOrder.DAY_FIRST)
+        assertEquals(dayFirst, parseTypedDate(text, DateOrder.MONTH_FIRST), text)
+        return dayFirst
+    }
 
-    private fun problem(text: String): Validation.Invalid = assertIs<Validation.Invalid>(parseTypedDate(text), text)
+    private fun read(text: String): String? = parse(text).valueOrNull()?.toString()
+
+    private fun problem(text: String): Validation.Invalid = assertIs<Validation.Invalid>(parse(text), text)
 
     @Test
     fun readsTheYearFirst() {
@@ -39,12 +46,16 @@ class TypedDateTest {
     }
 
     @Test
-    fun rejectsADateWithTwoMeanings() {
-        val problem = problem("3/4/2015")
-        assertEquals(ValidationError.WRONG_FORMAT, problem.error)
-        assertEquals("This date has two meanings. Write the month as a word, for example 3 April 2015.", problem.message)
-        problem("3-4-2015")
-        for (text in listOf("0/5/2015", "5/0/2015", "0-5-2015")) assertEquals("This date doesn't exist.", problem(text).message)
+    fun readsADateWithTwoMeaningsInTheOrderOfTheLocale() {
+        for (text in listOf("3/4/2015", "3-4-2015", "03/04/2015", " 3 / 4 / 2015 ")) {
+            assertEquals("2015-04-03", parseTypedDate(text, DateOrder.DAY_FIRST).valueOrNull()?.toString(), text)
+            assertEquals("2015-03-04", parseTypedDate(text, DateOrder.MONTH_FIRST).valueOrNull()?.toString(), text)
+        }
+        // 12 is still a month.
+        assertEquals("2015-12-12", read("12/12/2015"))
+        assertEquals("2015-12-11", parseTypedDate("11/12/2015", DateOrder.DAY_FIRST).valueOrNull()?.toString())
+        assertEquals("2015-11-12", parseTypedDate("11/12/2015", DateOrder.MONTH_FIRST).valueOrNull()?.toString())
+        for (text in listOf("0/5/2015", "5/0/2015", "0-5-2015", "13/13/2015", "3/4/0000")) assertEquals("This date doesn't exist.", problem(text).message)
     }
 
     @Test
@@ -71,7 +82,7 @@ class TypedDateTest {
     fun rejectsOtherTexts() {
         assertEquals("Write a date.", problem(" ").message)
         val texts = listOf(
-            "15", "03/15", "14.03.15", "March", "March 15", "ma 2015", "summer 2015", "March April 2015",
+            "15", "03/15", "3/4/15", "14.03.15", "March", "March 15", "ma 2015", "summer 2015", "March April 2015",
             "14 15 March 2015", "2015 2016 March", "14x March 2015", "yesterday", "2015-03/14", "14.03-2015",
         )
         for (text in texts) assertEquals(ValidationError.WRONG_FORMAT, problem(text).error, text)
@@ -79,12 +90,12 @@ class TypedDateTest {
 
     @Test
     fun writesTheDateInWords() {
-        assertEquals("2015", parseTypedDate("2015").valueOrNull()?.toWords())
-        assertEquals("March 2015", parseTypedDate("3/2015").valueOrNull()?.toWords())
-        assertEquals("4 March 2015", parseTypedDate("2015-03-04").valueOrNull()?.toWords())
+        assertEquals("2015", parse("2015").valueOrNull()?.toWords())
+        assertEquals("March 2015", parse("3/2015").valueOrNull()?.toWords())
+        assertEquals("4 March 2015", parse("2015-03-04").valueOrNull()?.toWords())
         for (month in 1..12) {
             val date = assertIs<Validation.Valid<PartialDate>>(PartialDate.of(2015, month, 7)).value
-            assertTrue(parseTypedDate(date.toWords()) == Validation.Valid(date), date.toWords())
+            assertTrue(parse(date.toWords()) == Validation.Valid(date), date.toWords())
         }
     }
 }

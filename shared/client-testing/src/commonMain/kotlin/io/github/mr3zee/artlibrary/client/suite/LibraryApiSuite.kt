@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
+import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -18,6 +19,7 @@ import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -70,7 +72,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
     private suspend fun move(itemId: String, place: ItemPlace, index: Int): LibraryChange =
         library.moveItem(itemId, ItemTarget(place, index)).applied()
 
-    private suspend fun addRead(itemId: String, date: String, ratingQuarters: Int? = null, review: String? = null): String =
+    private suspend fun addRead(itemId: String, date: String?, ratingQuarters: Int? = null, review: String? = null): String =
         library.addRead(itemId, ReadRequest(date, ratingQuarters, review)).also { it.change.applied() }.readId
 
     // Items.
@@ -246,6 +248,49 @@ abstract class LibraryApiSuite : GatewaySuite() {
 
         library.updateRead(old, ReadRequest("2020-03")).applied()
         assertEquals(listOf(day, secondMarch, old, march, year), item(item).reads.map { it.id })
+    }
+
+    @Test
+    fun readWithoutADateIsTheOldest() = test {
+        val item = add()
+        val first = addRead(item, null, ratingQuarters = 40)
+        assertEquals(BookRead(first, date = null, ratingQuarters = 40), item(item).latestRead)
+        val second = addRead(item, null)
+        val old = addRead(item, "0001")
+        assertEquals(listOf(old, second, first), item(item).reads.map { it.id })
+
+        // A read that gets a date or loses it keeps its order of creation.
+        library.updateRead(first, ReadRequest("2020", review = "Good")).applied()
+        assertEquals(listOf(first, old, second), item(item).reads.map { it.id })
+        library.updateRead(old, ReadRequest()).applied()
+        assertEquals(listOf(first, old, second), item(item).reads.map { it.id })
+        library.updateRead(first, ReadRequest()).applied()
+        assertEquals(listOf(old, second, first), item(item).reads.map { it.id })
+        assertEquals(BookRead(first), item(item).reads.last())
+    }
+
+    /** All implementations have the order of this list. */
+    @Test
+    fun readsHaveOneOrder() = test {
+        class Expected(val id: String, val number: Int, var date: String?)
+
+        val random = Random(1)
+        // The year is before its months, and the month is before its days.
+        val dates = listOf(null, null, "2019-12-31", "2020", "2020-03", "2020-03-01", "2020-03-31", "2021")
+        val expected = mutableListOf<Expected>()
+        val item = add()
+        repeat(60) { step ->
+            val date = dates.random(random)
+            if (expected.size < 3 || random.nextInt(3) == 0) {
+                expected += Expected(addRead(item, date), number = step, date)
+            } else {
+                val read = expected.random(random)
+                read.date = date
+                library.updateRead(read.id, ReadRequest(date)).applied()
+            }
+            val order = expected.sortedWith(compareByDescending<Expected> { it.date.orEmpty() }.thenByDescending { it.number })
+            assertEquals(order.map { it.id to it.date }, item(item).reads.map { it.id to it.date }, "step $step")
+        }
     }
 
     @Test

@@ -306,7 +306,7 @@ private fun List<Uuid>.inserted(id: Uuid, index: Int): List<Uuid> {
 }
 
 private fun ReadValues.checked() = ReadValues(
-    date = PartialDate.parse(date).orInvalid().toString(),
+    date = date?.let { PartialDate.parse(it).orInvalid().toString() },
     ratingQuarters = ratingQuarters?.let { Rating.ofQuarters(it).orInvalid().quarters },
     review = validateReview(review).orInvalid().ifEmpty { null },
 )

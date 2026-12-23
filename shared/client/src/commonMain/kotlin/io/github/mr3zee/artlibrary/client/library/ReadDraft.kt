@@ -3,10 +3,11 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.client.Attempt
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
-import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Validation
+import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.toWords
 import io.github.mr3zee.artlibrary.domain.validateReview
@@ -19,27 +20,34 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
 internal data class ReadKey(val itemId: String, val readId: String?, val removedReadId: String? = null)
 
 /**
+ * @property date the text of the user. A blank text is a read without a date.
+ * @property startDate the date that the app wrote in a new line, or `null`
  * @property showsDateProblem the user left the date field or tried to save
  * @property attempt the last try to save a new line when its result is unknown
  */
 internal data class ReadInput(
     val date: String = "",
+    val startDate: String? = null,
     val rating: Rating? = null,
     val review: String = "",
     val showsDateProblem: Boolean = false,
     val attempt: Attempt<ReadRequest>? = null,
 ) {
     constructor(read: BookRead) : this(
-        date = PartialDate.parse(read.date).valueOrNull()?.toWords() ?: read.date,
+        date = read.partialDate?.toWords() ?: read.date.orEmpty(),
         rating = read.rating,
         review = read.review.orEmpty(),
     )
 
+    /** The user wrote nothing in the new line. It has only the date that it started with. */
+    val isUntouched: Boolean
+        get() = startDate != null && date == startDate && rating == null && review.isBlank() && attempt == null
+
     /** Returns `null` when a value isn't valid. */
-    fun toRequest(): ReadRequest? {
-        val date = parseTypedDate(date).valueOrNull() ?: return null
+    fun toRequest(order: DateOrder): ReadRequest? {
+        val date = optionalText(date)?.let { parseTypedDate(it, order).valueOrNull() ?: return null }
         val review = validateReview(review).valueOrNull() ?: return null
-        return ReadRequest(date.toString(), rating?.quarters, review.ifEmpty { null })
+        return ReadRequest(date?.toString(), rating?.quarters, review.ifEmpty { null })
     }
 }
 
@@ -48,7 +56,7 @@ internal data class ReadInput(
  *
  * @property readId the read that the line replaces, or `null` for a new read
  * @property date the text of the user
- * @property understoodDate the date in words, or `null` while the text isn't a date
+ * @property understoodDate the date in words, or `null` while the text is blank or isn't a date
  * @property dateProblem `null` until the user leaves the field or tries to save
  * @property reviewRemaining the number of characters that are left, or `null` when there are more than
  * [REMAINING_FROM]. A review that is too long has a negative number.
@@ -70,15 +78,15 @@ data class ReadDraft(
     }
 }
 
-internal fun ReadInput.toDraft(readId: String?, isSaving: Boolean): ReadDraft {
-    val parsedDate = parseTypedDate(date)
+internal fun ReadInput.toDraft(readId: String?, isSaving: Boolean, order: DateOrder): ReadDraft {
+    val parsedDate = optionalText(date)?.let { parseTypedDate(it, order) }
     val remaining = LibraryLimits.REVIEW_MAX_LENGTH - review.trim().length
     return ReadDraft(
         readId = readId,
         date = date,
         rating = rating,
         review = review,
-        understoodDate = parsedDate.valueOrNull()?.toWords(),
+        understoodDate = parsedDate?.valueOrNull()?.toWords(),
         dateProblem = (parsedDate as? Validation.Invalid)?.message?.takeIf { showsDateProblem },
         reviewRemaining = remaining.takeIf { it <= ReadDraft.REMAINING_FROM },
         reviewProblem = (validateReview(review) as? Validation.Invalid)?.message,

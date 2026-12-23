@@ -53,3 +53,6 @@ class PartialDate private constructor(val year: Int, val month: Int?, val day: I
         }
     }
 }
+
+/** The order of reads by their dates: the newest date first, and a read without a date after all others (P-085). */
+val newestDateFirst: Comparator<PartialDate?> = nullsLast(reverseOrder())

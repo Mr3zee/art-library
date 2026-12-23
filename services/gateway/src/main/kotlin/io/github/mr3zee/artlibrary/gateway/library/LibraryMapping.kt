@@ -59,7 +59,7 @@ internal fun Item.toApi() = LibraryItem(
 
 private fun Read.toApi() = BookRead(
     id = id,
-    date = content.date,
+    date = content.date.takeIf { content.presence.hasDate },
     ratingQuarters = content.ratingQuarters.takeIf { content.presence.hasRatingQuarters },
     review = content.review.takeIf { content.presence.hasReview },
 )
@@ -132,11 +132,11 @@ internal fun validPosition(index: Int): Int = validateIndex(index, size = Int.MA
 
 /** Checks and normalizes the values. */
 internal fun ReadRequest.toProto(): ReadContent {
-    val validDate = PartialDate.parse(date).orBadRequest().toString()
+    val validDate = date?.let { PartialDate.parse(it).orBadRequest().toString() }
     val validRating = ratingQuarters?.let { Rating.ofQuarters(it).orBadRequest().quarters }
     val validReview = validateReview(review).orBadRequest()
     return ReadContent {
-        date = validDate
+        validDate?.let { date = it }
         validRating?.let { ratingQuarters = it }
         if (validReview.isNotEmpty()) review = validReview
     }
