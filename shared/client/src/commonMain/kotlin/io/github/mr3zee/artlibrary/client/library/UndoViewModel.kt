@@ -19,6 +19,11 @@ class UndoViewModel(
         store.removeBook(itemId)
     }
 
+    /** Takes books back that the user added a moment ago: one book, or all books of a list. */
+    fun takeBack(itemIds: List<String>) {
+        store.takeBack(itemIds)
+    }
+
     fun undo() {
         store.undo()
     }

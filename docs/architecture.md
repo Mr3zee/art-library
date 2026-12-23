@@ -977,21 +977,46 @@ Papers in front of the reader:
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
   read. The inks change in the dark moment between the two lights.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
-- `UndoSlip` shows each removal, each move of a shelf by hand, and each problem of the view models. It lies beside the
+- `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
   after a new start of the graphics card too.
 - A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
+- `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
+  hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
+- `placeCard` (`catalogRect.ts`) puts the card on the upper edge of its drawer. In a narrow window, the camera first goes to
+  the part of the bookcase with the drawer. The choice of a shelf moves nothing. While the books of a list come out, the
+  card stands beside the opening of the drawer.
+- `CardSheet` builds the card with its thickness, the hole for the rod, and the thread into the drawer. All sizes of the
+  text come from `size.card-line`, the distance between two printed lines.
+- A card has two sides. `Paper.turnOver` turns it, and the text changes in the frame in which only the edge is visible.
+- No text can push a word off the card. A long text ends with dots, the names of the shelves scroll on their side of the card,
+  and lines without a book are on several cards with 3 lines each.
+- The text of a card is above the canvas, but books pass in front of the card. `Papers.uncover` cuts the outline of each
+  such book out of the text in each frame (`cutOut.ts`).
+- A push on the drawer, a click on the furniture or the wall, and Escape close the drawer. The view model keeps all texts.
+  Only "Tear it up" and "Another list" clear a card.
+- `useCatalog` connects the drawers, the cards, and the way of the new books. A drawer stays open until its card is down and
+  the last book is out of it or in it (`onDrawerFree`). The user can add one book while a list is on its way.
+- A book from a drawer has the legs `rise`, `forth`, `across`, and `in` (`Actor.emerge`), and `carry`, `above`, and `down` on
+  the way back (`Actor.store`). It takes a lane in front of the shelves like a book from the hand, so the gates of
+  `BookField.isOpen` keep it away from all other books. Only one book at a time is over a drawer.
+- The books of a list come one by one. When more than 10 books wait, the same motion plays up to 3 times faster. The books of
+  a list that is taken back do the same.
+- A book waits in the drawer for its cover for at most 1.2 seconds. Without a picture it has its cloth cover with the title.
+- `Travel` moves before all other motions of a frame (`Motor.lead`), so a book never is one frame behind its board.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
 Test hook:
 
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
-  pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail.
+  pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail, and
+  `failNextLookup` makes the next lookup or search fail.
 - `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
   returns its report. The volumes are oriented boxes around the drawn parts. The check has 120 samples for one second of
   motion and a tolerance of 0.5 mm. It ignores feathers, cords, and ribbons, the parts that the furniture hides, and the
   parts outside of the window. Without a test, nothing of it runs.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
+  `SCALE_PORT` gives the tests another port, so two worktrees can run them at the same time.
 
 ## Federation (milestone 2)
 

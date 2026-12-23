@@ -18,7 +18,7 @@ export function createPaper(width: number, height: number, rect: readonly [numbe
 const REFUSAL = 'You have read this book. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
 /** The length of the pins between the sign and the upper rail of the cart. */
-const PIN = 14
+const PIN = 7
 /** The sign comes near to the reader when it has something to say. */
 const NEAR = { scale: 1.9, z: 60 }
 
@@ -39,7 +39,7 @@ export class CartSign implements Body {
   constructor({ materials, room, cart, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.sign
-    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + 5 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
+    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + 10 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
     this.group.position.copy(this.rest)
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
