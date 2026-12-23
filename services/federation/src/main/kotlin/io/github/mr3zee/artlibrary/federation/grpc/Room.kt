@@ -5,7 +5,6 @@ package io.github.mr3zee.artlibrary.federation.grpc
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.presence
-import io.github.mr3zee.artlibrary.federation.grpc.Room
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
 import io.github.mr3zee.artlibrary.federation.grpc.split
 import io.github.mr3zee.artlibrary.federation.grpc.toShared
