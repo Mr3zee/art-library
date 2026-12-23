@@ -857,6 +857,9 @@ and is responsible for the user name.
 | Calls from one instance | 600 in 1 minute |
 | First pages of a library with a complete answer, for one friendship | 30 in 10 minutes |
 | Later pages of a library, for one friendship | 1,200 in 10 minutes |
+| Later pages that need the complete outline again, because the owner changed something, for one friendship | 30 in 10 minutes |
+| All pages of one visit, at the visitor | 64 million characters, and 200 for each item. An item counts as 100 characters more, and a read as 50. |
+| Small pages of one visit, at the visitor | 16. Then the pages must have 32,768 characters on average. |
 | Library reads with `unchanged`, for one friendship | 120 in 10 minutes |
 | Covers for one friendship | 300 in 1 minute |
 | Library pages at the same time, sent | 4 for one instance. 256 MiB of memory in total, but at most an eighth of the heap. Half of it for one registrable domain. A page that the reader doesn't take in 10 seconds ends. |
@@ -1170,6 +1173,14 @@ A library of any size comes in pages, so its size never stops a visit. A friend 
   error.
 - **Changes in the catalog:** the catalog has no counter. The token has the sum of the hashes of the editions that didn't leave yet. When an
   edition changed, the sum doesn't fit at the last page, and the visit starts again.
+- **The end of a visit:** the visitor's side has limits for all pages together, `VisitLimits` in `shared/domain`. They follow the number of items
+  in the first page. The token of the visitor's instance has the number of pages and their size. Above the size, the room is `TOO_LARGE`. An
+  honest instance fills its pages, so too many small pages are an error of the other instance, and the friend is `OFFLINE`. The client checks the
+  same limits, also for a friend on the same instance.
+- **Old tokens:** a friend can keep a token and use it after a change of the owner. Then each use needs the complete outline again. These reads have
+  their own limit for each friendship, and above it the answer is `RATE_LIMITED`. An honest visit needs one for each change.
+- **Items without an edition:** the token has only the last item that the friend got. So a change of an item that the catalog doesn't
+  have never ends a visit.
 - **The client** checks that the pages belong together. It removes an item with the ID of an earlier one. Only the client sees all
   pages.
 
@@ -1459,9 +1470,10 @@ This is the text for the self-hoster:
 |---|---|---|
 | **Malicious instance** asks for foreign data | Each read needs an active friendship with this instance. The covers go by item. | It can act as each of its own users and store what they can see. |
 | Malicious instance sends hostile data | Limits, checks of the structure, fallbacks for single values, text only | A book list with false data. It is the library of that instance. |
-| Malicious instance has a library without an end, or changes it all the time | At most 200,000 items, a limit for each page, and 3 starts of a visit. No service stores a visit. | The browser of the visitor holds all pages. Very long reviews can use its memory until the user leaves the room (D-058). |
+| Malicious instance has a library without an end, or changes it all the time | At most 200,000 items, a limit for each page, limits for the number and the size of all pages together, and 3 starts of a visit. No service stores a visit. | The browser of the visitor holds up to 104 million characters until the user leaves the room. |
 | Malicious instance answers slowly, or stops in a page | A time limit for each page, its own share of the memory, and pings on the connection | The visits to this instance fail. |
 | A friend measures the time of each page to find changes of hidden books | The bytes are the same with and without the change. | After a change that the friend can't see, the next page takes longer, because the service compares the version again. The friend learns that something changed at this time, and not what. |
+| A friend repeats an old token to find changes of hidden books, or to load the server | 30 comparisons in 10 minutes for each friendship | `RATE_LIMITED` shows that the owner changed something, as the time already does. 30 comparisons cost as much as 30 first pages. |
 | A friend asks again and again for the first page of a large library | 30 first pages in 10 minutes, and 4 reads of `library` at the same time | One first page of 200,000 items costs about 1 second of the database. |
 | Malicious instance selects internal addresses (SSRF) | The rules in [Safe connections](#safe-connections) | Requests to public addresses |
 | Malicious instance looks for books or photos of a visitor | Each cover comes from the owner's instance. The contract has no hash. | It sees which of its covers a visitor opens. |
@@ -2041,7 +2053,8 @@ Rules of this implementation:
 |---|---|
 | Hidden is equal to deleted, invisible and visible changes, the end of a friendship between two pages, the token, limits, large books | `SharedLibraryServiceTest` |
 | Each way to close a room, marks, errors without a signature, nothing stored | `RemoteVisitTest` |
-| Each error in the structure, and each fallback | `RemoteRoomTest` |
+| Each error in the structure, each fallback, and the end of a visit to a hostile instance | `RemoteRoomTest` |
+| The number of expensive reads for an old token, with the real `library` service | `RealLibraryTest` |
 | Files that aren't a small picture, data that isn't a part of the picture | `RemoteCoverTest` |
 | Changed frames, a hostile owner, a slow owner, a peer that doesn't read, a dead connection, 5 visits of 50,000 books at the same time with the heap of the default container | `TlsVisitTest` |
 | The rows of an older release after the migration V3 | `PeerMigrationTest` |
@@ -2063,13 +2076,13 @@ Security review 2 (F14) looks at these parts of F10:
 |---|---|
 | `SharedLibraryServiceImpl`, `OwnLibraries` | Does an error, a size, a time, or the end of a visit show a hidden book, a switch, or a change that the friend can't see? |
 | `findCover` | Do a hidden item, an unknown one, and one of another user take the same time in `library` too? `EqualWorkTest` compares only the statements of `federation`. |
-| `ReadLimits` | Does `RATE_LIMITED` show something? Only the friend of the record gets it. The limits are only in memory, so a restart resets them. |
+| `ReadLimits` | Does `RATE_LIMITED` show something? After an old token it shows a change, see the threats. Only the friend of the record gets it. The limits are only in memory, so a restart resets them. |
 | `PageTokens`, `PagePlace`, `RemotePlace` | Can a friend use a token for another friendship, another account, or another version? Does its size, a time, or an error show the sharing counter? |
 | The order of the checks in `readLibrary` | Does a page with a token show more to a stranger than a first page? |
 | `OwnLibraries.stateOf`, `LibraryMeasure.editionSum` | Can a visit have data of two versions? The sum isn't a protection against an owner who wants a wrong result: the owner can show anything. |
 | `memoryOfLibraryAnswer` | Is there a message that needs more memory than the estimate? The highest measured part is 0.96. |
 | `HeldAnswer`, `VisitMemory` | Is there a way to end a call that doesn't give the memory back, or gives it back before the objects are free? |
-| `VisitBuilder` in `shared/client` | Which false pages can a hostile instance give to the browser? Only the client compares the IDs of different pages. |
+| `VisitBuilder` in `shared/client` | Which false pages can a hostile instance give to the browser? Only the client compares the IDs of different pages. Do the limits in `VisitLimits` stop an honest visit? |
 | `Jpeg` | The content of the Huffman tables and of the scans goes to the browser without a check. |
 | `cleanName` and `cleanLines` | Which characters still make two names look equal? Look-alike letters and many marks on one letter stay. |
 | `withEndpointsOf`, `withKeys`, `acceptOffer` in `Peer.kt` | Can the owner of an offered key, or an old document, change the endpoints of the pinned key? |

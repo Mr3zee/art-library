@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.domain.AccountLimits
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 import io.github.mr3zee.artlibrary.domain.Rating
+import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.remote.RemotePage
 import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
 import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
@@ -94,9 +95,11 @@ class RemoteRoomTest {
         })
     }
 
-    private fun more(id: String, count: Int) = SharedItemReads {
+    private fun more(id: String, count: Int) = more(id, List(count) { SharedRead {} })
+
+    private fun more(id: String, reads: List<SharedRead>) = SharedItemReads {
         itemId = id
-        reads = List(count) { SharedRead {} }
+        this.reads = reads
     }
 
     private fun read(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null, known: ByteString? = null) =
@@ -163,7 +166,7 @@ class RemoteRoomTest {
         // One item on the shelf and three on the cart.
         val first = open(first(4, listOf(shelf("s", 1)), 3, next = token), batch(item("1", reads = List(400) { SharedRead {} })))
         val place = assertNotNull(first.next)
-        assertEquals(RemotePlace(version, 4, 1, 1, "1", 400, token), place)
+        assertEquals(RemotePlace(version, 4, 1, 1, "1", 400, pages = 1, size = 100L + "1Title".length + 400 * 50, token), place)
         assertEquals(place, RemotePlace.parse(place.toBytes()))
         fun next(token: ByteString? = this.token, change: SharedPageStart.Builder.() -> Unit = {}) = start {
             firstItem = 1
@@ -188,6 +191,47 @@ class RemoteRoomTest {
             "more reads of another item" to listOf(next(), batch(more = listOf(more("2", 1)))),
         )
         for ((name, messages) in broken) assertNull(read(*messages.toTypedArray(), place = place), name)
+    }
+
+    /** Reads pages until the visit fails. Each page is valid alone. */
+    private fun readUntilTheEnd(itemCount: Int, page: (index: Int) -> ReadSharedLibraryResponse): Pair<Int, RemotePage?> {
+        var place: RemotePlace? = null
+        var pages = 0
+        while (pages < 100_000) {
+            val start = if (place == null) first(itemCount, listOf(shelf("s", itemCount)), next = token) else start {
+                firstItem = place!!.sentItems
+                nextPageToken = token
+            }
+            val answer = read(start, page(pages), place = place)
+            if (answer !is RemotePage.Open) return pages to answer
+            place = answer.next
+            pages++
+        }
+        error("The visit has no end.")
+    }
+
+    /** An honest instance fills its pages. */
+    @Test
+    fun aVisitWithSmallPagesEnds() {
+        assertEquals(16 to null, readUntilTheEnd(200_000) { batch(item("$it")) })
+        // One read of 10,000 characters for each page.
+        val read = SharedRead { review = "x".repeat(10_000) }
+        val (pages, end) = readUntilTheEnd(200_000) { index ->
+            if (index % 1_000 == 0) batch(item("$index", reads = listOf(read))) else batch(more = listOf(more("${index - index % 1_000}", listOf(read))))
+        }
+        assertEquals(null, end)
+        assertTrue(pages in 17..30, "$pages")
+    }
+
+    @Test
+    fun aVisitWithFullPagesEndsAboveItsSize() {
+        val read = SharedRead { review = "x".repeat(10_000) }
+        val (pages, end) = readUntilTheEnd(200_000) { index -> batch(item("$index", reads = List(100) { read })) }
+        assertEquals(RemotePage.TooLarge, end)
+        assertEquals((VisitLimits.maxSize(200_000) / 1_005_000).toInt(), pages)
+        // The limit follows the number of items in the first page.
+        val (pagesOfFewItems) = readUntilTheEnd(100) { index -> batch(item("$index", reads = List(100) { read })) }
+        assertEquals((VisitLimits.maxSize(100) / 1_005_000).toInt(), pagesOfFewItems)
     }
 
     @Test

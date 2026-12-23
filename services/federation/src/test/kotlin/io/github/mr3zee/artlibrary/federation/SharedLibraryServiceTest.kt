@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
 import io.github.mr3zee.artlibrary.federation.remote.ReadLimits
 import io.github.mr3zee.artlibrary.federation.remote.RemotePage
 import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
+import io.github.mr3zee.artlibrary.federation.remote.SEND_TIME_LIMIT
 import io.github.mr3zee.artlibrary.federation.remote.SharedLibraryServiceImpl
 import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
@@ -21,6 +22,7 @@ import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -138,6 +140,41 @@ class SharedLibraryServiceTest {
                 owner.setBooks { books -> books.map { if (it.id == lost.id) it.copy(rating = number) else it } }
             }
             assertEquals(expected.map { it.bytes() }, pages().map { it.bytes() }, "check $number")
+        }
+    }
+
+    /** The friend never got the item without an edition, so its place must have no effect on the visit. */
+    @Test
+    fun aLostItemBetweenTwoPagesDoesNotEndTheVisit() = test {
+        val lost = List(2) { FakeBook() }
+        val books = List(3) { largeBook() }
+        app.catalog.missing += lost.map { it.editionId }
+        val all = listOf(books[0], lost[0], lost[1], books[1], books[2])
+        val changes = mapOf<String, () -> Unit>(
+            "hidden" to { owner.setBooks { list -> list.map { if (it in lost) it.copy(isHidden = true) else it } } },
+            "deleted" to { owner.setBooks { it - lost.toSet() } },
+            "moved" to { owner.setBooks { it - lost.toSet() + lost } },
+        )
+        for (maxItems in listOf(500, 1)) {
+            app.library.maxItemsOfPart = maxItems
+            owner.setBooks { all }
+            val expected = pages()
+            assertEquals(3, expected.size)
+            for ((name, change) in changes) {
+                owner.setBooks { all }
+                val token = page().token()
+                change()
+                assertEquals(expected[1].bytes(), page(token = token).bytes(), "$name, $maxItems items")
+                // The change comes after the page moved over the first lost item.
+                owner.setBooks { all }
+                val reads = AtomicInteger()
+                app.library.aroundRead = { read ->
+                    if (reads.incrementAndGet() == 2) change()
+                    read()
+                }
+                assertEquals(expected[1].bytes(), page(token = page().token().also { reads.set(0) }).bytes(), "$name during the page, $maxItems items")
+                app.library.aroundRead = { it() }
+            }
         }
     }
 
@@ -263,6 +300,10 @@ class SharedLibraryServiceTest {
         assertEquals("RATE_LIMITED", outcome(token = ByteString(1)))
         assertEquals("2 messages", outcome())
     }
+
+    /** The port for other instances uses this value. `TlsVisitTest` has the complete way in a slow test. */
+    @Test
+    fun theTimeToSendAPageIsTenSeconds() = assertEquals(10.seconds, SEND_TIME_LIMIT)
 
     /** A peer that doesn't take its page loses it after some seconds. Before that, it holds only the memory of one page. */
     @Test

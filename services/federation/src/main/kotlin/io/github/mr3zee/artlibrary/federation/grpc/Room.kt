@@ -5,6 +5,7 @@ package io.github.mr3zee.artlibrary.federation.grpc
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.remote.shownName
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
@@ -87,6 +88,10 @@ internal class LibraryPage(
             return bytes * COPIES + items.size * ITEM_OBJECT_BYTES + (reads + shelves) * READ_OBJECT_BYTES
         }
 
+    /** The size of the items by the rules of [VisitLimits]. */
+    val visitSize: Long
+        get() = items.sumOf { it.visitSize() } + continuedReads.sumOf { it.visitSize() }
+
     /** The messages of the page between two instances. The reads of a large item follow in `more_reads`. */
     fun batches(): List<SharedLibraryBatch> {
         val batches = mutableListOf<SharedLibraryBatch>()
@@ -122,6 +127,13 @@ internal class LibraryPage(
         })
     }
 }
+
+private fun SharedItem.visitSize(): Long {
+    val texts = edition.run { listOf(title, subtitle, publisher, publishDate, isbn13, language, sourceKey.key) + authors + cover.dominantColors }
+    return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.visitSize() }
+}
+
+private fun SharedRead.visitSize(): Long = 0L + VisitLimits.READ_SIZE + date.length + review.length
 
 /** @param bytesBefore the bytes next to the reads in the first part */
 private fun List<SharedRead>.chunkedByBytes(bytesBefore: Int): List<List<SharedRead>> {
@@ -190,8 +202,9 @@ internal suspend fun measure(
     hashesOf: suspend (editionIds: List<String>) -> Map<String, ByteArray>,
 ): LibraryMeasure {
     val count = outline.itemHashes.size / HASH_BYTES
-    val editionIds = outline.editionIds.toByteArray()
-    val itemHashes = outline.itemHashes.toByteArray()
+    // The two values have 6.4 MB for the largest library, so the loop copies only the bytes of one item.
+    val editionIds = outline.editionIds
+    val itemHashes = outline.itemHashes
     val statusNumbers = outline.customStatusNumbers
     val hasCart = outline.presence.hasCartItemCount
     val endOfList = (outline.shelves.map { it.itemCount } + outline.cartItemCount).runningReduce(Int::plus)
@@ -201,7 +214,7 @@ internal suspend fun measure(
     var sum = 0L
     var list = 0
     for (part in (0 until count).chunked(MAX_EDITIONS_PER_CALL)) {
-        val ids = part.map { Uuid.fromByteArray(editionIds.copyOfRange(it * HASH_BYTES, (it + 1) * HASH_BYTES)).toString() }
+        val ids = part.map { Uuid.fromByteArray(editionIds.toByteArray(it * HASH_BYTES, (it + 1) * HASH_BYTES)).toString() }
         val editions = hashesOf(ids)
         for ((index, id) in part.zip(ids)) {
             while (index >= endOfList[list]) list++
@@ -209,7 +222,7 @@ internal suspend fun measure(
             shownOfList[list]++
             val status = statusNumbers[index].toInt()
             if (status > 0) usedStatuses[status - 1] = true
-            items.update(itemHashes, index * HASH_BYTES, HASH_BYTES)
+            items.update(itemHashes.toByteArray(index * HASH_BYTES, (index + 1) * HASH_BYTES))
             items.update(edition)
             sum += sumPart(edition)
         }

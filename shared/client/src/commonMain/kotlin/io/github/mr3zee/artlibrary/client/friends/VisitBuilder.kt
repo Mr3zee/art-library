@@ -4,8 +4,10 @@ import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.domain.VisitLimits
 
 /**
  * Puts the pages of one visit together. The gateway checks each page alone and stores nothing about a visit. So only this class sees all pages of an
@@ -13,6 +15,12 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
  */
 internal class VisitBuilder(private val first: VisitPage) {
     private val items = first.items.toMutableList()
+    private var pages = 1
+    private var size = first.size()
+
+    /** All pages together have more than the first page allows. */
+    val isTooLarge: Boolean get() = size > VisitLimits.maxSize(first.room?.itemCount ?: 0)
+    val allowsNextPage: Boolean get() = VisitLimits.allowsNextPage(pages, size)
 
     /** Returns `false` for a page that doesn't follow the pages before. */
     fun add(page: VisitPage): Boolean {
@@ -23,6 +31,8 @@ internal class VisitBuilder(private val first: VisitPage) {
             items += last.copy(reads = last.reads + page.continuedReads)
         }
         items += page.items
+        pages++
+        size += page.size()
         return true
     }
 
@@ -51,6 +61,17 @@ internal class VisitBuilder(private val first: VisitPage) {
         )
         return VisitResponse(first.version, library)
     }
+
+    private fun VisitPage.size(): Long = items.sumOf { it.size() } + continuedReads.sumOf { it.size() }
+
+    private fun VisitedItem.size(): Long {
+        val texts = edition.run {
+            listOfNotNull(title, subtitle, publisher, publishDate, isbn13, language, sourceKey?.key) + authors + cover?.dominantColors.orEmpty()
+        }
+        return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.size() }
+    }
+
+    private fun VisitedRead.size(): Long = 0L + VisitLimits.READ_SIZE + (date?.length ?: 0) + (review?.length ?: 0)
 
     private fun VisitedItem.withKnownStatus(statuses: Set<String>): VisitedItem {
         val custom = status as? StatusRef.Custom ?: return this

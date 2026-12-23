@@ -99,20 +99,25 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         return PageRead.Changed
     }
 
-    /** Reads only the items of this page, when the owner changed nothing since the last page. */
-    suspend fun nextPage(owner: Owner, place: PagePlace): PageRead = readPage(owner, place, header = null)
+    /**
+     * Reads only the items of this page, when the owner changed nothing since the last page.
+     *
+     * @param beforeComparison runs before each read of the complete outline. It can fail.
+     */
+    suspend fun nextPage(owner: Owner, place: PagePlace, beforeComparison: () -> Unit = {}): PageRead =
+        readPage(owner, place, header = null, beforeComparison)
 
-    private suspend fun readPage(owner: Owner, start: PagePlace, header: SharedLibraryHeader?): PageRead {
+    private suspend fun readPage(owner: Owner, start: PagePlace, header: SharedLibraryHeader?, beforeComparison: () -> Unit = {}): PageRead {
         val builder = PageBuilder(start, header)
         var tries = 0
         while (!builder.isComplete) {
-            val part = findInBackend { libraryReads.withPermit { sharing.getSharedItems(itemsAfter(owner, builder.place)) } }
+            val part = findInBackend { libraryReads.withPermit { sharing.getSharedItems(itemsAfter(owner, builder)) } }
                 ?: return PageRead.NoOwner
             if (part.sharingCounter != builder.place.counter) {
                 if (++tries == MAX_TRIES) return PageRead.Changed
                 // The outline can be newer than these items, so the loop reads them again.
-                builder.place = when (val current = findCurrent(owner, builder.place)) {
-                    is Current.Same -> current.place
+                when (val current = findCurrent(owner, builder.place, beforeComparison)) {
+                    is Current.Same -> builder.continueAt(current.place)
                     is Current.Other -> return if (current.state == SnapshotState.NO_OWNER) PageRead.NoOwner else PageRead.Changed
                 }
                 continue
@@ -127,10 +132,10 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         return PageRead.Open(builder.toPage(), next)
     }
 
-    private fun itemsAfter(owner: Owner, place: PagePlace) = GetSharedItemsRequest {
+    private fun itemsAfter(owner: Owner, builder: PageBuilder) = GetSharedItemsRequest {
         accountId = owner.id.toString()
-        place.lastItem?.let { afterItemId = it.toString() }
-        place.readsOfLastItem?.let { readsOfItem = it }
+        builder.lastReadItem?.let { afterItemId = it.toString() }
+        builder.place.readsOfLastItem?.let { readsOfItem = it }
     }
 
     private sealed interface Current {
@@ -142,7 +147,8 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
      * Finds the version of the visit at the current counter. The counter also changes for data that the friend can't see, so only the version
      * counts.
      */
-    private suspend fun findCurrent(owner: Owner, place: PagePlace): Current {
+    private suspend fun findCurrent(owner: Owner, place: PagePlace, beforeComparison: () -> Unit): Current {
+        beforeComparison()
         val outline = when (val read = readOutline(owner.id)) {
             OutlineRead.NoOwner -> return Current.Other(SnapshotState.NO_OWNER)
             // A library that is too large now has another version too.
@@ -158,14 +164,16 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
     /**
      * Tells if the friend can still get the version of [place]. One read covers all changes before it. The loop compares again, because the
      * owner can change something during the read.
+     *
+     * @param beforeComparison runs before each read of the complete outline. It can fail.
      */
-    suspend fun stateOf(owner: Owner, place: PagePlace): SnapshotState {
+    suspend fun stateOf(owner: Owner, place: PagePlace, beforeComparison: () -> Unit = {}): SnapshotState {
         var current = place
         repeat(MAX_TRIES) {
             val answer = findInBackend { sharing.getSharingCounter(GetSharingCounterRequest { accountId = owner.id.toString() }) }
                 ?: return SnapshotState.NO_OWNER
             if (answer.sharingCounter == current.counter) return SnapshotState.CURRENT
-            when (val found = findCurrent(owner, current)) {
+            when (val found = findCurrent(owner, current, beforeComparison)) {
                 is Current.Same -> current = found.place
                 is Current.Other -> return found.state
             }
@@ -182,9 +190,23 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         private val continuedReads = mutableListOf<SharedRead>()
         private val items = mutableListOf<SharedItem>()
         var place = start
+            private set
+
+        /**
+         * The last item in the parts, also without an edition. Only [place] goes into the token: the owner can hide or delete an item without an
+         * edition, and the friend must not see an effect.
+         */
+        var lastReadItem = start.lastItem
+            private set
         val hasContent: Boolean get() = continuedReads.isNotEmpty() || items.isNotEmpty()
         var isComplete = start.isAtEnd
             private set
+
+        /** Continues after the last item that the friend gets. The items after it can be different now. */
+        fun continueAt(place: PagePlace) {
+            this.place = place
+            lastReadItem = place.lastItem
+        }
 
         /** A part can have only items without an edition. Then the page needs the next part too. */
         suspend fun add(part: GetSharedItemsResponse, readEditions: suspend (List<String>) -> Map<String, Edition>) {
@@ -214,7 +236,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
         private fun add(item: LibraryItem, edition: Edition?, hasMoreReads: Boolean): Boolean {
             val id = Uuid.parse(item.id)
             if (edition == null) {
-                place = place.copy(lastItem = id, readsOfLastItem = null)
+                lastReadItem = id
                 return true
             }
             val sharedEdition = edition.toShared()
@@ -224,6 +246,7 @@ internal class OwnLibraries(private val sharing: SharingService, private val cat
                 return false
             }
             items += shared
+            lastReadItem = id
             place = place.copy(
                 lastItem = id,
                 readsOfLastItem = if (hasMoreReads) item.reads.size else null,

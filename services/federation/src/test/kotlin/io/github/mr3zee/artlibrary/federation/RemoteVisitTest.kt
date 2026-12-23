@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.federation
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
@@ -322,6 +323,18 @@ class RemoteVisitTest {
         assertEquals(RoomClosedReason.OFFLINE, ann.page(friendId, token = token).closed())
         network.changeLibrary = { it }
         assertNull(ann.page(friendId, token = token).closed())
+    }
+
+    /** It sends one item in each page, and never a last page. */
+    @Test
+    fun aVisitToAHostileInstanceEnds() = test {
+        b.library.maxItemsOfPart = 1
+        owner.setBooks { List(100) { FakeBook() } }
+        val before = reads()
+        val visit = visit()
+        assertEquals(RoomClosedReason.OFFLINE, visit.closed())
+        assertEquals(VisitLimits.FREE_PAGES, visit.pages.size)
+        assertEquals(VisitLimits.FREE_PAGES + 1, reads() - before)
     }
 
     private suspend fun TestNetwork.record(call: suspend () -> Unit): List<ReadSharedLibraryResponse> {

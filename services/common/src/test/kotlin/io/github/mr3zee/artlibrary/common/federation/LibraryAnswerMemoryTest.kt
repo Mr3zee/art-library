@@ -150,6 +150,14 @@ class LibraryAnswerMemoryTest {
         assertTrue(memory <= FederationLimits.PAGE_MEMORY, "$memory")
     }
 
+    /** The client uses the limits of [FederationLimits.of]. */
+    @Test
+    fun theLimitOfOnePageIsInUse() {
+        val limits = FederationLimits.of(FederationLimits.READ_LIBRARY)
+        assertEquals(14 * MIB, limits.answerMemory)
+        assertEquals(memoryOfLibraryAnswer(ByteArray(0)), limits.memoryOf(ByteArray(0)))
+    }
+
     /** Only the objects break the limit here: 30,000 items have 60 kB. */
     @Test
     fun countsTheObjectsAndNotOnlyTheBytes() {

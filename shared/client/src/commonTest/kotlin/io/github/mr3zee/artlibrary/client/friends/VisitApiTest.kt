@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.domain.VisitLimits
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -93,6 +94,38 @@ class VisitApiTest {
             assertFailsWith<GatewayException> { api.visit("f") }
             assertEquals(6, api.requests.size)
         }
+    }
+
+    /** Each page is valid, and none is the last one. */
+    private class EndlessPages(private val itemCount: Int, private val content: (page: Int) -> List<VisitedItem>) : VisitApi {
+        var pages = 0
+        private var items = 0
+
+        private fun page(room: VisitedRoom?): VisitPage {
+            val content = content(pages++)
+            return VisitPage("v", room, firstItem = items, items = content, nextPage = "p").also { items += content.size }
+        }
+
+        override suspend fun firstPage(friendId: String, knownVersion: String?) =
+            page(VisitedRoom("Kim", listOf(VisitedShelf("s", "Shelf", itemCount)), itemCount = itemCount))
+
+        override suspend fun nextPage(friendId: String, page: String) = page(room = null)
+    }
+
+    private suspend fun assertTooLarge(api: VisitApi) =
+        assertEquals(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, assertFailsWith<GatewayException> { api.visit("f") }.error?.code)
+
+    /** The visit doesn't start again: the other instance does the same each time. */
+    @Test
+    fun aVisitWithoutAnEndFails() = runTest {
+        val small = EndlessPages(200_000) { listOf(item("$it")) }
+        assertTooLarge(small)
+        assertEquals(VisitLimits.FREE_PAGES + 1, small.pages)
+
+        val review = "x".repeat(10_000)
+        val large = EndlessPages(1_000) { page -> listOf(VisitedItem("$page", VisitedEdition(""), reads = List(100) { VisitedRead(review = review) })) }
+        assertTooLarge(large)
+        assertEquals((VisitLimits.maxSize(1_000) / 1_005_000).toInt() + 1, large.pages)
     }
 
     /** Only the client sees all pages. The user interface needs different IDs. */

@@ -17,6 +17,7 @@ dependencies {
     testFixturesApi(projects.services.common)
 
     testImplementation(testFixtures(projects.services.common))
+    testImplementation(projects.services.library)
     testImplementation(libs.flyway.core)
     testImplementation(libs.logback.classic)
     testImplementation(libs.opentelemetry.sdk.testing)

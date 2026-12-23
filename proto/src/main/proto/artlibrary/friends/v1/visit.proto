@@ -111,8 +111,8 @@ enum RoomClosedReason {
   ROOM_CLOSED_REASON_OFFLINE = 3;
   // The two instances have no common version of the contract.
   ROOM_CLOSED_REASON_INCOMPATIBLE = 4;
-  // The library is above the largest size of a visit: 200,000 items, 2,000 shelves, 100 statuses, or 1,000 reads of one item. A
-  // retry doesn't help.
+  // The library is above the largest size of a visit: 200,000 items, 2,000 shelves, 100 statuses, or 1,000 reads of one item.
+  // Or all pages together have more than 64 million characters and 200 for each item. A retry doesn't help.
   ROOM_CLOSED_REASON_TOO_LARGE = 5;
   // The visible data changed during the visit. The client starts again with the first page, at most three times in total.
   ROOM_CLOSED_REASON_CHANGED = 6;

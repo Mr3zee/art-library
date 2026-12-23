@@ -168,7 +168,7 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Call | Limit |
 |---|---|
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
-| All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
+| All calls to the services in one request | 13 seconds after the start of the request, 55 seconds for the upload of a cover, or 32 seconds for a page of a visit |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
 | Browser to gateway, for one page of a visit | 35 seconds |
 | Gateway to `federation`, for one page of a visit | 32 seconds |

@@ -54,10 +54,17 @@ internal class ReadLimits(nanoTime: () -> Long = System::nanoTime) {
     private val complete = RateLimiter<Friendship>(COMPLETE_READS, 10.minutes, nanoTime = nanoTime)
     private val unchanged = RateLimiter<Friendship>(UNCHANGED_READS, 10.minutes, nanoTime = nanoTime)
     private val pages = RateLimiter<Friendship>(PAGES, 10.minutes, nanoTime = nanoTime)
+    private val comparisons = RateLimiter<Friendship>(COMPARISONS, 10.minutes, nanoTime = nanoTime)
     private val covers = RateLimiter<Friendship>(COVERS, 1.minutes, nanoTime = nanoTime)
 
     /** Counts a page after the first one. */
     fun countPage(friendship: Friendship) = check(pages, friendship)
+
+    /**
+     * Counts a read of the complete outline for a later page. Only a change of the owner needs one. Without this limit, a friend can keep an old
+     * token and get as many expensive reads as pages.
+     */
+    fun countComparison(friendship: Friendship) = check(comparisons, friendship)
 
     /** Counts the first page before its work. With a known version, it counts as one with the answer `unchanged` at first. */
     fun countRead(friendship: Friendship, hasKnownVersion: Boolean) = check(if (hasKnownVersion) unchanged else complete, friendship)
@@ -82,6 +89,9 @@ internal class ReadLimits(nanoTime: () -> Long = System::nanoTime) {
 
         /** The largest library has at least 400 pages. */
         const val PAGES = 1_200
+
+        /** The same work as the first pages. */
+        const val COMPARISONS = COMPLETE_READS
 
         /** Half of the calls that one instance has. */
         const val COVERS = 300
@@ -143,11 +153,13 @@ internal class SharedLibraryServiceImpl(
             null
         }
         memory.reserve(caller.domain.registrable) { reservation ->
-            val read = if (place != null) libraries.nextPage(owner, place) else libraries.firstPage(owner, knownVersion)
+            // The limit for first pages counts the comparisons of a first page.
+            val beforeComparison = { if (place != null) limits.countComparison(friendship) }
+            val read = if (place != null) libraries.nextPage(owner, place, beforeComparison) else libraries.firstPage(owner, knownVersion)
             if (place == null && knownVersion != null && read is OwnLibraries.PageRead.Open) limits.changeToComplete(friendship)
             suspend fun checkAgain(place: PagePlace) {
                 reader.checkAgain(allowed)
-                when (libraries.stateOf(owner, place)) {
+                when (libraries.stateOf(owner, place, beforeComparison)) {
                     SnapshotState.CURRENT -> Unit
                     SnapshotState.CHANGED -> throw FederationException(FederationError.ABORTED)
                     SnapshotState.NO_OWNER -> throw FederationException(FederationError.NOT_FRIENDS)

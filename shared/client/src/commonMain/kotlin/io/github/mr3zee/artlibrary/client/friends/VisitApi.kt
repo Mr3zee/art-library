@@ -1,9 +1,11 @@
 package io.github.mr3zee.artlibrary.client.friends
 
+import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.domain.VisitLimits
 
 /** The number of times that [VisitApi.visit] starts with the first page. */
 private const val MAX_STARTS = 3
@@ -32,7 +34,8 @@ interface VisitApi {
 
     /**
      * Gets all pages, one after the other. When the library changes between two pages, it starts again, at most [MAX_STARTS] times
-     * in all. Then it fails with [ApiErrorCode.FRIEND_LIBRARY_CHANGED].
+     * in all. Then it fails with [ApiErrorCode.FRIEND_LIBRARY_CHANGED]. Above the limits of [VisitLimits], it fails at once with
+     * [ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE].
      *
      * @param onPage runs after each page. A page with [VisitPage.firstItem] 0 is the start of a visit, also after a change. Each
      *   page confirms the friendship, so a large library can take longer than an open room may stay without a confirmation.
@@ -59,10 +62,17 @@ private suspend fun VisitApi.readAllPages(friendId: String, knownVersion: String
     if (first.room == null) return VisitResponse(first.version)
     var next = first.nextPage
     while (next != null) {
+        if (!visit.allowsNextPage) tooLarge()
         val page = nextPage(friendId, next)
         if (!visit.add(page)) return null
+        if (visit.isTooLarge) tooLarge()
         onPage(page)
         next = page.nextPage
     }
     return visit.build()
+}
+
+private fun tooLarge(): Nothing {
+    val message = "This library is too large for a visit."
+    throw GatewayException(message, 409, ApiError(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, message))
 }

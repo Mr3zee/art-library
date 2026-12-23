@@ -64,8 +64,8 @@ internal class PageTokens {
  * @property counter the sharing counter at which the library had [libraryVersion]
  * @property libraryVersion the version of `library`. It covers the items without an edition too, and a friend doesn't see them.
  * @property version the version that the friend gets
- * @property lastItem the last item of the pages before, or `null` before the first item
- * @property readsOfLastItem the number of its reads in the pages before, or `null` for all
+ * @property lastItem the last item that the friend got, or `null` before the first item
+ * @property readsOfLastItem the number of its reads that the friend got, or `null` for all
  * @property sentItems the number of items in the pages before
  * @property editionSum the rest of [LibraryMeasure.editionSum]
  */

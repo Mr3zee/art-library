@@ -69,7 +69,7 @@ enum class ApiErrorCode {
     FRIEND_OFFLINE,
     /** The instance of the friend needs an update, or the own one. */
     FRIEND_INCOMPATIBLE,
-    /** The library of the friend is too large for a visit: more than 200,000 books. A retry doesn't help. */
+    /** The library of the friend is too large for a visit: more than 200,000 books, or far more text than a real library has. A retry doesn't help. */
     FRIEND_LIBRARY_TOO_LARGE,
     /** The library changed between two pages of a visit. Start again with the first page. */
     FRIEND_LIBRARY_CHANGED,

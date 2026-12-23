@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.federation.remote
 
+import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
 import io.github.mr3zee.artlibrary.federation.grpc.bytesOf
@@ -30,7 +31,7 @@ internal sealed interface RemotePage {
     /** The visitor sees the current version already. */
     class Unchanged(val version: ByteString) : RemotePage
 
-    /** The library is above the largest size of a visit. */
+    /** The library, or all pages of the visit together, are above the largest size. */
     data object TooLarge : RemotePage
 
     /**
@@ -47,6 +48,8 @@ internal sealed interface RemotePage {
  * @property cartStart the index of the first item on the cart
  * @property lastItem the last item of the pages before
  * @property readsOfLastItem the number of its reads in the pages before
+ * @property pages the number of pages before
+ * @property size their size by the rules of [VisitLimits]
  * @property token the token of the other instance
  */
 internal data class RemotePlace(
@@ -56,6 +59,8 @@ internal data class RemotePlace(
     val sentItems: Int,
     val lastItem: String,
     val readsOfLastItem: Int,
+    val pages: Int,
+    val size: Long,
     val token: ByteString,
 ) {
     fun toBytes(): ByteArray = bytesOf {
@@ -65,6 +70,8 @@ internal data class RemotePlace(
         writeInt(sentItems)
         writeUTF(lastItem)
         writeInt(readsOfLastItem)
+        writeInt(pages)
+        writeLong(size)
         writeShort(token.size)
         write(token.toByteArray())
     }
@@ -78,6 +85,8 @@ internal data class RemotePlace(
                 sentItems = readInt(),
                 lastItem = readUTF(),
                 readsOfLastItem = readInt(),
+                pages = readInt(),
+                size = readLong(),
                 token = ByteString(readNBytes(readUnsignedShort())),
             )
         }
@@ -163,7 +172,11 @@ internal fun readRemotePage(
         items = content.items.mapIndexed { index, (item, reads) -> item.cleaned(isOnCart = start.firstItem + index >= cartStart, reads) },
         hasNext = token != null,
     )
-    val next = token?.let { RemotePlace(start.version, itemCount, cartStart, sentItems, content.lastItem, content.readsOfLastItem, it) }
+    val pages = (place?.pages ?: 0) + 1
+    val size = (place?.size ?: 0) + page.visitSize
+    if (size > VisitLimits.maxSize(itemCount)) return RemotePage.TooLarge
+    if (token != null && !VisitLimits.allowsNextPage(pages, size)) return null
+    val next = token?.let { RemotePlace(start.version, itemCount, cartStart, sentItems, content.lastItem, content.readsOfLastItem, pages, size, it) }
     return RemotePage.Open(page, next)
 }
 

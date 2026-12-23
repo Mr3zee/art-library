@@ -308,11 +308,14 @@ class TlsVisitTest {
             b.site.otherPort = it.port
             a.service.contact.closeConnections()
             val libraries = b.service.contact.sharedLibraries
+            // The time limit of the call is 30 seconds, and the owner gives up long before it.
             coroutineScope {
+                val start = TimeSource.Monotonic.markNow()
                 val stuck = async { visit().closed() }
                 withTimeout(20.seconds) { while (libraries.heldMemoryMib == 0) delay(10.milliseconds) }
                 delay(5.seconds)
                 assertTrue(libraries.heldMemoryMib > 0, "The stream must wait for the peer")
+                withTimeout(20.seconds - start.elapsedNow()) { while (libraries.heldMemoryMib > 0) delay(100.milliseconds) }
                 assertEquals(RoomClosedReason.OFFLINE, stuck.await())
             }
             withTimeout(40.seconds) { while (libraries.heldMemoryMib > 0) delay(200.milliseconds) }
