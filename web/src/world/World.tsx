@@ -86,10 +86,7 @@ export default function World() {
       engine?.objects.desk.pushCard()
     },
     onHome: (item) => {
-      // The mirror is active again after the next render.
-      requestAnimationFrame(() => {
-        focus.focusItem(item)
-      })
+      focus.focusNewItem(item)
     },
     toggleSound: () => {
       settingsModel.toggleSound()

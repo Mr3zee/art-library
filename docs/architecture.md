@@ -1036,7 +1036,8 @@ First picture (P-102):
 Ways of the books (P-089):
 
 - A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the known motions. The
-  stress tests check random actions: `scale/stress.spec.ts` in the browser, and `headless/stress.test.ts` in Node.
+  stress tests check random actions: `scale/stress.spec.ts` in the browser, and `headless/stress.test.ts` in Node. A
+  failure names the library, the seed, and the round.
 - A book comes straight out of its row, passes in a lane in front of the shelf, and goes straight into its gap.
 - `planShuffle` in `shuffle.ts` gives the lanes to books that change their places together. Two books share a lane only
   when their ways don't meet. For many lanes, the books go in rounds. A book to or from a hidden board goes straight up or
@@ -1049,6 +1050,15 @@ Ways of the books (P-089):
 - The things in front of the shelves take turns: the books, the doors of the hidden boards, the labels, the duster, and the
   index cards. An index card comes out of its drawer and goes back only when nothing else moves there. When books move, the
   cards that are out come in front of all lanes, at the same place on the window (`Papers.makeWay`).
+- The duster goes to its hook or leaves it only while no book is in the hand. A book opens only while the duster is on its
+  hook.
+- The doors of the hidden boards open for a new shelf only after each new book has left its drawer.
+- When the user moves the shelves away from the place of a new book, the shelves show this place until the book is there,
+  and then they go back (`Engine.detours`).
+- An index card on its drawer stays at its place in the room while the camera goes down to the front desk.
+- When the reader signs out, each book goes to its place first. Then the shelves leave with their books. A reader who signs
+  in before the shelves are gone gets their library after that, and until then nobody can use the room
+  (`Engine.isSwitching`).
 - A book that is still in its row blocks no other book. It takes its lane when it starts, in front of the books that are out.
 - A book that waits in front of its gap goes a lane further out when another book must come out behind it.
 - `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.

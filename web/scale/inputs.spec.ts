@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { ALONE, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
+import { ALONE, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, press, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -462,4 +462,26 @@ test('a book gets the focus back when the page renders some frames late', { tag:
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)
   await expect(item(page, 'Dune')).toBeFocused()
+})
+
+// A fast user goes on while the label is on its way back. The label must not take the focus then, or the next key goes to it.
+test('the keys go to the book that the user chose, also when the frames come late after a label closed', { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(() => {
+    const request = window.requestAnimationFrame.bind(window)
+    window.requestAnimationFrame = (callback) => ('isLate' in window ? window.setTimeout(() => request(callback), 200) : request(callback))
+  })
+  await open(page, 0)
+  await press(page, 'spare')
+  const field = page.locator('.label-editor input, .paper input').first()
+  await expect(field).toBeFocused()
+  await rest(page)
+  await page.evaluate(() => { Object.assign(window, { isLate: true }) })
+  await page.keyboard.press('Escape')
+  await expect(field).not.toBeFocused()
+  await item(page, 'Neuromancer').focus()
+  // The time of the late frames of the label.
+  await page.waitForTimeout(400)
+  await expect(item(page, 'Neuromancer')).toBeFocused()
+  await page.keyboard.press('Space')
+  await expect.poll(() => page.evaluate(() => window.room.books.some(({ mode }) => mode === 'hand'))).toBe(true)
 })

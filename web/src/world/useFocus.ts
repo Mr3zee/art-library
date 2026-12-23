@@ -54,7 +54,7 @@ export function useFocus(engine: Engine | null, view: BookcaseView, world: RefOb
     returnFocus: (itemId: string, before: Element | null) => {
       focusWhenReady(`[data-item="${CSS.escape(itemId)}"]`, before)
     },
-    /** The item of a new shelf comes with a later render. */
+    /** The item can come with a later render, or the mirror is active only then. The focus stays where the user puts it until then. */
     focusNewItem: (name: string) => {
       focusWhenReady(`[data-object="${CSS.escape(name)}"]`, document.activeElement)
     },
