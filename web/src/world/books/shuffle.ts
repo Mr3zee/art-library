@@ -34,6 +34,8 @@ export interface Shuffle {
   tracks: Track[]
   /** The depth of all lanes that the books use at the same time, with the one for the new row. */
   depth: number
+  /** From this time on, books are everywhere in front of the shelves. Until then, only the ones behind the duster are out. */
+  gateAt: number
   out: number
   across: number
 }
@@ -51,17 +53,18 @@ const RIPPLE = 0.16
  *
  * At the start and at the end, no book is in front of another one, so the ways in and out are always free.
  *
- * @param delayOf when a book can come out, in seconds
+ * @param delayOf when a book can come out, in seconds, or `null` for a book that waits until all other ones can
  * @param nearest the back of the books in the first lane
  */
-export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) => number = () => 0, nearest = FRONT_MM): Shuffle {
+export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) => number | null = () => 0, nearest = FRONT_MM): Shuffle {
   const lanes = colorLanes(movers)
   const count = Math.max(0, ...lanes) + 1
   const depth = Math.max(0, ...movers.map(({ width }) => width)) + BETWEEN_MM
   const size = count <= MAX_LANES ? count : MAX_LANES - 1
   const rounds = Math.ceil(count / size)
   const [out, across] = SECONDS[Math.min(rounds, SECONDS.length) - 1] ?? SECONDS[0]
-  const start = Math.max(0, ...movers.map(delayOf))
+  const delays = movers.map(delayOf)
+  const start = Math.max(0, ...delays.map((delay) => delay ?? 0))
   const zOf = (lane: number, { width }: Mover) => nearest + lane * depth + width
   const lefts = movers.map(({ to }) => to.x)
   const [low, high] = [Math.min(...lefts), Math.max(...lefts)]
@@ -71,7 +74,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
     const round = Math.floor(color / size)
     const begin = start + round * (out + across)
     return {
-      outAt: round === 0 ? delayOf(mover) : begin,
+      outAt: round === 0 ? (delays[index] ?? start) : begin,
       acrossAt: begin + out,
       lane: zOf(color % size, mover),
       frontAt: round < rounds - 1 ? begin + out + across : Infinity,
@@ -79,7 +82,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
       inAt: end + (RIPPLE * (mover.to.x - low)) / Math.max(1, high - low),
     }
   })
-  return { tracks, depth: (rounds > 1 ? size + 1 : size) * depth + nearest - FRONT_MM, out, across }
+  return { tracks, gateAt: delays.includes(null) ? start : start > 0 ? start + out : 0, depth: (rounds > 1 ? size + 1 : size) * depth + nearest - FRONT_MM, out, across }
 }
 
 /** Writes where a book is before it goes in. @returns `true` when it waits in front of its gap */

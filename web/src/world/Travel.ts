@@ -85,6 +85,11 @@ export class Travel {
     return !this.isStopped
   }
 
+  /** The user wants other shelves, but they are held. */
+  get isWaiting(): boolean {
+    return !this.isStopped && !this.finger && this.spring.velocity === 0 && this.isHeld()
+  }
+
   /** From -1 for a fast way up to 1 for a fast way down. The lever shows it. */
   get speed(): number {
     return Math.max(-1, Math.min(1, this.spring.velocity / (this.row * FULL_SPEED)))
@@ -205,7 +210,7 @@ export class Travel {
   }
 
   private readonly step = (seconds: number): boolean => {
-    if (!this.finger && this.spring.velocity === 0 && this.isHeld()) return true
+    if (this.isWaiting) return true
     if (this.pull !== 0) {
       // A small pull is slow, and the end of the lever is fast.
       const speed = this.pull * Math.abs(this.pull) * FULL_SPEED * this.row

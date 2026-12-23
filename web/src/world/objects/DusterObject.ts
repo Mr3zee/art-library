@@ -16,6 +16,7 @@ import { playSound } from '../../sound/player.ts'
 import { findBook } from '../library.ts'
 import type { Materials } from '../materials/materials.ts'
 import { behind, type Box } from '../room.ts'
+import { SLIP_Z } from '../papers/slipRect.ts'
 import { CART } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { buildFeatherHead } from './featherHead.ts'
@@ -42,11 +43,15 @@ const TAGS_Z = 96
 const DEGREES = Math.PI / 180
 /** The duster goes to the side only when it is this near to its depth, in front of the furniture and the books. */
 const NEAR_DEPTH_MM = 20
+/** Books are right behind it then. */
+const NEAR_BOOKS_MM = 2
 const NEAR_HOOK_MM = 6
+/** A tag under the pointer comes a little nearer to the reader, and the slip of paper stays in front of it. */
+const BEFORE_SLIP_MM = 30
 /** The part of the time that the duster needs to go to the left end of the shelf. */
 const THERE = 0.4
-/** A book comes out when the duster is this far away. */
-const BEHIND_MM = 110
+/** A book comes out when the duster is this far away. The duster is a little behind its goal. */
+const BEHIND_MM = 190
 /** The hand holds the duster firmly while it sweeps. */
 const SWEEP = { ...tokens['motion.follow'], bounce: 0 }
 
@@ -85,7 +90,11 @@ export class DusterObject implements Body {
   frontOf: () => number = () => 0
   /** No book is in front of the hook, and none comes there. */
   isHookFree: () => boolean = () => true
+  /** Books come out behind the duster and wait until it is home, so the hand can't take it. */
+  isBusy: () => boolean = () => false
   private isWaiting = false
+  /** The next place of the duster, which waits until it is home. */
+  private next: (() => void) | null = null
   /** The depth of the duster in front of a shelf. */
   private depth = LAY_Z
 
@@ -95,7 +104,7 @@ export class DusterObject implements Body {
     this.hook = behind(room, room.duster.x, room.duster.y, WALL_Z + 36)
     this.x = new Spring(this.hook.x, 0.15, tokens['motion.follow'])
     this.y = new Spring(this.hook.y, 0.15, tokens['motion.follow'])
-    this.z = new Spring(this.hook.z, 0.2, tokens['motion.settle'])
+    this.z = new Spring(this.hook.z, 0.2, { ...tokens['motion.settle'], bounce: 0 })
     const { wood, brass, feathers, handle } = buildDuster()
     this.feathers = new Mesh(feathers, materials.feather)
     this.feathers.customDepthMaterial = materials.featherShadow
@@ -158,16 +167,35 @@ export class DusterObject implements Body {
     if (place === this.place) return
     this.place = place
     const box = shelfId === null ? null : boxOf(shelfId)
-    if (box) this.lay(box)
-    else if (isInHand) this.take()
-    else this.hang()
+    const go = () => {
+      if (box) this.lay(box)
+      else if (isInHand) this.take()
+      else this.hang()
+    }
+    this.next = this.isBusy() ? go : null
+    if (!this.next) go()
+  }
+
+  /** The duster is on its hook, or it goes straight back to it from the front of the wall. */
+  get isHome(): boolean {
+    return this.state === 'hook' && this.z.value < 0
+  }
+
+  /** It isn't in the way of books that go up to this depth, everywhere in front of the shelves. */
+  isAway(depth: number): boolean {
+    return this.isHome || (this.state !== 'sweep' && this.z.value >= depth - 1)
+  }
+
+  /** The depth in front of all books, and never nearer to the shelves than before. */
+  private stayInFront(least: number) {
+    this.depth = Math.max(least, this.frontOf(), this.isHome ? 0 : this.depth)
+    this.z.aim(this.depth)
   }
 
   /** The hand takes the duster. It follows the pointer from now on. */
   private take() {
     this.state = 'hand'
-    this.depth = Math.max(HAND_Z, this.frontOf())
-    this.z.aim(this.depth)
+    this.stayInFront(HAND_Z)
     this.angle.aim(24 * DEGREES)
     this.showTags(false)
     this.motor.start(this.step)
@@ -190,8 +218,7 @@ export class DusterObject implements Body {
     const width = SORTS.length * (TAG.width + TAG.gap)
     const middle = (box.left + box.right) / 2
     const top = box.top - 34
-    this.depth = Math.max(LAY_Z, this.frontOf())
-    this.z.aim(this.depth)
+    this.stayInFront(LAY_Z)
     // The handle is at the right, and the tags hang from it.
     this.x.aim(middle + width / 2 + 34)
     this.y.aim(top + 12)
@@ -258,22 +285,26 @@ export class DusterObject implements Body {
     this.state = 'sweep'
     this.sweepBox = box
     this.sweepTime = 0
-    this.depth = Math.max(LAY_Z, this.frontOf())
-    this.z.aim(this.depth)
+    this.stayInFront(LAY_Z)
     this.motor.start(this.step)
   }
 
   private showTags(isVisible: boolean) {
     if (!isVisible) this.tagHotspots.splice(0)
-    this.shown.aim(isVisible ? 1 : 0)
+    this.shown.aim(isVisible && this.isInFront ? 1 : 0)
     this.touchTag(null)
+  }
+
+  /** The duster is at its depth, or almost, so it can go to the side. */
+  private get isInFront(): boolean {
+    return this.z.value > this.depth - (this.depth > HAND_Z ? NEAR_BOOKS_MM : NEAR_DEPTH_MM)
   }
 
   private stepSweep(seconds: number) {
     const box = this.sweepBox
     if (this.state !== 'sweep' || !box) return
     // It comes in front of the books that are on their way first.
-    if (this.sweepTime === 0 && this.z.value < this.depth - NEAR_DEPTH_MM) return
+    if (this.sweepTime === 0 && !this.isInFront) return
     this.sweepTime += seconds / (tokens['motion.sweep'] / 1000)
     if (this.sweepTime >= 1) {
       this.goHome()
@@ -291,10 +322,11 @@ export class DusterObject implements Body {
     this.angle.aim(((isBack ? 30 : -24) + Math.sin(share * Math.PI * 5) * 24) * DEGREES)
   }
 
-  /** The time until the duster is past a place on its way back, in seconds. */
-  readonly passesAt = (x: number, y: number): number => {
+  /** The time until the duster is past a place on its way back, in seconds, or `null` when it doesn't go there. */
+  readonly passesAt = (x: number, y: number): number | null => {
     const box = this.sweepBox
-    if (this.state !== 'sweep' || !box || y > box.top || y < box.bottom - 30) return 0
+    if (this.state !== 'sweep' || !box) return 0
+    if (y > box.top || y < box.bottom - 30 || x < box.left || x > box.right) return null
     const share = MathUtils.clamp((x + BEHIND_MM - box.left) / (box.right - box.left), 0, 1)
     return Math.max(0, (THERE + (1 - THERE) * share - this.sweepTime) * (tokens['motion.sweep'] / 1000))
   }
@@ -315,6 +347,10 @@ export class DusterObject implements Body {
 
   /** The duster waits in front of its hook until the books are past it. */
   check() {
+    if (this.next && !this.isBusy()) {
+      this.next()
+      this.next = null
+    }
     if (this.isWaiting && this.isHookFree()) this.motor.start(this.step)
   }
 
@@ -332,7 +368,9 @@ export class DusterObject implements Body {
       this.depth = Math.max(this.depth, this.frontOf())
       this.z.aim(this.depth)
     }
-    const isFree = this.state === 'sweep' || (this.state === 'hook' && isAtHook) || this.z.value > this.depth - NEAR_DEPTH_MM
+    // The tags hang from the duster, so they come when it is in front of the books.
+    if (this.state === 'shelf' && this.isInFront) this.shown.aim(1)
+    const isFree = (this.state === 'sweep' && this.sweepTime > 0) || (this.state === 'hook' && isAtHook) || this.isInFront
     for (const spring of isFree ? [this.x, this.y, this.z, this.angle, this.shown] : [this.z, this.shown]) isMoving = spring.step(seconds) || isMoving
     // The hook stops the handle, so it can't swing into the wall.
     if (this.z.value < this.hook.z) this.z.hold(this.hook.z, 0)
@@ -348,7 +386,7 @@ export class DusterObject implements Body {
     this.feathers.rotation.z = this.trail.value * 0.35
     this.materials.featherBend.value = this.trail.value * 1.2
     this.tags.visible = this.shown.value > 0.01
-    this.tags.position.z = Math.max(TAGS_Z, this.z.value + TAGS_Z - LAY_Z)
+    this.tags.position.z = Math.max(TAGS_Z, Math.min(this.z.value + TAGS_Z - LAY_Z, SLIP_Z - BEFORE_SLIP_MM))
     this.tags.children.forEach((tag, index) => {
       const swing = this.swings[index]
       const lift = this.lifts[index]

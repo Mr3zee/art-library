@@ -169,6 +169,8 @@ export class Engine {
     const { duster, doors } = this.objects
     duster.frontOf = () => this.field.front
     duster.isHookFree = () => !this.field.isInUse(room.duster.x - HOOK_MM, room.duster.x + HOOK_MM)
+    duster.isBusy = () => this.field.isBehindDuster
+    this.field.isDusterAway = (depth) => duster.isAway(depth)
     doors.canClose = () => this.field.isFrontFree
     this.field.isWayFree = (depth, isGroup) => !doors.isTurning && (depth === 0 || duster.makeWay(depth, isGroup))
     this.field.isStill = (area) => !this.travels[area].isMoving
@@ -320,7 +322,7 @@ export class Engine {
   }
 
   private move(seconds: number, frameMs: number) {
-    this.pace += ((this.next.length > 0 ? HURRY : 1) - this.pace) * Math.min(1, seconds / HURRY_SECONDS)
+    this.pace += ((this.next.length > 0 || AREAS.some((area) => this.travels[area].isWaiting) ? HURRY : 1) - this.pace) * Math.min(1, seconds / HURRY_SECONDS)
     this.field.pace = this.pace
     this.motor.tick(seconds * this.pace, frameMs)
     this.objects.doors.check()
@@ -410,8 +412,8 @@ export class Engine {
     const heldId = view.heldItemId ?? null
     this.travels.bookcase.setLimit(room.row, plan.rows - room.visibleRows)
     this.travels.cart.setLimit(room.row, planCart(view.cart.boards, room, tokens).boards - this.cart.rows)
-    // The user sees where the book from the hand or from the crate lands.
-    for (const place of this.field.landingsOf({ boards, heldId })) this.revealBoard(place)
+    // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
+    for (const place of this.field.stopsOf({ boards, heldId })) this.revealBoard(place)
     if (!this.field.canArrange({ boards, heldId })) return false
     this.plan = plan
     this.cart = planCart(view.cart.boards, room, tokens)

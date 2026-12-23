@@ -7,6 +7,22 @@ for (let seed = first; seed <= last; seed++) {
   const room = await createHeadlessRoom(books)
   await room.rest()
   const { engine } = room
+  const traced = process.env['TR']
+  if (traced) {
+    const change = engine.field.onChange
+    let last = ''
+    engine.field.onChange = () => {
+      change()
+      const t = engine.travels
+      const books = engine.field.visible.filter(({ place }) => traced.split(',').some((id) => place.book.itemId.endsWith(id)))
+      const duster = engine.objects.duster as never as Record<'x' | 'y' | 'z', { value: number }> & { state: string; depth: number; sweepTime: number }
+      const line = `T ${(performance.now() / 1000).toFixed(3)} ${books.map((e) => `${e.place.book.itemId.slice(-4)} ${e.phase} x${e.pose.x.toFixed(1)} y${e.pose.y.toFixed(0)} z${e.pose.z.toFixed(0)} tip${e.pose.tip.toFixed(3)} yaw${e.pose.yaw.toFixed(2)} lean${e.pose.lean.toFixed(3)} w${String(e.place.book.widthMm)} t${String(e.place.book.thicknessMm)} h${String(e.place.book.heightMm)} b${String(e.place.board)}`).join(' || ')} | ${t.bookcase.position.toFixed(0)}/${t.bookcase.target.toFixed(0)} ${t.cart.position.toFixed(0)}/${t.cart.target.toFixed(0)} D ${duster.state} ${duster.x.value.toFixed(0)},${duster.y.value.toFixed(0)},${duster.z.value.toFixed(0)} d${duster.depth.toFixed(0)} t${duster.sweepTime.toFixed(2)}`
+      const p = (engine.field as never as { pulled: { inRow: { x: number; lean: number } | null } | null }).pulled
+      const st = (engine.pulled as never as { start: { tip: number } | null; way: { value: number } })
+      if (line !== last && (p?.inRow || books.some((e) => e.mode !== 'shelf'))) log(line + (p?.inRow ? ` P x${p.inRow.x.toFixed(1)} lean${p.inRow.lean.toFixed(3)} tip${String(st.start?.tip.toFixed(3))} way${st.way.value.toFixed(3)}` : ''))
+      last = line
+    }
+  }
   let s = seed * 7919; const r = () => (s = (s * 48271) % 2147483647) / 2147483647
   const at = () => { const b = engine.field.visible.filter((e) => e.mode === 'shelf' && !e.isAway).map((e) => { const { book } = e.place; return { ...room.screen(e.pose.x + book.thicknessMm / 2, e.pose.y + book.heightMm / 2, 0), h: book.heightMm / 2 } }).filter((p) => p.x > 6 && p.x < 1144 && p.y - p.h > 0 && p.y + p.h < 650); return b[Math.floor(r() * b.length)] }
   const objectAt = (name: string) => { const h = engine.itemOf(name)?.hotspot(); return h ? room.screen((h.box.min.x + h.box.max.x) / 2, (h.box.min.y + h.box.max.y) / 2, h.box.max.z) : null }
