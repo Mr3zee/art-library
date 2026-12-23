@@ -414,6 +414,7 @@ All these routes need a session.
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND` |
+| `PUT /library/items/{itemId}/opinion` | `OpinionRequest`: the rating and the review of a book without a finished read (P-086). A request without a value deletes the opinion. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND` |
@@ -618,11 +619,12 @@ for shelves:
 | Add an item to a shelf | Unread |
 | Add an item to the cart | None |
 | Move from the cart to a shelf | Unread |
-| Move from a shelf to the cart | None. Rejected when the item has reads (T-041). |
+| Move from a shelf to the cart | None. Rejected when the item has a read or an opinion (T-041, T-103). |
 | Move between shelves or inside a list | No change |
 | Add a read when the status is unread or reading | Read |
 | Add a read when the status is another one | No change |
 | Change or delete a read | No change |
+| Set, change, or delete the opinion | No change |
 | Delete a custom status | The built-in status that the user selects |
 
 The format stays in all these actions.
@@ -653,6 +655,8 @@ list. The client applies it with `Library.with`.
 - Reads: newest date first, then the reads without a date (P-085). For equal dates and for reads without a date, the read that
   was added last is first. `ReadTable.newestFirst` has this order for all queries of `library`, and `newestDateFirst` in
   `shared/domain` has it for the clients and the tidy-up.
+- The rating of a book on its sticker and in the tidy-up is `shelfRating` in `shared/domain` (P-086). A book without a read has the
+  rating of its opinion. Otherwise only the latest read counts, also when it has no rating.
 - Dates: a date without a month or a day is before the dates in the same year or month. The texts have
   the same order in Postgres with `COLLATE "C"`.
 - Custom statuses: the oldest is first.
@@ -778,11 +782,11 @@ Rules for the modules:
 | `invite` | Invite code hash, expiry. A registration deletes the invite that it uses. |
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
-| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
+| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends, rating and review of the opinion |
 | `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
-- An item on a shelf has one status, built-in or custom. An item on the cart has no status.
+- An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
   the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
@@ -985,21 +989,46 @@ Papers in front of the reader:
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
   read. The inks change in the dark moment between the two lights.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
-- `UndoSlip` shows each removal, each move of a shelf by hand, and each problem of the view models. It lies beside the
+- `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
   after a new start of the graphics card too.
 - A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
+- `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
+  hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
+- `placeCard` (`catalogRect.ts`) puts the card on the upper edge of its drawer. In a narrow window, the camera first goes to
+  the part of the bookcase with the drawer. The choice of a shelf moves nothing. While the books of a list come out, the
+  card stands beside the opening of the drawer.
+- `CardSheet` builds the card with its thickness, the hole for the rod, and the thread into the drawer. All sizes of the
+  text come from `size.card-line`, the distance between two printed lines.
+- A card has two sides. `Paper.turnOver` turns it, and the text changes in the frame in which only the edge is visible.
+- No text can push a word off the card. A long text ends with dots, the names of the shelves scroll on their side of the card,
+  and lines without a book are on several cards with 3 lines each.
+- The text of a card is above the canvas, but books pass in front of the card. `Papers.uncover` cuts the outline of each
+  such book out of the text in each frame (`cutOut.ts`).
+- A push on the drawer, a click on the furniture or the wall, and Escape close the drawer. The view model keeps all texts.
+  Only "Tear it up" and "Another list" clear a card.
+- `useCatalog` connects the drawers, the cards, and the way of the new books. A drawer stays open until its card is down and
+  the last book is out of it or in it (`onDrawerFree`). The user can add one book while a list is on its way.
+- A book from a drawer has the legs `rise`, `forth`, `across`, and `in` (`Actor.emerge`), and `carry`, `above`, and `down` on
+  the way back (`Actor.store`). It takes a lane in front of the shelves like a book from the hand, so the gates of
+  `BookField.isOpen` keep it away from all other books. Only one book at a time is over a drawer.
+- The books of a list come one by one. When more than 10 books wait, the same motion plays up to 3 times faster. The books of
+  a list that is taken back do the same.
+- A book waits in the drawer for its cover for at most 1.2 seconds. Without a picture it has its cloth cover with the title.
+- `Travel` moves before all other motions of a frame (`Motor.lead`), so a book never is one frame behind its board.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
 Test hook:
 
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
-  pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail.
+  pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail, and
+  `failNextLookup` makes the next lookup or search fail.
 - `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
   returns its report. The volumes are oriented boxes around the drawn parts. The check has 120 samples for one second of
   motion and a tolerance of 0.5 mm. It ignores feathers, cords, and ribbons, the parts that the furniture hides, and the
   parts outside of the window. Without a test, nothing of it runs.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
+  `SCALE_PORT` gives the tests another port, so two worktrees can run them at the same time.
 
 ## Federation (milestone 2)
 

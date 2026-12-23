@@ -35,6 +35,15 @@ class SeedGeneratorTest {
     }
 
     @Test
+    fun theLookupFindsMoreBooks() = runTest {
+        val gateway = InMemoryGateway(generatedBooks = 10)
+        for (number in listOf(0, GENERATED_SOURCE_BOOKS - 1)) {
+            val isbn = generatedIsbn(number)
+            assertEquals(isbn, gateway.books.lookup(isbn).isbn13)
+        }
+    }
+
+    @Test
     fun isTheSameEachTime() = runTest {
         assertEquals(library(300), library(300))
         for (books in 1..60) assertEquals(books, library(books).shelves.sumOf { it.itemIds.size })

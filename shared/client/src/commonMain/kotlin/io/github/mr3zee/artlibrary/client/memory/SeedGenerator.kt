@@ -55,6 +55,12 @@ internal fun MemoryState.addGeneratedAccount(signIn: Boolean, bookCount: Int) {
         Shelf(id, seed.name, List(seed.size) { add(ItemPlace.OnShelf(id), script ?: Script.entries[it % 9 % Script.entries.size]) })
     }
     val cart = List(bookCount * 3 / 40) { add(ItemPlace.Cart, Script.entries[it % Script.entries.size]) }
+    repeat(GENERATED_SOURCE_BOOKS) { number ->
+        val isbn = generatedIsbn(number)
+        val key = "OL${GENERATED_KEY + number}M"
+        sourceEditions += generatedEdition("edition-$isbn", number, Script.LATIN, Random(-1 - number))
+            .copy(isbn13 = isbn, source = BookSource.OPEN_LIBRARY, sourceKey = key)
+    }
     account.apply(
         LibraryChange(
             // The account sets the revision.
@@ -66,6 +72,18 @@ internal fun MemoryState.addGeneratedAccount(signIn: Boolean, bookCount: Int) {
             customStatuses = statuses,
         ),
     )
+}
+
+/** The number of generated books that only the lookup and the search find. */
+internal const val GENERATED_SOURCE_BOOKS = 500
+
+private const val GENERATED_KEY = 90_000_000
+
+/** `9798`, then the number with 8 digits, and then the check digit. */
+internal fun generatedIsbn(number: Int): String {
+    val digits = "9798" + number.toString().padStart(8, '0')
+    val sum = digits.withIndex().sumOf { (index, digit) -> digit.digitToInt() * if (index % 2 == 0) 1 else 3 }
+    return digits + (10 - sum % 10) % 10
 }
 
 /** @property script `null` mixes all scripts */

@@ -1,0 +1,44 @@
+import { tokens } from '../../design/design.ts'
+import { nearestStop, type Framing } from '../framing.ts'
+import { drawersOf } from '../objects/furniture.ts'
+import type { Room } from '../room.ts'
+import type { Rect } from './rect.ts'
+import { placeOnWindow } from './slipRect.ts'
+
+/** The index card is right in front of the doors, and the books from the drawer pass in front of it. */
+export const CARD_Z = 28
+/** While books come out, the edge of the card stands on the drawer. */
+const OVERLAP = 14
+const GAP = 2
+
+export interface CardPlace {
+  rect: Rect
+  /** The middle of the drawer on the window, when the camera is at the stop of the drawer. */
+  drawerX: number
+  /** The angle of the card in radians. No two drawers beside each other have the same one. */
+  tilt: number
+}
+
+/**
+ * The index card stands on its open drawer. In a narrow window, the camera is at the part of the bookcase with the drawer.
+ *
+ * @param target the place in the room that gets books from the drawer now, or `null`. The card then makes way for them.
+ */
+export function placeCard(framing: Framing, room: Room, drawer: number, target: number | null): CardPlace {
+  const margin = tokens['size.near-margin']
+  const width = Math.min(tokens['size.near-card'], framing.width - 2 * margin)
+  const height = tokens['size.near-card-height']
+  const place = drawersOf(room, tokens)[drawer] ?? { x: 0, y: 0, width: 0, height: 0 }
+  const middle = place.x + place.width / 2
+  const front = placeOnWindow(framing, { left: place.x, right: place.x + place.width, bottom: place.y, top: place.y + place.height }, CARD_Z, nearestStop(framing, middle))
+  const tilt = (drawer % 2 === 0 ? 1 : -1) * (0.018 + ((drawer * 37) % 5) * 0.002)
+  const drawerX = front.left + front.width / 2
+  const last = framing.width - margin - width
+  const [left, right] = [front.left + OVERLAP - width, front.left + front.width - OVERLAP]
+  const centered = Math.max(margin, Math.min(last, drawerX - width / 2))
+  const beside = target === null ? [] : target > middle ? [left, right] : [right, left]
+  const x = beside.find((each) => each >= margin && each <= last) ?? centered
+  // The lower corner doesn't touch the drawer.
+  const dip = Math.abs(Math.sin(tilt)) * Math.min(width / 2, Math.abs(drawerX - x - width / 2) + front.width / 2)
+  return { rect: { left: x, top: Math.max(margin, front.top - height - dip - GAP), width, height }, drawerX, tilt }
+}

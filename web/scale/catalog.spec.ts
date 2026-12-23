@@ -1,0 +1,601 @@
+import { crc32, deflateSync } from 'node:zlib'
+import { expect, type Page } from '@playwright/test'
+import { findPaleWords, turnLampOff } from './contrast.ts'
+import { ALONE, announced, BOOKS, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
+
+const MATILDA = '9780142410370'
+const DRACULA = '9780141439846'
+const ULYSSES = '9780141182803'
+const DUNE = '9780441172719'
+const UNKNOWN = '9780306406157'
+
+const card = (page: Page) => page.locator('.catalog-card:not([inert])')
+const cards = (page: Page) => page.locator('.catalog-card')
+/** The guide behind the card. */
+const tab = (page: Page, name: string) => page.getByRole('group', { name: 'Kinds of cards' }).getByRole('button', { name })
+const CART = 'On the wishlist cart'
+const SHELF = 'On a shelf, unread'
+const SHELF_OF_LIST = 'On a shelf, as unread books'
+const word = (page: Page, name: string) => card(page).getByRole('button', { name })
+const line = (page: Page) => card(page).getByLabel('ISBN, title, or author')
+
+async function openDrawer(page: Page, drawer = 2) {
+  await press(page, `drawer-${String(drawer)}`)
+  await expect(card(page)).toHaveAttribute('data-still', 'true')
+}
+
+/** Puts the card away with the drawer itself. */
+async function closeDrawer(page: Page, drawer = 2) {
+  await press(page, `drawer-${String(drawer)}`)
+  await expect(cards(page)).toHaveCount(0)
+}
+
+/** Writes down where each new book is in the first frame in which the room has it, and how many of them fly together. */
+async function watchNewBooks(page: Page) {
+  await page.evaluate(() => {
+    const known = new Set(window.room.boards.keys())
+    const seen = new Map<string, { mode: string; x: number; y: number }>()
+    const watch = { seen, flying: 0, frames: [] as number[] }
+    Object.assign(window, { watch })
+    let last = performance.now()
+    const look = () => {
+      const now = performance.now()
+      watch.frames.push(now - last)
+      last = now
+      const fresh = window.room.books.filter(({ itemId }) => !known.has(itemId))
+      for (const { itemId, mode, x, y } of fresh) if (!seen.has(itemId)) seen.set(itemId, { mode, x, y })
+      watch.flying = Math.max(watch.flying, fresh.filter(({ mode }) => mode === 'flight').length)
+      requestAnimationFrame(look)
+    }
+    requestAnimationFrame(look)
+  })
+  return () =>
+    page.evaluate(() => {
+      const { seen, flying, frames } = (window as unknown as { watch: { seen: Map<string, { mode: string; x: number; y: number }>; flying: number; frames: number[] } }).watch
+      const { top } = window.room.engine.objects.drawers.spaceOf(0)
+      const sorted = [...frames].sort((a, b) => a - b)
+      return { count: seen.size, popped: [...seen.values()].filter(({ mode, y }) => mode !== 'flight' || y > top).length, flying, slow: sorted[Math.floor(sorted.length * 0.95)] ?? 0 }
+    })
+}
+
+test('an ISBN brings its book without Enter, and the book comes out of the drawer', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await expect(line(page)).toBeFocused()
+  await page.keyboard.type(MATILDA)
+  await expect(card(page).getByRole('heading', { name: 'Matilda' })).toBeVisible()
+  // One more Enter after the number puts the book nowhere.
+  await page.keyboard.press('Enter')
+  await expect(word(page, CART)).toBeVisible()
+  const result = await watchNewBooks(page)
+  await word(page, CART).click()
+  await expect(slip(page)).toContainText('On the wishlist cart: Matilda')
+  await expect(cards(page)).toHaveCount(0)
+  await rest(page)
+  expect(await result()).toMatchObject({ count: 1, popped: 0 })
+  await expect(item(page, 'Matilda')).toBeFocused()
+  expect(await findProblems(page)).toEqual([])
+  await expect(page.locator('[data-object="drawer-2"]')).toHaveAttribute('aria-expanded', 'false')
+  await expectStill(page)
+})
+
+test('the slip puts a new book back into the drawer', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.keyboard.type(MATILDA)
+  await word(page, CART).click()
+  await expect(item(page, 'Matilda')).toBeAttached()
+  await rest(page)
+  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await expect(item(page, 'Matilda')).toHaveCount(0)
+  await expect(announced(page)).toHaveText('The book is back in the drawer.')
+  expect(await page.evaluate(() => window.room.books.find(({ title }) => title === 'Matilda')?.mode)).toBe('flight')
+  await rest(page)
+  expect(await page.evaluate(() => window.room.books.some(({ title }) => title === 'Matilda'))).toBe(false)
+  await expect(slip(page)).toHaveCount(0)
+})
+
+test('the slip of a new book goes away after 8 seconds', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.keyboard.type(MATILDA)
+  await word(page, CART).click()
+  await expect(slip(page)).toBeVisible()
+  const start = Date.now()
+  await expect(slip(page)).toHaveCount(0)
+  const seconds = (Date.now() - start) / 1000
+  expect(seconds).toBeGreaterThan(6.5)
+  expect(seconds).toBeLessThan(10.5)
+  await expect(item(page, 'Matilda')).toBeAttached()
+})
+
+test('the card says when there is no book and when the catalogs do not answer', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.keyboard.type('978014241037')
+  await expect(card(page).locator('.card-note')).toHaveAttribute('data-problem', 'false')
+  await line(page).fill(UNKNOWN)
+  await expect(card(page)).toContainText('No book with this ISBN was found.')
+  await expect(word(page, 'Write the card by hand')).toBeVisible()
+  await page.evaluate(() => {
+    window.room.failNextLookup()
+  })
+  await line(page).fill(MATILDA)
+  await expect(card(page)).toContainText("The book catalogs don't answer now.")
+  await word(page, 'Look again').click()
+  await expect(card(page).getByRole('heading', { name: 'Matilda' })).toBeVisible()
+})
+
+test('a search gives cards, and the keyboard alone puts a book on a shelf', async ({ page }) => {
+  await open(page, 0)
+  await page.locator('[data-object="drawer-1"]').focus()
+  await page.keyboard.press('Enter')
+  await expect(line(page)).toBeFocused()
+  await page.keyboard.type('the')
+  const results = page.getByRole('list', { name: 'Found books' })
+  await expect(results.getByRole('button')).toHaveCount(4)
+  const first = await results.innerText()
+  await page.getByRole('button', { name: 'More cards' }).click()
+  await expect(results).not.toHaveText(first)
+  await line(page).fill('Stoker')
+  await expect(results.getByRole('button')).toHaveCount(1)
+  await results.getByRole('button').focus()
+  await page.keyboard.press('Enter')
+  await expect(card(page).getByRole('heading', { name: 'Dracula' })).toBeVisible()
+  await word(page, SHELF).focus()
+  await page.keyboard.press('Enter')
+  await expect(card(page).getByRole('button', { name: 'Other worlds' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(slip(page)).toContainText('On the shelf Other worlds: Dracula')
+  await rest(page)
+  await expect(item(page, 'Dracula')).toBeFocused()
+  expect(await findProblems(page)).toEqual([])
+})
+
+test('Escape puts the card away, and the drawer keeps what is on it', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.keyboard.type('A lost book')
+  await page.keyboard.press('Escape')
+  await expect(cards(page)).toHaveCount(0)
+  await expect(page.locator('[data-object="drawer-2"]')).toBeFocused()
+  await openDrawer(page)
+  await expect(line(page)).toHaveValue('A lost book')
+  // A press on the same drawer closes it too.
+  await page.evaluate(() => {
+    document.querySelector<HTMLElement>('[data-object="drawer-2"]')?.click()
+  })
+  await expect(cards(page)).toHaveCount(0)
+})
+
+test('a click on the room beside the card closes the drawer, and a click on a paper does not', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.keyboard.type('A lost book')
+  await card(page).getByRole('heading', { name: 'New book' }).click()
+  await expect(card(page)).toHaveCount(1)
+  // The wall above the bookcase.
+  await page.mouse.click(300, 20)
+  await expect(cards(page)).toHaveCount(0)
+  await expect(page.locator('[data-object="drawer-2"]')).toHaveAttribute('aria-expanded', 'false')
+  await openDrawer(page)
+  await expect(line(page)).toHaveValue('A lost book')
+})
+
+test('a book by hand has its own cover, and the card explains a wrong file', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await tab(page, 'By hand').click()
+  await expect(card(page).getByLabel('Title', { exact: true })).toBeFocused()
+  await word(page, 'Write it down').click()
+  await expect(card(page).locator('.card-note')).toHaveAttribute('data-problem', 'true')
+  await card(page).getByLabel('Title', { exact: true }).fill('The Winter Garden')
+  await card(page).getByLabel('Authors').fill('Anna Berg, Li Wu')
+  await expect(card(page)).toContainText('= Anna Berg and Li Wu')
+  const file = card(page).locator('input[type=file]')
+  await file.setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('no picture') })
+  await expect(card(page)).toContainText("The file isn't a picture that works here.")
+  await file.setInputFiles({ name: 'big.png', mimeType: 'image/png', buffer: Buffer.alloc(2 * 1024 * 1024 + 1) })
+  await expect(card(page)).toContainText('The picture is larger than 2 MiB.')
+  await file.setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: PICTURE })
+  await expect(card(page).getByRole('img', { name: 'The cover on the card' })).toBeVisible()
+  await word(page, 'Write it down').click()
+  await expect(card(page).getByRole('heading', { name: 'The Winter Garden' })).toBeVisible()
+  await expect(card(page).locator('.catalog-cover img')).toHaveAttribute('data-loaded', 'true')
+  await word(page, SHELF).click()
+  await card(page).getByRole('button', { name: 'Ideas' }).click()
+  await expect(item(page, 'The Winter Garden')).toContainText('Anna Berg')
+  await rest(page)
+  await expect.poll(() => page.evaluate(() => window.room.books.find(({ title }) => title === 'The Winter Garden')?.hasCover)).toBe(true)
+})
+
+test('the card shows where the library has the book', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.keyboard.type(DUNE)
+  await expect(card(page)).toContainText('This book is on the shelf Other worlds.')
+  await expect(word(page, CART)).toHaveCount(0)
+  await word(page, 'Show it to me').click()
+  await expect(cards(page)).toHaveCount(0)
+  await expect(item(page, 'Dune')).toBeFocused()
+})
+
+test('the card comes back when the library does not save the book', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.keyboard.type(MATILDA)
+  await expect(word(page, CART)).toBeVisible()
+  await page.evaluate(() => {
+    window.room.failNextChange()
+  })
+  await word(page, CART).click()
+  await expect(card(page).locator('.card-note[data-problem="true"]')).toBeVisible()
+  await expect(card(page)).toHaveAttribute('data-still', 'true')
+  await word(page, CART).click()
+  await expect(item(page, 'Matilda')).toBeAttached()
+  await expect(cards(page)).toHaveCount(0)
+})
+
+test('a list brings its books, and the lines without a book wait for a correction', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await tab(page, 'A list').click()
+  const lines = card(page).getByRole('textbox')
+  await expect(lines).toBeFocused()
+  await lines.fill([MATILDA, UNKNOWN, ULYSSES, 'a title', DUNE].join('\n'))
+  await expect(card(page)).toContainText('5 lines.')
+  const result = await watchNewBooks(page)
+  await word(page, CART).click()
+  await expect(card(page)).toContainText('of 5 books are in')
+  await expect(page.locator('.catalog-pile')).toBeAttached()
+  await expect(card(page)).toContainText('2 books are in. 1 book is here already.')
+  const failed = card(page).getByRole('list', { name: 'Lines without a book' }).getByRole('textbox')
+  await expect(failed).toHaveCount(2)
+  await rest(page)
+  expect(await result()).toMatchObject({ count: 2, popped: 0 })
+  await failed.nth(0).fill(DRACULA)
+  await failed.nth(1).fill('')
+  await word(page, 'Look again').click()
+  await expect(card(page)).toContainText('1 book is in.')
+  await expect(failed).toHaveCount(0)
+  await expect(item(page, 'Dracula')).toBeAttached()
+  await word(page, 'Another list').click()
+  await expect(card(page).getByRole('textbox')).toBeFocused()
+  await closeDrawer(page)
+  await expectStill(page)
+})
+
+test('a list goes on without its card, and the user can stop it', async ({ page }) => {
+  await open(page, 300)
+  await openDrawer(page)
+  await tab(page, 'A list').click()
+  await card(page).getByRole('textbox').fill(Array.from({ length: 60 }, (_, index) => isbnOf(index)).join('\n'))
+  await word(page, CART).click()
+  await expect(card(page)).toContainText('of 60 books are in')
+  await closeDrawer(page)
+  const count = () => page.evaluate(() => window.room.boards.size)
+  const before = await count()
+  await expect.poll(count).toBeGreaterThan(before + 3)
+  await openDrawer(page)
+  await word(page, 'Stop here').click()
+  await expect(word(page, 'Go on')).toBeVisible()
+  await rest(page)
+  const stopped = await count()
+  // Nothing comes while the user does something else.
+  await closeDrawer(page)
+  await openDrawer(page)
+  await rest(page)
+  expect(await count()).toBe(stopped)
+  await word(page, 'Go on').click()
+  await expect(card(page)).toContainText('60 books are in.', { timeout: 60_000 })
+})
+
+test('200 books at once stay smooth in a large library, and none of them pops in', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+  await open(page)
+  await openDrawer(page)
+  await tab(page, 'A list').click()
+  await card(page).getByRole('textbox').fill(Array.from({ length: 200 }, (_, index) => isbnOf(index)).join('\n'))
+  await word(page, SHELF_OF_LIST).click()
+  const result = await watchNewBooks(page)
+  await card(page).getByRole('button', { name: 'Shelf 3', exact: true }).click()
+  await expect(card(page)).toContainText('200 books are in.', { timeout: 120_000 })
+  await rest(page)
+  const { count, popped, flying, slow } = await result()
+  expect(count).toBe(200)
+  expect(popped).toBe(0)
+  expect(flying).toBeLessThan(60)
+  expect(slow).toBeLessThan(50)
+  expect(await page.evaluate(() => window.room.boards.size)).toBe(BOOKS + BOOKS * 3 / 40 + 200)
+  expect(await findProblems(page)).toEqual([])
+  await expectStill(page)
+})
+
+test('the shelves go to the place of a new book, but a list does not pull them away from the user', async ({ page }) => {
+  await open(page)
+  await openDrawer(page)
+  await page.keyboard.type(isbnOf(3))
+  await word(page, SHELF).click()
+  await card(page).getByRole('button', { name: 'Shelf 12', exact: true }).click()
+  await expect(slip(page)).toContainText('On the shelf Shelf 12: ')
+  await rest(page)
+  /** The stop of the travel. The shelves themselves settle for a while. */
+  const scroll = () => page.evaluate(() => window.room.engine.travels.bookcase.target)
+  expect(await scroll()).toBeGreaterThan(0)
+  expect(await findProblems(page)).toEqual([])
+  await openDrawer(page)
+  await tab(page, 'A list').click()
+  await card(page).getByRole('textbox').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index + 10)).join('\n'))
+  await word(page, SHELF_OF_LIST).click()
+  const before = await scroll()
+  await card(page).getByRole('button', { name: 'Shelf 20', exact: true }).click()
+  await expect(card(page)).toContainText(/[1-9]\d* of 40 books are in/)
+  // The shelves go to the first book of the list.
+  await expect.poll(scroll).not.toBe(before)
+  const followed = await scroll()
+  await page.keyboard.press('PageUp')
+  await expect.poll(scroll).toBeLessThan(followed)
+  const place = await scroll()
+  await expect(card(page)).toContainText('40 books are in.', { timeout: 60_000 })
+  expect(await scroll()).toBe(place)
+})
+
+test('the card stays in the window, and a resize makes no pictures', async ({ page }) => {
+  await open(page)
+  // The first drawer is at the side of the window.
+  await openDrawer(page, 0)
+  await page.keyboard.type('the')
+  await expect(page.locator('.catalog-results li')).toHaveCount(4)
+  await expectStill(page)
+  const pictures = () => page.evaluate(() => window.room.stats.textures)
+  const before = await pictures()
+  for (const [width, height] of [...WINDOWS, [820, 600]] as const) {
+    await page.setViewportSize({ width, height })
+    await rest(page)
+    const outside = await page.evaluate(() =>
+      window.room.papers.flatMap(({ name, sheet, text }) => {
+        const isInside = sheet.left >= -1 && sheet.top >= -1 && sheet.right <= window.innerWidth + 1 && sheet.bottom <= window.innerHeight + 1
+        // The words are on their paper. The tabs of the guide and the strips of the found cards have a box of their own.
+        const isTogether = name.includes('results') || name.includes('guide') || (Math.abs(sheet.left - text.left) < 3 && Math.abs(sheet.top - text.top) < 3)
+        return isInside && isTogether ? [] : [name]
+      }),
+    )
+    expect(outside, `${String(width)} x ${String(height)}`).toEqual([])
+    const sizes = await card(page).locator('.catalog-text').evaluate((text) => [text.scrollHeight - text.clientHeight, text.scrollWidth - text.clientWidth])
+    expect(sizes).toEqual([0, 0])
+  }
+  expect(await pictures()).toBe(before)
+  await expectStill(page)
+})
+
+test('the words on the card are easy to read, also at night', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const problems: string[] = []
+  for (const light of ['day', 'night']) {
+    if (light === 'night') await turnLampOff(page)
+    await openDrawer(page)
+    await line(page).fill('dahl')
+    await expect(page.locator('.catalog-results li')).toHaveCount(2)
+    await rest(page)
+    problems.push(...(await findPaleWords(page, `${light}, search`)))
+    await line(page).fill('')
+    await tab(page, 'By hand').click()
+    await word(page, 'Write it down').click()
+    await rest(page)
+    problems.push(...(await findPaleWords(page, `${light}, by hand`)))
+    await word(page, 'Tear it up').click()
+    await tab(page, 'A list').click()
+    await card(page).getByRole('textbox').fill(UNKNOWN)
+    await word(page, CART).click()
+    await expect(word(page, 'Look again')).toBeVisible()
+    await rest(page)
+    problems.push(...(await findPaleWords(page, `${light}, list`)))
+    await word(page, 'Tear it up').click()
+    await closeDrawer(page)
+    await rest(page)
+  }
+  expect(problems).toEqual([])
+})
+
+/** The controls of the card that aren't completely on it, or that something else covers. A book can pass in front of them. */
+const findLostWords = (page: Page) =>
+  page.evaluate(() => {
+    const card = document.querySelector('.catalog-card:not([inert])')
+    if (!card) return ['There is no card.']
+    const paper = card.getBoundingClientRect()
+    const isBehindBook = !!card.querySelector<HTMLElement>('.catalog-text')?.style.clipPath
+    return [...card.querySelectorAll('button, input:not([type=file]), textarea')].flatMap((control) => {
+      // The names of the shelves scroll on the card.
+      if (control.closest('.card-shelves, .targets')) return []
+      const { left, right, top, bottom, width, height } = control.getBoundingClientRect()
+      const name = (control.getAttribute('aria-label') ?? control.textContent).slice(0, 30)
+      const isInside = left >= paper.left - 1 && right <= paper.right + 1 && top >= paper.top - 1 && bottom <= paper.bottom + 1
+      const target = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+      return isInside && width > 0 && height > 0 && (isBehindBook || (target && control.contains(target))) && (control.tagName !== 'BUTTON' || control.scrollWidth <= control.clientWidth + 1) ? [] : [name]
+    })
+  })
+
+const LONG = 'The Extraordinary and Entirely True History of an Unreasonably Long Title '
+
+for (const [width, height] of [[1150, 650], [820, 600]] as const) {
+  test(`a long text pushes no word off the card in a window of ${String(width)} x ${String(height)}`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await open(page, 0)
+    await openDrawer(page)
+    await page.getByRole('button', { name: /by hand/i }).first().click()
+    await card(page).getByLabel('Title', { exact: true }).fill(LONG.repeat(7).slice(0, 500))
+    await card(page).getByLabel('Authors').fill(Array.from({ length: 24 }, (_, index) => `Author Number ${String(index)}`).join(', '))
+    await rest(page)
+    expect(await findLostWords(page)).toEqual([])
+    await card(page).getByRole('button', { name: /write it down/i }).click()
+    await expect(card(page).getByRole('button', { name: /on a shelf/i })).toBeVisible()
+    await rest(page)
+    expect(await findLostWords(page)).toEqual([])
+    await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
+    await expect(slip(page)).toContainText(/wishlist cart/)
+    await rest(page)
+    // The place is on the slip, also after a long title.
+    expect(await slip(page).evaluate((element) => [...element.querySelectorAll('button, p')].filter((part) => part.scrollHeight > part.clientHeight + 3 || part.getBoundingClientRect().bottom > element.getBoundingClientRect().bottom).length)).toBe(0)
+  })
+}
+
+test('the pen stays on the line that the user takes at once', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  // The user is on the second line before the next frame of the card.
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const line = [...document.querySelectorAll<HTMLElement>('.catalog-card:not([inert]) label')].find((label) => label.textContent === 'Authors')?.querySelector('input')
+      line?.focus()
+      if (line && document.activeElement === line) observer.disconnect()
+    })
+    observer.observe(document.body, { subtree: true, childList: true, attributes: true })
+  })
+  await page.getByRole('button', { name: /by hand/i }).first().click()
+  await expect(card(page).getByLabel('Authors')).toBeFocused()
+  await rest(page)
+  await expect(card(page).getByLabel('Authors')).toBeFocused()
+})
+
+test('the words of a list on its way stay on the card with each title', async ({ page }) => {
+  await open(page, 300)
+  await openDrawer(page)
+  await page.getByRole('button', { name: /a list/i }).first().click()
+  await card(page).getByRole('textbox').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
+  await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
+  const stop = card(page).getByRole('button', { name: /stop here/i })
+  await expect(stop).toBeVisible()
+  await expect(card(page)).toHaveAttribute('data-still', 'true')
+  const lost = new Set<string>()
+  let looks = 0
+  while (await stop.isVisible()) {
+    for (const name of await findLostWords(page)) lost.add(name)
+    looks++
+    await page.evaluate(() => new Promise(requestAnimationFrame))
+  }
+  expect(looks).toBeGreaterThan(20)
+  // The card turns over at the end, and it has no words to press then.
+  lost.delete('There is no card.')
+  expect([...lost]).toEqual([])
+})
+
+test('1,000 lines without a book stay on their cards', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.getByRole('button', { name: /a list/i }).first().click()
+  await card(page).getByRole('textbox').fill(Array.from({ length: 1000 }, (_, index) => `not an ISBN ${String(index)} ${LONG}`).join('\n'))
+  await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
+  await expect(card(page).getByRole('button', { name: /look again/i })).toBeVisible()
+  await rest(page)
+  expect(await findLostWords(page)).toEqual([])
+  await word(page, 'Next card, 1 of 334').click()
+  await expect(card(page).getByRole('textbox').first()).toHaveValue(/not an ISBN 3 /)
+  expect(await findLostWords(page)).toEqual([])
+})
+
+test('the card stands on its open drawer, also when its book goes to a shelf far away', async ({ page }) => {
+  await open(page)
+  await openDrawer(page)
+  const stand = () =>
+    page.evaluate(() => {
+      const box = document.querySelector('.catalog-card:not([inert])')?.getBoundingClientRect()
+      const drawer = window.room.object('drawer-2')
+      if (!box || !drawer) return null
+      return { gap: Math.round(drawer.top - box.bottom), isOver: box.left < drawer.x && box.right > drawer.x, scroll: window.room.engine.travels.bookcase.target }
+    })
+  const before = await stand()
+  expect(before?.isOver).toBe(true)
+  expect(Math.abs(before?.gap ?? 99)).toBeLessThan(14)
+  await page.keyboard.type(isbnOf(3))
+  await word(page, SHELF).click()
+  await expect(card(page).getByRole('button', { name: 'Shelf 12', exact: true })).toBeVisible()
+  await rest(page)
+  // Nothing in the room moved for the choice.
+  expect(await stand()).toEqual(before)
+})
+
+test('no way to close the card forgets a text, and Escape first turns the card back', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await tab(page, 'By hand').click()
+  await card(page).getByLabel('Title', { exact: true }).fill('A lost book')
+  await word(page, 'Turn it over').click()
+  await card(page).getByLabel('Subtitle').fill('Found again')
+  await page.keyboard.press('Escape')
+  await expect(card(page).getByLabel('Title', { exact: true })).toHaveValue('A lost book')
+  await page.keyboard.press('Escape')
+  await expect(cards(page)).toHaveCount(0)
+  await openDrawer(page)
+  await expect(card(page).getByLabel('Title', { exact: true })).toHaveValue('A lost book')
+  await tab(page, 'A list').click()
+  await card(page).getByRole('textbox').fill(`${MATILDA}\n${DRACULA}`)
+  // The wall above the bookcase.
+  await page.mouse.click(300, 20)
+  await expect(cards(page)).toHaveCount(0)
+  await openDrawer(page)
+  await expect(card(page).getByRole('textbox')).toHaveValue(`${MATILDA}\n${DRACULA}`)
+  await closeDrawer(page)
+  await openDrawer(page)
+  await expect(card(page).getByRole('textbox')).toHaveValue(`${MATILDA}\n${DRACULA}`)
+  await tab(page, 'By hand').click()
+  await word(page, 'Turn it over').click()
+  await expect(card(page).getByLabel('Subtitle')).toHaveValue('Found again')
+})
+
+test('one book comes while a list is on its way, and one more after lines without a book', async ({ page }) => {
+  await open(page, 300)
+  await openDrawer(page)
+  await tab(page, 'A list').click()
+  await card(page).getByRole('textbox').fill(['no number', ...Array.from({ length: 40 }, (_, index) => isbnOf(index))].join('\n'))
+  await word(page, CART).click()
+  await expect(card(page)).toContainText(/[1-9]\d* of 41 books are in/)
+  await tab(page, 'One book').click()
+  await line(page).fill(isbnOf(200))
+  await word(page, CART).click()
+  await expect(slip(page)).toContainText('On the wishlist cart: ')
+  await expect(cards(page)).toHaveCount(0)
+  await expect.poll(() => page.evaluate(() => window.room.isMoving), { timeout: 60_000 }).toBe(false)
+  await openDrawer(page)
+  await expect(card(page)).toContainText('40 books are in.', { timeout: 60_000 })
+  await word(page, 'Write the card by hand for line 1').click()
+  await expect(card(page).getByLabel('Title', { exact: true })).toBeVisible()
+  await word(page, 'Tear it up').click()
+  await tab(page, 'One book').click()
+  await line(page).fill(isbnOf(201))
+  await word(page, CART).click()
+  await expect(slip(page)).toContainText('On the wishlist cart: ')
+  expect(await findProblems(page)).toEqual([])
+})
+
+test('one slip takes the whole list back into the drawer', async ({ page }) => {
+  await open(page, 300)
+  const before = await page.evaluate(() => [...window.room.boards.keys()].sort())
+  await openDrawer(page)
+  await tab(page, 'A list').click()
+  await card(page).getByRole('textbox').fill(Array.from({ length: 24 }, (_, index) => isbnOf(index)).join('\n'))
+  await word(page, CART).click()
+  await expect(slip(page)).toContainText('On the wishlist cart: 24 new books.', { timeout: 60_000 })
+  await slip(page).getByRole('button', { name: 'Take the list back' }).click()
+  await expect(announced(page)).toHaveText('The books are back in the drawer.')
+  await rest(page)
+  expect(await page.evaluate(() => [...window.room.boards.keys()].sort())).toEqual(before)
+  expect(await findProblems(page)).toEqual([])
+  await expect(slip(page)).toHaveCount(0)
+})
+
+/** A blue picture. The room ignores a cover with only a few pixels, because some sources send one when they have none. */
+const PICTURE = (() => {
+  const [width, height] = [40, 60]
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const [length, check] = [Buffer.alloc(4), Buffer.alloc(4)]
+    length.writeUInt32BE(data.length)
+    check.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, check])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 2], 8)
+  const rows = Buffer.concat(Array.from({ length: height }, () => Buffer.concat([Buffer.alloc(1), Buffer.alloc(width * 3, Buffer.from([40, 80, 160]))])))
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
+})()

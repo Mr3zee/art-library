@@ -46,6 +46,15 @@ data class ReadRequest(
     val review: String? = null,
 )
 
+/** The body of `PUT /api/v1/library/items/{itemId}/opinion`. Without a rating and a review, the item has no opinion after it. */
+@Serializable
+data class OpinionRequest(
+    /** 4 to 40: the rating times 4. */
+    val ratingQuarters: Int? = null,
+    /** At most 10,000 characters. A blank review becomes `null`. */
+    val review: String? = null,
+)
+
 @Serializable
 data class AddReadResponse(val readId: String, val change: LibraryChange)
 

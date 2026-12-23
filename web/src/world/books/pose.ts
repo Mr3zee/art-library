@@ -9,9 +9,11 @@ export interface Pose {
   lean: number
   /** The book turns its front cover to the reader. */
   yaw: number
+  /** A book in a drawer is as small as an index card. Everywhere else, this is 1. */
+  size: number
 }
 
-export const createPose = (): Pose => ({ x: 0, y: 0, z: 0, tip: 0, lean: 0, yaw: 0 })
+export const createPose = (): Pose => ({ x: 0, y: 0, z: 0, tip: 0, lean: 0, yaw: 0, size: 1 })
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 
@@ -19,6 +21,7 @@ export function mixPose(target: Pose, from: Pose, to: Pose, share: number, angle
   target.x = mix(from.x, to.x, share)
   target.y = mix(from.y, to.y, share)
   target.z = mix(from.z, to.z, share)
+  target.size = mix(from.size, to.size, share)
   target.tip = mix(from.tip, to.tip, angleShare)
   target.lean = mix(from.lean, to.lean, angleShare)
   target.yaw = mix(from.yaw, to.yaw, angleShare)
@@ -33,8 +36,11 @@ export function smooth(from: number, to: number, value: number): number {
 /**
  * Writes the matrix of a part of a book. The book tips around the front edge of its foot, leans around the left one,
  * and turns around its spine. [dx, dy, dz] is the place of the part in the book.
+ *
+ * @param shown 1 for a book that is visible, and 0 for a hidden one
  */
-export function writePose(array: { [index: number]: number }, index: number, pose: Pose, size: number, dx: number, dy: number, dz: number) {
+export function writePose(array: { [index: number]: number }, index: number, pose: Pose, shown: number, dx: number, dy: number, dz: number) {
+  const size = pose.size * shown
   const at = index * 16
   const ct = Math.cos(pose.tip)
   const st = Math.sin(pose.tip)
@@ -61,8 +67,8 @@ export function writePose(array: { [index: number]: number }, index: number, pos
   array[at + 8] = zx * size
   array[at + 9] = zy * size
   array[at + 10] = zz * size
-  array[at + 12] = pose.x + xx * dx + yx * dy + zx * dz
-  array[at + 13] = pose.y + xy * dx + yy * dy + zy * dz
-  array[at + 14] = pose.z + xz * dx + yz * dy + zz * dz
+  array[at + 12] = pose.x + (xx * dx + yx * dy + zx * dz) * pose.size
+  array[at + 13] = pose.y + (xy * dx + yy * dy + zy * dz) * pose.size
+  array[at + 14] = pose.z + (xz * dx + yz * dy + zz * dz) * pose.size
   array[at + 15] = 1
 }

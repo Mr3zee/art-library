@@ -99,6 +99,8 @@ const FAST_FRAMES = 6
 export class Motor {
   /** The value is `true` for a small motion. */
   private readonly motions = new Map<Motion, boolean>()
+  /** Other motions follow these ones, so these ones are the first in each frame. */
+  private readonly leading = new Set<Motion>()
   private fastFrames = 0
   private isLimited = false
   private isTicking = false
@@ -110,6 +112,11 @@ export class Motor {
     const before = this.motions.get(motion)
     this.motions.set(motion, isSmall && before !== false)
     if (before === undefined && (!isSmall || this.timer === undefined)) this.redraw()
+  }
+
+  /** The motion comes before the other ones in each frame, because they read its value. */
+  lead(motion: Motion) {
+    this.leading.add(motion)
   }
 
   /** Draws the next frame without the limit. A change during a tick is in the frame of this tick. */
@@ -139,7 +146,8 @@ export class Motor {
     let left = Math.min(seconds, LONGEST_FRAME)
     do {
       const step = Math.min(left, LONGEST_STEP)
-      for (const motion of this.motions.keys()) if (!motion(step)) this.motions.delete(motion)
+      for (const motion of this.leading) if (this.motions.has(motion) && !motion(step)) this.motions.delete(motion)
+      for (const motion of this.motions.keys()) if (!this.leading.has(motion) && !motion(step)) this.motions.delete(motion)
       left -= step
     } while (left > 1e-6 && this.motions.size > 0)
     this.isTicking = false

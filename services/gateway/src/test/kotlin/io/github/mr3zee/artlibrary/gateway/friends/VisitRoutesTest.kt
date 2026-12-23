@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
@@ -25,6 +26,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
@@ -137,6 +139,10 @@ class VisitRoutesTest {
                 },
                 SharedRead {},
             )
+            opinion = SharedOpinion {
+                ratingQuarters = 16
+                review = "Slow"
+            }
         }
         val visits = FakeVisits(page(full, item("i2")) {
             library = SharedLibraryHeader {
@@ -191,6 +197,7 @@ class VisitRoutesTest {
                     status = StatusRef.Custom("c1"),
                     format = BookFormat.EBOOK,
                     reads = listOf(VisitedRead("2024", 35, "Good"), VisitedRead()),
+                    opinion = VisitedOpinion(16, "Slow"),
                 ),
                 VisitedItem("i2", VisitedEdition("i2")),
             ),

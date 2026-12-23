@@ -46,30 +46,38 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
     save()
   }
   return (
-    <div className="entry" role="group" aria-label={onRemove ? 'Change a line' : 'New line'} onKeyDown={onKeyDown}>
-      <div className="entry-row">
-        <input
-          type="text"
-          className="page-date"
-          aria-label="Date read"
-          aria-describedby={`${id}-date`}
-          aria-invalid={!!entry.dateProblem}
-          autoComplete="off"
-          spellCheck={false}
-          enterKeyHint="done"
-          value={entry.date}
-          onChange={(event) => {
-            model.typeDate(event.target.value)
-          }}
-          onBlur={() => {
-            model.finishDate()
-          }}
-        />
-      </div>
-      {/* The note keeps its line, so the lines below don't jump while the user types. A long problem takes one more. */}
-      <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
-        {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
-      </p>
+    <div className="entry" role="group" aria-label={entry.isOpinion ? 'Not finished' : onRemove ? 'Change a line' : 'New line'} onKeyDown={onKeyDown}>
+      {entry.isOpinion ? (
+        <div className="entry-row">
+          <span className="page-printed">Not finished</span>
+        </div>
+      ) : (
+        <>
+          <div className="entry-row">
+            <input
+              type="text"
+              className="page-date"
+              aria-label="Date read"
+              aria-describedby={`${id}-date`}
+              aria-invalid={!!entry.dateProblem}
+              autoComplete="off"
+              spellCheck={false}
+              enterKeyHint="done"
+              value={entry.date}
+              onChange={(event) => {
+                model.typeDate(event.target.value)
+              }}
+              onBlur={() => {
+                model.finishDate()
+              }}
+            />
+          </div>
+          {/* The note keeps its line, so the lines below don't jump while the user types. A long problem takes one more. */}
+          <p id={`${id}-date`} className="entry-note entry-date-note" data-problem={!!entry.dateProblem} aria-live="polite">
+            {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, a year, or nothing')}
+          </p>
+        </>
+      )}
       <Stamps rating={entry.rating} model={model} onStamp={onStamp} />
       <div className="entry-review">
         {/* The same text without the field gives the height, and the picture of the page shows it. */}

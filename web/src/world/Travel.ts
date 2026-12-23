@@ -55,6 +55,7 @@ export class Travel {
     this.stiffness = (2 * Math.PI) / (seconds * 1.2)
     this.motor = motor
     this.onMove = onMove
+    motor.lead(this.step)
   }
 
   /** The way of the shelves in millimeters. It is outside of React, because it changes in each frame. */

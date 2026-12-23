@@ -1,5 +1,5 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, someBook, test } from './room.ts'
 
 /** A small library, and one with 2,000 books. */
@@ -54,6 +54,20 @@ const inPlace = (page: Page) =>
     throw new Error('The book in the hand never stops.')
   })
 
+/** Presses a button, and the second one while the first press still moves something. The page does both, so a slow computer isn't too late. */
+const pressTwice = async (first: Locator, second: Locator) => {
+  const other = await second.elementHandle()
+  await first.evaluate(async (button: HTMLElement, other) => {
+    button.click()
+    const start = performance.now()
+    while (!window.room.isMoving) {
+      if (performance.now() - start > 20_000) throw new Error('The first press moves nothing.')
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    ;(other as HTMLElement).click()
+  }, other)
+}
+
 /** Waits until a book is on its way. */
 const inFlight = (page: Page) => page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'flight'))
 
@@ -96,6 +110,9 @@ const tidyUp = async (page: Page, book: { x: number; y: number }, sort: number) 
   await rest(page)
   await press(page, `tag-${String(sort)}`)
 }
+
+// The check reads the poses and no pixels, so a computer without a graphics card draws only a few of them.
+if (process.env['CI']) test.use({ deviceScaleFactor: 0.25 })
 
 // Not `ALONE`: the check reads the pose of each drawn frame, so a slow machine gives fewer samples and no false contacts.
 for (const books of LIBRARIES) {
@@ -184,10 +201,7 @@ for (const books of LIBRARIES) {
         await book.getByRole('button', { name: 'Write a line' }).click()
         await page.keyboard.type('2020')
         await rest(page)
-        await book.getByRole('button', { name: '8 of 10', exact: true }).click()
-        // The second press comes while the stamp is on its way.
-        await page.waitForFunction(() => window.room.isMoving)
-        await book.getByRole('button', { name: '3 of 10', exact: true }).click()
+        await pressTwice(book.getByRole('button', { name: '8 of 10', exact: true }), book.getByRole('button', { name: '3 of 10', exact: true }))
         await rest(page)
         await book.getByRole('button', { name: 'Write it down' }).click()
         await rest(page)
