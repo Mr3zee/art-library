@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client
 
+import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
@@ -21,4 +22,5 @@ interface GatewayApi {
     val visits: VisitApi
     val sharing: SharingApi
     val federation: FederationAdminApi
+    val accounts: AccountAdminApi
 }

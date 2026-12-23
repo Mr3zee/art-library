@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.allinone
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
@@ -49,7 +50,7 @@ import kotlinx.coroutines.withTimeout
 class TwoInstancesTest {
     private val internet = TestInternet(listOf("a.example", "b.example"))
 
-    private inner class Instance(domain: String, telemetry: OpenTelemetry) : AutoCloseable {
+    private inner class Instance(domain: String, telemetry: OpenTelemetry = OpenTelemetry.noop()) : AutoCloseable {
         private val site = internet.Site(domain, { stack.port }, { stack.externalPort })
         val stack: RealStack = RealStack(
             configureFederation = { config ->
@@ -208,6 +209,37 @@ class TwoInstancesTest {
         RawBrowser(own).use { browser ->
             browser.signIn("ann")
             assertEquals(200, browser.get(ownCover.coverUrl).statusCode())
+        }
+    }
+
+    /** P-079. The other instance learns only a pause and an end. */
+    @Test
+    fun aFriendOfAnAccountThatIsOffOrDeleted() = Instance("a.example").use { a ->
+        Instance("b.example").use { b ->
+            runBlocking {
+                val ann = a.stack.client().also { it.register("ann") }
+                val administrator = b.stack.client().also { it.register("root") }
+                val kim = b.stack.client().also { it.register("kim") }
+                val link = assertNotNull(InviteLink.parse(kim.friends.createInvite().link, ownDomain = "a.example").valueOrNull())
+                ann.friends.sendRequest(link.address.toString(), InviteTicket(link.code, link.keyId))
+                for (client in listOf(ann, kim)) client.waitFor { it.friends.singleOrNull()?.condition == FriendCondition.OPEN }
+                val friend = ann.friends.getFriends().friends.single().id
+                val id = administrator.accounts.getAccounts().accounts.single { it.userName == "kim" }.id
+
+                administrator.accounts.setState(id, AccountState.OFF)
+                assertError(409, ApiErrorCode.FRIEND_PAUSED) { ann.visits.visit(friend) }
+                assertEquals(FriendCondition.PAUSED, ann.friends.getFriends().friends.single().condition)
+                administrator.accounts.setState(id, AccountState.ACTIVE)
+                assertNotNull(ann.visits.visit(friend).library)
+                assertEquals(FriendCondition.OPEN, ann.friends.getFriends().friends.single().condition)
+
+                administrator.accounts.delete(id)
+                ann.waitFor { it.friends.isEmpty() }
+                assertEquals(emptyList(), ann.friends.getFriends().letters)
+                assertError(404, ApiErrorCode.NOT_FRIENDS) { ann.visits.visit(friend) }
+                waitUntil { administrator.accounts.getAccounts().unfinishedDeletions == 0 }
+                waitUntil { b.stack.storedData().values.none { rows -> rows.any { "kim" in it } } }
+            }
         }
     }
 

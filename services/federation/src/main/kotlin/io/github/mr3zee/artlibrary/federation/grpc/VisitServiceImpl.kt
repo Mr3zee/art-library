@@ -63,7 +63,14 @@ internal class VisitServiceImpl(
         val result = withTimeout(VISIT_TIME_LIMIT) {
             places.withPlaceOf(message.accountId) {
                 val friend = friends.visitedFriend(message.accountId, message.friendId)
-                if (friend != null) readOwnLibrary(friend, message) else readRemoteLibrary(message, start)
+                if (friend == null) return@withPlaceOf readRemoteLibrary(message, start)
+                try {
+                    readOwnLibrary(friend, message)
+                } catch (_: OwnerIsOffException) {
+                    // The end of a friendship wins over a pause.
+                    val isFriend = friends.visitedFriend(message.accountId, message.friendId) != null
+                    VisitResult.Closed(if (isFriend) RoomClosedReason.PAUSED else RoomClosedReason.NOT_FRIENDS)
+                }
             }
         }
         return ReadFriendLibraryResponse {
@@ -166,6 +173,17 @@ internal class VisitServiceImpl(
         val friend = friends.visitedFriend(message.accountId, message.friendId)
         val size = if (message.presence.hasSize) message.size else SharedCoverSize.LARGE
         if (friend == null) return@flow sendRemoteCover(message, size)
+        try {
+            sendOwnCover(friend, message, size)
+        } catch (_: OwnerIsOffException) {
+            if (friends.visitedFriend(message.accountId, message.friendId) == null) noCover()
+            paused()
+        }
+    }
+
+    private suspend fun FlowCollector<ReadFriendCoverResponse>.sendOwnCover(
+        friend: VisitedFriend, message: ReadFriendCoverRequest, size: SharedCoverSize,
+    ) {
         val key = libraries.findCover(friend.ownerId, message.itemId) ?: noCover()
         libraries.readCover(key, size, ::noCover).collect { answer ->
             val isVisible = libraries.isVisible(friend.ownerId, message.itemId) &&
@@ -193,7 +211,7 @@ internal class VisitServiceImpl(
         coverPlaces.withPlaceOf(message.accountId) {
             val cover = when (val visit = remote.readCover(account, friendId, message.itemId, size, REMOTE_COVER_TIME_LIMIT)) {
                 RemoteVisits.CoverVisit.NoCover -> noCover()
-                RemoteVisits.CoverVisit.Paused -> throw GrpcStatusCode.FAILED_PRECONDITION.asException("The friendship is paused.")
+                RemoteVisits.CoverVisit.Paused -> paused()
                 RemoteVisits.CoverVisit.Offline -> throw GrpcStatusCode.UNAVAILABLE.asException("The other instance gave no valid answer.")
                 is RemoteVisits.CoverVisit.Open -> visit.cover
             }
@@ -208,6 +226,8 @@ internal class VisitServiceImpl(
             }
         }
     }
+
+    private fun paused(): Nothing = throw GrpcStatusCode.FAILED_PRECONDITION.asException("The friendship is paused.")
 
     /** The same for an unknown friend, an unknown or hidden item, and an item without a cover. */
     private fun noCover(): Nothing = throw GrpcStatusCode.NOT_FOUND.asException("This cover doesn't exist.")

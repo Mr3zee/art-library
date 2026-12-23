@@ -17,6 +17,7 @@ data class LibraryConfig(
     val registrationMode: RegistrationMode = RegistrationMode.INVITE,
     val attemptLimits: AttemptLimits = AttemptLimits(),
     val registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION,
+    val passwordLinkLimits: AttemptLimits = AttemptLimits.PASSWORD_LINK,
 ) {
     companion object {
         fun fromEnvironment(environment: Environment = Environment()): LibraryConfig {

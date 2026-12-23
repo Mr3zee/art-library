@@ -63,7 +63,24 @@ import io.github.mr3zee.artlibrary.gateway.covers.coverChunk
 import io.github.mr3zee.artlibrary.gateway.covers.coverHeader
 import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.AccountState
+import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkResponse
+import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
+import io.github.mr3zee.artlibrary.library.v1.DeleteAccountResponse
+import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsResponse
+import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterResponse
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffResponse
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
 import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
@@ -140,6 +157,7 @@ import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadResponse
+import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlinx.coroutines.flow.Flow
@@ -147,7 +165,10 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import kotlin.test.assertEquals
+import io.github.mr3zee.artlibrary.api.admin.AccountState as ApiAccountState
+import io.github.mr3zee.artlibrary.api.admin.ManagedAccount as ApiManagedAccount
 import io.github.mr3zee.artlibrary.api.auth.Account as ApiAccount
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest as ApiUsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest as ApiChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest as ApiRegisterRequest
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
@@ -244,6 +265,17 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             }
         }
 
+        override suspend fun usePasswordLink(message: UsePasswordLinkRequest) = call {
+            memory.auth.usePasswordLink(ApiUsePasswordLinkRequest(message.code, message.newPassword))
+            UsePasswordLinkResponse {}
+        }
+
+        override suspend fun removePasswordLetter(message: RemovePasswordLetterRequest) = call {
+            checkAccount(message.accountId)
+            val result = memory.auth.removePasswordLetter()
+            RemovePasswordLetterResponse { account = result.toProto() }
+        }
+
         private fun checkToken(sessionToken: String) {
             if (sessionToken != token) throw GrpcStatusCode.UNAUTHENTICATED.asException("The session ended.")
         }
@@ -254,6 +286,46 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
 
         override suspend fun listAccounts(message: ListAccountsRequest): ListAccountsResponse =
             throw GrpcStatusCode.UNIMPLEMENTED.asException()
+    }
+
+    val administration: AccountAdministrationService = object : AccountAdministrationService by unused() {
+        private val api = memory.accounts
+
+        override suspend fun listManagedAccounts(message: ListManagedAccountsRequest) = call {
+            checkAccount(message.administratorId)
+            val list = api.getAccounts()
+            ListManagedAccountsResponse {
+                accounts = list.accounts.map { it.toProto() }
+                unfinishedDeletions = list.unfinishedDeletions
+            }
+        }
+
+        override suspend fun setAccountOff(message: SetAccountOffRequest) = call {
+            checkAccount(message.administratorId)
+            val _ = api.setState(message.accountId, if (message.off) ApiAccountState.OFF else ApiAccountState.ACTIVE)
+            SetAccountOffResponse {}
+        }
+
+        override suspend fun deleteAccount(message: DeleteAccountRequest) = call {
+            checkAccount(message.administratorId)
+            val _ = api.delete(message.accountId)
+            DeleteAccountResponse {}
+        }
+
+        override suspend fun createPasswordLink(message: CreatePasswordLinkRequest) = call {
+            checkAccount(message.administratorId)
+            val link = api.createPasswordLink(message.accountId)
+            CreatePasswordLinkResponse {
+                code = link.link.substringAfter("#code=")
+                expiresAt = link.expiresAt.toTimestamp()
+            }
+        }
+
+        override suspend fun cancelPasswordLink(message: CancelPasswordLinkRequest) = call {
+            checkAccount(message.administratorId)
+            val _ = api.cancelPasswordLink(message.accountId)
+            CancelPasswordLinkResponse {}
+        }
     }
 
     val library: LibraryService = object : LibraryService {
@@ -370,7 +442,8 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         }
     }
 
-    val catalog: CatalogService = object : CatalogService {
+    // The gateway doesn't call the functions for the deletion of an account.
+    val catalog: CatalogService = object : CatalogService by unused() {
         private val api = memory.books
 
         private suspend fun edition(result: suspend () -> BookEdition): Edition = call {
@@ -507,6 +580,21 @@ private fun ApiAccount.toProto(): Account {
         userName = api.userName
         displayName = api.displayName
         role = AccountRole.entries.single { it.toString() == api.role.name }
+        api.passwordLinkUsedAt?.let { passwordLinkUsedAt = it.toTimestamp() }
+        api.lastPasswordLinkUseAt?.let { lastPasswordLinkUseAt = it.toTimestamp() }
+    }
+}
+
+private fun ApiManagedAccount.toProto(): ManagedAccount {
+    val api = this
+    return ManagedAccount {
+        id = api.id
+        userName = api.userName
+        displayName = api.displayName
+        role = AccountRole.entries.single { it.toString() == api.role.name }
+        state = AccountState.entries.single { it.toString() == api.state.name }
+        createdAt = api.createdAt.toTimestamp()
+        api.passwordLinkExpiresAt?.let { passwordLinkExpiresAt = it.toTimestamp() }
     }
 }
 

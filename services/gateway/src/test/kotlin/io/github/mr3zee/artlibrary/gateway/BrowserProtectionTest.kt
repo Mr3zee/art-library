@@ -16,6 +16,7 @@ class BrowserProtectionTest {
     private val open = setOf(
         "GET /api/v1/health", "GET /api/v1/ready", "GET /api/v1/instance", "GET /.well-known/art-library",
         "POST /api/v1/auth/register", "POST /api/v1/auth/login", "POST /api/v1/auth/logout",
+        "POST /api/v1/auth/password-link",
     )
 
     /** A path parameter has the value `x`. */
@@ -25,7 +26,7 @@ class BrowserProtectionTest {
     fun findsAllRoutes() {
         // The number of rows in the HTTP tables of `docs/architecture.md`, the document of the instance, and the two health
         // routes.
-        assertEquals(69, routes.size, routes.joinToString("\n"))
+        assertEquals(76, routes.size, routes.joinToString("\n"))
         assertEquals(emptySet(), open - routes.toSet())
     }
 

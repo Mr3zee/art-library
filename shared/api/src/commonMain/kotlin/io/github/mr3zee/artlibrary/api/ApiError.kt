@@ -30,6 +30,8 @@ enum class ApiErrorCode {
     REGISTRATION_CLOSED,
     /** The invite code is missing, unknown, used, or expired. */
     INVALID_INVITE,
+    /** The password link is unknown, used, replaced, canceled, or expired, or its account can't use it. The code never tells which. */
+    INVALID_PASSWORD_LINK,
 
     INVALID_ISBN,
     EDITION_NOT_FOUND,

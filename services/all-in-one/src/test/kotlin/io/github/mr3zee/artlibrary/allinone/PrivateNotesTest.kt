@@ -176,7 +176,7 @@ class PrivateNotesTest {
             for (path in paths) {
                 val answer = browser.get("/api/v1$path")
                 assertFalse(PRIVATE_MARKER in "${answer.headers().map()} ${answer.text}", "$name: $path")
-                if (name == "ann" && path == "/admin/federation/accounts") {
+                if (name == "ann" && path in listOf("/admin/federation/accounts", "/admin/accounts")) {
                     assertEquals(200, answer.statusCode())
                     assertContains(answer.text, "olga")
                 }
@@ -191,7 +191,26 @@ class PrivateNotesTest {
         // The notes are in one table, and they go away with the item.
         fun tables() = storedData().filterValues { rows -> rows.any { PRIVATE_MARKER in it } }.mapValues { it.value.size }
         assertEquals(mapOf("library.private_notes" to library.items.size), tables())
-        for (id in library.items) owner.library.removeItem(id)
+        owner.library.removeItem(item)
+        assertEquals(mapOf("library.private_notes" to library.items.size - 1), tables())
+
+        // Each action of the administrator on the account of the owner. The last one deletes it with all its notes.
+        val account = owner.auth.me().id
+        RawBrowser(this).use { browser ->
+            browser.signIn("ann")
+            val answers = listOf(
+                browser.put("/api/v1/admin/federation/accounts/$account", """{"enabled":false}"""),
+                browser.post("/api/v1/admin/accounts/$account/password-link", ""),
+                browser.delete("/api/v1/admin/accounts/$account/password-link"),
+                browser.put("/api/v1/admin/accounts/$account/state", """{"state":"OFF"}"""),
+                browser.put("/api/v1/admin/accounts/$account/state", """{"state":"ACTIVE"}"""),
+                browser.delete("/api/v1/admin/accounts/$account"),
+            )
+            for ((index, answer) in answers.withIndex()) {
+                assertTrue(answer.statusCode() in 200..299, "$index: ${answer.statusCode()} ${answer.text}")
+                assertFalse(PRIVATE_MARKER in "${answer.headers().map()} ${answer.text}", "$index")
+            }
+        }
         assertEquals(emptyMap(), tables())
     }
 }

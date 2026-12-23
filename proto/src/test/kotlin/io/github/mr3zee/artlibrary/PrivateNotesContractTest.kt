@@ -40,6 +40,7 @@ class PrivateNotesContractTest {
         val shared = files.filter { it.`package` in setOf("artlibrary.federation.v1", "artlibrary.friends.v1") }
         assertEquals(6, shared.size, "${shared.map { it.name }}")
         val names = shared.flatMap { messagesOf(it.name) } + messagesOf("artlibrary/library/v1/account.proto") +
+            messagesOf("artlibrary/library/v1/administration.proto") +
             // The owner gets the complete item from this one call.
             (messagesOf("artlibrary/library/v1/sharing.proto") - ".artlibrary.library.v1.SetItemHiddenResponse")
         assertTrue(names.size > 60, "${names.size}")

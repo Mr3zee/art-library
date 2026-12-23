@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog
 
+import io.github.mr3zee.artlibrary.catalog.core.AccountData
 import io.github.mr3zee.artlibrary.catalog.core.CoverQueue
 import io.github.mr3zee.artlibrary.catalog.core.EditionService
 import io.github.mr3zee.artlibrary.catalog.core.IsbnBatchService
@@ -13,6 +14,7 @@ import io.github.mr3zee.artlibrary.catalog.source.OpenLibrary
 import io.github.mr3zee.artlibrary.catalog.source.RateLimit
 import io.github.mr3zee.artlibrary.catalog.source.SourceHttp
 import io.github.mr3zee.artlibrary.catalog.source.openLibraryLimit
+import io.github.mr3zee.artlibrary.catalog.storage.AccountDataRepository
 import io.github.mr3zee.artlibrary.catalog.storage.CoverDownloadRepository
 import io.github.mr3zee.artlibrary.catalog.storage.CoverFiles
 import io.github.mr3zee.artlibrary.catalog.storage.CoverRepository
@@ -90,11 +92,13 @@ internal fun startCatalog(
             val editions = EditionService(repository, covers, http, SourceQueries(sources), scope, sourceTimeLimit)
             val coverQueue = CoverQueue(CoverDownloadRepository(database), editions::downloadCover)
             val batches = IsbnBatchService(repository, IsbnBatchRepository(database), coverQueue, sources)
+            val accountData = AccountData(AccountDataRepository(database, files))
             background = scope.launch {
+                launch { accountData.cleanUp() }
                 launch { coverQueue.run() }
                 launch { batches.run() }
             }
-            registerService<CatalogService> { CatalogGrpcService(editions, covers, batches) }
+            registerService<CatalogService> { CatalogGrpcService(editions, covers, batches, accountData) }
         }
         return CatalogServer(grpc, resources, background)
     } catch (e: Throwable) {

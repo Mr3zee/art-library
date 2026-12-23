@@ -13,7 +13,9 @@ option java_package = "io.github.mr3zee.artlibrary.catalog.v1";
 // - An `optional` field without a value means "not set". A blank text in an `optional` field also means
 //   "not set", and is not an error.
 // - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
-// - The catalog never deletes an edition or a cover.
+// - The catalog deletes an edition or a cover only in DeleteAccountData.
+// - A call that stores something for an account is NOT_FOUND after DeleteAccountData of this account, for at least 1 day. So a call that
+//   started before the deletion leaves nothing.
 // - The sources are Open Library and Google Books. Google Books is a source only when the instance has an API
 //   key for it. "Every source" means every source that the instance has.
 // - All requests to the sources in one call, also the download of the cover, have 8 seconds together. The
@@ -102,6 +104,7 @@ service CatalogService {
   //
   // Errors:
   // - INVALID_ARGUMENT, for one of these reasons:
+  //   - `account_id` is empty.
   //   - The content is empty or larger than 2 MiB (2,097,152 bytes).
   //   - The content type is not supported, or the content is not an image of this type.
   //   - The image has more than 40,000,000 pixels.
@@ -169,7 +172,39 @@ service CatalogService {
 
   // Returns the jobs of an account without their results, newest first.
   rpc ListIsbnBatches(ListIsbnBatchesRequest) returns (ListIsbnBatchesResponse);
+
+  // Returns the IDs of the manual editions of an account. Only `federation` calls it, before DeleteAccountData.
+  rpc ListManualEditions(ListManualEditionsRequest) returns (ListManualEditionsResponse);
+
+  // Deletes the manual editions of an account, its uploaded covers with all their sizes, and its jobs. Only `federation` calls it, when
+  // `library` deleted the account.
+  //
+  // - The editions in `kept_edition_ids` stay, because another account has them. They no longer belong to an account, so nobody can
+  //   change them.
+  // - A cover stays when an edition that stays has it, or when another account uploaded the same image.
+  // - The editions from the sources and their covers stay. They have no data of the account.
+  //
+  // A second call, also after a crash in the first one, completes the work.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: `account_id` is empty.
+  rpc DeleteAccountData(DeleteAccountDataRequest) returns (DeleteAccountDataResponse);
 }
+
+message ListManualEditionsRequest {
+  string account_id = 1;
+}
+
+message ListManualEditionsResponse {
+  repeated string edition_ids = 1;
+}
+
+message DeleteAccountDataRequest {
+  string account_id = 1;
+  repeated string kept_edition_ids = 2;
+}
+
+message DeleteAccountDataResponse {}
 
 message LookupByIsbnRequest {
   // ISBN-10 or ISBN-13. Hyphens and spaces are allowed.
@@ -326,6 +361,8 @@ message UploadCoverRequest {
   bytes content = 1;
   // `image/jpeg`, `image/png`, or `image/webp`, without parameters.
   string content_type = 2;
+  // The account that uploads the cover.
+  string account_id = 3;
 }
 
 message UploadCoverResponse {

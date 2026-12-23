@@ -167,13 +167,17 @@ internal class Delivery(
         val key = peer.keys?.current ?: return false
         if (peer.holdsMessages || !instance.allows(domain.toString())) return false
         if (peer.isOffline && peer.callAt != null && peer.callAt > now) return false
-        val message = database.query {
+        val due = database.query {
             val disabled = instance.disabledAccountIds()
             Outbox.messages(domain.toString(), now)
                 .filter { it.recordKey == key && it.accountId !in disabled }
                 .distinctBy { it.accountId to it.to }
-                .firstOrNull { it.nextTryAt <= now }
-        } ?: return false
+                .filter { it.nextTryAt <= now }
+        }
+        if (due.isEmpty()) return false
+        // The messages of an account that is off wait. They don't count as failed.
+        val inactive = accounts.inactiveIds()
+        val message = due.firstOrNull { it.accountId !in inactive } ?: return false
         try {
             send(message, peer, key)
         } catch (e: Exception) {
@@ -187,10 +191,14 @@ internal class Delivery(
 
     private suspend fun send(message: OutboxMessage, peer: Peer, key: InstancePublicKey) {
         val account = accounts.byId(message.accountId)
+            ?: message.deletedSender?.let { LocalAccount(message.accountId, it, displayName = "") }
         if (account == null) {
-            log.warn("A message to another instance waits, because its account doesn't exist")
+            // The account is deleted, and the deletion didn't get to this service yet.
+            log.info("A message to another instance waits, because its account doesn't exist")
             return postpone(message, 1.hours)
         }
+        // The administrator turned it off a moment ago.
+        if (!account.isActive) return postpone(message, 1.minutes)
         // After the first try, the other instance can have the request. Then the user must see "sent", and a cancel must tell the other instance.
         if (message.invite != null && !message.isTried && peer.keys?.hasInList(message.invite.keyId) != true) {
             return checkInvite(message, message.invite.keyId, account)
@@ -287,7 +295,13 @@ internal class Delivery(
     }
 
     private suspend fun finish(message: OutboxMessage) {
-        database.write { Outbox.remove(message.id) }
+        database.write {
+            Outbox.remove(message.id)
+            // The deletion of the account kept the record only for this message.
+            if (message.kind == OutboxKind.END && FriendStore.isDeleted(message.accountId) || message.deletedSender != null) {
+                FriendStore.deleteRecord(message.recordId)
+            }
+        }
     }
 
     /** @param commonId `null` when no request waits for the confirmation */
