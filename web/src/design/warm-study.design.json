@@ -214,7 +214,7 @@
     "motion.strike": 720,
     "motion.sink": 1100,
     "motion.emerge": 2100,
-    "motion.emerge-pause": 820,
+    "motion.emerge-pause": 950,
     "motion.shake": 500,
     "motion.sweep": 1440,
     "motion.arrival": 900,

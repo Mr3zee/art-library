@@ -51,6 +51,10 @@ async function findMatilda(page: Page) {
 /** The words of the card had another form in the first version, and this file also runs there. */
 const choice = (page: Page, name: RegExp) => page.locator('.catalog-card:not([inert])').getByRole('button', { name })
 
+/** The library has these books no more, so they are on their way back. */
+const expectGone = (page: Page) =>
+  expect.poll(() => page.evaluate(() => [...window.room.boards.keys()].every((itemId) => (window as unknown as { known: Set<string> }).known.has(itemId)))).toBe(true)
+
 /** At least so many frames of the way, otherwise the test saw nothing. */
 const ENOUGH = 20
 /** The drawer is open completely at 86 mm. */
@@ -76,6 +80,7 @@ for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['Shelf 3', 200
 
     const back = await watch(page)
     await slip(page).getByRole('button', { name: 'Take it back' }).click()
+    await expectGone(page)
     await rest(page)
     const home = await back()
     expect(home.frames).toBeGreaterThan(ENOUGH)
@@ -94,6 +99,7 @@ test('Control Z takes a new book back into the open drawer', async ({ page }) =>
   await rest(page)
   const back = await watch(page)
   await page.keyboard.press('Control+z')
+  await expectGone(page)
   await rest(page)
   const { frames, least, problems } = await back()
   expect(frames).toBeGreaterThan(ENOUGH)
@@ -112,6 +118,7 @@ test('the stacks of a list go through nothing on their way to the cart and back'
   expect((await there()).problems).toEqual({})
   const back = await watch(page)
   await slip(page).getByRole('button', { name: 'Take the list back' }).click()
+  await expectGone(page)
   await rest(page)
   const { frames, problems } = await back()
   expect(frames).toBeGreaterThan(ENOUGH)
