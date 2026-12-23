@@ -18,8 +18,15 @@ import io.github.mr3zee.artlibrary.federation.orInvalid
 import io.github.mr3zee.artlibrary.federation.parseId
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+
+/** Longer than a normal lookup, and too short for a user to see. */
+private val LOOKUP_TIME = 20.milliseconds
 
 /** A friend on this instance whose library the account can visit. */
 internal class VisitedFriend(val recordId: Uuid, val ownerId: Uuid, val displayName: String)
@@ -52,7 +59,7 @@ internal class Friends(
         val first = database.query { nextStep(me, address, invite != null, clock.nowInMicros()) }
         if (first is NextStep.Nothing) return database.query { view(me, clock.nowInMicros()) }
         // Only now, after all checks of the sender: neither an error nor its time can tell anything about the recipient.
-        val friend = accounts.byUserName(address.userName)
+        val friend = findRecipient(address.userName)
         return change(me, address.userName) { now ->
             when (val step = nextStep(me, address, invite != null, now)) {
                 NextStep.Nothing -> Unit
@@ -64,6 +71,16 @@ internal class Friends(
                 }
             }
         }
+    }
+
+    /**
+     * Takes [LOOKUP_TIME] with and without an account (P-046). The answer NOT_FOUND of `library` alone is about 0.1 ms slower
+     * than an account. The timer starts before the call, because a delay after it rounds the time and keeps a part of the
+     * difference.
+     */
+    private suspend fun findRecipient(userName: String): LocalAccount? = coroutineScope {
+        launch { delay(LOOKUP_TIME) }
+        accounts.byUserName(userName)
     }
 
     /** The request waits until it expires. No code sends it to the other instance, and the invite isn't stored. */

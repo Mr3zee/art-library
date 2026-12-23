@@ -13,6 +13,7 @@ dependencies {
 
     testImplementation(testFixtures(projects.services.common))
     testImplementation(libs.logback.classic)
+    testImplementation(libs.opentelemetry.sdk.testing)
 }
 
 tasks.named<JavaExec>("run") {

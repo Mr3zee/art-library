@@ -21,8 +21,8 @@ import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -35,25 +35,21 @@ private val CLEANUP_INTERVAL = 1.hours
 /** The running federation service. */
 class Federation internal constructor(
     private val grpc: GrpcService,
-    private val resources: List<AutoCloseable>,
+    private val backends: List<AutoCloseable>,
+    private val cleanup: Job,
     internal val friends: Friends,
 ) : AutoCloseable {
     val port: Int get() = grpc.port
 
-    // The server stops first, because its calls use the resources.
-    override fun close() = closeAll(resources + grpc)
+    // The cleanup uses the database of the server, and the calls of the server use the backends.
+    override fun close() = closeAll(backends + grpc + AutoCloseable { runBlocking { cleanup.cancelAndJoin() } })
 }
 
 fun startFederation(config: FederationConfig, telemetry: OpenTelemetry, clock: Clock = Clock.System): Federation {
     // They connect on the first call, so `library` and `catalog` can start after this service.
     val library = grpcClient(config.libraryAddress, telemetry)
     val catalog = grpcClient(config.catalogAddress, telemetry)
-    val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    val resources = listOf(
-        AutoCloseable { library.shutdownNow() },
-        AutoCloseable { catalog.shutdownNow() },
-        AutoCloseable { scope.cancel() },
-    )
+    val backends = listOf(AutoCloseable { library.shutdownNow() }, AutoCloseable { catalog.shutdownNow() })
     try {
         lateinit var friends: Friends
         val grpc = GrpcService.start("federation", config.grpc, telemetry) { database ->
@@ -66,10 +62,10 @@ fun startFederation(config: FederationConfig, telemetry: OpenTelemetry, clock: C
             registerService<VisitService> { visits }
             registerService<InstanceSettingsService> { InstanceSettingsServiceImpl(instance, accounts) }
         }
-        scope.launch { cleanUpForever(friends) }
-        return Federation(grpc, resources, friends)
+        val cleanup = CoroutineScope(Dispatchers.Default).launch { cleanUpForever(friends) }
+        return Federation(grpc, backends, cleanup, friends)
     } catch (e: Throwable) {
-        closeAll(resources)
+        closeAll(backends)
         throw e
     }
 }
