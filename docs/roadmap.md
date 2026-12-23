@@ -76,5 +76,5 @@ A round does these tasks:
 | Round | After | Status |
 |---|---|---|
 | M1 | WP2, WP3, WP4, WP6a | Done |
-| M2 | WP5d, WP5b | Planned |
+| M2 | S2, F1 to F6 | Backend part done. The web part waits for WP5b-2: D-005, D-007, D-016, and the `ws` override in `web`. |
 
