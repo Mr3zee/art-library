@@ -36,8 +36,9 @@ jobs:
       # The web build below uses the Kotlin/JS package that this step creates.
       # The runner has 4 processors and 16 GB. The limits are for Gradle, for its two Kotlin daemons, which get the
       # same heap, and for the tests, with 512 MB for each worker. The heaps together have at most 8 GB.
+      # The job `timing` runs the tests that measure real time.
       - name: Build and test Kotlin
-        run: ./gradlew build --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+        run: ./gradlew build -x timingTest --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -88,6 +89,37 @@ jobs:
         with:
           name: test-reports
           path: '**/build/reports/tests/'
+
+  # The tests that measure real time. Here, nothing else uses the processors at the same time, and a failure doesn't hide the
+  # results of the job `build`.
+  timing:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: basic
+
+      - name: Compile the tests
+        run: ./gradlew testClasses --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+
+      # One worker: the test tasks run one after the other.
+      - name: Run the timing tests
+        run: ./gradlew timingTest --continue --max-workers=1 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+
+      - name: Upload test reports
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: timing-test-reports
+          path: '**/build/reports/tests/timingTest/'
 
   images:
     runs-on: ubuntu-latest
