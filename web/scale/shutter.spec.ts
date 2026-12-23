@@ -8,7 +8,7 @@ interface Log {
   lifts: { duration: number; properties: string[]; isFinished: boolean; elapsed: number }[]
   /** The place of the rail at each quarter of the lift. */
   rail: number[]
-  /** The times when the knob came to rest, from the start of the lift in milliseconds. */
+  /** The places where the knob came to rest, from 0 to 1. The last one can be before the lift, on a slow machine. */
   knobRests: number[]
   /** The place of the knob in each frame, from 0 to 1. */
   knob: number[]
@@ -42,7 +42,6 @@ function watch() {
       const properties = [frames].flat().flatMap((frame) => Object.keys(frame ?? {})).filter((name) => name !== 'offset' && name !== 'easing')
       const lift = { duration: typeof options === 'object' ? Number(options.duration) : 0, properties: [...new Set(properties)], isFinished: false, elapsed: 0 }
       const start = performance.now()
-      liftAt = Math.min(liftAt, start)
       log.lifts.push(lift)
       void motion.finished.then(() => {
         lift.isFinished = true
@@ -65,9 +64,10 @@ function watch() {
     }
     return motion
   }
-  let liftAt = Infinity
   document.addEventListener('transitionend', ({ target }) => {
-    if (target instanceof Element && target.matches('.first-knob')) log.knobRests.push(performance.now() - liftAt)
+    if (!(target instanceof Element && target.matches('.first-knob'))) return
+    const run = target.closest('.first-run')?.getBoundingClientRect()
+    if (run) log.knobRests.push((target.getBoundingClientRect().left - run.left) / run.width)
   })
   const look = () => {
     const root = document.getElementById('first')
@@ -198,8 +198,7 @@ test('a fast load has the same whole lift in less time', { tag: ALONE }, async (
   expectLift(result, 320, 650)
   // The knob goes its whole way too.
   expect(result.knob[0]).toBeLessThan(0.2)
-  expect(result.knobRests.at(-1)).toBeGreaterThan(0)
-  expect(result.knob.at(-1)).toBeGreaterThan(0.95)
+  expect(result.knobRests.at(-1)).toBeGreaterThan(0.95)
 })
 
 test('the room gets no input and says nothing while the shutter is closed', async ({ page }) => {
