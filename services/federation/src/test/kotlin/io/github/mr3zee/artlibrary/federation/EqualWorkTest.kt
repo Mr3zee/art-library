@@ -152,6 +152,8 @@ class EqualWorkTest {
             for ((name, statements) in requests) assertEquals(expected, statements, name)
         }
         assertSameForAll(names) { assertEquals(FederationError.NOT_FRIENDS, eve.read(ids.getValue(it))) }
+        assertSameForAll(names) { assertEquals("NOT_FRIENDS", eve.outcome(eve.library(ids.getValue(it)))) }
+        assertSameForAll(names) { assertEquals("NOT_FRIENDS", eve.outcome(eve.cover(ids.getValue(it), "item"))) }
         // The user accepted, and the other instance doesn't know it. An unknown ID and another key show nothing.
         val accepted = select("SELECT friendship_id, account_id FROM friendship WHERE state = 'RECEIVED' AND friend_user_name = 'eve'") {
             Uuid.parse(it.getString(1)) to it.getString(2)
@@ -225,7 +227,7 @@ class EqualWorkTest {
             }
             measure(reads) {
                 if (it == CONTROL) assertNull(eve.read(allowed))
-                else assertEquals(FederationError.NOT_FRIENDS, eve.read(ids.getValue(it), from = sender))
+                else assertEquals("NOT_FRIENDS", eve.outcome(eve.library(ids.getValue(it), from = sender)))
             }
             measure(ends) {
                 if (it != CONTROL) assertNull(eve.end(it, ids.getValue(it), from = sender))

@@ -17,13 +17,13 @@ dependencies {
     testImplementation(libs.opentelemetry.sdk.testing)
 }
 
-// `build` leaves out the long random walks. CI runs `slowTest` for each commit on `main`.
+// `build` leaves out the long random walks and the tests that wait for a time limit. CI runs `slowTest` for each commit on `main`.
 tasks.test {
     useJUnitPlatform { excludeTags("slow") }
 }
 
 tasks.register<Test>("slowTest") {
-    description = "Runs the random walks of two services, which take some minutes."
+    description = "Runs the random walks of two services and the tests of the time limits, which take some minutes."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
