@@ -15,7 +15,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # The browser draws the room without a graphics card, which needs more than ten minutes.
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -61,9 +62,21 @@ jobs:
         working-directory: web
         run: pnpm typecheck
 
+      - name: Test web
+        working-directory: web
+        run: pnpm test
+
       - name: Build web
         working-directory: web
         run: pnpm build
+
+      - name: Install Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+
+      - name: Test the room with 2,000 books
+        working-directory: web
+        run: pnpm test:scale --project=chromium
 
       - name: Upload test reports
         if: failure()

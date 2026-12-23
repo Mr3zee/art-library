@@ -1,0 +1,47 @@
+import type { BookcaseView } from 'art-library-client'
+import { useRef, useState, type RefObject } from 'react'
+import type { Engine } from './Engine.ts'
+import { findBook } from './library.ts'
+
+/** The focus of the keyboard in the mirror of the room. */
+export function useFocus(engine: Engine | null, view: BookcaseView, world: RefObject<HTMLElement | null>) {
+  /** The book of each row that had the focus last. */
+  const [tabStops, setTabStops] = useState<Record<string, string>>({})
+  const lastFocused = useRef<string | null>(null)
+
+  const focus = (selector: string) => {
+    world.current?.querySelector<HTMLElement>(selector)?.focus({ preventScroll: true })
+  }
+  const focusBook = (itemId: string) => {
+    focus(`[data-item="${CSS.escape(itemId)}"]`)
+  }
+  return {
+    tabStops,
+    lastFocusedId: () => lastFocused.current,
+    focusBook,
+    /** A book that landed takes the focus only when no other element has it. */
+    offerFocus: (itemId: string) => {
+      if (document.activeElement === document.body || document.activeElement === world.current) focusBook(itemId)
+    },
+    focusItem: (name: string) => {
+      focus(`[data-object="${CSS.escape(name)}"]`)
+    },
+    focusRoom: () => {
+      world.current?.focus({ preventScroll: true })
+    },
+    /** The shelves moved away from the book with the focus. The nearest book in the view gets it. */
+    keepInView: () => {
+      const itemId = document.activeElement?.getAttribute('data-item')
+      const next = itemId ? engine?.nearestInView(itemId) : null
+      if (next) focusBook(next)
+    },
+    onFocusBook: (itemId: string | null, isKeyboard: boolean) => {
+      engine?.field.focus(isKeyboard ? itemId : null)
+      if (itemId === null) return
+      lastFocused.current = itemId
+      const row = findBook(view, itemId)?.row.id
+      if (row !== undefined && tabStops[row] !== itemId) setTabStops({ ...tabStops, [row]: itemId })
+      if (isKeyboard) engine?.reveal(itemId)
+    },
+  }
+}

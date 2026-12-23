@@ -7,21 +7,47 @@ import io.github.mr3zee.artlibrary.domain.ShelfSort
 /**
  * The bookcase, the cart next to it, and the feather duster.
  *
- * @property tallestMm the height of the tallest book of the library, or 0 without books
+ * @property shape the size of the furniture
  * @property held the book in the hand of the user, or `null`
  * @property lastTidyUp the last use of the duster, or `null`
+ * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
  */
 data class BookcaseState(
     val loading: Loading = Loading.NotStarted,
     val shelves: List<BookRow> = emptyList(),
     val cart: BookRow = BookRow(ItemPlace.Cart, name = "", books = emptyList(), boards = 1),
-    val tallestMm: Int = 0,
+    val shape: BookcaseShape = BookcaseShape(),
     val held: HeldBook? = null,
     val duster: Duster = Duster.OnHook,
     val lastTidyUp: TidyUp? = null,
+    val lastPlaced: BookLocation? = null,
     val notice: Notice? = null,
 ) {
     fun row(place: ItemPlace): BookRow? = if (place == ItemPlace.Cart) cart else shelves.find { it.place == place }
+}
+
+/**
+ * The size of the bookcase and of the cart in millimeters. The furniture is a physical object: its shape doesn't depend
+ * on a screen, so a book has the same place on each device. Only the user changes the place of a book (P-037).
+ *
+ * @property bays the named shelves fill the bays in turn
+ * @property boardMm the inner width of a board
+ * @property visibleBoards the boards between the cornice and the base
+ * @property spaceMm the height between two boards
+ */
+data class BookcaseShape(
+    val bays: Int = 2,
+    val boardMm: Double = 440.0,
+    val visibleBoards: Int = 2,
+    val spaceMm: Int = 268,
+    val cartBoardMm: Double = 186.0,
+) {
+    /** A book needs some free space above it, so that a hand can take it out. */
+    val tallestBookMm: Int get() = spaceMm - HAND_MM
+
+    private companion object {
+        const val HAND_MM = 6
+    }
 }
 
 /**
@@ -31,6 +57,12 @@ data class BookcaseState(
  * where it would land. When it can't land anywhere, no row has it.
  */
 data class BookRow(val place: ItemPlace, val name: String, val books: List<PlacedBook>, val boards: Int)
+
+/**
+ * @property index the position in the row
+ * @property number is different for each time that the user puts a book somewhere
+ */
+data class BookLocation(val itemId: String, val place: ItemPlace, val board: Int, val index: Int, val number: Int)
 
 data class PlacedBook(val face: BookFace, val slot: BookSlot)
 
@@ -54,8 +86,11 @@ sealed interface Duster {
     data class OverShelf(val shelfId: String) : Duster
 }
 
-/** @property number is different for each tidy-up */
-data class TidyUp(val shelfId: String, val sort: ShelfSort, val number: Int)
+/**
+ * @property number is different for each tidy-up
+ * @property isSaved the server has the new order
+ */
+data class TidyUp(val shelfId: String, val sort: ShelfSort, val number: Int, val isSaved: Boolean = false)
 
 /** A message that stays in the room until [BookcaseViewModel.dismissNotice] or the next action. */
 sealed interface Notice {

@@ -1,0 +1,127 @@
+package io.github.mr3zee.artlibrary.client
+
+import io.github.mr3zee.artlibrary.api.ApiError
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.auth.AuthApi
+import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
+
+internal val noConnection = GatewayException("No connection.")
+internal val unreadable = GatewayException("The answer isn't readable.", status = 200)
+
+internal fun apiError(status: Int, code: ApiErrorCode) = GatewayException(code.name, status, ApiError(code, code.name))
+
+/** Records the calls to [api] by the name of the function. A test can stop and break them. */
+internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
+    val calls = mutableListOf<String>()
+    private val rejected = mutableMapOf<String, GatewayException>()
+    private val lost = mutableMapOf<String, GatewayException>()
+    private val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+
+    /** The number of calls that run now, and the largest number. */
+    private var running = 0
+    var mostRunning = 0
+
+    /** True: a call that waits for a gate ignores its cancellation. */
+    var ignoresCancellation = false
+
+    /** The next call of [name] does nothing and fails. */
+    fun reject(name: String, error: GatewayException) {
+        rejected[name] = error
+    }
+
+    /** The next call of [name] has its effect, but its response is lost. */
+    fun lose(name: String, error: GatewayException = noConnection) {
+        lost[name] = error
+    }
+
+    /** The calls of [name] wait until the test completes the result. */
+    fun stop(name: String): CompletableDeferred<Unit> = CompletableDeferred<Unit>().also { gates[name] = it }
+
+    fun count(name: String): Int = calls.count { it == name }
+
+    private suspend fun <T> call(name: String, send: suspend () -> T): T {
+        calls += name
+        running++
+        mostRunning = maxOf(mostRunning, running)
+        try {
+            val gate = gates[name]
+            if (ignoresCancellation) withContext(NonCancellable) { gate?.await() } else gate?.await()
+            rejected.remove(name)?.let { throw it }
+            val result = if (ignoresCancellation) withContext(NonCancellable) { send() } else send()
+            lost.remove(name)?.let { throw it }
+            return result
+        } finally {
+            running--
+        }
+    }
+
+    override val auth = object : AuthApi {
+        private val api = this@FaultyGateway.api.auth
+        override suspend fun instance() = call("instance") { api.instance() }
+        override suspend fun register(request: RegisterRequest) = call("register") { api.register(request) }
+        override suspend fun login(request: LoginRequest) = call("login") { api.login(request) }
+        override suspend fun logout() = call("logout") { api.logout() }
+        override suspend fun me() = call("me") { api.me() }
+        override suspend fun updateProfile(displayName: String) = call("updateProfile") { api.updateProfile(displayName) }
+        override suspend fun changePassword(request: ChangePasswordRequest) = call("changePassword") { api.changePassword(request) }
+        override suspend fun createInvite() = call("createInvite") { api.createInvite() }
+    }
+
+    override val books = object : BooksApi {
+        private val api = this@FaultyGateway.api.books
+        override suspend fun lookup(isbn: String) = call("lookup") { api.lookup(isbn) }
+        override suspend fun search(query: String, limit: Int) = call("search") { api.search(query, limit) }
+        override suspend fun importBook(request: ImportBookRequest) = call("importBook") { api.importBook(request) }
+        override suspend fun createManual(request: ManualBookRequest) = call("createManual") { api.createManual(request) }
+        override suspend fun updateManual(editionId: String, request: ManualBookRequest) =
+            call("updateManual") { api.updateManual(editionId, request) }
+
+        override suspend fun uploadCover(content: ByteArray, contentType: String) =
+            call("uploadCover") { api.uploadCover(content, contentType) }
+    }
+
+    override val library = object : LibraryApi {
+        private val api = this@FaultyGateway.api.library
+        override suspend fun getLibrary() = call("getLibrary") { api.getLibrary() }
+        override suspend fun addItem(editionId: String, target: ItemTarget) = call("addItem") { api.addItem(editionId, target) }
+        override suspend fun moveItem(itemId: String, target: ItemTarget) = call("moveItem") { api.moveItem(itemId, target) }
+        override suspend fun removeItem(itemId: String) = call("removeItem") { api.removeItem(itemId) }
+        override suspend fun setStatus(itemId: String, status: StatusRef) = call("setStatus") { api.setStatus(itemId, status) }
+        override suspend fun setFormat(itemId: String, format: BookFormat?) = call("setFormat") { api.setFormat(itemId, format) }
+        override suspend fun addRead(itemId: String, request: ReadRequest) = call("addRead") { api.addRead(itemId, request) }
+        override suspend fun updateRead(readId: String, request: ReadRequest) = call("updateRead") { api.updateRead(readId, request) }
+        override suspend fun deleteRead(readId: String) = call("deleteRead") { api.deleteRead(readId) }
+        override suspend fun createShelf(name: String, index: Int) = call("createShelf") { api.createShelf(name, index) }
+        override suspend fun renameShelf(shelfId: String, name: String) = call("renameShelf") { api.renameShelf(shelfId, name) }
+        override suspend fun moveShelf(shelfId: String, index: Int) = call("moveShelf") { api.moveShelf(shelfId, index) }
+        override suspend fun reorderShelf(shelfId: String, itemIds: List<String>) =
+            call("reorderShelf") { api.reorderShelf(shelfId, itemIds) }
+
+        override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?) =
+            call("deleteShelf") { api.deleteShelf(shelfId, moveItemsToShelfId) }
+
+        override suspend fun createCustomStatus(request: CustomStatusRequest) =
+            call("createCustomStatus") { api.createCustomStatus(request) }
+
+        override suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest) =
+            call("updateCustomStatus") { api.updateCustomStatus(statusId, request) }
+
+        override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus) =
+            call("deleteCustomStatus") { api.deleteCustomStatus(statusId, replacement) }
+    }
+}

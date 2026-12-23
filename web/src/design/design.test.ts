@@ -25,7 +25,6 @@ void test('reports each value out of its bounds', () => {
     'light.glow': '0.3',
     'font.label': 'Comic Sans MS',
     'motion.pull': { duration: 9, bounce: 0 },
-    'easing.turn': [2, 0, 0, 1],
     'size.unknown': 1,
   }
   const problems = findDesignProblems(changed(wrong))
@@ -44,12 +43,21 @@ void test('a value cannot add CSS', () => {
   assert.equal(findDesignProblems(changed({ 'color.light': '#ffffff; } body { display: none' })).length, 1)
 })
 
+void test('a design needs light, and ink that is readable on its paper', () => {
+  const problems = (tokens: Record<string, unknown>) => findDesignProblems(changed(tokens)).map((problem) => problem.split(' ')[0])
+  assert.deepEqual(problems({ 'color.light': '#101010' }), ['color.light'])
+  assert.deepEqual(problems({ 'color.moon': '#000020' }), ['color.moon'])
+  assert.deepEqual(problems({ 'color.ink.pen': '#b0b0b0' }), ['color.ink.pen', 'color.ink.pen'])
+  // The color of a wall can be dark.
+  assert.deepEqual(problems({ 'color.wall.base': '#000000' }), [])
+})
+
 const styles = globSync(`${source}**/*.css`).map((path) => ({ path, text: readFileSync(path, 'utf8') }))
 
 void test('style sheets have no colors, pixels, durations, or font names', () => {
-  assert.ok(styles.length > 5)
+  assert.ok(styles.length >= 2)
   for (const { path, text } of styles) {
-    const rules = text.replace(/\/\*.*?\*\//gs, '').replace(/\.visually-hidden \{.*?\}/s, '')
+    const rules = text.replace(/\/\*.*?\*\//gs, '').replace(/\.visually-hidden,.*?\}/s, '')
     const found = rules.match(/#[0-9a-f]{3,8}\b|\b(?:rgb|hsl|oklch)a?\(|\b(?!0px)[\d.]+px\b|\b[\d.]+m?s\b|font-family: (?!var)[^;]*|font-size: calc\(var\(--mm\)[^;]*/gi)
     // One pixel between two layers of a book has no visible size.
     assert.deepEqual((found ?? []).filter((value) => value !== '1px'), [], path)

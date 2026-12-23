@@ -30,6 +30,8 @@ import kotlin.time.Duration
  * @param signedIn signs in the account of [MemorySeed.DEMO]. [MemorySeed.EMPTY] ignores it.
  * @param domain the domain of the instance, or `null` when only friends on this instance are possible
  * @param delay the duration of each call
+ * @param generatedBooks more than 0 gives the account of [MemorySeed.DEMO] this number of generated books on
+ * its shelves in place of the 40 books, and more books on the cart. For tests of the visuals.
  */
 class InMemoryGateway(
     seed: MemorySeed = MemorySeed.DEMO,
@@ -38,6 +40,7 @@ class InMemoryGateway(
     domain: String? = null,
     delay: Duration = Duration.ZERO,
     clock: Clock = Clock.System,
+    generatedBooks: Int = 0,
 ) : GatewayApi {
     internal val state = MemoryState(registrationMode, clock)
     internal val memoryFriends = MemoryFriends(state, domain)
@@ -55,7 +58,9 @@ class InMemoryGateway(
     val otherInstances: SimulatedInstances get() = memoryFriends.instances
 
     init {
-        if (seed == MemorySeed.DEMO) state.addDemoAccount(signedIn)
+        if (seed == MemorySeed.DEMO) {
+            if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)
+        }
     }
 
     companion object {

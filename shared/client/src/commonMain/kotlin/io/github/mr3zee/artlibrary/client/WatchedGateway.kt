@@ -1,0 +1,171 @@
+package io.github.mr3zee.artlibrary.client
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
+import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.federation.RuleList
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.auth.AuthApi
+import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
+import io.github.mr3zee.artlibrary.client.friends.FriendsApi
+import io.github.mr3zee.artlibrary.client.friends.SharingApi
+import io.github.mr3zee.artlibrary.client.friends.VisitApi
+import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+
+/** True: the gateway doesn't know the session of the call. A wrong password at sign-in isn't such an error. */
+internal val GatewayException.isSessionEnd: Boolean
+    get() = status == 401 && error?.code != ApiErrorCode.INVALID_CREDENTIALS
+
+/**
+ * Tells the app when a call finds that the session ended. The call still fails with its exception.
+ *
+ * Another tab of the browser can change the account of the cookie. The IDs in most calls belong to one account, so the
+ * gateway rejects them for another one. The other calls first [verify] the account.
+ *
+ * @param session a value that changes with each session. An answer to a call from an older session has no effect.
+ */
+internal class WatchedGateway(
+    api: GatewayApi,
+    private val session: () -> Int,
+    private val onSessionEnd: () -> Unit,
+    private val verify: suspend () -> Unit,
+) : GatewayApi {
+    override val auth: AuthApi = WatchedAuth(api.auth)
+    override val library: LibraryApi = WatchedLibrary(api.library)
+    override val books: BooksApi = WatchedBooks(api.books)
+    override val friends: FriendsApi = WatchedFriends(api.friends)
+    override val visits: VisitApi = WatchedVisits(api.visits)
+    override val sharing: SharingApi = WatchedSharing(api.sharing)
+    override val federation: FederationAdminApi = WatchedFederation(api.federation)
+
+    private suspend inline fun <T> watch(call: () -> T): T {
+        val before = session()
+        try {
+            return call()
+        } catch (e: GatewayException) {
+            if (e.isSessionEnd && session() == before) onSessionEnd()
+            throw e
+        }
+    }
+
+    private suspend inline fun <T> watchVerified(call: () -> T): T = watch {
+        try {
+            verify()
+        } catch (e: GatewayException) {
+            throw if (e.isResultUnknown) GatewayException(Messages.NOT_SENT, e.status, e.error, e, isSent = false) else e
+        }
+        call()
+    }
+
+    private inner class WatchedAuth(private val api: AuthApi) : AuthApi {
+        override suspend fun instance() = watch { api.instance() }
+        override suspend fun register(request: RegisterRequest) = watch { api.register(request) }
+        override suspend fun login(request: LoginRequest) = watch { api.login(request) }
+        override suspend fun logout() = watch { api.logout() }
+        override suspend fun me() = watch { api.me() }
+        override suspend fun updateProfile(displayName: String) = watchVerified { api.updateProfile(displayName) }
+        override suspend fun changePassword(request: ChangePasswordRequest) = watchVerified { api.changePassword(request) }
+        override suspend fun createInvite() = watchVerified { api.createInvite() }
+    }
+
+    private inner class WatchedBooks(private val api: BooksApi) : BooksApi {
+        override suspend fun lookup(isbn: String) = watch { api.lookup(isbn) }
+        override suspend fun search(query: String, limit: Int) = watch { api.search(query, limit) }
+        override suspend fun importBook(request: ImportBookRequest) = watch { api.importBook(request) }
+        override suspend fun createManual(request: ManualBookRequest) = watchVerified { api.createManual(request) }
+        override suspend fun updateManual(editionId: String, request: ManualBookRequest) =
+            watch { api.updateManual(editionId, request) }
+
+        override suspend fun uploadCover(content: ByteArray, contentType: String) =
+            watch { api.uploadCover(content, contentType) }
+    }
+
+    private inner class WatchedLibrary(private val api: LibraryApi) : LibraryApi {
+        override suspend fun getLibrary() = watch {
+            verify()
+            api.getLibrary()
+        }
+        override suspend fun addItem(editionId: String, target: ItemTarget) = watchVerified { api.addItem(editionId, target) }
+        override suspend fun moveItem(itemId: String, target: ItemTarget) = watch { api.moveItem(itemId, target) }
+        override suspend fun removeItem(itemId: String) = watch { api.removeItem(itemId) }
+        override suspend fun setStatus(itemId: String, status: StatusRef) = watch { api.setStatus(itemId, status) }
+        override suspend fun setFormat(itemId: String, format: BookFormat?) = watch { api.setFormat(itemId, format) }
+        override suspend fun addRead(itemId: String, request: ReadRequest) = watch { api.addRead(itemId, request) }
+        override suspend fun updateRead(readId: String, request: ReadRequest) = watch { api.updateRead(readId, request) }
+        override suspend fun deleteRead(readId: String) = watch { api.deleteRead(readId) }
+        override suspend fun createShelf(name: String, index: Int) = watchVerified { api.createShelf(name, index) }
+        override suspend fun renameShelf(shelfId: String, name: String) = watch { api.renameShelf(shelfId, name) }
+        override suspend fun moveShelf(shelfId: String, index: Int) = watch { api.moveShelf(shelfId, index) }
+        override suspend fun reorderShelf(shelfId: String, itemIds: List<String>) =
+            watch { api.reorderShelf(shelfId, itemIds) }
+
+        override suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String?) =
+            watch { api.deleteShelf(shelfId, moveItemsToShelfId) }
+
+        override suspend fun createCustomStatus(request: CustomStatusRequest) = watchVerified { api.createCustomStatus(request) }
+        override suspend fun updateCustomStatus(statusId: String, request: CustomStatusRequest) =
+            watch { api.updateCustomStatus(statusId, request) }
+
+        override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus) =
+            watch { api.deleteCustomStatus(statusId, replacement) }
+    }
+
+    private inner class WatchedFriends(private val api: FriendsApi) : FriendsApi {
+        override suspend fun getFriends() = watch {
+            verify()
+            api.getFriends()
+        }
+        override suspend fun sendRequest(address: String, invite: InviteTicket?) = watchVerified { api.sendRequest(address, invite) }
+        override suspend fun cancelRequest(requestId: String) = watch { api.cancelRequest(requestId) }
+        override suspend fun acceptLetter(letterId: String, confirmedKeyId: String?) =
+            watch { api.acceptLetter(letterId, confirmedKeyId) }
+
+        override suspend fun declineLetter(letterId: String) = watch { api.declineLetter(letterId) }
+        override suspend fun removeFriend(friendId: String) = watch { api.removeFriend(friendId) }
+        override suspend fun confirmNewLock(id: String, confirmedKeyId: String) = watch { api.confirmNewLock(id, confirmedKeyId) }
+        override suspend fun createInvite() = watchVerified { api.createInvite() }
+        override suspend fun addBlock(target: BlockTarget) = watchVerified { api.addBlock(target) }
+        override suspend fun removeBlock(blockId: String) = watch { api.removeBlock(blockId) }
+    }
+
+    private inner class WatchedVisits(private val api: VisitApi) : VisitApi {
+        override suspend fun visit(friendId: String, knownVersion: String?) = watch { api.visit(friendId, knownVersion) }
+    }
+
+    private inner class WatchedSharing(private val api: SharingApi) : SharingApi {
+        override suspend fun getSharing() = watch {
+            verify()
+            api.getSharing()
+        }
+        override suspend fun setSwitches(switches: SharingSwitches) = watchVerified { api.setSwitches(switches) }
+        override suspend fun setHidden(itemId: String, hidden: Boolean) = watch { api.setHidden(itemId, hidden) }
+    }
+
+    /** The settings belong to the instance, and the gateway checks the role of the account. */
+    private inner class WatchedFederation(private val api: FederationAdminApi) : FederationAdminApi {
+        override suspend fun getSettings() = watch { api.getSettings() }
+        override suspend fun setMode(mode: FederationMode) = watch { api.setMode(mode) }
+        override suspend fun addRule(list: RuleList, pattern: String) = watch { api.addRule(list, pattern) }
+        override suspend fun removeRule(ruleId: String) = watch { api.removeRule(ruleId) }
+        override suspend fun getAccounts() = watch { api.getAccounts() }
+        override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) =
+            watch { api.setAccountEnabled(accountId, enabled) }
+
+        override suspend fun rotateKey() = watch { api.rotateKey() }
+        override suspend fun confirmKeyBackup(keyId: String) = watch { api.confirmKeyBackup(keyId) }
+        override suspend fun runSelfTest() = watch { api.runSelfTest() }
+    }
+}
