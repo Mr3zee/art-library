@@ -1,28 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { expectStill, findProblems, item, lift, NIGHTLY, open, places, pointOf, rest, rowOf, test, WINDOWS } from './room.ts'
-
-const announced = (page: Page) => page.locator('[aria-live]').first()
-const slip = (page: Page) => page.locator('.slip')
-const objectOf = async (page: Page, name: string) => {
-  const place = await page.evaluate((name) => window.room.object(name), name)
-  if (!place) throw new Error(`${name} isn't in the view.`)
-  return place
-}
-const press = async (page: Page, name: string) => {
-  const { x, y } = await objectOf(page, name)
-  await page.mouse.click(x, y)
-}
-/** The name of the item of a label. */
-const labelOf = async (page: Page, name: string) => (await page.locator('[data-object^="label "]', { hasText: `Label of the shelf ${name}` }).getAttribute('data-object')) ?? ''
-
-async function openBook(page: Page, title: string) {
-  const { x, y } = await pointOf(page, title)
-  await page.mouse.click(x, y)
-  const book = page.getByRole('dialog', { name: title })
-  await expect(book).toHaveAttribute('data-ready', 'true')
-  await rest(page)
-  return book
-}
+import { announced, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, rowOf, slip, test, WINDOWS } from './room.ts'
 
 async function expectSound(page: Page) {
   await expectStill(page)
@@ -40,15 +17,15 @@ test('a read is written, stamped, changed, crossed out, and taken back', async (
   await expect(book.getByText('= May 2024')).toBeVisible()
   await book.getByRole('button', { name: '8 of 10', exact: true }).click()
   await book.getByRole('textbox', { name: 'Review' }).fill('Better the second time.')
-  await book.getByRole('button', { name: 'Save' }).click()
+  await book.getByRole('button', { name: 'Write it down' }).click()
   await expect(lines).toHaveCount(before + 1)
   await expect(book.getByRole('button', { name: 'Change the line of May 2024' })).toBeEnabled()
   await expect(book.getByRole('img', { name: 'Rated 8 of 10' })).toBeVisible()
 
   await book.getByRole('button', { name: 'Change the line of May 2024' }).click()
   await book.getByRole('textbox', { name: 'Date read' }).fill('nonsense')
-  await book.getByRole('button', { name: 'Save' }).click()
-  await expect(book.locator('.entry-hint[data-problem="true"]')).toBeVisible()
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(book.locator('.entry-date-note[data-problem="true"]')).toBeVisible()
   await book.getByRole('textbox', { name: 'Date read' }).fill('June 2024')
   await page.keyboard.press('Enter')
   await expect(book.getByRole('button', { name: 'Change the line of June 2024' })).toBeEnabled()
@@ -113,7 +90,7 @@ test('the ribbon changes the status, and the user winds and cuts an own ribbon',
   await expect(page.locator('#ribbon-note')).toHaveAttribute('data-problem', 'true')
   await page.keyboard.type('Reread in winter')
   await page.getByRole('button', { name: /^Color 5 of/ }).click()
-  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Write it down' }).click()
   await expect(ribbon).toHaveAccessibleName('Status: Reread in winter')
 
   await page.getByRole('button', { name: 'Change the ribbon Reread in winter' }).click()
@@ -124,7 +101,7 @@ test('the ribbon changes the status, and the user winds and cuts an own ribbon',
   await expect(slip(page)).toContainText('The status is removed.')
   await slip(page).getByRole('button', { name: 'Take it back' }).click()
   await expect(ribbon).toHaveAccessibleName('Status: Reread in winter')
-  await page.getByRole('button', { name: 'Close' }).click()
+  await page.getByRole('button', { name: 'Put away' }).click()
   await expect(page.locator('.ribbon-card')).toHaveCount(0)
   await expectSound(page)
 })
@@ -274,7 +251,7 @@ test.describe('with a finger and calm motion', () => {
     await book.getByRole('button', { name: 'Write a line' }).tap()
     await page.keyboard.type('2021')
     await book.getByRole('button', { name: '7 of 10', exact: true }).tap()
-    await book.getByRole('button', { name: 'Save' }).tap()
+    await book.getByRole('button', { name: 'Write it down' }).tap()
     await book.getByRole('button', { name: 'Change the line of 2021' }).tap()
     await book.getByRole('button', { name: 'Cross out' }).tap()
     await slip(page).getByRole('button', { name: 'Take it back' }).tap()

@@ -1,5 +1,7 @@
+import { failNextChange } from 'art-library-client'
 import { Box3, Scene, Vector3 } from 'three'
 import { tokens } from '../design/design.ts'
+import { gateway } from '../gateway.ts'
 import type { Area } from './books/Actor.ts'
 import { placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
@@ -238,6 +240,15 @@ function createProbe(engine: Engine) {
     get scroll() {
       const { bookcase, cart } = engine.travels
       return { bookcase: bookcase.position, bookcaseLimit: bookcase.limit, cart: cart.position, cartLimit: cart.limit, row: engine.room.row }
+    },
+    /** The next change of the library fails as if the server had a problem. */
+    failNextChange() {
+      failNextChange(gateway)
+    },
+    /** Who shows the text of the open book: the picture on its pages, or the elements over them. */
+    get pageText() {
+      const layer = document.querySelector('.page')
+      return { picture: engine.materials.ink.uInkShare.value, elements: layer ? Number(getComputedStyle(layer).opacity) : 0 }
     },
     get isLampOn() {
       return engine.objects.lamp.isLampOn

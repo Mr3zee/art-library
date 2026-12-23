@@ -566,3 +566,10 @@
 .page[data-plain='true'] .page-pocket {
   display: none;
 }
+
+.page[data-plain='true'] .page-ribbon {
+  margin: calc(var(--mm) * 3);
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--size-page-type) * 1.15);
+}

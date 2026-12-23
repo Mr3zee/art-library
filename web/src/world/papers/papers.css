@@ -235,6 +235,11 @@
   outline: none;
 }
 
+.ribbon-write input::placeholder {
+  color: var(--color-ink-pencil);
+  opacity: 1;
+}
+
 .ribbon-write p {
   margin: calc(var(--mm) * 1.5) 0 0;
   color: var(--color-ink-pencil);
