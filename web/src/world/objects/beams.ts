@@ -9,7 +9,7 @@ const BOUNCE_UP = 0.03
 /** The rows and columns of the panes in the window. */
 const PANES = { columns: 2, rows: 3 }
 /** The light of the night outside of the beam that comes through the window. */
-const BESIDE_WINDOW = 0.34
+const BESIDE_WINDOW = 0.05
 
 interface Beam {
   position: Vector3
@@ -113,13 +113,13 @@ export function moonBeam(room: Room, tokens: Tokens): BeamLight {
     const inside = Math.min(at, count - at)
     const bar = Math.abs(at - Math.round(at))
     const isBar = Math.round(at) > 0 && Math.round(at) < count
-    return MathUtils.smoothstep(inside, -0.12, 0.16) * (isBar ? MathUtils.lerp(0.45, 1, MathUtils.smoothstep(bar, 0.02, 0.14)) : 1)
+    return MathUtils.smoothstep(inside, -0.05, 0.07) * (isBar ? MathUtils.lerp(0.12, 1, MathUtils.smoothstep(bar, 0.03, 0.1)) : 1)
   }
   return new BeamLight(room, {
     position: new Vector3(-room.width * 0.34, room.height * 1.05, room.width * 0.72),
     target: new Vector3(room.width * 0.5, room.height * 0.42, -60),
     power: tokens['light.moon'],
     color: tokens['color.moon'],
-    shape: (_, x, y) => MathUtils.lerp(BESIDE_WINDOW, 1, pane((x + 0.2) / 0.36, PANES.columns) * pane((y - 0.02) / 0.44, PANES.rows)),
+    shape: (_, x, y) => MathUtils.lerp(BESIDE_WINDOW, 1, pane((x + 0.27) / 0.27, PANES.columns) * pane((y - 0.03) / 0.42, PANES.rows)),
   })
 }

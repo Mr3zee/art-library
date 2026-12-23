@@ -50,10 +50,13 @@ const CLICK_SECONDS = 0.07
 const EYE_SECONDS = tokens['motion.light'] / 2000
 /** The part of the light around the furniture that the eye sees beside the light of the lamp. */
 const NIGHT_BESIDE_LAMP = 0.4
+/** The opening of the shade looks at the dark floor, so at night its white side gets only this part of the light of the room. */
+const INSIDE_AT_NIGHT = 0.3
 /** With less light of the lamp than this, the papers have the inks of the night. */
 const NIGHT_INKS = 0.25
 
 const LIGHT = new Color(tokens['color.light'])
+const ENAMEL = new Color(tokens['color.paper.light'])
 /** The picture of the lit room has the color of the light already, so only its change counts. */
 const WHITE_OF_LIGHT = new Color(1 / LIGHT.r, 1 / LIGHT.g, 1 / LIGHT.b)
 
@@ -274,6 +277,7 @@ export class LampObject implements Body {
     this.string.position.y = -this.drop - SHADE.height * 0.72 - this.pull.value
     const { enamelInside, enamelRim, bulb, halo } = materials
     for (const each of [enamelInside, enamelRim, bulb]) each.emissive.copy(warm)
+    for (const each of [enamelInside, bulb]) each.color.copy(ENAMEL).multiplyScalar(MathUtils.lerp(INSIDE_AT_NIGHT, 1, light))
     enamelInside.emissiveIntensity = light * tokens['light.shade-inside']
     enamelRim.emissiveIntensity = light * tokens['light.shade-rim']
     bulb.emissiveIntensity = glow * tokens['light.bulb']
