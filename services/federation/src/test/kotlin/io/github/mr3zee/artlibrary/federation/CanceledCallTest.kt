@@ -143,7 +143,10 @@ class CanceledCallTest {
             checkNotNull(steps.run { keys.startRotation(keys.current.publicKey.id) })
             val next = checkNotNull(assertUsable(keys, step).second)
             val isDone = steps.run(step) { keys.confirmRotation(next) } != null
+            // The next signature, before something loads the keys again.
+            val signer = keys.current.publicKey.id
             val state = assertUsable(keys, step)
+            assertEquals(state.first, signer, "step $step")
             assertEquals(state, assertUsable(keys(), step), "after a restart, step $step")
             checkNotNull(steps.run { keys.confirmRotation(next) })
             assertEquals(next to null, assertUsable(keys, step))
