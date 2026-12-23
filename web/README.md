@@ -23,6 +23,8 @@ Other parameters start the demo at the front desk:
 |---|---|
 | `?signedOut=1` | The front desk without a session. The hint on the card has the demo account. |
 | `?firstRun=1` | A new library without accounts |
+| `?first=a` | A prototype of the first picture: `a` is the lamp, `b` is the shutter, and `c` is the match. |
+| `?hold=3000` | The load takes 3 seconds: a third for the scripts, and the rest for the library. |
 | `?signedOut=1&registration=INVITE` | A library that needs an invite code. `CLOSED` accepts no new readers. |
 
 ## Checks
