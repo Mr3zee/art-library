@@ -38,8 +38,18 @@ const CORD_SPEED = 26
 /** How far the light goes when the lamp is at its largest angle, in parts of `light.sway`. */
 const SWAY = 2.4
 const GLOW = 30_000
+const FIRE = 60_000
 /** A page without a shadow is brighter than this, as a color of the screen from 0 to 1. */
 const INK_TONE = { lamp: 0.7, moon: 0.45 }
+/** A small fire that the reader holds. The place is in millimeters. */
+export interface Fire {
+  x: number
+  y: number
+  z: number
+  level: number
+  dark: number
+}
+
 /** The switch of the light: it goes out fast, and then the eye gets used to the night. */
 const SNAP = { duration: tokens['motion.light'] / 2600, bounce: 0 }
 const WARM_UP = { duration: tokens['motion.light'] / 1000, bounce: tokens['motion.settle'].bounce }
@@ -66,6 +76,7 @@ export class LampObject implements Body {
   private wanted: 'lamp' | 'moon' = 'moon'
   private scene: Scene | null = null
   private readonly drop: number
+  private fire: Fire | null = null
   onMove: () => void = () => undefined
   private readonly listeners = new Set<() => void>()
 
@@ -204,6 +215,17 @@ export class LampObject implements Body {
     return isSwinging || isPulled || isChanging
   }
 
+  /**
+   * A small fire in the dark room, or `null`. It uses the light of the bulb, which is free while the lamp is off.
+   *
+   * @param dark from 0 for the usual moonlight to 1 for a room without it
+   */
+  setFire(fire: Fire | null) {
+    this.fire = fire
+    this.apply()
+    this.motor.redraw()
+  }
+
   /** Points the light at the furniture. */
   private point() {
     const { position, target, angle, near, far } = this.beams[this.mode]
@@ -237,11 +259,18 @@ export class LampObject implements Body {
     this.materials.ink.uInkTone.value = INK_TONE[this.mode]
     const lamp = isLamp ? brightness : 0
     const beam = this.beams[this.mode]
-    this.key.intensity = beam.power * brightness
+    const dark = !isLamp && this.fire ? this.fire.dark : 0
+    this.key.intensity = beam.power * brightness * (1 - dark)
     const share = this.swing.value / MathUtils.degToRad(tokens['motion.lamp-angle'])
     this.key.position.x = beam.position.x + (isLamp ? share * tokens['light.sway'] * SWAY : 0)
     this.glow.intensity = tokens['light.glow'] * lamp * GLOW
     this.glow.position.x = this.body.position.x + Math.sin(this.swing.value) * this.drop
+    this.glow.position.y = this.body.position.y - this.drop - SHADE.height - 6
+    this.glow.position.z = LAMP_Z + 8
+    if (this.fire && !isLamp) {
+      this.glow.intensity = this.fire.level * FIRE
+      this.glow.position.set(this.fire.x, this.fire.y, this.fire.z)
+    }
     this.body.rotation.z = this.swing.value
     // The cord is light, so it stays behind the shade.
     this.string.rotation.z = -this.swing.value * 0.4 - this.swing.velocity * 0.12
@@ -256,7 +285,7 @@ export class LampObject implements Body {
     const { environment } = this.materials
     this.scene.environment = isLamp ? environment.day : environment.night
     // A part of the light of the room stays in the dark moment.
-    this.scene.environmentIntensity = tokens[isLamp ? 'light.environment' : 'light.night'] * (0.4 + 0.6 * brightness)
+    this.scene.environmentIntensity = tokens[isLamp ? 'light.environment' : 'light.night'] * (0.4 + 0.6 * brightness) * (1 - dark * 0.94)
   }
 
   /** The middle of the bulb, for the tests. */

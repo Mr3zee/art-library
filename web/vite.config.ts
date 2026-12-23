@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
+import { firstPicture } from './firstPicture.ts'
 import { nightRoom } from './nightRoom.ts'
 import { kotlinPackage } from './scripts/kotlinPackage.ts'
 
@@ -13,6 +14,7 @@ export default defineConfig({
   plugins: [
     react(),
     nightRoom(),
+    firstPicture(),
     kotlinPackage(),
   ],
   // Three.js is large, and it is in its own file with the scene.

@@ -29,7 +29,9 @@ export interface DeskControls {
 const create = () => createReaderCardViewModel(gateway)
 
 /** The front desk: the session, the card of the reader, and the drawer. */
-export function useDesk({ isBookOut, onHome, toggleSound }: {
+export function useDesk({ isWaiting, isBookOut, onHome, toggleSound }: {
+  /** The room isn't on the screen yet, so the reader doesn't go to the desk. */
+  isWaiting: boolean
   /** An open book is in front of the desk. */
   isBookOut: boolean
   onHome: (item: string) => void
@@ -42,7 +44,7 @@ export function useDesk({ isBookOut, onHome, toggleSound }: {
   const [card, cardModel] = useViewModel(create)
   const [isRaised, setIsRaised] = useState(false)
   const [isDrawerOpen, setIsDrawerOpen] = useState(false)
-  const isOut = card.phase === 'SIGNED_OUT' || card.phase === 'FIRST_RUN'
+  const isOut = !isWaiting && (card.phase === 'SIGNED_OUT' || card.phase === 'FIRST_RUN')
   const [wasOut, setWasOut] = useState(isOut)
   if (wasOut !== isOut) {
     setWasOut(isOut)

@@ -75,7 +75,8 @@ export class Engine {
   private readonly root = new Group()
   private readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
   /** Empty boards above the first shelf. They are in the view while nobody is signed in. */
-  private readonly spares: Mesh[] = []
+  private readonly spares: { mesh: Mesh; rows: number }[] = []
+  private isEmpty = false
   /** 0: the shelves of the reader are in the case. 1: they are above it, and the case has empty boards. */
   private readonly absence = new Spring(0, 0.0006, { ...tokens['motion.shelf'], duration: tokens['motion.arrival'] / 1000 })
   /** The books on the shelves belong to a reader who left. */
@@ -237,7 +238,7 @@ export class Engine {
     // The board between the spare ones and the first shelf is there two times. The one of the shelf is in front.
     spare.position.set(0, rows * this.room.row - 0.3, -0.4)
     spare.visible = false
-    this.spares.push(spare)
+    this.spares.push({ mesh: spare, rows })
   }
 
   /** The boards depend only on their number. */
@@ -386,7 +387,8 @@ export class Engine {
       // A book in the hand goes to its place first.
       if (this.view?.heldItemId) this.arrange(Object.create(this.view, { heldItemId: { value: null } }) as BookcaseView)
       // A case without shelves gets the empty boards from below.
-      if (!this.view) this.absence.jump(2)
+      if (!this.view) this.absence.jump(this.isEmpty ? 1 : 2)
+      this.showEmptyShelves(false)
     }
     this.absence.aim(Number(isAway))
     if (this.frames < SHOWN_FRAMES) this.absence.jump(this.absence.target)
@@ -395,7 +397,7 @@ export class Engine {
 
   private readonly stepAway = (seconds: number): boolean => {
     const isMoving = this.absence.step(seconds)
-    for (const spare of this.spares) spare.visible = this.absence.value > 0
+    for (const { mesh } of this.spares) mesh.visible = this.absence.value > 0
     for (const area of AREAS) this.applyScroll(area)
     if (!isMoving && this.absence.value === 1) this.forgetReader()
     return isMoving
@@ -408,6 +410,17 @@ export class Engine {
     this.plan = { sections: [], ends: [], rows: 0 }
     this.field.forget()
     for (const travel of Object.values(this.travels)) travel.jumpTo(0)
+  }
+
+  /** The case has its back and empty boards until the library comes. They are at the places of the first boards. */
+  showEmptyShelves(isEmpty: boolean) {
+    if (this.isEmpty === isEmpty) return
+    this.isEmpty = isEmpty
+    for (const { mesh, rows } of this.spares) {
+      mesh.visible = isEmpty
+      mesh.position.y = isEmpty ? 0 : rows * this.room.row - 0.3
+    }
+    this.changeShadows()
   }
 
   /** For the tests. */
@@ -437,6 +450,7 @@ export class Engine {
     if (view.isLoaded && this.absence.target > 0) this.forgetReader()
     this.view = view
     if (this.density === 0) return
+    this.showEmptyShelves(false)
     const { room } = this
     const before = this.plan.sections.map(({ row }) => row.id)
     this.plan = planShelving(view, room)
