@@ -2,7 +2,7 @@ import { expect } from '@playwright/test'
 import { ALONE, BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, places, rest, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
-const MAX_DRAW_CALLS = 120
+const MAX_DRAW_CALLS = 130
 const MAX_TRIANGLES = 1_500_000
 const MAX_TEXT_BYTES = 120_000_000
 

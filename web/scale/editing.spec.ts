@@ -351,7 +351,7 @@ test('the papers are in the window, and their texts are on them at each size', {
       const name = `${size} ${String(width)}x${String(height)}`
       await check(name)
       // Nothing on the card is cut off at the side.
-      expect(await page.evaluate(() => [...document.querySelectorAll('.page-card *, .paper *')].filter((each) => each.scrollWidth > each.clientWidth + 1 && getComputedStyle(each).overflowX !== 'visible' && !each.matches('input')).map((each) => each.className)), name).toEqual([])
+      expect(await page.evaluate(() => [...document.querySelectorAll('.page-card *, .paper *:not(.visually-hidden)')].filter((each) => each.scrollWidth > each.clientWidth + 1 && getComputedStyle(each).overflowX !== 'visible' && !each.matches('input')).map((each) => each.className)), name).toEqual([])
     }
   }
 })

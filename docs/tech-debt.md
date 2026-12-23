@@ -115,6 +115,10 @@ runs it.
 | D-F13-8 | No proxy file limits the connections of one client. The guide names the firewall of the server and `limit_conn` of nginx. | Deployment | F13 | Open, after the trial of F15 |
 | D-F13-9 | The self-test looks for the web app on port 8443 from the server itself. It can warn about a port that the firewall closes for others, and it doesn't see another port. A check from outside needs another computer. | Federation | F13 | Open |
 | D-F13-10 | Traefik passes the header `Forwarded` of a client on. No service reads it. | Deployment | F13 | Open |
+| D-WP5B4-1 | The production build of the web app has the demo data and the password of the demo account as text. It never shows them. The demo gateway is in the same Kotlin/JS file as the real one, so its removal needs a second file. | Web | WP5b-4 | Open |
+| D-WP5B4-2 | After an answer such as "service isn't available", the typed password stays in its field and in the view model without a time limit. This makes a second try easy. | Web | WP5b-4 | Open |
+| D-WP5B4-3 | After too many attempts, the card shows a fixed time to wait. The real limits are from 1 minute to 1 day. The server must send the time. | Web, gateway | WP5b-4 | Open |
+| D-WP5B4-4 | Without a session, the levers and the "New shelf" sign are visible and don't react. | Web | WP5b-4 | Open |
 | D-A1-1 | `GET /admin/accounts` returns all accounts in one answer, as `GET /admin/federation/accounts` does. An instance with many thousands of accounts needs pages. | `library`, gateway | A1 | Open |
 | D-A1-2 | An uploaded cover from before `cover_upload` has no owner. The deletion of an account doesn't find it, unless one of its editions uses it. The cleanup of C8 must include it. | `catalog` | A1 | Open |
 | D-A1-3 | A manual edition that another account has stays after the deletion of its creator. Nobody can edit it, and nothing deletes it when the last account removes the book. | `catalog` | A1 | Open |

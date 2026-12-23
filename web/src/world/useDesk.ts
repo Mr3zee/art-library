@@ -1,0 +1,144 @@
+import { createReaderCardViewModel, type ReaderCardView, type ReaderCardViewModel } from 'art-library-client'
+import { useEffect, useState } from 'react'
+import { gateway } from '../gateway.ts'
+import { useLatest } from '../useLatest.ts'
+import { useViewModel } from '../useViewModel.ts'
+import type { DeskView } from './deskPlan.ts'
+import type { CardsState } from './objects/DeskCards.ts'
+
+/** What the objects of the front desk know and do. */
+export interface DeskControls {
+  view: DeskView
+  /** Nobody is signed in: the reader is at the desk, and the bookcase is empty. */
+  isOut: boolean
+  /** The card stands above the desk. */
+  isCardUp: boolean
+  /** The server reads the card. */
+  isSending: boolean
+  isDrawerOpen: boolean
+  /** The reader writes on the card. */
+  hasForm: boolean
+  /** The name on the card isn't saved, because the session ended before. */
+  hasLostName: boolean
+  cards: Pick<CardsState, 'front' | 'hasOther' | 'isTaken'>
+  /** The bell on the bookcase: it calls the desk, and it sends it away. */
+  ring: () => void
+  /** Goes one step back: from the drawer, and then from the desk. */
+  leave: () => void
+  /** Pushes the card into the slot. A card without changes only goes back into the desk. */
+  handIn: () => void
+  /** Takes the card out of the slot, which ends the session. */
+  takeCard: () => void
+  setDrawer: (isOpen: boolean) => void
+  toggleSound: () => void
+}
+
+const create = () => createReaderCardViewModel(gateway)
+
+/** The front desk: the session, the cards, and the drawer. */
+export function useDesk({ isRoomBusy, onHome, onPush, toggleSound }: {
+  /** An open book or a label is still on its way back to the shelves. */
+  isRoomBusy: boolean
+  onHome: (item: string) => void
+  /** The card gets a push from the hand. */
+  onPush: () => void
+  toggleSound: () => void
+}): {
+  card: ReaderCardView
+  cardModel: ReaderCardViewModel
+  desk: DeskControls
+} {
+  const [card, cardModel] = useViewModel(create)
+  const { phase, form } = card
+  const [isCalled, setIsCalled] = useState(false)
+  const [isDrawerOpen, setIsDrawerOpen] = useState(false)
+  const [isTaken, setIsTaken] = useState(false)
+  const [hasLostName, setHasLostName] = useState(false)
+  const isOut = phase === 'SIGNED_OUT' || phase === 'FIRST_RUN'
+  const [wasOut, setWasOut] = useState(isOut)
+  if (wasOut !== isOut) {
+    setWasOut(isOut)
+    // A name that the reader wrote before the end of the session waits on the card. Otherwise the library opens.
+    const hasName = !isOut && form?.kind === 'DISPLAY_NAME'
+    setIsCalled(hasName)
+    setHasLostName(hasName)
+    setIsDrawerOpen(false)
+    setIsTaken(false)
+  }
+  if (hasLostName && form?.kind !== 'DISPLAY_NAME') setHasLostName(false)
+  // The server didn't end the session, so the card comes back.
+  if (isTaken && !card.isBusy && card.problem) setIsTaken(false)
+
+  // The reader can sign in or out in another tab.
+  useEffect(() => {
+    const onVisible = () => {
+      if (!document.hidden) cardModel.checkSession()
+    }
+    document.addEventListener('visibilitychange', onVisible)
+    return () => {
+      document.removeEventListener('visibilitychange', onVisible)
+    }
+  }, [cardModel])
+
+  const isHere = (isOut && !isRoomBusy) || isCalled
+  const view = !isHere ? 'library' : isDrawerOpen ? 'drawer' : 'desk'
+  const isSending = form?.isSending === true
+  const leaveDesk = () => {
+    if (!isCalled || card.isBusy || isSending) return
+    cardModel.closeForm()
+    cardModel.forgetInvite()
+    cardModel.dismissProblem()
+    setIsCalled(false)
+    onHome('desk-call')
+  }
+  const leave = () => {
+    if (isDrawerOpen) {
+      setIsDrawerOpen(false)
+      onHome('desk-drawer')
+    } else leaveDesk()
+  }
+  const actions = useLatest({
+    ring: () => {
+      setIsDrawerOpen(false)
+      if (isCalled) leaveDesk()
+      else if (!isOut) setIsCalled(true)
+    },
+    leave,
+    handIn: () => {
+      if (isSending || isTaken) return
+      onPush()
+      if (!form) leave()
+      else if (isUnchanged(card)) cardModel.closeForm()
+      else cardModel.submit()
+    },
+    takeCard: () => {
+      if (isOut || card.isBusy || isSending) return
+      setIsTaken(true)
+      cardModel.signOut()
+    },
+    setDrawer: setIsDrawerOpen,
+    toggleSound,
+  })
+  const isNew = form?.kind === 'REGISTER'
+  return {
+    card,
+    cardModel,
+    desk: {
+      view,
+      isOut,
+      isCardUp: view === 'desk' && phase !== 'UNKNOWN',
+      isSending,
+      isDrawerOpen,
+      hasForm: !!form,
+      hasLostName,
+      cards: { front: isNew ? 'new' : 'reader', hasOther: phase === 'SIGNED_OUT' && !card.registerRefusal, isTaken },
+      ...actions,
+    },
+  }
+}
+
+/** The reader opened a line of the own card and wrote nothing new on it. */
+function isUnchanged({ form, account }: ReaderCardView): boolean {
+  if (form?.kind === 'DISPLAY_NAME') return form.fields[0]?.text === account?.displayName
+  return form?.kind === 'PASSWORD' && form.fields.every(({ text }) => text === '')
+}

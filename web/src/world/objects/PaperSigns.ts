@@ -139,8 +139,8 @@ export class PinnedNote implements Body {
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.note
-    const { left, right, top } = room.bookcase
-    const place = new Vector3((left + right) / 2, top - tokens['size.cornice'] + PIN_MM, 24)
+    const { top } = room.bookcase
+    const place = new Vector3(room.note.x, top - tokens['size.cornice'] + PIN_MM, 24)
     this.group.position.copy(place)
     this.group.visible = false
     const pin = new SolidBuilder()
