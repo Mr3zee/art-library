@@ -321,11 +321,14 @@ internal class Friends(
         val address = localForm(target)
         val me = account(accountId)
         if (address == me.address) invalid("This is your own address.")
-        return change(me, address) { now ->
-            if (!addBlock(me, BlockTarget(address.userName, address.domain))) return@change
-            FriendStore.removeLettersFrom(me.id) { it == address }
-            FriendStore.removeInvalidInvitesTo(me.id, address)
-            endForBlock(me, FriendStore.records(me.id, address, now), now)
+        // The block also cancels a sent request, so it has the time of [cancelRequest].
+        return inEqualTime(equalTime) {
+            change(me, address) { now ->
+                if (!addBlock(me, BlockTarget(address.userName, address.domain))) return@change
+                FriendStore.removeLettersFrom(me.id) { it == address }
+                FriendStore.removeInvalidInvitesTo(me.id, address)
+                endForBlock(me, FriendStore.records(me.id, address, now), now)
+            }
         }
     }
 

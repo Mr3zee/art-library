@@ -89,7 +89,7 @@ class TestFederation internal constructor(
     hasJobs: Boolean = domain == null,
     val library: FakeLibrary = FakeLibrary(),
     realNetwork: InstanceNetwork? = null,
-    equalTime: Duration = 20.milliseconds,
+    equalTime: Duration = 5.milliseconds,
     configure: (FederationConfig) -> FederationConfig = { it },
 ) : AutoCloseable {
     private val testClock = clock
@@ -297,7 +297,7 @@ suspend fun befriend(first: Person, second: Person) {
 fun federationTest(
     domain: String? = null,
     mode: FederationMode = FederationMode.OPEN,
-    equalTime: Duration = 20.milliseconds,
+    equalTime: Duration = 5.milliseconds,
     configure: (FederationConfig) -> FederationConfig = { it },
     test: suspend TestFederation.() -> Unit,
 ) = TestFederation(domain, mode, equalTime = equalTime, configure = configure).use { runBlocking { it.test() } }

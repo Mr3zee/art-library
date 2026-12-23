@@ -2005,7 +2005,11 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
 - P-046 needs the same work and not only the same answer. `EqualWorkTest` compares the SQL statements and the time. These
   rules keep the work equal:
   - The service looks for the recipient after all checks of the sender. The lookup and all transactions after it take 50 ms together
-    in each case (`inEqualTime`). This is also true for a cancel, and for a confirmation, an end, and a read of another instance.
+    in each case (`inEqualTime`). This is also true for a cancel and for the block of an address, because the block ends a sent request.
+  - For another instance, a request, a confirmation, an end, and each waiting message have this time. A burst of messages to one name
+    needs one time for each of them. With one time for all, the sum of the small differences would be visible.
+  - The messages of one sender have turns, and a turn ends with the fixed time, not with the work. So a read or a confirmation at the same
+    time as the job can't see when the work was over.
   - Equal statements alone aren't enough. PostgreSQL inserts a row for one recipient and changes a row for another one, so the same
     statements took up to 0.15 ms more or less. Before, only the lookup had a fixed time, of 20 ms, and this difference was visible.
   - The work needs less than 15 ms in 95% of the calls on 2 busy processors. When it needs more than 50 ms, the small difference stays.
@@ -2071,7 +2075,7 @@ Rules of this implementation:
 | Delivery, restart, invites, rules of the administrator | `RemoteFriendsTest` |
 | Hostile instances | `RemoteLimitsTest` |
 | Attacks that look for a user (P-046) | `RecipientSecrecyTest`: known sequences. `SecrecyExplorationTest`: the same random calls to a service with the user and to one without. All answers and loads must be equal. |
-| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, the lookup and each change of a row take 4 ms more for an existing account, so a small leak becomes a large one. |
+| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, the lookup and each change of a row take 4 ms more for an existing account, so a small leak becomes a large one. The recipients also include an account that is off, a deleted account, and an open invite link of a user who is off or blocks the sender. Tests with only a lower limit check that each action and each waiting message has the fixed time. |
 | The log, the traces, and the metrics | `TelemetryPrivacyTest` |
 | Two services over TLS with real signatures | `TlsTest` |
 | The key file, also after a stop in the middle of a rotation | `InstanceKeyTest`, and `InstanceKeyFileTest` in `services/all-in-one` |
@@ -2485,7 +2489,7 @@ reaches the catalog.
 |---|---|
 | The list, the revoke, the races, the notice and each neighbor case, the migration | `InviteLinksTest` in `services/federation` |
 | A false instance with the address of a link, before and after the use of the link | `InviteLinksTest`, `TransitionsTest` |
-| The same statements and the same time for a revoked, used, expired, and unknown link | `EqualWorkTest` |
+| The same statements and the same time for a revoked, used, expired, and unknown link, and for an open link of a user who is off or blocks the sender | `EqualWorkTest` |
 | The routes | `FriendsRoutesTest`, `FriendCoverRouteTest` |
 | The rules on one instance | `FriendsApiSuite`, `VisitApiSuite` |
 | The steps of the copy | `WishlistCopyTest` |

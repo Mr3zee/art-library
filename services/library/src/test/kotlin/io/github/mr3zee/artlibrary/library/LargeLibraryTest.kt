@@ -123,7 +123,9 @@ class LargeLibraryTest {
                     slowest = maxOf(slowest, measureTime { calls.setFormat(item, if (changes++ % 2 == 0) BookFormat.PAPER else null) })
                 }
                 println("$changes changes of the owner during 4 reads, the slowest: $slowest")
-                assertTrue(slowest < 2.seconds, "$slowest")
+                // A read that stops the owner lets only a few changes through. The number doesn't depend on the speed of the machine, because
+                // the reads get slower together with the changes.
+                assertTrue(changes >= MIN_CHANGES, "$changes")
             }
 
             // One item too much.
@@ -250,4 +252,9 @@ class LargeLibraryTest {
         INSERT INTO read (id, item_id, date, rating_quarters, review)
         SELECT gen_random_uuid(), id, '2020-03', 32, $review FROM new_item
     """.trimIndent()
+
+    private companion object {
+        /** A change needs less than 1% of the time of a read. */
+        const val MIN_CHANGES = 20
+    }
 }

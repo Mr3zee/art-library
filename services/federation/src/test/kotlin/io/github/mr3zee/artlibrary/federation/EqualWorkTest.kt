@@ -27,8 +27,10 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.DurationUnit
 import kotlin.time.measureTime
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.io.bytestring.ByteString
 import org.junit.jupiter.api.Tag
 import org.slf4j.LoggerFactory
@@ -65,7 +67,9 @@ class EqualWorkTest {
         blocking.block("ann")
         person("off").owner.isOff = true
 
-        val names = listOf("unknown", waiting.name, declining.name, blocking.name, full.name, "off")
+        addDeleted()
+
+        val names = listOf("unknown", waiting.name, declining.name, blocking.name, full.name, "off", DELETED)
         for (code in listOf(null, "a".repeat(26))) {
             val sends = names.associateWith { statementsOf { ann.send(it, code) } }
             val expected = sends.getValue("unknown")
@@ -75,16 +79,22 @@ class EqualWorkTest {
             assertEquals(1, names.map { name -> ann.cancelTo(name).let { statementsOf { ann.view() } } }.toSet().size)
         }
 
+        // One user can send 20 requests in 24 hours.
+        clock.advance(25.hours)
         names.forEach { ann.send(it) }
         val ids = ann.view().sentRequests.associate { it.address.userName to it.id }
         val cancels = names.associateWith { statementsOf { ann.cancel(ids.getValue(it)) } }
         for ((name, statements) in cancels) assertEquals(cancels.getValue("unknown"), statements, name)
+
+        clock.advance(25.hours)
+        names.forEach { ann.send(it) }
+        assertSameForAll(names) { ann.block(it) }
     }
 
     /**
      * Makes the work for the accounts of [names] longer: the lookup of the name and each change of a row of `friendship` take [SLOW_STEP]
-     * more. The unknown name has no account, so its work stays short. For [CONTROL], a change takes longer than [EQUAL_TIME], so its answer
-     * must be later.
+     * more. The unknown name has no account, so its work stays short. A deleted account has only the slow lookup. For [CONTROL], a change takes
+     * longer than [EQUAL_TIME], so its answer must be later.
      *
      * Without this, the difference between two recipients is about 0.1 ms, because PostgreSQL inserts a row for one and changes a row for
      * the other one. That is as small as the noise of [ROUNDS] rounds, so the test would find a leak only sometimes.
@@ -93,7 +103,7 @@ class EqualWorkTest {
         val accounts = names - "unknown"
         library.duringLookup = { if (it in accounts) delay(SLOW_STEP) }
         execute("CREATE TABLE slow_account (account_id uuid PRIMARY KEY, seconds float8 NOT NULL)")
-        for (name in accounts) {
+        for (name in accounts - DELETED) {
             val time = if (name == CONTROL) EQUAL_TIME + CONTROL_EXTRA else SLOW_STEP
             execute("INSERT INTO slow_account VALUES ('${library.owner(name).id}', ${time.toDouble(DurationUnit.SECONDS)})")
         }
@@ -109,9 +119,17 @@ class EqualWorkTest {
         execute("CREATE TRIGGER slow_row BEFORE INSERT OR UPDATE ON friendship FOR EACH ROW EXECUTE FUNCTION slow_row()")
     }
 
+    /** The name stays reserved in `library`, which answers for it as for an unknown name. */
+    private suspend fun TestFederation.addDeleted() {
+        library.delete(person(DELETED).owner)
+        server.deletions.run()
+        assertTrue(library.deletions.isEmpty())
+    }
+
     /**
-     * Each round has a new sender and measures one request to each recipient and its cancel, in a random order. The test compares the pairs of
-     * one round, so a slow moment of the machine changes both values.
+     * Each round has a new sender and measures one request to each recipient and its end, in a random order. The end is a cancel or, in each
+     * second round, a block of the recipient. A leak of one of the two changes the sign in half of the rounds, which is enough for [compare]. The
+     * test compares the pairs of one round, so a slow moment of the machine changes both values.
      *
      * It fails when the sign of the differences isn't random: 4 standard deviations. For equal times, this happens for 1 of 16,000
      * comparisons, also on a busy machine, because the order is random. [slowDown] makes a leak large enough to find, and the control shows
@@ -120,11 +138,13 @@ class EqualWorkTest {
     @Test
     @Tag("timing")
     fun takesTheSameTime() = federationTest(equalTime = EQUAL_TIME) {
-        val names = listOf("unknown", "waiting", "declining", "blocking", CONTROL)
-        val people = names.drop(1).associateWith { person(it) }
+        val names = listOf("unknown", "waiting", "declining", "blocking", "off", DELETED, CONTROL)
+        val people = (names - "unknown" - DELETED).associateWith { person(it) }
+        people.getValue("off").owner.isOff = true
+        addDeleted()
         slowDown(names)
         val random = Random(46)
-        val (sends, cancels) = List(2) { names.associateWith { mutableListOf<Duration>() } }
+        val (sends, ends) = List(2) { names.associateWith { mutableListOf<Duration>() } }
         repeat(WARM_UP + ROUNDS) { round ->
             val sender = person("sender$round")
             sender.send("declining")
@@ -138,12 +158,12 @@ class EqualWorkTest {
             // The list of a recipient has at most 100 letters, and the cancel removes the letter.
             val ids = sender.view().sentRequests.associate { it.address.userName to it.id }
             for (name in names.shuffled(random)) {
-                val time = measureTime { sender.cancel(ids.getValue(name)) }
-                if (round >= WARM_UP) cancels.getValue(name) += time
+                val time = measureTime { if (round % 2 == 0) sender.cancel(ids.getValue(name)) else sender.block(name) }
+                if (round >= WARM_UP) ends.getValue(name) += time
             }
         }
         compare(sends)
-        compare(cancels)
+        compare(ends)
     }
 
     // Requests from other instances.
@@ -161,8 +181,9 @@ class EqualWorkTest {
                 '${clock.now()}', '${clock.now()}'::timestamptz + interval '30 days' FROM generate_series(1, 100) n
             """,
         )
+        addDeleted()
         prepare(eve, sender)
-        return listOf("unknown") + names
+        return listOf("unknown", DELETED) + names
     }
 
     private suspend fun TestFederation.prepare(eve: Stranger, sender: String) {
@@ -294,18 +315,28 @@ class EqualWorkTest {
 
     /**
      * Prepares a user for each reason why an invite link has no effect. Returns the code of each link. The user "none" never had one, and the
-     * name "unknown" has no account.
+     * names "unknown" and [DELETED] have no account. The links of "off" and "blocking" are open.
+     *
+     * @param senders the addresses that "blocking" blocks
      */
-    private suspend fun TestFederation.closedLinks(): Map<String, String> = CLOSED_LINKS.associateWith { name ->
-        if (name == "unknown" || name == "none") return@associateWith InviteCodes.create()
+    private suspend fun TestFederation.closedLinks(senders: List<String>): Map<String, String> = CLOSED_LINKS.associateWith { name ->
+        if (name == "unknown" || name == "none" || name == DELETED) return@associateWith InviteCodes.create()
         val maker = Person(this, library.owner(name))
+        maker.owner.isOff = false
         val invite = maker.createInvite()
+        maker.owner.isOff = name == "off"
+        if (name == "blocking") senders.forEach { maker.block(it) }
         when (name) {
             "revoked" -> maker.revoke(invite.inviteId)
             "used" -> execute("UPDATE friend_invite SET key = NULL, used_at = '${clock.now()}' WHERE id = '${invite.inviteId}'")
             "expired" -> execute("UPDATE friend_invite SET expires_at = '${clock.now()}' WHERE id = '${invite.inviteId}'")
         }
         invite.ticket.code
+    }
+
+    private suspend fun TestFederation.addLinkMakers() {
+        for (name in CLOSED_LINKS - setOf("unknown", DELETED)) person(name)
+        addDeleted()
     }
 
     private fun proof(name: String, code: String, id: Uuid, sender: String): ByteArray {
@@ -316,8 +347,8 @@ class EqualWorkTest {
     /** A revoked link is the same as an unknown, a used, and an expired one (P-057). */
     @Test
     fun runsTheSameStatementsForEachClosedLink() = federationTest(domain = "b.example") {
-        for (name in CLOSED_LINKS - setOf("unknown")) person(name)
-        val codes = closedLinks()
+        addLinkMakers()
+        val codes = closedLinks(listOf("eve@evil.example", "ann"))
         val eve = Stranger(this, "evil.example").introduce()
         // The first message of an instance makes its record.
         assertNull(eve.request("unknown", Uuid.random(), from = "mallory"))
@@ -327,7 +358,7 @@ class EqualWorkTest {
             assertNull(eve.request(it, id, proof = proof(it, codes.getValue(it), id, "eve@evil.example")))
             contact.messages.handleInbox()
         }
-        for (name in CLOSED_LINKS - "unknown") {
+        for (name in CLOSED_LINKS - setOf("unknown", DELETED, "off", "blocking")) {
             assertEquals(LetterKind.FRIEND_REQUEST, Person(this, library.owner(name)).view().letters.single().kind, name)
         }
         // A sender on this instance.
@@ -338,10 +369,11 @@ class EqualWorkTest {
         assertEquals(1, answers.toSet().size)
     }
 
+    /** The sender is a user of this instance in each second round, and a user of another instance in the other ones. */
     @Test
     @Tag("timing")
     fun takesTheSameTimeForEachClosedLink() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
-        for (name in CLOSED_LINKS - setOf("unknown")) person(name)
+        addLinkMakers()
         val eve = Stranger(this, "s0.evil0.example").introduce()
         // An instance without a friendship can send only a few messages in one day.
         val ally = person("ally")
@@ -356,19 +388,84 @@ class EqualWorkTest {
             clock.advance(1.hours)
             execute("DELETE FROM friendship WHERE friend_user_name LIKE 'sender%'")
             execute("DELETE FROM friend_invite")
-            val codes = closedLinks()
+            execute("DELETE FROM user_block")
+            val sender = "sender$round"
+            val own = person(sender)
+            val codes = closedLinks(listOf("$sender@${eve.domain}", sender))
             for (name in times.keys.shuffled(random)) {
                 val id = Uuid.random()
-                val sender = "sender$round"
-                val proof = proof(name, codes[name] ?: InviteCodes.create(), id, "$sender@${eve.domain}")
+                val code = codes[name] ?: InviteCodes.create()
+                val proof = proof(name, code, id, "$sender@${eve.domain}")
                 val time = measureTime {
-                    assertNull(eve.request(name, id, from = sender, proof = proof))
-                    assertEquals(FederationError.NO_REQUEST, eve.confirm(name, Uuid.random(), from = sender))
+                    if (round % 2 == 0) own.send(name, code) else {
+                        assertNull(eve.request(name, id, from = sender, proof = proof))
+                        contact.messages.handleInbox()
+                    }
                 }
                 if (round >= WARM_UP) times.getValue(name) += time
             }
         }
         compare(times)
+    }
+
+    // The fixed time. These tests have only a lower limit, so a slow machine doesn't matter.
+
+    private suspend fun assertFixedTime(count: Int, what: String, call: suspend () -> Unit) {
+        val time = measureTime { call() }
+        assertTrue(time >= EQUAL_TIME * count, "$what: $time")
+    }
+
+    @Test
+    fun eachActionTakesTheFixedTime() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
+        val ann = person("ann")
+        person("waiting")
+        val eve = Stranger(this, "evil.example").introduce()
+        for (name in listOf("unknown", "waiting")) {
+            assertFixedTime(1, "send") { ann.send(name) }
+            val id = ann.view().sentRequests.single { it.address.userName == name }.id
+            assertFixedTime(1, "cancel") { ann.cancel(id) }
+            ann.send(name)
+            assertFixedTime(1, "block") { ann.block(name) }
+            val request = Uuid.random()
+            assertFixedTime(1, "request") { eve.request(name, request) }
+            assertFixedTime(1, "job") { contact.messages.handleInbox() }
+            assertFixedTime(1, "confirm") { eve.confirm(name, request) }
+            assertFixedTime(1, "end") { eve.end(name, request) }
+        }
+    }
+
+    /** One time for all messages would be too short for many of them, and then the sum of the small differences is visible. */
+    @Test
+    fun eachWaitingMessageHasItsOwnTime() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
+        val names = listOf("unknown") + listOf("waiting", "third").map { person(it).name }
+        val eve = Stranger(this, "evil.example").introduce()
+        for (name in names) {
+            repeat(4) { assertNull(eve.request(name)) }
+            assertFixedTime(5, "confirm for $name") { eve.confirm(name, Uuid.random()) }
+        }
+        names.forEach { assertNull(eve.request(it)) }
+        assertFixedTime(3, "read") { eve.read(Uuid.random()) }
+    }
+
+    /**
+     * The job handles a message at any time. When the work is over, the message is gone, but the fixed time isn't over. A call at this moment must
+     * not show that, also when another call handled the message and the other instance canceled it.
+     */
+    @Test
+    fun aCallWaitsForTheFixedTimeOfTheJob() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
+        person("waiting")
+        val eve = Stranger(this, "evil.example").introduce()
+        for (name in listOf("unknown", "waiting")) for (isCanceled in listOf(false, true)) {
+            assertNull(eve.request(name))
+            coroutineScope {
+                assertFixedTime(1, "$name, canceled: $isCanceled") {
+                    val job = launch { contact.messages.handleInbox() }
+                    while (select("SELECT count(*) FROM inbox") { it.getInt(1) }.single() > 0) delay(1.milliseconds)
+                    if (isCanceled) job.cancel()
+                    assertEquals(FederationError.NOT_FRIENDS, eve.read(Uuid.random()))
+                }
+            }
+        }
     }
 
     /**
@@ -442,11 +539,12 @@ class EqualWorkTest {
         const val WARM_UP = 40
         const val ROUNDS = 200
         const val CONTROL = "control"
+        const val DELETED = "deleted"
 
         /** Much longer than the noise. An end has a lookup and up to three calls of the trigger. Their sum must stay below [EQUAL_TIME]. */
         val SLOW_STEP = 4.milliseconds
         val CONTROL_EXTRA = 20.milliseconds
-        val CLOSED_LINKS = listOf("unknown", "none", "revoked", "used", "expired")
+        val CLOSED_LINKS = listOf("unknown", DELETED, "none", "revoked", "used", "expired", "off", "blocking")
         const val EARLIER_REQUESTS = 40_000
         val VALUE = Regex("""'[^']*'|\bNULL\b(?=[,)])|\bTRUE\b|\bFALSE\b|-?\b\d+\b""")
     }
