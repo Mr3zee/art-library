@@ -11,6 +11,8 @@ export default defineConfig({
   expect: { timeout: 20_000 },
   // The frames need the whole machine.
   workers: 1,
+  // A pull request has only the most important tests, see `scale/room.ts`.
+  ...(isSoftware && !process.env['SCALE_FULL'] ? { grepInvert: /@nightly/ } : {}),
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
   use: { baseURL: `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
@@ -21,9 +23,10 @@ export default defineConfig({
     { name: 'webkit', use: { browserName: 'webkit' } },
     {
       name: 'chromium',
-      // The machine of the CI has no graphics card, so it draws with the processor. The pictures are the same, only slower.
+      // The machine of the CI has no graphics card, so it draws with the processor. A quarter of the pixels is enough there.
       use: {
         browserName: 'chromium',
+        deviceScaleFactor: isSoftware ? 0.5 : 1,
         ...(isSoftware ? {} : { channel: 'chromium' }),
         launchOptions: { args: ['--mute-audio', '--ignore-gpu-blocklist', ...(isSoftware ? ['--enable-unsafe-swiftshader'] : ['--enable-gpu'])] },
       },

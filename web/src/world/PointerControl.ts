@@ -303,6 +303,8 @@ export class PointerControl {
     press.gripY = pose.y - start.y
     press.half = book.thicknessMm / 2
     press.edgeAtStart = this.depthAtEdge()
+    // A look for the book under the pointer can still wait for its frame.
+    cancelAnimationFrame(this.frame)
     this.lastHit = ''
     this.dropHover()
     this.setCursor('grabbing')

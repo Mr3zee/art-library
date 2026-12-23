@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, open, places, rest, someBook, test, WINDOWS } from './room.ts'
+import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, NIGHTLY, open, places, rest, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
 const MAX_DRAW_CALLS = 120
@@ -127,7 +127,7 @@ test('a new size of the window moves only the camera', async ({ page }) => {
   expect(await page.evaluate(() => window.room.stats.builds)).toBe(builds)
 })
 
-test('a screen with another pixel density gets a sharp picture, and no book moves', async ({ page, browserName }) => {
+test('a screen with another pixel density gets a sharp picture, and no book moves', { tag: NIGHTLY }, async ({ page, browserName }) => {
   test.skip(browserName !== 'chromium', 'Only Chromium can change the density of an open page.')
   test.skip(Boolean(process.env['CI']), 'Without a graphics card, the quality control can choose the low density.')
   await open(page, 0)
@@ -143,7 +143,7 @@ test('a screen with another pixel density gets a sharp picture, and no book move
   }
 })
 
-test('a reload and another window keep the place of each book', async ({ page }) => {
+test('a reload and another window keep the place of each book', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   const before = await places(page)
   await page.setViewportSize({ width: 834, height: 1112 })
@@ -188,7 +188,7 @@ test('the scene stays in its budgets and draws nothing at rest', async ({ page }
   expect(most.textBytes).toBeLessThan(MAX_TEXT_BYTES)
 })
 
-test('a book that goes two boards down moves the other books in one motion, and nothing moves without the user', async ({ page }) => {
+test('a book that goes two boards down moves the other books in one motion, and nothing moves without the user', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   const book = await someBook(page)
   const goal = await someBook(page, 'bookcase', 1)

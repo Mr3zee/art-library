@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { expectStill, findProblems, item, lift, open, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
+import { expectStill, findProblems, item, lift, NIGHTLY, open, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -47,7 +47,7 @@ test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await expect(item(page, 'Dune')).toBeFocused()
 })
 
-test('a click without a pointer opens a book', async ({ page }) => {
+test('a click without a pointer opens a book', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   await item(page, 'Hyperion').evaluate((button: HTMLElement) => {
     button.click()
@@ -55,7 +55,7 @@ test('a click without a pointer opens a book', async ({ page }) => {
   await expect(page.getByRole('dialog', { name: 'Hyperion' })).toHaveAttribute('data-ready', 'true')
 })
 
-test('a pointer carries a book to another shelf, and the cart refuses a book with reads', async ({ page }) => {
+test('a pointer carries a book to another shelf, and the cart refuses a book with reads', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const start = await pointOf(page, 'Neuromancer')
   const goal = await pointOf(page, 'Sapiens')
@@ -106,7 +106,7 @@ test('a pointer carries a book to another shelf, and the cart refuses a book wit
   }
 })
 
-test('a finger scrolls with a swipe, and lifts a book after a long press', async ({ page }) => {
+test('a finger scrolls with a swipe, and lifts a book after a long press', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   const book = await someBook(page)
   await touch(page, 'pointerdown', book.x, book.y)
@@ -128,7 +128,7 @@ test('a finger scrolls with a swipe, and lifts a book after a long press', async
   expect(await page.evaluate(() => window.room.books.some((each) => each.mode === 'hand'))).toBe(false)
 })
 
-test('the lever and all other inputs stop on whole shelves', async ({ page }) => {
+test('the lever and all other inputs stop on whole shelves', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   const shelf = () => page.evaluate(() => window.room.scroll.bookcase / window.room.scroll.row)
   const lever = page.getByRole('slider', { name: 'Lever of the bookcase' })
@@ -169,7 +169,7 @@ test('the lever and all other inputs stop on whole shelves', async ({ page }) =>
 })
 
 for (const area of ['bookcase', 'cart'] as const) {
-  test(`a book at the edge of the ${area} moves the boards only while the pointer is there`, async ({ page }) => {
+  test(`a book at the edge of the ${area} moves the boards only while the pointer is there`, area === 'cart' ? { tag: NIGHTLY } : {}, async ({ page }) => {
     await open(page)
     const book = await someBook(page, area)
     const opening = await page.evaluate((area) => window.room.openings[area], area)
@@ -211,7 +211,7 @@ for (const area of ['bookcase', 'cart'] as const) {
   })
 }
 
-test('a book from the edge of its board does not start the shelves', async ({ page }) => {
+test('a book from the edge of its board does not start the shelves', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   const book = await someBook(page, 'bookcase', 1)
   const bottom = await page.evaluate(() => window.room.openings.bookcase.bottom)
@@ -251,7 +251,7 @@ test('a key that stays down does its action one time', async ({ page }) => {
   expect(await page.evaluate(() => window.room.books.some(({ mode }) => mode === 'hand'))).toBe(false)
 })
 
-test('after a travel, the book under the resting pointer is the one that is out', async ({ page }) => {
+test('after a travel, the book under the resting pointer is the one that is out', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   const book = await someBook(page)
   const hovered = () => page.evaluate(([x, y]) => ({ out: window.room.hovered, under: window.room.bookAt(x, y) }), [book.x, book.y] as const)
@@ -303,7 +303,7 @@ test('the shelves stay under a slow finger, and a flick goes on to a whole shelf
   await expectStill(page)
 })
 
-test('the book of the keyboard stays in the view, and a page step moves the focus along', async ({ page }) => {
+test('the book of the keyboard stays in the view, and a page step moves the focus along', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   await page.keyboard.press('Tab')
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-item') ?? null)

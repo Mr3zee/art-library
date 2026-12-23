@@ -9,8 +9,11 @@ declare global {
 
 export { test } from './silent.ts'
 
-/** The pull requests check a part of the sizes and of the stops. `pnpm test:scale:full` checks all. */
+/** `pnpm test:scale:full` checks all sizes of the window and all stops of the shelves. */
 export const IS_FULL = Boolean(process.env['SCALE_FULL'])
+
+/** The CI has no graphics card and needs about 20 seconds only to load the room, so it skips these tests in a pull request. */
+export const NIGHTLY = '@nightly'
 
 export const BOOKS = 2000
 export const CART_BOOKS = 150

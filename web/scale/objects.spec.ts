@@ -1,7 +1,7 @@
 import { expect } from '@playwright/test'
-import { findProblems, lift, open, places, pointOf, rest, test, WINDOWS } from './room.ts'
+import { findProblems, lift, NIGHTLY, open, places, pointOf, rest, test, WINDOWS } from './room.ts'
 
-test('the text of the open book is on its pages at each size of the window', async ({ page }) => {
+test('the text of the open book is on its pages at each size of the window', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const { x, y } = await pointOf(page, 'Foundation')
   await page.mouse.click(x, y)
@@ -28,7 +28,7 @@ test('the text of the open book is on its pages at each size of the window', asy
   }
 })
 
-test('the duster sorts a shelf, and all books come to their boards', async ({ page }) => {
+test('the duster sorts a shelf, and all books come to their boards', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
   await page.locator('[data-object="duster"]').focus()
   await page.keyboard.press('Enter')
@@ -44,7 +44,7 @@ test('the duster sorts a shelf, and all books come to their boards', async ({ pa
   expect(await findProblems(page)).toEqual([])
 })
 
-test('the sounds play into a volume of 0, and the bell closes the audio', async ({ page }) => {
+test('the sounds play into a volume of 0, and the bell closes the audio', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const audio = () =>
     page.evaluate(() => {
@@ -62,7 +62,7 @@ test('the sounds play into a volume of 0, and the bell closes the audio', async 
   await expect.poll(async () => (await audio()).states.length).toBeGreaterThan(0)
 })
 
-test('the lamp turns off, and the next visit remembers it', async ({ page }) => {
+test('the lamp turns off, and the next visit remembers it', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const lamp = page.getByRole('switch', { name: 'Lamp' })
   await expect(lamp).toBeChecked()
@@ -78,7 +78,7 @@ test('the lamp turns off, and the next visit remembers it', async ({ page }) => 
   await expect(lamp).toBeChecked()
 })
 
-test('the room comes back after the graphics card stops', async ({ page }) => {
+test('the room comes back after the graphics card stops', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const before = await places(page)
   await page.evaluate(() => {
@@ -96,7 +96,7 @@ test('the room comes back after the graphics card stops', async ({ page }) => {
   expect(await places(page)).toEqual(before)
 })
 
-test('without WebGL, the library is a list that opens its books', async ({ page }) => {
+test('without WebGL, the library is a list that opens its books', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(() => {
     const original = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
     HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...values: unknown[]) {
@@ -113,7 +113,7 @@ test('without WebGL, the library is a list that opens its books', async ({ page 
   await expect(book).toHaveCount(0)
 })
 
-test('a book in the hand goes back when the graphics card stops', async ({ page }) => {
+test('a book in the hand goes back when the graphics card stops', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const before = await places(page)
   await lift(page, await pointOf(page, 'Neuromancer'))
