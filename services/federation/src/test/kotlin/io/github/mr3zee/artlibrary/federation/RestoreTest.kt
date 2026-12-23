@@ -404,10 +404,9 @@ class RestoreTest {
         server.write("INSERT INTO instance (domain, mode) VALUES ('a.example', 'OPEN')")
         server.write("INSERT INTO instance_key (public_key, state) VALUES (${old.publicKey.sql()}, 'OLD'), (${current.publicKey.sql()}, 'CURRENT')")
         server.keyFile.parent.createDirectories()
-        server.keyFile.writeBytes(current.toPkcs8())
-        assertEquals(0, server.command("new-identity", "a.example", "--confirm", current.publicKey.id).first)
         server.keyFile.writeBytes(old.toPkcs8())
         assertContains(server.command("accept-key", "a.example", "--confirm", old.publicKey.id).second, "this instance replaced")
+        assertContains(server.failToStart(), "which this instance replaced")
     }
 
     /** Somebody with access to the web host can publish any document, and somebody with access to the database can write any row. */

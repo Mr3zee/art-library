@@ -110,8 +110,9 @@ jobs:
       - name: Register, add a book, and load the web app
         run: deploy/smoke-test.sh
 
-      - name: Back up the instance, and restore it to a second one
-        run: deploy/backup-test.sh
+      # It starts its own instances on free ports and removes them.
+      - name: Upgrade an instance, back it up, and restore it to a second one
+        run: deploy/backup-test.sh --project al-ci-backup
 
       - name: Check the all-in-one image with new data
         run: |

@@ -51,6 +51,7 @@ To change the ports, the passwords, and the other settings, copy [`deploy/.env.e
 | Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
 | Save an instance to a new directory, and restore it | `deploy/backup.sh DIRECTORY`, `deploy/restore.sh DIRECTORY`. [Backup, restore, and upgrade](docs/backup.md) has the steps. |
 | Build the images, check a new instance on free ports, and remove it | `tools/smoke-stack.sh` |
+| Check a backup, a restore, and the upgrade with two new instances, and remove them | `deploy/backup-test.sh` |
 | Check a running instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the accounts `smoke` and `smoke-friend`. |
 
 Postgres creates the databases only for a new data volume. When the volume has no database for `federation`, create it:
@@ -69,7 +70,7 @@ Before you start a new version, read the changes that need a step:
   block the sign-in of all users. An instance without a proxy needs no change.
 
 - **An instance without friends needs one more database.** [Upgrade an instance without
-  friends](docs/backup.md#upgrade-an-instance-without-friends) has the steps.
+  friends](docs/backup.md#upgrade-an-instance-without-friends) has the steps. Contact with other instances stays off.
 
 ## Development
 
@@ -145,7 +146,7 @@ The services read environment variables:
 | `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
 | `FEDERATION_DB_PASSWORD` | None, required | federation, all-in-one |
 | `FEDERATION_DOMAIN`: the domain of this instance. Don't set it on a public server before the security reviews are complete. The database keeps the first value. | None, federation is off | federation, all-in-one |
-| `FEDERATION_MODE`: `open`, `allowlist`, or `off`. Only for the first start with a domain. | `open` | federation, all-in-one |
+| `FEDERATION_MODE`: `open`, `allowlist`, or `off`. Only for the first start with a domain. Later, the administrator changes the mode in the settings. | `off` | federation, all-in-one |
 | `FEDERATION_KEY_FILE`: the private key of the instance. The first start with a domain creates it. Save it with each backup: without it, `federation` doesn't start. | `./data/federation/instance.key` | federation, all-in-one |
 | `FEDERATION_PUBLIC_ENDPOINT`: the host and the port that other instances call, `443` or from 1024 to 65535 | `<FEDERATION_DOMAIN>:443` | federation, all-in-one |
 | `FEDERATION_EXTERNAL_HOST`, `FEDERATION_EXTERNAL_PORT`: the address to listen on for other instances, behind a reverse proxy with TLS. The port is open only with a domain. | `127.0.0.1`, `8484` | federation, all-in-one |

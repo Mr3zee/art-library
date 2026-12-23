@@ -12,6 +12,9 @@ An instance has three parts. A backup needs all of them, from the same moment:
 
 An instance without `FEDERATION_DOMAIN` has no key.
 
+The backup doesn't have your settings: `deploy/.env` and your changes of `deploy/compose.yaml`. Save them too. Without the same
+`FEDERATION_DOMAIN`, a restored `federation` doesn't start.
+
 **Keep a backup secret.** Everybody with the key files can act as your instance. The databases have the hashes of the passwords.
 
 ## Make a backup
@@ -20,8 +23,11 @@ An instance without `FEDERATION_DOMAIN` has no key.
 deploy/backup.sh /srv/backup/2026-12-24
 ```
 
-- The directory must be new.
-- The script stops the services, saves all parts, and starts the services again.
+- The directory must be new, and its path must not have a colon.
+- The script stops the services, saves all parts, and starts the services again. It starts them also after an error, after Ctrl+C, and after
+  a closed SSH session.
+- **The last line says if the backup is complete.** Never keep a backup that isn't. The line names the part that failed. When only the
+  instance key failed, the databases and the covers in the directory are complete, and [the key needs a repair](#when-the-parts-dont-match).
 - For an instance in one container, add `all-in-one` as the second argument.
 - For another Compose project than `art-library`, set `COMPOSE_PROJECT_NAME`.
 
@@ -33,7 +39,7 @@ Make a new backup after each of these events:
 - A rotation of the key. The other instances never accept the old key again, so an older backup loses the identity.
 - `new-identity` or `accept-key`.
 
-To save only the key, use the command `backup-keys`. The service can run. The command fails when a file lacks a key that the database expects:
+To save only the key, use the command `backup-keys`. The service can run, and the command never changes the database. It fails when a file lacks a key that the database expects:
 
 ```sh
 mkdir -p /srv/backup/key-2026-12-24
@@ -47,10 +53,22 @@ Restore only to an instance without data. On a new server:
 
 1. Copy the repository in the version of the backup or a newer one, `deploy/.env`, and the backup.
 2. Run `docker compose -f deploy/compose.yaml build`.
-3. Run `deploy/restore.sh /srv/backup/2026-12-24`. It stops when a database or the key volume has data already.
+3. Run `deploy/restore.sh /srv/backup/2026-12-24`. It checks all files first. It stops when a database or the key volume has data already.
 4. Start the services: `docker compose -f deploy/compose.yaml up --detach --wait`.
 
 For an instance in one container, add `all-in-one` to the three commands.
+
+**Keep the old server off.** Two servers with one key and one domain confuse all friends: a message arrives at only one of them.
+
+**After a failed restore,** the new instance can have a part of the data, and the script doesn't run again. Repair the cause. Then empty the new
+instance and start again with step 3:
+
+```sh
+docker compose -f deploy/compose.yaml down --volumes
+```
+
+This command deletes the databases, the covers, **and the instance key** of the project. Use it only for the new instance, and only while you have
+the backup.
 
 ### After a restore
 
@@ -61,7 +79,10 @@ A restore brings back the old state on your side only. Check these points:
 - **Invites:** an invite link that somebody used after the backup works again until it expires.
 - **Accounts:** a changed password is the old one again, and an ended session is valid again until it expires.
 - **Key:** look at the known instances in the settings. When all of them show "no valid signature", the backup can be from before a
-  rotation. See the last row of the next table.
+  rotation. See the last row of the next table. Don't start a rotation before you looked for a newer key file.
+- **Clock:** did the server ever run with a clock far in the future? Then the friends know a number for your endpoint that a restored database
+  can't pass. When you then change `FEDERATION_PUBLIC_ENDPOINT`, they stay with the old endpoint. Correct the clock and start a rotation of the
+  key in the settings: a new key counts from the start.
 
 ### When the parts don't match
 
@@ -78,19 +99,40 @@ The own library works without `federation`.
 | Any | Missing or not valid | `federation` doesn't start. | Restore the files from a backup. Without one, use `new-identity`. |
 | After a rotation | From before it | `federation` doesn't start. | Restore newer files. Without them, use `new-identity`. |
 | Before a rotation | From after it | `federation` doesn't start. | `accept-key` |
-| Before a rotation | From the middle of it | `federation` starts with the old key and writes a warning. | `accept-key` when the rotation ended. Otherwise nothing. |
+| Before a rotation | From the middle of it | `federation` starts with the old key and writes a warning. | `accept-key` when the rotation ended. Otherwise nothing. Decide before the next rotation. |
 | In the middle of a rotation | From the middle of it | `federation` starts, and the rotation continues. | None |
-| In the middle of a rotation | Only one of the two files | `federation` doesn't start. | Restore the missing file. When only the old key is lost, `accept-key` works too. When only the new key is lost, the last way is `new-identity`. |
-| Without a key | With a key | `federation` doesn't start. | Restore the database that belongs to the key. Without it, use `accept-key`. |
-| Before a rotation | From before it, and the rotation ended later | `federation` starts, but the friends on other instances reject the old key. | `new-identity` |
+| In the middle of a rotation | Only one of the two files | `federation` doesn't start. | Restore the missing file. When only the old key is lost, `accept-key` works too. When only the new key is lost, `cancel-rotation` keeps the old one. |
+| Without a key | With a key | `federation` doesn't start. | Restore the database that belongs to the key. Without it, use `accept-key` with the ID of the key. |
+| Before a rotation | From before it, and the rotation ended later | `federation` starts, but the friends on other instances reject the old key. | First look for a newer key file: on the old server, in its volume, or in a directory of `backup-keys`. Put it in place of `instance.key` and use `accept-key`. This keeps the identity. Only when no such file exists, use `new-identity`. |
+
+The log also names a copy in the key volume that has the expected key.
+
+### The second file has an unknown key
+
+The log says that `instance.key.next` has a key that the database doesn't know. The database is then older than the file, or a rotation failed at
+its start.
+
+- When a rotation ended after the backup, the friends know this key. Use `accept-key`.
+- Otherwise delete the file.
+
+A new rotation doesn't delete the file. It moves it to `instance.key.next.replaced-1` and writes a warning. When the friends know the key in this
+file, they reject the key of the new rotation. Then put the key back:
+
+```sh
+docker compose -f deploy/compose.yaml stop federation
+docker compose -f deploy/compose.yaml run --rm --no-deps --entrypoint sh federation -c \
+  'cd /data/federation && cp -p instance.key instance.key.unused && cp -p instance.key.next.replaced-1 instance.key'
+docker compose -f deploy/compose.yaml run --rm --no-deps federation accept-key books.example.org
+```
 
 ## Repair the key
 
-Two commands change the key. Both need a stopped service, and both have the domain as an argument:
+Three commands change the key. They need a stopped service, and they have the domain as an argument:
 
 ```sh
 docker compose -f deploy/compose.yaml stop federation
 docker compose -f deploy/compose.yaml run --rm --no-deps federation accept-key books.example.org
+docker compose -f deploy/compose.yaml run --rm --no-deps federation cancel-rotation books.example.org
 docker compose -f deploy/compose.yaml run --rm --no-deps federation new-identity books.example.org
 docker compose -f deploy/compose.yaml up --detach federation
 ```
@@ -99,37 +141,56 @@ For an instance in one container, write `all-in-one` in place of `federation`. T
 
 | Exit code | Meaning |
 |---|---|
-| 0 | The command is complete, or the database already has the key. |
+| 0 | The command is complete, or nothing was necessary. The service starts. |
 | 1 | The command failed. The output has the reason. |
 | 2 | Nothing changed. The confirmation or an argument is missing. |
 
 A command never deletes a key that it replaces. It copies the file to `instance.key.replaced-1` in the same directory and prints the name.
-Delete the copy when you don't need it.
+Everybody with such a file has a private key of your instance, so delete the copies when you don't need them.
+
+**A replaced key never comes back.** The database remembers each key that a rotation, `new-identity`, or `accept-key` replaced, and `accept-key`
+refuses it.
 
 ### `accept-key`: the database is older than the key file
 
-The command stores the public key of the file in the database. It continues without a question when it finds a proof:
+The command stores the public key of the file in the database. It continues without a question when the key of the database signed the way to
+the key of the file. The command finds these signatures in one of two places:
 
 1. The database has the key as the next key of a rotation.
-2. The document at `https://<domain>/.well-known/art-library` has the key. While the service is stopped, only a static web server has this
-   document.
+2. The document at `https://<domain>/.well-known/art-library` has all keys from the one of the database to the one of the file. While the service
+   is stopped, only a static web server has this document.
 
-Otherwise it prints the ID of the key and stops. Make sure that this instance used the key before, and run the command
-that it prints:
+A document without this chain is no proof, because everybody who controls the web server can write it.
+
+Otherwise the command prints the ID of the key and stops. **Make sure that this instance used the key before:** compare the ID with an old log, a
+printed key ID, or a friend who sees it in the address book. Then run the command that it prints:
 
 ```sh
 docker compose -f deploy/compose.yaml run --rm --no-deps federation accept-key books.example.org --confirm <ID>
 ```
 
 - Friends who know this key notice nothing.
-- After a confirmation without a proof, a friend whose instance missed the rotation must confirm the key.
+- For all other friends on other instances, the friendship pauses. Each of them sees a new lock and decides if they trust the key.
+- The key that the database had before ends for good. After a wrong confirmation, only a backup of the database from before it helps.
+
+### `cancel-rotation`: the next key is lost
+
+A rotation waits, `instance.key` is there, and `instance.key.next` is lost. Then `federation` doesn't start. This command ends the rotation and
+keeps the current key, so the friends notice nothing.
+
+The first call prints the ID of the next key. The second call needs it with `--confirm`.
+
+**Did a static web server have the document with the next key?** Then other instances can know this key already, and they reject the current one
+for good. In this case, only `new-identity` helps. When this instance makes its document itself, no other instance saw the next key.
+
+After the start, you can start a new rotation in the settings.
 
 ### `new-identity`: the key is lost
 
 **Use this command only when no backup has a key that the friends accept.** After a theft of the key, start a rotation in the settings
 instead. The friends then notice nothing, and their instances reject the stolen key after at most 24 hours.
 
-The command can't be undone after a friend confirmed the new key.
+The command can't be undone. The old key ends for good, also when you find its file later.
 
 The first call changes nothing. It prints what happens and the command with `--confirm` and the ID of the current key.
 
@@ -147,22 +208,36 @@ When a static web server has your document, publish the new one from the setting
 
 ## Upgrade an instance without friends
 
-An instance of the first version has no database for `federation`.
+An instance of the first version has no database, no image, and no key for `federation`.
 
 1. Get the files of the new version, and don't build the images yet. Set `FEDERATION_DB_PASSWORD` in `deploy/.env`. Don't set
    `FEDERATION_DOMAIN`.
-2. Create the missing database. The script changes no existing one:
+2. Make a backup with `deploy/backup.sh`. It uses the images of the old version. It says that the instance has no database for `federation`,
+   which is correct. Continue only when the last line says that the backup is complete.
+3. Create the missing database. The script changes no existing data, and it can run again:
 
    ```sh
    docker compose -f deploy/compose.yaml up --detach --wait postgres
    docker compose -f deploy/compose.yaml exec postgres sh /docker-entrypoint-initdb.d/init-databases.sh
    ```
 
-3. Make a backup with `deploy/backup.sh`. It still uses the images of the old version.
 4. Start the new version: `docker compose -f deploy/compose.yaml up --build --detach --wait`.
 
 The accounts and the books stay as they are. Contact with other instances is off, and the instance has no key.
 
-**To turn on the contact with other instances later,** set `FEDERATION_DOMAIN` and start the service again. This start creates the key. The
-mode is then `open`. To select another mode before the first contact, also set `FEDERATION_MODE` to `off` or `allowlist`. Then make a backup.
-The domain can't change later.
+## Turn on the contact with other instances
+
+These steps are for a new instance and for one after the upgrade. **The domain alone turns nothing on.**
+
+1. Set `FEDERATION_DOMAIN` and start the service again. The domain can't change later. This start creates the key. The mode is `off`: the instance
+   has no public document, and it rejects each call of another instance.
+2. Make a backup, and confirm it in the settings of the administrator.
+3. Run the self-test in the settings. It works in the mode `off`. The check of the document then shows `MODE_OFF`: the host and its certificate
+   work, and the content has no check yet.
+4. Set the mode to `open` or `allowlist` in the settings.
+5. Run the self-test again. Now it checks the document too.
+
+From step 4 on, users of other instances can send friend requests to the accounts of your instance. The block list, the allowlist, and the switch
+of each account limit this.
+
+`FEDERATION_MODE` can select another mode for the first start with a domain, for example for an automatic setup. Later, the variable has no effect.
