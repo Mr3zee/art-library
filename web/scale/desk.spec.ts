@@ -544,7 +544,7 @@ test('nothing goes through another thing at the desk, at a sign-out, and at the 
     await isClosed(page)
   })
   // The book isn't cut off on its way: it goes down to the bottom of the crate.
-  expect(await page.evaluate(() => (Reflect.get(window, 'lastY') as number) - window.room.engine.room.floor)).toBeLessThan(-40)
+  expect(await page.evaluate(() => (Reflect.get(window, 'lastY') as number) - window.room.engine.room.floor)).toBeLessThan(-120)
   await line(page, 'Password').fill(PASSWORD)
   await page.keyboard.press('Enter')
   await openLibrary(page)
@@ -554,6 +554,24 @@ test('nothing goes through another thing at the desk, at a sign-out, and at the 
     await dragCard(page, -90)
     await isClosed(page)
   })
+})
+
+test('a book that sinks in the crate finishes its way, also when the library is gone before', async ({ page }) => {
+  await open(page, 0)
+  const { itemId } = await someBook(page)
+  await lift(page, await someBook(page))
+  const crate = await objectOf(page, 'crate')
+  await page.mouse.move(crate.x, crate.y - 60, { steps: 5 })
+  await page.mouse.up()
+  await page.waitForFunction((id) => window.room.books.find((book) => book.itemId === id)?.mode === 'crate', itemId)
+  const left = await page.evaluate(() => {
+    const { field } = window.room.engine
+    field.sinkAll()
+    field.forget()
+    return window.room.books.map((book) => book.itemId)
+  })
+  expect(left).toEqual([itemId])
+  await expect.poll(() => page.evaluate(() => window.room.books.length)).toBe(0)
 })
 
 test('the end of a session closes the drawer and shows the card', async ({ page }) => {
