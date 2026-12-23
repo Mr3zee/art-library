@@ -27,6 +27,7 @@ import io.grpc.health.v1.invoke
 import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.withService
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -63,12 +64,8 @@ class InstanceSettingsServiceTest {
     }
 
     @Test
-    fun callsForTheKeyAreNotImplemented() = federationTest(domain = "a.example") {
-        assertStatus(GrpcStatusCode.UNIMPLEMENTED) { settings.startKeyRotation(StartKeyRotationRequest {}) }
-        assertStatus(GrpcStatusCode.UNIMPLEMENTED) { settings.confirmKeyBackup(ConfirmKeyBackupRequest { keyId = "x" }) }
+    fun selfTestIsNotImplemented() = federationTest(domain = "a.example") {
         assertStatus(GrpcStatusCode.UNIMPLEMENTED) { settings.runSelfTest(RunSelfTestRequest {}) }
-        assertStatus(GrpcStatusCode.NOT_FOUND) { settings.getInstanceDocument(GetInstanceDocumentRequest {}) }
-        assertFalse(get().presence.hasKey)
     }
 
     @Test
@@ -148,10 +145,11 @@ class InstanceSettingsServiceTest {
         val database = TestPostgres.createDatabase()
         TestFederation(database = database).close()
         // The first start with a domain sets the mode.
-        TestFederation("a.example", FirstMode.ALLOWLIST, database = database).use {
+        val keyFile = createTempDirectory("federation-test").resolve("instance.key")
+        TestFederation("a.example", FirstMode.ALLOWLIST, database = database, keyFile = keyFile).use {
             runBlocking { assertEquals(FederationMode.ALLOWLIST, it.get().mode) }
         }
-        TestFederation("a.example", FirstMode.OPEN, database = database).use {
+        TestFederation("a.example", FirstMode.OPEN, database = database, keyFile = keyFile).use {
             runBlocking { assertEquals(FederationMode.ALLOWLIST, it.get().mode) }
         }
         for (domain in listOf("b.example", null)) {
@@ -176,5 +174,28 @@ class InstanceSettingsServiceTest {
         assertEquals(256 to 64, default.visitMemoryMib to config("FEDERATION_VISIT_MEMORY_MIB" to "64").visitMemoryMib)
         for (size in listOf("63", "x")) assertFailsWith<StartupException> { config("FEDERATION_VISIT_MEMORY_MIB" to size) }
         assertFailsWith<StartupException> { FederationConfig.fromEnvironment(Environment(emptyMap())) }
+    }
+
+    @Test
+    fun readsTheConfigurationForOtherInstances() {
+        fun config(vararg values: Pair<String, String>) =
+            FederationConfig.fromEnvironment(Environment(mapOf("FEDERATION_DB_PASSWORD" to "secret") + values))
+        val default = config()
+        assertEquals(Triple(LOOPBACK, 8484, null), Triple(default.externalHost, default.externalPort, default.publicEndpoint))
+        assertTrue(default.hasSourceLimits && !default.allowsPrivateAddresses && default.trustedProxies.isEmpty())
+        val custom = config(
+            "FEDERATION_PUBLIC_ENDPOINT" to "books.example.org:8443", "FEDERATION_TRUSTED_PROXIES" to "10.0.0.2, 10.1.0.0/16",
+            "FEDERATION_SOURCE_LIMITS" to "off", "FEDERATION_ALLOW_PRIVATE_ADDRESSES" to "true", "FEDERATION_KEY_FILE" to "/x/key",
+        )
+        assertEquals("books.example.org" to 8443, custom.publicEndpoint?.let { it.host.toString() to it.port })
+        assertEquals(listOf("10.0.0.2/32", "10.1.0.0/16"), custom.trustedProxies.map { it.toString() })
+        assertTrue(!custom.hasSourceLimits && custom.allowsPrivateAddresses && custom.keyFile.toString() == "/x/key")
+        assertEquals(443, config("FEDERATION_PUBLIC_ENDPOINT" to "books.example.org").publicEndpoint?.port)
+        // A mistake never opens more than the default.
+        for ((name, value) in listOf(
+            "FEDERATION_PUBLIC_ENDPOINT" to "books.example.org:80", "FEDERATION_PUBLIC_ENDPOINT" to "1.2.3.4", "FEDERATION_TRUSTED_PROXIES" to "caddy",
+            "FEDERATION_SOURCE_LIMITS" to "false", "FEDERATION_ALLOW_PRIVATE_ADDRESSES" to "yes", "FEDERATION_CA_FILE" to "/missing.pem",
+            "FEDERATION_DOMAIN" to "a.1x",
+        )) assertFailsWith<StartupException>("$name=$value") { config(name to value) }
     }
 }

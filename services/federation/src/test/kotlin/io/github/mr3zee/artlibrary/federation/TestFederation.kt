@@ -8,11 +8,13 @@ import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.common.grpcServer
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
+import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.friends.v1.AcceptLetterRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.Address
 import io.github.mr3zee.artlibrary.friends.v1.BlockTarget
 import io.github.mr3zee.artlibrary.friends.v1.CancelRequestRequest
+import io.github.mr3zee.artlibrary.friends.v1.ConfirmNewLockRequest
 import io.github.mr3zee.artlibrary.friends.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.friends.v1.CreateInviteResponse
 import io.github.mr3zee.artlibrary.friends.v1.DeclineLetterRequest
@@ -45,24 +47,40 @@ import kotlinx.rpc.grpc.status
 import kotlinx.rpc.grpc.statusCode
 import kotlinx.rpc.registerService
 import kotlinx.rpc.withService
+import java.nio.file.Path
 import java.sql.DriverManager
 import java.sql.ResultSet
+import kotlin.io.path.createTempDirectory
+import kotlin.random.Random
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Instant
 
-/** The federation service with an empty database, fake services behind it, and a gRPC client for it. */
-class TestFederation(
+/**
+ * The federation service with an empty database, fake services behind it, and a gRPC client for it.
+ *
+ * @param network the other instances. By default, none answers.
+ * @param clock `null` for the real time
+ * @param realNetwork replaces [network]
+ * @param hasJobs without the jobs, the test calls [TestNetwork.settle]
+ */
+class TestFederation internal constructor(
     domain: String? = null,
     mode: FederationMode = FederationMode.OPEN,
-    val clock: TestClock = TestClock(),
+    clock: TestClock? = TestClock(),
     val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     val database: DatabaseConfig = TestPostgres.createDatabase(),
+    internal val network: TestNetwork = TestNetwork(),
+    val keyFile: Path = createTempDirectory("federation-test").resolve("instance.key"),
+    hasJobs: Boolean = domain == null,
+    val library: FakeLibrary = FakeLibrary(),
+    realNetwork: InstanceNetwork? = null,
     configure: (FederationConfig) -> FederationConfig = { it },
 ) : AutoCloseable {
-    val library = FakeLibrary()
+    private val testClock = clock
+    val clock: TestClock get() = checkNotNull(testClock)
     val catalog = FakeCatalog()
     private val backends = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
@@ -73,10 +91,22 @@ class TestFederation(
     }.start()
     private val backendAddress = "$LOOPBACK:${backends.port}"
     val server = startFederation(
-        configure(FederationConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), backendAddress, backendAddress, domain, mode)),
+        configure(
+            FederationConfig(
+                GrpcServiceConfig(LOOPBACK, port = 0, database), backendAddress, backendAddress, domain, mode,
+                keyFile = keyFile, externalPort = 0,
+            ),
+        ),
         telemetry,
-        clock,
-    )
+        clock ?: Clock.System,
+        realNetwork ?: network.of(domain.orEmpty()),
+        FederationOptions(hasJobs, hasLoadLimit = false, Random(1)),
+    ).also { if (domain != null) network.instances[domain] = this }
+
+    /** The part with contact to other instances. */
+    internal val contact get() = checkNotNull(server.contact)
+    internal val key get() = contact.keys.current.publicKey
+
     val client = grpcClient("$LOOPBACK:${server.port}", OpenTelemetry.noop())
     val friends = client.withService<FriendsService>()
     val visits = client.withService<VisitService>()
@@ -109,10 +139,15 @@ class Person(private val app: TestFederation, val owner: FakeOwner) {
 
     suspend fun view(): Friends = app.friends.getFriends(GetFriendsRequest { accountId = me }).friends
 
-    suspend fun send(to: String, invite: String? = null): Friends = app.friends.sendRequest(SendRequestRequest {
+    suspend fun send(to: String, invite: String? = null, keyId: String? = null): Friends = app.friends.sendRequest(SendRequestRequest {
         accountId = me
         this.to = address(to)
-        invite?.let { this.invite = InviteTicket { code = it } }
+        invite?.let {
+            this.invite = InviteTicket {
+                code = it
+                keyId?.let { id -> this.keyId = id }
+            }
+        }
     }).friends
 
     suspend fun cancel(id: String): Friends =
@@ -136,6 +171,12 @@ class Person(private val app: TestFederation, val owner: FakeOwner) {
     suspend fun remove(id: String): Friends = app.friends.removeFriend(RemoveFriendRequest { accountId = me; friendId = id }).friends
     suspend fun friendId(name: String): String = view().friends.single { it.address.userName == name }.id
     suspend fun removeFriend(name: String): Friends = remove(friendId(name))
+
+    suspend fun confirmLock(id: String, keyId: String): Friends = app.friends.confirmNewLock(ConfirmNewLockRequest {
+        accountId = me
+        this.id = id
+        confirmedKeyId = keyId
+    }).friends
 
     suspend fun createInvite(): CreateInviteResponse = app.friends.createInvite(CreateInviteRequest { accountId = me })
     suspend fun invite(): String = createInvite().ticket.code

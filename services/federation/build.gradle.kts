@@ -1,5 +1,6 @@
 plugins {
     id("artlibrary.service")
+    id("artlibrary.timing-tests")
 }
 
 application {
@@ -16,6 +17,26 @@ dependencies {
     testImplementation(libs.opentelemetry.sdk.testing)
 }
 
+// `build` leaves out the long random walks. CI runs `slowTest` for each commit on `main`.
+tasks.test {
+    useJUnitPlatform { excludeTags("slow") }
+}
+
+tasks.register<Test>("slowTest") {
+    description = "Runs the random walks of two services, which take some minutes."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("slow") }
+    mustRunAfter(tasks.test)
+}
+
 tasks.named<JavaExec>("run") {
     environment("FEDERATION_DB_PASSWORD", providers.environmentVariable("FEDERATION_DB_PASSWORD").getOrElse("federation"))
+}
+
+tasks.processResources {
+    val properties = mapOf("version" to version.toString())
+    inputs.properties(properties)
+    filesMatching("federation.properties") { expand(properties) }
 }

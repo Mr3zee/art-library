@@ -2,9 +2,12 @@ package io.github.mr3zee.artlibrary.federation.grpc
 
 import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.federation.friends.Block
+import io.github.mr3zee.artlibrary.federation.friends.Friend
+import io.github.mr3zee.artlibrary.federation.friends.FriendCondition
 import io.github.mr3zee.artlibrary.federation.friends.Friends
 import io.github.mr3zee.artlibrary.federation.friends.FriendsView
-import io.github.mr3zee.artlibrary.federation.friends.Friendship
+import io.github.mr3zee.artlibrary.federation.friends.NewLock
+import io.github.mr3zee.artlibrary.federation.friends.SentRequest
 import io.github.mr3zee.artlibrary.federation.friends.InviteTicket
 import io.github.mr3zee.artlibrary.federation.friends.Letter
 import io.github.mr3zee.artlibrary.federation.friends.LetterKind
@@ -23,7 +26,6 @@ import io.github.mr3zee.artlibrary.friends.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.friends.v1.CreateInviteResponse
 import io.github.mr3zee.artlibrary.friends.v1.DeclineLetterRequest
 import io.github.mr3zee.artlibrary.friends.v1.DeclineLetterResponse
-import io.github.mr3zee.artlibrary.friends.v1.FriendCondition
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.GetFriendsRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetFriendsResponse
@@ -33,15 +35,17 @@ import io.github.mr3zee.artlibrary.friends.v1.RemoveFriendRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveFriendResponse
 import io.github.mr3zee.artlibrary.friends.v1.SendRequestRequest
 import io.github.mr3zee.artlibrary.friends.v1.SendRequestResponse
-import io.github.mr3zee.artlibrary.friends.v1.SentRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.Block as ProtoBlock
 import io.github.mr3zee.artlibrary.friends.v1.Friend as ProtoFriend
+import io.github.mr3zee.artlibrary.friends.v1.FriendCondition as ProtoFriendCondition
 import io.github.mr3zee.artlibrary.friends.v1.Friends as ProtoFriends
 import io.github.mr3zee.artlibrary.friends.v1.InviteTicket as ProtoInviteTicket
 import io.github.mr3zee.artlibrary.friends.v1.Letter as ProtoLetter
 import io.github.mr3zee.artlibrary.friends.v1.LetterKind as ProtoLetterKind
+import io.github.mr3zee.artlibrary.friends.v1.NewLock as ProtoNewLock
+import io.github.mr3zee.artlibrary.friends.v1.SentRequest as ProtoSentRequest
 
 /** @param ownDomain `null` when the instance has no domain */
 internal class FriendsServiceImpl(private val friends: Friends, private val ownDomain: String?) : FriendsService {
@@ -69,14 +73,16 @@ internal class FriendsServiceImpl(private val friends: Friends, private val ownD
         change { friends.removeFriend(message.accountId, message.friendId) }.let { RemoveFriendResponse { friends = it } }
 
     override suspend fun confirmNewLock(message: ConfirmNewLockRequest): ConfirmNewLockResponse =
-        change { friends.confirmNewLock(message.accountId, message.id) }.let { ConfirmNewLockResponse { friends = it } }
+        change { friends.confirmNewLock(message.accountId, message.id, message.confirmedKeyId) }.let { ConfirmNewLockResponse { friends = it } }
 
     override suspend fun createInvite(message: CreateInviteRequest): CreateInviteResponse = answer {
         val invite = friends.createInvite(message.accountId)
         CreateInviteResponse {
             maker = FriendAddress(invite.makerUserName, domain = null).toProto()
-            // The instance has no key, so the ticket has no key ID.
-            ticket = ProtoInviteTicket { code = invite.code }
+            ticket = ProtoInviteTicket {
+                code = invite.code
+                invite.keyId?.let { keyId = it }
+            }
             expiresAt = invite.expiresAt.toProto()
         }
     }
@@ -98,25 +104,39 @@ internal class FriendsServiceImpl(private val friends: Friends, private val ownD
         val view = this@toProto
         ownAddress = FriendAddress(view.ownUserName, domain = null).toProto()
         otherInstancesAllowed = view.otherInstancesAllowed
-        friends = view.friends.map { it.toFriend() }
-        sentRequests = view.sentRequests.map { it.toSentRequest() }
+        friends = view.friends.map { it.toProto() }
+        sentRequests = view.sentRequests.map { it.toProto() }
         letters = view.letters.map { it.toProto() }
         blocks = view.blocks.map { it.toProto() }
     }
 
-    private fun Friendship.toFriend() = ProtoFriend {
-        id = this@toFriend.id.toString()
-        address = friend.toProto()
-        displayName = checkNotNull(this@toFriend.displayName)
-        // A friend on this instance has no other condition.
-        condition = FriendCondition.OPEN
+    private fun Friend.toProto() = ProtoFriend {
+        val friend = this@toProto
+        id = friend.record.id.toString()
+        address = friend.record.friend.toProto()
+        displayName = checkNotNull(friend.record.displayName)
+        condition = when (friend.condition) {
+            FriendCondition.NEW_LOCK -> ProtoFriendCondition.NEW_LOCK
+            FriendCondition.PAUSED -> ProtoFriendCondition.PAUSED
+            FriendCondition.WAITING -> ProtoFriendCondition.WAITING
+            FriendCondition.NOT_AVAILABLE -> ProtoFriendCondition.NOT_AVAILABLE
+            FriendCondition.OPEN -> ProtoFriendCondition.OPEN
+        }
+        friend.newLock?.let { newLock = it.toProto() }
     }
 
-    private fun Friendship.toSentRequest() = SentRequest {
-        id = this@toSentRequest.id.toString()
-        address = friend.toProto()
-        sentAt = startedAt.toProto()
-        expiresAt = checkNotNull(this@toSentRequest.expiresAt).toProto()
+    private fun SentRequest.toProto() = ProtoSentRequest {
+        val request = this@toProto
+        id = request.record.id.toString()
+        address = request.record.friend.toProto()
+        sentAt = request.record.startedAt.toProto()
+        expiresAt = checkNotNull(request.record.expiresAt).toProto()
+        request.newLock?.let { newLock = it.toProto() }
+    }
+
+    private fun NewLock.toProto() = ProtoNewLock {
+        knownKeyId = known
+        offeredKeyId = offered
     }
 
     private fun Letter.toProto() = ProtoLetter {
@@ -124,11 +144,13 @@ internal class FriendsServiceImpl(private val friends: Friends, private val ownD
         id = letter.id.toString()
         kind = when (letter.kind) {
             LetterKind.FRIEND_REQUEST -> ProtoLetterKind.FRIEND_REQUEST
+            LetterKind.ASKS_AGAIN -> ProtoLetterKind.ASKS_AGAIN
             LetterKind.INVITE_USED -> ProtoLetterKind.INVITE_USED
         }
         address = letter.from.toProto()
         displayName = letter.displayName
         receivedAt = letter.receivedAt.toProto()
+        letter.newLock?.let { newLock = it.toProto() }
     }
 
     private fun Block.toProto() = ProtoBlock {

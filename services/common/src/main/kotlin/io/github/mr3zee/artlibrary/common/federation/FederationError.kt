@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.common.federation
 
+import io.github.mr3zee.artlibrary.common.SafeMessage
 import io.github.mr3zee.artlibrary.common.isDatabaseOutage
 import io.grpc.Metadata
 import io.grpc.Status
@@ -53,7 +54,7 @@ enum class FederationError(internal val status: Status.Code, internal val reason
  * @param retryAfter the time for the trailer `art-library-retry-after`
  */
 class FederationException(val error: FederationError, val retryAfter: Duration? = null, cause: Throwable? = null) :
-    Exception("The call of another instance ends with $error", cause)
+    Exception("The call of another instance ends with $error", cause), SafeMessage
 
 internal val MAX_RETRY_AFTER: Duration = 1.hours
 

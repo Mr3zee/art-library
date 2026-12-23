@@ -1,5 +1,6 @@
 plugins {
     id("artlibrary.service")
+    id("artlibrary.timing-tests")
 }
 
 application {
@@ -19,6 +20,7 @@ dependencies {
     implementation(libs.opentelemetry.extension.kotlin)
     implementation(libs.opentelemetry.ktor)
 
+    testImplementation(testFixtures(projects.services.common))
     testImplementation(libs.ktor.server.test.host)
     testImplementation(projects.shared.client)
     testImplementation(libs.logback.classic)

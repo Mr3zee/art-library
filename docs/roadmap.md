@@ -10,8 +10,9 @@
 | 4 | Movies and series | Planned |
 | 5 | Video games | Planned |
 | 6 | Music, sync import from streaming services | Planned |
-| Import | Import and sync with other book services. See [Import and sync](import-sync.md) | Design proposed, questions open |
-| Later | Cloud cluster on Hetzner, observability stack, administrator dashboard, mobile apps | Planned |
+| Import | Import and sync with other book services. See [Import and sync](import-sync.md) | Design proposed, questions open. The batch lookup of ISBNs in the catalog is done. |
+| Hosted | Hosted instance on Hetzner and observability. See [Hosted instance](cloud.md) and [Observability](observability.md) | Plan proposed, questions open |
+| Later | Mobile apps | Planned |
 
 ## Milestone 1 work packages
 
@@ -46,9 +47,9 @@ The design is [Friends and federation](federation.md).
 | F5 | Web: door, address book, invites, blocks, switches | F1, WP5d | Planned |
 | F6 | Gateway and HTTP client, visits on one instance | F4 | Done |
 | F7 | Web: visit, copy to the wishlist | F5 | Planned |
-| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | In progress |
-| F9 | Security review 1: verifier and state machine | F8 | Planned |
-| F10 | Library and covers from another instance | F6, F9 | Planned |
+| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | Done |
+| F9 | Security review 1: verifier and state machine | F8 | Done |
+| F10 | Library and covers from another instance | F6, F9 | In progress |
 | F11 | Administrator routes, web UI, self-test | F5, F8 | Planned |
 | F12 | Key backup and restore, upgrade of existing instances | F5, F8 | Planned |
 | F13 | Deployment, two public paths, draft guides | F10, F11, F12 | Planned |
@@ -75,5 +76,5 @@ A round does these tasks:
 | Round | After | Status |
 |---|---|---|
 | M1 | WP2, WP3, WP4, WP6a | Done |
-| M2 | WP5d, WP5b | Planned |
+| M2 | S2, F1 to F6 | Backend part done. The web part waits for WP5b-2: D-005, D-007, D-016, and the `ws` override in `web`. |
 

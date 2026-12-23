@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package artlibrary.catalog.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option java_package = "io.github.mr3zee.artlibrary.catalog.v1";
 
 // Metadata of works and editions, shared by all accounts of the instance.
@@ -16,7 +18,7 @@ option java_package = "io.github.mr3zee.artlibrary.catalog.v1";
 //   key for it. "Every source" means every source that the instance has.
 // - All requests to the sources in one call, also the download of the cover, have 8 seconds together. The
 //   gateway waits 10 seconds for the call. After the 8 seconds, a source that didn't answer counts as not
-//   available.
+//   available. The calls for an ISBN batch send no request to a source. The service does it in the background.
 service CatalogService {
   // Finds the edition with the given ISBN. When the catalog doesn't have it, the call gets it from the
   // sources, and stores the edition and its cover.
@@ -24,6 +26,9 @@ service CatalogService {
   // When several stored editions have the ISBN, the call returns the one from OPEN_LIBRARY, then the one
   // from GOOGLE_BOOKS. For the same source, it returns the oldest one. It never returns a manual edition,
   // because another account can have typed it.
+  //
+  // The record of a source counts only when it has the ISBN, as an ISBN-10 or an ISBN-13. Another record is the same as
+  // no edition.
   //
   // When the download of the cover fails, the edition has no cover. The next LookupByIsbn or ImportEdition
   // of the stored edition tries the download again. A failure of this download is not an error.
@@ -119,6 +124,50 @@ service CatalogService {
   // Errors:
   // - NOT_FOUND: no cover has the key. The error comes before the first message.
   rpc ReadCover(ReadCoverRequest) returns (stream ReadCoverResponse);
+
+  // Starts a job that finds the editions of many ISBNs. The response has the results that need no source: an
+  // edition that the catalog has is FOUND at once. The service gets the other editions from the sources in the
+  // background.
+  //
+  // The job:
+  // - It has the rules of LookupByIsbn for the choice of the edition.
+  // - It lives in the database, so it continues after a restart of the service.
+  // - LookupByIsbn, SearchEditions, and ImportEdition go first. A job never makes them wait for its queue.
+  // - An edition is FOUND before the service has its cover. The cover comes later, and a failure of its download
+  //   is not an error. The rule for a missing cover is the same as for LookupByIsbn.
+  // - When a source doesn't answer, the service tries it again after a pause, which gets longer. After 5 failures
+  //   for an ISBN, this source is not available for the ISBN. The same applies to all PENDING ISBNs of a job that
+  //   is older than 1 hour when the source had no success for 1 hour.
+  // - The service deletes the job 24 hours after its start. The editions stay.
+  //
+  // Limits for the jobs that are RUNNING: 4 for one account, and 20,000 PENDING ISBNs for all accounts. An account
+  // keeps its last 20 jobs. A new job deletes the oldest ended ones above this number.
+  //
+  // When the account has a job with the same `key`, the call returns this job and starts nothing. It ignores the ISBNs.
+  // So a client that lost the response sends the same request again.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: `account_id` is empty, the list is empty or has more than 500 ISBNs, or an ISBN or the key is
+  //   not valid. The job doesn't start.
+  // - RESOURCE_EXHAUSTED: a limit for running jobs is reached. A job without PENDING results always starts.
+  rpc StartIsbnBatch(StartIsbnBatchRequest) returns (StartIsbnBatchResponse);
+
+  // Returns the state of a job with all its results, or only with the results that changed after `cursor`. A client that
+  // polls sends the cursor of the last response.
+  //
+  // Errors:
+  // - NOT_FOUND: no job has the ID, the job belongs to another account, or 24 hours are over.
+  rpc GetIsbnBatch(GetIsbnBatchRequest) returns (GetIsbnBatchResponse);
+
+  // Stops a job. The results that are PENDING become CANCELED. All other results stay. A job that ended doesn't
+  // change, and this is not an error.
+  //
+  // Errors:
+  // - NOT_FOUND: the same as for GetIsbnBatch.
+  rpc CancelIsbnBatch(CancelIsbnBatchRequest) returns (CancelIsbnBatchResponse);
+
+  // Returns the jobs of an account without their results, newest first.
+  rpc ListIsbnBatches(ListIsbnBatchesRequest) returns (ListIsbnBatchesResponse);
 }
 
 message LookupByIsbnRequest {
@@ -316,4 +365,101 @@ message CoverHeader {
   // The image is larger than the requested size, because the service couldn't make the smaller one. A later call
   // can return the smaller one, so don't keep this image for long.
   bool fallback = 5;
+}
+
+message StartIsbnBatchRequest {
+  // The owner of the job.
+  string account_id = 1;
+  // 1 to 500. ISBN-10 or ISBN-13. Hyphens and spaces are allowed. Two forms of one ISBN give one result.
+  repeated string isbns = 2;
+  // A random value that the client chooses for this job: 1 to 64 letters, digits, `_`, and `-`.
+  optional string key = 3;
+}
+
+message StartIsbnBatchResponse {
+  IsbnBatch batch = 1;
+}
+
+message GetIsbnBatchRequest {
+  string batch_id = 1;
+  string account_id = 2;
+  // `IsbnBatch.cursor` of an earlier response for the same job. An unknown text counts as not set.
+  optional string cursor = 3;
+}
+
+message GetIsbnBatchResponse {
+  IsbnBatch batch = 1;
+}
+
+message CancelIsbnBatchRequest {
+  string batch_id = 1;
+  string account_id = 2;
+}
+
+message CancelIsbnBatchResponse {
+  IsbnBatch batch = 1;
+}
+
+message ListIsbnBatchesRequest {
+  string account_id = 1;
+}
+
+message ListIsbnBatchesResponse {
+  repeated IsbnBatchSummary batches = 1;
+}
+
+message IsbnBatchSummary {
+  // UUID.
+  string id = 1;
+  IsbnBatchState state = 2;
+  google.protobuf.Timestamp started_at = 3;
+  // The number of all results, and of those that are PENDING.
+  int32 result_count = 4;
+  int32 pending_count = 5;
+  // The same as in IsbnBatch.
+  bool covers_settled = 6;
+}
+
+message IsbnBatch {
+  // UUID.
+  string id = 1;
+  IsbnBatchState state = 2;
+  // One result for each ISBN, in the order of the request. When the request has a cursor, only the results whose state
+  // or cover changed after it.
+  repeated IsbnBatchResult results = 3;
+  // The value for the next GetIsbnBatchRequest. It has no meaning for the client.
+  string cursor = 4;
+  // No result is PENDING, and no cover of the job waits for its download. After that, no result of the job changes,
+  // except when a later LookupByIsbn or ImportEdition gets a cover whose download failed.
+  bool covers_settled = 5;
+}
+
+enum IsbnBatchState {
+  ISBN_BATCH_STATE_UNSPECIFIED = 0;
+  // At least one result is PENDING.
+  ISBN_BATCH_STATE_RUNNING = 1;
+  // No result is PENDING, and nobody canceled the job.
+  ISBN_BATCH_STATE_FINISHED = 2;
+  ISBN_BATCH_STATE_CANCELED = 3;
+}
+
+message IsbnBatchResult {
+  // 13 digits, no separators.
+  string isbn13 = 1;
+  IsbnBatchResultState state = 2;
+  // Present only for FOUND. It has the current values, so the cover appears in a later response.
+  optional Edition edition = 3;
+}
+
+enum IsbnBatchResultState {
+  ISBN_BATCH_RESULT_STATE_UNSPECIFIED = 0;
+  // The service didn't finish this ISBN.
+  ISBN_BATCH_RESULT_STATE_PENDING = 1;
+  ISBN_BATCH_RESULT_STATE_FOUND = 2;
+  // Every source answered, and no source has an edition with this ISBN.
+  ISBN_BATCH_RESULT_STATE_NOT_FOUND = 3;
+  // No source returned the edition, and at least one source didn't answer. A later job can find it.
+  ISBN_BATCH_RESULT_STATE_UNAVAILABLE = 4;
+  // The job stopped before the service finished this ISBN.
+  ISBN_BATCH_RESULT_STATE_CANCELED = 5;
 }

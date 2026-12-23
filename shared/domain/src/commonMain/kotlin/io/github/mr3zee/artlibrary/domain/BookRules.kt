@@ -5,6 +5,9 @@ object BookLimits {
     const val SEARCH_MAX_RESULTS = 50
     const val SEARCH_DEFAULT_RESULTS = 20
 
+    /** The number of ISBNs in one batch. */
+    const val BATCH_MAX_ISBNS = 500
+
     /** 2 MiB. */
     const val COVER_MAX_BYTES = 2 * 1024 * 1024
 
@@ -47,6 +50,13 @@ fun validateSearchQuery(text: String): Validation<String> =
 fun validateSearchLimit(limit: Int): Validation<Int> =
     validateNumber("The number of results", limit, 1..BookLimits.SEARCH_MAX_RESULTS)
 
+/** Checks the number of ISBNs for a batch, with duplicates. */
+fun validateBatchSize(size: Int): Validation<Int> = validateNumber("The number of ISBNs", size, 1..BookLimits.BATCH_MAX_ISBNS)
+
+/** Checks the key that a client chooses for a batch. */
+fun validateBatchKey(key: String): Validation<String> =
+    validateKey(key, BATCH_KEY, "The key of a list has 1 to 64 letters, digits, underscores, and hyphens.")
+
 /** Checks the key of an edition in Open Library, for example `OL7353617M`. */
 fun validateOpenLibraryKey(key: String): Validation<String> =
     validateKey(key, OPEN_LIBRARY_KEY, "An Open Library key has the form OL7353617M.")
@@ -55,6 +65,7 @@ fun validateOpenLibraryKey(key: String): Validation<String> =
 fun validateGoogleBooksKey(key: String): Validation<String> =
     validateKey(key, GOOGLE_BOOKS_KEY, "A Google Books ID has 1 to 40 letters, digits, underscores, and hyphens.")
 
+private val BATCH_KEY = Regex("[A-Za-z0-9_-]{1,64}")
 private val OPEN_LIBRARY_KEY = Regex("OL[1-9][0-9]{0,11}M")
 private val GOOGLE_BOOKS_KEY = Regex("[A-Za-z0-9_-]{1,40}")
 

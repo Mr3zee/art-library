@@ -38,7 +38,7 @@ jobs:
 
       - name: Run the slow tests
         if: github.event_name == 'push'
-        run: ./gradlew :services:all-in-one:slowTest --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+        run: ./gradlew :services:all-in-one:slowTest :services:federation:slowTest --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:

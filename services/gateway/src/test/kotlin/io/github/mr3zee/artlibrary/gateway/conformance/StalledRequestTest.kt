@@ -13,9 +13,12 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.Tag
 import java.io.IOException
 import java.net.Socket
 import java.net.SocketTimeoutException
+import java.util.concurrent.Callable
+import java.util.concurrent.Executors
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.concurrent.thread
@@ -33,6 +36,7 @@ import kotlin.time.Duration.Companion.seconds
  * only race is between an answer and [TimeLimits.silence]. The first request loads the classes and connects to the
  * services, so [start] sends it before the tests.
  */
+@Tag("timing")
 class StalledRequestTest {
     companion object {
         private val sessionChecks = LinkedBlockingQueue<String>()
@@ -117,33 +121,41 @@ class StalledRequestTest {
         answer.toString()
     }
 
-    @Test
-    fun closesConnectionWithoutCompleteRequest() {
-        for (start in listOf("", "GET /api/v1/health HTTP/1.1\r\nHost: loc")) assertEquals("", answer(start.toByteArray()))
-    }
+    /** Runs [calls] at the same time, because each one waits until the gateway closes the connection. */
+    private fun together(vararg calls: () -> Unit) =
+        Executors.newCachedThreadPool().use { pool -> pool.invokeAll(calls.map { Callable(it) }).forEach { it.get() } }
 
     @Test
-    fun closesIdleConnectionAfterResponse() {
-        val answer = answer("GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
-        assertContains(answer, """{"status":"ok"}""")
-    }
+    fun closesSilentConnections() = together(
+        { assertEquals("", answer(ByteArray(0))) },
+        { assertEquals("", answer("GET /api/v1/health HTTP/1.1\r\nHost: loc".toByteArray())) },
+        {
+            val answer = answer("GET /api/v1/health HTTP/1.1\r\nHost: localhost\r\n\r\n".toByteArray())
+            assertContains(answer, """{"status":"ok"}""")
+        },
+    )
 
     @Test
     fun limitsTimeOfBody() {
-        for (request in listOf(post("library/shelves", "application/json"), post("covers", "image/png"))) {
-            for (trickle in listOf(false, true)) {
-                val answer = answer(request + '{'.code.toByte(), trickle)
-                assertContains(answer, "HTTP/1.1 408 ")
-                assertContains(answer, """{"code":"BAD_REQUEST","message":"The request took too long."}""")
-            }
+        fun assertTimeout(request: ByteArray, trickle: Boolean) {
+            val answer = answer(request + '{'.code.toByte(), trickle)
+            assertContains(answer, "HTTP/1.1 408 ")
+            assertContains(answer, """{"code":"BAD_REQUEST","message":"The request took too long."}""")
         }
-    }
 
-    // The gateway answers before it reads the body.
-    @Test
-    fun limitsTimeOfUnusedBody() {
-        val answer = answer(post("library/shelves", "application/json", cookie = false), trickle = true)
-        assertContains(answer, "HTTP/1.1 401 ")
+        val json = post("library/shelves", "application/json")
+        val cover = post("covers", "image/png")
+        together(
+            { assertTimeout(json, trickle = false) },
+            { assertTimeout(json, trickle = true) },
+            { assertTimeout(cover, trickle = false) },
+            { assertTimeout(cover, trickle = true) },
+            {
+                // The gateway answers before it reads the body.
+                val answer = answer(post("library/shelves", "application/json", cookie = false), trickle = true)
+                assertContains(answer, "HTTP/1.1 401 ")
+            },
+        )
     }
 
     @Test

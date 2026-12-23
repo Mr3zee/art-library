@@ -1,0 +1,79 @@
+package io.github.mr3zee.artlibrary.federation
+
+import io.github.mr3zee.artlibrary.common.TelemetryRecorder
+import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.common.federation.RequestSigner
+import io.github.mr3zee.artlibrary.federation.remote.CallFailure
+import io.github.mr3zee.artlibrary.federation.remote.Destination
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlin.test.Test
+import kotlin.test.assertContains
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+/** The telemetry of a service with a friend on another instance. The export and the console must not show who the friend is. */
+class TelemetryPrivacyTest {
+    private val friendDomain = "canary-friend.example"
+    private val tls = TlsInstances(listOf("own.example", friendDomain))
+
+    private suspend fun waitUntil(isDone: () -> Boolean) = withTimeout(40.seconds) { while (!isDone()) delay(100.milliseconds) }
+
+    @Test
+    fun nothingShowsAFriend() = tls.Instance(friendDomain).use { other ->
+        // The other service is in the same process. It writes its own domain only at the start, before the recorder.
+        TelemetryRecorder("federation").use { recorder ->
+            val secrets = mutableMapOf<String, String>()
+            tls.Instance("own.example", recorder.telemetry).use { own -> runBlocking { act(own, other, recorder, secrets) } }
+
+            val (domain, others) = recorder.leaks(secrets).partition { ": domain: " in it }
+            assertEquals("", others.joinToString("\n"))
+            // The administrator needs the domain when somebody uses it without its key.
+            assertTrue(domain.isNotEmpty())
+            assertEquals("", domain.filter { "A request in the name of $friendDomain has no valid signature" !in it }.joinToString("\n"))
+            assertEquals(setOf("logs", "console"), domain.map { it.substringBefore(':') }.toSet())
+            assertContains(recorder.exported("traces"), "artlibrary.federation.v1.FriendshipService/ConfirmFriendship")
+            assertContains(recorder.exported("metrics"), "artlibrary.federation.rejected_requests")
+        }
+    }
+
+    private suspend fun act(
+        own: TlsInstances.Instance, other: TlsInstances.Instance, recorder: TelemetryRecorder, secrets: MutableMap<String, String>,
+    ) {
+        val app = own.service
+        val me = app.person("canary-me")
+        val friend = other.service.person("canary-friend-name")
+        friend.owner.rename("Canary Display")
+        val ticket = me.createInvite().ticket
+        friend.send("canary-me@own.example", ticket.code, ticket.keyId)
+        me.waitFor { it.friends.size == 1 }
+        friend.waitFor { it.friends.size == 1 }
+        val id = app.friendshipId("canary-friend-name@$friendDomain")
+        secrets += mapOf(
+            "own user" to "canary-me", "friend" to "canary-friend-name", "display name" to "Canary Display", "domain" to friendDomain,
+            "invite code" to ticket.code, "friendship" to id.toString(), "friendship in hex" to id.toHexString(), "account" to me.owner.id,
+        )
+
+        // PostgreSQL puts the values of the row into its error.
+        app.execute("ALTER TABLE friendship ADD CONSTRAINT no_canary CHECK (friend_user_name <> 'canary-stranger')")
+        val stranger = other.service.person("canary-stranger")
+        secrets["stranger"] = "canary-stranger"
+        stranger.send("canary-me@own.example")
+        waitUntil { "SQL state 23514, constraint no_canary" in recorder.console.joinToString("\n") }
+
+        // Somebody without the key uses the domain of the friend.
+        val to = Destination(domain("own.example"), listOf(own.endpoint), app.key)
+        val forged = InstanceKey.generate()
+        assertFailsWith<CallFailure> { tls.calls(RequestSigner(domain(friendDomain)) { forged }).getCapabilities(to) }
+
+        // The friend isn't reachable.
+        other.service.server.close()
+        me.remove(me.view().friends.single().id)
+        // The other service also writes about a failed call to this one, but with another status.
+        waitUntil { recorder.console.any { "A call to another instance failed" in it && "UNAUTHENTICATED" !in it } }
+    }
+}

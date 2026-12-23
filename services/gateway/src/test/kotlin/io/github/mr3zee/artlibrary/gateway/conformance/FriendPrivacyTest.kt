@@ -2,7 +2,6 @@ package io.github.mr3zee.artlibrary.gateway.conformance
 
 import ch.qos.logback.classic.Level
 import ch.qos.logback.classic.spi.ILoggingEvent
-import ch.qos.logback.classic.spi.ThrowableProxyUtil
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.invoke
@@ -15,21 +14,15 @@ import io.github.mr3zee.artlibrary.friends.v1.RoomClosed
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TOKEN
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
 import io.github.mr3zee.artlibrary.gateway.friends.FakeFriends
 import io.github.mr3zee.artlibrary.gateway.gatewayRoutes
 import io.github.mr3zee.artlibrary.gateway.loggedEvents
-import io.github.mr3zee.artlibrary.gateway.loggedPath
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.ktor.http.encodeURLParameter
-import io.opentelemetry.sdk.OpenTelemetrySdk
-import io.opentelemetry.sdk.metrics.SdkMeterProvider
-import io.opentelemetry.sdk.testing.exporter.InMemoryMetricReader
-import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
-import io.opentelemetry.sdk.trace.SdkTracerProvider
-import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
@@ -46,8 +39,8 @@ import java.net.http.HttpRequest.BodyPublishers
 import java.net.http.HttpResponse.BodyHandlers
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
@@ -59,6 +52,12 @@ private const val ID = "3b1c1e5e-0000-4000-8000-00000000f41e"
 /** The query of each request has it. */
 private const val VERSION = "AAECAwQFBgcICQoLDA0ODw"
 
+/** A browser can send any method. */
+private const val METHOD = "CANARY"
+
+/** The name of an attribute in the span of each request with a route. */
+private const val ROUTE = "http.route"
+
 private typealias CoverStream = suspend FlowCollector<ReadFriendCoverResponse>.() -> Unit
 
 /** P-049: a log line or a span with the ID of a friend and the time shows a visit. The tests use the real server. */
@@ -68,10 +67,11 @@ class FriendPrivacyTest {
     @AfterTest
     fun close() = client.close()
 
-    private class Telemetry(val events: List<ILoggingEvent>, val spans: List<String>, val metrics: List<String>)
+    private class Telemetry(val events: List<ILoggingEvent>, val leaks: List<String>)
 
     /**
-     * Runs [test] and returns everything that the gateway logged and exported.
+     * Runs [test] and returns everything that the gateway logged, and each place with a marked value in the export and on the
+     * console.
      *
      * @param requests the number of requests. A request whose connection breaks can lose its span, so it doesn't count.
      */
@@ -81,33 +81,24 @@ class FriendPrivacyTest {
         friends: FriendsService = unused(),
         limits: TimeLimits = TimeLimits(),
         test: (RunningGateway) -> Unit,
-    ): Telemetry {
-        val spans = InMemorySpanExporter.create()
-        val metrics = InMemoryMetricReader.create()
-        val telemetry = OpenTelemetrySdk.builder()
-            .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(spans)).build())
-            .setMeterProvider(SdkMeterProvider.builder().registerMetricReader(metrics).build())
-            .build()
-        lateinit var metricTexts: List<String>
+    ): Telemetry = TelemetryRecorder("gateway").use { recorder ->
+        lateinit var leaks: List<String>
         val events = loggedEvents {
-            RunningGateway(unused(), unused(), FakeSessions(), limits, visits, friends, telemetry).use { gateway ->
+            RunningGateway(unused(), unused(), FakeSessions(), limits, visits, friends, recorder.telemetry).use { gateway ->
                 test(gateway)
                 // The server ends a span after the response.
+                fun count() = recorder.exported("traces").windowed(ROUTE.length).count { it == ROUTE }
                 val deadline = TimeSource.Monotonic.markNow() + 60.seconds
-                while (spans.finishedSpanItems.count { "/api/v1" in it.name } < requests && deadline.hasNotPassedNow()) Thread.sleep(10)
-                metricTexts = metrics.collectAllMetrics().map { "$it" }
+                while (count() < requests && deadline.hasNotPassedNow()) Thread.sleep(100)
+                assertTrue(count() >= requests, "${count()} spans have a route")
+                assertContains(recorder.exported("metrics"), "http.server.request.duration")
+                leaks = recorder.leaks(mapOf("ID" to ID, "version" to VERSION, "query" to "size=small", "method" to METHOD))
             }
         }
-        val spanTexts = spans.finishedSpanItems.map { "$it" }
-        assertTrue(spans.finishedSpanItems.count { "/api/v1" in it.name } >= requests, "$spanTexts")
-        assertTrue(metricTexts.any { "http.server.request.duration" in it }, "$metricTexts")
-        return Telemetry(events.filter { it.level.isGreaterOrEqual(Level.INFO) }, spanTexts, metricTexts)
+        Telemetry(events.filter { it.level.isGreaterOrEqual(Level.INFO) }, leaks)
     }
 
-    private fun Telemetry.assertPrivate() {
-        val lines = events.map { "${it.formattedMessage} ${it.mdcPropertyMap} ${it.throwableProxy?.let(ThrowableProxyUtil::asString)}" }
-        for (text in lines + spans + metrics) assertFalse(ID in text || VERSION in text || "size=small" in text, text)
-    }
+    private fun Telemetry.assertPrivate() = assertEquals("", leaks.joinToString("\n"))
 
     /** Returns the status and the bytes until the end of the answer. */
     private fun RunningGateway.send(method: String, path: String, body: String = ""): Pair<Int, ByteArray> {
@@ -168,7 +159,7 @@ class FriendPrivacyTest {
             }
             telemetry.assertPrivate()
             val problems = telemetry.events.filter { it.level.isGreaterOrEqual(Level.WARN) }.map { it.formattedMessage }
-            assertEquals(listOf("GET /api/v1/friends/... stopped in the middle of the answer"), problems, name)
+            assertEquals(listOf("GET /api/v1/(session)/friends/{friendId}/items/{itemId}/cover stopped in the middle of the answer"), problems, name)
         }
     }
 
@@ -219,12 +210,21 @@ class FriendPrivacyTest {
         assertEquals(emptyList(), telemetry.events.filter { it.level.isGreaterOrEqual(Level.WARN) })
     }
 
+    /** The own library has the same rule. */
     @Test
-    fun otherPathsStayComplete() {
-        for (path in listOf("/api/v1/friends", "/api/v1/library/items/i1", "/friends/x/y/z", "/")) assertEquals(path, loggedPath(path))
-        for (path in listOf("/api/v1/friends/x", "/api/v1/%66riends/%zz", "//api/v1/friends/x/library")) {
-            assertEquals("/api/v1/friends/...", loggedPath(path))
+    fun noRequestHasAnIdInLogsAndTelemetry() {
+        val routes = gatewayRoutes(ID).filter { it.substringAfter(' ').startsWith("/api/v1/") && "/friends/" !in it }
+        assertTrue(routes.size >= 25, "$routes")
+        val telemetry = record(routes.size) { gateway ->
+            for (route in routes) {
+                val (method, path) = route.split(' ')
+                gateway.send(method, "$path?version=$VERSION&size=small", body = "{}")
+            }
+            gateway.send(METHOD, "/api/v1/library/items/$ID")
+            gateway.send("GET", "/api/v1/unknown/$ID")
         }
+        telemetry.assertPrivate()
+        assertTrue(telemetry.events.any { it.formattedMessage == "GET /api/v1/(session)/library failed" }, "${telemetry.events}")
     }
 
     private fun bodyOf(path: String): String = when {

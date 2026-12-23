@@ -12,6 +12,12 @@ import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.decodeStructure
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.util.Base64
@@ -21,16 +27,22 @@ import java.util.Base64
  * [parse].
  *
  * @property currentKey the last key, the only one that is valid
- * @property endpoints in the order in which a caller tries them
+ * @property endpoints in the order in which a caller tries them. Call them only when [hasSignedEndpoints] is true.
+ * @property hasSignedEndpoints the current key signed the endpoints. Otherwise somebody else can have changed them: the domain or the
+ *   host of the document is enough for that.
  * @property protocols the packages of the contract, for example `artlibrary.federation.v1`
  */
 class InstanceDocument private constructor(
     val domain: FederationDomain,
     private val keyList: List<ListedKey>,
     val endpoints: List<Endpoint>,
+    val hasSignedEndpoints: Boolean,
     val protocols: List<String>,
 ) {
     class Endpoint internal constructor(val host: FederationDomain, val port: Int)
+
+    /** @property signature [KeyRotation.sign] of the key before it, or `null` for the first key of an instance */
+    class SignedKey(val key: InstancePublicKey, val signature: ByteArray?)
 
     /** @property signature the signature by the key before it, or `null` when the document has none */
     internal class ListedKey(val key: InstancePublicKey, val signature: ByteArray?)
@@ -73,6 +85,52 @@ class InstanceDocument private constructor(
         private val JSON = Json { ignoreUnknownKeys = true }
         private val PROTOCOL = Regex("[a-z0-9_.]{1,100}")
 
+        /**
+         * Returns the text of the document of [domain].
+         *
+         * @param keys the oldest key is first. Each key after the first one needs its signature by the key before it.
+         * @param signer the last one of [keys]
+         * @param marker a name for the list of protocols that no other instance uses. It tells this document from a copy of an older one.
+         * @throws IllegalArgumentException when [parse] doesn't accept the text
+         */
+        fun write(
+            domain: FederationDomain,
+            keys: List<SignedKey>,
+            host: FederationDomain,
+            port: Int,
+            signer: SigningKey,
+            marker: String? = null,
+        ): String {
+            require(keys.last().key == signer.publicKey) { "Only the current key can sign the endpoints." }
+            val document = buildJsonObject {
+                put("version", VERSION)
+                put("domain", domain.toString())
+                putJsonArray("keys") {
+                    keys.forEachIndexed { index, entry ->
+                        addJsonObject {
+                            put("public_key", encodeBase64Url(entry.key.toByteArray()))
+                            // The key before the first one isn't in the list, so nobody can check this signature.
+                            if (index > 0) entry.signature?.let { put("signature", encodeBase64Url(it)) }
+                        }
+                    }
+                }
+                putJsonArray("endpoints") {
+                    addJsonObject {
+                        put("host", host.toString())
+                        put("port", port)
+                    }
+                }
+                put("endpoints_signature", encodeBase64Url(EndpointsSignature.sign(domain, signer, listOf("$host:$port"))))
+                putJsonArray("protocols") {
+                    add(FEDERATION_PACKAGE)
+                    marker?.let(::add)
+                }
+            }
+            val text = JSON.encodeToString(JsonObject.serializer(), document)
+            requireNotNull(parse(text.encodeToByteArray(), domain)) { "The own document isn't valid." }
+            return text
+        }
+
         /** Returns `null` when [bytes] isn't a valid document of [domain]. */
         fun parse(bytes: ByteArray, domain: FederationDomain): InstanceDocument? {
             if (bytes.size > MAX_BYTES) return null
@@ -101,7 +159,10 @@ class InstanceDocument private constructor(
                 if (!EndpointResolver.isAllowedPort(entry.port)) return null
                 Endpoint(FederationDomain.parse(entry.host) ?: return null, entry.port)
             }
-            return InstanceDocument(domain, keys, endpoints, content.protocols)
+            // A document without the signature is still valid, because its keys have their own proof.
+            val hasSignedEndpoints = content.endpointsSignature?.let { decodeBase64Url(it, SIGNATURE_BYTES) }
+                ?.let { EndpointsSignature.isSigned(domain, keys.last().key, endpoints.map { "${it.host}:${it.port}" }, it) } == true
+            return InstanceDocument(domain, keys, endpoints, hasSignedEndpoints, content.protocols)
         }
     }
 }
@@ -156,6 +217,23 @@ object KeyRotation {
     ).joinToString("") { "$it\n" }.encodeToByteArray()
 }
 
+/**
+ * The proof of the endpoints: the current key signs them. Each use of a key has its own first line in the signed text, so no signature works
+ * for another use.
+ */
+internal object EndpointsSignature {
+    /** @param endpoints `host:port`, in the order of the document */
+    fun sign(domain: FederationDomain, key: SigningKey, endpoints: List<String>): ByteArray =
+        key.sign(text(domain, key.publicKey, endpoints))
+
+    fun isSigned(domain: FederationDomain, key: InstancePublicKey, endpoints: List<String>, signature: ByteArray): Boolean =
+        key.verify(text(domain, key, endpoints), signature)
+
+    private fun text(domain: FederationDomain, key: InstancePublicKey, endpoints: List<String>): ByteArray =
+        (listOf("art-library-endpoints-v1", domain.toString(), encodeBase64Url(key.toByteArray())) + endpoints)
+            .joinToString("") { "$it\n" }.encodeToByteArray()
+}
+
 internal fun encodeBase64Url(bytes: ByteArray): String = Base64.getUrlEncoder().withoutPadding().encodeToString(bytes)
 
 /** Accepts only the one text that [encodeBase64Url] makes for [size] bytes. */
@@ -174,6 +252,7 @@ private class DocumentContent(
     val keys: List<KeyContent>,
     val endpoints: List<EndpointContent>,
     val protocols: List<String>,
+    val endpointsSignature: String?,
 ) {
     companion object : DeserializationStrategy<DocumentContent> {
         private val keyList = ListSerializerOf(KeyContent)
@@ -185,6 +264,7 @@ private class DocumentContent(
             element("keys", keyList.descriptor)
             element("endpoints", endpointList.descriptor)
             element("protocols", texts.descriptor)
+            element<String>("endpoints_signature", isOptional = true)
         }
 
         override fun deserialize(decoder: Decoder) = decoder.fields(descriptor) { index ->
@@ -193,9 +273,10 @@ private class DocumentContent(
                 1 -> decodeStringElement(descriptor, index)
                 2 -> decodeSerializableElement(descriptor, index, keyList)
                 3 -> decodeSerializableElement(descriptor, index, endpointList)
-                else -> decodeSerializableElement(descriptor, index, texts)
+                4 -> decodeSerializableElement(descriptor, index, texts)
+                else -> decodeStringElement(descriptor, index)
             }
-        }.run { DocumentContent(required(0), required(1), required(2), required(3), required(4)) }
+        }.run { DocumentContent(required(0), required(1), required(2), required(3), required(4), get(5) as String?) }
     }
 }
 

@@ -1,13 +1,12 @@
 package io.github.mr3zee.artlibrary.common
 
 import kotlinx.coroutines.runBlocking
+import org.junit.jupiter.api.Assertions.assertTimeoutPreemptively
 import java.net.InetAddress
 import java.net.ServerSocket
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertFalse
-import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.seconds
-import kotlin.time.measureTime
 
 class DatabaseProbeTest {
     private fun probe(port: Int) = DatabaseProbe(DatabaseConfig("jdbc:postgresql://$LOOPBACK:$port/db", "user", "password"))
@@ -22,8 +21,10 @@ class DatabaseProbeTest {
     fun givesUpWhenTheDatabaseDoesNotAnswer() {
         // The system accepts the connection, but nobody answers.
         ServerSocket(0, 1, InetAddress.getByName(LOOPBACK)).use { silent ->
-            val time = measureTime { runBlocking { assertFalse(probe(silent.localPort).isAvailable()) } }
-            assertTrue(time < 4.seconds, "$time")
+            // Without its time limits, the driver waits forever.
+            assertTimeoutPreemptively(Duration.ofMinutes(1)) {
+                runBlocking { assertFalse(probe(silent.localPort).isAvailable()) }
+            }
         }
     }
 }

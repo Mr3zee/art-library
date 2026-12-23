@@ -45,16 +45,17 @@ internal class CoverVariants(
             val content = withTimeoutOrNull(timeLimit) {
                 turn.withLock { converter.run(timeLimit) { shrink(files.read(key), maxSide) } }
             }
-            if (content == null) log.warn("The service didn't make the cover {} in time", name)
+            if (content == null) log.warn("The service didn't make a cover with {} pixels in time", maxSide)
             content?.let { files.write(name, it) } != null
         }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
-        log.warn("Can't make the cover {}", name, e)
+        log.warn("Can't make a cover with {} pixels", maxSide, e)
+        log.debug("The name of this cover is {}", name)
         false
     } catch (e: OutOfMemoryError) {
-        log.warn("The memory is too small for the cover {}", name, e)
+        log.warn("The memory is too small for a cover with {} pixels", maxSide, e)
         false
     }
 

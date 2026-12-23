@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.common.federation
 
+import io.github.mr3zee.artlibrary.common.SafeMessage
 import io.grpc.CallOptions
 import io.grpc.Channel
 import io.grpc.ClientCall
@@ -52,7 +53,7 @@ internal class UnverifiedAnswerException(
     val trailers: Metadata,
     val namesAnotherKey: Boolean = false,
 ) :
-    Exception("The answer has no valid signature: ${status.code}")
+    Exception("The answer has no valid signature: ${status.code}"), SafeMessage
 
 /** The other instance signed the status of a call that [signer] signed. Only the check of the signature makes it. */
 internal class SignedAnswerProof(val signer: CallSigner) : Exception("The other instance signed this status.")

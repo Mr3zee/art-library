@@ -21,6 +21,7 @@ import kotlinx.rpc.registerService
 import kotlinx.rpc.withService
 import java.io.InputStream
 import java.util.concurrent.TimeUnit
+import org.junit.jupiter.api.Tag
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -82,6 +83,7 @@ class ReconnectingChannelTest {
     }
 
     @Test
+    @Tag("timing")
     fun clientWorksSoonAfterLongOutage() {
         fun server(port: Int) = grpcServer(LOOPBACK, port, OpenTelemetry.noop()) {
             services { registerService<Health> { HealthService(isReady = { true }) } }

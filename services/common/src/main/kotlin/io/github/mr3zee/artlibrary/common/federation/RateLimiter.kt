@@ -9,13 +9,18 @@ import kotlin.time.Duration.Companion.nanoseconds
  *
  * It holds at most [maxKeys] keys. For one more key, it forgets the key with the oldest window. Otherwise a stranger with
  * many addresses could lock out all others.
+ *
+ * @param nanoTime the time since any fixed moment. It never goes back.
  */
-internal class RateLimiter<Key : Any>(
+class RateLimiter<Key : Any>(
     private val limit: Int,
     private val window: Duration,
-    private val clock: FederationClock,
     private val maxKeys: Int = 10_000,
+    private val nanoTime: () -> Long,
 ) {
+    internal constructor(limit: Int, window: Duration, clock: FederationClock, maxKeys: Int = 10_000) :
+        this(limit, window, maxKeys, clock::nanoTime)
+
     private class Window(val start: Long, var events: Int)
 
     /** In the order of the start. */
@@ -24,7 +29,7 @@ internal class RateLimiter<Key : Any>(
     /** Counts one event. Returns `null` when the limit allows it, otherwise the time to wait. */
     @Synchronized
     fun tryAcquire(key: Key): Duration? {
-        val now = clock.nanoTime()
+        val now = nanoTime()
         val oldest = windows.values.iterator()
         while (oldest.hasNext() && now - oldest.next().start >= window.inWholeNanoseconds) oldest.remove()
         val current = windows[key]

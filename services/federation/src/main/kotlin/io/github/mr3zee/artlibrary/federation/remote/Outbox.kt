@@ -1,0 +1,131 @@
+package io.github.mr3zee.artlibrary.federation.remote
+
+import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
+import io.github.mr3zee.artlibrary.domain.FriendAddress
+import io.github.mr3zee.artlibrary.federation.FriendshipTable
+import io.github.mr3zee.artlibrary.federation.OutboxTable
+import io.github.mr3zee.artlibrary.federation.friends.Friendship
+import io.github.mr3zee.artlibrary.federation.instance.toKey
+import io.github.mr3zee.artlibrary.federation.toKotlin
+import io.github.mr3zee.artlibrary.federation.toSql
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.JoinType
+import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+
+internal enum class OutboxKind { REQUEST, CONFIRM, END }
+
+/** @property keyId the key ID in the invite link. The other instance must have this key in its document. */
+internal class InviteProof(val proof: ByteArray, val keyId: String)
+
+/**
+ * @property recordKey the key of the friendship, or `null` before the first document of the other instance
+ * @property failures the number of tries without a final answer
+ */
+internal class OutboxMessage(
+    val id: Long,
+    val recordId: Uuid,
+    val accountId: Uuid,
+    val to: FriendAddress,
+    val kind: OutboxKind,
+    val friendshipId: Uuid,
+    val supersededId: Uuid?,
+    val invite: InviteProof?,
+    val recordKey: InstancePublicKey?,
+    val nextTryAt: Instant,
+    val failures: Int,
+)
+
+/** The messages to other instances. A message is in the transaction of the change that it tells. All functions need one. */
+internal object Outbox {
+    private val LIFETIME = 30.days
+
+    fun add(kind: OutboxKind, record: Friendship, now: Instant, invite: InviteProof? = null) {
+        OutboxTable.insert {
+            it[recordId] = record.id
+            it[accountId] = record.accountId
+            it[friendUserName] = record.friend.userName
+            it[friendDomain] = checkNotNull(record.friend.domain)
+            it[OutboxTable.kind] = kind
+            it[friendshipId] = record.friendshipId
+            it[supersededId] = record.supersededId.takeIf { kind == OutboxKind.CONFIRM }
+            it[inviteProof] = invite?.proof
+            it[inviteKeyId] = invite?.keyId
+            it[nextTryAt] = now.toSql()
+            it[expiresAt] = (now + LIFETIME).toSql()
+        }
+    }
+
+    /** The statement is the same for each number of IDs, also for none. So each received request does the same work (P-046). */
+    fun removeRequestsAndConfirms(recordIds: Collection<Uuid>, friendshipIds: Set<Uuid>) {
+        OutboxTable.deleteWhere {
+            (recordId inList recordIds.padded()) and (friendshipId inList friendshipIds.padded()) and (kind neq OutboxKind.END)
+        }
+    }
+
+    /** One address has at most two records with two IDs each. */
+    private fun Collection<Uuid>.padded(): List<Uuid> = this + List(4 - size) { Uuid.NIL }
+
+    fun domains(): List<String> =
+        OutboxTable.select(OutboxTable.friendDomain).withDistinct().map { it[OutboxTable.friendDomain] }
+
+    /** Returns the messages to [domain] in their order. */
+    fun messages(domain: String, now: Instant): List<OutboxMessage> =
+        OutboxTable.join(FriendshipTable, JoinType.INNER, OutboxTable.recordId, FriendshipTable.id).selectAll()
+            .where { (OutboxTable.friendDomain eq domain) and (OutboxTable.expiresAt greater now.toSql()) }
+            .orderBy(OutboxTable.id)
+            .map { row ->
+                OutboxMessage(
+                    id = row[OutboxTable.id],
+                    recordId = row[OutboxTable.recordId],
+                    accountId = row[OutboxTable.accountId],
+                    to = FriendAddress(row[OutboxTable.friendUserName], domain),
+                    kind = row[OutboxTable.kind],
+                    friendshipId = row[OutboxTable.friendshipId],
+                    supersededId = row[OutboxTable.supersededId],
+                    invite = row[OutboxTable.inviteProof]?.let { InviteProof(it, checkNotNull(row[OutboxTable.inviteKeyId])) },
+                    recordKey = row[FriendshipTable.friendKey]?.toKey(),
+                    nextTryAt = row[OutboxTable.nextTryAt].toKotlin(),
+                    failures = row[OutboxTable.failures],
+                )
+            }
+
+    /** Returns false when a change of the user removed the message already. Then its answer has no effect. */
+    fun remove(id: Long): Boolean = OutboxTable.deleteWhere { OutboxTable.id eq id } > 0
+
+    fun postpone(id: Long, failures: Int, nextTryAt: Instant) {
+        OutboxTable.update({ OutboxTable.id eq id }) {
+            it[OutboxTable.failures] = failures
+            it[OutboxTable.nextTryAt] = nextTryAt.toSql()
+        }
+    }
+
+    /** The messages of this record are due now, for example after the user confirmed a new key. */
+    fun retryNow(recordId: Uuid, now: Instant) {
+        OutboxTable.update({ OutboxTable.recordId eq recordId }) {
+            it[failures] = 0
+            it[nextTryAt] = now.toSql()
+        }
+    }
+
+    fun retryAllNow(domain: String, now: Instant) {
+        OutboxTable.update({ (OutboxTable.friendDomain eq domain) and (OutboxTable.nextTryAt greater now.toSql()) }) {
+            it[nextTryAt] = now.toSql()
+        }
+    }
+
+    fun removeExpired(now: Instant) {
+        OutboxTable.deleteWhere { expiresAt lessEq now.toSql() }
+    }
+}

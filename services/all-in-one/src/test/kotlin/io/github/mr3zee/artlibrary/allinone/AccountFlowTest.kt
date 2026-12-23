@@ -11,6 +11,9 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.assertError
+import io.github.mr3zee.artlibrary.common.Environment
+import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.TrustedProxies
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -118,6 +121,48 @@ class AccountFlowTest {
 
         clock.advance(15.minutes)
         stranger.auth.login(LoginRequest("ann", PASSWORD))
+    }
+
+    /** The test is the reverse proxy: it adds the address of its client at the end of the header. */
+    @Test
+    fun strangerDoesNotBlockTheSignInOfOthers() {
+        val proxies = TrustedProxies.fromEnvironment("PROXIES", Environment(mapOf("PROXIES" to LOOPBACK)))
+        RealStack(clock = clock, trustedProxies = proxies).use { stack ->
+            RawBrowser(stack).use { browser ->
+                fun signIn(name: String, password: String, forwardedFor: String) = browser.post(
+                    "/api/v1/auth/login", """{"userName":"$name","password":"$password"}""", "X-Forwarded-For" to forwardedFor,
+                )
+                runBlocking { stack.client().register("ann") }
+
+                // The stranger writes another address into the header of each request.
+                val codes = List(110) { signIn("user$it", "wrong password", "192.0.2.$it, 203.0.113.1").statusCode() }
+                assertEquals(List(30) { 401 } + List(80) { 429 }, codes)
+                assertEquals(200, signIn("ann", PASSWORD, "203.0.113.2").statusCode())
+                val limited = signIn("ann", PASSWORD, "203.0.113.1")
+                assertEquals(429, limited.statusCode())
+                assertEquals(signIn("nobody", PASSWORD, "203.0.113.1").text, limited.text)
+
+                clock.advance(15.minutes)
+                assertEquals(200, signIn("ann", PASSWORD, "203.0.113.1").statusCode())
+            }
+        }
+    }
+
+    @Test
+    fun strangerDoesNotLockAUserOut() {
+        val proxies = TrustedProxies.fromEnvironment("PROXIES", Environment(mapOf("PROXIES" to LOOPBACK)))
+        RealStack(clock = clock, trustedProxies = proxies).use { stack ->
+            RawBrowser(stack).use { browser ->
+                fun signIn(password: String, address: String) = browser.post(
+                    "/api/v1/auth/login", """{"userName":"ann","password":"$password"}""", "X-Forwarded-For" to address,
+                ).statusCode()
+                runBlocking { stack.client().register("ann") }
+                assertEquals(200, signIn(PASSWORD, "203.0.113.2"))
+                assertEquals(List(10) { 401 } + 429, List(11) { signIn("wrong password", "203.0.113.1") })
+                assertEquals(200, signIn(PASSWORD, "203.0.113.2"))
+                assertEquals(429, signIn(PASSWORD, "203.0.113.3"))
+            }
+        }
     }
 
     @Test

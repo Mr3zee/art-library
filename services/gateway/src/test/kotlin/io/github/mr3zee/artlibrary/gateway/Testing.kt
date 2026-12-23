@@ -97,12 +97,13 @@ internal fun testGateway(
     visits: VisitService = unused(),
     instanceSettings: InstanceSettingsService = unused(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
+    publicRequests: PublicRequestLimits = PublicRequestLimits(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
         val backends = Backends(catalog, library, accounts, sharing, friends, visits, instanceSettings, health)
-        gatewayModule(backends, config, telemetry, limits)
+        gatewayModule(backends, config, telemetry, limits, publicRequests = publicRequests)
         routing { extraRoutes() }
     }
     test()

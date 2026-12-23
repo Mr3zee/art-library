@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.common.federation
 
+import io.github.mr3zee.artlibrary.common.withoutPropagation
 import io.grpc.Attributes
 import io.grpc.CallOptions
 import io.grpc.Channel
@@ -13,19 +14,7 @@ import io.grpc.ServerCall
 import io.grpc.ServerCallHandler
 import io.grpc.ServerInterceptor
 import io.opentelemetry.api.OpenTelemetry
-import io.opentelemetry.api.logs.LoggerProvider
-import io.opentelemetry.api.metrics.MeterProvider
-import io.opentelemetry.api.trace.TracerProvider
-import io.opentelemetry.context.propagation.ContextPropagators
 import io.opentelemetry.instrumentation.grpc.v1_6.GrpcTelemetry
-
-/** Another instance doesn't get the IDs of the own traces, and can't set them. */
-internal fun OpenTelemetry.withoutPropagation(): OpenTelemetry = object : OpenTelemetry {
-    override fun getTracerProvider(): TracerProvider = this@withoutPropagation.tracerProvider
-    override fun getMeterProvider(): MeterProvider = this@withoutPropagation.meterProvider
-    override fun getLogsBridge(): LoggerProvider = this@withoutPropagation.logsBridge
-    override fun getPropagators(): ContextPropagators = ContextPropagators.noop()
-}
 
 /**
  * The telemetry of the server. Its metrics have the header `:authority` as a label. A stranger selects this header and

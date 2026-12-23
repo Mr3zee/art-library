@@ -38,6 +38,7 @@ internal class FederationGuard(
     // Forged requests write many entries. They must not hide the errors.
     private val errors = LimitedLog(LoggerFactory.getLogger(FederationGuard::class.java), clock)
     private val log = LimitedLog(LoggerFactory.getLogger(FederationGuard::class.java), clock)
+    private val sharedSource = SharedSourceWarning { log.write { warn(it) } }
     private val rejected = telemetry.getMeter("io.github.mr3zee.artlibrary.federation")
         .counterBuilder("artlibrary.federation.rejected_requests")
         .setDescription("Requests of other instances that failed a check").build()
@@ -75,6 +76,7 @@ internal class FederationGuard(
         if (source != null) {
             failuresOfSource.giveBack(source.address)
             failuresOfSite.giveBack(source.site)
+            sharedSource.add(verification.caller.domain, source)
         }
         val domain = verification.caller.domain
         val release = capacity.tryAcquire(domain, peers.isKnown(domain), call.path) ?: return rateLimited(null, sign)
@@ -130,6 +132,35 @@ internal class FederationGuard(
         const val FAILURES_IN_TOTAL = 600
         const val CALLS_OF_DOMAIN = 600
         private val STEP = AttributeKey.stringKey("step")
+    }
+}
+
+/**
+ * Warns one time when instances of several owners all have the same source address. Then the reverse proxy hides the addresses, and
+ * one attacker can block all callers. The service changes no limit because of it: one attacker can look the same.
+ */
+internal class SharedSourceWarning(private val warn: (String) -> Unit) {
+    private val owners = mutableSetOf<String>()
+    private var source: String? = null
+    private var isDone = false
+
+    @Synchronized
+    fun add(caller: FederationDomain, from: Source) {
+        if (isDone) return
+        // Two addresses: the service sees the real ones.
+        if (source != null && source != from.address) isDone = true
+        source = from.address
+        owners += caller.registrable
+        if (isDone || owners.size < OWNERS) return
+        isDone = true
+        warn(
+            "All other instances have the source address ${from.address}. Add the address of the reverse proxy to " +
+                "FEDERATION_TRUSTED_PROXIES, or set FEDERATION_SOURCE_LIMITS=off for a tunnel without the PROXY protocol.",
+        )
+    }
+
+    private companion object {
+        const val OWNERS = 3
     }
 }
 

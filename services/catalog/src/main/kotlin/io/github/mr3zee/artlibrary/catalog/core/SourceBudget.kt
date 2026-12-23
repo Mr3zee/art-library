@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog.core
 
+import io.github.mr3zee.artlibrary.common.logText
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.slf4j.LoggerFactory
@@ -37,7 +38,7 @@ internal class SourceBudget(total: Duration, private val timeSource: TimeSource 
     } catch (e: CancellationException) {
         throw e
     } catch (e: IOException) {
-        log.warn("{} isn't available: {}", name, e.withCauses())
+        log.warn("{} isn't available: {}", name, e.logText())
         Answer.Unavailable
     } catch (e: Exception) {
         log.error("The request to {} failed", name, e)
@@ -53,6 +54,3 @@ internal sealed interface Answer<out T> {
     data class Value<out T>(val value: T) : Answer<T>
     data object Unavailable : Answer<Nothing>
 }
-
-/** Returns the class and the message of the exception and of each cause, in one line. */
-internal fun Throwable.withCauses(): String = generateSequence(this) { it.cause }.take(5).joinToString(", caused by ")

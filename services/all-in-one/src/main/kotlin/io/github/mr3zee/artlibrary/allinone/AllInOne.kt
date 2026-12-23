@@ -10,12 +10,17 @@ import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.federation.Federation
 import io.github.mr3zee.artlibrary.federation.FederationConfig
+import io.github.mr3zee.artlibrary.federation.instance.InstanceKeyException
 import io.github.mr3zee.artlibrary.federation.startFederation
 import io.github.mr3zee.artlibrary.gateway.Gateway
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
 import io.opentelemetry.api.OpenTelemetry
+import org.slf4j.LoggerFactory
+
+/** Nothing listens on it. Without the federation service, each call of the gateway to it fails, as for a service that is down. */
+private const val NO_SERVICE_PORT = 1
 
 data class AllInOneConfig(
     val catalog: CatalogConfig,
@@ -36,7 +41,8 @@ data class AllInOneConfig(
 /**
  * All services in one JVM. They call each other with gRPC, as separate services do, because kotlinx-rpc
  * has no in-process transport. The gRPC servers ignore the configured addresses: they listen only on
- * the loopback interface, on free ports that the system selects.
+ * the loopback interface, on free ports that the system selects. Only the port for other instances has its configured
+ * address.
  */
 class AllInOne private constructor(private val services: List<AutoCloseable>, val port: Int) : AutoCloseable {
     override fun close() {
@@ -44,6 +50,8 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
     }
 
     companion object {
+        private val log = LoggerFactory.getLogger(AllInOne::class.java)
+
         /**
          * @param runCatalog a test replaces it to use other sources of books
          * @param runLibrary a test replaces it to use another clock
@@ -68,11 +76,17 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
                     catalogAddress = "$LOOPBACK:${catalog.port}",
                     libraryAddress = "$LOOPBACK:${library.port}",
                 )
-                val federation = runFederation(federationConfig, telemetry).also { started += it }
+                val federation = try {
+                    runFederation(federationConfig, telemetry).also { started += it }
+                } catch (e: InstanceKeyException) {
+                    // A wrong key must not make a new identity, and the own library works without the friends.
+                    log.error("The friends aren't available: {}", e.message)
+                    null
+                }
                 val gatewayConfig = config.gateway.copy(
                     catalogAddress = "$LOOPBACK:${catalog.port}",
                     libraryAddress = "$LOOPBACK:${library.port}",
-                    federationAddress = "$LOOPBACK:${federation.port}",
+                    federationAddress = "$LOOPBACK:${federation?.port ?: NO_SERVICE_PORT}",
                 )
                 val gateway = Gateway.start(gatewayConfig, telemetry).also { started += it }
                 return AllInOne(started, gateway.port)

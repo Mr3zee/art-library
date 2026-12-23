@@ -34,23 +34,33 @@ internal class CoverService(
         return store(image)
     }
 
-    /** Stores a cover from a source. Returns `null` after each failure, and when [timeLimit] is over. */
-    suspend fun storeDownload(url: String, content: ByteArray, timeLimit: Duration): Cover? = try {
+    /**
+     * Stores a cover from a source. Returns `null` after each failure, and when [timeLimit] is over.
+     *
+     * @param inBackground lets all other conversions go first
+     */
+    suspend fun storeDownload(
+        url: String,
+        content: ByteArray,
+        timeLimit: Duration,
+        inBackground: Boolean = false,
+    ): Cover? = try {
         // Some servers send a wrong content type.
         val contentType = detectContentType(content) ?: invalid("The type of the image isn't known.")
-        val image = converter.convert(content, contentType, timeLimit)
-        if (image == null) log.warn("The service didn't convert the cover {} in time", url)
+        val image = converter.convert(content, contentType, timeLimit, inBackground)
+        if (image == null) log.warn("The service didn't convert a downloaded cover in time")
         image?.let { store(it) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: CatalogException) {
-        log.warn("The cover {} isn't valid: {}", url, e.message)
+        log.warn("A downloaded cover isn't valid: {}", e.message)
+        log.debug("The address of this cover is {}", url)
         null
     } catch (e: Exception) {
-        log.warn("Can't store the cover {}", url, e)
+        log.warn("Can't store a downloaded cover", e)
         null
     } catch (e: OutOfMemoryError) {
-        log.warn("The memory is too small for the cover {}", url, e)
+        log.warn("The memory is too small for a downloaded cover", e)
         null
     }
 
@@ -80,7 +90,8 @@ internal class CoverService(
         }
         val file = files.open(key)
         if (file == null) {
-            log.error("The database has the cover {}, but the cover directory doesn't", key)
+            log.error("The database has a cover that the cover directory doesn't have. LOG_LEVEL=DEBUG shows its key.")
+            log.debug("The missing cover is {}", key)
             notFound("This cover doesn't exist.")
         }
         return OpenCover(cover.contentType, ImageSize(cover.width, cover.height), isFallback = maxSide != null, file)

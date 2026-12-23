@@ -93,6 +93,11 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
 
         override suspend fun uploadCover(content: ByteArray, contentType: String) =
             call("uploadCover") { api.uploadCover(content, contentType) }
+
+        override suspend fun startBatch(isbns: List<String>, key: String?) = call("startBatch") { api.startBatch(isbns, key) }
+        override suspend fun getBatch(batchId: String, cursor: String?) = call("getBatch") { api.getBatch(batchId, cursor) }
+        override suspend fun listBatches() = call("listBatches") { api.listBatches() }
+        override suspend fun cancelBatch(batchId: String) = call("cancelBatch") { api.cancelBatch(batchId) }
     }
 
     override val library = object : LibraryApi {

@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.library.sharing.SharedLibraryLimits
 import io.github.mr3zee.artlibrary.library.sharing.SharingSwitches
 import io.github.mr3zee.artlibrary.library.sharing.VisibleItems
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
+import org.junit.jupiter.api.Tag
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -26,6 +27,7 @@ import org.jetbrains.exposed.v1.core.statements.StatementContext
 
 class LargeLibraryTest {
     @Test
+    @Tag("timing")
     fun loadsLargeLibraryInOneMessage() = TestServer().use { server ->
         runBlocking {
             val account = server.register("ann").account.id
@@ -83,6 +85,7 @@ class LargeLibraryTest {
     }
 
     @Test
+    @Tag("timing")
     fun sharesLargestLibrary() = TestServer().use { server ->
         runBlocking {
             val account = server.register("ann").account.id

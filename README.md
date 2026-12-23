@@ -14,6 +14,7 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 - [Roadmap](docs/roadmap.md): milestones and work packages.
 - [Friends and federation](docs/federation.md): the design of milestone 2.
 - [Import and sync](docs/import-sync.md): a design proposal for imports from other book services.
+- [Hosted instance](docs/cloud.md) and [Observability](docs/observability.md): the plan for a hosted instance and for telemetry.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
 - [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
 - [Questions for the stakeholder](docs/questions.md): open product questions and the defaults in use.
@@ -58,6 +59,14 @@ docker compose -f deploy/compose.yaml exec postgres psql --username postgres \
   --command "REVOKE CONNECT ON DATABASE federation FROM PUBLIC"
 ```
 
+### Upgrade
+
+Before you start a new version, read the changes that need a step:
+
+- **The gateway needs the address of your reverse proxy.** Set `GATEWAY_TRUSTED_PROXIES`, see [Reverse proxy](#reverse-proxy).
+  Sign-in now has a limit for each source address. Without the variable, the proxy is the only source, and one stranger can
+  block the sign-in of all users. An instance without a proxy needs no change.
+
 ## Development
 
 You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Docker.
@@ -70,7 +79,9 @@ You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Do
 | Run one service | `./gradlew :services:catalog:run` (or `library`, `federation`, `gateway`) |
 | Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
 | Run only the end-to-end tests of the services | `./gradlew :services:all-in-one:test` |
-| Run the slow end-to-end tests, which `build` leaves out | `./gradlew :services:all-in-one:slowTest` |
+| Run the slow tests, which `build` leaves out | `./gradlew :services:all-in-one:slowTest :services:federation:slowTest` |
+| Run only the tests that depend on real time, a part of `build` | `./gradlew timingTest`. On a busy machine, run `./gradlew build -x timingTest` first. |
+| Update `kotlin-js-store/yarn.lock` after a change of an npm package | `./gradlew kotlinUpgradeYarnLock` |
 
 Check a running gateway:
 
@@ -108,6 +119,7 @@ The services read environment variables:
 | `GATEWAY_HTTP_HOST` | `127.0.0.1` | gateway, all-in-one |
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
 | `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. The invite links for friends start with it. | gateway, all-in-one |
+| `GATEWAY_TRUSTED_PROXIES`: the addresses and networks of your reverse proxies, with commas between them, for example `127.0.0.1,::1`. See [Reverse proxy](#reverse-proxy). | None, the gateway trusts no proxy | gateway, all-in-one |
 | `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway, federation |
 | `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation |
@@ -125,8 +137,15 @@ The services read environment variables:
 | `CATALOG_DB_PASSWORD` | None, required | catalog, all-in-one |
 | `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
 | `FEDERATION_DB_PASSWORD` | None, required | federation, all-in-one |
-| `FEDERATION_DOMAIN`: the domain of this instance. Don't set it: contact with other instances isn't ready, and the database keeps the first value. | None, federation is off | federation, all-in-one |
+| `FEDERATION_DOMAIN`: the domain of this instance. Don't set it on a public server before the security reviews are complete. The database keeps the first value. | None, federation is off | federation, all-in-one |
 | `FEDERATION_MODE`: `open`, `allowlist`, or `off`. Only for the first start with a domain. | `open` | federation, all-in-one |
+| `FEDERATION_KEY_FILE`: the private key of the instance. The first start with a domain creates it. Save it with each backup: without it, `federation` doesn't start. | `./data/federation/instance.key` | federation, all-in-one |
+| `FEDERATION_PUBLIC_ENDPOINT`: the host and the port that other instances call, `443` or from 1024 to 65535 | `<FEDERATION_DOMAIN>:443` | federation, all-in-one |
+| `FEDERATION_EXTERNAL_HOST`, `FEDERATION_EXTERNAL_PORT`: the address to listen on for other instances, behind a reverse proxy with TLS. The port is open only with a domain. | `127.0.0.1`, `8484` | federation, all-in-one |
+| `FEDERATION_TRUSTED_PROXIES`: the addresses of the reverse proxy, separated by commas. Don't add a complete container network. | None | federation, all-in-one |
+| `FEDERATION_SOURCE_LIMITS`: `on` or `off`. Set `off` only for a tunnel that hides the addresses of the callers. | `on` | federation, all-in-one |
+| `FEDERATION_ALLOW_PRIVATE_ADDRESSES`: `true` or `false`. For tests and private networks. | `false` | federation, all-in-one |
+| `FEDERATION_CA_FILE`: a PEM file with more certificate authorities, for tests and private networks | None | federation, all-in-one |
 | `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
@@ -134,9 +153,105 @@ The services read environment variables:
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
+| `LOG_FORMAT`: `text`, or `json` with one object for each line | `text` | All services |
+| `LOG_LEVEL`: `DEBUG`, `INFO`, `WARN`, or `ERROR`. With `DEBUG`, the console shows personal data such as titles and user names. Docker keeps these lines after the level goes back, and another log driver can send them to another system. | `INFO` | All services |
 
 The Gradle `run` tasks and the Compose file set the passwords of the development database. All other
-[`OTEL_*` variables](https://opentelemetry.io/docs/languages/java/configuration/) work too.
+[`OTEL_*` variables](https://opentelemetry.io/docs/languages/java/configuration/) work too, but the export has only the
+[attributes of a fixed list](docs/observability.md#what-leaves-a-service).
+
+With an own Postgres in place of the one in the Compose file, set `log_error_verbosity=terse` and
+`log_min_error_statement=panic` there. Otherwise its log has values of rows, for example user names. When a migration fails, the
+log of the service has the SQL state, and the log of Postgres has the text of the error.
+
+The Compose file limits the memory of each container. The sum of the default services is 3.3 GB, for a server with 4 GB:
+
+| Variable of Compose | Default |
+|---|---|
+| `POSTGRES_MEMORY` | `512m` |
+| `CATALOG_MEMORY` | `768m` |
+| `LIBRARY_MEMORY` | `640m` |
+| `FEDERATION_MEMORY` | `768m` |
+| `GATEWAY_MEMORY` | `640m` |
+| `ALL_IN_ONE_MEMORY`, in place of the four services | `1536m` |
+| `OBSERVABILITY_MEMORY`, only with the profile | `1536m` |
+
+To raise a limit, set the variable in `deploy/.env` and run `docker compose up -d` again. Each JVM uses 60% of its limit as the
+heap. A JVM without
+free memory stops, and Docker starts the container again. Raise the limit when a container stops with the exit code 137 or 3. With a higher
+`FEDERATION_VISIT_MEMORY_MIB`, raise `FEDERATION_MEMORY` by twice the difference. Docker keeps 3 log files of 10 MB for each
+container.
+
+#### Reverse proxy
+
+The gateway limits sign-ins for each source address. Behind a reverse proxy, all requests come from the address of the proxy.
+So **set `GATEWAY_TRUSTED_PROXIES` when you use a proxy**. Without it, all users share one limit, and one stranger can block the
+sign-in of all of them with 2 wrong passwords in 1 minute. The log of the gateway then has the error
+`Unknown proxy?` every 10 minutes. Without a proxy, you can ignore this error: a client in your network sent the header
+`X-Forwarded-For`.
+
+| Setup | `GATEWAY_TRUSTED_PROXIES` |
+|---|---|
+| No proxy | Leave it empty |
+| Gateway and proxy on the same host, without Docker | `127.0.0.1,::1` |
+| Gateway in Compose, proxy on the host | The address of the host in the Docker network, for example `172.18.0.1` |
+| Gateway and proxy in the same Compose project | The fixed address of the proxy container, for example `172.30.0.250` |
+
+- **Trust only the address of the proxy, never the complete Docker network.** Docker can forward clients of a published port from the
+  address of the host in this network. Such a client could then write any source into the header.
+- **Keep the port of the gateway on `127.0.0.1`**, as in the Compose file. Otherwise a client can go around the proxy and
+  write the header itself.
+- **No user may reach the proxy from a trusted address.** Such a user could write any source into the header.
+- The largest network that the gateway accepts has the prefix `/8` for IPv4 and `/16` for IPv6.
+
+This command shows the address of the host in the Docker network:
+
+```shell
+docker network inspect art-library_default --format '{{range .IPAM.Config}}{{.Gateway}} {{end}}'
+```
+
+With Docker Desktop, the gateway can see another address of the host. Docker can select another network when you create the
+project again. To keep it, set a fixed `subnet` as in the example below.
+
+The gateway reads only the header `X-Forwarded-For`, with an address and without a port:
+
+- Caddy and Traefik set it by default, and replace the header of a client. For Caddy on the host,
+  `reverse_proxy 127.0.0.1:8480` is enough. In a Compose project, use `reverse_proxy gateway:8480` and a fixed address as below.
+- nginx needs a line in the configuration. It must replace the header of the client, so use `$remote_addr`:
+
+  ```nginx
+  location / {
+      proxy_pass http://127.0.0.1:8480;
+      proxy_set_header X-Forwarded-For $remote_addr;
+  }
+  ```
+
+- With two proxies in a row, trust both addresses. The outer proxy replaces the header. The inner one trusts the outer one and adds
+  its address: `$proxy_add_x_forwarded_for` in nginx, `trusted_proxies` in Caddy.
+
+This is a proxy in the same Compose project, in a second Compose file. nginx then uses `proxy_pass http://gateway:8480`:
+
+```yaml
+services:
+  gateway:
+    environment:
+      GATEWAY_TRUSTED_PROXIES: 172.30.0.250
+  nginx:
+    image: nginx:alpine
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports: ["443:443"]
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks:
+      default:
+        ipv4_address: 172.30.0.250
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+```
 
 The book data comes from Open Library and Google Books:
 

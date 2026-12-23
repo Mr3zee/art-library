@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.PostgresServer
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.federation.Federation
 import io.github.mr3zee.artlibrary.federation.FederationConfig
@@ -24,6 +25,10 @@ import io.opentelemetry.api.OpenTelemetry
 import java.nio.file.Files
 import java.sql.Connection
 import java.sql.DriverManager
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlin.io.path.ExperimentalPathApi
 import kotlin.io.path.deleteRecursively
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode as LibraryRegistrationMode
@@ -36,6 +41,9 @@ class RealStack(
     mode: RegistrationMode = RegistrationMode.OPEN,
     private val clock: TestClock = TestClock(),
     private val postgres: PostgresServer = TestPostgres,
+    private val telemetry: OpenTelemetry = OpenTelemetry.noop(),
+    private val urlParameters: String = "",
+    trustedProxies: TrustedProxies = TrustedProxies.NONE,
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
 ) : AutoCloseable {
     private val coverDir = Files.createTempDirectory("art-library-covers")
@@ -46,7 +54,7 @@ class RealStack(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name)),
         federation = FederationConfig(grpc(federationDatabase)),
-        gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
+        gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", trustedProxies = trustedProxies),
     )
     private val clients = mutableListOf<GatewayClient>()
     private lateinit var app: AllInOne
@@ -67,12 +75,12 @@ class RealStack(
         start()
     }
 
-    private fun grpc(database: DatabaseConfig) = GrpcServiceConfig(LOOPBACK, port = 0, database)
+    private fun grpc(database: DatabaseConfig) = GrpcServiceConfig(LOOPBACK, port = 0, database.copy(jdbcUrl = database.jdbcUrl + urlParameters))
 
     fun start() {
         app = AllInOne.start(
             config,
-            OpenTelemetry.noop(),
+            telemetry,
             { config, _ -> runCatalog(config) },
             { config, _ -> runLibrary(config) },
             { config, _ -> runFederation(config) },
@@ -81,19 +89,19 @@ class RealStack(
 
     private fun runCatalog(config: CatalogConfig): CatalogServer {
         web = FakeWeb().apply(sources)
-        catalog = startCatalog(config, OpenTelemetry.noop(), web)
+        catalog = startCatalog(config, telemetry, web)
         catalogConfig = config.copy(grpc = config.grpc.copy(port = catalog.port))
         return catalog
     }
 
     private fun runLibrary(config: LibraryConfig): GrpcService {
-        library = startLibrary(config, OpenTelemetry.noop(), clock)
+        library = startLibrary(config, telemetry, clock, time = ClockTime(clock))
         libraryConfig = config.copy(grpc = config.grpc.copy(port = library.port))
         return library
     }
 
     private fun runFederation(config: FederationConfig): Federation {
-        federation = startFederation(config, OpenTelemetry.noop(), clock)
+        federation = startFederation(config, telemetry, clock)
         federationConfig = config.copy(grpc = config.grpc.copy(port = federation.port))
         return federation
     }
@@ -129,6 +137,9 @@ class RealStack(
         connection.createStatement().executeQuery("SELECT count(*) FROM edition").use { it.next(); it.getInt(1) }
     }
 
+    /** Runs [sql] in the database of the library. */
+    fun changeLibrary(sql: String): Unit = libraryDatabase.connect { it.createStatement().execute(sql) }
+
     /** Returns all rows of all tables in the three databases. */
     fun storedData(): Map<String, List<String>> =
         mapOf("catalog" to catalogDatabase, "library" to libraryDatabase, "federation" to federationDatabase)
@@ -152,5 +163,13 @@ class RealStack(
     @OptIn(ExperimentalPathApi::class)
     override fun close() {
         closeAll(listOf(AutoCloseable { coverDir.deleteRecursively() }, catalog, library, federation, app) + clients)
+    }
+}
+
+/** The time of [clock], for the limits of attempts. */
+private class ClockTime(private val clock: Clock) : TimeSource {
+    override fun markNow(): TimeMark = object : TimeMark {
+        private val start = clock.now()
+        override fun elapsedNow(): Duration = clock.now() - start
     }
 }

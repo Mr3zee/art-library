@@ -55,15 +55,27 @@ service InstanceSettingsService {
   // - NOT_FOUND: `library` has no account with the ID.
   rpc SetAccountFederation(SetAccountFederationRequest) returns (SetAccountFederationResponse);
 
-  // Makes a new instance key, signed by the old one. `document` then has the new key.
+  // Makes a new instance key, signed by the old one.
   //
-  // The service loads the published document of the own domain, and again every minute. When the document has the new key,
-  // the service signs with it and deletes the old key. Until then, `rotation_waits` is true. For a static document, the
-  // administrator uploads `document`. A call during this time makes no other key and checks the document at once.
+  // First, the service loads the published document of the own domain. When this service makes the document, the document and
+  // the signatures use the new key at once. For a static document, `rotation_waits` is true, and the administrator uploads
+  // `InstanceKey.document`. The service loads the document again every minute. When it has the new key, the service signs with
+  // it and deletes the old key. A call during this time makes no other key and checks the document at once.
   //
   // Errors:
-  // - FAILED_PRECONDITION: the instance has no domain.
+  // - FAILED_PRECONDITION: the instance has no domain, or the mode is OFF.
+  // - FAILED_PRECONDITION: the service can't load the published document, or the document has another key than the current one.
+  //   No other instance could check the new key. The description has the reason, for the administrator. Nothing changed.
   rpc StartKeyRotation(StartKeyRotationRequest) returns (StartKeyRotationResponse);
+
+  // Finishes a rotation that waits, without a check of the published document. The administrator confirms that other instances can
+  // load the document with the new key, or that this service makes the document. It is for a network that can't load the own
+  // document any more. When the document doesn't have the new key, all calls to and from other instances fail until it has.
+  //
+  // Errors:
+  // - FAILED_PRECONDITION: the instance has no domain, or no rotation waits. The ID of the current key isn't an error.
+  // - ABORTED: `key_id` isn't `InstanceKey.next_key_id`.
+  rpc FinishKeyRotation(FinishKeyRotationRequest) returns (FinishKeyRotationResponse);
 
   // Records that the administrator saved the key file.
   //
@@ -108,8 +120,11 @@ message InstanceKey {
   bool backup_confirmed = 2;
   // A rotation waits for the published document. `id` is the old key.
   bool rotation_waits = 3;
-  // The JSON text for `/.well-known/art-library`. Present also in the mode OFF.
+  // The JSON text for `/.well-known/art-library`. Present also in the mode OFF. During a rotation, it has the new key, and
+  // GetInstanceDocument doesn't have it yet.
   string document = 4;
+  // The new key of a rotation that waits. Otherwise absent.
+  optional string next_key_id = 5;
 }
 
 message InstanceRule {
@@ -224,6 +239,15 @@ message SetAccountFederationResponse {}
 message StartKeyRotationRequest {}
 
 message StartKeyRotationResponse {
+  InstanceSettings settings = 1;
+}
+
+message FinishKeyRotationRequest {
+  // `InstanceKey.next_key_id`, so that the confirmation is for the key that the administrator saw.
+  string key_id = 1;
+}
+
+message FinishKeyRotationResponse {
   InstanceSettings settings = 1;
 }
 

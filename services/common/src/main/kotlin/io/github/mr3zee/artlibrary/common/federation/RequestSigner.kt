@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.common.federation
 
+import io.github.mr3zee.artlibrary.common.SafeMessage
 import io.grpc.Status
 import kotlinx.coroutines.withContext
 import kotlinx.rpc.grpc.GrpcStatusCode
@@ -93,7 +94,7 @@ class FederationCallException private constructor(
     val receiverTime: Instant?,
     val hasUnknownKey: Boolean,
     cause: Throwable,
-) : Exception("The call of another instance failed: $code, $reason, signed: $isSigned", cause) {
+) : Exception("The call of another instance failed: $code, $reason, signed: $isSigned", cause), SafeMessage {
     internal companion object {
         fun of(e: GrpcStatusException, signer: CallSigner): FederationCallException {
             val unverified = e.status.cause as? UnverifiedAnswerException

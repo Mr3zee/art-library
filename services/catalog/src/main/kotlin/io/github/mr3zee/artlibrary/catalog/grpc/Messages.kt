@@ -1,11 +1,21 @@
 package io.github.mr3zee.artlibrary.catalog.grpc
 
+import com.google.protobuf.kotlin.toTimestamp
+import io.github.mr3zee.artlibrary.catalog.core.BatchResult
+import io.github.mr3zee.artlibrary.catalog.core.BatchResultState
+import io.github.mr3zee.artlibrary.catalog.core.BatchState
+import io.github.mr3zee.artlibrary.catalog.core.BatchSummary
 import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.Cover
 import io.github.mr3zee.artlibrary.catalog.core.Edition
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
+import io.github.mr3zee.artlibrary.catalog.core.IsbnBatch
 import io.github.mr3zee.artlibrary.catalog.cover.CoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResult
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchSummary
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.domain.Isbn13
@@ -15,6 +25,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.Cover as ProtoCover
 import io.github.mr3zee.artlibrary.catalog.v1.CoverSize as ProtoCoverSize
 import io.github.mr3zee.artlibrary.catalog.v1.Edition as ProtoEdition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource as ProtoSource
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatch as ProtoBatch
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition as ProtoManualEdition
 
 // An assignment to an `optional` field makes it present, so an absent value has no assignment.
@@ -46,6 +57,41 @@ internal fun Cover.toProto() = ProtoCover {
     width = this@toProto.width
     height = this@toProto.height
     dominantColors = this@toProto.dominantColors
+}
+
+internal fun IsbnBatch.toProto() = ProtoBatch {
+    id = this@toProto.id
+    state = this@toProto.state.toProto()
+    results = this@toProto.results.map { it.toProto() }
+    cursor = this@toProto.cursor
+    coversSettled = areCoversSettled
+}
+
+internal fun BatchSummary.toProto() = IsbnBatchSummary {
+    id = this@toProto.id
+    state = this@toProto.state.toProto()
+    startedAt = this@toProto.startedAt.toTimestamp()
+    resultCount = this@toProto.resultCount
+    pendingCount = this@toProto.pendingCount
+    coversSettled = areCoversSettled
+}
+
+private fun BatchState.toProto(): IsbnBatchState = when (this) {
+    BatchState.RUNNING -> IsbnBatchState.RUNNING
+    BatchState.FINISHED -> IsbnBatchState.FINISHED
+    BatchState.CANCELED -> IsbnBatchState.CANCELED
+}
+
+private fun BatchResult.toProto() = IsbnBatchResult {
+    isbn13 = this@toProto.isbn13
+    state = when (this@toProto.state) {
+        BatchResultState.PENDING -> IsbnBatchResultState.PENDING
+        BatchResultState.FOUND -> IsbnBatchResultState.FOUND
+        BatchResultState.NOT_FOUND -> IsbnBatchResultState.NOT_FOUND
+        BatchResultState.UNAVAILABLE -> IsbnBatchResultState.UNAVAILABLE
+        BatchResultState.CANCELED -> IsbnBatchResultState.CANCELED
+    }
+    this@toProto.edition?.let { edition = it.toProto() }
 }
 
 internal fun Candidate.toProto() = EditionCandidate {

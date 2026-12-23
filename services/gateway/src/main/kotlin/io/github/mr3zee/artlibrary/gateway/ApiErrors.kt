@@ -3,12 +3,12 @@ package io.github.mr3zee.artlibrary.gateway
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.serialization.kotlinx.json.json
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.install
-import io.ktor.server.application.log
 import io.ktor.server.http.content.HttpStatusCodeContent
 import io.ktor.server.plugins.BadRequestException
 import io.ktor.server.plugins.PayloadTooLargeException
@@ -17,11 +17,15 @@ import io.ktor.server.plugins.contentnegotiation.ContentNegotiation
 import io.ktor.server.plugins.statuspages.StatusPages
 import io.ktor.server.request.ContentTransformationException
 import io.ktor.server.request.httpMethod
-import io.ktor.server.request.path
 import io.ktor.server.response.respond
+import io.ktor.server.routing.RoutingRoot
+import io.ktor.util.AttributeKey
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.Json
+import org.slf4j.LoggerFactory
 import java.io.IOException
+
+private val log = LoggerFactory.getLogger("io.github.mr3zee.artlibrary.gateway.ApiErrors")
 
 /** Ends the request with an error response. */
 internal class ApiException(
@@ -41,6 +45,7 @@ internal val apiJson = Json {
 
 /** Makes every error response a JSON [ApiError]. An error that ends the session also deletes [cookie]. */
 internal fun Application.installApiErrors(cookie: SessionCookie) {
+    monitor.subscribe(RoutingRoot.RoutingCallStarted) { it.attributes.put(routeKey, it.route.parent.toString()) }
     install(ContentNegotiation) { json(apiJson) }
     install(StatusPages) {
         exception<ApiException> { call, e ->
@@ -48,8 +53,7 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
             // A friend who is offline isn't a failure of this instance. With a cause, a service failed.
             val isFriendOffline = e.code == ApiErrorCode.FRIEND_OFFLINE && e.cause == null
             if (e.status.value >= 500 && !isFriendOffline) {
-                val request = call.request
-                call.application.log.warn("{} {} failed: {}", request.httpMethod.value, loggedPath(request.path()), e.status, e)
+                log.warn("{} failed: {}", call.loggedRequest(), e.status, e)
             }
             if (e.code == ApiErrorCode.UNAUTHENTICATED && cookie.isIn(call)) cookie.delete(call)
             call.respond(e.status, ApiError(e.code, e.message))
@@ -68,7 +72,7 @@ internal fun Application.installApiErrors(cookie: SessionCookie) {
         exception<Throwable> { call, e ->
             if (e is CancellationException || e is BrokenAnswerException) throw e
             if (call.response.isCommitted) call.failBrokenAnswer(e)
-            call.application.log.error("Unexpected error", e)
+            log.error("{} failed", call.loggedRequest(), e)
             call.respondError(HttpStatusCode.InternalServerError, ApiErrorCode.INTERNAL)
         }
 
@@ -96,27 +100,22 @@ internal class BrokenAnswerException(cause: Throwable) : Exception(cause)
 internal fun ApplicationCall.failBrokenAnswer(e: Throwable): Nothing {
     // With an IOException, the browser closed the connection.
     if (e !is IOException) {
-        val method = request.httpMethod.value
-        val path = loggedPath(request.path())
-        if (e is ApiException) application.log.warn("{} {} stopped in the middle of the answer", method, path, e)
-        else application.log.error("{} {} stopped in the middle of the answer", method, path, e)
+        if (e is ApiException) log.warn("{} stopped in the middle of the answer", loggedRequest(), e)
+        else log.error("{} stopped in the middle of the answer", loggedRequest(), e)
     }
     throw BrokenAnswerException(e)
 }
 
-private val friendsPath = listOf("api", "v1", "friends")
-
-/** True for a path that can have the ID of a friend. It reads the path as the routing does. */
-internal fun isPathOfFriend(path: String): Boolean {
-    val segments = pathSegments(path)
-    return segments.size > friendsPath.size && segments.take(friendsPath.size) == friendsPath
-}
+private val routeKey = AttributeKey<String>("RouteTemplate")
 
 /**
- * The path for the logs and the traces. A path under `/friends` loses its IDs, because a line with the ID of a friend and the
- * time shows a visit (P-049).
+ * The method and the template of the route, for example `GET /api/v1/covers/{key}`. The path itself has IDs, and an ID with
+ * the time shows for example a visit (P-049). The browser selects the method, so an unknown one doesn't appear.
  */
-internal fun loggedPath(path: String): String = if (isPathOfFriend(path)) "/api/v1/friends/..." else path
+internal fun ApplicationCall.loggedRequest(): String {
+    val method = request.httpMethod.takeIf { it in HttpMethod.DefaultMethods }?.value ?: "Another method"
+    return "$method ${attributes.getOrNull(routeKey) ?: "without a route"}"
+}
 
 private suspend fun ApplicationCall.respondUnsupportedMediaType() =
     respondError(HttpStatusCode.UnsupportedMediaType, ApiErrorCode.UNSUPPORTED_MEDIA_TYPE)

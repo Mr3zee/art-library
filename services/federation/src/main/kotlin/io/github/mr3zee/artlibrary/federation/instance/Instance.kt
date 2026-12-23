@@ -14,8 +14,11 @@ import io.github.mr3zee.artlibrary.federation.notFound
 import io.github.mr3zee.artlibrary.federation.orInvalid
 import io.github.mr3zee.artlibrary.federation.parseId
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
@@ -28,13 +31,49 @@ internal enum class RuleList { BLOCK, ALLOW }
 
 internal class InstanceRule(val id: Uuid, val list: RuleList, val pattern: DomainPattern)
 
-internal class InstanceState(val mode: FederationMode, val rules: List<InstanceRule>)
+internal class InstanceState(val mode: FederationMode, val rules: List<InstanceRule>) {
+    private val blocked = Names(RuleList.BLOCK)
+    private val allowed = Names(RuleList.ALLOW)
+
+    /** The block list wins in each mode. */
+    fun allows(domain: String): Boolean =
+        mode != FederationMode.OFF && domain !in blocked && (mode == FederationMode.OPEN || domain in allowed)
+
+    /** Finds a domain without a look at each entry. */
+    private inner class Names(list: RuleList) {
+        private val exact = rules.filter { it.list == list && !it.pattern.withSubdomains }.map { it.pattern.domain }.toSet()
+        private val complete = rules.filter { it.list == list && it.pattern.withSubdomains }.map { it.pattern.domain }.toSet()
+
+        operator fun contains(domain: String) = domain in exact || domainAndParents(domain).any(complete::contains)
+    }
+}
+
+/** `a.b.example` is under `b.example` and `example`. */
+internal fun domainAndParents(domain: String): List<String> =
+    generateSequence(domain) { it.substringAfter('.', "").ifEmpty { null } }.toList()
 
 /** The rules of the administrator. `instance_settings.proto` has the rules of each call. */
-internal class Instance private constructor(private val database: ServiceDatabase, val domain: String?) {
+internal class Instance private constructor(
+    private val database: ServiceDatabase,
+    val domain: String?,
+    state: InstanceState,
+) {
+    /** A copy for the check of each call of another instance. A change is first in the database. */
+    @Volatile
+    private var copy = state
+
+    /** One change at a time, so the copy never goes back to an older state. */
+    private val changes = Mutex()
+
+    /** Answers from memory. */
+    fun allows(other: String): Boolean = copy.allows(other)
+
+    private suspend fun change(block: JdbcTransaction.() -> InstanceState): InstanceState =
+        changes.withLock { database.write(block).also { copy = it } }
+
     suspend fun state(): InstanceState = database.query { readState() }
 
-    suspend fun setMode(mode: FederationMode): InstanceState = database.write {
+    suspend fun setMode(mode: FederationMode): InstanceState = change {
         if (mode != FederationMode.OFF) requireDomain()
         InstanceTable.update { it[InstanceTable.mode] = mode }
         readState()
@@ -45,7 +84,7 @@ internal class Instance private constructor(private val database: ServiceDatabas
         // The parser trims, and the contract accepts no other form.
         if (pattern.toString() != patternText) invalid("The entry has spaces.")
         if (domain != null && pattern.matches(domain)) invalid("The entry has the domain of this instance.")
-        return database.write {
+        return change {
             // One change of the lists at a time, because of the limit.
             InstanceTable.selectAll().forUpdate().forEach { _ -> }
             val isPresent = PeerRuleTable.selectAll()
@@ -64,14 +103,13 @@ internal class Instance private constructor(private val database: ServiceDatabas
         }
     }
 
-    suspend fun removeRule(ruleId: String): InstanceState = database.write {
+    suspend fun removeRule(ruleId: String): InstanceState = change {
         val id = parseId(ruleId)
         if (id == null || PeerRuleTable.deleteWhere { PeerRuleTable.id eq id } == 0) notFound("This entry doesn't exist.")
         readState()
     }
 
-    suspend fun disabledAccounts(): List<Uuid> =
-        database.query { AccountRuleTable.selectAll().map { it[AccountRuleTable.accountId] } }
+    suspend fun disabledAccounts(): List<Uuid> = database.query { disabledAccountIds().toList() }
 
     suspend fun setAccountFederation(accountId: Uuid, isEnabled: Boolean) = database.write {
         if (isEnabled) AccountRuleTable.deleteWhere { AccountRuleTable.accountId eq accountId }
@@ -84,27 +122,22 @@ internal class Instance private constructor(private val database: ServiceDatabas
 
     // The functions below need a transaction.
 
+    fun disabledAccountIds(): Set<Uuid> = AccountRuleTable.selectAll().map { it[AccountRuleTable.accountId] }.toSet()
+
     /** Without a domain in the call: is contact with some other instance possible? */
     fun allowsOtherInstances(accountId: Uuid): Boolean = readMode() != FederationMode.OFF && !isDisabled(accountId)
 
-    fun allowsContact(accountId: Uuid, other: String): Boolean {
-        val mode = readMode()
-        if (mode == FederationMode.OFF || isDisabled(accountId)) return false
-        val lists = readRules().filter { it.pattern.matches(other) }.map { it.list }.toSet()
-        return RuleList.BLOCK !in lists && (mode == FederationMode.OPEN || RuleList.ALLOW in lists)
+    /** The rules for all domains. Read them one time for many domains. */
+    fun contactRules(accountId: Uuid): (other: String) -> Boolean {
+        val isDisabled = isDisabled(accountId)
+        val state = readState()
+        return { !isDisabled && state.allows(it) }
     }
 
-    private fun isDisabled(accountId: Uuid): Boolean =
+    fun allowsContact(accountId: Uuid, other: String): Boolean = contactRules(accountId)(other)
+
+    fun isDisabled(accountId: Uuid): Boolean =
         AccountRuleTable.selectAll().where { AccountRuleTable.accountId eq accountId }.count() > 0
-
-    private fun readMode(): FederationMode = InstanceTable.selectAll().single()[InstanceTable.mode]
-
-    private fun readRules(): List<InstanceRule> = PeerRuleTable.selectAll().orderBy(PeerRuleTable.sequence).map {
-        val pattern = DomainPattern.parse(it[PeerRuleTable.pattern]) as Validation.Valid
-        InstanceRule(it[PeerRuleTable.id], it[PeerRuleTable.list], pattern.value)
-    }
-
-    private fun readState() = InstanceState(readMode(), readRules())
 
     companion object {
         private const val MAX_RULES = 10_000
@@ -130,7 +163,16 @@ internal class Instance private constructor(private val database: ServiceDatabas
                     it[mode] = firstMode
                 }
             }
-            Instance(database, domain)
+            Instance(database, domain, readState())
         }
+
+        private fun readMode(): FederationMode = InstanceTable.selectAll().single()[InstanceTable.mode]
+
+        private fun readRules(): List<InstanceRule> = PeerRuleTable.selectAll().orderBy(PeerRuleTable.sequence).map {
+            val pattern = DomainPattern.parse(it[PeerRuleTable.pattern]) as Validation.Valid
+            InstanceRule(it[PeerRuleTable.id], it[PeerRuleTable.list], pattern.value)
+        }
+
+        private fun readState() = InstanceState(readMode(), readRules())
     }
 }

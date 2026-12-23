@@ -764,7 +764,7 @@ The names have an `S`. The size is relative: S is about one small work package, 
 | ID | Work package | Depends on | Size | What works after it |
 |---|---|---|---|---|
 | S1 | Reads without a date: `library`, `shared`, gateway, library card | Q2 | S | A user can write an undated read by hand |
-| S2 | `catalog`: batch lookup, background queue, slow cover download | | M | The bulk list of ISBNs in the card catalog is fast |
+| S2 | **Done.** `catalog`: batch lookup, background queue, slow cover download. See [Batches of ISBNs](architecture.md#batches-of-isbns). | | M | The bulk list of ISBNs in the card catalog is fast |
 | S3 | Contracts: `.proto` of `sync`, gateway types, client interface with an in-memory implementation, `PlaceImported` in `library` | S1 | M | The web work can start |
 | S4 | `sync` service with the Goodreads file: parser, matching, crate, journal, routes | S2, S3 | L | An import through the API |
 | S5 | Web: delivery book, crate, dividers, packing list, bulk actions, undo | S3, WP5b-2 | L | **Release 1:** import from Goodreads |
