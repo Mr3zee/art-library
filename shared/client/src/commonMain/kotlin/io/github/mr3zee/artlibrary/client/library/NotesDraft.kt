@@ -8,8 +8,14 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
 /**
  * @property startText the text at the start of the change
  * @property unconfirmed the text of the last try to save when its result is unknown
+ * @property replaced a saved text that a try to save replaced, or can have replaced, and that this form never showed
  */
-internal data class NotesInput(val text: String, val startText: String = text, val unconfirmed: String? = null) {
+internal data class NotesInput(
+    val text: String,
+    val startText: String = text,
+    val unconfirmed: String? = null,
+    val replaced: String? = null,
+) {
     val isUntouched: Boolean get() = text == startText && unconfirmed == null
 
     /** The text as the server stores it. It is empty for blank notes, and `null` when the text isn't valid. */

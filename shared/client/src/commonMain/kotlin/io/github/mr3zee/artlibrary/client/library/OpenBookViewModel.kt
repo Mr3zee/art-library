@@ -54,6 +54,10 @@ data class OpenBookState(
  * book out. A new line in which the user wrote nothing goes away then, because its first date can be old. The private notes have the
  * same rules. The texts and the work that saves them are in [Drafts], so they don't depend on this view model.
  *
+ * An undo can bring a text back while a form is open. It closes the form when the user wrote nothing in it. A form with text stays open. When a
+ * save replaces a text that its form never showed, the user can undo it with [UndoStore]: the old text is saved again, and the new text is in
+ * its form again. So no text goes away without an undo.
+ *
  * @param dateOrder the order of the locale of the user, for a date such as `3/4/2015`
  * @param shape the bookcase that the book comes from. The book has the same size in the hand and on its board.
  */
@@ -163,6 +167,8 @@ class OpenBookViewModel(
     /**
      * Saves the line. When a value isn't valid or the server rejects the line, the line stays open. The line "Not finished" without a
      * rating and a review goes away as with [removeOpinion].
+     *
+     * Without a change, nothing is sent. This needs the current library: after an unknown result, the server can have other values.
      */
     fun saveEntry() {
         val key = editableKey() ?: return
@@ -171,15 +177,14 @@ class OpenBookViewModel(
             changeEntry { it.copy(showsDateProblem = true) }
             return
         }
+        val item = openItem()
+        val isCurrent = store.state.value.current != null
         if (key.isOpinion) {
             val opinion = request.toOpinion()
-            if (opinion == openItem()?.opinion) return cancelEntry()
-            if (opinion == null) return removeOpinion()
+            if (isCurrent && opinion == item?.opinion) return closeEntry(key)
+            if (opinion == null && item?.opinion != null) return removeOpinion()
         }
-        if (key.readId != null && openItem()?.reads?.any { it.id == key.readId && it.matches(request) } == true) {
-            cancelEntry()
-            return
-        }
+        if (isCurrent && key.readId != null && item?.savedLine(key) == request) return closeEntry(key)
         // The user wants this line now, so it stays also when the save fails.
         drafts.reads[key] = drafts.reads.getValue(key).copy(startDate = null)
         drafts.savingReads += key
@@ -190,6 +195,14 @@ class OpenBookViewModel(
             // Also when the book is closed now: the line isn't on the card, and the user must know it.
             finish(problem)
         }
+    }
+
+    /** The library has the values of the line already. */
+    private fun closeEntry(key: ReadKey) {
+        val input = drafts.reads.getValue(key)
+        val isReplaced = input.replaced != null && input.replaced != openItem()?.savedLine(key)
+        cancelEntry()
+        if (isReplaced) offerOldLine(key, input)
     }
 
     private suspend fun saveRead(key: ReadKey, request: ReadRequest): Problem? {
@@ -231,27 +244,75 @@ class OpenBookViewModel(
 
     private suspend fun saveChangedRead(key: ReadKey, request: ReadRequest): Problem? {
         val readId = checkNotNull(key.readId)
+        var input = drafts.reads.getValue(key)
         val problem = store.save(
             preview = { it.withChangedRead(readId, request) },
-            send = { updateRead(readId, request) },
-            isSaved = { library ->
-                library.itemWithRead(readId)?.reads?.any { it.id == readId && it.matches(request) } == true
+            send = { library ->
+                input = input.replacing(library.item(key.itemId)?.savedLine(key), request)
+                updateRead(readId, request)
             },
+            isSaved = { it.item(key.itemId)?.savedLine(key) == request },
         )
-        if (problem == null) forget(key)
+        if (problem == null) finishLine(key, input) else drafts.reads[key] = input
         return problem
+    }
+
+    /** The server has the line. */
+    private fun finishLine(key: ReadKey, input: ReadInput) {
+        forget(key)
+        if (input.replaced != null) offerOldLine(key, input)
+    }
+
+    /** @param input the values of the form that replaced the old ones */
+    private fun offerOldLine(key: ReadKey, input: ReadInput) {
+        val old = input.replaced ?: return
+        val owner = drafts.owner
+        undo.offer(if (key.isOpinion) RemovedKind.OPINION else RemovedKind.READ, Messages.REPLACED_READ) {
+            val problem = store.save(
+                preview = { if (key.isOpinion) it.withOpinion(key.itemId, old.toOpinion()) else it.withChangedRead(checkNotNull(key.readId), old) },
+                send = {
+                    if (key.isOpinion) setOpinion(key.itemId, OpinionRequest(old.ratingQuarters, old.review))
+                    else updateRead(checkNotNull(key.readId), old)
+                },
+                isSaved = { it.item(key.itemId)?.savedLine(key) == old },
+            )
+            if (problem == null && owner == drafts.owner) reopen(key, input.copy(attempt = null, replaced = null))
+            problem
+        }
+    }
+
+    /** Puts the values into their form again. A form with text of the user stays as it is. */
+    private fun reopen(key: ReadKey, input: ReadInput) {
+        if (drafts.reads[key]?.isUntouched != false) drafts.reads[key] = input
+        val open = drafts.openReads[key.itemId]
+        if (open == null || drafts.reads.getValue(open).isUntouched) {
+            open?.let(::forget)
+            drafts.openReads[key.itemId] = key
+        }
+        drafts.touch()
+    }
+
+    /** Closes the form of a new line, or of a new opinion, in which the user wrote nothing. */
+    private fun closeUntouchedLine(itemId: String, isOpinion: Boolean) {
+        if (drafts.openReads[itemId]?.isOpinion != isOpinion) return
+        forgetUntouchedLine(itemId)
+        drafts.touch()
     }
 
     /** A second try is safe after an unknown result, because the request sets the one opinion of the book. */
     private suspend fun saveOpinion(key: ReadKey, request: ReadRequest): Problem? {
         val opinion = request.toOpinion()
+        var input = drafts.reads.getValue(key)
         val problem = store.save(
             preview = { it.withOpinion(key.itemId, opinion) },
-            send = { setOpinion(key.itemId, OpinionRequest(opinion?.ratingQuarters, opinion?.review)) },
+            send = { library ->
+                input = input.replacing(library.item(key.itemId)?.savedLine(key), request)
+                setOpinion(key.itemId, OpinionRequest(opinion?.ratingQuarters, opinion?.review))
+            },
             isSaved = { library -> library.item(key.itemId)?.let { it.opinion == opinion } == true },
         )
-        if (problem == null) forget(key)
-        else drafts.reads[key] = drafts.reads.getValue(key)
+        if (problem == null) finishLine(key, input)
+        else drafts.reads[key] = input
             .copy(attempt = Attempt(request, oldIds = emptySet()).takeIf { problem.kind == ProblemKind.UNCONFIRMED })
         return problem
     }
@@ -259,7 +320,8 @@ class OpenBookViewModel(
     /** The server saved an earlier text of the new line, so the current text is a change of this read. */
     private fun turnIntoChange(key: ReadKey, readId: String): ReadKey {
         val change = ReadKey(key.itemId, readId)
-        drafts.reads[change] = drafts.reads.getValue(key).copy(attempt = null)
+        val input = drafts.reads.getValue(key)
+        drafts.reads[change] = input.copy(attempt = null, start = input.attempt?.request)
         // The user can write another line now.
         val isOpen = drafts.openReads[key.itemId] == key
         forget(key)
@@ -277,6 +339,7 @@ class OpenBookViewModel(
         show(problem = null)
         undo.remove(
             RemovedKind.READ, Messages.REMOVED_READ, { it.withoutRead(readId) }, { it.itemWithRead(readId) == null },
+            onUndo = { closeUntouchedLine(item.id, isOpinion = false) },
         ) { deleteRead(readId) }
     }
 
@@ -290,6 +353,7 @@ class OpenBookViewModel(
         show(problem = null)
         undo.remove(
             RemovedKind.OPINION, Messages.REMOVED_READ, { it.withOpinion(item.id, null) }, { it.item(item.id)?.opinion == null },
+            onUndo = { closeUntouchedLine(item.id, isOpinion = true) },
         ) { setOpinion(item.id, OpinionRequest()) }
     }
 
@@ -314,13 +378,22 @@ class OpenBookViewModel(
         show(problem = null)
     }
 
-    /** Saves the private notes. When the server rejects the text, it stays open. A blank text removes the notes as [removeNotes] does. */
+    /**
+     * Saves the private notes. When the server rejects the text, it stays open. A blank text removes the notes as [removeNotes] does. For a text
+     * without a change, see [saveEntry].
+     */
     fun saveNotes() {
         val itemId = editableNotes() ?: return
         // The draft already shows the problem of a text that isn't valid.
-        val text = drafts.notes.getValue(itemId).validText ?: return
-        if (text == openItem()?.privateNotes.orEmpty()) return cancelNotes()
-        if (text.isEmpty()) return removeNotes()
+        val input = drafts.notes.getValue(itemId)
+        val text = input.validText ?: return
+        val saved = openItem()?.privateNotes
+        if (store.state.value.current != null && text == saved.orEmpty()) {
+            cancelNotes()
+            if (input.replaced != saved) offerOldNotes(itemId, input)
+            return
+        }
+        if (text.isEmpty() && saved != null) return removeNotes()
         drafts.savingNotes += itemId
         show(problem = null)
         drafts.scope.launch {
@@ -332,14 +405,41 @@ class OpenBookViewModel(
 
     /** A second try is safe after an unknown result, because the request sets the one text of the book. */
     private suspend fun saveNotes(itemId: String, text: String): Problem? {
+        var input = drafts.notes.getValue(itemId)
         val problem = store.save(
-            preview = { it.withPrivateNotes(itemId, text) },
-            send = { setPrivateNotes(itemId, PrivateNotesRequest(text)) },
-            isSaved = { it.item(itemId)?.privateNotes == text },
+            preview = { it.withPrivateNotes(itemId, text.ifEmpty { null }) },
+            send = { library ->
+                val old = library.item(itemId)?.privateNotes
+                if (old != null && old !in setOf(input.startText, input.unconfirmed, text)) input = input.copy(replaced = old)
+                setPrivateNotes(itemId, PrivateNotesRequest(text))
+            },
+            isSaved = { library -> library.item(itemId)?.let { it.privateNotes.orEmpty() == text } == true },
         )
-        if (problem == null) drafts.notes -= itemId
-        else drafts.notes[itemId] = drafts.notes.getValue(itemId).copy(unconfirmed = text.takeIf { problem.kind == ProblemKind.UNCONFIRMED })
+        if (problem == null) {
+            drafts.notes -= itemId
+            offerOldNotes(itemId, input)
+        } else {
+            drafts.notes[itemId] = input.copy(unconfirmed = text.takeIf { problem.kind == ProblemKind.UNCONFIRMED })
+        }
         return problem
+    }
+
+    /** @param input the form with the text that replaced the old one, if it replaced one */
+    private fun offerOldNotes(itemId: String, input: NotesInput) {
+        val old = input.replaced ?: return
+        val owner = drafts.owner
+        undo.offer(RemovedKind.NOTES, Messages.REPLACED_NOTES) {
+            val problem = store.save(
+                preview = { it.withPrivateNotes(itemId, old) },
+                send = { setPrivateNotes(itemId, PrivateNotesRequest(old)) },
+                isSaved = { it.item(itemId)?.privateNotes == old },
+            )
+            if (problem == null && owner == drafts.owner && drafts.notes[itemId]?.isUntouched != false) {
+                drafts.notes[itemId] = input.copy(unconfirmed = null, replaced = null)
+                drafts.touch()
+            }
+            problem
+        }
     }
 
     /** Erases the private notes. The user can undo it with [UndoStore]. */
@@ -351,6 +451,12 @@ class OpenBookViewModel(
         show(problem = null)
         undo.remove(
             RemovedKind.NOTES, Messages.REMOVED_NOTES, { it.withPrivateNotes(item.id, null) }, { it.item(item.id)?.privateNotes == null },
+            onUndo = {
+                if (drafts.notes[item.id]?.isUntouched == true) {
+                    drafts.notes -= item.id
+                    drafts.touch()
+                }
+            },
         ) { setPrivateNotes(item.id, PrivateNotesRequest(text = null)) }
     }
 
@@ -584,7 +690,7 @@ class OpenBookViewModel(
     /** Computes the state from the library and the drafts. */
     private fun show(problem: Problem? = drafts.bookProblem) {
         drafts.bookProblem = problem
-        store.state.value.current?.let(::settle)
+        val offers = store.state.value.current?.let(::settle).orEmpty()
         val library = library()
         val item = openItem()
         if (item == null) itemId = null
@@ -600,16 +706,24 @@ class OpenBookViewModel(
             shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
             problem = drafts.bookProblem,
         )
+        // An offer can send a change, and then this function runs again.
+        for (offer in offers) offer()
     }
 
-    /** Ends the drafts with an unknown result when the loaded library has them. */
-    private fun settle(library: Library) {
+    /** Ends the drafts with an unknown result when the loaded library has them. Returns the undos for the texts that they replaced. */
+    private fun settle(library: Library): List<() -> Unit> {
+        val offers = mutableListOf<() -> Unit>()
         for ((key, input) in drafts.reads.toMap()) {
             val attempt = input.attempt ?: continue
             if (key in drafts.savingReads) continue
             if (key.isOpinion) {
                 if (library.item(key.itemId)?.opinion != attempt.request.toOpinion()) continue
-                if (input.toRequest(dateOrder) == attempt.request) forget(key) else drafts.reads[key] = input.copy(attempt = null)
+                if (input.toRequest(dateOrder) == attempt.request) {
+                    forget(key)
+                    offers += { offerOldLine(key, input) }
+                } else {
+                    drafts.reads[key] = input.copy(attempt = null, start = attempt.request)
+                }
                 confirm()
                 continue
             }
@@ -619,15 +733,21 @@ class OpenBookViewModel(
         }
         for ((itemId, input) in drafts.notes.toMap()) {
             if (input.unconfirmed == null || itemId in drafts.savingNotes) continue
-            if (library.item(itemId)?.privateNotes != input.unconfirmed) continue
-            if (input.validText == input.unconfirmed) drafts.notes -= itemId else drafts.notes[itemId] = input.copy(unconfirmed = null)
+            if (library.item(itemId)?.privateNotes.orEmpty() != input.unconfirmed) continue
+            if (input.validText == input.unconfirmed) {
+                drafts.notes -= itemId
+                offers += { offerOldNotes(itemId, input) }
+            } else {
+                drafts.notes[itemId] = input.copy(startText = input.unconfirmed, unconfirmed = null)
+            }
             confirm()
         }
-        val status = drafts.status?.takeIf { !it.isSaving } ?: return
-        val savedId = status.attempt?.let(library::findStatus) ?: return
+        val status = drafts.status?.takeIf { !it.isSaving } ?: return offers
+        val savedId = status.attempt?.let(library::findStatus) ?: return offers
         drafts.status = if (status.toRequest() == status.attempt.request) null else status.copy(statusId = savedId, attempt = null)
         confirm()
         setStatusOf(status.itemId, StatusRef.Custom(savedId))
+        return offers
     }
 
     private fun confirm() {
@@ -647,6 +767,14 @@ class OpenBookViewModel(
         drafts.bookProblem = Problem(ProblemKind.NOT_FOUND, Messages.READ_REMOVED_ELSEWHERE)
     }
 }
+
+/** The values that the library has for the line of [key], or `null`. */
+private fun LibraryItem.savedLine(key: ReadKey): ReadRequest? =
+    if (key.isOpinion) opinion?.toRequest() else reads.find { it.id == key.readId }?.toRequest()
+
+/** @param saved the values that [request] replaces */
+private fun ReadInput.replacing(saved: ReadRequest?, request: ReadRequest): ReadInput =
+    if (saved == null || saved in setOf(start, attempt?.request, request)) this else copy(replaced = saved)
 
 private fun opinionKey(itemId: String) = ReadKey(itemId, readId = null, isOpinion = true)
 
