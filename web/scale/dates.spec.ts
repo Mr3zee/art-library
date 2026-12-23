@@ -51,7 +51,7 @@ test.describe('in a time zone that is a day ahead', () => {
     expect((await labelsOf(page)).slice(2)).toEqual(before)
     // The second one has no other value, and it keeps its empty ruled line.
     const [height, line] = await book.locator('.page-line').nth(1).evaluate((each) => [each.getBoundingClientRect().height, parseFloat(getComputedStyle(each).lineHeight)])
-    expect(height).toBeCloseTo(line ?? 0, 0)
+    expect(height).toBeCloseTo(line, 0)
     await linesOf(page).first().click()
     await expect(field(page)).toHaveValue('')
     await field(page).fill('2025-02')
