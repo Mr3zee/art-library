@@ -233,11 +233,21 @@ replaces it with an unproven key.
 | `CONFIRMING` | `RECEIVED` with the new ID: the sender canceled the accepted request. With a valid invite proof: `CONFIRMING`. | Only when both requests crossed: `ACTIVE` with the smaller ID, OK. Otherwise `NOT_FOUND`. | `ENDED`, OK | `ACTIVE`, and the answer |
 | `ACTIVE` | The friendship stays. A letter says "asks again, this can be another person". See below. | OK with the active ID | `ENDED`, OK | The answer |
 | `ACTIVE`, paused by a rule for the account | The same as for `ACTIVE` | OK with the active ID | `ENDED`, OK | `FRIENDSHIP_PAUSED` |
-| Any live record, and the signature has another key than the record | No new state. The user gets a letter "this address has a new lock". | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change |
+| `SENT`, and the signature has another key than the record | No new state. The user gets a letter "this address has a new lock". | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `NOT_FRIENDS` |
+| `ACTIVE`, and the signature has another key than the record | The same as in the row above | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change |
+| `RECEIVED`, `DECLINED`, or `CONFIRMING`, and the signature has another key than the record | The same as in the row above | `NOT_FOUND`, no change | OK, no change | `NOT_FRIENDS`, no change |
 
-- The last row applies first, in every state. A request with another key never counts as an agreement, also not when the
+- The three rows about another key apply first. A request with another key never counts as an agreement, also not when the
   user has a sent request to this address, and also not with a valid invite proof. When the user accepts the letter, the
   user confirms the new key: the old record ends, and the new ID becomes `CONFIRMING` with the new key.
+- In the states `RECEIVED`, `DECLINED`, and `CONFIRMING`, a message with another key gets the same answer as "None"
+  (T-091). Otherwise an instance could send a request to a guessed name, change its own key, and learn from
+  `FRIENDSHIP_PAUSED` that the user exists. P-046 forbids that. `CONFIRMING` belongs to this group, because the other
+  instance doesn't know yet that the user accepted.
+- In the state `SENT`, the own user sent the request, so `FRIENDSHIP_PAUSED` shows nothing new. A final `NOT_FOUND` would
+  lose the request of a friend who lost a key and then accepts.
+- For a read, the check of the state comes before the check of the key. So only an `ACTIVE` record answers with
+  `FRIENDSHIP_PAUSED`.
 - A message with the ID that the record already has changes nothing.
 - A message with an ID that doesn't match, or with a wrong user, gets the same answer as "None".
 - The service ignores a new request when the user blocks the address or its domain, also with an invite proof.
@@ -452,8 +462,8 @@ The recheck protects against a short attack on DNS or on the web host:
 1. The instance loads the document again after 1, 3, and 6 hours. In this time, it uses only the pinned key.
 2. When each load has the same new key, all friendships with the domain pause, and the users see the question (P-053).
 3. From now on, the instance also checks signatures with the new key. It accepts `GetCapabilities` and new friend
-   requests. The letter shows "This address has a new lock". For an existing record, the new key changes nothing:
-   `ConfirmFriendship`, `EndFriendship`, and a read get `FRIENDSHIP_PAUSED`, in every state of the record.
+   requests. The letter shows "This address has a new lock". For an existing record, the new key changes nothing. The
+   answer depends on the state of the record, see [Messages and states](#messages-and-states).
 4. When a user confirms the new key for a friend, only this friendship uses the new key.
 5. When the pinned key returns before that, the pauses end.
 6. When no live record of the domain has the old key any more, the new key becomes the pinned key.
@@ -737,7 +747,8 @@ The receiver decides each read with these data, in this order:
 
 1. The domain, from the signature.
 2. The friendship with this ID and this domain, and the reader as the friend in the record. Otherwise `NOT_FRIENDS`.
-3. The state: `ACTIVE`, or `CONFIRMING`, which becomes `ACTIVE` with this read. All other states: `NOT_FRIENDS`.
+3. The state: `ACTIVE`, or `CONFIRMING` with the key of this friendship, which becomes `ACTIVE` with this read. All
+   others: `NOT_FRIENDS`. The state comes before the key, so another key shows nothing about a record that isn't active.
 4. No pause, and the key of the signature is the key of this friendship. Otherwise `FRIENDSHIP_PAUSED`.
 5. The switches of the owner.
 
@@ -1546,7 +1557,7 @@ gets from the provider of T-033.
 | Slow reader | The handler waits when the windows of the connection are full. | `stopsTheHandlerForASlowReader` |
 | Limits | The server has its own limits. The internal servers in the same process keep 64 MiB. | `limitsTheSizeOfRequests`, `limitsTheSizeOfHeaders`, `keepsTheLimitOfInternalServers`, `limitsTheCallsOfAConnection` |
 | Services of the port | The server accepts only services of `artlibrary.federation.v1` and has no health service. | `servesOnlyTheContract` |
-| Traces | Another instance doesn't get the trace IDs, and can't set them. | `sendsNoTraceToOtherInstances` |
+| Traces | Another instance doesn't get the trace IDs. The server doesn't use the trace IDs of a request. | `sendsNoTraceToOtherInstances` |
 
 Known limits:
 

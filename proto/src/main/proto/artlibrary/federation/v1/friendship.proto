@@ -16,8 +16,12 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 // - Each call is idempotent. The sender repeats a call until it gets a signed OK or a signed final error. See
 //   "Retries and delivery" in docs/federation.md.
 // - A message for an existing record counts only when its signature has the key that is stored for this friendship. With
-//   another key of the same domain, it changes nothing in every state. ConfirmFriendship and EndFriendship then
-//   return FAILED_PRECONDITION with the reason `FRIENDSHIP_PAUSED`. It isn't final: the sender keeps the message.
+//   another key of the same domain, it changes nothing in every state. The answer to ConfirmFriendship and
+//   EndFriendship then depends on the record:
+//   - `SENT` or `ACTIVE`: FAILED_PRECONDITION with the reason `FRIENDSHIP_PAUSED`. It isn't final: the sender keeps the
+//     message. So a friend who lost a key can still accept a request after the confirmation of the new key.
+//   - `RECEIVED`, `DECLINED`, or `CONFIRMING`: the same answer as without a record. Otherwise an instance could send a
+//     request, change its own key, and learn from the answer that the user exists.
 // - The sender keeps one order for all messages of one of its users to one address.
 // - Only two things end a friendship: EndFriendship with a valid signature, and a signed NOT_FOUND as the answer to
 //   ConfirmFriendship. No other error ends one.
