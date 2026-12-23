@@ -48,7 +48,7 @@ export function firstPicture(): Plugin {
 
 export function drawShutter(tokens: Tokens, hasChoice: boolean): string {
   const slats = '<i class="first-slats"><i class="first-leaks"><i></i></i></i>'
-  const things = `${plate()}<i class="first-rail"><i class="first-gauge"><i class="first-run"><i class="first-knob"></i></i></i>${pull()}</i>`
+  const things = `${plate()}<i class="first-rail"><i class="first-gauge"><i class="first-run"><i class="first-slot"><i class="first-fill"></i></i><i class="first-knob"></i></i></i>${pull()}</i>`
   const bands = BANDS.map((_, index) => `<i class="first-band"><i class="first-cloth">${slats}${index === 0 ? things : ''}</i></i>`).join('')
   return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE : '')).replace(/\s*\n\s*/g, '')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${note()}</div>`
 }
@@ -60,11 +60,12 @@ function styles(tokens: Tokens): string {
   const dark = tokens['color.shadow']
   const tile = `${px(SLATS.width)} ${px(SLATS.count * SLATS.height)}`
   const wood = `url(data:image/webp;base64,${readFileSync(new URL('src/world/first/slats.webp', import.meta.url)).toString('base64')})`
+  // The fill of the slot and the knob have the same way and the same transition, so they are one motion.
   // From below: the gap, the shade under the round front, the lit upper edge, and the shade before the next gap.
   const form = `repeating-linear-gradient(to top, #050201 0, #050201 2px, ${dark}e6 3px, ${dark}99 9px, ${dark}40 18px, ${dark}14 25px, #ffdca81f 30px, #ffe6bf59 32px, ${dark}66 33.2px, #050201 ${slat})`
   const brass = `#e8c67c, ${tokens['color.brass.base']} 18%, #8f6728 55%, #a97e36 80%, ${tokens['color.brass.dark']}`
   let sum = 0
-  const marks = Object.values(STAGES).slice(0, -1).map((share) => `linear-gradient(#2c1c07b0 0 0) ${String((sum += share))}% 0 / 1px 100% no-repeat`)
+  const marks = Object.values(STAGES).slice(0, -1).map((share) => `linear-gradient(90deg, #2c1c07 1px, #ffe6b0a0 1px) ${String((sum += share))}% 0 / 2px 100% no-repeat`)
   const bands = BANDS.map((band, index) => `
     .first-band:nth-child(${String(index + 1)}) { top: ${px(band.top)}; ${band.height === null ? 'bottom: 0' : `height: ${px(band.height)}`}; }
     .first-band:nth-child(${String(index + 1)}) > .first-cloth { top: ${px(-ABOVE - band.top)}; transform: ${placeCloth(band, 0)}; }`)
@@ -82,13 +83,17 @@ function styles(tokens: Tokens): string {
     .first-shade { inset: 0 0 auto; height: ${px((BANDS[0]?.top ?? 0) + 40)}; background: linear-gradient(#050201d9, #05020180 30%, #05020126 70%, #05020100); }
     .first-plate { left: 50%; top: calc(${px(ABOVE)} + 46cqh); width: calc(250 * var(--u)); translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
     .first-rail { inset: auto 0 0; height: var(--rail); background: linear-gradient(#050201, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 92%, #050201), var(--wood) 30% 0 / ${tile}; box-shadow: 0 -3px 6px #000a, 0 14px 40px 8px #000a; }
-    .first-gauge { left: 50%; top: calc(14 * var(--u)); width: min(calc(360 * var(--u)), calc(100cqw - 48px)); height: calc(17 * var(--u)); translate: -50% 0; border-radius: 3px; background:
+    .first-gauge { left: 50%; top: calc(13 * var(--u)); width: min(calc(360 * var(--u)), calc(100cqw - 48px)); height: calc(19 * var(--u)); translate: -50% 0; border-radius: 3px; background:
       radial-gradient(circle at calc(8 * var(--u)) 50%, #3a260a 0 1px, #c99b4b 1.5px calc(3.2 * var(--u)), #3a260a calc(3.6 * var(--u)), #0000 calc(4 * var(--u))),
       radial-gradient(circle at calc(100% - 8 * var(--u)) 50%, #3a260a 0 1px, #c99b4b 1.5px calc(3.2 * var(--u)), #3a260a calc(3.6 * var(--u)), #0000 calc(4 * var(--u))),
       linear-gradient(${brass}); box-shadow: 0 0 0 1px #3d290c, 0 1px 0 1px #ffe2b540; }
-    .first-run { inset: 0 calc(26 * var(--u)); background: linear-gradient(#0000 36%, #0b0502 36% 62%, #f3d99880 62% 67%, #0000 67%), ${marks.join(', ')}; }
-    .first-run::before { content: ''; position: absolute; inset: 36% calc(-9 * var(--u)) 38%; background: #0b0502; border-radius: 9px; }
-    .first-knob { inset: 0; transform: translateX(calc(100% * var(--first-progress))); }
+    .first-run { inset: 0 calc(26 * var(--u)); }
+    .first-slot { inset: 32% calc(-9 * var(--u)) 34%; overflow: clip; border-radius: 9px; background: #0b0502; box-shadow: 0 1px 0 #f3d99880; }
+    .first-fill { inset: 0 calc(9 * var(--u)); }
+    .first-fill::before { content: ''; position: absolute; inset: 0 0 0 calc(-9 * var(--u)); background: linear-gradient(#e8862c, #ffd48a 30%, #fff0c8 52%, #ffb35c 82%, #d9771f); }
+    .first-run::after { content: ''; position: absolute; inset: 0; background: ${marks.join(', ')}; }
+    .first-knob { inset: 0; z-index: 1; transform: translateX(calc(100% * var(--first-progress))); }
+    .first-fill { transform: translateX(calc(100% * (var(--first-progress) - 1))); }
     .first-knob::after { content: ''; position: absolute; top: 50%; width: calc(24 * var(--u)); aspect-ratio: 1; translate: -50% -50%; border-radius: 50%; background: radial-gradient(circle at 42% 34%, #fff0c0, #e8c67c 16%, #b98d3e 40%, #8f6728 46%, #d5ab58 52%, #a97e36 72%, #5f4217); box-shadow: 0 0 0 1px #3d290c, 0 4px 5px #000b; }
     .first-pull { left: 50%; bottom: calc(9 * var(--u)); width: calc(132 * var(--u)); translate: -50% 0; filter: drop-shadow(0 4px 3px #000a); }
     .first-note { position: absolute; left: 50%; top: calc(46cqh + 60 * var(--u)); width: 236px; padding: 26px 18px 18px; translate: -50% 0; rotate: -1.6deg; box-sizing: border-box; pointer-events: auto; text-align: center; font: 17px/1.4 Georgia, serif; color: ${tokens['color.ink.print']}; background: linear-gradient(100deg, ${tokens['color.paper.light']}, ${tokens['color.paper.base']} 70%, ${tokens['color.paper.dark']}); box-shadow: 0 1px 1px #0008, 0 7px 12px #0009; visibility: hidden; animation: first-late 0.4s ${String(LIMIT_S)}s both; }
@@ -103,8 +108,8 @@ function styles(tokens: Tokens): string {
     @keyframes first-breath { from { opacity: 0.45; } to { opacity: 1; } }
     html[data-motion='full'] #first:not([data-phase='failed']) .first-leaks > i { animation: first-breath 2.8s ease-in-out infinite alternate; }
     html[data-motion='full'] .first-leaks { transition: opacity 0.8s, clip-path 0.7s ease-out; }
-    html[data-motion='full'] .first-knob { transition: transform 0.6s cubic-bezier(0.35, 0, 0.2, 1); }
-    html[data-motion='full'] [data-lift='fast'] :is(.first-knob, .first-leaks) { transition-duration: 0.2s; }`
+    html[data-motion='full'] :is(.first-knob, .first-fill) { transition: transform 0.6s cubic-bezier(0.35, 0, 0.2, 1); }
+    html[data-motion='full'] [data-lift='fast'] :is(.first-knob, .first-fill, .first-leaks) { transition-duration: 0.2s; }`
 }
 
 /** The light comes up from the rail, slat by slat. Without progress, all gaps are dark. */

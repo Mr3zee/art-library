@@ -1,13 +1,10 @@
+import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { createProgress, isFastLoad, type Stage } from './progress.ts'
 import { ABOVE, BANDS, placeCloth } from './roll.ts'
 
-/** The whole way of the shutter. A fast load has the same motion in less time. */
-const LIFT_MS = 900
-const FAST_LIFT_MS = 320
 /** The knob comes near its end before the shutter starts. */
 const LIFT_DELAY_MS = 180
-const FADE_MS = 300
 /** Before the lift, the shutter goes down a little. */
 const DIP = 5
 /** The shadow of the rail. */
@@ -55,7 +52,7 @@ export async function openShutter(hasRoom: boolean): Promise<void> {
   const root = findShutter()
   if (!root || root.dataset['phase'] === 'open') return
   root.dataset['phase'] = 'open'
-  const motion = hasRoom && !prefersReducedMotion() ? lift(root, isFastLoad(performance.now(), firstPaint())) : [root.animate({ opacity: [1, 0] }, { duration: FADE_MS, fill: 'forwards' })]
+  const motion = hasRoom && !prefersReducedMotion() ? lift(root, isFastLoad(performance.now(), firstPaint())) : [root.animate({ opacity: [1, 0] }, { duration: tokens['motion.fade'], fill: 'forwards' })]
   progress.finish()
   await Promise.allSettled(motion.map(({ finished }) => finished))
   root.remove()
@@ -70,11 +67,11 @@ function lift(root: HTMLElement, isFast: boolean): Animation[] {
   const things = [...(cloths[0]?.children ?? [])].slice(1)
   for (const cloth of cloths.slice(1)) cloth.append(...things.map((thing) => thing.cloneNode(true)))
   const way = root.clientHeight + ABOVE + SHADOW
-  const timing: KeyframeAnimationOptions = { duration: isFast ? FAST_LIFT_MS : LIFT_MS, delay: isFast ? 0 : LIFT_DELAY_MS, fill: 'both' }
+  const timing: KeyframeAnimationOptions = { duration: tokens[isFast ? 'motion.shutter-fast' : 'motion.shutter'], delay: isFast ? 0 : LIFT_DELAY_MS, fill: 'both' }
   const motions = BANDS.flatMap((band, index) => {
     const steps = [
       { transform: placeCloth(band, 0), easing: 'ease-out' },
-      { transform: placeCloth(band, -DIP), offset: 0.12, easing: 'cubic-bezier(0.5, 0, 0.4, 1)' },
+      { transform: placeCloth(band, -DIP), offset: 0.12, easing: 'ease-in-out' },
       { transform: placeCloth(band, way) },
     ]
     return cloths[index]?.animate(steps, timing) ?? []

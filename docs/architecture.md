@@ -881,7 +881,7 @@ Validation:
 - Each ink has a contrast of at least 4.5 on its papers. The inks of the night have it on a page with the brightness
   `light.night-page`, also without other light.
 - All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
-- `nightRoom.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
+- `web/firstPicture.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
 
 How the tokens become a room:
 
