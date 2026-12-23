@@ -172,6 +172,8 @@ expect "$status" 143
 expect_text 'NOT complete'
 is_running || { echo 'The stopped backup did not start the services again.' >&2; exit 1; }
 
+# `docker start` returns before the gateway answers.
+compose up --detach --wait --wait-timeout 180 --no-build "$service"
 sign_in
 get --request POST "$api/friends/invites" > /dev/null
 expect_status 0 backup "$directory/backup"
