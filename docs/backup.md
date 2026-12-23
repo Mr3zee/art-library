@@ -30,6 +30,8 @@ deploy/backup.sh /srv/backup/2026-12-24
   instance key failed, the databases and the covers in the directory are complete, and [the key needs a repair](#when-the-parts-dont-match).
 - For an instance in one container, add `all-in-one` as the second argument.
 - For another Compose project than `art-library`, set `COMPOSE_PROJECT_NAME`.
+- For [a server with a reverse proxy](run-an-instance.md), the script works in the same way. The proxy runs on, and its certificate isn't in the
+  backup, because the proxy can get a new one.
 
 Then confirm the backup in the settings of the administrator. Until this confirmation, the settings show that the current key has no backup.
 
@@ -57,6 +59,8 @@ Restore only to an instance without data. On a new server:
 4. Start the services: `docker compose -f deploy/compose.yaml up --detach --wait`.
 
 For an instance in one container, add `all-in-one` to the three commands.
+
+For a server with a reverse proxy, use the command of [Run an instance](run-an-instance.md#3-start-the-proxy) in step 4.
 
 **Keep the old server off.** Two servers with one key and one domain confuse all friends: a message arrives at only one of them.
 

@@ -721,8 +721,8 @@ gateway. All other paths are closed by default, see [What is public by default](
 | Cloudflare Tunnel | No. A public host name [doesn't support gRPC][cf-tunnel]. | See [Reachable endpoint](#a-reachable-endpoint) for the two ways. The document can stay behind the tunnel. |
 | A proxy with HTTP/1.1 to the service | No | gRPC needs HTTP/2 and trailers. |
 
-A proxy must pass all trailers, because the signature of an answer is there. The nginx documentation says that it does.
-For the other proxies, F13 tests it.
+A proxy must pass all trailers, because the signature of an answer is there. `deploy/two-instances-test.sh` checks this for Caddy, nginx, and
+Traefik. [Proxies](proxies.md) has the settings and the result for each proxy.
 
 ### Request signing
 
@@ -1469,8 +1469,8 @@ largest valid answer of v1 to the current reader.
   with the table in `proto/src/test/resources/federation/v1.txt`. No other instance depends on the contract yet. A change of
   an existing line needs an entry in the decision log. A new line doesn't need one.
 - The first release adds `buf breaking` with the category `WIRE_JSON` to CI. It compares the contract with the descriptor
-  of the last release. The [documentation][buf-breaking] recommends this level as the minimum. F13 makes the descriptor a part
-  of the release.
+  of the last release. The [documentation][buf-breaking] recommends this level as the minimum. The image of `federation` has
+  the descriptor in `contract/descriptor.binpb`, so each release has it.
 - The table stays after that, because it finds a changed line without the files of a release.
 - `artlibrary.friends.v1`, `artlibrary.library.v1`, and `artlibrary.catalog.v1` have no such check. Their callers are in the same
   release. The rule "only add" still applies, because the services of a cluster don't restart at the same moment.
@@ -1566,6 +1566,7 @@ Out of scope:
 | `FEDERATION_TRUSTED_PROXIES` | None. A list of networks. | federation |
 | `FEDERATION_SOURCE_LIMITS` | `on` | federation |
 | `FEDERATION_ALLOW_PRIVATE_ADDRESSES` | `false`. For tests and for a private network. | federation |
+| `WEB_APP_PUBLIC` | `false`. With `true`, the web app is on the public address on purpose. It only changes the result of the self-test. The files in `deploy/proxies` read it too. | federation |
 | `FEDERATION_CA_FILE` | None. One more certificate authority for tests and private networks. | federation |
 | `FEDERATION_GRPC_HOST`, `FEDERATION_GRPC_PORT` | `127.0.0.1`, `8483` | federation |
 | `FEDERATION_EXTERNAL_HOST`, `FEDERATION_EXTERNAL_PORT` | `127.0.0.1`, `8484` | federation |
@@ -1589,16 +1590,18 @@ without a restart.
 
 ### Logs and metrics
 
-Only the metric for rejected signatures exists. The other ones come with F13. `METRIC_LABELS` in `services/common` is the list of
-labels that the export lets through, so a new metric needs its labels there.
+[Observability](observability.md#own-metrics) has the names. `METRIC_LABELS` in `services/common` is the list of labels that the export lets through,
+so a new metric needs its labels there.
 
 | Metric | Labels |
 |---|---|
 | Calls between instances: number and time | Direction, call, status, reason |
 | Rejected signatures | Step of the check |
+| Calls that a limit stopped | Limit |
+| The used part of the store for nonces | |
 | Outgoing messages: waiting, and the age of the oldest | |
-| Friendships | State |
-| Loads of documents | Result |
+| Friendships with other instances | State, and the cause of a pause |
+| Loads of documents | Cause, result |
 
 - A domain or a host isn't a label, because a stranger can create any number of them. The libraries for telemetry add the
   header `:authority` and the host of a friend. The service hides both, also in the traces.
@@ -1633,6 +1636,16 @@ has the implementation.
 | Restore of a database from before a rotation, with the new key file | `federation` doesn't start. | The command `accept-key` stores the public key of the file after a check that the key of the database signed the way to it in the published document. When this instance makes its document itself, nobody has the document while the service is stopped. Then the administrator confirms the key ID. |
 | Restore of all parts from before a rotation | `federation` starts. The friends reject the replaced key for good. | Look for a newer key file and use `accept-key`. Without one, a new identity. |
 
+### One process for one database
+
+`federation` keeps its key, its rules, and its limits in memory, so a second process on the same database would work with old values.
+
+- At the start, before the migration, the service takes an advisory lock of Postgres on its own connection. It waits at most 10 seconds for it. Then it
+  stops with the message "Another process of `federation` already uses the database".
+- The lock ends with the connection. Every 30 seconds, the service checks it and takes it again. When another process has it then, the log has an
+  error, and both processes run until the administrator stops one (D-F13-1).
+- The commands `new-identity`, `accept-key`, and `cancel-rotation` take the same lock.
+
 ### Upgrade of an existing instance
 
 - After the update from milestone 1, federation is off, and nothing is visible to others. A new container needs one more
@@ -1641,17 +1654,18 @@ has the implementation.
 
 ### Test with two local instances
 
-`deploy/compose.federation.yaml` starts:
+`deploy/two-instances-test.sh` starts two instances with the files for a real server, and removes them. CI runs it in its own job.
 
-| Container | Role |
+| Compose project | Role |
 |---|---|
-| `postgres` | One server with the databases of both instances |
-| `a`, `b` | Two all-in-one instances with the domains `a.test` and `b.test` |
-| `caddy` | TLS for both domains with its internal certificate authority. It has both names on the Compose network. |
+| `…-a` | `a.test` with one container for each service |
+| `…-b` | `b.test` with one container for all services, and with the web app on the public address |
+| `…-net` | The network between them, and a DNS server that knows only these two names |
 
-- Both instances have `FEDERATION_ALLOW_PRIVATE_ADDRESSES=true` and the certificate of Caddy in `FEDERATION_CA_FILE`.
-- The published web ports are `127.0.0.1:8490` and `127.0.0.1:8491`. A cookie doesn't depend on the port, so use two
-  browser profiles, or `localhost` for one instance and `127.0.0.1` for the other one.
+- Each instance has its own reverse proxy: an instance never calls its own public address, so one proxy for both doesn't work.
+- The script makes a certificate authority and deletes its key at once. Only the containers of the test trust it, with `FEDERATION_CA_FILE`.
+- The network is private, so both instances have `FEDERATION_ALLOW_PRIVATE_ADDRESSES=true`.
+- The option `--proxy` selects Caddy, nginx, or Traefik.
 - A test in `services/all-in-one` starts two instances in one process with a fake document source. It needs no Docker.
 
 ## Changes in the existing services
@@ -1666,7 +1680,7 @@ has the implementation.
 | `services/all-in-one` | It starts four services. |
 | `shared/api`, `shared/client` | The types for friends and the visited library, view models for friends and for a visit |
 | `web` | The room of a friend, the object for friends, the switches |
-| `deploy` | The image, the database role, the Caddy file, the Compose file for two instances |
+| `deploy` | The image, the database role, the files for a server and for three proxies, the test with two instances |
 
 Tables in the `federation` database:
 
@@ -1935,8 +1949,9 @@ Checklist for F11:
 
 Checklist for F13:
 
-- [ ] For Caddy, nginx, and Traefik: send headers of 12 KB and of 50 KB next to an open library stream of a friend on the same
-  connection. The stream must not end. Set the limit of the proxy for headers below 32 KiB.
+- [x] For Caddy, nginx, and Traefik: send headers of 12 KB and of 50 KB next to an open call of another caller. The call must not end. Set the
+  limit of the proxy for headers below 32 KiB. The test uses a waiting call and not a library stream. Without the limit of the proxy, the call of
+  the other caller doesn't end either: Caddy and Traefik follow the limit that `federation` announces, and nginx uses one connection for each call.
 
 ### F4: the search through all states
 
@@ -2054,7 +2069,7 @@ declined.
 | F11 | `FinishKeyRotation` needs a route. Its value is `InstanceKey.nextKeyId`. Show it only while a rotation waits, with a warning: when other instances can't load the new document, all contact with them stops until they can. |
 | F11 | An instance with an endpoint without a proof has the error `NO_DOCUMENT` in the list of known instances. |
 | F13 | The images have a volume at `/data/federation` and open the port 8484. The Compose file doesn't publish it, and it passes the variables `FEDERATION_*`. |
-| F13 | One process of `federation` for one database. A second process doesn't see the changes of the keys and of the rules in its memory. |
+| F13 | One process of `federation` for one database. `DatabaseLock` refuses a second one at the start, see [One process](#one-process-for-one-database). |
 
 ### F10: visits between instances
 
@@ -2205,7 +2220,7 @@ Rules of this implementation:
 | `SOURCE_ADDRESS` | The proxy is trusted and names its client | `FAILED`: `PROXY_NOT_TRUSTED`, `CLIENT_NOT_NAMED`, `SHARED_SOURCE`. `WARNING`: `SOURCE_LIMITS_OFF` |
 | `CLOCK` | No known instance answered with `CLOCK_SKEW` today or yesterday. The service stores only the day. | `FAILED`: `CLOCK_SKEW`. The clock of the other instance can be the wrong one, because its answer has no signature. |
 | `CAA_RECORD` | The closest record of both hosts names an ACME account for each allowed authority | `WARNING`: `NO_CAA_RECORD`, `CAA_WITHOUT_ACCOUNT`. The second one is also the result when the record allows no authority. |
-| `WEB_APP_PRIVATE` | `/api/v1/instance` isn't on the public address | `WARNING`: `WEB_APP_PUBLIC`. The service doesn't know if it is an opt-in. |
+| `WEB_APP_PRIVATE` | `/api/v1/instance` isn't on the public address | `WARNING`: `WEB_APP_PUBLIC`. With `WEB_APP_PUBLIC=true`, a public web app is `OK`. |
 
 Each check of the network can also be `NOT_CHECKED` with `NO_CONNECTION`, `TIMEOUT`, or `DNS_NOT_OK`, or with the reason of the check that it
 needs.
@@ -2229,7 +2244,7 @@ needs.
 | Web part of F11 | Show the mode next to the report. In the mode `OFF`, `SIGNED_CALL` can be `OK`, and the calls of other instances are still rejected. |
 | Web part of F11 | `StartKeyRotation` and the self-test take some seconds. A rotation can end with `CONFLICT`, and the text of the error has the reason for the administrator. |
 | F13 | The proxy for port 8484 must set `X-Forwarded-For`, and `FEDERATION_TRUSTED_PROXIES` must have its address. Otherwise `SOURCE_ADDRESS` fails. |
-| F13 | An opt-in for the public web app needs a setting that `federation` can read. Then `WEB_APP_PRIVATE` can be `OK` with it (D-064). |
+| F13 | `WEB_APP_PUBLIC` is the opt-in for the public web app. The proxy and `federation` read it. |
 | F13 | The container needs a DNS server that answers CAA questions. Otherwise `CAA_RECORD` is `NOT_CHECKED`. |
 
 Security review 2 (F14) looks at these parts of F11:

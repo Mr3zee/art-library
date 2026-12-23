@@ -166,7 +166,7 @@ internet ──443──▶ Caddy ──HTTP/1.1──▶ gateway :8480 ──gR
 ### Reverse proxy
 
 Caddy is the proxy, as in the guide for self-hosters. The hosted instance uses the opt-in for the web app on port 443 (T-087).
-The file below isn't tested. F13 tests the trailers and the paths.
+`deploy/proxies/Caddyfile` has the same rules, and `deploy/two-instances-test.sh` tests it. The file below isn't tested.
 
 **The first account comes before DNS and the firewall rule for port 443**, because it becomes the administrator (T-011). The
 maintainer registers it through WireGuard.

@@ -266,3 +266,40 @@ jobs:
       - name: Remove the containers
         if: always()
         run: docker compose --profile all-in-one down --volumes
+
+  # Two complete instances with the files for a server. They talk through their reverse proxies with TLS.
+  two-instances:
+    needs: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ needs.dependencies.outputs.cache-key }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      # See `deploy/Dockerfile`. The two removed files belong to the Gradle that wrote the cache.
+      - name: Give the dependencies to the image build
+        run: |
+          if [ -d ~/.gradle/caches/modules-2 ]; then
+            rm -f ~/.gradle/caches/modules-2/modules-2.lock ~/.gradle/caches/modules-2/gc.properties
+            mv ~/.gradle/caches/modules-2 deploy/gradle-deps/
+          fi
+
+      # The script removes its instances, also after a failure.
+      - name: Two instances with Caddy
+        run: deploy/two-instances-test.sh --project al-ci-two
+
+      # The images are in the build cache now, so each of these takes some minutes.
+      - name: Two instances with nginx
+        if: github.event_name == 'push'
+        run: deploy/two-instances-test.sh --project al-ci-two --proxy nginx
+
+      - name: Two instances with Traefik
+        if: github.event_name == 'push'
+        run: deploy/two-instances-test.sh --project al-ci-two --proxy traefik

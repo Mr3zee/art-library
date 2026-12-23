@@ -1,0 +1,37 @@
+# Prometheus on this server for the metrics of the services. Add it to COMPOSE_FILE: COMPOSE_FILE=compose.yaml:compose.server.yaml:metrics.yaml
+# docs/observability.md has the names of the metrics. Prometheus has no password, so only this server reaches it, on http://localhost:9090.
+x-metrics: &metrics
+  environment:
+    OTEL_EXPORTER_OTLP_ENDPOINT: http://prometheus:9090/api/v1/otlp
+    # Prometheus accepts only metrics.
+    OTEL_TRACES_EXPORTER: none
+    OTEL_LOGS_EXPORTER: none
+
+services:
+  catalog: *metrics
+  library: *metrics
+  federation: *metrics
+  gateway: *metrics
+  all-in-one: *metrics
+
+  prometheus:
+    image: prom/prometheus:v3.7.3
+    restart: unless-stopped
+    mem_limit: ${PROMETHEUS_MEMORY:-512m}
+    logging:
+      driver: json-file
+      options:
+        max-size: 10m
+        max-file: "3"
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-otlp-receiver
+    ports:
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
+    volumes:
+      - prometheus-data:/prometheus
+
+volumes:
+  prometheus-data:

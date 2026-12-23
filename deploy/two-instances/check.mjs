@@ -152,7 +152,8 @@ function call(session, instance, { path = CALL, headers = {}, body } = {}) {
 /** An empty message of gRPC. */
 const EMPTY = Buffer.alloc(5)
 const DEADLINE_EXCEEDED = 4
-const RATE_LIMITED = 8
+/** The status of a call with too large headers, and of `RATE_LIMITED`. */
+const RESOURCE_EXHAUSTED = 8
 
 async function checkProxy(instance, isWebAppPublic) {
   const status = async (port, method, path) => (await instance.send(port, method, path)).status
@@ -180,18 +181,20 @@ async function checkProxy(instance, isWebAppPublic) {
     large.push(await call(attacker.destroyed || attacker.closed ? openConnection(instance) : attacker, instance, { headers, body: EMPTY }))
   }
   say(`  ${instance.host}: 12 KB of headers ${JSON.stringify(large[0])}, 50 KB ${JSON.stringify(large[1])}`)
-  for (const result of large) assert.notEqual(result.grpc, 0)
+  assert.equal(large[0].grpc, RESOURCE_EXHAUSTED)
+  // 502 comes from `federation`, or from a proxy that only follows its limit. The own limit of the proxy ends the connection or gives 431.
+  assert.ok([undefined, 400, 431].includes(large[1].status), `${instance.host}: the proxy has no limit for headers`)
   const other = await waiting
   assert.equal(other.grpc, DEADLINE_EXCEEDED, `${instance.host}: the large headers ended the call of another caller: ${JSON.stringify(other)}`)
   attacker.destroy()
 
   // The service counts the bad calls of one source. A client that could select its address would never reach the limit.
   let last
-  for (let index = 0; index < 80 && last !== RATE_LIMITED; index++) {
+  for (let index = 0; index < 80 && last !== RESOURCE_EXHAUSTED; index++) {
     const address = [10, randomInt(256), randomInt(256), randomInt(256)].join(".")
     last = (await call(session, instance, { headers: { "x-forwarded-for": address, forwarded: `for=${address}`, "x-real-ip": address }, body: EMPTY })).grpc
   }
-  assert.equal(last, RATE_LIMITED, `${instance.host}: a client can select its source address`)
+  assert.equal(last, RESOURCE_EXHAUSTED, `${instance.host}: a client can select its source address`)
   session.destroy()
 }
 
