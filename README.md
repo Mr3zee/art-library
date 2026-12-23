@@ -70,6 +70,7 @@ You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Do
 | Run one service | `./gradlew :services:catalog:run` (or `library`, `federation`, `gateway`) |
 | Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
 | Run only the end-to-end tests of the services | `./gradlew :services:all-in-one:test` |
+| Run the slow end-to-end tests, which `build` leaves out | `./gradlew :services:all-in-one:slowTest` |
 
 Check a running gateway:
 

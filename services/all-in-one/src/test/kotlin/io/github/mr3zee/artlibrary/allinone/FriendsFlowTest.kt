@@ -23,8 +23,11 @@ import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.valueOrNull
-import kotlinx.coroutines.async
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import java.awt.Color
 import java.net.http.HttpResponse
 import kotlin.test.Test
@@ -36,6 +39,8 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /** Two accounts with their own sessions on one instance. The rules of single calls are in the shared suites. */
 class FriendsFlowTest {
@@ -135,24 +140,35 @@ class FriendsFlowTest {
         val items = List(60) { number ->
             ann.addBook(ManualBookRequest("Book $number")).also { ann.library.addRead(it, ReadRequest("2024", review = review)) }
         }
-        val counts = coroutineScope {
-            val changes = async {
-                // The first and the last book are in different messages. They are never visible together with all others.
-                repeat(20) { round ->
-                    ann.sharing.setHidden(items.first(), round % 2 == 0)
-                    ann.sharing.setHidden(items.last(), round % 2 == 0)
+        val counts = mutableListOf<Int>()
+        var changes = 0
+        val visitDuringChanges = CompletableDeferred<Unit>()
+        coroutineScope {
+            val owner = launch {
+                // The first and the last book are in different messages. The changes go on until a visit works between them.
+                while (changes < 40 || !visitDuringChanges.isCompleted) {
+                    val isHidden = changes % 4 == 0
+                    ann.sharing.setHidden(items.first(), isHidden)
+                    ann.sharing.setHidden(items.last(), isHidden)
+                    changes += 2
+                    delay(30.milliseconds)
                 }
+                ann.sharing.setHidden(items.first(), false)
+                ann.sharing.setHidden(items.last(), false)
             }
-            buildList {
-                while (!changes.isCompleted) try {
+            withTimeout(60.seconds) {
+                while (owner.isActive) try {
+                    val changesBefore = changes
                     val room = bob.visits.visit(friend).room()
                     assertEquals(room.items.map { it.id }, room.shelves.single().itemIds)
-                    add(room.items.size)
+                    counts += room.items.size
+                    if (changesBefore > 0) visitDuringChanges.complete(Unit)
                 } catch (e: GatewayException) {
                     assertEquals(ApiErrorCode.FRIEND_OFFLINE, e.error?.code, "$e")
                 }
             }
         }
+        assertTrue(visitDuringChanges.isCompleted)
         assertEquals(emptySet(), counts.toSet() - setOf(58, 59, 60))
         assertEquals(60, bob.visits.visit(friend).room().items.size)
     }
