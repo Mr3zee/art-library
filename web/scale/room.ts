@@ -15,7 +15,10 @@ export const IS_FULL = Boolean(process.env['SCALE_FULL'])
 /** The CI has no graphics card and needs about 20 seconds only to load the room, so it skips these tests in a pull request. */
 export const NIGHTLY = '@nightly'
 
-/** A test that measures times or frames. It runs when no other test does, see `scripts/scale.ts`. */
+/**
+ * A test that measures how fast the room is, with the real clock: `test.use({ clock: 'real' })`. It runs when no other test does. On a busy
+ * machine it is "not measured", see `measured`. A test that only counts frames or that waits for a time of the page doesn't need this tag.
+ */
 export const ALONE = '@alone'
 
 export const BOOKS = 2000
@@ -36,6 +39,9 @@ export async function open(page: Page, books = BOOKS) {
   await page.evaluate(() => document.fonts.ready)
   await rest(page)
 }
+
+/** Lets time pass for the page. `page.waitForTimeout` waits for real time, and the page can have a faster clock, see `scale/clock.ts`. */
+export const pass = (page: Page, milliseconds: number) => page.evaluate((time) => new Promise<void>((resolve) => { setTimeout(resolve, time) }), milliseconds)
 
 /** Waits until the shutter is gone, and the canvas has the size of the window and draws no frames anymore, also on a slow machine. */
 export async function rest(page: Page) {
@@ -153,7 +159,7 @@ export const shelfOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => p
 export async function expectStill(page: Page) {
   await rest(page)
   const frames = await page.evaluate(() => window.room.frames)
-  await page.waitForTimeout(700)
+  await pass(page, 700)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
 }
 

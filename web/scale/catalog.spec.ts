@@ -1,6 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
 import { findPaleWords, turnLampOff } from './contrast.ts'
+import { expectFaster } from './measure.ts'
 import { ALONE, announced, BOOKS, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
@@ -113,15 +114,18 @@ test('the slip puts a new book back into the drawer', async ({ page }) => {
   await expect(slip(page)).toHaveCount(0)
 })
 
-test('the slip of a new book goes away after 8 seconds', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+test('the slip of a new book goes away after 8 seconds', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   await openDrawer(page)
   await page.keyboard.type(MATILDA)
   await word(page, CART).click()
   await expect(slip(page)).toBeVisible()
-  const start = Date.now()
-  await expect(slip(page)).toHaveCount(0)
-  const seconds = (Date.now() - start) / 1000
+  // The clock of the page, because the slip has its time from it.
+  const seconds = await page.evaluate(async () => {
+    const start = performance.now()
+    while (document.querySelector('.slip')) await new Promise((resolve) => setTimeout(resolve, 20))
+    return (performance.now() - start) / 1000
+  })
   expect(seconds).toBeGreaterThan(6.5)
   expect(seconds).toBeLessThan(10.5)
   await expect(item(page, 'Matilda')).toBeAttached()
@@ -308,7 +312,8 @@ test('a list goes on without its card, and the user can stop it', async ({ page 
   await expect(card(page)).toContainText('60 books are in.', { timeout: 60_000 })
 })
 
-test('200 books at once stay smooth in a large library, and none of them pops in', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+/** Brings a list of 200 books into a large library. Returns the time of a slow frame: 95% of the frames are faster. */
+async function bringManyBooks(page: Page) {
   await open(page)
   await openDrawer(page)
   await tab(page, 'A list').click()
@@ -322,10 +327,21 @@ test('200 books at once stay smooth in a large library, and none of them pops in
   expect(count).toBe(200)
   expect(popped).toBe(0)
   expect(flying).toBeLessThan(60)
-  expect(slow).toBeLessThan(50)
   expect(await page.evaluate(() => window.room.boards.size)).toBe(BOOKS + BOOKS * 3 / 40 + 200)
   expect(await findProblems(page)).toEqual([])
   await expectStill(page)
+  return slow
+}
+
+test('200 books at once fly into a large library, and none of them pops in', { tag: NIGHTLY }, async ({ page }) => {
+  await bringManyBooks(page)
+})
+
+test.describe('with the real clock', () => {
+  test.use({ clock: 'real' })
+  test('200 books at once stay smooth in a large library', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+    expectFaster('a slow frame', await bringManyBooks(page), 50)
+  })
 })
 
 test('the shelves go to the place of a new book, but a list does not pull them away from the user', async ({ page }) => {

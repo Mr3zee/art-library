@@ -1,7 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { pagePolicy } from './csp.ts'
-import { ALONE, announced, expectStill, rest, test } from './room.ts'
+import { announced, expectStill, pass, rest, test } from './room.ts'
 
 /** What a page wrote down about its shutter. */
 interface Log {
@@ -239,7 +239,7 @@ test('the light between the slats is the sign of progress in the other form', as
   await expect(page.locator('.first-leaks').first()).not.toHaveCSS('clip-path', 'none')
 })
 
-test('a fast load has the same whole lift in less time', { tag: ALONE }, async ({ page }) => {
+test('a fast load has the same whole lift in less time', async ({ page }) => {
   // No test machine is always fast enough, so the page gets a first paint that was a moment ago.
   await setFirstPaint(page, 100)
   await page.goto('/')
@@ -375,13 +375,13 @@ test('the page works with the policy of the gateway', async ({ page }) => {
 })
 
 for (const query of ['', '?signedOut=1']) {
-  test(`the room draws no frames after the shutter is gone, with "${query}"`, { tag: ALONE }, async ({ page }) => {
+  test(`the room draws no frames after the shutter is gone, with "${query}"`, async ({ page }) => {
     await page.goto(`/${query}`)
     await rest(page)
     await page.mouse.move(0, 0)
     await rest(page)
     const frames = await page.evaluate(() => window.room.frames)
-    await page.waitForTimeout(10_000)
+    await pass(page, 10_000)
     expect(await page.evaluate(() => window.room.frames)).toBe(frames)
     expect(await page.evaluate(() => document.getAnimations().length)).toBe(0)
   })

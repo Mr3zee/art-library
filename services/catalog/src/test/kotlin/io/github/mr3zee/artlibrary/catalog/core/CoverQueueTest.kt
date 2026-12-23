@@ -27,7 +27,7 @@ class CoverQueueTest {
         download: suspend TestScope.(url: String) -> Unit,
         block: suspend TestScope.(CoverQueue, CoverDownloadRepository, List<StoredEdition>) -> Unit,
     ) = runTest {
-        ServiceDatabase.open("catalog", TestPostgres.createDatabase(), StandardTestDispatcher(testScheduler)).use { database ->
+        ServiceDatabase.open("catalog", TestPostgres.createDatabase("catalog"), StandardTestDispatcher(testScheduler)).use { database ->
             val editions = List(3) { index ->
                 val key = "OL${index + 1}"
                 val edition = SourceEdition(

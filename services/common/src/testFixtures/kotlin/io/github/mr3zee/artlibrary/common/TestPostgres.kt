@@ -8,6 +8,7 @@ import org.junit.jupiter.api.extension.TestInstanceFactoryContext
 import org.junit.jupiter.api.extension.TestInstancePreConstructCallback
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.net.ServerSocket
+import java.sql.DriverManager
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -52,6 +53,7 @@ abstract class PostgresServer internal constructor(configure: PostgreSQLContaine
     }
     private val counter = AtomicInteger()
     private val databases = CopyOnWriteArrayList<String>()
+    private val templates = mutableMapOf<String, String>()
 
     init {
         servers += this
@@ -68,20 +70,41 @@ abstract class PostgresServer internal constructor(configure: PostgreSQLContaine
     }
 
     /** Creates an empty database with its own owner role, as `deploy/postgres/init-databases.sh` does. */
-    fun createDatabase(): DatabaseConfig {
-        val name = newName()
+    fun createDatabase(): DatabaseConfig = createDatabase(newName(), template = null)
+
+    /**
+     * Creates a database that has the result of all migrations of [service] already. The first call for a service runs them, and the other calls
+     * copy its database, which needs a tenth of the time. A test of a migration uses the function without a parameter.
+     */
+    fun createDatabase(service: String): DatabaseConfig {
+        val template = synchronized(templates) { templates.getOrPut(service) { createTemplate(service) } }
+        val config = createDatabase(newName(), template)
+        // The tables of a copy belong to the user of the template.
+        execute(listOf("REASSIGN OWNED BY $template TO ${config.user}"), database = config.user)
+        return config
+    }
+
+    private fun createDatabase(name: String, template: String?): DatabaseConfig {
         execute(
             listOf(
                 "CREATE ROLE $name LOGIN PASSWORD '$name'",
-                "CREATE DATABASE $name OWNER $name",
+                "CREATE DATABASE $name OWNER $name" + template?.let { " TEMPLATE $it" }.orEmpty(),
                 "REVOKE CONNECT ON DATABASE $name FROM PUBLIC",
             ),
         )
         return DatabaseConfig(
-            jdbcUrl = "jdbc:postgresql://${container.host}:${container.firstMappedPort}/$name",
+            jdbcUrl = urlOf(name),
             user = name,
             password = name,
         )
+    }
+
+    private fun createTemplate(service: String): String {
+        val name = "template_$service"
+        ServiceDatabase.open(service, createDatabase(name, template = null)).close()
+        // `REASSIGN OWNED` in a copy also changes the owner of each database that the user of the template owns.
+        execute(listOf("ALTER DATABASE $name OWNER TO CURRENT_USER"))
+        return name
     }
 
     /**
@@ -105,8 +128,11 @@ abstract class PostgresServer internal constructor(configure: PostgreSQLContaine
 
     private fun newName() = "test_${counter.incrementAndGet()}".also { databases += it }
 
-    private fun execute(statements: List<String>) {
-        container.createConnection("").use { connection ->
+    private fun urlOf(database: String) = "jdbc:postgresql://${container.host}:${container.firstMappedPort}/$database"
+
+    /** Runs [statements] as the administrator of the server. */
+    private fun execute(statements: List<String>, database: String = container.databaseName) {
+        DriverManager.getConnection(urlOf(database), container.username, container.password).use { connection ->
             connection.createStatement().use { statement -> statements.forEach { statement.execute(it) } }
         }
     }

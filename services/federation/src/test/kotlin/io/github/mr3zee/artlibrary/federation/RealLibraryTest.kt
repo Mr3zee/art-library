@@ -100,7 +100,7 @@ class RealLibraryTest {
         val ann = person("ann")
         val eve = Stranger(this, "evil.example")
         val id = eve.befriend(ann)
-        val database = TestPostgres.createDatabase()
+        val database = TestPostgres.createDatabase("library")
         startLibrary(LibraryConfig(GrpcServiceConfig(LOOPBACK, port = 0, database)), OpenTelemetry.noop()).use { library ->
             val client = grpcClient("$LOOPBACK:${library.port}", OpenTelemetry.noop())
             try {

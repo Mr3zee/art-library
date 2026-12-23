@@ -1,4 +1,5 @@
 import { test as base } from '@playwright/test'
+import { fastClock } from './clock.ts'
 
 /**
  * No test makes a sound on the computer. Everything that a page plays goes through a volume of 0 before it reaches the
@@ -19,10 +20,15 @@ export function silence() {
   })
 }
 
+/** How much faster than a real clock the time of the page goes. */
+const SPEED = Number(process.env['SCALE_SPEED'] ?? 4)
+
 /** Use this `test` in all files, so no page can forget it. */
-export const test = base.extend({
-  context: async ({ context }, provide) => {
+export const test = base.extend<{ clock: 'fast' | 'real' }>({
+  clock: ['fast', { option: true }],
+  context: async ({ context, clock }, provide) => {
     await context.addInitScript(silence)
+    if (clock === 'fast' && SPEED > 1) await context.addInitScript(fastClock, SPEED)
     await provide(context)
   },
 })

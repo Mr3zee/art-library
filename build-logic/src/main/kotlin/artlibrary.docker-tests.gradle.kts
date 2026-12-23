@@ -23,3 +23,11 @@ tasks.withType<Test>().configureEach {
         if (result.exitValue != 0) throw GradleException(output.toString().trim())
     }
 }
+
+// Each test class runs in one of these JVMs, and each JVM has its own Postgres container. A class uses about one processor and two services,
+// so a quarter of the processors keeps the machine usable. The tests that measure time run one after the other.
+val forks = providers.gradleProperty("testForks").map(String::toInt)
+    .orElse(maxOf(1, Runtime.getRuntime().availableProcessors() / 4))
+tasks.withType<Test>().matching { it.name != "timingTest" }.configureEach {
+    maxParallelForks = forks.get()
+}

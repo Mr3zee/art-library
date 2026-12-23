@@ -51,7 +51,7 @@ class RestoreTest {
         fun with(files: Map<String, ByteArray>) = Backup(database, files)
     }
 
-    private inner class Server(var database: DatabaseConfig = TestPostgres.createDatabase()) {
+    private inner class Server(var database: DatabaseConfig = TestPostgres.createDatabase("federation")) {
         val keyFile: Path = directory.resolve("${counter++}").resolve("instance.key")
         val files get() = if (keyFile.parent.exists()) keyFile.parent.listDirectoryEntries().associate { it.name to it.readBytes() } else emptyMap()
 
@@ -306,7 +306,7 @@ class RestoreTest {
             assertEquals(2, server.command(*args.toTypedArray()).first)
         }
         // The configuration has the name in the command, and the database belongs to another instance.
-        val other = TestPostgres.createDatabase()
+        val other = TestPostgres.createDatabase("federation")
         TestFederation("b.example", database = other).close()
         server.database = other
         assertContains(server.command("new-identity", "a.example", "--confirm", id).second, "The database belongs to the domain b.example")
@@ -347,7 +347,7 @@ class RestoreTest {
     /** The service of an older version can run, so the command doesn't change its database. */
     @Test
     fun backupNeverMigratesTheDatabase() {
-        val server = Server()
+        val server = Server(TestPostgres.createDatabase())
         val version = { server.sql("SELECT max(version) FROM flyway_schema_history") }
         assertContains(server.command("backup-keys", directory.resolve("none").toString()).second, "nothing to save")
         assertEquals(listOf("f"), server.sql("SELECT to_regclass('flyway_schema_history') IS NOT NULL"))
@@ -398,7 +398,7 @@ class RestoreTest {
     /** The database of the version before the table for the replaced keys. */
     @Test
     fun anUpdateRemembersTheReplacedKeys() {
-        val server = Server()
+        val server = Server(TestPostgres.createDatabase())
         val (old, current) = List(2) { InstanceKey.generate() }
         server.migrate("4")
         server.write("INSERT INTO instance (domain, mode) VALUES ('a.example', 'OPEN')")
