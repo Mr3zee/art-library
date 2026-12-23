@@ -62,3 +62,5 @@ A maintenance round takes items from this list. See [Roadmap](roadmap.md#mainten
 | D-055 | The gateway had no limit for the number of requests of one source outside the routes with a password. | Gateway | C1 | Done. Requests without a valid session have a limit for each source. |
 | D-056 | `SourceAddresses` in `common.federation` and `TrustedProxies` in `common` have the same rules in two places. The federation port can use `TrustedProxies`. | Common | C1 | Open, after the work on the federation port |
 | D-057 | Only the log shows a wrong setup of the reverse proxy. The administrator view needs a field for it. No answer of the gateway for administrators exists yet, and `GET /instance` is public, so it must not have the field. | Gateway, contract | C1 | Open, with the administrator view |
+| D-090 | On the library card, a longer date such as "May 2024" pushes the rating numbers of its read to a second line. | Web | WP5b-2 | Open. The package L2 changes the date line and the stamp. |
+| D-091 | No test covers the rule that the slow frames of a hidden tab don't count for the quality level of the scene. | Web | WP5b-2 | Open |
