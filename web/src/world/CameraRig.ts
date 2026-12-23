@@ -23,6 +23,14 @@ export class CameraRig {
   private readonly y = new Spring(0, 0.1, tokens['motion.camera'])
   /** The height of the view in millimeters. */
   private readonly size = new Spring(0, 0.1, tokens['motion.camera'])
+  /** How far the camera is above its place in front of the bookcase, for a look at the desk. */
+  private readonly rise = new Spring(0, 0.1, tokens['motion.camera'])
+  /** The shift of the lens down, in halves of the window. It shows a lower part of the room without a turn of the camera. */
+  private readonly shift = new Spring(0, 0.0004, tokens['motion.camera'])
+  /** The camera stays in front of this place while the reader looks at the desk. */
+  private heldX: number | null = null
+  /** The furniture that the reader left for the desk. */
+  private leftX = 0
   private readonly motor: Motor
   private framing: Framing | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -49,11 +57,11 @@ export class CameraRig {
   }
 
   get isStill(): boolean {
-    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest
+    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest
   }
 
   get canPan(): boolean {
-    return (this.framing?.stops.length ?? 0) > 1
+    return this.heldX === null && (this.framing?.stops.length ?? 0) > 1
   }
 
   frame(framing: Framing) {
@@ -62,9 +70,9 @@ export class CameraRig {
     this.framing = framing
     this.camera.aspect = framing.width / framing.height
     // The user stays at the same furniture.
-    const x = before && before.stops.length > 1 && framing.stops.length === before.stops.length
+    const x = this.heldX ?? (before && before.stops.length > 1 && framing.stops.length === before.stops.length
       ? (framing.stops[before.stops.indexOf(nearestStop(before, this.x.target))] ?? this.x.target)
-      : nearestStop(framing, isFirst ? 0 : this.x.target)
+      : nearestStop(framing, isFirst ? 0 : this.x.target))
     const height = framing.height / framing.scale
     if (isFirst) {
       this.x.jump(x)
@@ -77,6 +85,25 @@ export class CameraRig {
       this.motor.start(this.step)
     }
     this.apply()
+  }
+
+  /**
+   * Looks at the desk, or at the library again.
+   *
+   * @param x the middle of the desk, or `null` for the library
+   * @param isInstant the room isn't visible yet, or the window has a new size
+   */
+  look(x: number | null, rise: number, shift: number, isInstant: boolean) {
+    clearTimeout(this.timer)
+    const goal = x ?? (this.framing && this.heldX !== null ? nearestStop(this.framing, this.leftX) : this.x.target)
+    if (x !== null && this.heldX === null) this.leftX = this.x.target
+    this.heldX = x
+    for (const [spring, value] of [[this.x, goal], [this.rise, rise], [this.shift, shift]] as const) {
+      if (isInstant) spring.jump(value)
+      else spring.aim(value)
+    }
+    if (isInstant) this.apply()
+    else this.motor.start(this.step)
   }
 
   panBy(distance: number) {
@@ -129,18 +156,25 @@ export class CameraRig {
     const isPanning = this.x.step(seconds)
     const isRising = this.y.step(seconds)
     const isZooming = this.size.step(seconds)
+    const isRisen = this.rise.step(seconds)
+    const isShifting = this.shift.step(seconds)
     this.apply()
-    const isMoving = isPanning || isRising || isZooming
+    const isMoving = isPanning || isRising || isZooming || isRisen || isShifting
     if (!isMoving) this.onStill()
     return isMoving
   }
 
   private apply() {
     const { x, y, distance } = this.view
-    this.camera.near = distance * 0.35
+    // The open drawer of the desk is the nearest thing.
+    this.camera.near = distance * 0.12
     this.camera.far = distance + 900
-    this.camera.position.set(x, y, distance)
+    this.camera.position.set(x, y + this.rise.value, distance)
     this.camera.updateProjectionMatrix()
+    if (this.shift.value !== 0) {
+      this.camera.projectionMatrix.elements[9] = this.shift.value
+      this.camera.projectionMatrixInverse.copy(this.camera.projectionMatrix).invert()
+    }
     this.camera.updateMatrixWorld()
     this.onMove()
   }

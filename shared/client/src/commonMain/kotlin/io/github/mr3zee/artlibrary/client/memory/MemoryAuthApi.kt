@@ -22,6 +22,7 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
     }
 
     override suspend fun register(request: RegisterRequest): Account = call {
+        state.failEntry()
         val userName = validateUserName(request.userName).orBadRequest()
         val password = validatePassword(request.password).orBadRequest()
         val displayName = validateDisplayName(request.displayName).orBadRequest()
@@ -47,6 +48,7 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
     }
 
     override suspend fun login(request: LoginRequest): Account = call {
+        state.failEntry()
         val account = state.accounts[request.userName]?.takeIf { it.password == request.password }
             ?: fail(401, ApiErrorCode.INVALID_CREDENTIALS, "The user name or the password is wrong.")
         state.signedIn = account

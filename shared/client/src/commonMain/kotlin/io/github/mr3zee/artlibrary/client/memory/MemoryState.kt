@@ -50,6 +50,16 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
     /** The account of the session, or `null` without a session. */
     var signedIn: MemoryAccount? = null
 
+    /** The next sign-in or registration fails with it. */
+    var nextEntryFailure: GatewayException? = null
+
+    fun failEntry() {
+        nextEntryFailure?.let { failure ->
+            nextEntryFailure = null
+            throw failure
+        }
+    }
+
     /** The editions that the lookup and the search find. */
     val sourceEditions: List<BookEdition> = (seedLibraryBooks + seedOtherBooks).map { it.toEdition() }
 

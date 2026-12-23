@@ -184,7 +184,7 @@ class ReaderCardViewModelTest {
         assertEquals(mapOf(ReaderField.USER_NAME to Messages.NAME_TAKEN), desk.form?.problems)
         desk.api.reject("register", apiError(429, ApiErrorCode.TOO_MANY_REQUESTS))
         desk.register("ann")
-        assertEquals(Messages.TOO_MANY_ATTEMPTS, desk.form?.problem?.text)
+        assertEquals(Messages.TOO_MANY_REGISTRATIONS, desk.form?.problem?.text)
         desk.api.reject("register", noConnection)
         desk.model.submit()
         assertEquals(Messages.ACCOUNT_UNCONFIRMED, desk.form?.problem?.text)

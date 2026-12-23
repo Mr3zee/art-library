@@ -2,9 +2,12 @@
 
 package io.github.mr3zee.artlibrary.client.js
 
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.session.SessionStore
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -31,15 +34,47 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param delayMillis the duration of each call in milliseconds
  * @param signedIn `false` starts without a session. Sign in with [getDemoUserName] and [getDemoPassword].
  * @param generatedBooks more than 0 creates a large library with this number of difficult books on the shelves
+ * @param registrationMode `OPEN`, `INVITE`, or `CLOSED`
+ * @param isNew the library has no accounts yet. The other parameters for the account have no effect then.
  */
 @JsExport
-fun createInMemoryGateway(delayMillis: Int = 0, signedIn: Boolean = true, generatedBooks: Int = 0): JsGateway =
-    JsGateway(InMemoryGateway(signedIn = signedIn, delay = delayMillis.milliseconds, generatedBooks = generatedBooks))
+fun createInMemoryGateway(
+    delayMillis: Int = 0,
+    signedIn: Boolean = true,
+    generatedBooks: Int = 0,
+    registrationMode: String = RegistrationMode.OPEN.name,
+    isNew: Boolean = false,
+): JsGateway = JsGateway(
+    InMemoryGateway(
+        seed = if (isNew) MemorySeed.EMPTY else MemorySeed.DEMO,
+        signedIn = signedIn,
+        registrationMode = RegistrationMode.valueOf(registrationMode),
+        delay = delayMillis.milliseconds,
+        generatedBooks = generatedBooks,
+    ),
+)
 
 /** The next change of the library fails as if the server had a problem. Only a gateway of [createInMemoryGateway] can do it. */
 @JsExport
 fun failNextChange(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.failNextChange()
+}
+
+/**
+ * The next sign-in or registration fails. Only a gateway of [createInMemoryGateway] can do it.
+ *
+ * @param status the HTTP status, or `null` for a server that doesn't answer
+ * @param code a value of `ApiErrorCode`, or `null`
+ */
+@JsExport
+fun failNextEntry(gateway: JsGateway, status: Int?, code: String?) {
+    (gateway.api as? InMemoryGateway)?.failNextEntry(status, code?.let(ApiErrorCode::valueOf))
+}
+
+/** The session ends without a sign-out, and the next call finds it. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun endSession(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.endSession()
 }
 
 @JsExport

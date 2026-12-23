@@ -255,7 +255,11 @@ class ReaderCardViewModel(
 
             ApiErrorCode.USER_NAME_TAKEN -> show(ReaderField.USER_NAME, Messages.NAME_TAKEN)
             ApiErrorCode.WRONG_PASSWORD -> show(ReaderField.CURRENT_PASSWORD, Messages.WRONG_PASSWORD)
-            ApiErrorCode.TOO_MANY_REQUESTS -> show(Problem(ProblemKind.TOO_MANY_REQUESTS, Messages.TOO_MANY_ATTEMPTS))
+            ApiErrorCode.TOO_MANY_REQUESTS -> {
+                val text = if (form.kind == ReaderFormKind.REGISTER) Messages.TOO_MANY_REGISTRATIONS else Messages.TOO_MANY_ATTEMPTS
+                show(Problem(ProblemKind.TOO_MANY_REQUESTS, text))
+            }
+
             // The mode of the instance changed after the card asked for it, so the form can need another field.
             ApiErrorCode.INVALID_INVITE, ApiErrorCode.REGISTRATION_CLOSED -> {
                 val isInvite = code == ApiErrorCode.INVALID_INVITE
