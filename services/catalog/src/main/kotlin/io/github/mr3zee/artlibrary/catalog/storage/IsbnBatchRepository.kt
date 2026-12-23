@@ -51,6 +51,8 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
      *
      * Returns the job of [accountId] with the same [key] when it exists, and `null` when a limit is reached.
      *
+     * @param missingCovers the editions in [found] that need a cover. They get into the queue for covers together with the
+     * job, so a reader never sees the job without them. Without a new job, the queue doesn't change.
      * @param expired the jobs that started at this time or before don't count
      */
     suspend fun create(
@@ -58,6 +60,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
         key: String?,
         isbns: List<String>,
         found: Map<String, UUID>,
+        missingCovers: List<UUID>,
         source: EditionSource,
         now: Instant,
         expired: Instant,
@@ -79,6 +82,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
         }
         val old = stored.drop(limits.keptPerAccount - 1).filter { it !in running }
         IsbnBatches.deleteWhere { id inList old }
+        if (missingCovers.isNotEmpty()) insertCoverDownloads(missingCovers)
 
         val batch = UUID.randomUUID()
         IsbnBatches.insert {

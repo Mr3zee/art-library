@@ -16,11 +16,7 @@ internal class CoverDownloadRepository(private val database: ServiceDatabase) {
     /** An edition that waits already keeps its place. */
     suspend fun add(editionIds: List<UUID>) {
         if (editionIds.isEmpty()) return
-        database.write {
-            CoverDownloads.batchInsert(editionIds, ignore = true, shouldReturnGeneratedValues = false) {
-                this[CoverDownloads.editionId] = it
-            }
-        }
+        database.write { insertCoverDownloads(editionIds) }
     }
 
     suspend fun next(): StoredEdition? = database.query {
@@ -39,5 +35,12 @@ internal class CoverDownloadRepository(private val database: ServiceDatabase) {
             CoverDownloads.update({ CoverDownloads.editionId eq editionId }) { it[attempts] = attempts + 1 }
             CoverDownloads.deleteWhere { attempts greaterEq maxAttempts }
         }
+    }
+}
+
+/** Call it in a transaction. Two transactions insert in the same order, so they can't block each other. */
+internal fun insertCoverDownloads(editionIds: List<UUID>) {
+    CoverDownloads.batchInsert(editionIds.sorted(), ignore = true, shouldReturnGeneratedValues = false) {
+        this[CoverDownloads.editionId] = it
     }
 }

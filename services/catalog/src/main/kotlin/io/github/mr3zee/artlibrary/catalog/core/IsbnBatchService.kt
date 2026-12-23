@@ -62,13 +62,14 @@ internal class IsbnBatchService(
         }.distinct()
 
         val stored = editions.findAllByIsbn(isbns)
-        // Before the job, so that a job never looks complete while a cover is missing.
-        covers.add(stored.values)
         val now = clock.now()
-        val id = batches.create(accountId, clientKey, isbns, stored.ids(), sources.first().source, now, expired = now - LIFETIME)
-            ?: throw CatalogException(
+        val id = batches.create(
+            accountId, clientKey, isbns, stored.ids(), stored.values.withMissingCover(), sources.first().source, now,
+            expired = now - LIFETIME,
+        ) ?: throw CatalogException(
                 Kind.BUSY, "Too many lists of ISBNs are in progress. Try again when one of them is ready.",
             )
+        covers.wake()
         queues.first().loop.wake()
         return get(id.toString(), accountId)
     }
