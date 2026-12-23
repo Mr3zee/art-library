@@ -23,6 +23,10 @@ class JsUndoViewModel internal constructor(private val model: UndoViewModel) :
         model.removeBook(itemId)
     }
 
+    fun takeBack(itemId: String) {
+        model.takeBack(itemId)
+    }
+
     fun undo() {
         model.undo()
     }

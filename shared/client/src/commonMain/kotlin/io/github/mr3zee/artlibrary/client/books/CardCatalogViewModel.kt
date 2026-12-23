@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -35,11 +36,15 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The drawer of the card catalog, where the user adds a book.
@@ -68,7 +73,10 @@ class CardCatalogViewModel(
      */
     private var readerScope = newReaderScope()
 
-    private var isListStopping = false
+    private val isListStopping = MutableStateFlow(false)
+
+    /** The job of the server for the list, or `null` before its start and after its end. */
+    private var job: BatchJob? = null
     private var draftOwner = drafts.owner
 
     init {
@@ -99,6 +107,7 @@ class CardCatalogViewModel(
         draftOwner = drafts.owner
         readerScope.cancel()
         readerScope = newReaderScope()
+        job = null
         mutableState.value = CardCatalogState()
     }
 
@@ -402,105 +411,188 @@ class CardCatalogViewModel(
     }
 
     /**
-     * Adds many books. The text has one ISBN in each line, or commas or semicolons between the ISBNs. The app sends one request at a time, because the book sources limit the
-     * number of requests. The list stops when the sources don't answer, and [continueList] goes on.
+     * Adds many books. The text has one ISBN in each line, or commas or semicolons between the ISBNs. The server looks for
+     * all of them in one job, and each found book goes to its place, one after the other. The list stops when the server
+     * doesn't answer, and [continueList] goes on.
      */
     fun addList(text: String, place: ItemPlace) {
         if (state.value.list?.isRunning == true) return
         val lines = readIsbnLines(text).map { ListLine(it) }
         if (lines.isEmpty()) return
+        job = null
         update { it.copy(list = IsbnList(lines, place, isRunning = false)) }
         continueList()
     }
 
     fun continueList() {
         val list = state.value.list ?: return
-        if (list.isRunning) {
-            isListStopping = false
-            return
-        }
-        if (list.lines.none { it.state == LineState.WAITING }) return
-        isListStopping = false
+        isListStopping.value = false
+        if (list.isRunning || list.lines.none { it.state == LineState.WAITING }) return
         update { it.copy(list = list.copy(isRunning = true, problem = null)) }
         readerScope.launch {
+            checkLines()
             var problem: Problem? = null
-            while (problem == null && !isListStopping) {
-                val index = state.value.list?.lines.orEmpty().indexOfFirst { it.state == LineState.WAITING }
-                if (index < 0) break
-                problem = addLine(index, list.place)
-            }
+            while (problem == null && !isListStopping.value && openIsbns().isNotEmpty()) problem = runJob(list.place)
+            if (isListStopping.value) cancelJob()
+            changeLines { if (it.state == LineState.RUNNING) it.copy(state = LineState.WAITING) else it }
             changeList { it.copy(isRunning = false, problem = problem) }
         }
     }
 
-    /** Stops the list after the line that runs now. */
+    /** Stops the list after the book that goes to its place now. */
     fun stopList() {
-        isListStopping = true
+        isListStopping.value = true
     }
 
     fun forgetList() {
-        if (state.value.list?.isRunning != true) update { it.copy(list = null) }
+        if (state.value.list?.isRunning == true) return
+        job = null
+        update { it.copy(list = null) }
     }
 
-    /** Returns the reason to stop the list, or `null` when the next line can start. */
-    private suspend fun addLine(index: Int, place: ItemPlace): Problem? {
-        fun finish(state: LineState, note: String?) = changeList { list ->
-            list.copy(lines = list.lines.mapIndexed { i, line -> if (i == index) line.copy(state = state, note = note) else line })
-        }
+    /** The lines that need no lookup get their results. */
+    private fun checkLines() = changeLines { line ->
+        if (line.state != LineState.WAITING) return@changeLines line
+        when (val meaning = readCatalogText(line.text)) {
+            is CatalogText.Isbn -> store.state.value.library?.ownedBook { it.isbn13 == meaning.isbn.value }
+                ?.let { line.copy(state = LineState.OWNED, note = it.text) } ?: line
 
-        val isbn = when (val meaning = readCatalogText(state.value.list?.lines?.get(index)?.text.orEmpty())) {
-            is CatalogText.Isbn -> meaning.isbn.value
-            is CatalogText.WrongIsbn -> {
-                finish(LineState.FAILED, meaning.error.message)
-                return null
-            }
-
-            else -> {
-                finish(LineState.FAILED, Messages.ONLY_ISBN_IN_LIST)
-                return null
-            }
+            is CatalogText.WrongIsbn -> line.copy(state = LineState.FAILED, note = meaning.error.message)
+            else -> line.copy(state = LineState.FAILED, note = Messages.ONLY_ISBN_IN_LIST)
         }
-        finish(LineState.RUNNING, note = null)
-        store.state.value.library?.ownedBook { it.isbn13 == isbn }?.let {
-            finish(LineState.OWNED, it.text)
+    }
+
+    private fun ListLine.isbn(): String? = (readCatalogText(text) as? CatalogText.Isbn)?.isbn?.value
+
+    private fun openIsbns(): List<String> = state.value.list?.lines.orEmpty()
+        .filter { it.state == LineState.WAITING || it.state == LineState.RUNNING }.mapNotNull { it.isbn() }.distinct()
+
+    /**
+     * Follows one job of the server until its end. After a failure, the next call goes on with the same job: the key finds
+     * it also when the answer to its start is lost.
+     *
+     * @return the reason to stop the list, or `null` when the next job can start
+     */
+    private suspend fun runJob(place: ItemPlace): Problem? {
+        val current = job ?: BatchJob(openIsbns().take(BookLimits.BATCH_MAX_ISBNS)).also { job = it }
+        val isbns = current.isbns.toSet()
+        try {
+            if (current.id == null) current.receive(books.startBatch(current.isbns, current.key))
+            changeLines { if (it.state == LineState.WAITING && it.isbn() in isbns) it.copy(state = LineState.RUNNING) else it }
+            while (!isListStopping.value) {
+                val count = addedCount()
+                addFound(current, place)?.let { return it }
+                if (isListStopping.value) break
+                if (!current.isRunning) {
+                    // A newer server can have results that this client doesn't know.
+                    changeLines { if (it.state == LineState.RUNNING) it.copy(state = LineState.FAILED, note = Messages.SOURCES_SKIPPED) else it }
+                    job = null
+                    if (!current.coversSettled) readerScope.launch { followCovers(current) }
+                    break
+                }
+                // The new books took their time, so the server can have more results already.
+                if (addedCount() == count) withTimeoutOrNull(BATCH_PAUSE) { isListStopping.first { it } }
+                if (!isListStopping.value) current.receive(books.getBatch(checkNotNull(current.id), current.cursor))
+            }
+            return null
+        } catch (e: GatewayException) {
+            currentCoroutineContext().ensureActive()
+            val problem = e.toSourceProblem(Messages.NO_BOOK_WITH_ISBN)
+            // The server forgets a job after a day. A new one finds the rest.
+            if (problem.kind != ProblemKind.NOT_FOUND || current.id == null) return problem
+            job = null
             return null
         }
-        val edition = try {
-            books.lookup(isbn)
-        } catch (e: GatewayException) {
-            return endLine(e.toSourceProblem(Messages.NO_BOOK_WITH_ISBN), ::finish)
+    }
+
+    private fun addedCount() = state.value.list?.lines.orEmpty().count { it.state == LineState.ADDED }
+
+    private suspend fun cancelJob() {
+        val id = job?.id
+        job = null
+        if (id == null) return
+        try {
+            books.cancelBatch(id)
+        } catch (_: GatewayException) {
+            // The job ends by itself, and nobody reads its results.
         }
+    }
+
+    /** Adds the found books in the order of their lines. Returns the reason to stop the list, or `null`. */
+    private suspend fun addFound(job: BatchJob, place: ItemPlace): Problem? {
+        for (index in state.value.list?.lines.orEmpty().indices) {
+            if (isListStopping.value) return null
+            val line = state.value.list?.lines?.getOrNull(index) ?: return null
+            if (line.state != LineState.RUNNING) continue
+            val result = line.isbn()?.let { job.results[it] } ?: continue
+            val edition = result.edition
+            when {
+                result.state == BookBatchResultState.FOUND && edition != null ->
+                    addEdition(index, edition, place)?.let { return it }
+
+                result.state == BookBatchResultState.NOT_FOUND -> finishLine(index, LineState.FAILED, Messages.NO_BOOK_WITH_ISBN)
+                result.state == BookBatchResultState.UNAVAILABLE -> finishLine(index, LineState.FAILED, Messages.SOURCES_SKIPPED)
+            }
+        }
+        return null
+    }
+
+    /** Returns the reason to stop the list, or `null` when the next book can come. */
+    private suspend fun addEdition(index: Int, edition: BookEdition, place: ItemPlace): Problem? {
         fun owned(): OwnedBook? = store.state.value.library?.owned { it == edition.id }
         owned()?.let {
-            finish(LineState.OWNED, it.text)
+            finishLine(index, LineState.OWNED, it.text)
             return null
         }
         waitForUndo()
+        if (isListStopping.value) return null
         val problem = add(edition, ItemTarget(place, Int.MAX_VALUE))
         if (problem == null) {
-            finish(LineState.ADDED, edition.title)
+            finishLine(index, LineState.ADDED, edition.title)
             return null
         }
         // Another device can have added the book since the last load.
-        val other = owned() ?: return endLine(problem, ::finish)
-        finish(LineState.OWNED, other.text)
+        owned()?.let {
+            finishLine(index, LineState.OWNED, it.text)
+            return null
+        }
+        // A problem with the services stops the list, and the line waits. Another problem ends only the line.
+        if (problem.kind in STOPS_LIST || problem.text == Messages.SHELF_IS_GONE) return problem
+        finishLine(index, LineState.FAILED, problem.text)
         return null
+    }
+
+    /** The covers of a job come long after its books. The room gets each new cover without a new load of the library. */
+    private suspend fun followCovers(job: BatchJob) {
+        var failures = 0
+        while (!job.coversSettled && failures < MAX_COVER_FAILURES) {
+            delay(COVER_PAUSE)
+            try {
+                val batch = books.getBatch(checkNotNull(job.id), job.cursor)
+                job.receive(batch)
+                store.replaceEditions(batch.results.mapNotNull { it.edition })
+                failures = 0
+            } catch (e: GatewayException) {
+                currentCoroutineContext().ensureActive()
+                if (e.toProblem().kind == ProblemKind.NOT_FOUND) return
+                failures++
+            }
+        }
     }
 
     /** A change of the library ends the time to undo the last removal, and the user didn't make this change just now. */
     private suspend fun waitForUndo() {
         if (undo.state.value.slip == null) return
         changeList { it.copy(waitsForUndo = true) }
-        undo.state.first { it.slip == null }
+        combine(undo.state, isListStopping) { undo, isStopping -> undo.slip == null || isStopping }.first { it }
         changeList { it.copy(waitsForUndo = false) }
     }
 
-    /** A problem with the services stops the list, and the line waits. Another problem ends only the line. */
-    private fun endLine(problem: Problem, finish: (LineState, String?) -> Unit): Problem? {
-        val stops = problem.kind in STOPS_LIST || problem.text == Messages.SHELF_IS_GONE
-        if (stops) finish(LineState.WAITING, null) else finish(LineState.FAILED, problem.text)
-        return problem.takeIf { stops }
+    private fun finishLine(index: Int, state: LineState, note: String) = changeList { list ->
+        list.copy(lines = list.lines.mapIndexed { i, line -> if (i == index) line.copy(state = state, note = note) else line })
     }
+
+    private fun changeLines(change: (ListLine) -> ListLine) = changeList { it.copy(lines = it.lines.map(change)) }
 
     private fun changeList(change: (IsbnList) -> IsbnList) {
         update { state -> state.copy(list = state.list?.let(change)) }
@@ -552,6 +644,11 @@ class CardCatalogViewModel(
     companion object {
         /** [submit] also searches for a shorter text. */
         const val MIN_SEARCH_LENGTH = 3
+
+        /** The contract of `getBatch` asks for these pauses. */
+        private val BATCH_PAUSE = 2.seconds
+        private val COVER_PAUSE = 10.seconds
+        private const val MAX_COVER_FAILURES = 5
 
         private val MANUAL_HELPS = setOf(ProblemKind.NOT_FOUND, ProblemKind.UNAVAILABLE, ProblemKind.TOO_MANY_REQUESTS)
         private val STOPS_LIST = setOf(

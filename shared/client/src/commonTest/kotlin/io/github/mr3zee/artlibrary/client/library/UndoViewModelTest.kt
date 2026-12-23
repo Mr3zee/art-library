@@ -19,6 +19,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -76,6 +77,31 @@ class UndoViewModelTest {
         room.model.finish()
         assertTrue(book !in server.library.getLibrary().cart)
         assertNull(room.slip)
+    }
+
+    @Test
+    fun takesANewBookBackAtOnce() = runTest {
+        val room = Room(this).load()
+        val book = saved()[0]
+        val gate = api.stop("removeItem")
+        room.model.takeBack(book)
+        assertFalse(book in room.ids())
+        assertNull(room.slip)
+        gate.complete(Unit)
+        runCurrent()
+        assertFalse(book in saved())
+        assertNull(room.problem)
+    }
+
+    @Test
+    fun aRejectedTakeBackShowsTheBookAndTheReason() = runTest {
+        val room = Room(this).load()
+        val book = saved()[0]
+        api.reject("removeItem", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        room.model.takeBack(book)
+        runCurrent()
+        assertTrue(book in room.ids())
+        assertNotNull(room.problem)
     }
 
     @Test

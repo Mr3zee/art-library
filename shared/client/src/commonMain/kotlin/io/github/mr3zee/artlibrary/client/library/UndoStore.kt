@@ -105,6 +105,22 @@ class UndoStore(
         }
     }
 
+    /** Takes a book back that the user added a moment ago. The server gets this removal at once. */
+    fun takeBack(itemId: String) {
+        val reader = reader
+        scope.launch {
+            val problem = library.save(
+                preview = { it.withoutItem(itemId) },
+                send = { removeItem(itemId) },
+                isSaved = { it.item(itemId) == null },
+            )
+            val isGone = library.state.value.library?.item(itemId) == null
+            if (problem != null && !isGone && reader == this@UndoStore.reader) {
+                mutableState.value = state.value.copy(problem = problem)
+            }
+        }
+    }
+
     /** Brings the last removed object back. */
     fun undo() {
         last?.let(library::undo)

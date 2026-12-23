@@ -100,7 +100,7 @@ sealed interface CoverState {
 enum class CoverFailure { EMPTY, TOO_LARGE, NOT_AN_IMAGE, SERVER_BUSY, OTHER }
 
 /**
- * A list of ISBNs. The app looks up one line at a time.
+ * A list of ISBNs. The server looks for all of them, and the books come one at a time.
  *
  * @property waitsForUndo the next book waits, because a new book ends the time to undo the last removal
  * @property problem the reason why the list stopped before its end. The user can continue it.
@@ -116,6 +116,7 @@ data class IsbnList(
 /** @property note the title of the book, or the reason why the line has no new book */
 data class ListLine(val text: String, val state: LineState = LineState.WAITING, val note: String? = null)
 
+/** `RUNNING`: the server looks for the book, or the book goes to its place. */
 enum class LineState { WAITING, RUNNING, ADDED, OWNED, FAILED }
 
 internal fun Library.ownedBook(isSame: (BookEdition) -> Boolean): OwnedBook? {

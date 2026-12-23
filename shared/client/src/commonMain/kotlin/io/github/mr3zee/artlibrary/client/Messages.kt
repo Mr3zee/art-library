@@ -35,6 +35,7 @@ internal object Messages {
     const val NO_BOOK_WITH_ISBN = "No book with this ISBN was found. You can write the card by hand."
     const val NO_BOOK_WITH_TEXT = "No book was found. You can write the card by hand."
     const val SOURCES_UNAVAILABLE = "The book catalogs don't answer now. Try again later."
+    const val SOURCES_SKIPPED = "The book catalogs didn't answer for this ISBN. Try it again later."
     const val TOO_MANY_LOOKUPS = "The book catalogs need a pause. Try again later."
     const val NO_CARD = "This card isn't in the drawer any more. Search again."
     const val NO_BOOK_IN_HAND = "Take a book out of the drawer first."
