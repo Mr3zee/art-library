@@ -936,6 +936,14 @@ Frames:
   the large one.
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
   The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
+- All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
+  computer shows a motion in fewer frames, and it still shows all of it (P-103).
+- A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
+  `findWebGl.ts` finds it by the name of the renderer. Then the canvas has no antialiasing, which is more than a half of the
+  time of a frame, the duster has fewer and wider plumes, and the quality control starts at its last level: the shadows of a
+  motion are new only in each third frame. A graphics card that draws less than 10 frames in a second gets the last level
+  after 6 frames. At this level, the picture at rest comes after a pause of one second and has one pixel for one CSS pixel.
+- `drawOrder.ts` draws the near things first, and the wall last, so a graphics card computes no light for a hidden wall.
 
 Ways of the books (P-089):
 

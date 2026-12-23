@@ -87,7 +87,7 @@ jobs:
   build:
     needs: dependencies
     runs-on: ubuntu-latest
-    # The browser draws the room without a graphics card, which needs more than ten minutes.
+    # The browser draws the room without a graphics card, which needs some minutes.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -155,9 +155,22 @@ jobs:
         working-directory: web
         run: pnpm exec playwright install --with-deps chromium
 
+      # Two tests at the same time. The end of the log and the summary of the run name each failed test.
       - name: Test the room with 2,000 books
+        id: room
         working-directory: web
         run: pnpm test:scale --project=chromium
+
+      # Open a trace with `pnpm exec playwright show-trace <trace.zip>`.
+      - name: Upload the traces of the failed room tests
+        if: ${{ !cancelled() && steps.room.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-test-traces
+          path: web/node_modules/.scale/results/
+          # The name of the directory starts with a dot.
+          include-hidden-files: true
+          if-no-files-found: ignore
 
       # At the end, so that a failure doesn't hide the results of the web app.
       - name: Run the slow tests

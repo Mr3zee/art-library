@@ -18,7 +18,7 @@ async function measureFrame(url: string): Promise<number> {
     const page = await browser.newPage({ viewport: { width: 1150, height: 650 }, deviceScaleFactor: 0.5 })
     page.setDefaultTimeout(MAX_WAIT_MS)
     await page.addInitScript(silence)
-    await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
+    await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
     await page.goto(`${url}/?books=2000`)
     await page.waitForFunction(() => 'room' in window && window.room.books.length > 0 && window.room.isSettled)
     return await page.evaluate(async (count) => {

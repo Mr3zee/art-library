@@ -32,9 +32,15 @@ With demo data, the parameter `books` of the address creates a large library wit
 The browser tests:
 
 - `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure times or frames, and they run one
-  after the other. All others run at the same time, 6 by default. `SCALE_WORKERS` changes the number.
-- Each run builds the app and serves it on its own free port. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that
-  runs already.
+  after the other. All others run at the same time, 6 by default, and in the CI a half of the processors. `SCALE_WORKERS`
+  changes the number.
+- Each run builds the app one time and serves it on its own free port for both parts. `SCALE_PORT` sets a fixed port.
+  `SCALE_URL` uses a server that runs already.
+- At the end, the run prints each failed test with its place, its time, and its first error lines, and the slowest tests.
+- The CI has no graphics card: Chromium computes each pixel with the processor (SwiftShader). At the start, `scale/speed.ts`
+  measures the time of one frame of a motion there, and the limits of the waits have a number of these frames. In the CI, a
+  failed test keeps a trace, and the run has the traces as the artifact `room-test-traces`.
+- To run the tests as the CI does, set `CI=1`, for example in a Linux container with two processors.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
 - There are no retries. A test that fails sometimes is a failure: find the cause with `pnpm test:repeat`.
 

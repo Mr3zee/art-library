@@ -1,7 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { CARD_ARGS, SOFTWARE_ARGS } from './scripts/browserArgs.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
-import { freePort } from './scripts/serveRoom.ts'
+import { freePort, HOST } from './scripts/serveRoom.ts'
 
 /** A server that runs already. `scripts/scale.ts` starts one for all parts of its run. Without it, the tests build the app. */
 const url = process.env['SCALE_URL']
@@ -46,7 +46,7 @@ export default defineConfig({
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
   // Without a limit, a click on a missing element waits until the time of the whole test ends.
-  use: { actionTimeout: within(30_000, 40), baseURL: url ?? `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 }, trace: isSoftware ? { mode: 'retain-on-failure', screenshots: false } : 'off' },
+  use: { actionTimeout: within(30_000, 40), baseURL: url ?? `http://${HOST}:${String(PORT)}`, viewport: { width: 1150, height: 650 }, trace: isSoftware ? { mode: 'retain-on-failure', screenshots: false } : 'off' },
   projects: [
     // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
     { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
@@ -67,9 +67,9 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: `node_modules/.bin/vite build --outDir node_modules/.scale/app --emptyOutDir && node_modules/.bin/vite preview --outDir node_modules/.scale/app --port ${String(PORT)} --strictPort`,
+          command: `node_modules/.bin/vite build --outDir node_modules/.scale/app --emptyOutDir && node_modules/.bin/vite preview --outDir node_modules/.scale/app --host ${HOST} --port ${String(PORT)} --strictPort`,
           env: { VITE_GATEWAY: 'demo' },
-          port: PORT,
+          url: `http://${HOST}:${String(PORT)}`,
           reuseExistingServer: false,
           timeout: 120_000,
         },
