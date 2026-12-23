@@ -4,6 +4,10 @@ import { nearestStop, type Framing } from './framing.ts'
 import { Spring, type Motor } from './springs.ts'
 
 const REST_MS = 170
+/** A finger that waited longer has no speed anymore. */
+const FINGER_MS = 80
+/** The camera goes on after a flick as far as the finger would come in this time, in seconds. */
+const GLIDE = 0.4
 const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 
 /**
@@ -13,14 +17,18 @@ const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 export class CameraRig {
   /** `manual` stops React Three Fiber from changing the aspect ratio. */
   readonly camera = Object.assign(new PerspectiveCamera(tokens['scene.lens']), { manual: true })
-  private readonly x = new Spring(0, 0.02, tokens['motion.camera'])
-  private readonly y = new Spring(0, 0.02, tokens['motion.camera'])
+  private readonly x = new Spring(0, 0.1, tokens['motion.camera'])
+  private readonly y = new Spring(0, 0.1, tokens['motion.camera'])
   /** The height of the view in millimeters. */
-  private readonly size = new Spring(0, 0.02, tokens['motion.camera'])
+  private readonly size = new Spring(0, 0.1, tokens['motion.camera'])
   private readonly motor: Motor
   private framing: Framing | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
+  private fingerSpeed = 0
+  private fingerAt = 0
   onMove: () => void = () => undefined
+  /** Called when the camera comes to rest. */
+  onStill: () => void = () => undefined
 
   constructor(motor: Motor) {
     this.motor = motor
@@ -74,6 +82,27 @@ export class CameraRig {
     this.timer = setTimeout(this.settle, REST_MS)
   }
 
+  /** A finger moves the camera and holds it. */
+  follow(distance: number) {
+    if (!this.framing || !this.canPan) return
+    const { stops } = this.framing
+    clearTimeout(this.timer)
+    const now = performance.now()
+    const x = Math.max(stops[0] ?? 0, Math.min(stops.at(-1) ?? 0, this.x.value + distance))
+    this.fingerSpeed = now > this.fingerAt ? (x - this.x.value) / ((now - this.fingerAt) / 1000) : this.fingerSpeed
+    this.fingerAt = now
+    this.x.jump(x)
+    this.motor.start(this.step)
+  }
+
+  /** The finger lets the camera go. A flick goes on to the next stop. */
+  release() {
+    if (!this.framing) return
+    const speed = performance.now() - this.fingerAt < FINGER_MS ? this.fingerSpeed : 0
+    this.x.aim(nearestStop(this.framing, this.x.value + speed * GLIDE))
+    this.motor.start(this.step)
+  }
+
   /** Moves the camera when a place isn't in the view. */
   reveal(left: number, right: number) {
     if (!this.framing || !this.canPan) return
@@ -95,7 +124,9 @@ export class CameraRig {
     const isRising = this.y.step(seconds)
     const isZooming = this.size.step(seconds)
     this.apply()
-    return isPanning || isRising || isZooming
+    const isMoving = isPanning || isRising || isZooming
+    if (!isMoving) this.onStill()
+    return isMoving
   }
 
   private apply() {

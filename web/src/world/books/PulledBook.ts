@@ -18,7 +18,8 @@ import { playSound } from '../../sound/player.ts'
 import type { CameraRig } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { HEAD_STIFFNESS, ribbonPlace, type BookField } from './BookField.ts'
+import type { BookField } from './BookField.ts'
+import { HEAD_STIFFNESS, ribbonPlace } from './BookInstances.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
 import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
 import { CoverPicture } from './coverPicture.ts'
@@ -296,7 +297,7 @@ export class PulledBook {
     if (picture.isMissing) this.motor.start(this.awaitCover)
 
     const color = clothColor(book, new Color())
-    const cell = this.atlas.request(book)
+    const cell = this.atlas.find(book)
     const variation = book.variation / 10_000
     const single = (geometry: BufferGeometry, own: Material, size: readonly [number, number, number], traits: readonly number[], tone = color) => {
       const mesh = new InstancedMesh(geometry, own, 1)
@@ -315,7 +316,7 @@ export class PulledBook {
       const geometry = createCase(binding, part)
       geometry.setAttribute('atlasRect', new InstancedBufferAttribute(new Float32Array(cell?.isPainted ? cell.rect : [0, 0, 0, 0]), 4))
       geometry.setAttribute('coverRect', new InstancedBufferAttribute(new Float32Array([0, 1, 1, -1]), 4))
-      geometry.setAttribute('coverShare', new InstancedBufferAttribute(new Float32Array([1]), 1))
+      geometry.setAttribute('shares', new InstancedBufferAttribute(new Float32Array([1, 1]), 2))
       return single(geometry, material, [thickness, height, width], [variation, wearOf(book), isGilded(book) ? 1 : 0, 2])
     }
     group.add(coverPart('without-front'))

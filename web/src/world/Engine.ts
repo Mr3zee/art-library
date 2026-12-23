@@ -3,7 +3,9 @@ import { Group, Mesh, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeo
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
-import { AREAS, BookField, type Area, type Place } from './books/BookField.ts'
+import type { Area, Place } from './books/Actor.ts'
+import { BookField } from './books/BookField.ts'
+import { AREAS } from './books/Boards.ts'
 import { CoverShelf } from './books/CoverShelf.ts'
 import { PulledBook } from './books/PulledBook.ts'
 import { SpineAtlas } from './books/SpineAtlas.ts'
@@ -11,21 +13,15 @@ import { forgetWidths } from './books/spineLayout.ts'
 import { CameraRig } from './CameraRig.ts'
 import type { Framing } from './framing.ts'
 import { createMaterials } from './materials/materials.ts'
-import { BellObject } from './objects/BellObject.ts'
-import { CatalogDrawers } from './objects/CatalogDrawers.ts'
-import { DusterObject } from './objects/DusterObject.ts'
 import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
-import type { Hotspot, ObjectName } from './objects/Hotspot.ts'
-import { LampObject } from './objects/LampObject.ts'
-import { LeverObject } from './objects/LeverObject.ts'
-import { CartSign, PinnedNote } from './objects/PaperSigns.ts'
-import { CabinetDoors, ShelfLabels } from './objects/ShelfFittings.ts'
+import { createBodies, type Bodies } from './objects/index.ts'
+import type { Body, Item, RoomItem } from './objects/RoomObject.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor } from './springs.ts'
 import { Travel } from './Travel.ts'
 
-export type Target = { kind: 'book'; place: Place } | { kind: 'object'; hotspot: Hotspot }
+export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
 
 export interface EngineListeners {
   onRead: (isReading: boolean) => void
@@ -59,16 +55,9 @@ export class Engine {
   readonly covers: CoverShelf
   readonly field: BookField
   readonly pulled: PulledBook
-  readonly lamp: LampObject
-  readonly bell: BellObject
-  readonly duster: DusterObject
-  readonly drawers: CatalogDrawers
-  readonly sign: CartSign
-  readonly note: PinnedNote
-  readonly labels: ShelfLabels
-  private readonly doors: CabinetDoors
+  /** The 3D parts of the objects. See `objects/index.ts`. */
+  readonly objects: Bodies
   readonly travels: Record<Area, Travel>
-  readonly levers: Record<Area, LeverObject>
   private readonly root = new Group()
   private readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
   private readonly focusLine: Mesh
@@ -84,13 +73,17 @@ export class Engine {
   cart: CartPlan
   plan: Shelving = { sections: [], ends: [], rows: 0 }
   private view: BookcaseView | null = null
-  private hovered: Hotspot | null = null
+  private items: readonly Item[] = []
+  private hovered: Item | null = null
   private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
   private waitingId: string | null = null
   /** Called when the room is complete on the screen. */
   onShown: () => void = () => undefined
+  /** Called in each frame in which the boards or the camera move, and when they come to rest. */
+  onShift: () => void = () => undefined
+  onStill: () => void = () => undefined
   private onFrameTime: ((milliseconds: number) => void) | null = null
   private wasMoving = false
   /** The number of the frames since the start. */
@@ -108,34 +101,27 @@ export class Engine {
     this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row)
     this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
     this.cart = planCart(1, room, tokens)
-    this.lamp = new LampObject(materials, room, this.motor)
-    this.bell = new BellObject(materials, room, this.motor)
-    this.duster = new DusterObject(materials, room, this.motor)
-    this.drawers = new CatalogDrawers(materials, room, this.motor)
-    this.sign = new CartSign(materials, room, this.cart, this.motor)
-    this.note = new PinnedNote(materials, room, this.motor)
-    this.labels = new ShelfLabels(materials, room, this.motor)
-    this.doors = new CabinetDoors(materials, room, this.motor)
-
     const loadPictures = this.covers.onReady
     this.covers.onReady = () => {
       loadPictures()
       this.pulled.coversChanged()
     }
     const changed = this.changeShadows
-    for (const each of [this.field, this.pulled, this.bell, this.duster, this.drawers, this.sign, this.note, this.labels, this.doors]) {
-      if ('onChange' in each) each.onChange = changed
-      else each.onMove = changed
-    }
-    this.lamp.onLight = changed
+    this.field.onChange = changed
+    this.pulled.onChange = changed
     this.rig.onMove = () => {
       this.pulled.place()
-      this.changeView()
+      this.motor.redraw()
+      this.onShift()
+    }
+    this.rig.onStill = () => {
+      this.onStill()
     }
     const travel = (area: Area) =>
       new Travel(this.motor, tokens['motion.shelf'].duration, () => {
         this.applyScroll(area)
-        this.levers[area].follow()
+        this.objects[area === 'cart' ? 'cartLever' : 'lever'].follow()
+        this.onShift()
       })
     this.travels = { bookcase: travel('bookcase'), cart: travel('cart') }
     for (const each of Object.values(this.travels)) {
@@ -144,17 +130,18 @@ export class Engine {
       }
       each.onStop = () => {
         playSound('stop')
+        this.onStill()
       }
       // Without the motion, the new shelves appear in a short cross-fade.
       each.onJump = () => {
         this.renderer.domElement.animate([{ opacity: 0.25 }, { opacity: 1 }], { duration: tokens['motion.fade'] })
       }
     }
-    this.levers = {
-      bookcase: new LeverObject(materials, { name: 'lever', ...room.lever }, this.travels.bookcase, this.motor),
-      cart: new LeverObject(materials, { name: 'cart-lever', ...room.cartLever }, this.travels.cart, this.motor),
+    this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
+    for (const body of this.bodies) {
+      body.onMove = changed
+      ;(body.area ? this.contents[body.area] : this.root).add(body.group)
     }
-    for (const lever of Object.values(this.levers)) lever.onMove = changed
 
     for (const area of AREAS) {
       const { uRow } = materials.shelves[area]
@@ -170,13 +157,12 @@ export class Engine {
     this.focusLine.renderOrder = 5
     this.veil = this.add(createVeil(room), materials.veil, false)
     this.veil.visible = false
-    this.contents.bookcase.add(this.labels.group, this.doors.group)
-    this.root.add(
-      this.contents.bookcase, this.contents.cart, this.field.group, this.pulled.group, this.lamp.group, this.bell.group,
-      this.duster.group, this.drawers.group, this.sign.group, this.note.group,
-      this.levers.bookcase.group, this.levers.cart.group,
-    )
+    this.root.add(this.contents.bookcase, this.contents.cart, this.field.group, this.pulled.group)
     for (const area of AREAS) this.applyScroll(area)
+  }
+
+  private get bodies(): Body[] {
+    return Object.values(this.objects)
   }
 
   private add(geometry: BufferGeometry, material: Material, isCaster = true, parent: Group = this.root): Mesh {
@@ -233,17 +219,13 @@ export class Engine {
 
   readonly changeShadows = () => {
     this.renderer.shadowMap.needsUpdate = true
-    this.motor.requestFrame()
-  }
-
-  private changeView() {
-    this.motor.requestFrame()
+    this.motor.redraw()
   }
 
   /** Puts the room into the scene of the canvas. Returns the function that takes it out. */
   attach(scene: Scene, requestFrame: () => void): () => void {
     scene.add(this.root)
-    this.lamp.attach(scene)
+    this.objects.lamp.attach(scene)
     this.motor.requestFrame = requestFrame
     this.compile(scene)
     this.changeShadows()
@@ -284,7 +266,7 @@ export class Engine {
     if (this.frames === SHOWN_FRAMES) this.onShown()
     if (this.wasMoving) this.onFrameTime?.(seconds * 1000)
     // The time since the last frame is long after a rest.
-    this.motor.tick(this.wasMoving ? seconds : 1 / 60)
+    this.motor.tick(this.wasMoving ? seconds : 1 / 60, this.wasMoving ? seconds * 1000 : 0)
     this.wasMoving = this.motor.isMoving
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
@@ -302,14 +284,8 @@ export class Engine {
   }
 
   /** Calls the listener for each new stop of the shelves. */
-  listenToShelf(area: Area, listener: (shelf: number) => void) {
-    const travel = this.travels[area]
-    travel.onGoal = listener
-    listener(travel.shelf)
-  }
-
-  showNote(text: string | null) {
-    if (this.density > 0) this.note.show(text, this.density)
+  listenToShelves(listener: () => void) {
+    for (const travel of Object.values(this.travels)) travel.onGoal = listener
   }
 
   watchFrameTime(listener: ((milliseconds: number) => void) | null) {
@@ -331,10 +307,10 @@ export class Engine {
     const density = TEXT_DENSITY * ratio
     if (density === this.density) return
     this.density = density
-    this.sign.print('Wishlist', REFUSAL, density)
-    this.duster.print(density)
-    this.drawers.print(density)
-    this.builds += 3
+    for (const body of this.bodies) {
+      body.print?.(density)
+      this.builds++
+    }
     if (this.view) this.arrange(this.view)
   }
 
@@ -345,8 +321,8 @@ export class Engine {
     this.plan = planShelving(view, room)
     this.cart = planCart(view.cart.boards, room, tokens)
     this.buildBoards()
-    this.labels.arrange(this.plan.sections, view.shelves, this.density)
-    this.doors.arrange(this.plan.ends, this.plan.rows)
+    this.objects.labels.arrange(this.plan.sections, view.shelves, this.density)
+    this.objects.doors.arrange(this.plan.ends, this.plan.rows)
     const boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
     const put = (place: Place) => {
       ;(boards[place.area][place.board] ??= []).push(place)
@@ -359,7 +335,7 @@ export class Engine {
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
     this.travels.bookcase.setLimit(room.row, this.plan.rows - room.visibleRows)
     this.travels.cart.setLimit(room.row, this.cart.boards - this.cart.rows)
-    for (const area of AREAS) this.levers[area].print(this.density)
+    for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
     const tidyUp = view.lastTidyUp
     const isTidy = tidyUp !== null && tidyUp !== undefined && tidyUp.number !== this.tidyUps
     this.tidyUps = tidyUp?.number ?? 0
@@ -389,9 +365,9 @@ export class Engine {
   }
 
   private applyScroll(area: Area) {
-    const { position } = this.travels[area]
+    const { position, stop } = this.travels[area]
     this.contents[area].position.y = (area === 'cart' ? this.cart.top : this.room.opening.top) + position
-    this.field.scroll(area, position)
+    this.field.scroll(area, position, stop)
     this.keepInFront()
     this.changeShadows()
   }
@@ -403,6 +379,17 @@ export class Engine {
     const { board, area, x, book } = place
     this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
     this.rig.reveal(x, x + book.thicknessMm)
+  }
+
+  /** The book nearest to another one on the visible boards at the end of the travel, or `null` when that one is visible. */
+  nearestInView(itemId: string): string | null {
+    const from = this.field.placeOf(itemId)
+    if (!from) return null
+    const first = this.travels[from.area].shelf
+    const last = first + (from.area === 'cart' ? this.cart.rows : this.room.visibleRows) - 1
+    if (from.board >= first && from.board <= last) return null
+    const board = from.board < first ? first : last
+    return this.field.nearestOn(from.area, first, last, board, from.x)
   }
 
   /** The visible part of a shelf, after its first board is in the view. */
@@ -427,18 +414,27 @@ export class Engine {
     return this.raycaster.ray
   }
 
-  get hotspots(): Hotspot[] {
-    return [this.levers.bookcase.hotspot, this.levers.cart.hotspot, this.lamp.hotspot, this.bell.hotspot, this.duster.hotspot, ...this.duster.tagHotspots, ...(this.note.isVisible ? [this.note.hotspot] : []), ...this.drawers.hotspots]
+  /** What the user can use now. React gives the items with each render. */
+  setItems(items: readonly RoomItem[]) {
+    this.items = items.flatMap((item) => (item.role === 'menu' ? item.items : [item]))
   }
 
-  /** The object at a point of the canvas, from 0 to 1. */
+  itemOf(name: string): Item | undefined {
+    return this.items.find((item) => item.name === name)
+  }
+
+  /** The item or the book at a point of the canvas, from 0 to 1. */
   pick(x: number, y: number): Target | null {
     const ray = this.aim(x, y)
-    let found: Hotspot | null = null
-    for (const hotspot of this.hotspots) {
-      if (ray.intersectBox(hotspot.box, this.touchPoint) && hotspot.order >= (found?.order ?? 0)) found = hotspot
+    let found: Item | null = null
+    let order = -1
+    for (const item of this.items) {
+      const hotspot = item.hotspot()
+      if (!hotspot || hotspot.order < order || !ray.intersectBox(hotspot.box, this.touchPoint)) continue
+      found = item
+      ;({ order } = hotspot)
     }
-    if (found) return { kind: 'object', hotspot: found }
+    if (found) return { kind: 'item', item: found }
     const place = this.field.pick(ray)
     return place && { kind: 'book', place }
   }
@@ -456,18 +452,18 @@ export class Engine {
   }
 
   hover(target: Target | null) {
-    const hotspot = target?.kind === 'object' ? target.hotspot : null
-    if (hotspot?.name !== this.hovered?.name) {
-      this.hovered?.onHover?.(false)
-      hotspot?.onHover?.(true)
-      this.hovered = hotspot
+    const item = target?.kind === 'item' ? target.item : null
+    if (item?.name !== this.hovered?.name) {
+      this.hovered?.hotspot()?.onHover?.(false)
+      item?.hotspot()?.onHover?.(true)
+      this.hovered = item
     }
     this.field.hover(target?.kind === 'book' ? target.place.book.itemId : null)
   }
 
   /** Draws a line of light around an object, for the keyboard. */
-  focusObject(name: ObjectName | null) {
-    const hotspot = this.hotspots.find((each) => each.name === name)
+  focusItem(name: string | null) {
+    const hotspot = name === null ? null : this.itemOf(name)?.hotspot()
     this.focusLine.visible = !!hotspot
     if (hotspot) {
       const { min, max } = hotspot.box
@@ -479,7 +475,7 @@ export class Engine {
       if (size) size.value = [width, height]
       this.rig.reveal(min.x, max.x)
     }
-    this.motor.requestFrame()
+    this.motor.redraw()
   }
 
   fontsChanged() {
@@ -488,14 +484,12 @@ export class Engine {
   }
 
   dispose() {
-    for (const each of [...Object.values(this.travels), ...Object.values(this.levers)]) each.dispose()
-    for (const each of [this.rig, this.pulled, this.field, this.atlas, this.covers, this.lamp, this.bell, this.duster, this.drawers, this.sign, this.note, this.labels, this.doors]) each.dispose()
+    for (const each of [...Object.values(this.travels), ...this.bodies, this.rig, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()
     this.materials.dispose()
+    this.motor.dispose()
   }
 }
-
-export const REFUSAL = 'You have read this book. It stays in the library.'
 
 const VEIL_Z = 96
 

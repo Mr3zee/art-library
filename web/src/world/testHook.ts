@@ -1,6 +1,6 @@
 import { Vector3 } from 'three'
 import { tokens } from '../design/design.ts'
-import type { Area } from './books/BookField.ts'
+import type { Area } from './books/Actor.ts'
 import { placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
 import type { Engine } from './Engine.ts'
@@ -32,8 +32,8 @@ export interface BookProbe extends ScreenBox {
   hasCover: boolean
   hasRibbon: boolean
   isAway: boolean
-  /** The book flies to a hidden board, and the furniture doesn't cut it. */
-  isLoose: boolean
+  /** The matrix that the graphics card draws. */
+  matrix: number[]
 }
 
 /** The measured values of the scene, for the tests with demo data. */
@@ -148,7 +148,7 @@ function createProbe(engine: Engine) {
     },
     get labels() {
       const top = engine.room.opening.top + engine.travels.bookcase.position
-      return engine.labels.visible.map(({ key, x, y, width, height }) => ({ key, ...boxOf(x - width / 2, top + y - height / 2, 2, width, height) }))
+      return engine.objects.labels.visible.map(({ key, x, y, width, height }) => ({ key, ...boxOf(x - width / 2, top + y - height / 2, 2, width, height) }))
     },
     get openings(): Record<Area, ScreenBox> {
       const { opening, cart } = engine.room
@@ -166,7 +166,7 @@ function createProbe(engine: Engine) {
     },
     /** The middle of an object on the screen. */
     object(name: string) {
-      const hotspot = engine.hotspots.find((each) => each.name === name)
+      const hotspot = engine.itemOf(name)?.hotspot()
       if (!hotspot) return null
       const { min, max } = hotspot.box
       return { ...toScreen((min.x + max.x) / 2, (min.y + max.y) / 2, max.z), ...boxOf(min.x, min.y, max.z, max.x - min.x, max.y - min.y) }
@@ -184,7 +184,7 @@ function createProbe(engine: Engine) {
       return { bookcase: bookcase.position, bookcaseLimit: bookcase.limit, cart: cart.position, cartLimit: cart.limit, row: engine.room.row }
     },
     get isLampOn() {
-      return engine.lamp.isLampOn
+      return engine.objects.lamp.isLampOn
     },
     get focus() {
       return engine.field.focused

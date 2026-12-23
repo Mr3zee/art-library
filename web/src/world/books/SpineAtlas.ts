@@ -5,6 +5,7 @@ import { clearSpine, paintSpine } from './paintSpine.ts'
 export interface Cell {
   /** The place in the texture: the left upper corner and the size, from 0 to 1. */
   rect: [number, number, number, number]
+  /** The text is in the texture and in its small versions, so it can be on a book. */
   isPainted: boolean
 }
 
@@ -14,13 +15,17 @@ interface Slot extends Cell {
   width: number
   strip: number
   usedAt: number
+  /** The book is visible, so its text comes before the other ones. */
+  isUrgent: boolean
 }
 
 /** The space around a text, so the small versions of the texture don't mix two spines. */
 const GUTTER = 6
 const MAX_SIDE = 4096
-/** One text needs about 0.3 ms, so a scroll stays smooth. */
-const TEXTS_PER_FRAME = 10
+/** One text needs from 0.3 to 1.4 ms. The texts take this part of a frame, so the motion stays smooth. */
+const PAINT_MS = 5
+/** The texts of one frame are side by side in a picture of this width, and they go to the graphics card together. */
+const DESK_PX = 1024
 
 /**
  * The texts of the spines near the view in one texture. The number of pixels depends only on the pixel density of the
@@ -34,6 +39,10 @@ export class SpineAtlas {
   private target: WebGLRenderTarget | null = null
   private readonly canvas = document.createElement('canvas')
   private readonly source = new CanvasTexture(this.canvas)
+  /** The picture of the canvas on the graphics card. */
+  private desk: WebGLRenderTarget | null = null
+  /** The texts that are in the texture, but not in its small versions. */
+  private readonly fresh = new Set<Slot>()
   private readonly context = this.canvas.getContext('2d', { willReadFrequently: true })
   private readonly region = new Box2()
   private readonly place = new Vector2()
@@ -89,20 +98,43 @@ export class SpineAtlas {
     this.renderer.clear()
     this.renderer.setRenderTarget(before)
     this.strips = Array.from({ length: Math.floor(height / stripHeight) }, () => [])
-    this.canvas.width = Math.ceil(82 * fit) + GUTTER
+    this.canvas.width = DESK_PX
     this.canvas.height = stripHeight
+    this.desk?.dispose()
+    this.desk = new WebGLRenderTarget(DESK_PX, stripHeight, { depthBuffer: false })
+    this.desk.texture.premultiplyAlpha = true
+    this.renderer.initRenderTarget(this.desk)
     this.slots.clear()
     this.queue.clear()
+    this.fresh.clear()
     return true
   }
 
-  /** Marks the start of a new set of visible books. */
-  nextSet() {
+  /** Asks for the texts of the books near the view. The texts that aren't drawn yet and that nobody needs now are forgotten. */
+  request(visible: readonly BookView[], hidden: readonly BookView[]) {
     this.clock++
+    // A text without its small versions waits for the end of its group, and this is a new group.
+    for (const slot of this.fresh) this.queue.add(slot)
+    this.fresh.clear()
+    for (const books of [visible, hidden]) {
+      for (const book of books) {
+        const slot = this.slotOf(book)
+        if (!slot) continue
+        slot.isUrgent = books === visible
+        // The order of the queue is the order of the last request.
+        if (this.queue.delete(slot)) this.queue.add(slot)
+      }
+    }
+    for (const slot of this.queue) if (slot.usedAt < this.clock && !slot.isPainted) this.remove(slot)
+  }
+
+  /** The text of a book when it has a place already. A book that only passes the view doesn't get a new one. */
+  find(book: BookView): Cell | null {
+    return this.slots.get(book) ?? null
   }
 
   /** The place for the text of a book. `null` when the texture is full. */
-  request(book: BookView): Cell | null {
+  private slotOf(book: BookView): Slot | null {
     const known = this.slots.get(book)
     if (known) {
       known.usedAt = this.clock
@@ -135,6 +167,7 @@ export class SpineAtlas {
         width,
         strip,
         usedAt: this.clock,
+        isUrgent: false,
         isPainted: false,
         rect: [
           (x + GUTTER / 2) / target.width,
@@ -157,56 +190,94 @@ export class SpineAtlas {
     for (const slot of this.slots.values()) oldest = Math.min(oldest, slot.usedAt)
     if (oldest === this.clock) return false
     for (const slot of [...this.slots.values()]) {
-      if (slot.usedAt > oldest) continue
-      this.slots.delete(slot.book)
-      this.queue.delete(slot)
-      const strip = this.strips[slot.strip]
-      strip?.splice(strip.indexOf(slot), 1)
+      if (slot.usedAt <= oldest) this.remove(slot)
     }
     return true
   }
 
+  private remove(slot: Slot) {
+    this.slots.delete(slot.book)
+    this.queue.delete(slot)
+    this.fresh.delete(slot)
+    const strip = this.strips[slot.strip]
+    strip?.splice(strip.indexOf(slot), 1)
+  }
+
   /** The fonts changed, so all texts are out of date. */
   repaint() {
-    for (const slot of this.slots.values()) this.queue.add(slot)
+    const slots = [...this.slots.values()]
+    for (const slot of [...slots.filter((each) => each.isUrgent), ...slots.filter((each) => !each.isUrgent)]) this.queue.add(slot)
   }
 
   get hasWork(): boolean {
     return this.queue.size > 0
   }
 
-  /** Draws the next texts. Returns `true` when at least one text is new. */
-  paint(limit = TEXTS_PER_FRAME): boolean {
-    const { target, context } = this
-    if (!target || !context || this.queue.size === 0) return false
-    let count = 0
-    const last = Math.min(limit, this.queue.size) - 1
-    // The visible books come first.
+  /**
+   * Draws the next texts, and sends them to the graphics card in one picture. The small versions of the whole texture are
+   * slow, so they are computed only after the last visible text, and after the last text. Returns `true` when new texts
+   * can be on their books.
+   *
+   * @param isComplete draws all texts now. Otherwise it stops after a part of a frame.
+   */
+  paint(isComplete = false): boolean {
+    const end = isComplete ? Infinity : performance.now() + PAINT_MS
+    let hasNew = false
+    do hasNew = this.paintDesk(end) || hasNew
+    while (isComplete && this.queue.size > 0)
+    return hasNew
+  }
+
+  private paintDesk(end: number): boolean {
+    const { target, desk, context } = this
+    if (!target || !desk || !context) {
+      this.queue.clear()
+      return false
+    }
+    const group: { slot: Slot; x: number }[] = []
+    let used = 0
+    clearSpine(context)
+    // The books at the front of the queue come first.
     for (const slot of this.queue) {
-      if (count === limit) break
+      if (used + slot.width > DESK_PX || (group.length > 0 && (performance.now() >= end || slot.isUrgent !== group[0]?.slot.isUrgent))) break
       this.queue.delete(slot)
-      clearSpine(context)
       context.save()
-      context.translate(GUTTER / 2, GUTTER / 2)
+      context.beginPath()
+      context.rect(used, 0, slot.width, this.stripHeight)
+      context.clip()
+      context.translate(used + GUTTER / 2, GUTTER / 2)
       context.scale(this.density, this.density)
       paintSpine(context, slot.book)
       context.restore()
-      this.region.min.set(0, 0)
-      this.region.max.set(slot.width, this.stripHeight)
-      this.place.set(slot.x, slot.strip * this.stripHeight)
-      // The small versions of the texture are computed one time for all texts of a frame.
-      target.texture.generateMipmaps = count === last
-      this.renderer.copyTextureToTexture(this.source, target.texture, this.region, this.place)
-      slot.isPainted = true
-      this.painted++
-      count++
+      group.push({ slot, x: used })
+      used += slot.width
     }
+    const [next] = this.queue
+    const isLast = !next || (!next.isUrgent && group[0]?.slot.isUrgent === true)
+    this.copy(this.source, desk.texture, 0, used, 0, 0)
+    group.forEach(({ slot, x }, index) => {
+      target.texture.generateMipmaps = isLast && index === group.length - 1
+      this.copy(desk.texture, target.texture, x, slot.width, slot.x, slot.strip * this.stripHeight)
+      this.fresh.add(slot)
+      this.painted++
+    })
     target.texture.generateMipmaps = true
-    return count > 0
+    if (!isLast) return false
+    for (const slot of this.fresh) slot.isPainted = true
+    this.fresh.clear()
+    return true
+  }
+
+  private copy(from: Texture, to: Texture, fromX: number, width: number, x: number, y: number) {
+    this.region.min.set(fromX, 0)
+    this.region.max.set(fromX + width, this.stripHeight)
+    this.place.set(x, y)
+    this.renderer.copyTextureToTexture(from, to, this.region, this.place)
   }
 
   dispose() {
     this.target?.dispose()
+    this.desk?.dispose()
     this.source.dispose()
   }
 }

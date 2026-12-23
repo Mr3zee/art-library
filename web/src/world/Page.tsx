@@ -23,6 +23,9 @@ interface PageProps {
   onClose: () => void
 }
 
+/** What the Tab key reaches. */
+const FOCUSABLE = ['[tabindex="0"]', 'a[href]', ...['button', 'input', 'select', 'textarea', '[contenteditable]'].map((each) => `${each}:not(:disabled, [tabindex="-1"])`)].join()
+
 /**
  * The text of the open book. The elements are over the pages of the 3D scene all the time, and they take their places
  * from the same numbers. They are visible when the book is at rest. While it moves, the pages have a picture of them.
@@ -75,7 +78,7 @@ export function Page({ book, spread, pixelRatio, isReading, onInk, onSettled, on
     // The focus stays in the book. The listener is on the window, because a click can remove the focus.
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'Tab' || !root.current) return
-      const stops = [...root.current.querySelectorAll<HTMLElement>('[tabindex="0"], button, input, textarea, a[href]')]
+      const stops = [...root.current.querySelectorAll<HTMLElement>(FOCUSABLE)]
       const current = stops.findIndex((stop) => stop === document.activeElement)
       const next = current < 0 ? 0 : current + (event.shiftKey ? -1 : 1)
       stops.at(next % stops.length)?.focus({ preventScroll: true })

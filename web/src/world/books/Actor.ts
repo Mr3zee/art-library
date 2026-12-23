@@ -38,6 +38,7 @@ const HAND_YAW = -24 * RADIANS
 /** The part of a drop until the book is in front of its place. Then it slides in. */
 const APPROACH = 0.64
 const FALL_MM = 4
+const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 
 /** A book near the view, with its motions. */
 export class Actor {
@@ -57,12 +58,14 @@ export class Actor {
   readonly handYaw: Spring
   readonly handLean: Spring
   readonly handTip: Spring
+  /** How much of the picture on the cover and of the text on the spine is visible. */
   readonly cover: Spring
+  readonly text: Spring
   readonly ribbon: Spring
   readonly weight: number
-  /** The reader has the book in front of them, so its place is empty. */
   /** The flight starts or ends on a board outside of the view, so the furniture cuts the book on its whole way. */
   isCut = false
+  /** The reader has the book in front of them, so its place is empty. */
   isAway = false
   hasFocus = false
   /** The book is one of many that arrive together, so it makes no sound. */
@@ -86,19 +89,20 @@ export class Actor {
     this.weight = weight
     this.binding = bindingOf(place.book)
     this.rest = -depthOf(place.book)
-    this.tip = spring(0, 0.0002, 'motion.pull')
-    this.pull = spring(this.rest, 0.01, 'motion.pull')
-    this.lean = spring(place.placed.leanDegrees * RADIANS, 0.0001, 'motion.swing')
-    this.x = spring(place.x, 0.01, 'motion.settle')
-    this.shift = spring(0, 0.01, 'motion.settle')
-    this.handX = spring(place.x, 0.02, 'motion.follow')
-    this.handY = spring(floor, 0.02, 'motion.follow')
-    this.handZ = spring(this.rest, 0.02, 'motion.pull')
-    this.handYaw = spring(0, 0.0004, 'motion.settle')
-    this.handLean = spring(0, 0.0004, 'motion.swing')
-    this.handTip = spring(0, 0.0004, 'motion.swing')
-    this.cover = new Spring(0, 0.004, { duration: tokens['motion.fade'] / 500, bounce: 0 })
-    this.ribbon = new Spring(0, 0.002, tokens['motion.ribbon'])
+    this.tip = spring(0, 0.002, 'motion.pull')
+    this.pull = spring(this.rest, 0.2, 'motion.pull')
+    this.lean = spring(place.placed.leanDegrees * RADIANS, 0.0007, 'motion.swing')
+    this.x = spring(place.x, 0.08, 'motion.settle')
+    this.shift = spring(0, 0.08, 'motion.settle')
+    this.handX = spring(place.x, 0.1, 'motion.follow')
+    this.handY = spring(floor, 0.1, 'motion.follow')
+    this.handZ = spring(this.rest, 0.2, 'motion.pull')
+    this.handYaw = spring(0, 0.001, 'motion.settle')
+    this.handLean = spring(0, 0.0007, 'motion.swing')
+    this.handTip = spring(0, 0.002, 'motion.swing')
+    this.cover = new Spring(0, 0.01, FADE)
+    this.text = new Spring(0, 0.01, FADE)
+    this.ribbon = new Spring(0, 0.015, tokens['motion.ribbon'])
     this.settle(floor)
   }
 
@@ -178,6 +182,11 @@ export class Actor {
     if (prefersReducedMotion()) this.flight.time = Infinity
   }
 
+  /** The book stays on its board: it only tips, swings, or gets its cover. */
+  get isMotionSmall(): boolean {
+    return this.mode === 'shelf' && this.x.isAtRest && this.shift.isAtRest
+  }
+
   get isLeaving(): boolean {
     return this.flight?.kind === 'leave'
   }
@@ -188,8 +197,9 @@ export class Actor {
    * @returns `rest` when nothing moves, and `landed` for the frame in which a book comes to its board
    */
   step(seconds: number, floor: number): 'moving' | 'rest' | 'landed' | 'gone' {
-    const isFading = this.cover.step(seconds)
-    let isMoving = isFading
+    const hasNewCover = this.cover.step(seconds)
+    const hasNewText = this.text.step(seconds)
+    let isMoving = hasNewCover || hasNewText
     let hasLanded = false
     if (this.mode === 'shelf') {
       const isTipping = this.tip.step(seconds)

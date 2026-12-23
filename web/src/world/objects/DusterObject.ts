@@ -17,16 +17,18 @@ import { tokens } from '../../design/design.ts'
 import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { findBook } from '../library.ts'
 import type { Materials } from '../materials/materials.ts'
-import { behind, type Box, type Room } from '../room.ts'
+import { behind, type Box } from '../room.ts'
+import { CART } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { at, lying, points, WALL_Z } from './furniture.ts'
-import type { Hotspot } from './Hotspot.ts'
 import { createPaper } from './PaperSigns.ts'
+import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot, type RoomState } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
-export const SORTS = [
+const SORTS = [
   { sort: 'AUTHOR', label: 'Author' },
   { sort: 'TITLE', label: 'Title' },
   { sort: 'DATE', label: 'Date read' },
@@ -47,7 +49,7 @@ type State = 'hook' | 'hand' | 'shelf' | 'sweep'
  * The feather duster. It hangs on its hook, follows the hand, and lies over a shelf with five paper tags for the sort
  * orders. Then it sweeps over the books.
  */
-export class DusterObject {
+export class DusterObject implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
   readonly tagHotspots: Hotspot[] = []
@@ -60,24 +62,26 @@ export class DusterObject {
   private readonly x: Spring
   private readonly y: Spring
   private readonly z: Spring
-  private readonly angle = new Spring(0, 0.0005, tokens['motion.swing'])
-  private readonly trail = new Spring(0, 0.0005, tokens['motion.swing'])
-  private readonly swings = SORTS.map(() => new Spring(0, 0.0006, tokens['motion.swing']))
-  private readonly lifts = SORTS.map(() => new Spring(0, 0.004, tokens['motion.settle']))
-  private readonly shown = new Spring(0, 0.002, tokens['motion.settle'])
+  private readonly angle = new Spring(0, 0.002, tokens['motion.swing'])
+  private readonly trail = new Spring(0, 0.006, tokens['motion.swing'])
+  private readonly swings = SORTS.map(() => new Spring(0, 0.004, tokens['motion.swing']))
+  private readonly lifts = SORTS.map(() => new Spring(0, 0.02, tokens['motion.settle']))
+  private readonly shown = new Spring(0, 0.006, tokens['motion.settle'])
   private sheet: TextSheet | null = null
   private state: State = 'hook'
+  /** The ID of the shelf, or `true` for the hand and `false` for the hook. */
+  private place: string | boolean = false
   private sweepTime = 0
   private sweepBox: Box | null = null
   onMove: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, motor: Motor) {
+  constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.materials = materials
     this.hook = behind(room, room.duster.x, room.duster.y, WALL_Z + 36)
-    this.x = new Spring(this.hook.x, 0.03, tokens['motion.follow'])
-    this.y = new Spring(this.hook.y, 0.03, tokens['motion.follow'])
-    this.z = new Spring(this.hook.z, 0.03, tokens['motion.settle'])
+    this.x = new Spring(this.hook.x, 0.15, tokens['motion.follow'])
+    this.y = new Spring(this.hook.y, 0.15, tokens['motion.follow'])
+    this.z = new Spring(this.hook.z, 0.2, tokens['motion.settle'])
     const { wood, brass, feathers } = buildDuster()
     this.feathers = new Mesh(feathers, materials.feather)
     this.body.add(new Mesh(wood, materials.wood), new Mesh(brass, materials.brass), this.feathers)
@@ -91,7 +95,6 @@ export class DusterObject {
     })
     this.tags.visible = false
     this.hotspot = {
-      name: 'duster',
       order: 1,
       box: new Box3(this.hook.clone().add(new Vector3(-36, -tokens['size.duster'] - 6, -24)), this.hook.clone().add(new Vector3(36, 14, 24))),
       onHover: (isHovered) => {
@@ -124,11 +127,26 @@ export class DusterObject {
 
   private nudge(strength: number) {
     this.angle.push(tokens['motion.sway'] * DEGREES * strength)
-    this.motor.start(this.step)
+    this.motor.start(this.step, true)
+  }
+
+  /**
+   * Moves the duster to the shelf, into the hand, or to its hook. The same place again changes nothing.
+   *
+   * @param boxOf returns the visible part of a shelf
+   */
+  setPlace(isInHand: boolean, shelfId: string | null, boxOf: (shelfId: string) => Box | null) {
+    const place = shelfId === null ? isInHand : shelfId
+    if (place === this.place) return
+    this.place = place
+    const box = shelfId === null ? null : boxOf(shelfId)
+    if (box) this.lay(box)
+    else if (isInHand) this.take()
+    else this.hang()
   }
 
   /** The hand takes the duster. It follows the pointer from now on. */
-  take() {
+  private take() {
     this.state = 'hand'
     this.z.aim(HAND_Z)
     this.angle.aim(24 * DEGREES)
@@ -147,7 +165,7 @@ export class DusterObject {
   }
 
   /** Lays the duster over a shelf with its tags. @param box the visible part of the shelf */
-  lay(box: Box) {
+  private lay(box: Box) {
     this.state = 'shelf'
     this.travel()
     const width = SORTS.length * (TAG.width + TAG.gap)
@@ -165,7 +183,6 @@ export class DusterObject {
       const x = this.tags.position.x + tag.position.x
       const y = top - TAG.string
       this.tagHotspots.push({
-        name: `tag-${String(index)}`,
         order: 5,
         box: new Box3(new Vector3(x - TAG.width / 2, y - TAG.height - 4, TAGS_Z - 8), new Vector3(x + TAG.width / 2, y + 6, TAGS_Z + 8)),
         onHover: (isHovered) => {
@@ -187,12 +204,7 @@ export class DusterObject {
     this.motor.start(this.step)
   }
 
-  /** The tag with the focus of the keyboard comes to the reader. */
-  focusTag(index: number | null) {
-    this.touchTag(index)
-  }
-
-  hang() {
+  private hang() {
     if (this.state === 'sweep') return
     this.goHome()
   }
@@ -294,6 +306,93 @@ export class DusterObject {
     })
   }
 }
+
+/** A shorter way from the hook is a click. */
+const DRAG_MM = 50
+
+/** Puts the duster from the hand on a shelf, or back on its hook. */
+export function putDuster({ engine, model, focusItem }: RoomState, { x, y }: GrabPoint) {
+  const hit = engine?.locate(x, y)
+  if (hit && hit.rowId !== CART) model.aimDuster(hit.rowId)
+  else hangDuster({ model, focusItem })
+}
+
+export function hangDuster({ model, focusItem }: Pick<RoomState, 'model' | 'focusItem'>) {
+  model.hangDuster()
+  focusItem('duster')
+}
+
+export const duster = defineObject({
+  create: (parts) => new DusterObject(parts),
+  update: (body, { engine, view }) => {
+    body.setPlace(view.isDusterInHand, view.dustedShelfId ?? null, (shelfId) => engine?.revealShelf(shelfId) ?? null)
+  },
+  describe: (body, state) => {
+    const { engine, view, model, focusItem, lastFocusedId } = state
+    const dusted = view.shelves.findIndex((row) => row.id === view.dustedShelfId)
+    const shelf = view.shelves[dusted]
+    const take = () => {
+      model.takeDuster()
+    }
+    const sort = (order: string) => {
+      const box = shelf && engine?.revealShelf(shelf.id)
+      if (box) body?.sweep(box)
+      model.tidyUp(order)
+      focusItem('duster')
+    }
+    return [
+      {
+        role: 'button',
+        name: 'duster',
+        label: 'Feather duster: tidy up a shelf',
+        hotspot: () => body?.hotspot ?? null,
+        use: take,
+        // Without a pointer, the duster goes to a shelf at once: the one with the last focus.
+        useWithKeys: () => {
+          take()
+          const id = lastFocusedId()
+          const recent = id === null ? undefined : findBook(view, id)?.row.id
+          const first = view.shelves.find((row) => row.id === recent) ?? view.shelves[0]
+          if (first) model.aimDuster(first.id)
+        },
+        grab: (start) => {
+          take()
+          return {
+            end: (point) => {
+              if (Math.hypot(point.x - start.x, point.y - start.y) > DRAG_MM) putDuster(state, point)
+            },
+          }
+        },
+      },
+      ...(shelf
+        ? [
+            {
+              role: 'menu' as const,
+              name: shelf.id,
+              label: `Sort the shelf ${shelf.name}`,
+              items: SORTS.map(({ sort: order, label }, index) => ({
+                role: 'button' as const,
+                name: `tag-${String(index)}`,
+                label,
+                isForDuster: true,
+                hotspot: () => body?.tagHotspots[index] ?? null,
+                use: () => {
+                  sort(order)
+                },
+              })),
+              onStep: (step: 1 | -1) => {
+                const next = view.shelves[dusted + step]
+                if (next) model.aimDuster(next.id)
+              },
+              onLeave: () => {
+                hangDuster(state)
+              },
+            },
+          ]
+        : []),
+    ]
+  },
+})
 
 function buildHook(): BufferGeometry {
   const hook = new SolidBuilder()

@@ -1,0 +1,150 @@
+import type { BookView } from 'art-library-client'
+import { tokens } from '../../design/design.ts'
+import type { Area, Place } from './Actor.ts'
+
+export const AREAS = ['bookcase', 'cart'] as const
+
+/** The space where the boards of one piece of furniture are visible. */
+export interface Opening {
+  top: number
+  bottom: number
+}
+
+/** The boards near the view: the first one and the last one. */
+type Range = [number, number]
+
+/**
+ * The places of all books, and the boards near the view. A scroll moves the boards and no book. Everything here is
+ * numbers: it has no motion and no graphics.
+ */
+export class Boards {
+  private readonly row: number
+  private boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
+  private places = new Map<string, Place>()
+  openings: Record<Area, Opening> = { bookcase: { top: 0, bottom: 0 }, cart: { top: 0, bottom: 0 } }
+  private readonly scrolls: Record<Area, number> = { bookcase: 0, cart: 0 }
+  private readonly ranges: Record<Area, Range> = { bookcase: [0, -1], cart: [0, -1] }
+  /** The first board at the end of the travel, or `null` while it isn't known. */
+  private readonly stops: Record<Area, number | null> = { bookcase: 0, cart: 0 }
+
+  /** @param row the height of a board with its books */
+  constructor(row: number) {
+    this.row = row
+  }
+
+  get size(): number {
+    return this.places.size
+  }
+
+  /** Returns the places before the change. */
+  set(boards: Record<Area, Place[][]>, openings: Record<Area, Opening>): Map<string, Place> {
+    const before = this.places
+    this.boards = boards
+    this.openings = openings
+    this.places = new Map()
+    for (const area of AREAS) for (const places of boards[area]) for (const place of places) this.places.set(place.book.itemId, place)
+    for (const area of AREAS) this.ranges[area] = this.rangeAt(area, this.scrolls[area])
+    return before
+  }
+
+  /** Returns what changed. */
+  scroll(area: Area, position: number, stop: number | null): { hasMoved: boolean; hasNewRange: boolean; hasNewStop: boolean } {
+    const hasMoved = this.scrolls[area] !== position
+    const hasNewStop = this.stops[area] !== stop
+    this.scrolls[area] = position
+    this.stops[area] = stop
+    const [first, last] = this.rangeAt(area, position)
+    const range = this.ranges[area]
+    const hasNewRange = first !== range[0] || last !== range[1]
+    this.ranges[area] = [first, last]
+    return { hasMoved, hasNewRange, hasNewStop }
+  }
+
+  /** The visible boards, and one more at each end. */
+  private rangeAt(area: Area, position: number): Range {
+    const { top, bottom } = this.openings[area]
+    const first = Math.floor(position / this.row + 0.001) - 1
+    return [Math.max(0, first), Math.ceil((position + top - bottom) / this.row - 0.001)]
+  }
+
+  of(itemId: string): Place | undefined {
+    return this.places.get(itemId)
+  }
+
+  on(area: Area, first: number, last: number): Place[] {
+    return this.boards[area].slice(first, last + 1).flat()
+  }
+
+  nearView(): Map<string, Place> {
+    const near = new Map<string, Place>()
+    for (const area of AREAS) {
+      const [first, last] = this.ranges[area]
+      for (const places of this.boards[area].slice(first, last + 1)) for (const place of places) near.set(place.book.itemId, place)
+    }
+    return near
+  }
+
+  /** The books near the end of the travel: the ones that are visible there, and the ones on the next boards. */
+  nearStop(): { visible: BookView[]; hidden: BookView[] } {
+    const visible: BookView[] = []
+    const hidden: BookView[] = []
+    for (const area of AREAS) {
+      const stop = this.stops[area]
+      if (stop === null) continue
+      const [first, last] = this.rangeAt(area, stop * this.row)
+      for (let board = first; board <= last; board++) {
+        const books = board >= stop && board < last ? visible : hidden
+        for (const { book } of this.boards[area][board] ?? []) books.push(book)
+      }
+    }
+    return { visible, hidden }
+  }
+
+  isNearView({ area, board }: Pick<Place, 'area' | 'board'>): boolean {
+    const [first, last] = this.ranges[area]
+    return board >= first && board <= last
+  }
+
+  /** A part of the board is visible. The boards near the view aren't. */
+  isInView({ area, board }: Pick<Place, 'area' | 'board'>): boolean {
+    const { top, bottom } = this.openings[area]
+    const first = this.scrolls[area] / this.row
+    return board > first - 0.99 && board < first + (top - bottom) / this.row - 0.01
+  }
+
+  /** The nearest board to the view, for a book that comes from far away. */
+  clamp({ area, board }: Place): number {
+    const [first, last] = this.ranges[area]
+    return Math.max(first - 1, Math.min(last + 1, board))
+  }
+
+  /** The height of the board under a book. */
+  floorOf({ area, board }: Pick<Place, 'area' | 'board'>): number {
+    return this.openings[area].top - (board + 1) * this.row + tokens['size.plank'] + this.scrolls[area]
+  }
+
+  neighborOf({ area, board, book }: Place, step: number): Place | undefined {
+    const places = this.boards[area][board] ?? []
+    return places[places.findIndex((each) => each.book.itemId === book.itemId) + step]
+  }
+
+  /** The thickness of the books in the fullest part of the library, in millimeters. */
+  get fullest(): number {
+    let sum = 0
+    for (const area of AREAS) {
+      const { top, bottom } = this.openings[area]
+      const sums = this.boards[area].map((places) => places.reduce((total, { book }) => total + book.thicknessMm + 3, 0))
+      const count = Math.round((top - bottom) / this.row) + 3
+      let largest = 0
+      for (let first = 0; first < Math.max(1, sums.length); first++) {
+        largest = Math.max(largest, sums.slice(first, first + count).reduce((total, each) => total + each, 0))
+      }
+      sum += largest
+    }
+    return sum
+  }
+}
+
+export function isSamePlace(first: Place, second: Place): boolean {
+  return first.row === second.row && first.board === second.board && Math.abs(first.x - second.x) < 0.5
+}

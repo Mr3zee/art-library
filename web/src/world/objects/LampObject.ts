@@ -22,7 +22,7 @@ import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addScrew, at, points } from './furniture.ts'
-import type { Hotspot } from './Hotspot.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
 const SHADE = { radius: 60, height: 42 }
@@ -47,16 +47,16 @@ const DAWN = { duration: tokens['motion.light'] / 550, bounce: 0 }
  * The pendant lamp and the light of the room. There is one light with shadows. With the lamp on, it is the warm light
  * of the lamp from the upper right. With the lamp off, it is the pale light of the night from the left.
  */
-export class LampObject {
+export class LampObject implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
   private readonly body = new Group()
   private readonly string = new Group()
   private readonly key: SpotLight
   private readonly glow: PointLight
-  private readonly swing = new Spring(0, 0.0004, { duration: SWING_SECONDS, bounce: 1 - SWING_DAMPING })
-  private readonly pull = new Spring(0, 0.02, tokens['motion.swing'])
-  private readonly light = new Spring(0, 0.002, WARM_UP)
+  private readonly swing = new Spring(0, 0.0012, { duration: SWING_SECONDS, bounce: 1 - SWING_DAMPING })
+  private readonly pull = new Spring(0, 0.1, tokens['motion.swing'])
+  private readonly light = new Spring(0, 0.005, WARM_UP)
   private readonly materials: Materials
   private readonly motor: Motor
   private readonly beams: Record<'lamp' | 'moon', Beam>
@@ -64,9 +64,9 @@ export class LampObject {
   private wanted: 'lamp' | 'moon' = 'moon'
   private scene: Scene | null = null
   private readonly drop: number
-  onLight: () => void = () => undefined
+  onMove: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, motor: Motor) {
+  constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
     this.motor = motor
     const top = room.lamp.top
@@ -86,7 +86,6 @@ export class LampObject {
     this.build(room)
     const y = top - this.drop
     this.hotspot = {
-      name: 'lamp',
       order: 2,
       box: new Box3(new Vector3(room.lamp.x - SHADE.radius - 4, y - SHADE.height - CORD_MM - 4, LAMP_Z - 10), new Vector3(room.lamp.x + SHADE.radius + 4, y + 30, LAMP_Z + 20)),
     }
@@ -149,7 +148,7 @@ export class LampObject {
     shadow.mapSize.set(size, size)
     shadow.map?.dispose()
     shadow.map = null
-    this.onLight()
+    this.onMove()
   }
 
   attach(scene: Scene) {
@@ -193,7 +192,7 @@ export class LampObject {
       isChanging = true
     }
     this.apply()
-    this.onLight()
+    this.onMove()
     return isSwinging || isPulled || isChanging
   }
 
@@ -252,6 +251,33 @@ export class LampObject {
     this.glow.dispose()
   }
 }
+
+/** The lamp gives light only when there is something to see. To turn it on is also the way to load the library again. */
+const isLit = ({ settings, isReady, view }: RoomState) => settings.isLampOn && isReady && !view.failure
+
+export const lamp = defineObject({
+  create: (parts) => new LampObject(parts),
+  update: (body, state) => {
+    body.setOn(isLit(state))
+  },
+  describe: (body, state) => [
+    {
+      role: 'switch',
+      name: 'lamp',
+      label: 'Lamp. To turn it on also loads the library again.',
+      isOn: isLit(state),
+      hotspot: () => body?.hotspot ?? null,
+      use: () => {
+        const { settingsModel, model, announce } = state
+        const isOn = !isLit(state)
+        body?.pullCord()
+        settingsModel.setLampOn(isOn)
+        announce(isOn ? 'The lamp is on.' : 'The lamp is off.')
+        if (isOn) model.reload()
+      },
+    },
+  ],
+})
 
 /** Two twisted strands with fabric. */
 function braid(length: number) {

@@ -1,5 +1,5 @@
 import { getCartRowId, type BookcaseView, type RowView } from 'art-library-client'
-import type { Area } from './books/BookField.ts'
+import type { Area } from './books/Actor.ts'
 import type { Room } from './room.ts'
 
 export const CART = getCartRowId()

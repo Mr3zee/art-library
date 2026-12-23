@@ -33,3 +33,23 @@ void test('the motor requests frames only while something moves', () => {
   motor.tick(1 / 60)
   assert.equal(requests, 3)
 })
+
+void test('a small motion draws at most every second frame of a fast screen', async () => {
+  const motor = new Motor()
+  const requests: number[] = []
+  motor.requestFrame = () => requests.push(performance.now())
+  motor.start(() => true, true)
+  for (let frame = 0; frame < 6; frame++) motor.tick(1 / 120, 1000 / 120)
+  const before = requests.length
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(requests.length, before + 1)
+
+  // A large motion doesn't wait.
+  motor.tick(1 / 60, 1000 / 60)
+  const waiting = requests.length
+  motor.start(() => true)
+  assert.equal(requests.length, waiting + 1)
+  motor.tick(1 / 120, 1000 / 120)
+  assert.equal(requests.length, waiting + 2)
+  motor.dispose()
+})

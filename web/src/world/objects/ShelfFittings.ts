@@ -6,6 +6,7 @@ import type { Room } from '../room.ts'
 import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addFrame, addKnob, addScrew } from './furniture.ts'
+import { defineObject, type Body, type BodyParts } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 
@@ -35,8 +36,9 @@ interface Label {
  * The brass holders with the names of the shelves. When a shelf gets one more board, the labels below it move down with
  * their boards.
  */
-export class ShelfLabels {
+export class ShelfLabels implements Body {
   readonly group = new Group()
+  readonly area = 'bookcase'
   private readonly brass: InstancedMesh
   private readonly paper: InstancedMesh
   private readonly rects = new InstancedBufferAttribute(new Float32Array(MAX_LABELS * 4), 4)
@@ -48,7 +50,7 @@ export class ShelfLabels {
   private readonly motor: Motor
   onMove: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, motor: Motor) {
+  constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
     this.room = room
     this.motor = motor
@@ -85,7 +87,7 @@ export class ShelfLabels {
       for (let board = 0; board < row.boards; board += visibleRows) {
         const key = `${row.id} ${String(board)}`
         const y = -(start + board + 1) * height + plank * 0.45
-        const label = before.get(key) ?? { picture: 0, x: 0, y: new Spring(y, 0.02, tokens['motion.settle']) }
+        const label = before.get(key) ?? { picture: 0, x: 0, y: new Spring(y, 0.1, tokens['motion.settle']) }
         label.picture = rows.indexOf(row)
         label.x = (place.left + place.right) / 2
         label.y.aim(y)
@@ -161,8 +163,9 @@ interface Cabinet {
 }
 
 /** Pairs of doors close the free space below the last shelf of a bay. They open when a shelf needs the space. */
-export class CabinetDoors {
+export class CabinetDoors implements Body {
   readonly group = new Group()
+  readonly area = 'bookcase'
   private readonly wood: readonly [InstancedMesh, InstancedMesh]
   private readonly brass: readonly [InstancedMesh, InstancedMesh]
   private cabinets = new Map<string, Cabinet>()
@@ -171,7 +174,7 @@ export class CabinetDoors {
   private hasPlan = false
   onMove: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, motor: Motor) {
+  constructor({ materials, room, motor }: BodyParts) {
     this.room = room
     this.motor = motor
     const shadow = materials.shelfShadow.bookcase
@@ -303,3 +306,6 @@ function buildLeaf(room: Room, rows: number) {
   }
   return { wood: wood.build(), brass: brass.build() }
 }
+
+export const labels = defineObject({ create: (parts) => new ShelfLabels(parts) })
+export const doors = defineObject({ create: (parts) => new CabinetDoors(parts) })

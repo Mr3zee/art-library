@@ -1,5 +1,6 @@
 import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, type IUniform, type Material, type Texture, type WebGLRenderer } from 'three'
 import type { Tokens } from '../../design/schema.ts'
+import type { Area } from '../books/Actor.ts'
 import type { Binding } from '../books/caseGeometry.ts'
 import { Baker } from './bake.ts'
 import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
@@ -165,8 +166,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     createCoverMaterial(binding, surfaces[SURFACE_OF[binding]], book, tokens, cover)
 
   /** The counter of a lever with its picture. */
-  const counterOf = (name: string, picture: Texture) => {
-    const material = name === 'lever' ? all.counter : all.cartCounter
+  const counterOf = (area: Area, picture: Texture) => {
+    const material = area === 'bookcase' ? all.counter : all.cartCounter
     material.map = picture
     material.needsUpdate = true
     return material

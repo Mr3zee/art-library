@@ -1,10 +1,10 @@
 import { Box3, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
+import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
-import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { buildDrawer, drawersOf, type DrawerPlace } from './furniture.ts'
-import type { Hotspot } from './Hotspot.ts'
+import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot } from './RoomObject.ts'
 import { TextSheet } from './TextSheet.ts'
 
 const OPEN_MM = 86
@@ -13,7 +13,7 @@ const SLIDE = { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 10
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
 /** The drawers of the card catalog. A drawer slides out with its index cards. */
-export class CatalogDrawers {
+export class CatalogDrawers implements Body {
   readonly group = new Group()
   readonly hotspots: Hotspot[]
   private readonly places: DrawerPlace[]
@@ -28,11 +28,11 @@ export class CatalogDrawers {
   private hovered: number | null = null
   onMove: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, motor: Motor) {
+  constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.materials = materials
     this.places = drawersOf(room, tokens)
-    this.slides = this.places.map(() => new Spring(0, 0.03, SLIDE))
+    this.slides = this.places.map(() => new Spring(0, 0.2, SLIDE))
     const [first] = this.places
     const parts = first ? buildDrawer(first, tokens) : null
     const mesh = (geometry: BufferGeometry, material: Material) => {
@@ -54,7 +54,6 @@ export class CatalogDrawers {
     }
     this.group.add(...this.meshes)
     this.hotspots = this.places.map(({ x, y, width, height }, index) => ({
-      name: `drawer-${String(index)}`,
       order: 0,
       box: new Box3(new Vector3(x, y, -8), new Vector3(x + width, y + height, 6)),
       onHover: (isHovered) => {
@@ -126,3 +125,20 @@ export class CatalogDrawers {
     }
   }
 }
+
+export const drawers = defineObject({
+  create: (parts) => new CatalogDrawers(parts),
+  describe: (body, { refresh }): ButtonItem[] =>
+    (body?.hotspots ?? []).map((hotspot, index) => ({
+      role: 'button',
+      name: `drawer-${String(index)}`,
+      label: `Card catalog, drawer ${String(index + 1)}`,
+      isExpanded: body?.isOpen(index) === true,
+      hotspot: () => hotspot,
+      use: () => {
+        body?.toggle(index)
+        playSound('slide-out', { weight: 0.6 })
+        refresh()
+      },
+    })),
+})

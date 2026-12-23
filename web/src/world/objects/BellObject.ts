@@ -1,30 +1,30 @@
 import { Box3, Group, LatheGeometry, MathUtils, Mesh, SphereGeometry, Vector3 } from 'three'
 import { tokens } from '../../design/design.ts'
-import type { Materials } from '../materials/materials.ts'
-import { behind, type Room } from '../room.ts'
+import { playSound, setSoundOn } from '../../sound/player.ts'
+import { behind } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addScrew, at, points, WALL_Z } from './furniture.ts'
-import type { Hotspot } from './Hotspot.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
 const RING_SPEED = 9
 const SHAKE = { ...tokens['motion.swing'], duration: tokens['motion.shake'] / 1000 }
 
 /** The brass bell on the wall: the switch for the sounds. A felt hood over the bell means that the room is silent. */
-export class BellObject {
+export class BellObject implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
   private readonly body = new Group()
   private readonly clapper = new Group()
   private readonly hood: Mesh
-  private readonly swing = new Spring(0, 0.0005, SHAKE)
-  private readonly late = new Spring(0, 0.0005, SHAKE)
-  private readonly open = new Spring(1, 0.002, tokens['motion.settle'])
+  private readonly swing = new Spring(0, 0.003, SHAKE)
+  private readonly late = new Spring(0, 0.003, SHAKE)
+  private readonly open = new Spring(1, 0.01, tokens['motion.settle'])
   private readonly motor: Motor
   private isFirst = true
   onMove: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, motor: Motor) {
+  constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     const place = behind(room, room.bell.x, room.bell.y, WALL_Z + 36)
     this.group.position.copy(place)
@@ -60,13 +60,13 @@ export class BellObject {
       object.receiveShadow = true
     })
     this.hotspot = {
-      name: 'bell',
       order: 1,
       box: new Box3(place.clone().sub(new Vector3(25, 42, 20)), place.clone().add(new Vector3(25, 32, 20))),
     }
   }
 
   setOn(isOn: boolean) {
+    if (!this.isFirst && this.open.target === (isOn ? 1 : 0)) return
     this.open.aim(isOn ? 1 : 0)
     if (this.isFirst) this.open.jump(this.open.target)
     this.isFirst = false
@@ -100,3 +100,26 @@ export class BellObject {
     })
   }
 }
+
+export const bell = defineObject({
+  create: (parts) => new BellObject(parts),
+  update: (body, { settings }) => {
+    body.setOn(settings.isSoundOn)
+  },
+  describe: (body, { settings, settingsModel }) => [
+    {
+      role: 'switch',
+      name: 'bell',
+      label: 'Sounds',
+      isOn: settings.isSoundOn,
+      hotspot: () => body?.hotspot ?? null,
+      use: () => {
+        settingsModel.toggleSound()
+        if (!settings.isSoundOn) void setSoundOn(true).then(() => {
+          playSound('cord')
+        })
+        body?.ring()
+      },
+    },
+  ],
+})

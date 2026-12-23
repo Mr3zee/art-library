@@ -78,14 +78,34 @@ export class Spring {
 /** Moves an object for one frame. Returns `false` when the object is at rest. */
 export type Motion = (seconds: number) => boolean
 
+/** A small motion looks the same with 60 frames in a second, also on a screen that can show more. */
+const SMALL_FRAME_MS = 9
+/** A screen with more than 75 frames in a second. */
+const FAST_FRAME_MS = 13
+const FAST_FRAMES = 6
+
 /** All motions of the room. Without a motion, the room draws no frames. */
 export class Motor {
-  private readonly motions = new Set<Motion>()
+  /** The value is `true` for a small motion. */
+  private readonly motions = new Map<Motion, boolean>()
+  private fastFrames = 0
+  private isLimited = false
+  private isTicking = false
+  private timer: ReturnType<typeof setTimeout> | undefined
   requestFrame: () => void = () => undefined
 
-  start(motion: Motion) {
-    if (this.motions.has(motion)) return
-    this.motions.add(motion)
+  /** @param isSmall the motion doesn't need more than 60 frames in a second: a tip, a ribbon, or the lever */
+  start(motion: Motion, isSmall = false) {
+    const before = this.motions.get(motion)
+    this.motions.set(motion, isSmall && before !== false)
+    if (before === undefined && (!isSmall || this.timer === undefined)) this.redraw()
+  }
+
+  /** Draws the next frame without the limit. A change during a tick is in the frame of this tick. */
+  redraw() {
+    if (this.isTicking) return
+    clearTimeout(this.timer)
+    this.timer = undefined
     this.requestFrame()
   }
 
@@ -97,8 +117,32 @@ export class Motor {
     return this.motions.size > 0
   }
 
-  tick(seconds: number) {
-    for (const motion of this.motions) if (!motion(seconds)) this.motions.delete(motion)
-    if (this.motions.size > 0) this.requestFrame()
+  /** @param frameMs the time since the last frame of the same motion, or 0 after a rest */
+  tick(seconds: number, frameMs = 0) {
+    const start = performance.now()
+    clearTimeout(this.timer)
+    this.timer = undefined
+    // Only the frames without the limit show how fast the screen is.
+    if (frameMs > 0 && !this.isLimited) this.fastFrames = frameMs < FAST_FRAME_MS ? Math.min(FAST_FRAMES, this.fastFrames + 1) : Math.max(0, this.fastFrames - 1)
+    this.isTicking = true
+    for (const motion of this.motions.keys()) if (!motion(seconds)) this.motions.delete(motion)
+    this.isTicking = false
+    this.isLimited = this.fastFrames === FAST_FRAMES && this.motions.size > 0 && [...this.motions.values()].every(Boolean)
+    if (this.motions.size === 0) return
+    if (!this.isLimited) {
+      this.requestFrame()
+      return
+    }
+    // The next frame of the screen comes too early, so the request waits until it is over.
+    this.timer = setTimeout(() => {
+      this.timer = undefined
+      this.requestFrame()
+    }, Math.max(0, SMALL_FRAME_MS - (performance.now() - start)))
+  }
+
+  dispose() {
+    clearTimeout(this.timer)
+    this.timer = undefined
+    this.motions.clear()
   }
 }

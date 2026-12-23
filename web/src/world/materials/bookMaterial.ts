@@ -92,8 +92,8 @@ const shelfOcclusion = /* glsl */ `
 /**
  * The material of a cover. The parts of each instance: `bookSize` in millimeters, `atlasRect` for the text of the
  * spine, and `traits` with the place in the texture, the wear, the foil, and the furniture (0 is the bookcase, 1 is
- * the cart, and 2 is free space; 4 more means that the book has the focus). `coverRect` and `coverShare` are the
- * picture on the front cover.
+ * the cart, and 2 is free space; 4 more means that the book has the focus). `coverRect` is the
+ * picture on the front cover, and `shares` says how much of the cover and of the text is visible.
  *
  * The book in front of the reader has its own `cover`, but the same program, so opening a book compiles nothing.
  */
@@ -138,9 +138,9 @@ export function createCoverMaterial(
       /* glsl */ `
         attribute vec4 atlasRect;
         attribute vec4 coverRect;
-        attribute float coverShare;
+        attribute vec2 shares;
         varying vec4 vCover;
-        varying float vCoverShare;
+        varying vec2 vShares;
         uniform vec2 uTile;
         varying vec3 vInBook;
         varying vec3 vBookSize;
@@ -152,7 +152,7 @@ export function createCoverMaterial(
         vBookSize = bookSize;
         vAtlas = atlasRect;
         vCover = coverRect;
-        vCoverShare = coverShare;
+        vShares = shares;
         vTraits = traits;
         vPart = part.x;
         // On the spine, the texture goes along the curve.
@@ -182,7 +182,7 @@ export function createCoverMaterial(
         uniform sampler2D uCover;
         uniform vec3 uFocus;
         varying vec4 vCover;
-        varying float vCoverShare;
+        varying vec2 vShares;
         vec3 toLinear(vec3 color) {
           return mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
         }`,
@@ -203,24 +203,24 @@ export function createCoverMaterial(
         float ink = 0.0;
         float foil = 0.0;
         vec2 dent = vec2(0.0);
-        if (vPart < 0.5 && vAtlas.z > 0.0 && vNormal.z > -2.0) {
+        if (vPart < 0.5 && vShares.y > 0.0 && vNormal.z > -2.0) {
           vec2 share = vec2(vInBook.x / vBookSize.x, 1.0 - vInBook.y / vBookSize.y);
           vec2 at = vAtlas.xy + clamp(share, 0.0, 1.0) * vAtlas.zw;
           vec4 text = texture2D(uAtlas, at);
-          ink = text.a;
-          vec3 color = toLinear(ink > 0.004 ? text.rgb / ink : vec3(0.0));
+          vec3 color = toLinear(text.a > 0.004 ? text.rgb / text.a : vec3(0.0));
+          ink = text.a * vShares.y;
           foil = ink * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold)));
           dent = vec2(
             texture2D(uAtlas, at + vec2(uAtlasTexel.x, 0.0)).a - texture2D(uAtlas, at - vec2(uAtlasTexel.x, 0.0)).a,
             texture2D(uAtlas, at - vec2(0.0, uAtlasTexel.y)).a - texture2D(uAtlas, at + vec2(0.0, uAtlasTexel.y)).a
-          ) * uStamp;
+          ) * uStamp * vShares.y;
           diffuseColor.rgb = mix(diffuseColor.rgb, color * (1.0 - 0.1 * (0.5 - detail.r)), ink);
         }
         float print = 0.0;
-        if (vPart > 0.5 && vPart < 1.5 && vCoverShare > 0.0) {
+        if (vPart > 0.5 && vPart < 1.5 && vShares.x > 0.0) {
           vec2 onCover = clamp(vec2(-vInBook.z / vBookSize.z, 1.0 - vInBook.y / vBookSize.y), 0.0, 1.0);
           vec4 image = texture2D(uCover, vCover.xy + onCover * vCover.zw);
-          print = image.a * vCoverShare;
+          print = image.a * vShares.x;
           vec3 color = toLinear(image.a > 0.004 ? image.rgb / image.a : vec3(0.0));
           foil = max(foil, print * vTraits.z * (1.0 - smoothstep(0.02, 0.12, distance(color, uGold))));
           diffuseColor.rgb = mix(diffuseColor.rgb, color, print);

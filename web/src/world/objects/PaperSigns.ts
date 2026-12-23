@@ -1,11 +1,8 @@
 import { Box3, BufferAttribute, Group, Mesh, PlaneGeometry, SphereGeometry, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
-import type { Materials } from '../materials/materials.ts'
-import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
-import type { CartPlan } from './furniture.ts'
 import { addFrame, addScrew, at } from './furniture.ts'
-import type { Hotspot } from './Hotspot.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 
@@ -18,6 +15,7 @@ export function createPaper(width: number, height: number, rect: readonly [numbe
   return geometry
 }
 
+const REFUSAL = 'You have read this book. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
 /** The length of the pins between the sign and the upper rail of the cart. */
 const PIN = 14
@@ -25,11 +23,11 @@ const PIN = 14
 const NEAR = { scale: 1.9, z: 60 }
 
 /** The sign of the cart. Its back says why the cart doesn't take a book. */
-export class CartSign {
+export class CartSign implements Body {
   readonly group = new Group()
   private readonly board = new Group()
-  private readonly turn = new Spring(0, 0.001, tokens['motion.swing'])
-  private readonly near = new Spring(0, 0.002, tokens['motion.settle'])
+  private readonly turn = new Spring(0, 0.003, tokens['motion.swing'])
+  private readonly near = new Spring(0, 0.01, tokens['motion.settle'])
   private readonly motor: Motor
   private readonly material: MeshStandardMaterial
   private sheet: TextSheet | null = null
@@ -38,7 +36,7 @@ export class CartSign {
   private readonly rest: Vector3
   onMove: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, cart: CartPlan, motor: Motor) {
+  constructor({ materials, room, cart, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.sign
     this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + 5 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
@@ -63,11 +61,11 @@ export class CartSign {
   }
 
   /** Draws the two sides. @param density pixels for one millimeter */
-  print(name: string, reason: string, density: number) {
+  print(density: number) {
     const size = { width: SIGN.width - 16, height: SIGN.height - 6 }
     const texts: PaperText[] = [
-      { ...size, text: name, size: tokens['size.sign-text'], font: 'font.label', lines: 1 },
-      { ...size, text: reason, size: tokens['size.sign-note'] * 0.72, font: 'font.label', lines: 2 },
+      { ...size, text: 'Wishlist', size: tokens['size.sign-text'], font: 'font.label', lines: 1 },
+      { ...size, text: REFUSAL, size: tokens['size.sign-note'] * 0.72, font: 'font.label', lines: 2 },
     ]
     this.sheet?.texture.dispose()
     // The back is larger for the reader, so it needs more pixels.
@@ -113,22 +111,30 @@ export class CartSign {
   }
 }
 
+export const sign = defineObject({
+  create: (parts) => new CartSign(parts),
+  update: (body, { view }) => {
+    body.refuse(view.isRefused || view.notice?.isFromCart === true)
+  },
+})
+
 const NOTE = { width: 250, height: 96 }
 
 /** A slip of paper with a pin on the cornice: a message about the whole library. A press takes it away. */
-export class PinnedNote {
+export class PinnedNote implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
-  private readonly swing = new Spring(1, 0.001, tokens['motion.swing'])
+  private readonly swing = new Spring(1, 0.004, tokens['motion.swing'])
   private readonly pin: Mesh
   private readonly material: MeshStandardMaterial
   private readonly motor: Motor
   private paper: Mesh | null = null
   private sheet: TextSheet | null = null
   private text: string | null = null
+  private density = 0
   onMove: () => void = () => undefined
 
-  constructor(materials: Materials, room: Room, motor: Motor) {
+  constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.note
     const { left, right, top } = room.bookcase
@@ -141,7 +147,6 @@ export class PinnedNote {
     this.pin.castShadow = true
     this.group.add(this.pin)
     this.hotspot = {
-      name: 'note',
       order: 4,
       box: new Box3(place.clone().add(new Vector3(-NOTE.width / 2, -NOTE.height, -4)), place.clone().add(new Vector3(NOTE.width / 2, 0, 8))),
     }
@@ -151,8 +156,13 @@ export class PinnedNote {
     return this.text !== null
   }
 
-  show(text: string | null, density: number) {
-    if (text === this.text) return
+  print(density: number) {
+    this.density = density
+  }
+
+  show(text: string | null) {
+    const { density } = this
+    if (text === this.text || density === 0) return
     this.text = text
     if (text !== null) {
       this.sheet?.texture.dispose()
@@ -191,3 +201,25 @@ export class PinnedNote {
     this.pin.geometry.dispose()
   }
 }
+
+export const note = defineObject({
+  create: (parts) => new PinnedNote(parts),
+  update: (body, { view: { failure, notice } }) => {
+    // The sign of the cart says the messages of the cart.
+    body.show(failure ? `${failure} Pull the lamp cord to try again.` : notice && !notice.isFromCart ? notice.text : null)
+  },
+  describe: (body, { view: { failure, notice }, model }) =>
+    failure || !notice || notice.isFromCart
+      ? []
+      : [
+          {
+            role: 'button',
+            name: 'note',
+            label: `Take the note away: ${notice.text}`,
+            hotspot: () => (body?.isVisible ? body.hotspot : null),
+            use: () => {
+              model.dismissNotice()
+            },
+          },
+        ],
+})

@@ -150,7 +150,7 @@ test('no book of a hidden board is in front of the furniture, also while the boo
       if ('room' in window) {
         const flying = window.room.books.filter((book) => book.mode === 'flight')
         if (flying.length > 0) seen.frames++
-        for (const book of flying) if (book.isLoose) seen.loose.push(`${book.title.slice(0, 30)} ${String(book.board)}`)
+        for (const book of flying) if (book.x < 0) seen.loose.push(`${book.title.slice(0, 30)} ${String(book.board)}`)
       }
       requestAnimationFrame(look)
     }

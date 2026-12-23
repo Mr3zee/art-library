@@ -12,17 +12,18 @@ import {
   type PlaneGeometry,
 } from 'three'
 import { tokens } from '../../design/design.ts'
+import type { Area } from '../books/Actor.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { planShelving } from '../sections.ts'
 import type { Travel } from '../Travel.ts'
 import { addFrame, addScrew, at, facing, points } from './furniture.ts'
-import type { Hotspot, ObjectName } from './Hotspot.ts'
 import { createPaper } from './PaperSigns.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
 
 interface LeverPlace {
-  name: ObjectName
   /** The axis of the lever. */
   x: number
   y: number
@@ -37,7 +38,7 @@ const ARM_MM = 52
 const LINK_MM = 5.4
 const COUNTER = { width: 40, height: 13 }
 /** The way of the hand for the full pull, in millimeters. */
-export const PULL_MM = 44
+const PULL_MM = 44
 const MAX_ANGLE = 40 * (Math.PI / 180)
 
 /**
@@ -45,7 +46,7 @@ const MAX_ANGLE = 40 * (Math.PI / 180)
  * the place in the library, and a counter shows the number of the shelf. All inputs move the shelves, so the lever also
  * tilts when the wheel does the work.
  */
-export class LeverObject {
+export class LeverObject implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
   readonly axisY: number
@@ -53,10 +54,12 @@ export class LeverObject {
   private readonly gear: Mesh
   private readonly chain: Mesh
   private readonly pointer: Mesh
-  private readonly tilt = new Spring(0, 0.002, tokens['motion.settle'])
+  private readonly tilt = new Spring(0, 0.012, tokens['motion.settle'])
   private readonly travel: Travel
   private readonly motor: Motor
   private readonly place: LeverPlace
+  /** The furniture that the lever moves. */
+  private readonly furniture: Area
   private readonly materials: Materials
   private readonly number: Mesh<PlaneGeometry>
   private sheet: TextSheet | null = null
@@ -66,7 +69,10 @@ export class LeverObject {
   private pull = 0
   onMove: () => void = () => undefined
 
-  constructor(materials: Materials, place: LeverPlace, travel: Travel, motor: Motor) {
+  constructor({ materials, room, travels, motor }: BodyParts, area: Area) {
+    const place: LeverPlace = area === 'cart' ? room.cartLever : room.lever
+    const travel = travels[area]
+    this.furniture = area
     this.materials = materials
     this.place = place
     this.travel = travel
@@ -148,7 +154,6 @@ export class LeverObject {
       object.receiveShadow = true
     })
     this.hotspot = {
-      name: place.name,
       order: 3,
       box: new Box3(
         new Vector3(place.x - 6 * size, place.y - 66 * size, place.z - 6),
@@ -156,7 +161,7 @@ export class LeverObject {
       ),
       onHover: (isHovered) => {
         if (isHovered && this.pull === 0) this.tilt.push(1.1)
-        this.motor.start(this.step)
+        this.motor.start(this.step, true)
       },
     }
     this.update()
@@ -179,7 +184,7 @@ export class LeverObject {
     const old = this.sheet
     this.sheet = new TextSheet(texts, density * this.place.size)
     // Each lever has its own numbers.
-    this.number.material = this.materials.counterOf(this.place.name, this.sheet.texture)
+    this.number.material = this.materials.counterOf(this.furniture, this.sheet.texture)
     old?.texture.dispose()
     this.update()
   }
@@ -201,7 +206,7 @@ export class LeverObject {
 
   /** The shelves moved. */
   readonly follow = () => {
-    this.motor.start(this.step)
+    this.motor.start(this.step, true)
   }
 
   private readonly step = (seconds: number): boolean => {
@@ -236,3 +241,49 @@ export class LeverObject {
     })
   }
 }
+
+const leverOf = (area: Area) =>
+  defineObject({
+    create: (parts) => new LeverObject(parts, area),
+    describe: (body, { engine, view }) => {
+      if (!body || !engine) return []
+      const { room } = engine
+      const travel = engine.travels[area]
+      const isCart = area === 'cart'
+      const plan = planShelving(view, room)
+      const rows = isCart ? room.cart.rows : room.visibleRows
+      const value = travel.shelf
+      const last = Math.max(0, (isCart ? view.cart.boards : plan.rows) - rows)
+      const names = isCart ? [] : plan.sections.filter(({ row, start }) => start < value + rows && start + row.boards > value).map(({ row }) => row.name)
+      return [
+        {
+          role: 'slider',
+          name: isCart ? 'cart-lever' : 'lever',
+          label: isCart ? 'Lever of the cart' : 'Lever of the bookcase',
+          hotspot: () => body.hotspot,
+          value,
+          last,
+          valueText: `${String(value + 1)} of ${String(last + 1)}${names.length > 0 ? `: ${names.join(', ')}` : ''}`,
+          set: (next) => {
+            travel.goTo(next)
+          },
+          grab: (start) => ({
+            move: (point) => {
+              body.hold((start.y - point.y) / PULL_MM)
+            },
+            end: (point, isClick) => {
+              body.release()
+              // The upper half of the lever is the way up.
+              if (isClick) travel.stepBy(point.y > body.axisY ? -1 : 1)
+            },
+            cancel: () => {
+              body.release()
+            },
+          }),
+        },
+      ]
+    },
+  })
+
+export const lever = leverOf('bookcase')
+export const cartLever = leverOf('cart')
