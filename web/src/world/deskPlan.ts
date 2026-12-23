@@ -12,7 +12,7 @@ export const DESK = {
   /** The front board of the drawer, and how far the drawer comes out. */
   drawer: { width: 330, top: -12.8, bottom: -53, travel: 162, back: 30 },
   /** The printed card that stands at the back of the drawer. */
-  list: { x: 1, width: 306, height: 31, z: 40, bottom: -48.4 },
+  list: { x: 1, width: 306, height: 30, z: 40, bottom: -43.4 },
 } as const
 
 /** What the reader looks at. */
@@ -48,11 +48,11 @@ const BELOW_DRAWERS_MM = 46
 /** The line with the name of the reader. */
 export const NAME_LINE_MM = 24
 /** The camera is so far above an open drawer, in parts of the distance. */
-export const LOOK_DOWN = 0.36
+export const LOOK_DOWN = 0.43
 const DRAWER_BOTTOM_PX = 26
 const DRAWER_MARGIN_PX = 4
 /** The edges of the bell of the drawer, which is the nearest thing at the side. */
-const BELL = { side: 142, z: 128 }
+const BELL = { side: 142, z: 110 }
 
 export function planDesk({ width, height, scale, y }: Framing, tokens: Tokens): DeskPlan {
   const half = height / 2
@@ -70,14 +70,18 @@ export function planDesk({ width, height, scale, y }: Framing, tokens: Tokens): 
   ) + DESK.drawer.travel
   const back = Math.max(0, farEnough - distance)
   const away = distance + back
-  const drawer = away * LOOK_DOWN
-  const axis = height - DRAWER_BOTTOM_PX - ((drawer - DESK.drawer.bottom) * focal) / (away - DESK.front - DESK.drawer.travel)
+  const front = focal / (away - DESK.front - DESK.drawer.travel)
+  const listUnit = focal / (away - DESK.list.z - DESK.drawer.travel)
+  // In a low window, the reader looks in from less far above, so the printed card stays in the view.
+  const highest = (height - DRAWER_BOTTOM_PX - DRAWER_MARGIN_PX + DESK.drawer.bottom * front - (DESK.list.bottom + DESK.list.height) * listUnit) / (front - listUnit)
+  const drawer = Math.min(away * LOOK_DOWN, highest)
+  const axis = height - DRAWER_BOTTOM_PX - (drawer - DESK.drawer.bottom) * front
   const roomBelow = Math.max(0, (half / scale - y) * scale)
   const visible = Math.min(BELOW_DRAWERS_MM * scale + roomBelow, NAME_LINE_MM * unit)
   return {
     distance,
     unit,
-    listUnit: focal / (away - DESK.list.z - DESK.drawer.travel),
+    listUnit,
     above: { library, desk, drawer },
     back,
     shift: (2 * axis) / height - 1,

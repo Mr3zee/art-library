@@ -81,7 +81,7 @@ const findCrossings = async (page: Page) => {
     if ((cap.max[1] ?? 0) > -12 && (cap.min[2] ?? 0) < 200) problems.add('The cap is in the desk top.')
     if ((drawer.max[1] ?? 0) > -12 && (drawer.min[2] ?? 0) + 340 < 200) problems.add('The drawer is in the desk top.')
     const isBeside = (cap.min[0] ?? 0) > -118 + 17
-    const isAbove = (cap.min[1] ?? 0) > -48.4 + 19
+    const isAbove = (cap.min[1] ?? 0) > -42 + 19
     const isOn = Math.abs(((cap.min[0] ?? 0) + (cap.max[0] ?? 0)) / 2 + 118) < 0.6
     if (!isBeside && !isAbove && !isOn) problems.add('The cap goes through the bell.')
   }

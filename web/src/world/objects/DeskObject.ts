@@ -20,11 +20,12 @@ const LIST = { ...DESK.list, thickness: 0.8, corner: 1.5 }
 /** The desk top starts so far from the reader that nothing of the room is behind it. */
 const APRON = { z: 182, depth: 12, bottom: -64 }
 const DRAWER = DESK.drawer
-const FELT = DESK.list.bottom
+/** The felt lies on a second floor, so the front board doesn't hide the things on it. */
+const FELT = -42
 /** The things in the drawer. */
-const BELL = { x: -118, z: 128, radius: 19, size: 0.85 }
+const BELL = { x: -118, z: 110, radius: 19, size: 0.85 }
 const CAP = { x: -68, lift: 22 }
-const RAIL = { left: -32, right: 74, z: 128 }
+const RAIL = { left: -32, right: 74, z: 110 }
 /** The three places of the knob: calm, as the device, and lively. */
 export const NOTCHES = [-18, 20, 60] as const
 const LABEL = { width: 118, height: 14 }
@@ -158,7 +159,7 @@ export class DeskObject implements Body {
     addFrame(brass, -LABEL.width / 2 - 1.2, bottom + 20, face, LABEL.width + 2.4, LABEL.height + 2.4, 1.4)
     addKnob(brass, 0, bottom + 11, face, 4.2)
     const felt = new SolidBuilder()
-    felt.block({ x: left + 6, y: FELT - 1.1, z: back + 4, width: width - 12, height: 1, depth: APRON.z - back - 3, bevel: 0.2, grain: 'x', seed: 5 })
+    felt.block({ x: left + 6, y: FELT - 1.1, z: LIST.z + 1, width: width - 12, height: 1, depth: APRON.z - LIST.z, bevel: 0.2, grain: 'x', seed: 5 })
 
     // The bell of the desk.
     const dark = new SolidBuilder()
