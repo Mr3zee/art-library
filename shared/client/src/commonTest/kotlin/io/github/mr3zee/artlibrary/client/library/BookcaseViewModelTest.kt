@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.client.library
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Drafts
@@ -12,6 +13,7 @@ import io.github.mr3zee.artlibrary.domain.BookLook
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.ShelfSort
+import kotlin.test.assertFalse
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
@@ -250,6 +252,55 @@ class BookcaseViewModelTest {
             }
             model.carry(CarryDirection.UP)
             assertEquals(shelf(2), place())
+        }
+    }
+
+    /** The user can move the book after the line "Not finished" is gone. */
+    @Test
+    fun theCartRefusesABookWithAnOpinion() = runTest {
+        val item = gateway.library.getLibrary().items.first { it.opinion != null }
+        assertEquals(emptyList(), item.reads)
+        model().start().use { model ->
+            fun carryToTheCart() {
+                model.pickUp(item.id)
+                model.carryOver(ItemPlace.Cart, board = 0, offsetMm = 0.0)
+            }
+            carryToTheCart()
+            assertTrue(model.state.value.held!!.isRefused)
+            model.drop()
+            assertEquals("This book has a line on its card, so it stays in the library.", model.state.value.notice?.text)
+            assertEquals(emptyList(), api.changes)
+
+            gateway.library.setOpinion(item.id, OpinionRequest())
+            model.reload()
+            carryToTheCart()
+            assertFalse(model.state.value.held!!.isRefused)
+            model.drop()
+            assertTrue(item.id in gateway.library.getLibrary().cart)
+        }
+    }
+
+    /** Without a read, the opinion is the rating of the book. With a read, it isn't, also when the latest read has no rating. */
+    @Test
+    fun theTidyUpUsesTheShelfRating() = runTest {
+        val library = gateway.library.getLibrary()
+        val shelf = library.shelves[0]
+        val place = ItemPlace.OnShelf(shelf.id)
+        val (unfinished, finished, unrated) = shelf.itemIds
+        for (read in shelf.itemIds.take(3).flatMap { id -> library.items.first { it.id == id }.reads }) gateway.library.deleteRead(read.id)
+        for (id in listOf(finished, unrated)) gateway.library.setOpinion(id, OpinionRequest(40))
+        gateway.library.setOpinion(unfinished, OpinionRequest(30))
+        gateway.library.addRead(finished, ReadRequest("2020", ratingQuarters = 20))
+        gateway.library.addRead(unrated, ReadRequest("2020", ratingQuarters = 40))
+        gateway.library.addRead(unrated, ReadRequest("2021"))
+        model().start().use { model ->
+            fun ratings() = model.state.value.row(place)!!.books.associate { it.face.itemId to it.face.shelfRating?.quarters }
+            assertEquals(listOf(30, 20, null), listOf(unfinished, finished, unrated).map(ratings()::get))
+            model.takeDuster()
+            model.aimDuster(shelf.id)
+            model.tidyUp(ShelfSort.RATING)
+            val order = model.state.value.row(place)!!.books.map { it.face.itemId }
+            assertEquals(listOf(unfinished, finished, unrated), order.filter { it in listOf(unfinished, finished, unrated) })
         }
     }
 

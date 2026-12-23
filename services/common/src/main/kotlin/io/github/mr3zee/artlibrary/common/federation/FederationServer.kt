@@ -144,6 +144,7 @@ private class FederationServerFactory(
             .decompressorRegistry(DecompressorRegistry.emptyInstance().with(Codec.Identity.NONE, false))
             .fallbackHandlerRegistry(UnknownCalls(guard))
             .intercept(federationServerTelemetry(telemetry))
+            .intercept(IncomingCallMetric(telemetry))
         return GuardedServerBuilder(builder, guard)
     }
 }

@@ -1,0 +1,72 @@
+# Caddy, the default proxy of compose.server.yaml. It gets the certificate from Let's Encrypt with the port 443 (TLS-ALPN-01).
+{
+	servers {
+		# Without HTTP/3, one open UDP port less.
+		protocols h1 h2
+		# `federation` accepts 32 KiB. Above it, one request ends the calls of all instances on the connection to `federation`.
+		max_header_size 16KB
+		timeouts {
+			read_header 10s
+		}
+	}
+	# There is no access log, because it has the address and the time of each visit. The log of failed requests has them too.
+	log default {
+		exclude http.log.error http.handlers.reverse_proxy
+	}
+}
+
+# No service reads these headers. Without these lines, the text of a client arrives.
+(own_headers) {
+	header_up -X-Real-IP
+	header_up -Forwarded
+}
+
+(web_app) {
+	header Strict-Transport-Security max-age=31536000
+	# It names the services.
+	respond /api/v1/ready 404
+	reverse_proxy art-library-web:8480 {
+		import own_headers
+		transport http {
+			# Shorter than the 75 seconds of the gateway.
+			keepalive 60s
+		}
+	}
+}
+
+# WEB_APP_PUBLIC selects one of the next two.
+(others_true) {
+	handle {
+		import web_app
+	}
+}
+
+(others_false) {
+	handle {
+		respond 404
+	}
+}
+
+# For the internet: the document, and the calls of other instances.
+{$PUBLIC_HOST} {
+	# An own certificate, for example. Without a file, Caddy writes a warning.
+	import /etc/caddy/site.d/*.caddy
+	handle /.well-known/art-library {
+		reverse_proxy art-library-web:8480 {
+			import own_headers
+		}
+	}
+	handle /artlibrary.federation.v1.* {
+		# HTTP/2 without TLS. The signature of an answer is in the trailers.
+		reverse_proxy h2c://art-library-federation:8484 {
+			import own_headers
+		}
+	}
+	import others_{$WEB_APP_PUBLIC}
+}
+
+# For the home network or the VPN: the web app.
+{$PUBLIC_HOST}:8443 {
+	import /etc/caddy/site.d/*.caddy
+	import web_app
+}

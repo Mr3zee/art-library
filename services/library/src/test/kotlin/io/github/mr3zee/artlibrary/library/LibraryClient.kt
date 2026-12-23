@@ -23,12 +23,14 @@ import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
+import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.Shelf
 import io.github.mr3zee.artlibrary.library.v1.Target
@@ -50,6 +52,11 @@ fun custom(id: String) = ItemStatus { kind = ItemStatus.Kind.CustomStatusId(id) 
 
 fun content(date: String?, ratingQuarters: Int? = null, review: String? = null) = ReadContent {
     date?.let { this.date = it }
+    ratingQuarters?.let { this.ratingQuarters = it }
+    review?.let { this.review = it }
+}
+
+fun opinion(ratingQuarters: Int? = null, review: String? = null) = Opinion {
     ratingQuarters?.let { this.ratingQuarters = it }
     review?.let { this.review = it }
 }
@@ -92,6 +99,12 @@ class AccountCalls(private val service: LibraryService, private val account: Str
         accountId = account
         itemId = item
         value?.let { format = it }
+    }).change
+
+    suspend fun setOpinion(item: String, value: Opinion?): LibraryChange = service.setOpinion(SetOpinionRequest {
+        accountId = account
+        itemId = item
+        value?.let { opinion = it }
     }).change
 
     suspend fun addRead(item: String, read: ReadContent): AddReadResponse = service.addRead(AddReadRequest {

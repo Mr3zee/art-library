@@ -15,7 +15,7 @@ export function createPaper(width: number, height: number, rect: readonly [numbe
   return geometry
 }
 
-const REFUSAL = 'You have read this book. It stays in the library.'
+const REFUSAL = 'This book has a line on its card. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
 /** The length of the pins between the sign and the upper rail of the cart. */
 const PIN = 7
@@ -143,8 +143,8 @@ export class PinnedNote implements Body {
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.note
-    const { left, right, top } = room.bookcase
-    const place = new Vector3((left + right) / 2, top - tokens['size.cornice'] + PIN_MM + (TILT * NOTE.width) / 2, 24)
+    const { top } = room.bookcase
+    const place = new Vector3(room.note.x, top - tokens['size.cornice'] + PIN_MM + (TILT * NOTE.width) / 2, 24)
     this.group.position.copy(place)
     this.group.visible = false
     const pin = new SolidBuilder()

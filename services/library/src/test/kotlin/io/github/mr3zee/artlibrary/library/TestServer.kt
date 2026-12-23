@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.account.SourceLimit
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
@@ -31,6 +32,10 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.yield
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.status
@@ -49,14 +54,16 @@ class TestServer(
     clock: Clock = Clock.System,
     passwords: PasswordHasher = Argon2PasswordHasher(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
+    passwordLinkLimits: AttemptLimits = limits,
 ) : AutoCloseable {
-    private val database = TestPostgres.createDatabase()
+    val database = TestPostgres.createDatabase()
     private val server = startLibrary(
         LibraryConfig(
             GrpcServiceConfig(LOOPBACK, port = 0, database),
             registrationMode = mode,
             attemptLimits = limits,
             registrationLimits = registrationLimits,
+            passwordLinkLimits = passwordLinkLimits,
         ),
         telemetry,
         clock,
@@ -65,6 +72,7 @@ class TestServer(
     )
     val client = grpcClient("$LOOPBACK:${server.port}", OpenTelemetry.noop())
     val accounts = client.withService<AccountService>()
+    val administration = client.withService<AccountAdministrationService>()
     val library = client.withService<LibraryService>()
     val sharing = client.withService<SharingService>()
 
@@ -100,6 +108,20 @@ class TestServer(
             connection.createStatement().use { it.execute(sql) }
             block()
             connection.rollback()
+        }
+    }
+
+    /** Runs [call] while another transaction holds the locks of [sql]. The transaction commits when the call waits for one of them. */
+    suspend fun commitDuring(sql: String, call: suspend () -> Unit) = coroutineScope {
+        DriverManager.getConnection(database.jdbcUrl, database.user, database.password).use { connection ->
+            connection.autoCommit = false
+            connection.createStatement().use { it.execute(sql) }
+            val result = async(Dispatchers.IO) { call() }
+            val waiting = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'"
+            while (result.isActive && select(waiting) { it.getInt(1) }.single() == 0) yield()
+            check(result.isActive) { "The call didn't wait for the transaction" }
+            connection.commit()
+            result.await()
         }
     }
 

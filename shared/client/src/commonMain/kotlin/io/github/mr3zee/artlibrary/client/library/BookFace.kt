@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BookLook
@@ -13,6 +14,7 @@ import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
 import io.github.mr3zee.artlibrary.domain.ShelfBook
+import io.github.mr3zee.artlibrary.domain.shelfRating
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 
 /**
@@ -28,10 +30,14 @@ data class BookFace(
     val ribbon: Ribbon?,
     val format: BookFormat?,
     val reads: List<BookRead>,
+    val opinion: Opinion? = null,
 ) {
     val title: String get() = edition?.title ?: "Unknown book"
     val authors: List<String> get() = edition?.authors.orEmpty()
     val latestRead: BookRead? get() = reads.firstOrNull()
+
+    /** The rating on the sticker, or `null` for a book without a sticker. */
+    val shelfRating: Rating? get() = shelfRating(reads.map { it.rating }, opinion?.rating)
 }
 
 /** The bookmark that shows the status. */
@@ -95,12 +101,15 @@ private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, Cust
     },
     format = format,
     reads = reads,
+    opinion = opinion,
 )
 
 /** A very tall book is a little lower than it is, so it fits on the boards. */
 internal fun BookLook.onABoard(shape: BookcaseShape): BookLook = copy(heightMm = heightMm.coerceAtMost(shape.tallestBookMm))
 
 internal val BookRead.rating: Rating? get() = ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }
+
+internal val Opinion.rating: Rating? get() = ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }
 
 internal val BookRead.partialDate: PartialDate? get() = date?.let { PartialDate.parse(it).valueOrNull() }
 
@@ -109,6 +118,6 @@ internal fun BookFace.toShelfBook() = ShelfBook(
     title = title,
     authors = authors,
     latestReadDate = latestRead?.partialDate,
-    latestRating = latestRead?.rating,
+    shelfRating = shelfRating,
     spineColor = look.spineColor,
 )

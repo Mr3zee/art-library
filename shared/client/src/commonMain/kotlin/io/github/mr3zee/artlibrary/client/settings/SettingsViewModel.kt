@@ -18,18 +18,12 @@ class SettingsViewModel(
         store.setSoundOn(!store.state.value.isSoundOn)
     }
 
-    /** Sets the lamp of the room. The room is dark without it, but all books stay readable. */
+    /**
+     * Sets the lamp of the room. The room is dark without it, but all books stay readable. When the user turns the lamp on,
+     * the caller loads the library again (P-035), because the settings don't know the library.
+     */
     fun setLampOn(isOn: Boolean) {
         store.setLampOn(isOn)
-    }
-
-    /**
-     * Pulls the cord of the lamp. Returns true when the lamp is on now. Then the caller loads the library again (P-035),
-     * because the settings don't know the library.
-     */
-    fun pullLampCord(): Boolean {
-        store.setLampOn(!store.state.value.isLampOn)
-        return store.state.value.isLampOn
     }
 
     fun setMotion(motion: MotionSetting) {

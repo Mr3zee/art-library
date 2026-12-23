@@ -89,6 +89,10 @@ export async function createHeadlessRoom(books: number) {
   /** The books that the user added last. */
   let added: readonly string[] = []
   const none = () => undefined
+  /** The reader is at the front desk. */
+  let isAtDesk = false
+  /** The reader signed out. */
+  let isOut = false
   /** The new books and their drawer, as in `useCatalog`. The card itself isn't there. */
   const followCatalog = () => {
     const { inHand, lastPlaced, list } = catalogModel.getSnapshot()
@@ -109,11 +113,18 @@ export async function createHeadlessRoom(books: number) {
     if (!isListRunning) added = list?.lines.flatMap(({ itemId }) => itemId ?? []) ?? []
   }
   const render = () => {
+    // Nothing of the library changes for a reader who is away.
+    if (isOut) return
     const view = model.getSnapshot()
     const undo = undoModel.getSnapshot()
     state = {
       engine, view, model, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse || card ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
-      given: undo.slip?.removed === 'BOOK' ? given : null, isReady: true, announce: none, refresh: none, focusItem: none, lastFocusedId: () => null,
+      given: undo.slip?.removed === 'BOOK' ? given : null,
+      desk: {
+        view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, hasForm: false, hasLostName: false,
+        cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, toggleSound: none,
+      },
+      isReady: true, announce: none, refresh: none, focusItem: none, lastFocusedId: () => null,
     }
     engine.arrange(view)
     followCatalog()
@@ -133,6 +144,8 @@ export async function createHeadlessRoom(books: number) {
     open: (itemId) => { const book = engine.field.bookOf(itemId); if (book) { closeCard(); reading = book; engine.open(book) } },
     closeBook: () => { engine.close() },
     leave: none,
+    isAtDesk: () => isAtDesk,
+    leaveDesk: () => { ring() },
     pickUp: (itemId) => { model.pickUp(itemId) },
     carryOver: (rowId, board, offset) => { model.carryOver(rowId, board, offset) },
     carryAway: () => { model.carryAway() },
@@ -152,6 +165,15 @@ export async function createHeadlessRoom(books: number) {
   const send = (type: string, x: number, y: number, more: object = {}) => {
     const event = { type, clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse', button: 0, buttons: type === 'pointerup' ? 0 : 1, target: null, ctrlKey: false, preventDefault: none, ...more }
     for (const listener of listeners.get(type) ?? []) listener(event)
+  }
+
+  const ring = () => {
+    if (reading) return
+    isAtDesk = !isAtDesk
+    if (isAtDesk) closeCard()
+    slip.visible = !isAtDesk
+    engine.look(isAtDesk ? 'desk' : 'library')
+    hasNews = true
   }
 
   const run = async (seconds: number) => {
@@ -191,6 +213,22 @@ export async function createHeadlessRoom(books: number) {
       await openCard()
       if (!isListRunning) catalogModel.addList(isbns.join('\n'), rowId)
     },
+    ring,
+    /** The reader leaves with the shelves of the library, and comes again. */
+    changeReader: async () => {
+      if (reading) return
+      closeCard()
+      if (isAtDesk) ring()
+      if (state.view.heldItemId) { pointer.cancel(); model.putBack() } else if (state.view.isDusterInHand) model.hangDuster()
+      await run(0.2)
+      isOut = true
+      engine.setAway(true)
+      for (let time = 0; time < 60 && (engine.motor.isMoving || engine.hasWaitingChange); time += 0.1) await run(0.1)
+      isOut = false
+      engine.setAway(false)
+      hasNews = true
+      await run(0.1)
+    },
     takeNewBack: () => {
       const { view } = state
       const there = new Set([view.cart, ...view.shelves].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
@@ -204,7 +242,8 @@ export async function createHeadlessRoom(books: number) {
     },
     /** Escape: it ends the action of the hand, or closes the book. */
     escape: () => {
-      if (reading) engine.close()
+      if (isAtDesk) ring()
+      else if (reading) engine.close()
       else if (state.view.heldItemId) { pointer.cancel(); model.putBack() } else if (state.view.isDusterInHand) model.hangDuster()
       else closeCard()
     },

@@ -55,6 +55,21 @@ function createPlayer(page: Page, books: number): Player {
       const button = page.locator('.slip').getByRole('button', { name: /^Take (it|the list) back/ })
       if (await button.isVisible()) await isThere(button.click({ timeout: PATIENCE }))
     },
+    ring: async () => {
+      const bell = await object('desk-call')
+      if (bell) await page.mouse.click(bell.x, bell.y)
+    },
+    changeReader: async () => {
+      await page.evaluate(() => {
+        window.desk.endSession()
+        document.dispatchEvent(new Event('visibilitychange'))
+      })
+      const card = page.locator('.reader-card:not(.card-behind)')
+      await card.getByLabel('User name', { exact: true }).fill('reader')
+      await card.getByLabel('Password', { exact: true }).fill('art-library-demo')
+      await page.keyboard.press('Enter')
+      await page.waitForFunction(() => !window.desk.isAway && window.room.books.length > 0)
+    },
     wait: (seconds) => page.waitForTimeout(seconds * 1000),
   }
 }

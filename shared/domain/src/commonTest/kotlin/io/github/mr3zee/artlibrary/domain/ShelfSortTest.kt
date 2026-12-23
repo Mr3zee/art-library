@@ -16,7 +16,7 @@ class ShelfSortTest {
         title = title,
         authors = listOfNotNull(author),
         latestReadDate = date?.let { PartialDate.parse(it).valueOrNull() },
-        latestRating = quarters?.let { Rating.ofQuarters(it).valueOrNull() },
+        shelfRating = quarters?.let { Rating.ofQuarters(it).valueOrNull() },
         spineColor = checkNotNull(RgbColor.parse(color).valueOrNull()),
     )
 

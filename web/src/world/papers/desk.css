@@ -1,0 +1,398 @@
+/* The papers of the front desk. `--u` is one millimeter of the paper. The script moves them with the 3D scene. */
+.desk-paper {
+  top: 0;
+  left: 0;
+  transform-origin: 50% 50%;
+  /* The light of the desk is on these papers also with the lamp off. */
+  will-change: auto;
+}
+
+.desk-paper[inert] {
+  pointer-events: none;
+}
+
+.desk-paper button,
+.desk-paper a {
+  white-space: nowrap;
+}
+
+.desk-paper a:focus-visible {
+  outline: 0.14em solid var(--color-ink-pen);
+  outline-offset: 0.1em;
+}
+
+
+/* Without the 3D scene, the papers lie on the lower edge of the window, over the list. */
+.desk-paper[data-plain='true'] {
+  position: fixed;
+  z-index: 1;
+  top: auto;
+  right: 1em;
+  bottom: 1em;
+  left: auto;
+  max-width: calc(100vw - 2em);
+  outline: 1px solid var(--color-ink-pencil);
+}
+
+.desk-paper[data-plain='true'].drawer-list {
+  z-index: 2;
+  width: auto !important;
+  height: auto !important;
+}
+
+/* The blank card is a strip above the other one, and the hand can't push a plain sheet, so its words are visible. */
+.desk-paper[data-plain='true'].card-behind {
+  bottom: calc(1em + var(--u) * 140);
+  height: auto !important;
+}
+
+.desk-paper[data-plain='true'].card-behind .card-side {
+  display: none;
+}
+
+.desk-paper[data-plain='true'] :is(.card-tab, .reader-card > * > .visually-hidden) {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  opacity: 1;
+}
+
+.reader-card > :is(form, .card-side) {
+  /* No text on a card is smaller than this. */
+  --print: max(var(--least), calc(var(--u) * 7.2));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  margin: 0;
+  /* The slot hides the lower 20 mm of the card. */
+  padding: 0 calc(var(--u) * 7) calc(var(--u) * 24.5);
+  font-size: var(--print);
+  animation: card-ink var(--motion-fade) ease-out;
+}
+
+/* The words change on a card at rest, so the new ones come softly. */
+@keyframes card-ink {
+  from {
+    opacity: 0;
+  }
+}
+
+[data-motion='reduced'] .reader-card > :is(form, .card-side) {
+  animation: none;
+}
+
+/* The hand takes the card where it has no line to write on. */
+.reader-card {
+  cursor: grab;
+  touch-action: none;
+}
+
+.reader-card[data-held='true'] {
+  cursor: grabbing;
+}
+
+.reader-card :is(header, .card-line, .card-note, footer, h2) {
+  user-select: none;
+}
+
+.card-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(var(--u) * 8);
+  cursor: pointer;
+}
+
+/* The part of the card behind that stands above the front one. Its title is ink on the card. */
+.card-tab {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(var(--u) * 16);
+  padding: 0;
+  border: none;
+  background: none;
+  color: transparent;
+  font-size: 1px;
+  cursor: pointer;
+}
+
+.desk-paper[data-plain='true'] .card-tab {
+  color: inherit;
+  font: inherit;
+}
+
+.desk-paper .card-tab:focus-visible {
+  outline: calc(var(--u) * 1.2) solid var(--color-ink-pen);
+  outline-offset: calc(var(--u) * -2.4);
+}
+
+@media (hover: hover) {
+  .card-behind:hover h2 {
+    text-decoration: underline;
+    text-decoration-thickness: 0.06em;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* The part above the red line stays visible while the drawer is open. */
+.reader-card header {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: calc(var(--u) * 6);
+  align-items: flex-end;
+  height: calc(var(--u) * 23);
+  margin: 0 calc(var(--u) * -7);
+  padding: 0 calc(var(--u) * 7) calc(var(--u) * 1.6);
+  box-sizing: border-box;
+}
+
+.reader-card header .card-line {
+  flex: 1;
+}
+
+.reader-card h2 {
+  flex: none;
+  align-self: flex-start;
+  margin: calc(var(--u) * 3.6) 0 0;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--u) * 8);
+  font-weight: 400;
+  line-height: 1.05;
+  text-align: end;
+}
+
+.reader-card h2 small {
+  display: block;
+  max-width: calc(var(--u) * 70);
+  transition: opacity var(--motion-fade);
+  overflow: hidden;
+  font-family: var(--font-print);
+  font-size: var(--print);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The front card would cut these words. */
+.reader-card .card-line {
+  transition: opacity var(--motion-fade);
+}
+
+.card-behind :is(h2 small, .card-line) {
+  opacity: 0;
+}
+
+/* The printed lines of the card. */
+.card-rules {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.card-rules line {
+  stroke: var(--color-paper-rule);
+  stroke-width: 0.6;
+}
+
+.card-rules line:first-child {
+  stroke: var(--color-paper-margin);
+  stroke-width: 0.7;
+}
+
+.card-lines {
+  flex: none;
+}
+
+.card-line {
+  display: flex;
+  gap: calc(var(--u) * 4);
+  align-items: baseline;
+  min-width: 0;
+  height: calc(var(--u) * 16);
+  margin: 0;
+  line-height: calc(var(--u) * 17.5);
+  white-space: nowrap;
+}
+
+.card-line > span {
+  flex: none;
+  color: var(--color-ink-print);
+}
+
+/* These words are in the desk with their part of the card. A card that comes up is active before its words are visible,
+   because a hidden field can't take the focus. */
+.desk-paper[inert][data-gone='true'],
+.reader-card[inert][data-low='true'] header ~ * {
+  visibility: hidden;
+}
+
+.card-line[data-problem='true'] > span {
+  color: var(--color-ink-stamp);
+  text-decoration: underline wavy;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.25em;
+}
+
+.card-line :is(input, b, .card-ink) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--u) * 12);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.card-line input {
+  height: calc(var(--u) * 15);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  outline-offset: 0;
+  background: none;
+  line-height: calc(var(--u) * 15);
+  caret-color: var(--color-ink-pen);
+}
+
+/* A press on the ink starts to write on this line. */
+.card-line .card-ink {
+  height: calc(var(--u) * 15);
+  padding: 0;
+  border: none;
+  background: none;
+  line-height: calc(var(--u) * 17.5);
+  text-align: start;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.card-line .card-pencil {
+  color: var(--color-ink-pencil);
+  font-size: calc(var(--u) * 10);
+}
+
+@media (hover: hover) {
+  .card-line .card-ink:hover {
+    box-shadow: 0 calc(var(--u) * 0.6) 0 var(--color-ink-pencil);
+  }
+}
+
+.paper .card-line :is(input, .card-ink):focus-visible {
+  outline: none;
+  box-shadow: 0 calc(var(--u) * 0.9) 0 var(--color-ink-pen);
+}
+
+/* The browser paints a filled field in its own color. The paper stays visible. */
+.card-line input:autofill {
+  background-clip: text;
+  -webkit-text-fill-color: var(--color-ink-pen);
+}
+
+.card-line b.card-code {
+  flex: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--u) * 9);
+  font-weight: 400;
+  user-select: all;
+}
+
+.card-line .card-stamp {
+  flex: none;
+  padding: 0 calc(var(--u) * 3);
+  border: calc(var(--u) * 0.9) solid var(--color-ink-stamp);
+  border-radius: calc(var(--u) * 1.5);
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  align-self: center;
+  font-size: var(--print);
+  font-style: normal;
+  line-height: 1.35;
+  transform: rotate(-2deg);
+}
+
+.card-note {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--u) * 10);
+  line-height: calc(var(--u) * 16);
+}
+
+.card-note[data-problem='true'] {
+  color: var(--color-ink-stamp);
+}
+
+/* The printed instruction of the form. */
+.reader-card footer {
+  flex: none;
+  color: var(--color-ink-print);
+  font-size: var(--print);
+  line-height: 1.35;
+  white-space: nowrap;
+}
+
+.reader-card footer p {
+  margin: 0;
+}
+
+.card-print {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.drawer-list {
+  /* On a narrow window the paper is small, but its words aren't. */
+  --t: max(var(--least), calc(var(--u) * 8.6));
+  box-sizing: border-box;
+  padding: calc(var(--u) * 2.6) calc(var(--u) * 6) 0;
+}
+
+.drawer-list h3 {
+  margin: 0;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: var(--t);
+  font-weight: 400;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+
+.drawer-list .paper-word {
+  display: block;
+  padding: 0;
+  font-size: var(--t);
+  line-height: 1.25;
+}
+
+.drawer-list button {
+  display: block;
+  border: none;
+  background: none;
+  color: var(--color-ink-pencil);
+  font: inherit;
+  cursor: pointer;
+}
+
+.drawer-list button[data-chosen='true'] {
+  color: var(--color-ink-pen);
+}

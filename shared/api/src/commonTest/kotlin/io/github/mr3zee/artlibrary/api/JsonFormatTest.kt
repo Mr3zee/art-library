@@ -1,5 +1,10 @@
 package io.github.mr3zee.artlibrary.api
 
+import io.github.mr3zee.artlibrary.api.admin.AccountState
+import io.github.mr3zee.artlibrary.api.admin.ManagedAccount
+import io.github.mr3zee.artlibrary.api.admin.ManagedAccountList
+import io.github.mr3zee.artlibrary.api.admin.NewPasswordLink
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
@@ -22,6 +27,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
@@ -31,6 +37,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
@@ -75,12 +82,13 @@ class JsonFormatTest {
             place = ItemPlace.Cart,
             format = BookFormat.EBOOK,
             reads = listOf(BookRead("r", "2015-03"), BookRead("s")),
+            opinion = Opinion(35),
             addedAt = Instant.parse("2026-12-22T10:00:00Z"),
         )
         assertJson(
             """{"revision":7,"items":[{"id":"i","editionId":"e",""" +
                 """"place":{"type":"CART"},"format":"EBOOK","reads":[{"id":"r","date":"2015-03"},{"id":"s"}],""" +
-                """"addedAt":"2026-12-22T10:00:00Z"}],""" +
+                """"addedAt":"2026-12-22T10:00:00Z","opinion":{"ratingQuarters":35}}],""" +
                 """"editions":[{"id":"e","title":"T","source":"MANUAL","sourceKey":"e"}]}""",
             LibraryChange(
                 revision = 7,
@@ -147,6 +155,17 @@ class JsonFormatTest {
         assertEquals(setOf("id", "createdAt", "expiresAt", "hint", "state"), names)
     }
 
+    /** An administrator never sees the books or the friends of an account, and no number of them (P-079). Don't add one here. */
+    @Test
+    fun managedAccountHasOnlyTheKnownFields() {
+        fun names(serializer: KSerializer<*>) = serializer.descriptor.elementNames.toSet()
+        assertEquals(setOf("accounts", "unfinishedDeletions"), names(ManagedAccountList.serializer()))
+        assertEquals(
+            setOf("id", "userName", "displayName", "role", "state", "createdAt", "passwordLinkExpiresAt"),
+            names(ManagedAccount.serializer()),
+        )
+    }
+
     /** A new field here can show hidden data. "Hidden data" in `docs/federation.md` has the rules. */
     @Test
     fun visitHasOnlyTheKnownFields() {
@@ -155,8 +174,9 @@ class JsonFormatTest {
         assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "nextPage"), names(VisitPage.serializer()))
         assertEquals(setOf("ownerDisplayName", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
         assertEquals(setOf("id", "name", "itemCount"), names(VisitedShelf.serializer()))
-        assertEquals(setOf("id", "edition", "status", "format", "reads"), names(VisitedItem.serializer()))
+        assertEquals(setOf("id", "edition", "status", "format", "reads", "opinion"), names(VisitedItem.serializer()))
         assertEquals(setOf("date", "ratingQuarters", "review"), names(VisitedRead.serializer()))
+        assertEquals(setOf("ratingQuarters", "review"), names(VisitedOpinion.serializer()))
         assertEquals(
             setOf("width", "height", "dominantColors", "smallUrl", "mediumUrl", "largeUrl"),
             names(VisitedCover.serializer()),
@@ -169,6 +189,8 @@ class JsonFormatTest {
         assertEquals(ApiErrorCode.UNKNOWN, json.decodeFromString<ApiError>("""{"code":"LATER","message":""}""").code)
         val friend = """{"id":"f","address":"kim","displayName":"Kim","condition":"LATER"}"""
         assertEquals(FriendCondition.UNKNOWN, json.decodeFromString<Friend>(friend).condition)
+        val account = """{"id":"a","userName":"ann","displayName":"Ann","createdAt":"2026-12-23T10:00:00Z","state":"LATER"}"""
+        assertEquals(AccountState.UNKNOWN, json.decodeFromString<ManagedAccount>(account).state)
         val letter = """{"id":"l","kind":"LATER","address":"kim","displayName":"Kim","receivedAt":"2026-12-23T10:00:00Z"}"""
         assertEquals(LetterKind.UNKNOWN, json.decodeFromString<Letter>(letter).kind)
         val times = """"sentAt":"2026-12-23T10:00:00Z","createdAt":"2026-12-23T10:00:00Z","expiresAt":"2026-12-23T10:00:00Z""""
@@ -182,5 +204,7 @@ class JsonFormatTest {
     fun hidesSecretsInText() {
         assertFalse("secret" in SendFriendRequest("kim", InviteTicket("secret")).toString())
         assertFalse("secret" in FriendInvite("i", "secret", Instant.parse("2026-12-23T10:00:00Z")).toString())
+        assertFalse("secret" in NewPasswordLink("secret", Instant.parse("2026-12-23T10:00:00Z")).toString())
+        assertFalse("secret" in UsePasswordLinkRequest("secret", "secret").toString())
     }
 }

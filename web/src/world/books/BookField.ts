@@ -510,6 +510,27 @@ export class BookField {
     })
   }
 
+  /** All books are out of the view, and they belong to a reader who left. */
+  forget() {
+    // A book that goes down in the crate goes on, and it leaves by itself.
+    for (const actor of [...this.actors.values()]) if (!actor.isGiven) this.remove(actor)
+    this.boards.set({ bookcase: [], cart: [] }, this.boards.openings)
+    this.hasBooks = false
+    this.heldId = this.awayId = this.hoveredId = this.focusedId = null
+    this.giving.clear()
+    this.shuffle = null
+    this.queue.clear()
+    this.expected = this.listDrawer = this.returning = null
+    this.mount()
+    // The step says that the drawer of the catalog is free.
+    this.motor.start(this.step)
+  }
+
+  /** A book is in the hand, in front of the reader, or on its way to a board. */
+  get isInMotion(): boolean {
+    return this.pulled !== null || this.awayId !== null || this.hasNewBook || [...this.actors.values()].some(({ mode, isGiven }) => mode === 'hand' || (mode === 'flight' && !isGiven))
+  }
+
   /** The new books come out of this drawer, or `null` when none come. */
   expectList(drawer: DrawerSpace | null) {
     this.listDrawer = drawer
@@ -1208,6 +1229,11 @@ export class BookField {
   /** The user can't take the book back anymore. */
   sinkGiven() {
     if (this.givenId !== null && !this.giving.has(this.givenId)) this.sink(this.givenId)
+  }
+
+  /** The reader left, so no book in the crate can come back. */
+  sinkAll() {
+    for (const { itemId } of this.inCrate) this.sink(itemId)
   }
 
   /** The book goes down in the crate and is gone. @param isFast another book needs its space */

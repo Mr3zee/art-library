@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.client.library.StatusOption
 /** See `ReadDraft` in `shared/client`. */
 @JsExport
 class EntryView internal constructor(draft: ReadDraft) {
+    val isOpinion: Boolean = draft.isOpinion
     val readId: String? = draft.readId
     val date: String = draft.date
     val rating: RatingView? = draft.rating?.let(::RatingView)

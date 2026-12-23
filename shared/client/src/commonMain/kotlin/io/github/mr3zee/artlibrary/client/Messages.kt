@@ -64,7 +64,9 @@ internal object Messages {
     const val NAME_TAKEN = "Another reader has this user name."
     const val WRONG_INVITE = "The invite code isn't valid. Ask for a new one."
     const val REGISTRATION_CLOSED = "This library doesn't accept new readers."
-    const val TOO_MANY_ATTEMPTS = "Too many attempts. Try again later."
+    /** The server doesn't send the time. A user name has the longest limit for a sign-in, and a source for a registration. */
+    const val TOO_MANY_ATTEMPTS = "Too many attempts. Wait 15 minutes, then try again."
+    const val TOO_MANY_REGISTRATIONS = "Too many attempts. Wait an hour, then try again."
     const val ACCOUNT_UNCONFIRMED = "The server didn't confirm your account. Try to sign in before you register again."
     const val PASSWORD_UNCONFIRMED = "The server didn't confirm the new password. It can be valid already."
     const val PASSWORD_CHANGED = "Your password is changed."

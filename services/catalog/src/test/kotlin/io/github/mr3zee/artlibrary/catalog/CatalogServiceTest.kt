@@ -131,7 +131,7 @@ class CatalogServiceTest {
     ).edition
 
     private suspend fun CatalogService.upload(bytes: ByteArray, type: String = "image/png"): Cover =
-        uploadCover(UploadCoverRequest { content = ByteString(bytes); contentType = type }).cover
+        uploadCover(UploadCoverRequest { accountId = "ann"; content = ByteString(bytes); contentType = type }).cover
 
     private suspend fun CatalogService.get(vararg keys: String) =
         getEditions(GetEditionsRequest { ids = keys.toList() })

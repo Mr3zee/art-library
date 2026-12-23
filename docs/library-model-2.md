@@ -425,13 +425,13 @@ The step L2b checks the ring in screenshots with 1 and 2 device pixels for each 
 
 ### The rating of a book without a read
 
-- The opinion is the first line of the card. In the place of the date, it has the printed words "Not finished".
+- The opinion is the last line of the card, below the oldest read (P-097). In the place of the date, it has the printed words "Not finished".
 - A book without a read and without an opinion has two pencil lines: "Write a line" and "Not finished? Write why". When
   the status is dropped or postponed, the second one is above the first one.
 - The form is the form of a read without the date field: the same stamp, the same pad, and the same review.
 - "Cross out" removes the opinion with the same stroke as a read, and the undo slip brings it back for 8 seconds (P-064).
 - The sticker is the same as for a read.
-- When the user adds a read later, its line comes below the opinion. The sticker comes off, and the sticker with the
+- When the user adds a read later, its line comes above the opinion. The sticker comes off, and the sticker with the
   rating of the read goes on.
 - On the card of a friend's book, the line has the same words.
 
@@ -480,6 +480,8 @@ the same files.
 The step L1a is done.
 
 The step L1b is done.
+
+The step L1c is done. It also has the plain line "Not finished" and the order of the lines of P-097.
 
 L1 needs F10, which changes the filter and the contracts for friends. L1 also needs the merge of the web branch of WP5b-2,
 because the JavaScript types change.

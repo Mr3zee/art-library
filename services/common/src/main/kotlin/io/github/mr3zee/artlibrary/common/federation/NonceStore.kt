@@ -30,6 +30,10 @@ internal class NonceStore(
     private val countOfOwner = HashMap<String, Int>()
     private var strangerCount = 0
 
+    /** The used part of all places, from 0 to 1. Entries that are too old count until the next request. */
+    @get:Synchronized
+    val usedShare: Double get() = entries.size.toDouble() / total
+
     @Synchronized
     fun add(domain: FederationDomain, nonce: String, isKnown: Boolean): Result {
         val now = clock.nanoTime()

@@ -50,7 +50,7 @@ class TelemetryPrivacyTest {
         "bytes of the trace ID" to "\u00ab".repeat(16),
     )
 
-    private inner class Browser(private val url: String, private val address: String) {
+    private inner class Browser(val url: String, private val address: String) {
         var cookie = ""
 
         fun send(method: String, path: String, body: Any? = null, type: String = "application/json", expected: IntRange = 200..299): JsonElement? {
@@ -132,6 +132,8 @@ class TelemetryPrivacyTest {
         ).also(::mark).text("itemId")
         secrets += "review" to "Canaryreview"
         ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","ratingQuarters":28,"review":"Canaryreview"}""").also(::mark)
+        secrets += "review of an opinion" to "Canaryopinion"
+        ann.send("PUT", "/api/v1/library/items/$item/opinion", """{"ratingQuarters":28,"review":"Canaryopinion"}""").also(::mark)
         ann.send("GET", "/api/v1/library").also(::mark)
 
         val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")
@@ -153,6 +155,7 @@ class TelemetryPrivacyTest {
         kim.send("POST", "/api/v1/friends/$friend/items/$item/cover/copy", expected = 201..404)
         val account = ann.send("GET", "/api/v1/admin/federation/accounts").also(::mark).text("accounts", "0", "accountId")
         ann.send("PUT", "/api/v1/admin/federation/accounts/$account", """{"enabled":true}""")
+        manageAccount(ann, Browser(kim.url, ADDRESS))
         ann.send("GET", "/canarypath/unknown?canaryquery=1", expected = 200..404)
         secrets += "unknown path" to "canarypath"
         secrets += "query" to "canaryquery"
@@ -164,6 +167,27 @@ class TelemetryPrivacyTest {
             "POST" to "/api/v1/friends/$friend/items/$item/cover/copy", "DELETE" to "/api/v1/friends/invites/$invite",
             "DELETE" to "/api/v1/friends/$friend",
         )
+    }
+
+    /** Uses each action of an administrator on one account. */
+    private fun manageAccount(ann: Browser, lee: Browser) {
+        lee.register("canarylee", "Canary Leandra")
+        val list = checkNotNull(ann.send("GET", "/api/v1/admin/accounts").also(::mark)).jsonObject.getValue("accounts").jsonArray
+        val account = list.single { it.text("userName") == "canarylee" }.text("id")
+        val path = "/api/v1/admin/accounts/$account"
+        val code = ann.send("POST", "$path/password-link").text("link").substringAfter("#code=")
+        secrets += "password link" to code
+        for (expected in listOf(204, 404)) {
+            lee.send("POST", "/api/v1/auth/password-link", """{"code":"$code","newPassword":"$SECRET 2"}""", expected = expected..expected)
+        }
+        lee.send("POST", "/api/v1/auth/login", """{"userName":"canarylee","password":"$SECRET 2"}""")
+        secrets += "second session of canarylee" to lee.cookie.substringAfter('=')
+        lee.send("DELETE", "/api/v1/auth/password-letter")
+        ann.send("POST", "$path/password-link")
+        ann.send("DELETE", "$path/password-link")
+        for (state in listOf("OFF", "ACTIVE")) ann.send("PUT", "$path/state", """{"state":"$state"}""")
+        ann.send("DELETE", path)
+        ann.send("DELETE", path, expected = 404..404)
     }
 
     private fun record(test: (RealStack, TelemetryRecorder) -> Unit) = TelemetryRecorder("all-in-one").use { recorder ->

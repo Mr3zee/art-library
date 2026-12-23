@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.random.Random
 
 /** The items in the order of the shelves, then of the cart. It doesn't depend on the IDs. */
@@ -36,10 +37,10 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
         val statuses = library.customStatuses.statuses
         val statusIndex = statuses.indices.randomOrNull(random)
         val status = statusIndex?.let { statuses[it].id }
-        return when (val action = random.nextInt(20)) {
+        return when (val action = random.nextInt(22)) {
             in 0..2 -> add(library)
             in 3..5 -> {
-                val place = if (item.reads.isEmpty()) randomPlace(library) else shelfIndex
+                val place = if (item.reads.isEmpty() && !item.presence.hasOpinion) randomPlace(library) else shelfIndex
                 val target = random.nextInt(6)
                 calls.moveItem(item.id, library.place(place), target)
                 done("move", index, place, target)
@@ -101,6 +102,12 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                     else -> calls.deleteShelf(shelf.id, library.shelves.first { it.id != shelf.id }.id)
                 }
                 done("shelf", choice, shelfIndex, target)
+            }
+            20, 21 -> {
+                // Without a rating and a review, this deletes the opinion.
+                val values = values()
+                shelfItem?.let { calls.setOpinion(items[it].id, opinion(values.ratingQuarters, values.review)) }
+                done("opinion", shelfItem, values)
             }
             else -> error("$action")
         }

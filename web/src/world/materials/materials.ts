@@ -73,12 +73,15 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
   const all = {
     wood: wood(),
     shelfWood: { bookcase: wood(shelves.bookcase), cart: wood(shelves.cart) },
+    /** The desk is near to the reader, so its relief is softer. */
+    deskWood: Object.assign(wood(), { normalScale: new Vector2(0.45, 0.45) }),
     brass: brass(),
     darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
     shelfBrass: brass(shelves.bookcase),
     label: paper(shelves.bookcase),
     tag: paper(),
     drawerLabel: paper(),
+    deskLabel: paper(),
     counter: paper(),
     cartCounter: paper(),
     sign: paper(),
@@ -87,6 +90,18 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
+    /** The papers of the desk have only the light of the desk, as the wood beside them. */
+    deskCard: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
+    ),
+    /** The plate with the engraved words. */
+    deskPlate: createSolidMaterial(
+      { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.6, roughness: tokens['material.brass.roughness'] * 1.5, normalMap: surfaces.brass.normal },
+      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, hasPictures: true },
+    ),
+    deskFelt: new MeshStandardMaterial({ color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.62), roughness: 1, normalMap: surfaces.cloth.normal, normalScale: new Vector2(1.4, 1.4) }),
+    bellCard: paper(),
     slip: createSolidMaterial(
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },

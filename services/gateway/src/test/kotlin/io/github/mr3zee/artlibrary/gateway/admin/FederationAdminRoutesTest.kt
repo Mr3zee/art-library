@@ -185,7 +185,7 @@ class FederationAdminRoutesTest {
     /** No service gets a call, and the answer doesn't depend on the route or on the body. `BrowserProtectionTest` has the other rules. */
     @Test
     fun onlyAdministratorsHaveAccess() = testGateway(accounts = FakeSessions(), instanceSettings = unused()) {
-        val routes = gatewayRoutes("x").filter { "/admin" in it }
+        val routes = gatewayRoutes("x").filter { PATH in it }
         assertEquals(10, routes.size)
         for (route in routes) for (body in listOf(null, "{", """{"mode":"OFF"}""")) {
             val (method, path) = route.split(' ')

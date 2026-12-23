@@ -22,6 +22,7 @@ export type SoundName =
   | 'label'
   | 'paper'
   | 'crate'
+  | 'bell'
 
 /** Where a sound goes, and when it starts. */
 interface Stage {
@@ -146,6 +147,12 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
     knock(stage, { frequency: 172 - weight * 40, release: 0.13, gain: 0.45 + weight * 0.3 })
     knock(stage, { at: 0.055, frequency: 236, release: 0.05, gain: 0.16 })
     rub(stage, { from: 420, sharpness: 1.4, attack: 0.003, release: 0.07, gain: 0.3 })
+  },
+  /** The small bell of the desk: a soft tap, and a tone that dies away. */
+  bell: (stage) => {
+    knock(stage, { frequency: 1180, release: 0.5, gain: 0.16 })
+    knock(stage, { frequency: 2790, release: 0.22, gain: 0.05 })
+    rub(stage, { from: 1400, sharpness: 4, attack: 0.001, release: 0.012, gain: 0.12 })
   },
   /** Two dull pushes against the post of the cart. */
   refusal: (stage) => {

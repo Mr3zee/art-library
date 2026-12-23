@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.auth.InstanceInfo
 import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 
 /** Accounts and the session. The browser keeps the session in a cookie, so no function returns a token. */
 interface AuthApi {
@@ -32,4 +33,13 @@ interface AuthApi {
 
     /** Only an administrator can create an invite. */
     suspend fun createInvite(): Invite
+
+    /**
+     * Sets a new password with a link from an administrator, and ends all sessions of its account. Works without a session, and starts
+     * none. Fails with [ApiErrorCode.INVALID_PASSWORD_LINK] for each link that has no effect.
+     */
+    suspend fun usePasswordLink(request: UsePasswordLinkRequest)
+
+    /** Ends [Account.passwordLinkUsedAt]. A second call changes nothing. */
+    suspend fun removePasswordLetter(): Account
 }

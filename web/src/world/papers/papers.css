@@ -112,7 +112,7 @@
 }
 
 /* A calm version: the line gets shorter one time in a second. */
-@media (prefers-reduced-motion: reduce) {
+[data-motion='reduced'] {
   .slip-line {
     animation-timing-function: steps(8);
   }

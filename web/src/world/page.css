@@ -122,6 +122,14 @@
   color: var(--color-ink-pen);
 }
 
+/* The card has these words in the place of a date. */
+.page-printed {
+  color: var(--color-ink-faded);
+  font-family: var(--font-typewriter);
+  font-size: min(var(--size-page-small), 4.8cqi);
+  line-height: var(--line);
+}
+
 /* A line opens and closes its space, so the lines below it move. */
 .page-card li {
   display: grid;
@@ -212,6 +220,7 @@
 
 /* The ink is wet until the server has the line. */
 .page-line > .page-date,
+.page-line > .page-printed,
 .page-line > p,
 .page-line > .page-rating {
   transition: opacity var(--motion-light);
@@ -238,7 +247,8 @@
   padding: 0;
 }
 
-.page-line-edit:disabled {
+.page-line-edit:disabled,
+.page-line-edit[aria-disabled='true'] {
   cursor: default;
 }
 
@@ -267,7 +277,8 @@
 }
 
 @media (hover: hover) {
-  .page-line-edit:enabled:hover ~ .page-date,
+  .page-line-edit:enabled:not([aria-disabled='true']):hover ~ .page-date,
+  .page-line-edit:enabled:not([aria-disabled='true']):hover ~ .page-printed,
   .page-free:hover,
   .page-hint:hover {
     text-decoration: underline;
@@ -479,7 +490,7 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
+[data-motion='reduced'] {
   [data-landing='true'],
   .page-card li[data-state='new'] {
     animation: none;

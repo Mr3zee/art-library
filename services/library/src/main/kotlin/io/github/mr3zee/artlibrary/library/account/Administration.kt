@@ -1,0 +1,192 @@
+package io.github.mr3zee.artlibrary.library.account
+
+import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.library.AccountDeletionTable
+import io.github.mr3zee.artlibrary.library.AccountTable
+import io.github.mr3zee.artlibrary.library.ErrorKind
+import io.github.mr3zee.artlibrary.library.ItemTable
+import io.github.mr3zee.artlibrary.library.PasswordLinkTable
+import io.github.mr3zee.artlibrary.library.ReservedUserNameTable
+import io.github.mr3zee.artlibrary.library.SessionTable
+import io.github.mr3zee.artlibrary.library.fail
+import io.github.mr3zee.artlibrary.library.findAccount
+import io.github.mr3zee.artlibrary.library.lockAccount
+import io.github.mr3zee.artlibrary.library.nowInMicros
+import io.github.mr3zee.artlibrary.library.parseId
+import io.github.mr3zee.artlibrary.library.toKotlin
+import io.github.mr3zee.artlibrary.library.toSql
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Instant
+import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.ResultRow
+import org.jetbrains.exposed.v1.core.anyFrom
+import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.greater
+import org.jetbrains.exposed.v1.core.statements.StatementType
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
+import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.insertIgnore
+import org.jetbrains.exposed.v1.jdbc.select
+import org.jetbrains.exposed.v1.jdbc.selectAll
+import org.jetbrains.exposed.v1.jdbc.update
+import org.slf4j.LoggerFactory
+
+/** @property passwordLinkExpiresAt `null` without an open link */
+class ManagedAccount(
+    val id: Uuid,
+    val userName: String,
+    val displayName: String,
+    val role: AccountRole,
+    val isOff: Boolean,
+    val createdAt: Instant,
+    val passwordLinkExpiresAt: Instant?,
+)
+
+/** @property unfinishedDeletions the deleted accounts whose data in the other services isn't gone yet */
+class ManagedAccounts(val accounts: List<ManagedAccount>, val unfinishedDeletions: Int)
+
+/** The [code] is a secret, and the database has only its hash. */
+class PasswordLink(val code: String, val expiresAt: Instant)
+
+/** The rest of an account that is gone. */
+class AccountDeletion(val accountId: Uuid, val userName: String)
+
+/**
+ * The actions of an administrator on the accounts. `administration.proto` has the rules.
+ *
+ * @param forget deletes the copies of a user name in memory
+ */
+class Administration(
+    private val database: ServiceDatabase,
+    private val forget: suspend (userName: String) -> Unit,
+    private val clock: Clock,
+) {
+    suspend fun list(administratorId: String): ManagedAccounts = database.query {
+        requireAdministrator(administratorId)
+        val links = PasswordLinkTable.selectAll().where { PasswordLinkTable.expiresAt greater clock.now().toSql() }
+            .associate { it[PasswordLinkTable.accountId] to it[PasswordLinkTable.expiresAt].toKotlin() }
+        val columns = listOf(
+            AccountTable.id, AccountTable.userName, AccountTable.displayName, AccountTable.role, AccountTable.isOff, AccountTable.createdAt,
+        )
+        val accounts = AccountTable.select(columns).orderBy(AccountTable.createdAt).orderBy(AccountTable.id).map {
+            ManagedAccount(
+                id = it[AccountTable.id],
+                userName = it[AccountTable.userName],
+                displayName = it[AccountTable.displayName],
+                role = it[AccountTable.role],
+                isOff = it[AccountTable.isOff],
+                createdAt = it[AccountTable.createdAt].toKotlin(),
+                passwordLinkExpiresAt = links[it[AccountTable.id]],
+            )
+        }
+        ManagedAccounts(accounts, AccountDeletionTable.selectAll().count().toInt())
+    }
+
+    suspend fun setOff(administratorId: String, accountId: String, isOff: Boolean) {
+        val hasChanged = change(administratorId, accountId) { account ->
+            val id = account[AccountTable.id]
+            AccountTable.update({ AccountTable.id eq id }) { it[AccountTable.isOff] = isOff }
+            if (isOff) {
+                // A sign-in holds the lock of the account, so no session starts after this.
+                SessionTable.deleteWhere { SessionTable.accountId eq id }
+                // "Off" is the first reaction to a takeover, so an older link must not work again after "on".
+                PasswordLinkTable.deleteWhere { PasswordLinkTable.accountId eq id }
+            }
+            account[AccountTable.isOff] != isOff
+        }
+        if (!hasChanged) return
+        if (isOff) log.info("An administrator turned an account off.") else log.info("An administrator turned an account on.")
+    }
+
+    /** All data of this service is gone with the commit. The other services follow, see [deletions]. */
+    suspend fun delete(administratorId: String, accountId: String) {
+        val name = change(administratorId, accountId) { account ->
+            val id = account[AccountTable.id]
+            AccountDeletionTable.insert {
+                it[AccountDeletionTable.accountId] = id
+                it[userName] = account[AccountTable.userName]
+            }
+            ReservedUserNameTable.insertIgnore { it[nameHash] = Secrets.hash(account[AccountTable.userName]) }
+            // First, because an item points to its shelf and its status.
+            ItemTable.deleteWhere { ItemTable.accountId eq id }
+            AccountTable.deleteWhere { AccountTable.id eq id }
+            account[AccountTable.userName]
+        }
+        forget(name)
+        log.info("An administrator deleted an account.")
+    }
+
+    suspend fun createPasswordLink(administratorId: String, accountId: String): PasswordLink {
+        val link = PasswordLink(Secrets.newToken(), clock.nowInMicros() + PASSWORD_LINK_LIFETIME)
+        change(administratorId, accountId) { account ->
+            if (account[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This account is off. Turn it on first.")
+            val id = account[AccountTable.id]
+            PasswordLinkTable.deleteWhere { PasswordLinkTable.accountId eq id }
+            PasswordLinkTable.insert {
+                it[PasswordLinkTable.accountId] = id
+                it[codeHash] = Secrets.hash(link.code)
+                it[expiresAt] = link.expiresAt.toSql()
+            }
+        }
+        log.info("An administrator made a password link.")
+        return link
+    }
+
+    suspend fun cancelPasswordLink(administratorId: String, accountId: String) {
+        val isCanceled = change(administratorId, accountId) { account ->
+            PasswordLinkTable.deleteWhere { PasswordLinkTable.accountId eq account[AccountTable.id] } > 0
+        }
+        if (isCanceled) log.info("An administrator canceled a password link.")
+    }
+
+    /**
+     * Runs [action] with the locked account. One change runs at a time: two administrators can't turn each other off, so one of them always
+     * stays active.
+     */
+    private suspend fun <T> change(administratorId: String, accountId: String, action: JdbcTransaction.(ResultRow) -> T): T = database.write {
+        exec("SELECT pg_advisory_xact_lock($ADMINISTRATION_LOCK)", explicitStatementType = StatementType.SELECT)
+        val administrator = requireAdministrator(administratorId)
+        val id = parseId(accountId)
+        if (id == administrator[AccountTable.id]) {
+            fail(ErrorKind.WRONG_STATE, "This is your own account. Another administrator can change it.")
+        }
+        action(lockAccount(id))
+    }
+
+    private fun requireAdministrator(id: String): ResultRow =
+        findAccount(id)?.takeIf { it[AccountTable.role] == AccountRole.ADMINISTRATOR && !it[AccountTable.isOff] }
+            ?: fail(ErrorKind.FORBIDDEN, "Only an administrator can manage the accounts.")
+
+    // The work for the other services.
+
+    suspend fun inactiveAccounts(): List<Uuid> = database.query {
+        AccountTable.select(AccountTable.id).where { AccountTable.isOff eq true }.map { it[AccountTable.id] }
+    }
+
+    suspend fun deletions(): List<AccountDeletion> = database.query {
+        AccountDeletionTable.selectAll().orderBy(AccountDeletionTable.sequence)
+            .map { AccountDeletion(it[AccountDeletionTable.accountId], it[AccountDeletionTable.userName]) }
+    }
+
+    suspend fun usedEditions(editionIds: List<String>): List<Uuid> = database.query {
+        // One parameter for all IDs, so the number of editions has no limit.
+        ItemTable.select(ItemTable.editionId).withDistinct()
+            .where { ItemTable.editionId eq anyFrom(editionIds.mapNotNull(::parseId)) }
+            .map { it[ItemTable.editionId] }
+    }
+
+    suspend fun finishDeletion(accountId: String) {
+        val id = parseId(accountId) ?: return
+        database.write { AccountDeletionTable.deleteWhere { AccountDeletionTable.accountId eq id } }
+    }
+
+    private companion object {
+        val PASSWORD_LINK_LIFETIME = 24.hours
+
+        /** `Accounts` has the lock 1. */
+        const val ADMINISTRATION_LOCK = 2
+        val log = LoggerFactory.getLogger(Administration::class.java)
+    }
+}

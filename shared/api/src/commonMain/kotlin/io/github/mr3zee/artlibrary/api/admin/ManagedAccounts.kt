@@ -1,0 +1,46 @@
+package io.github.mr3zee.artlibrary.api.admin
+
+import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import kotlinx.serialization.Serializable
+import kotlin.time.Instant
+
+/** The response of `GET /api/v1/admin/accounts` and of the changes below it. The first account is first. */
+@Serializable
+data class ManagedAccountList(
+    val accounts: List<ManagedAccount>,
+    /** The deleted accounts whose data in some services isn't gone yet. The server continues the work without a call. */
+    val unfinishedDeletions: Int = 0,
+)
+
+/** The complete view of an administrator on one account. It never has the books or the friends, and no number of them (P-079). */
+@Serializable
+data class ManagedAccount(
+    val id: String,
+    val userName: String,
+    val displayName: String,
+    val role: AccountRole = AccountRole.MEMBER,
+    val state: AccountState = AccountState.UNKNOWN,
+    val createdAt: Instant,
+    /** The end of the open password link, or `null` without one. */
+    val passwordLinkExpiresAt: Instant? = null,
+)
+
+@Serializable
+enum class AccountState {
+    /** A client uses it for a state that a newer server added. */
+    UNKNOWN,
+    ACTIVE,
+
+    /** The user can't sign in, and the friends find a closed door. No data is lost. */
+    OFF,
+}
+
+/** The body of `PUT /api/v1/admin/accounts/{accountId}/state`. */
+@Serializable
+data class SetAccountStateRequest(val state: AccountState = AccountState.UNKNOWN)
+
+/** The response of `POST /api/v1/admin/accounts/{accountId}/password-link`. The server can't show the [link] a second time. */
+@Serializable
+data class NewPasswordLink(val link: String, val expiresAt: Instant) {
+    override fun toString(): String = "NewPasswordLink(expiresAt=$expiresAt)"
+}

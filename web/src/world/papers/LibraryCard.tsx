@@ -1,4 +1,4 @@
-import type { BookView, OpenBookView, OpenBookViewModel, ReadView } from 'art-library-client'
+import type { BookView, OpenBookView, OpenBookViewModel, RatingView } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
@@ -16,13 +16,17 @@ interface LibraryCardProps {
   onStamp: (element: HTMLElement) => void
 }
 
-/** The lines of the library card. The oldest read is the first line, and the next free line is below the last one. */
-export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onStamp }: LibraryCardProps) {
-  const [reads, setReads] = useState(book.reads)
-  const [lines, setLines] = useState(() => firstLines(oldestFirst(book.reads)))
-  if (reads !== book.reads) {
-    setReads(book.reads)
-    setLines(nextLines(lines, oldestFirst(book.reads)))
+/**
+ * The lines of the library card (P-097). The free line is the first one. The reads follow from the newest to the oldest, and
+ * the line "Not finished" is the last one.
+ */
+export function LibraryCard({ book, view: { entry, shelfOnlyReason, offersOpinion }, model, onStamp }: LibraryCardProps) {
+  const isSavingOpinion = entry?.isOpinion === true && entry.isSaving
+  const [shown, setShown] = useState({ book, isSavingOpinion })
+  const [lines, setLines] = useState(() => firstLines(writingOf(book, isSavingOpinion)))
+  if (shown.book !== book || shown.isSavingOpinion !== isSavingOpinion) {
+    setShown({ book, isSavingOpinion })
+    setLines(nextLines(lines, writingOf(book, isSavingOpinion)))
   }
   const list = useRef<HTMLOListElement>(null)
   const free = useRef<HTMLButtonElement>(null)
@@ -31,17 +35,20 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
   const [isRefused, setIsRefused] = useState(false)
 
   const open = entry && !entry.isSaving ? entry : null
-  const openKey = open ? (open.readId ?? 'new') : null
+  const openKey = open ? (open.isOpinion ? OPINION : (open.readId ?? NEW)) : null
   const lastKey = useRef(openKey)
-  const target = open ? '.entry' : '.page-free'
-  // The card comes out of its pocket until the form, or the free line, is visible. It stops on a whole line. The sizes
-  // change while the user writes, while a line opens, and with the window.
+  // The card comes out of its pocket until the form is visible. It stops on a whole line, also after the form closes. The
+  // sizes change while the user writes, while a line opens, and with the window.
   useLayoutEffect(() => {
     const { current } = list
-    const watched = current?.querySelector(target)
-    if (!current || !watched) return
+    if (!current) return
+    const watched = openKey === null ? null : current.querySelector('.entry')
     const show = () => {
       const line = parseFloat(getComputedStyle(current).lineHeight)
+      if (!watched) {
+        current.scrollTop = Math.round(current.scrollTop / line) * line
+        return
+      }
       const top = current.getBoundingClientRect().top - current.scrollTop
       const { top: start, bottom: end } = watched.getBoundingClientRect()
       const least = end - top - current.clientHeight
@@ -52,25 +59,26 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
     show()
     const observer = new ResizeObserver(show)
     observer.observe(current)
-    observer.observe(watched)
+    if (watched) observer.observe(watched)
     return () => {
       observer.disconnect()
     }
-  }, [target, openKey, lines.length])
+  }, [openKey, lines.length])
   useEffect(() => {
     const before = lastKey.current
     lastKey.current = openKey
     if (before === openKey) return
     if (openKey !== null) {
       if (wantsFocus.current || document.activeElement === document.body) {
-        const field = list.current?.querySelector<HTMLInputElement>('.entry input')
+        const field = list.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>('.entry input, .entry textarea')
         field?.focus({ preventScroll: true })
         // The user types over the date of today.
-        if (openKey === 'new') field?.select()
+        if (openKey === NEW) field?.select()
       }
     } else if (document.activeElement === document.body || document.activeElement?.closest('.page')) {
       const line = before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"]:not([data-state="leaving"]) button:enabled`)
-      ;(line || free.current)?.focus({ preventScroll: true })
+      const words = before === OPINION && list.current?.querySelector<HTMLElement>('[data-opinion]')
+      ;(line || words || free.current)?.focus({ preventScroll: true })
     }
     wantsFocus.current = false
   }, [openKey])
@@ -98,18 +106,20 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
     playSound('pen')
     action()
   }
+  const hasLine = lines.some(({ read, state }) => read.id === openKey && state !== 'leaving')
   const form = open && (
     <EntryForm
-      key={open.readId ?? 'new'}
+      key={openKey}
       entry={open}
       model={model}
       onStamp={onStamp}
       onRemove={
-        open.readId === null || open.readId === undefined
+        openKey === NEW || (open.isOpinion && !hasLine)
           ? null
           : () => {
               playSound('strike')
-              model.removeEntry(open.readId ?? '')
+              if (open.isOpinion) model.removeOpinion()
+              else model.removeEntry(open.readId ?? '')
             }
       }
     />
@@ -125,29 +135,7 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
         <span>Rating</span>
       </div>
       <ol ref={list} data-rules data-clip aria-label="Reads">
-        {lines.map((line) =>
-          open?.readId === line.read.id && line.state !== 'leaving' ? (
-            <li key={line.key} data-key={line.key} data-read={line.read.id}>
-              {form}
-            </li>
-          ) : (
-            <ReadLine
-              key={line.key}
-              line={line}
-              isWet={line.read.isSaving || (entry?.isSaving === true && entry.readId === line.read.id)}
-              onEdit={() => {
-                start(() => {
-                  model.editEntry(line.read.id)
-                })
-              }}
-              onGone={() => {
-                setLines((all) => all.filter(({ key }) => key !== line.key))
-              }}
-            />
-          ),
-        )}
-        {book.reads.length === 0 && !open && <li className="visually-hidden">No reads yet</li>}
-        {open && !book.reads.some(({ id }) => id === open.readId) ? (
+        {open && !open.isOpinion && !hasLine ? (
           <li data-state="new">{form}</li>
         ) : (
           <li>
@@ -173,6 +161,49 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
             )}
           </li>
         )}
+        {lines.map((line) =>
+          openKey === line.read.id && line.state !== 'leaving' ? (
+            <li key={line.key} data-key={line.key} data-read={line.read.id}>
+              {form}
+            </li>
+          ) : (
+            <ReadLine
+              key={line.key}
+              line={line}
+              isWet={line.read.isSaving || (entry?.isSaving === true && !entry.isOpinion && entry.readId === line.read.id)}
+              onEdit={() => {
+                start(() => {
+                  if (line.read.isOpinion) model.writeOpinion()
+                  else model.editEntry(line.read.id)
+                })
+              }}
+              onGone={() => {
+                setLines((all) => all.filter(({ key }) => key !== line.key))
+              }}
+            />
+          ),
+        )}
+        {book.reads.length === 0 && !open && <li className="visually-hidden">No reads yet</li>}
+        {open?.isOpinion && !hasLine ? (
+          <li data-state="new">{form}</li>
+        ) : (
+          offersOpinion && (
+            <li>
+              <button
+                type="button"
+                className="page-free"
+                data-opinion
+                onClick={() => {
+                  start(() => {
+                    model.writeOpinion()
+                  })
+                }}
+              >
+                Not finished? Write why
+              </button>
+            </li>
+          )
+        )}
       </ol>
     </>
   )
@@ -181,11 +212,36 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
 /** The name of the form among the places of the lines. */
 const FORM = ' form'
 
-const oldestFirst = (reads: readonly ReadView[]) => reads.toReversed()
+/** The key of the form for a new read. */
+const NEW = 'new'
+
+/** The ID of the line "Not finished" among the IDs of the reads. A book has at most one. */
+const OPINION = 'opinion'
+
+/** The text of one line. */
+interface Writing {
+  id: string
+  isOpinion: boolean
+  date: string | null
+  rating: RatingView | null
+  review: string | null
+  isSaving: boolean
+}
+
+function writingOf({ reads, opinion }: BookView, isSavingOpinion: boolean): Writing[] {
+  const writing = reads.map(({ id, date, rating, review, isSaving }): Writing => ({ id, isOpinion: false, date: date ?? null, rating: rating ?? null, review: review ?? null, isSaving }))
+  if (opinion) writing.push({ id: OPINION, isOpinion: true, date: null, rating: opinion.rating ?? null, review: opinion.review ?? null, isSaving: isSavingOpinion })
+  return writing
+}
+
+function nameOf({ isOpinion, date }: Writing) {
+  if (isOpinion) return 'Change the line “Not finished”'
+  return date ? `Change the line of ${dateText(date)}` : 'Change the line without a date'
+}
 
 interface ReadLineProps {
-  line: Line<ReadView>
-  /** The server doesn't have the line yet, so its ink is still wet. */
+  line: Line<Writing>
+  /** The server doesn't have the line yet, so its ink is still wet. The line can have the focus, but the user can't change it. */
   isWet: boolean
   onEdit: () => void
   onGone: () => void
@@ -204,8 +260,8 @@ function ReadLine({ line: { key, read, state }, isWet, onEdit, onGone }: ReadLin
       }}
     >
       <div className="page-line">
-        <button type="button" className="page-line-edit" aria-label={read.date ? `Change the line of ${dateText(read.date)}` : 'Change the line without a date'} disabled={isWet || state === 'leaving'} onClick={onEdit} />
-        <span className="page-date">{read.date && dateText(read.date, 'short')}</span>
+        <button type="button" className="page-line-edit" aria-label={nameOf(read)} disabled={state === 'leaving'} aria-disabled={isWet} onClick={isWet ? undefined : onEdit} />
+        {read.isOpinion ? <span className="page-printed">Not finished</span> : <span className="page-date">{read.date && dateText(read.date, 'short')}</span>}
         {read.rating && <Numbers rating={read.rating} />}
         {read.review && <p dir="auto">{read.review}</p>}
       </div>

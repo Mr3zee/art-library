@@ -1,10 +1,14 @@
 package io.github.mr3zee.artlibrary.gateway.conformance
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
+import io.github.mr3zee.artlibrary.domain.PasswordLink
+import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
@@ -15,6 +19,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -58,6 +63,15 @@ class HttpConformanceTest {
             assertEquals(status to code, http.error(call), "over HTTP")
         }
 
+        /** For results that are random. Both calls must succeed. */
+        suspend fun <T> each(call: suspend GatewayApi.() -> T): Pair<T, T> = memory.call() to http.call()
+
+        /** The same error, with an own [value] for each one. */
+        suspend fun <T> eachError(status: Int, code: ApiErrorCode, value: Pair<T, T>, call: suspend GatewayApi.(T) -> Any?) {
+            assertEquals(status to code, memory.error { call(value.first) }, "in memory")
+            assertEquals(status to code, http.error { call(value.second) }, "over HTTP")
+        }
+
         private suspend fun GatewayApi.error(call: suspend GatewayApi.() -> Any?): Pair<Int?, ApiErrorCode?> = try {
             val result = call()
             fail("The call returned $result")
@@ -85,7 +99,7 @@ class HttpConformanceTest {
     ) {
         fun memory() = InMemoryGateway(seed, signedIn = false, mode, clock = FixedClock)
         val services = MemoryServices(memory())
-        RunningGateway(services.catalog, services.library, services.accounts).use { gateway ->
+        RunningGateway(services.catalog, services.library, services.accounts, administration = services.administration).use { gateway ->
             GatewayClient(gateway.url).use { client ->
                 runBlocking {
                     val both = Both(memory(), client)
@@ -128,6 +142,36 @@ class HttpConformanceTest {
     }
 
     @Test
+    fun administrationOfAccounts() = conformance(MemorySeed.EMPTY) {
+        val password = "0123456789"
+        same { auth.register(RegisterRequest("ann", password, "Ann")) }
+        val bob = same { auth.register(RegisterRequest("bob", password, "Bob")) }.id
+        sameError(403, ApiErrorCode.FORBIDDEN) { accounts.getAccounts() }
+        same { auth.login(LoginRequest("ann", password)) }
+
+        assertEquals(2, same { accounts.getAccounts() }.accounts.size)
+        assertEquals(AccountState.OFF, same { accounts.setState(bob, AccountState.OFF) }.accounts.last().state)
+        sameError(409, ApiErrorCode.CONFLICT) { accounts.createPasswordLink(bob) }
+        same { accounts.setState(bob, AccountState.ACTIVE) }
+        sameError(400, ApiErrorCode.BAD_REQUEST) { accounts.setState(bob, AccountState.UNKNOWN) }
+
+        val links = each { accounts.createPasswordLink(bob) }
+        assertEquals(links.first.expiresAt, links.second.expiresAt)
+        same { accounts.getAccounts() }
+        same { accounts.cancelPasswordLink(bob) }
+        val codes = each { PasswordLink.parse(accounts.createPasswordLink(bob).link).valueOrNull()!!.code }
+        val oneCode = codes.toList().iterator()
+        same { auth.usePasswordLink(UsePasswordLinkRequest(oneCode.next(), "new-password")) }
+        eachError(404, ApiErrorCode.INVALID_PASSWORD_LINK, codes) { auth.usePasswordLink(UsePasswordLinkRequest(it, "new-password")) }
+        assertEquals(same { auth.login(LoginRequest("bob", "new-password")) }, same { auth.me() })
+        assertEquals(null, same { auth.removePasswordLetter() }.passwordLinkUsedAt)
+
+        same { auth.login(LoginRequest("ann", password)) }
+        assertEquals(1, same { accounts.delete(bob) }.accounts.size)
+        sameError(404, ApiErrorCode.NOT_FOUND) { accounts.delete(bob) }
+    }
+
+    @Test
     fun closedRegistration() = conformance(mode = RegistrationMode.CLOSED) {
         sameError(403, ApiErrorCode.REGISTRATION_CLOSED) {
             auth.register(RegisterRequest("second", "0123456789", "Second"))
@@ -153,10 +197,19 @@ class HttpConformanceTest {
             this.library.setStatus(added.itemId, StatusRef.BuiltIn(BuiltInStatus.READ))
         }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.addRead(added.itemId, ReadRequest("2015")) }
+        sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.setOpinion(added.itemId, OpinionRequest(16)) }
         same { this.library.moveItem(added.itemId, ItemTarget(ItemPlace.OnShelf(shelf), 1)) }
         sameError(409, ApiErrorCode.ITEM_HAS_READS) { this.library.moveItem(withReads, ItemTarget(ItemPlace.Cart, 0)) }
         for (status in BuiltInStatus.entries) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
         for (format in BookFormat.entries + null) same { this.library.setFormat(added.itemId, format) }
+
+        same { this.library.setOpinion(added.itemId, OpinionRequest(35, " Line 1\nLine 2 ✓ ")) }
+        sameError(409, ApiErrorCode.ITEM_HAS_READS) { this.library.moveItem(added.itemId, ItemTarget(ItemPlace.Cart, 0)) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest(review = "Text")) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest(4, " ")) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest()) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest(16)) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.setOpinion("a/b", OpinionRequest(16)) }
 
         val read = same { this.library.addRead(added.itemId, ReadRequest("2015-03", 35, " Line 1\nLine 2 ✓ ")) }
         same { this.library.addRead(added.itemId, ReadRequest("2016")) }
@@ -279,6 +332,12 @@ class HttpConformanceTest {
             { auth.updateProfile("") },
             { auth.changePassword(ChangePasswordRequest("", "")) },
             { auth.createInvite() },
+            { auth.removePasswordLetter() },
+            { accounts.getAccounts() },
+            { accounts.setState("no", AccountState.OFF) },
+            { accounts.delete("no") },
+            { accounts.createPasswordLink("no") },
+            { accounts.cancelPasswordLink("no") },
             { library.getLibrary() },
             { library.addItem("no", target) },
             { library.moveItem("no", target) },
