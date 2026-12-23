@@ -81,7 +81,7 @@ function createProbe(engine: Engine) {
       return engine.frames
     },
     get isMoving() {
-      return engine.motor.isMoving
+      return engine.motor.isMoving || engine.hasWaitingChange
     },
     get stats() {
       return {

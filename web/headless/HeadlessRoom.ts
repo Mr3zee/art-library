@@ -172,7 +172,7 @@ export async function createHeadlessRoom(books: number) {
       let still = 0
       for (let time = 0; time < most; time += 0.1) {
         await run(0.1)
-        still = engine.motor.isMoving || hasNews ? 0 : still + 1
+        still = engine.motor.isMoving || engine.hasWaitingChange || hasNews ? 0 : still + 1
         if (still === 3) return time
       }
       return Infinity

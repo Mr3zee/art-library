@@ -455,6 +455,11 @@ export class Engine {
     while (this.next[0] && this.show(this.next[0])) this.next.shift()
   }
 
+  /** A change of the library waits for the motions before it. */
+  get hasWaitingChange(): boolean {
+    return this.next.length > 0
+  }
+
   /** New books are in the drawer, or a change that waits brings some. */
   get hasBooksInDrawer(): boolean {
     return this.field.hasBooksInDrawer || this.next.some(({ view, source }) => source.back !== null || ((source.list ?? source.book) !== null && [...idsOf(view)].some((itemId) => !this.field.placeOf(itemId))))

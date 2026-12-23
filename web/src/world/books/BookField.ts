@@ -222,7 +222,7 @@ export class BookField {
       if (way === 'fly') flying.set(actor, undefined)
       else if (way === 'drop') dropped.push(actor)
       else if (way === 'slide') {
-        const key = `${place.area} ${String(place.board)}`
+        const key = this.rowKey(place)
         sliding.set(key, [...(sliding.get(key) ?? []), actor])
       }
     }
@@ -285,7 +285,7 @@ export class BookField {
     if (!this.hasBooks) return true
     const { coming, landings, isMoving, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval } = this.changesTo(boards, heldId)
     if (!isMoving) return true
-    if (this.pulled || active.some((actor) => actor.isBehind || actor.isAtDrawer)) return false
+    if (this.pulled || this.awayId !== null || active.some((actor) => actor.isBehind || actor.isAtDrawer)) return false
     if (hasLost) return false
     // A book that leaves can be in a gap that another one needs, so the other ones land first.
     if (hasRemoval && active.some((actor) => actor.mode === 'flight' && !actor.isLeaving && !actor.isEmerging)) return false
@@ -364,9 +364,9 @@ export class BookField {
         continue
       }
       if (!isSamePlace(actor.place, place)) isMoving = true
-      if (actor.place.area !== place.area || actor.place.board !== place.board) isGroup = true
+      if (this.rowKey(actor.place) !== this.rowKey(place)) isGroup = true
       else if (actor.mode === 'shelf') {
-        const key = `${place.area} ${String(place.board)}`
+        const key = this.rowKey(place)
         rows.set(key, [...(rows.get(key) ?? []), { from: actor.x.value, to: place.x }])
       } else if (!isSamePlace(actor.place, place)) isGroup = true
     }
@@ -596,7 +596,8 @@ export class BookField {
     if (actor.isEmerging && actor.isAtDrawer) return 'stay'
     // A book from the crate goes back like one from the hand.
     if (wasHeld || actor.mode === 'hand' || actor.isGiven) {
-      this.forgetGiven(itemId)
+      // A later change that waits already gives the book away.
+      if (!this.giving.has(itemId)) this.forgetGiven(itemId)
       return actor.isAtCrate ? 'fly' : 'drop'
     }
     if (actor.isAway) {
@@ -604,7 +605,12 @@ export class BookField {
       return 'stay'
     }
     if (actor.mode === 'flight') return 'stay'
-    return old.area === place.area && old.board === place.board ? 'slide' : 'fly'
+    return this.rowKey(old) === this.rowKey(place) ? 'slide' : 'fly'
+  }
+
+  /** The board and the bay of a place. No book can slide through the upright between two bays. */
+  private rowKey({ area, board, x }: Place): string {
+    return `${area} ${String(board)} ${String(this.boards.sides[area].findIndex(({ right }) => x < right))}`
   }
 
   /** The books of a board that keep their order slide along it. The other ones must pass in front of them. */
@@ -729,7 +735,7 @@ export class BookField {
       if (actor.isBehind) return this.standOf(actor).area === area
       // A book from a drawer waits for the boards, until it goes to one of them.
       if (actor.mode !== 'flight' || actor.isLeaving || (actor.isEmerging && !actor.isGoingAcross)) return false
-      return actor.place.area === area || (actor.isRiding && actor.cutArea === area)
+      return actor.place.area === area || (actor.isRiding && (actor.cutArea === area || (!actor.isClear && this.standOf(actor).area === area)))
     })
   }
 
@@ -973,7 +979,7 @@ export class BookField {
       if (isAlone(other) && isAlone(actor) ? other.lane >= actor.lane : other.order >= actor.order) continue
       if (isMeeting(region, this.wayOf(other))) return false
     }
-    if (gate === 'crate') return ![...this.actors.values()].some((other) => other !== actor && (other.isGiven || other.isLeavingCrate) && isBeside(other, actor))
+    if (gate === 'crate') return ![...this.actors.values()].some((other) => other !== actor && (other.isAtCrate || other.isLeavingCrate || (other.isGiven && other.lane < actor.lane)) && isBeside(other, actor))
     if (!this.isWayFree(0, false) || (actor.isDropping && !this.isShownWhole(actor))) return false
     const { book } = actor.place
     const own = { x: actor.place.x, lean: actor.place.placed.leanDegrees * RADIANS, thickness: book.thicknessMm, height: book.heightMm }
@@ -1010,8 +1016,9 @@ export class BookField {
   }
 
   /** The part of the front that a book covers on its way from one point to another one. */
-  private regionOf(pose: Pose, { place: { book }, width }: Actor, end: { x: number; y: number } = pose): Region {
-    const beside = book.heightMm * Math.abs(Math.sin(pose.lean))
+  private regionOf(pose: Pose, { place: { book, placed }, width }: Actor, end: { x: number; y: number } = pose): Region {
+    // At its place, the book can lean more than now.
+    const beside = book.heightMm * Math.sin(Math.max(Math.abs(pose.lean), end === pose ? 0 : Math.abs(placed.leanDegrees) * RADIANS))
     return {
       left: Math.min(pose.x, end.x) - beside,
       right: Math.max(pose.x, end.x) + book.thicknessMm + beside + reachBeside(width, pose.yaw),

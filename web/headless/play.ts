@@ -5,7 +5,7 @@ const [WIDTH, HEIGHT] = [1150, 650]
 /** The books at the edge of the window are hard to press. */
 const EDGE = 6
 
-function createPlayer(room: HeadlessRoom, books: number): Player {
+export function createPlayer(room: HeadlessRoom, books: number): Player {
   let count = 0
   const { engine } = room
   let at = { x: 0, y: 0 }
