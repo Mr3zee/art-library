@@ -72,7 +72,7 @@ export class Engine {
   readonly objects: Bodies
   readonly travels: Record<Area, Travel>
   private readonly root = new Group()
-  private readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
+  readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
   private readonly focusLine: Mesh
   private readonly veil: Mesh
   private readonly geometries = new Set<BufferGeometry>()
@@ -101,6 +101,8 @@ export class Engine {
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
   private watcher: FrameWatcher | null = null
+  /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
+  inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
   /** The number of the frames since the start. */
   frames = 0
@@ -159,7 +161,8 @@ export class Engine {
       }
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
-    for (const body of this.bodies) {
+    for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
+      body.group.name = name
       body.onMove = changed
       ;(body.area ? this.contents[body.area] : this.root).add(body.group)
     }
@@ -202,15 +205,15 @@ export class Engine {
   private buildFurniture() {
     const { materials, room } = this
     const place = buildRoom(room)
-    this.add(place.wall, materials.wall, false)
+    this.add(place.wall, materials.wall, false).name = 'wall'
     this.add(place.wainscot, materials.wainscot, false)
-    this.add(place.floor, materials.floor, false)
+    this.add(place.floor, materials.floor, false).name = 'floor'
     this.add(place.rail, materials.wood, false)
-    this.add(buildCase(room, tokens).wood, materials.wood)
+    this.add(buildCase(room, tokens).wood, materials.wood).name = 'bookcase'
     const cart = buildCart(room, this.cart, tokens)
-    this.add(cart.wood, materials.wood)
-    this.add(cart.brass, materials.brass)
-    this.add(cart.rubber, materials.rubber)
+    this.add(cart.wood, materials.wood).name = 'cart'
+    this.add(cart.brass, materials.brass).name = 'cart'
+    this.add(cart.rubber, materials.rubber).name = 'cart'
     const shades = buildFootShades(room, tokens)
     for (const [geometry, material] of [[shades.flat, materials.shade], [shades.round, materials.footShade]] as const) {
       this.add(geometry, material, false).receiveShadow = false
@@ -224,12 +227,14 @@ export class Engine {
       this.replace(this.boards)
       this.boardRows = rows
       this.boards = this.add(buildBoards(this.room, rows, tokens).wood, this.materials.shelfWood.bookcase, true, this.contents.bookcase)
+      this.boards.name = 'bookcase boards'
       this.boards.customDepthMaterial = this.materials.shelfShadow.bookcase
     }
     if (this.cart.boards > this.cartRows) {
       this.replace(this.cartBoards)
       this.cartRows = this.cart.boards
       this.cartBoards = this.add(buildCartBoards(this.room, this.cartRows, tokens).wood, this.materials.shelfWood.cart, true, this.contents.cart)
+      this.cartBoards.name = 'cart boards'
       this.cartBoards.customDepthMaterial = this.materials.shelfShadow.cart
     }
   }
@@ -290,7 +295,10 @@ export class Engine {
     if (this.frames === SHOWN_FRAMES) this.onShown()
     if (this.wasMoving) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
-    this.motor.tick(this.wasMoving ? seconds : 1 / 60, this.wasMoving ? seconds * 1000 : 0)
+    const time = this.wasMoving ? seconds : 1 / 60
+    const frameMs = this.wasMoving ? seconds * 1000 : 0
+    if (this.inspect) this.inspect(time, (part) => { this.motor.tick(part, frameMs) })
+    else this.motor.tick(time, frameMs)
     this.wasMoving = this.motor.isMoving
     this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8

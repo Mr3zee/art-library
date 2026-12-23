@@ -36,6 +36,14 @@ const FACES = [
 ] as const
 type Axis = readonly [number, number, number]
 
+/** The vertices of one piece in the merged geometry. The collision check makes its volumes from them. */
+export interface SolidPart {
+  start: number
+  end: number
+  /** The back of a molding. Its geometry is only the front. */
+  back?: number
+}
+
 /**
  * Collects many pieces of one material in one geometry, so a bookcase is one draw call. Each block has beveled
  * edges with smooth normals, which catch the light like worked wood.
@@ -46,6 +54,11 @@ export class SolidBuilder {
   private readonly uvs: number[] = []
   private readonly tints: number[] = []
   private readonly indices: number[] = []
+  private readonly parts: SolidPart[] = []
+
+  private closePart(start: number, back?: number) {
+    this.parts.push({ start, end: this.positions.length / 3, ...(back === undefined ? {} : { back }) })
+  }
 
   block(block: Block) {
     const { x, y, z, width, height, depth, grain, seed } = block
@@ -77,6 +90,7 @@ export class SolidBuilder {
       this.indices.push(first, first + 1, first + 2, first, first + 2, first + 3)
     }
     this.closeBevels(start)
+    this.closePart(start)
   }
 
   /** Connects the corners of the faces: twelve edges and eight corners. */
@@ -135,6 +149,7 @@ export class SolidBuilder {
     for (let index = 0; index < (order?.count ?? position.count); index++) {
       this.indices.push(start + (order ? order.getX(index) : index))
     }
+    this.closePart(start)
     source.dispose()
     geometry.dispose()
   }
@@ -156,6 +171,7 @@ export class SolidBuilder {
       return [y / length, z / length] as const
     }
     let along = hash(seed, 3, 5)
+    const back = Math.min(...profile.map(([z]) => z))
     facets.forEach((facet, index) => {
       const [z0, y0] = profile[index] ?? [0, 0]
       const [z1, y1] = profile[index + 1] ?? [0, 0]
@@ -171,6 +187,7 @@ export class SolidBuilder {
       }
       along = next
       this.indices.push(start, start + 1, start + 2, start, start + 2, start + 3)
+      this.closePart(start, back)
     })
   }
 
@@ -197,6 +214,7 @@ export class SolidBuilder {
     geometry.setAttribute('uv', new BufferAttribute(new Float32Array(this.uvs), 2))
     geometry.setAttribute('tint', new BufferAttribute(new Float32Array(this.tints), 1))
     geometry.setIndex(this.indices)
+    geometry.userData['parts'] = this.parts
     return geometry
   }
 }

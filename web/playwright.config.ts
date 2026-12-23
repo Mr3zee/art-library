@@ -1,6 +1,8 @@
 import { defineConfig } from '@playwright/test'
 
-const PORT = 5287
+const PORT = Number(process.env['SCALE_PORT'] ?? 5287)
+/** A server that runs already, for a quick look at one test. Without it, the tests build the app. */
+const url = process.env['SCALE_URL']
 const isSoftware = Boolean(process.env['CI'])
 
 /** The tests of the room with a large library. They build the app with demo data and serve the build. */
@@ -15,7 +17,7 @@ export default defineConfig({
   ...(isSoftware && !process.env['SCALE_FULL'] ? { grepInvert: /@nightly/ } : {}),
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
-  use: { baseURL: `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
+  use: { baseURL: url ?? `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
   projects: [
     // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
     { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
@@ -32,11 +34,15 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: `vite build --outDir node_modules/.scale/app --emptyOutDir && vite preview --outDir node_modules/.scale/app --port ${String(PORT)} --strictPort`,
-    env: { VITE_GATEWAY: 'demo' },
-    port: PORT,
-    reuseExistingServer: false,
-    timeout: 120_000,
-  },
+  ...(url
+    ? {}
+    : {
+        webServer: {
+          command: `vite build --outDir node_modules/.scale/app --emptyOutDir && vite preview --outDir node_modules/.scale/app --port ${String(PORT)} --strictPort`,
+          env: { VITE_GATEWAY: 'demo' },
+          port: PORT,
+          reuseExistingServer: false,
+          timeout: 120_000,
+        },
+      }),
 })

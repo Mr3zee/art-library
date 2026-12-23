@@ -48,6 +48,12 @@ const CARD_IN_POCKET = 0.17
 const TAIL_STIFFNESS = 9
 const RADIANS = Math.PI / 180
 
+interface SolidPlace {
+  object: Group
+  low: [number, number, number]
+  high: [number, number, number]
+}
+
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 
 /**
@@ -125,6 +131,20 @@ export class PulledBook {
     const { book } = this
     if (!book) return null
     return this.group.localToWorld(new Vector3(book.thicknessMm - BOARD_MM[bindingOf(book)], book.heightMm, -foldOf(book)))
+  }
+
+  /** The solid parts of the book, for the collision check of the tests. */
+  get solids() {
+    const { book, group, front } = this
+    if (!book) return { book, parts: [] }
+    const { thicknessMm: thickness, heightMm: height, widthMm: width } = book
+    if (this.cover.value < 0.0005) return { book, parts: [{ object: group, low: [0, 0, -width], high: [thickness, height, 0] }] as SolidPlace[] }
+    const board = BOARD_MM[bindingOf(book)]
+    const parts: SolidPlace[] = [
+      { object: group, low: [0, 0, -width], high: [thickness - board, height, 0] },
+      { object: front, low: [0, 0, foldOf(book) - width], high: [board, height, 0] },
+    ]
+    return { book, parts }
   }
 
   open(book: BookView) {
