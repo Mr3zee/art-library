@@ -12,7 +12,7 @@ import type { CoverShelf } from './CoverShelf.ts'
 import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import type { Pose } from './pose.ts'
 import { hasGap, moveRow, stayers, type RowBook, type Sides } from './rowSpace.ts'
-import { FRONT_MM, planShuffle, type Mover } from './shuffle.ts'
+import { FRONT_MM, planShuffle, reachBeside, type Mover } from './shuffle.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
 /** The books of the library on their boards. */
@@ -357,7 +357,7 @@ export class BookField {
         hasNewTraits = true
       }
       if (actor.mode === 'shelf') actor.settleHeight(this.floorOf(actor.place))
-      else if (actor.mode !== 'flight') continue
+      else if (actor.mode === 'crate') continue
       this.instances.writeMatrices(actor)
     }
     if (hasNewTraits) this.instances.uploadTraits()
@@ -548,11 +548,11 @@ export class BookField {
   }
 
   /** The part of the front that a book covers on its way from one point to another one. */
-  private regionOf(pose: Pose, { place: { book } }: Actor, end: { x: number; y: number } = pose): Region {
+  private regionOf(pose: Pose, { place: { book }, width }: Actor, end: { x: number; y: number } = pose): Region {
     const beside = book.heightMm * Math.abs(Math.sin(pose.lean))
     return {
       left: Math.min(pose.x, end.x) - beside,
-      right: Math.max(pose.x, end.x) + book.thicknessMm + beside,
+      right: Math.max(pose.x, end.x) + book.thicknessMm + beside + reachBeside(width, pose.yaw),
       bottom: Math.min(pose.y, end.y),
       top: Math.max(pose.y, end.y) + book.heightMm,
     }
@@ -563,8 +563,8 @@ export class BookField {
     const row: { book: RowBook & { owner: Actor | null }; placeX: number }[] = []
     const floor = this.floorOf(place)
     for (const actor of this.actors.values()) {
-      if (actor.isAway || actor.place.area !== place.area) continue
-      if (actor.mode === 'shelf' ? actor.place.board === place.board : isInBoard(actor, floor)) row.push({ book: { ...actor.rowBook, owner: actor }, placeX: actor.mode === 'shelf' ? actor.place.x : actor.rowBook.x })
+      if (actor.isAway) continue
+      if (actor.mode === 'shelf' ? actor.place.area === place.area && actor.place.board === place.board : isInBoard(actor, floor)) row.push({ book: { ...actor.rowBook, owner: actor }, placeX: actor.mode === 'shelf' ? actor.place.x : actor.rowBook.x })
     }
     const inRow = this.pulled?.inRow
     if (inRow && Math.abs((this.pulled?.y ?? 0) - floor) < NEAR_FLOOR_MM) row.push({ book: { ...inRow, owner: null }, placeX: inRow.x })
@@ -705,11 +705,23 @@ export class BookField {
   private tipOut(itemId: string) {
     const actor = this.actors.get(itemId)
     if (!actor) return
+    this.limitTip(actor)
     // While other books pass in front of the row, no head comes out of it.
     const isOut = this.shuffle === null && (itemId === this.hoveredId || itemId === this.focusedId)
     actor.tip.aim(isOut ? Math.min(tokens['motion.tip'] * RADIANS, actor.mostTip) : 0)
     actor.pull.aim(actor.rest + (isOut ? 9 : 0))
     this.wake(actor)
+  }
+
+  /** The back of the head comes up when a book tips, and it would go into a higher book that leans over it. */
+  private limitTip(actor: Actor) {
+    actor.tipLimit = Infinity
+    for (const step of [1, -1]) {
+      const other = this.neighborOf(actor, step)
+      const lean = other?.mode === 'shelf' ? other.lean.target * step : 0
+      if (!other || lean <= 0 || other.place.book.heightMm * Math.cos(lean) < actor.place.book.heightMm) continue
+      actor.tipLimit = Math.asin(Math.min(1, TIP_SLACK_MM / (actor.width * Math.tan(lean))))
+    }
   }
 
   private tipOutAgain() {
@@ -720,6 +732,7 @@ export class BookField {
     const actor = this.actors.get(itemId)
     if (!actor) return
     this.takeLane(actor)
+    this.limitTip(actor)
     actor.order = ++this.order
     actor.take()
     playSound('lift', { weight: actor.weight })
@@ -927,6 +940,8 @@ export class BookField {
   }
 }
 
+/** A tipped book can press this much on a book that leans over it. */
+const TIP_SLACK_MM = 0.15
 /** A foot this near to a board is on it. */
 const NEAR_FLOOR_MM = 60
 

@@ -41,7 +41,7 @@ export interface Shuffle {
 }
 
 /** The time to come out, to go across, and to go in, for one round and for more of them. */
-const SECONDS = [[0.27, 0.46], [0.22, 0.34], [0.18, 0.28]] as const
+const SECONDS = [[0.27, 0.46], [0.22, 0.34], [0.16, 0.25]] as const
 export const IN_SECONDS = 0.36
 /** The books don't go in all at the same moment. */
 const RIPPLE = 0.16
@@ -124,13 +124,17 @@ function colorLanes(movers: readonly Mover[]): number[] {
   return colors
 }
 
-/** Half of the size of a book on the picture, with its lean, and the middle of it. */
-function frame({ thickness, height }: Mover, { x, y, lean }: Pose) {
+/** How far a turned book reaches to the right behind its spine. */
+export const reachBeside = (width: number, yaw: number) => width * Math.max(0, Math.sin(-yaw))
+
+/** Half of the size of a book on the picture, with its lean and its turn, and the middle of it. */
+function frame({ thickness, height, width }: Mover, { x, y, lean, yaw }: Pose) {
+  const beside = reachBeside(width, yaw) / 2
   const [sine, cosine] = [Math.sin(lean), Math.cos(lean)]
   return {
-    x: x + (thickness * cosine - height * sine) / 2,
+    x: x + (thickness * cosine - height * sine) / 2 + beside,
     y: y + (thickness * sine + height * cosine) / 2,
-    width: (thickness * cosine + height * Math.abs(sine)) / 2,
+    width: (thickness * cosine + height * Math.abs(sine)) / 2 + beside,
     height: (thickness * Math.abs(sine) + height * cosine) / 2,
   }
 }

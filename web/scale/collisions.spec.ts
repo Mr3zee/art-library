@@ -25,14 +25,14 @@ async function expectSolid(page: Page, name: string, action: () => Promise<void>
 
 interface Spot { title: string; x: number; y: number; board: number }
 
-/** A book in the middle of the fullest visible board of a bay. */
+/** A book in the middle of the visible part of a board. */
 const middleBook = async (page: Page, bay: number, offset = 0): Promise<Spot> => {
   const spot = await page.evaluate(([bay, offset]) => {
     const { bays } = window.room.engine.room
     const { bookcase } = window.room.scroll
     const board = Math.round(bookcase / window.room.scroll.row) + offset
     const side = bays[bay]
-    const row = window.room.books.filter((each) => each.area === 'bookcase' && each.board === board && side && each.x >= side.left - 1 && each.x < side.right).sort((a, b) => a.x - b.x)
+    const row = window.room.books.filter((each) => each.area === 'bookcase' && each.board === board && side && each.x >= side.left - 1 && each.x < side.right && each.left > 4 && each.right < innerWidth - 4).sort((a, b) => a.x - b.x)
     const middle = row.slice(Math.floor(row.length / 3)).find((each) => each.thickness > 14)
     return middle ? { title: middle.title, board, x: (middle.left + middle.right) / 2, y: (middle.top + middle.bottom) / 2 } : null
   }, [bay, offset] as const)
@@ -152,6 +152,8 @@ for (const books of LIBRARIES) {
     await open(page, books)
     for (const [width, height] of [[1150, 650], [820, 600]] as const) {
       await page.setViewportSize({ width, height })
+      // Firefox tells the page about its new size a little later.
+      await page.waitForTimeout(500)
       await rest(page)
       const at = `${String(width)}x${String(height)}`
       const book = await openBook(page, (await middleBook(page, 0)).title)

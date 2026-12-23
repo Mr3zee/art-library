@@ -124,6 +124,8 @@ export class Actor {
   rest: number
   /** A book in front of the shelf has its own lane. The first lane is for the books that change their places together. */
   lane = 1
+  /** A higher book that leans over this one leaves less space for a tip. */
+  tipLimit = Infinity
   /** A later action waits for an earlier one. */
   order = 0
   /** The width that the graphics card draws. A very wide book touches the back of the bookcase. */
@@ -259,9 +261,9 @@ export class Actor {
     return !this.isBehindLanes && this.pose.z > this.rest + OUT_MM && !this.isInLane
   }
 
-  /** The largest tip that doesn't press the head against the board above. */
+  /** The largest tip that doesn't press the head against the board above or against a book that leans over this one. */
   get mostTip(): number {
-    return Math.max(0.005, Math.atan2(this.space - this.place.book.heightMm - 2, Math.min(this.place.book.widthMm, this.width)))
+    return Math.min(this.tipLimit, Math.max(0.005, Math.atan2(this.space - this.place.book.heightMm - 2, Math.min(this.place.book.widthMm, this.width))))
   }
 
   carryTo(x: number, y: number) {
@@ -345,6 +347,11 @@ export class Actor {
 
   /** The shelves travel, and a book on its way to them or from them goes with them. */
   travelWith(distance: number) {
+    // The hand can't pull a book out of its row while the board moves away under it.
+    if (this.mode === 'hand' && !this.isClear) {
+      this.pose.y += distance
+      this.handY.value += distance
+    }
     if (this.mode !== 'flight' || this.isGiven) return
     this.pose.y += distance
     if (this.flight?.from) this.flight.from.y += distance

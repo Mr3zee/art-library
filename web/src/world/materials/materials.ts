@@ -90,7 +90,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     ),
     /** The slip is far in front of the shelves, where the lamp is weak. It looks as light as the other papers. */
     nearSlip: createSolidMaterial(
-      { color: new Color(tokens['color.paper.slip']).multiplyScalar(2.6), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { color: new Color(tokens['color.paper.slip']).multiplyScalar(3), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
     crateTag: paper(),
