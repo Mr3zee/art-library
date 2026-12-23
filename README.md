@@ -14,6 +14,7 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 - [Roadmap](docs/roadmap.md): milestones and work packages.
 - [Friends and federation](docs/federation.md): the design of milestone 2.
 - [Import and sync](docs/import-sync.md): a design proposal for imports from other book services.
+- [Hosted instance](docs/cloud.md) and [Observability](docs/observability.md): the plan for a hosted instance and for telemetry.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
 - [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
 - [Questions for the stakeholder](docs/questions.md): open product questions and the defaults in use.
