@@ -42,6 +42,7 @@ import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationResponse
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.opentelemetry.api.OpenTelemetry
@@ -94,6 +95,7 @@ class TestFederation internal constructor(
     private val backends = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
             registerService<AccountService> { library.accountService }
+            registerService<AccountAdministrationService> { library.administrationService }
             registerService<SharingService> { library.sharingService }
             registerService<CatalogService> { catalog }
         }

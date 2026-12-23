@@ -16,13 +16,21 @@ import io.github.mr3zee.artlibrary.domain.FIRST_SHELF_NAME
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-internal class MemoryAccount(var account: Account, var password: String, library: Library) {
+internal class MemoryAccount(var account: Account, var password: String, library: Library, createdAt: Instant) {
     /** Has no current editions, because an edition can change without a change of the library. */
     var library: Library = library
         private set
 
     /** The number of each read ID. A larger number means that the read was added later. */
     val readNumbers = mutableMapOf<String, Int>()
+
+    /** An administrator turned the account off. */
+    var isOff = false
+
+    /** The code of the open password link and its end. */
+    var passwordLink: Pair<String, Instant>? = null
+
+    val createdAt: Instant = createdAt.withoutNanos()
 
     /** The next change fails as if the server had a problem. */
     var failsNextChange = false
@@ -42,10 +50,19 @@ internal class MemoryAccount(var account: Account, var password: String, library
 /** An edition in the catalog. [createdBy] is the account ID for a manual edition. */
 internal class StoredEdition(val edition: BookEdition, val createdBy: String? = null)
 
+/** An invite for the instance. It has no effect while the account of [createdBy] is off. */
+internal class StoredInvite(val createdBy: MemoryAccount, val expiresAt: Instant)
+
+/** The database of a real instance stores microseconds. */
+internal fun Instant.withoutNanos(): Instant = Instant.fromEpochSeconds(epochSeconds, nanosecondsOfSecond / 1_000 * 1_000)
+
 internal class MemoryState(val registrationMode: RegistrationMode, val clock: Clock) {
     /** The accounts by user name. */
     val accounts = mutableMapOf<String, MemoryAccount>()
-    val invites = mutableMapOf<String, Instant>()
+    val invites = mutableMapOf<String, StoredInvite>()
+
+    /** The names of the deleted accounts. */
+    val reservedNames = mutableSetOf<String>()
 
     /** The account of the session, or `null` without a session. */
     var signedIn: MemoryAccount? = null
@@ -85,7 +102,7 @@ internal class MemoryState(val registrationMode: RegistrationMode, val clock: Cl
             revision = 0,
             accountId = account.id,
         )
-        return MemoryAccount(account, password, library).also { accounts[userName] = it }
+        return MemoryAccount(account, password, library, clock.now()).also { accounts[userName] = it }
     }
 
     fun store(edition: BookEdition): BookEdition =

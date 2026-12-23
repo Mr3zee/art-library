@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.UpdateProfileRequest
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
 
@@ -28,4 +29,9 @@ internal class HttpAuthApi(private val http: GatewayHttp) : AuthApi {
         http.put("auth/password") { jsonBody(request) }
 
     override suspend fun createInvite(): Invite = http.post("auth/invites")
+
+    override suspend fun usePasswordLink(request: UsePasswordLinkRequest): Unit =
+        http.post("auth/password-link") { jsonBody(request) }
+
+    override suspend fun removePasswordLetter(): Account = http.delete("auth/password-letter")
 }

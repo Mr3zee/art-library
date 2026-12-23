@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.friends.Friends
 import io.github.mr3zee.artlibrary.federation.friends.OtherInstances
+import io.github.mr3zee.artlibrary.federation.grpc.AccountDeletions
 import io.github.mr3zee.artlibrary.federation.grpc.FirstAccount
 import io.github.mr3zee.artlibrary.federation.grpc.FriendsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.InstanceSettingsServiceImpl
@@ -59,6 +60,7 @@ import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -91,6 +93,7 @@ class Federation internal constructor(
     internal val friends: Friends,
     internal val contact: InstanceContact?,
     internal val metrics: StoredMetrics,
+    internal val deletions: AccountDeletions,
 ) : AutoCloseable {
     val port: Int get() = grpc.port
 
@@ -147,12 +150,13 @@ internal fun startFederation(
         val library = grpcClient(config.libraryAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val catalog = grpcClient(config.catalogAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         val firstAccount = FirstAccount(library.withService<AccountService>()).also { resources += it }
+        val administration = library.withService<AccountAdministrationService>()
         lateinit var friends: Friends
         lateinit var metrics: StoredMetrics
         var contact: InstanceContact? = null
         val grpc = GrpcService.start("federation", config.grpc, telemetry) { database ->
             val instance = runBlocking { Instance.open(database, config.domain, config.firstMode) }
-            val accounts = LibraryAccounts(library.withService<AccountService>(), firstAccount::found)
+            val accounts = LibraryAccounts(library.withService<AccountService>(), administration, firstAccount::found)
             val peers = KnownPeers(database, instance, clock)
             // One object for all calls, because it limits the reads of all visits together.
             val libraries = OwnLibraries(library.withService<SharingService>(), catalog.withService<CatalogService>())
@@ -183,10 +187,12 @@ internal fun startFederation(
             firstAccount.start()
             resources += it.start(config, telemetry, isOpen = firstAccount::exists)
         }
-        val federation = Federation(grpc, resources, friends, contact, metrics)
+        val deletions = AccountDeletions(administration, catalog.withService<CatalogService>(), friends)
+        val federation = Federation(grpc, resources, friends, contact, metrics, deletions)
         if (options.hasJobs) {
             val jobs = Background().also { resources += it }
             jobs.repeat("Cleanup", 1.hours) { friends.cleanUp() }
+            jobs.repeat("Deleted accounts", 5.seconds) { deletions.run() }
             val isLost = AtomicBoolean()
             jobs.repeat("Lock of the database", 10.seconds) {
                 // Without an answer of the database, `renew` throws, and the service waits for the database.

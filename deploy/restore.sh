@@ -64,6 +64,9 @@ compose run --rm --no-deps -T --entrypoint tar "$covers" --extract --directory /
 for database in $databases; do
   compose exec -T postgres pg_restore --username postgres --dbname "$database" --exit-on-error --single-transaction < "$source/$database.dump"
 done
+# Somebody can have used a link for a new password after the backup, or an administrator can have canceled it.
+compose exec -T postgres psql --quiet --username postgres --dbname library --set ON_ERROR_STOP=1 --command \
+  "DO 'BEGIN IF to_regclass(''public.password_link'') IS NOT NULL THEN DELETE FROM public.password_link; END IF; END'"
 if [ -f "$source/federation.dump" ]; then
   # A user can have revoked a link after the backup, or somebody can have used it. Without a start of the service, there is no table.
   compose exec -T postgres psql --quiet --username postgres --dbname federation --set ON_ERROR_STOP=1 --command \

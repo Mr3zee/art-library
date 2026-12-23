@@ -11,6 +11,8 @@ internal fun invalid(message: String): Nothing = throw CatalogException(CatalogE
 
 internal fun notFound(message: String): Nothing = throw CatalogException(CatalogException.Kind.NOT_FOUND, message)
 
+internal fun noCover(): Nothing = throw CatalogException(CatalogException.Kind.CONFLICT, "The cover doesn't exist. Upload it again.")
+
 internal fun <T : Any> Validation<T>.orInvalid(): T = when (this) {
     is Validation.Valid -> value
     is Validation.Invalid -> invalid(message)

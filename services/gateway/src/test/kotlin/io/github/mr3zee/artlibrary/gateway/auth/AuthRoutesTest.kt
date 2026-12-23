@@ -34,8 +34,13 @@ import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileResponse
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkResponse
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
 import io.ktor.client.request.put
@@ -48,6 +53,7 @@ import kotlinx.rpc.grpc.asException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.test.assertFalse
 import kotlin.time.Instant
 import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
@@ -99,6 +105,11 @@ class AuthRoutesTest {
 
         override suspend fun changePassword(message: ChangePasswordRequest) =
             answer(message, ChangePasswordResponse {})
+
+        override suspend fun usePasswordLink(message: UsePasswordLinkRequest) = answer(message, UsePasswordLinkResponse {})
+
+        override suspend fun removePasswordLetter(message: RemovePasswordLetterRequest) =
+            answer(message, RemovePasswordLetterResponse { account = testAccount(ProtoAccountRole.MEMBER) })
 
         override suspend fun createInvite(message: CreateInviteRequest) = answer(
             message,
@@ -307,6 +318,35 @@ class AuthRoutesTest {
 
         val errors = mapOf(GrpcStatusCode.PERMISSION_DENIED to (403 to ApiErrorCode.FORBIDDEN))
         assertErrors(errors, { accounts.failure = it }) { client.post("/api/v1/auth/invites") { signedIn() } }
+    }
+
+    @Test
+    fun usesAPasswordLink() = testGateway(accounts = accounts) {
+        suspend fun use(password: String = "0123456789") =
+            client.post("/api/v1/auth/password-link") { json("""{"code":"any","newPassword":"$password"}""") }
+
+        val response = use()
+        assertEquals(HttpStatusCode.NoContent, response.status)
+        // The user of the link signs in with the new password.
+        assertEquals(emptyList(), response.setCookies())
+        val request = accounts.requests.single() as UsePasswordLinkRequest
+        assertEquals("any" to "0123456789", request.code to request.newPassword)
+        assertTrue(request.source.address.isNotEmpty())
+
+        use("short").assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        assertEquals(1, accounts.requests.size)
+        val errors = mapOf(
+            GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.INVALID_PASSWORD_LINK),
+            GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.TOO_MANY_REQUESTS),
+        )
+        assertErrors(errors, { accounts.failure = it }) { use() }
+    }
+
+    @Test
+    fun removesThePasswordLetter() = testGateway(accounts = accounts) {
+        val response = client.delete("/api/v1/auth/password-letter") { signedIn() }
+        assertEquals(member, response.read())
+        assertEquals(ACCOUNT_ID, (accounts.requests.single() as RemovePasswordLetterRequest).accountId)
     }
 
     @Test

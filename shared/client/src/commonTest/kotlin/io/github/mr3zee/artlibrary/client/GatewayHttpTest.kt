@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.admin.AccountState
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
@@ -309,6 +311,42 @@ class GatewayHttpTest {
             ),
             engine.requestHistory.map {
                 "${it.method.value} ${it.url.toString().removePrefix(start)} ${it.body.toByteArray().decodeToString()}"
+            },
+        )
+    }
+
+    /** The routes of "Accounts of the instance" in `docs/architecture.md`. */
+    @Test
+    fun sendsRequestsForAccounts() = runTest {
+        val engine = MockEngine { request ->
+            val path = request.url.encodedPath
+            val body = when {
+                path.endsWith("/password-letter") -> """{"id":"a","userName":"ann","displayName":"Ann"}"""
+                path.endsWith("/password-link") && request.method == HttpMethod.Post && "admin" in path ->
+                    """{"link":"l","expiresAt":"2026-12-24T10:00:00Z"}"""
+
+                else -> """{"accounts":[]}"""
+            }
+            if (path.endsWith("auth/password-link")) respond("", HttpStatusCode.NoContent) else respond(body, HttpStatusCode.OK, jsonHeaders)
+        }
+        val gateway = GatewayClient("http://gateway", engine)
+        gateway.accounts.run {
+            getAccounts()
+            setState("a/b", AccountState.OFF)
+            delete("a/b")
+            createPasswordLink("a/b")
+            cancelPasswordLink("a/b")
+        }
+        gateway.auth.usePasswordLink(UsePasswordLinkRequest("c", "p"))
+        gateway.auth.removePasswordLetter()
+        assertEquals(
+            listOf(
+                "GET admin/accounts ", """PUT admin/accounts/a%2Fb/state {"state":"OFF"}""", "DELETE admin/accounts/a%2Fb ",
+                "POST admin/accounts/a%2Fb/password-link ", "DELETE admin/accounts/a%2Fb/password-link ",
+                """POST auth/password-link {"code":"c","newPassword":"p"}""", "DELETE auth/password-letter ",
+            ),
+            engine.requestHistory.map {
+                "${it.method.value} ${it.url.toString().removePrefix("http://gateway/api/v1/")} ${it.body.toByteArray().decodeToString()}"
             },
         )
     }

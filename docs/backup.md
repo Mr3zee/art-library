@@ -84,7 +84,10 @@ A restore brings back the old state on your side only. Check these points:
   isn't available. Remove the friend again. A block that a user made after the backup is lost.
 - **Invites:** the restore deletes all invite links for friends, because a user can have revoked one after the backup. The users make new links.
   An invite for a new account that somebody used after the backup works again until it expires.
-- **Accounts:** a changed password is the old one again, and an ended session is valid again until it expires.
+- **Accounts:** a changed password is the old one again, and an ended session is valid again until it expires. The restore deletes all links
+  for a new password.
+- **Deleted accounts:** an account that you deleted after the backup is there again, with its library. Delete it again. An account that you
+  turned off after the backup is on again. The app can't show you which ones, so write down these changes.
 - **Key:** look at the known instances in the settings. When all of them show "no valid signature", the backup can be from before a
   rotation. See the last row of the next table. Don't start a rotation before you looked for a newer key file.
 - **Clock:** did the server ever run with a clock far in the future? Then the friends know a number for your endpoint that a restored database

@@ -293,7 +293,8 @@ enum LetterKind {
   // A friend sends a request again. The other instance lost the record, or the name belongs to another person now.
   // Only for a friend on another instance.
   LETTER_KIND_ASKS_AGAIN = 2;
-  // A person used an invite of the account. The two users are friends already. The letter stays until DeclineLetter.
+  // A person used an invite of the account. The two users are friends already. The letter stays until DeclineLetter
+  // or the end of the friendship.
   LETTER_KIND_INVITE_USED = 3;
 }
 
