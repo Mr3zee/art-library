@@ -90,7 +90,6 @@ for (const isOn of [true, false]) {
     await look('book')
     await book.getByRole('button', { name: 'Private note', exact: true }).click()
     await look('empty private note')
-    // The page was hidden for the picture, so the field has no focus.
     await book.getByRole('textbox', { name: 'Private note' }).fill('Bob has it')
     await book.getByRole('button', { name: 'Write it down' }).click()
     await expect(book.getByRole('button', { name: /^Change the private note/ })).toBeEnabled()
