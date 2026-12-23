@@ -49,6 +49,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Room, quick: one browser, often | `pnpm test:quick`, or with the specs of your area: `pnpm test:quick papers editing` |
 | Room, all three browsers: one time, before you report | `pnpm test:scale`. It waits for other heavy runs on this machine. |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
+| Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh`, or one part of it: `tools/ci-like.sh --part 2`. All parts need about an hour. |
 | IDs in the docs | `node tools/check-ids.mjs` |
 | Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
 | Images and a new instance | `tools/smoke-stack.sh`. It removes its containers, volumes, and images at the end. |

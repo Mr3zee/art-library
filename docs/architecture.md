@@ -1017,15 +1017,26 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
-- `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
-  The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
+- `quality.ts` has six levels of the quality. It goes one level down after several slow phases in a row, and tries the higher
+  one again later:
+
+  | Level | Density in a motion | Shadow picture | Shadows of a motion | For |
+  |---|---|---|---|---|
+  | 0 | 2 | 2048 | Each frame | The start with a graphics card |
+  | 1 | 1.5 | 2048 | Each frame | A slower graphics card |
+  | 2 | 1.25 | 1024 | Each frame | A slower graphics card |
+  | 3 | 1 | 1024 | Each frame | The last level that a graphics card reaches step by step |
+  | 4 | 0.75 | 1024 | Each third frame | The step up from level 5 |
+  | 5 | 0.5 | 1024 | Each third frame | No graphics card, or less than 10 frames in a second |
+
+  A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
+  sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
 - All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
   computer shows a motion in fewer frames, and it still shows all of it (P-103).
 - A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
   `findWebGl.ts` finds it by the name of the renderer. Then the canvas has no antialiasing, which is more than a half of the
-  time of a frame, the duster has fewer and wider plumes, and the quality control starts at its last level: the shadows of a
-  motion are new only in each third frame. A graphics card that draws less than 10 frames in a second gets the last level
-  after 6 frames. At this level, the picture at rest comes after a pause of one second and has one pixel for one CSS pixel.
+  time of a frame, the duster has fewer and wider plumes, the pictures of the materials are smaller, and the quality control
+  starts at level 5. A slow graphics card gets level 5 after 6 frames, and it keeps the antialiasing and the plumes.
 - `drawOrder.ts` draws the near things first, and the wall last, so a graphics card computes no light for a hidden wall.
 
 First picture (P-102):
@@ -1034,8 +1045,8 @@ First picture (P-102):
   `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
   only when one of them ends. It never goes back.
-- Behind the shutter, `Motor` runs each motion to its end in a few frames. The shutter rolls up when the room is ready and
-  draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
+- Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, at each
+  level of the quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
 - A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
   without WebGL, the shutter fades. After that, it isn't in the page anymore.
 - When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
