@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
 import io.github.mr3zee.artlibrary.library.v1.SharedItem
+import io.github.mr3zee.artlibrary.library.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedRead
 import io.github.mr3zee.artlibrary.library.v1.SharingService
@@ -143,6 +144,7 @@ private fun SharedItem.withMoreReads(more: List<SharedRead>) = SharedItem {
     if (item.presence.hasStatus) status = item.status
     if (item.presence.hasFormat) format = item.format
     reads = item.reads + more
+    if (item.presence.hasOpinion) opinion = item.opinion
 }
 
 /** The filter of `Library.visible` in `shared/client`, written a second time for the messages of the service. */
@@ -160,6 +162,12 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): Sh
                     if (switches.showRatings && content.presence.hasRatingQuarters) ratingQuarters = content.ratingQuarters
                     if (switches.showReviews && content.presence.hasReview) review = content.review
                 }
+            }
+            val rating = item.opinion.ratingQuarters.takeIf { switches.showRatings && item.opinion.presence.hasRatingQuarters }
+            val text = item.opinion.review.takeIf { switches.showReviews && item.opinion.presence.hasReview }
+            if (rating != null || text != null) opinion = SharedOpinion {
+                rating?.let { ratingQuarters = it }
+                text?.let { review = it }
             }
         }
     }

@@ -10,8 +10,10 @@ import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.catalog.FOX_ISBN
 import io.github.mr3zee.artlibrary.catalog.encode
@@ -110,6 +112,11 @@ class FriendsFlowTest {
             room = it
         }.room()
 
+        ann.library.setOpinion(shown, OpinionRequest(17, "Review of the unfinished book"))
+        assertEquals(VisitedOpinion(17, "Review of the unfinished book"), refresh().items.first().opinion)
+        ann.library.setOpinion(secret, OpinionRequest(18, "Review of the secret book"))
+        refresh()
+
         ann.sharing.setHidden(secret, true)
         assertEquals(listOf("Shown", "Wish"), refresh().titles())
         val switches = SharingSwitches.DEFAULT
@@ -126,6 +133,13 @@ class FriendsFlowTest {
             val answer = browser.get("/api/v1/friends/$friend/library")
             assertEquals("no-store", answer.header("Cache-Control"))
             for (hidden in listOf(secret, "Secret", "Review", "Wish", "hidden")) assertFalse(hidden in answer.text, hidden)
+            assertEquals(VisitedOpinion(17), room.room().items.single().opinion)
+            // With no visible value, the answer is the same as without an opinion.
+            ann.sharing.setSwitches(switches.copy(showRatings = false, showReviews = false))
+            assertNull(refresh().items.first().opinion)
+            val withOpinion = browser.get("/api/v1/friends/$friend/library").text
+            ann.library.setOpinion(shown, OpinionRequest())
+            assertEquals(withOpinion, browser.get("/api/v1/friends/$friend/library").text)
         }
         // The owner still sees everything.
         assertEquals(3, ann.library.getLibrary().items.size)

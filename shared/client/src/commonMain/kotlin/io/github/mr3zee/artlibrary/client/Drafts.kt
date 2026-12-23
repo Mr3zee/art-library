@@ -51,6 +51,9 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     internal var shelvesProblem: Problem? = null
 
     internal var catalogText = ""
+
+    /** The ISBNs that the user wrote and didn't add yet. */
+    internal var listText = ""
     internal var manual: ManualInput? = null
     internal var isManualSaving = false
     internal var manualProblem: Problem? = null
@@ -79,6 +82,7 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
         labelAttempt = null
         shelvesProblem = null
         catalogText = ""
+        listText = ""
         forgetManual()
         isManualSaving = false
         finishedManual = null

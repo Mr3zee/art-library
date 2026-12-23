@@ -20,6 +20,8 @@ export interface BookUniforms extends Record<string, IUniform> {
   uAtlasTexel: IUniform<[number, number]>
   /** The visible heights of the bookcase (x, y) and of the cart (z, w). */
   uClip: IUniform<[number, number, number, number]>
+  /** The bottom of the open drawer of the card catalog. A book in the drawer isn't visible below it. */
+  uDrawer: IUniform<number>
   /** The height of the space between two boards. */
   uSpace: IUniform<number>
   /** The light around the book that has the focus. */
@@ -50,13 +52,14 @@ const vertexPars = /* glsl */ `
  */
 const clipPars = /* glsl */ `
   uniform vec4 uClip;
+  uniform float uDrawer;
   varying float vHeight;
   varying float vDepth;
   varying float vIsCut;
   varying float vArea;
   varying float vFocus;
   void clipToFurniture() {
-    vec2 range = vArea < 0.5 ? uClip.xy : vArea < 1.5 ? uClip.zw : vec2(-1e6, 1e6);
+    vec2 range = vArea < 0.5 ? uClip.xy : vArea < 1.5 ? uClip.zw : vec2(vArea < 2.5 ? -1e6 : uDrawer, 1e6);
     float height = vHeight;
     #ifndef IS_SHADOW
       if (vIsCut > 0.5 && vDepth > 0.0) height = cameraPosition.y + (vHeight - cameraPosition.y) * cameraPosition.z / (cameraPosition.z - vDepth);

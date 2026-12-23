@@ -68,7 +68,8 @@ internal class VisitBuilder(private val first: VisitPage) {
         val texts = edition.run {
             listOfNotNull(title, subtitle, publisher, publishDate, isbn13, language, sourceKey?.key) + authors + cover?.dominantColors.orEmpty()
         }
-        return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.size() }
+        return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.size() } +
+            (opinion?.let { VisitLimits.READ_SIZE + (it.review?.length ?: 0) } ?: 0)
     }
 
     private fun VisitedRead.size(): Long = 0L + VisitLimits.READ_SIZE + (date?.length ?: 0) + (review?.length ?: 0)

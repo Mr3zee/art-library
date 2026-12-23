@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.library.grpc
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.sharing.SharedItem
+import io.github.mr3zee.artlibrary.library.sharing.SharedOpinion
 import io.github.mr3zee.artlibrary.library.sharing.SharedOutline
 import io.github.mr3zee.artlibrary.library.sharing.SharedRead
 import io.github.mr3zee.artlibrary.library.sharing.Sharing
@@ -34,6 +35,7 @@ import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import io.github.mr3zee.artlibrary.library.v1.SharedItem as ProtoSharedItem
+import io.github.mr3zee.artlibrary.library.v1.SharedOpinion as ProtoSharedOpinion
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline as ProtoSharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedRead as ProtoSharedRead
 import io.github.mr3zee.artlibrary.library.v1.SharingSettings as ProtoSharingSettings
@@ -152,6 +154,13 @@ private fun SharedItem.toProto() = ProtoSharedItem {
     item.status?.let { status = it.toProto() }
     item.format?.let { format = it.toProto() }
     reads = item.reads.map { it.toProto() }
+    item.opinion?.let { opinion = it.toProto() }
+}
+
+private fun SharedOpinion.toProto() = ProtoSharedOpinion {
+    val opinion = this@toProto
+    opinion.ratingQuarters?.let { ratingQuarters = it }
+    opinion.review?.let { review = it }
 }
 
 private fun SharedRead.toProto() = ProtoSharedRead {

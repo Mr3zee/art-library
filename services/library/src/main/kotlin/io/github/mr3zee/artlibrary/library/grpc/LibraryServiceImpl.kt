@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.library.grpc
 
 import io.github.mr3zee.artlibrary.library.collection.Libraries
+import io.github.mr3zee.artlibrary.library.collection.OpinionValues
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
 import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
@@ -30,6 +31,8 @@ import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
+import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
+import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
@@ -84,6 +87,12 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
         val format = if (message.presence.hasFormat) message.format.toCore() else null
         val changed = libraries.setFormat(message.accountId, message.itemId, format)
         SetFormatResponse { change = changed.toProto() }
+    }
+
+    override suspend fun setOpinion(message: SetOpinionRequest): SetOpinionResponse = answer {
+        val values = if (message.presence.hasOpinion) message.opinion.toCore() else OpinionValues(ratingQuarters = null, review = null)
+        val changed = libraries.setOpinion(message.accountId, message.itemId, values)
+        SetOpinionResponse { change = changed.toProto() }
     }
 
     override suspend fun addRead(message: AddReadRequest): AddReadResponse = answer {

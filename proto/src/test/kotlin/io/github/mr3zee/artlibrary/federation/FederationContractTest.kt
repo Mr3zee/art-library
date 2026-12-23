@@ -150,6 +150,8 @@ class FederationContractTest {
             "SharedShelf.name" to listOf("1 to 60 characters"),
             "SharedCustomStatus.name" to listOf("1 to 30 characters"),
             "SharedItem.reads" to listOf("At most 1,000 for one item"),
+            "SharedOpinion.rating_quarters" to listOf("4 to 40:"),
+            "SharedOpinion.review" to listOf("At most 10,000 characters"),
             "SharedRead.rating_quarters" to listOf("4 to 40:"),
             "SharedRead.review" to listOf("At most 10,000 characters"),
             "SharedEdition.title" to listOf("1 to 500 characters"),

@@ -85,7 +85,17 @@ data class VisitedItem(
     val format: BookFormat? = null,
     /** Newest first, also when the dates are hidden. */
     val reads: List<VisitedRead> = emptyList(),
+    /** `null`: the friend has none, or hides all its values. */
+    val opinion: VisitedOpinion? = null,
 )
+
+/**
+ * The rating and the review of a book that the friend didn't finish. At least one of them isn't `null`.
+ *
+ * @property ratingQuarters 4 to 40: the rating times 4
+ */
+@Serializable
+data class VisitedOpinion(val ratingQuarters: Int? = null, val review: String? = null)
 
 /**
  * An absent value isn't set, or the friend hides it. The client can't tell which.

@@ -31,8 +31,15 @@ internal class MemoryBooksApi(
 ) : BooksApi {
     private val batches = MemoryBatches(state, batchDelay)
 
+    private fun askSources() {
+        if (!state.failsNextLookup) return
+        state.failsNextLookup = false
+        fail(503, ApiErrorCode.SERVICE_UNAVAILABLE, "The book sources don't answer.")
+    }
+
     override suspend fun lookup(isbn: String): BookEdition = call {
         state.session()
+        askSources()
         val isbn13 = when (val result = Isbn13.parse(isbn)) {
             is IsbnParseResult.Valid -> result.isbn.value
             is IsbnParseResult.Invalid -> fail(400, ApiErrorCode.INVALID_ISBN, result.error.message)
@@ -44,6 +51,7 @@ internal class MemoryBooksApi(
 
     override suspend fun search(query: String, limit: Int): List<BookCandidate> = call {
         state.session()
+        askSources()
         val words = validateSearchQuery(query).orBadRequest().lowercase().split(' ').filter { it.isNotEmpty() }
         val size = validateSearchLimit(limit).orBadRequest()
         state.sourceEditions
@@ -112,7 +120,10 @@ internal class MemoryBooksApi(
         }
     }
 
-    override suspend fun startBatch(isbns: List<String>, key: String?): BookBatch = call { batches.start(isbns, key) }
+    override suspend fun startBatch(isbns: List<String>, key: String?): BookBatch = call {
+        askSources()
+        batches.start(isbns, key)
+    }
 
     override suspend fun getBatch(batchId: String, cursor: String?): BookBatch = call { batches.get(batchId, cursor) }
 
