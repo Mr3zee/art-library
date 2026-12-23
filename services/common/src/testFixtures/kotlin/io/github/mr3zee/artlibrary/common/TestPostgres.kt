@@ -41,6 +41,21 @@ abstract class PostgresServer internal constructor(hostPort: Int? = null) {
         )
     }
 
+    /**
+     * Returns a new database with the data of [source], as the restore of a backup does. It ends all connections to [source], so close its
+     * service first.
+     */
+    fun copyOf(source: DatabaseConfig): DatabaseConfig {
+        val name = "test_${counter.incrementAndGet()}"
+        // A copy has the owner of its source, so the name of the user can be another one.
+        val old = source.jdbcUrl.substringAfterLast('/')
+        execute("ALTER DATABASE $old ALLOW_CONNECTIONS false")
+        execute("SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE datname = '$old'")
+        execute("CREATE DATABASE $name TEMPLATE $old OWNER ${source.user}")
+        execute("ALTER DATABASE $old ALLOW_CONNECTIONS true")
+        return source.copy(jdbcUrl = source.jdbcUrl.removeSuffix(old) + name)
+    }
+
     private fun execute(sql: String) {
         container.createConnection("").use { connection ->
             connection.createStatement().use { it.execute(sql) }

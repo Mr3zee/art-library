@@ -3,11 +3,13 @@ package io.github.mr3zee.artlibrary.common.federation
 import java.math.BigInteger
 import java.security.KeyFactory
 import java.security.KeyPairGenerator
+import java.security.SecureRandom
 import java.security.MessageDigest
 import java.security.PrivateKey
 import java.security.PublicKey
 import java.security.Signature
 import java.security.SignatureException
+import java.security.interfaces.EdECPrivateKey
 import java.security.interfaces.EdECPublicKey
 import java.security.spec.EdECPoint
 import java.security.spec.EdECPublicKeySpec
@@ -106,9 +108,36 @@ class InstanceKey private constructor(private val privateKey: PrivateKey, overri
             } catch (_: InvalidKeySpecException) {
                 return null
             }
+            return of(privateKey, publicKey)
+        }
+
+        /** Finds the public key too. Returns `null` when [pkcs8] isn't a private key. */
+        fun load(pkcs8: ByteArray): InstanceKey? {
+            val privateKey = try {
+                KeyFactory.getInstance(ALGORITHM, PROVIDER).generatePrivate(PKCS8EncodedKeySpec(pkcs8))
+            } catch (_: InvalidKeySpecException) {
+                return null
+            }
+            val secret = (privateKey as EdECPrivateKey).bytes.orElse(null) ?: return null
+            // The JDK has no function for the public key of a private one. Its generator uses the random bytes as the private key.
+            val generator = KeyPairGenerator.getInstance(ALGORITHM, PROVIDER)
+            generator.initialize(NamedParameterSpec.ED25519, FixedBytes(secret))
+            val publicKey = InstancePublicKey.of(generator.generateKeyPair().public as EdECPublicKey)
+            // With another generator, this check fails.
+            return of(privateKey, publicKey)
+        }
+
+        private fun of(privateKey: PrivateKey, publicKey: InstancePublicKey): InstanceKey? {
             val probe = "art-library-key-check-v1\n".encodeToByteArray()
             return InstanceKey(privateKey, publicKey).takeIf { publicKey.verify(probe, it.sign(probe)) }
         }
+    }
+}
+
+private class FixedBytes(private val content: ByteArray) : SecureRandom() {
+    override fun nextBytes(bytes: ByteArray) {
+        check(bytes.size == content.size) { "The generator needs another number of bytes." }
+        content.copyInto(bytes)
     }
 }
 

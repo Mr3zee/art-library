@@ -489,6 +489,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `POST /friends/{friendId}/items/{itemId}/cover/copy` | | 201 `BookCover` | 400 `INVALID_COVER`, 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 429 `TOO_MANY_REQUESTS`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
+| `DELETE /library/sharing/letter` | | `SharingSettings` | |
 | `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 
 - Each change of the friends returns the complete new `Friends`, so a client needs no rule to apply a change.
@@ -558,6 +559,8 @@ each body. The types are in `api.federation`.
 - `StartKeyRotationRequest.keyId` is the current key that the administrator sees. So a second click makes no second key.
 - The self-test has its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`. It has no
   parameter for a target.
+- After the first start with a domain, the mode is `OFF` until the administrator changes it. The self-test works in this mode.
+- `FederationSettings.ownKeyRejected` is true when each known instance rejects the signatures of this one. The own key can be a replaced one.
 - `FederationSettings.proxy` comes from the gateway: what it saw in the last hour about the reverse proxy in front of the web app.
 - `federation` doesn't know the roles. Only `withAdministrator` in the gateway checks them.
 
@@ -806,6 +809,7 @@ Rules for the modules:
 |---|---|
 | `instance` | One row: the own domain, the mode for other instances, and the own endpoint with its number |
 | `instance_key` | The public keys of this instance in their order: signature by the key before, state (`OLD`, `CURRENT`, `NEXT`), backup confirmed or not. The private key is only in the key file. |
+| `replaced_key` | Each own public key that another one replaced. No command clears it, so `accept-key` never brings such a key back. |
 | `peer` | Another instance that an own user has contact with, or that sent a message in the last 31 days: pinned key and its older keys, new key without a proof, key in the recheck, endpoints with a proof and their number for each key, number of loads with endpoints without a proof, features, times of the loads and the calls, reachable or not, last error and its day, time of its last message |
 | `peer_rule` | The block list and the allowlist of the administrator |
 | `account_rule` | The accounts with federation turned off |

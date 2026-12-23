@@ -14,6 +14,8 @@ import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterRequest
+import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterResponse
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenResponse
 import io.github.mr3zee.artlibrary.library.v1.SharingService
@@ -23,6 +25,7 @@ import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.client.HttpClient
+import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.put
 import io.ktor.client.statement.bodyAsText
@@ -36,7 +39,7 @@ import kotlin.test.assertTrue
 class SharingRoutesTest {
     private class FakeSharing : SharingService by unused() {
         var failure: GrpcStatusCode? = null
-        private var stored = SharingSettings {
+        var stored = SharingSettings {
             switches = SharingSwitches { showRatings = true }
             reviewCount = 3
         }
@@ -59,6 +62,14 @@ class SharingRoutesTest {
                 reviewCount = 3
             }
             return UpdateSharingSettingsResponse { settings = stored }
+        }
+
+        override suspend fun removeFriendsLetter(message: RemoveFriendsLetterRequest): RemoveFriendsLetterResponse {
+            check(message.accountId)
+            val hadLetter = stored.friendsLetter
+            stored = SharingSettings { switches = stored.switches; reviewCount = 3 }
+            assertTrue(hadLetter)
+            return RemoveFriendsLetterResponse { settings = stored }
         }
 
         override suspend fun setItemHidden(message: SetItemHiddenRequest): SetItemHiddenResponse {
@@ -89,14 +100,28 @@ class SharingRoutesTest {
     @Test
     fun readsAndReplacesTheSwitches() = testGateway(sharing = FakeSharing()) {
         suspend fun get() = client.get("/api/v1/library/sharing") { signedIn() }.bodyAsText()
-        val start = """{"switches":${switches(true, false, false, false)},"reviewed":false,"reviewCount":3}"""
+        val start = """{"switches":${switches(true, false, false, false)},"reviewed":false,"reviewCount":3,"friendsLetter":false}"""
         assertEquals(start, get())
         for (position in 0..3) {
             val values = switches(position == 0, position == 1, position == 2, position == 3)
             val response = client.put("sharing", values)
             assertEquals(HttpStatusCode.OK, response.status)
-            assertEquals("""{"switches":$values,"reviewed":true,"reviewCount":3}""", response.bodyAsText())
+            assertEquals("""{"switches":$values,"reviewed":true,"reviewCount":3,"friendsLetter":false}""", response.bodyAsText())
             assertEquals(response.bodyAsText(), get())
+        }
+    }
+
+    @Test
+    fun showsTheLetterToExistingUsersOnce() {
+        val sharing = FakeSharing()
+        sharing.stored = SharingSettings { switches = SharingSwitches {}; reviewCount = 3; friendsLetter = true }
+        testGateway(sharing = sharing) {
+            suspend fun get() = client.get("/api/v1/library/sharing") { signedIn() }.bodyAsText()
+            assertTrue("\"friendsLetter\":true" in get(), get())
+            val response = client.delete("/api/v1/library/sharing/letter") { signedIn() }
+            assertEquals(HttpStatusCode.OK, response.status)
+            assertEquals(response.bodyAsText(), get())
+            assertTrue("\"friendsLetter\":true" !in get(), get())
         }
     }
 

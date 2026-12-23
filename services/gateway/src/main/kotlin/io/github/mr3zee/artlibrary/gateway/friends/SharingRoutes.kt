@@ -8,12 +8,14 @@ import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.library.toApi
 import io.github.mr3zee.artlibrary.gateway.receiveJson
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
+import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.delete
 import io.ktor.server.routing.get
 import io.ktor.server.routing.put
 import io.ktor.server.routing.route
@@ -43,6 +45,10 @@ internal fun Route.sharingRoutes(sharing: SharingService) {
             call.respond(response.settings.toApi())
         }
     }
+    delete("/library/sharing/letter") {
+        val response = grpcCall { sharing.removeFriendsLetter(RemoveFriendsLetterRequest { accountId = call.accountId }) }
+        call.respond(response.settings.toApi())
+    }
     put("/library/items/{itemId}/hidden") {
         val request = call.receiveJson<SetHiddenRequest>()
         val response = grpcCall {
@@ -67,6 +73,7 @@ private fun ProtoSharingSettings.toApi() = SharingSettings(
     ),
     reviewed = reviewedByOwner,
     reviewCount = reviewCount,
+    friendsLetter = friendsLetter,
 )
 
 private fun SharingSwitches.toProto(): ProtoSharingSwitches {

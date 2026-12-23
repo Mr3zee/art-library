@@ -155,6 +155,7 @@ internal class InstanceSettingsServiceImpl(
                 }
             }
             knownInstances = known.map { it.toProto() }
+            ownKeyRejected = known.isNotEmpty() && known.all { it.lastError?.first == PeerError.NO_VALID_SIGNATURE }
             rules = state.rules.map { rule ->
                 InstanceRule {
                     id = rule.id.toString()

@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.federation.EndpointResolver
+import io.github.mr3zee.artlibrary.common.federation.FederationReason
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.federation.Network
@@ -20,12 +21,14 @@ import io.github.mr3zee.artlibrary.federation.instance.Outcome
 import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import io.github.mr3zee.artlibrary.federation.instance.Reason
 import io.github.mr3zee.artlibrary.federation.instance.SelfTest
+import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.remote.Destination
 import io.github.mr3zee.artlibrary.federation.remote.PublicNetwork
 import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesRequest
 import io.github.mr3zee.artlibrary.federation.v1.InstanceService
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode as ProtoFederationMode
+import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
 import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestRequest
 import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestResponse
@@ -52,6 +55,7 @@ import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
@@ -279,10 +283,45 @@ class SelfTestTest {
         assertFailsWith<IllegalArgumentException> { create("a.example", "b.example") }
     }
 
+    /** The administrator checks the setup before the contact with other instances starts. */
     @Test
-    fun hasNoDocumentInTheModeOff() = test { instance ->
-        instance.service.settings.setFederationMode(SetFederationModeRequest { mode = ProtoFederationMode.OFF })
-        assertEquals(good + (DOCUMENT to notChecked(SelfTestReason.MODE_OFF)), instance.service.selfTest().toMap())
+    fun checksTheSetupInTheModeOff() = test(configure = { it.copy(firstMode = FederationMode.OFF) }) { instance ->
+        val withoutDocument = good + (DOCUMENT to notChecked(SelfTestReason.MODE_OFF))
+        assertEquals(withoutDocument, instance.service.selfTest().toMap())
+        // A static web server has the document in each mode.
+        val document = instance.service.contact.keys.publicDocument()
+        instance.otherDocument = document
+        assertEquals(good, instance.service.selfTest().toMap())
+        instance.otherDocument = "no JSON"
+        assertEquals(good + (DOCUMENT to failed(SelfTestReason.DOCUMENT_NOT_VALID)), instance.service.selfTest().toMap())
+        // The self-test opens nothing for others.
+        instance.otherDocument = null
+        assertStatus(GrpcStatusCode.NOT_FOUND) { instance.service.settings.getInstanceDocument(GetInstanceDocumentRequest {}) }
+        instance.service.settings.setFederationMode(SetFederationModeRequest { mode = ProtoFederationMode.OPEN })
+        assertEquals(good, instance.service.selfTest().toMap())
+    }
+
+    /** The default after the administrator set the domain. */
+    @Test
+    fun anInstanceWithOnlyADomainAnswersNobody() = test(
+        configure = { it.copy(firstMode = FederationConfig(it.grpc).firstMode) },
+    ) { instance ->
+        val service = instance.service
+        val key = InstanceKey.generate()
+        val to = Destination(domain("a.example"), listOf(instance.endpoint), service.key)
+        suspend fun call(): CallFailure = assertFailsWith<CallFailure> { instances.calls(RequestSigner(domain("b.example")) { key }).getCapabilities(to) }
+        // Without a known key, the general answer. The service doesn't load the document of the caller.
+        val unknown = call()
+        assertEquals(Triple(false, GrpcStatusCode.UNAUTHENTICATED, null), Triple(unknown.isSigned, unknown.code, unknown.reason))
+        // With a valid signature, the answer says only that there is no contact.
+        service.contact.peers.strangers.update(documentOf("b.example", key), Clock.System.now())
+        val known = call()
+        assertEquals(Triple(true, GrpcStatusCode.PERMISSION_DENIED, FederationReason.INSTANCE_NOT_ALLOWED), Triple(known.isSigned, known.code, known.reason))
+        assertStatus(GrpcStatusCode.NOT_FOUND) { service.settings.getInstanceDocument(GetInstanceDocumentRequest {}) }
+        assertFalse(service.person("ann").view().otherInstancesAllowed)
+        // The self-test runs and changes nothing of this.
+        assertEquals(OK, service.selfTest().toMap()[SIGNED_CALL])
+        assertEquals(GrpcStatusCode.PERMISSION_DENIED, call().code)
     }
 
     /** Without an address, no check of the network runs, and nothing is OK that nobody checked. */

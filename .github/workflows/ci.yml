@@ -127,6 +127,8 @@ jobs:
     timeout-minutes: 30
     env:
       COMPOSE_FILE: deploy/compose.yaml
+      # The name has no address, so the instance contacts nobody. Without a domain, an instance has no key.
+      FEDERATION_DOMAIN: smoke.invalid
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -140,6 +142,10 @@ jobs:
 
       - name: Register, add a book, and load the web app
         run: deploy/smoke-test.sh
+
+      # It starts its own instances on free ports and removes them.
+      - name: Upgrade an instance, back it up, and restore it to a second one
+        run: deploy/backup-test.sh --project al-ci-backup
 
       - name: Check the all-in-one image with new data
         run: |

@@ -28,7 +28,17 @@ class Sharing(private val database: ServiceDatabase) {
             switches = account.toSwitches(),
             isReviewed = account[AccountTable.sharingReviewed],
             reviewCount = reviewCount(account[AccountTable.id]),
+            hasFriendsLetter = account[AccountTable.friendsLetter],
         )
+    }
+
+    suspend fun removeFriendsLetter(accountId: String): SharingSettings {
+        database.write {
+            val id = parseId(accountId) ?: accountNotFound()
+            val changed = AccountTable.update({ AccountTable.id eq id }) { it[friendsLetter] = false }
+            if (changed == 0) accountNotFound()
+        }
+        return settings(accountId)
     }
 
     suspend fun updateSettings(accountId: String, switches: SharingSwitches): SharingSettings = database.write {
@@ -42,7 +52,7 @@ class Sharing(private val database: ServiceDatabase) {
             it[sharingReviewed] = true
             it[sharingCounter] = account[sharingCounter] + 1
         }
-        SharingSettings(switches, isReviewed = true, reviewCount = reviewCount(id))
+        SharingSettings(switches, isReviewed = true, reviewCount(id), account[AccountTable.friendsLetter])
     }
 
     suspend fun sharedOutline(accountId: String): SharedSnapshot<SharedOutline> = database.snapshot {
