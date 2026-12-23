@@ -16,12 +16,23 @@ private val allowedArguments = setOf(
     "name", "source.name", "method.getFullMethodName()", "unavailable.joinToString()", "thread.name",
     // The configuration.
     "config.host", "config.safeUrl", "server.port", "it.port",
+    // Federation: enum values, the public key ID of this instance, and the kind of a message.
+    "failure.code", "failure.reason", "failure.isSigned", "key.publicKey.id", "message.kind", "failures", "cause", "interval",
+    "method.fullMethodName", "methodDescriptor.fullMethodName",
     // Times, numbers, and HTTP.
     "pause", "maxSide", "BOOKS_API_CHECK", "DATABASE_PAUSE", "editionIds.size - editions.size", "call.loggedRequest()", "loggedRequest()", "e.status",
 )
 
 /** `e.message` where the type of the exception has only fixed texts and the configuration. */
-private val allowedInFile = setOf("Service.kt" to "e.message", "CoverService.kt" to "e.message")
+private val allowedInFile = setOf(
+    "Service.kt" to "e.message", "CoverService.kt" to "e.message", "AllInOne.kt" to "e.message",
+    // The own domain, the address of the port, and the path of the key file are in the configuration.
+    "Federation.kt" to "domain", "Federation.kt" to "config.externalHost", "OwnKeys.kt" to "domain", "OwnKeys.kt" to "file.path",
+    // The only line with another domain: a request in its name has no valid signature.
+    "FederationGuard.kt" to "domain",
+    // The fixed text of `SharedSourceWarning`.
+    "FederationGuard.kt" to "it",
+)
 
 /** A pattern can't find a name or a title in a message, so this test checks the statements in the code. */
 class LogStatementsTest {
@@ -30,7 +41,7 @@ class LogStatementsTest {
     @Test
     fun argumentsHaveNoPersonalData() {
         val sources = File(checkNotNull(System.getProperty("services.sources")))
-        val files = sources.walk().filter { it.extension == "kt" && "/src/main/" in it.path && "/federation/" !in it.path }.toList()
+        val files = sources.walk().filter { it.extension == "kt" && "/src/main/" in it.path }.toList()
         val statements = files.flatMap(::statements)
         assertTrue(statements.size >= 30, "Only ${statements.size} statements")
         assertEquals("", problems(statements).joinToString("\n"))
@@ -62,8 +73,8 @@ class LogStatementsTest {
 
     private fun problems(statements: List<Statement>) = statements.flatMap { statement ->
         statement.arguments.mapIndexedNotNull { index, argument ->
-            val isFine = if (index == 0) isFixedText(argument)
-            else argument in allowedArguments || (statement.file.name to argument) in allowedInFile
+            val isFine = (statement.file.name to argument) in allowedInFile ||
+                if (index == 0) isFixedText(argument) else argument in allowedArguments
             "${statement.file.name}:${statement.line}: $argument".takeUnless { isFine }
         }.take(1)
     }
@@ -72,7 +83,7 @@ class LogStatementsTest {
 
     private fun statements(file: File): List<Statement> {
         val text = file.readText()
-        return Regex("\\.(info|warn|error|setMessage|addArgument|addKeyValue)\\(").findAll(text).map { match ->
+        return Regex("(?:\\.|log\\.write \\{ )(info|warn|error|setMessage|addArgument|addKeyValue)\\(").findAll(text).map { match ->
             Statement(file, text.take(match.range.first).count { it == '\n' } + 1, arguments(text, match.range.last + 1))
         }
             // `error()` without an argument is another function.

@@ -59,7 +59,8 @@ account=$(jq --null-input --arg code "$code" \
 request POST "$api/auth/register" "$account" > /dev/null
 ticket=$(jq --null-input --arg code "${link##*code=}" '{address: "smoke", invite: {code: $code}}')
 friends=$(request POST "$api/friends/requests" "$ticket")
-expect "$(echo "$friends" | jq --raw-output '.friends[0].address')" smoke
+# An instance with a domain adds it to the address.
+expect "$(echo "$friends" | jq --raw-output '.friends[0].address | split("@")[0]')" smoke
 room=$(request GET "$api/friends/$(echo "$friends" | jq --raw-output '.friends[0].id')/library")
 expect "$(echo "$room" | jq --raw-output '.library.items[0].edition.title')" 'Smoke test'
 

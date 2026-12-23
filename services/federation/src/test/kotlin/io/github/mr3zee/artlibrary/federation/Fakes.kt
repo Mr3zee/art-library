@@ -144,6 +144,15 @@ class FakeOwner(val id: String, val userName: String) {
 
 /** The accounts and the sharing of `library`. */
 class FakeLibrary {
+    private val lookupCount = AtomicInteger()
+
+    /** Runs in each lookup of an account: after the check of a message, and before its transaction. */
+    @Volatile
+    var duringLookup: suspend () -> Unit = {}
+
+    /** The number of calls that looked for an account. */
+    val lookups: Int get() = lookupCount.get()
+
     private val owners = ConcurrentHashMap<String, FakeOwner>()
 
     /** The number of calls of GetSharedLibrary. */
@@ -164,7 +173,11 @@ class FakeLibrary {
 
     fun add(userName: String) = FakeOwner(Uuid.random().toString(), userName).also { owners[userName] = it }
 
-    private fun owner(accountId: String) = owners.values.find { it.id == accountId } ?: notFound("This account doesn't exist.")
+    fun owner(userName: String): FakeOwner = owners.getValue(userName)
+
+    fun userName(accountId: String): String = ownerOf(accountId).userName
+
+    private fun ownerOf(accountId: String) = owners.values.find { it.id == accountId } ?: notFound("This account doesn't exist.")
 
     /** The next message is number 1. */
     fun restartCounts() {
@@ -175,6 +188,8 @@ class FakeLibrary {
 
     val accountService = object : AccountService by unused() {
         override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse {
+            lookupCount.incrementAndGet()
+            duringLookup()
             val owner = when (val key = message.key) {
                 is FindAccountRequest.Key.AccountId -> owners.values.find { it.id == key.value }
                 is FindAccountRequest.Key.UserName -> owners[key.value]
@@ -194,7 +209,7 @@ class FakeLibrary {
     val sharingService = object : SharingService by unused() {
         override suspend fun getSharedLibrary(message: GetSharedLibraryRequest): GetSharedLibraryResponse {
             libraryReads.incrementAndGet()
-            val owner = owner(message.accountId)
+            val owner = ownerOf(message.accountId)
             return aroundRead {
                 if (owner.extraShelves >= 500) throw GrpcStatusCode.RESOURCE_EXHAUSTED.asException("Too many shelves")
                 owner.shared()
@@ -210,7 +225,7 @@ class FakeLibrary {
 
         override suspend fun getSharingCounter(message: GetSharingCounterRequest): GetSharingCounterResponse {
             beforeCounter(counterCalls.incrementAndGet())
-            return GetSharingCounterResponse { sharingCounter = owner(message.accountId).counter }
+            return GetSharingCounterResponse { sharingCounter = ownerOf(message.accountId).counter }
         }
     }
 

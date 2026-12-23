@@ -4,14 +4,18 @@ import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.federation.FriendInviteTable
 import io.github.mr3zee.artlibrary.federation.FriendshipTable
 import io.github.mr3zee.artlibrary.federation.LetterTable
+import io.github.mr3zee.artlibrary.federation.SeenRequestTable
 import io.github.mr3zee.artlibrary.federation.UserBlockTable
+import io.github.mr3zee.artlibrary.federation.instance.domainAndParents
+import io.github.mr3zee.artlibrary.federation.instance.toKey
+import io.github.mr3zee.artlibrary.federation.peers.AGREED
+import io.github.mr3zee.artlibrary.federation.remote.Outbox
+import io.github.mr3zee.artlibrary.federation.remote.StrangerMessages
 import io.github.mr3zee.artlibrary.federation.toKotlin
 import io.github.mr3zee.artlibrary.federation.toSql
-import java.security.MessageDigest
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
-import org.jetbrains.exposed.v1.core.LongColumnType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
@@ -22,18 +26,15 @@ import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.or
-import org.jetbrains.exposed.v1.core.statements.StatementType
 import org.jetbrains.exposed.v1.core.statements.UpdateStatement
 import org.jetbrains.exposed.v1.core.vendors.ForUpdateOption
-import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
+import org.jetbrains.exposed.v1.jdbc.insertIgnore
+import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.upsert
-
-/** An ended record stays for this time, so that a late message can't start the friendship again. */
-private val END_MARKER_LIFETIME = 30.days
 
 /**
  * The tables of the friendships. All functions need a transaction.
@@ -41,59 +42,44 @@ private val END_MARKER_LIFETIME = 30.days
  * A record counts as ended when its expiry is over, also before a transaction stores the end.
  */
 internal object FriendStore {
-    /**
-     * Locks accounts by their user names until the end of the transaction. Each change of a record of an account holds
-     * the lock of the account. The order of the locks is fixed, so two transactions never wait for each other.
-     *
-     * The lock isn't a row lock: a user name without an account has no row, and its lock must cost the same (P-046).
-     */
-    fun JdbcTransaction.lockAccounts(userNames: Set<String>) {
-        for (key in userNames.map(::lockKey).sorted()) {
-            exec(
-                "SELECT pg_advisory_xact_lock(?)",
-                args = listOf(LongColumnType() to key),
-                explicitStatementType = StatementType.SELECT,
-            )
-        }
-    }
-
-    private fun lockKey(userName: String): Long {
-        val hash = MessageDigest.getInstance("SHA-256").digest(userName.encodeToByteArray())
-        return hash.take(Long.SIZE_BYTES).fold(0L) { key, byte -> (key shl Byte.SIZE_BITS) or (byte.toLong() and 0xff) }
-    }
-
-    fun live(accountId: Uuid, address: FriendAddress, now: Instant): Friendship? = FriendshipTable.selectAll()
-        .where {
-            (FriendshipTable.accountId eq accountId) and (FriendshipTable.friendUserName eq address.userName) and
-                domainIs(address.domain) and isLive(now)
-        }
-        .singleOrNull()?.toFriendship()
+    /** Returns the live records of an account for one address. */
+    fun records(accountId: Uuid, address: FriendAddress, now: Instant): Records = FriendshipTable.selectAll()
+        .where { (FriendshipTable.accountId eq accountId) and isFrom(address) and isLive(now) }
+        .map { it.toFriendship() }.toRecords()
 
     fun liveById(accountId: Uuid, id: Uuid, now: Instant): Friendship? = FriendshipTable.selectAll()
         .where { (FriendshipTable.id eq id) and (FriendshipTable.accountId eq accountId) and isLive(now) }
         .singleOrNull()?.toFriendship()
 
-    fun byFriendshipId(accountId: Uuid, friendshipId: Uuid): Friendship? = FriendshipTable.selectAll()
-        .where { (FriendshipTable.accountId eq accountId) and (FriendshipTable.friendshipId eq friendshipId) }
+    fun byFriendshipId(accountId: Uuid, address: FriendAddress, friendshipId: Uuid): Friendship? = FriendshipTable.selectAll()
+        .where { (FriendshipTable.accountId eq accountId) and isFrom(address) and (FriendshipTable.friendshipId eq friendshipId) }
         .singleOrNull()?.toFriendship()
 
-    /** Returns the live records of an account. The oldest is first. */
-    fun allLive(accountId: Uuid, now: Instant): List<Friendship> = FriendshipTable.selectAll()
+    /**
+     * Returns the accounts that agreed to a friendship with [address] and the ID. A request that waits, or that the user declined, must
+     * not change the answer to a read: it shows that the user exists (P-046).
+     */
+    fun ownersOf(address: FriendAddress, friendshipId: Uuid, now: Instant): List<Uuid> = FriendshipTable.selectAll().where {
+        isFrom(address) and isLive(now) and (FriendshipTable.state inList AGREED) and (FriendshipTable.isWaiting eq false) and
+            ((FriendshipTable.friendshipId eq friendshipId) or (FriendshipTable.supersededId eq friendshipId))
+    }.map { it[FriendshipTable.accountId] }.distinct()
+
+    /** Returns the live records of an account. The records with the oldest entry are first. */
+    fun allLive(accountId: Uuid, now: Instant): List<Records> = FriendshipTable.selectAll()
         .where { (FriendshipTable.accountId eq accountId) and isLive(now) }
         .orderBy(FriendshipTable.sequence)
         .map { it.toFriendship() }
+        .groupBy { it.friend }.values.map { it.toRecords() }
 
-    /** Returns the live records and the letters with their common order. */
-    fun entries(accountId: Uuid, now: Instant): Pair<List<Friendship>, List<Letter>> {
-        val records = FriendshipTable.selectAll()
-            .where { (FriendshipTable.accountId eq accountId) and isLive(now) }
-            .orderBy(FriendshipTable.sequence)
-            .map { it[FriendshipTable.sequence] to it.toFriendship() }
-        val requests = records.filter { it.second.state == FriendshipState.RECEIVED }.map { (sequence, record) ->
-            val name = checkNotNull(record.displayName)
-            sequence to Letter(record.id, LetterKind.FRIEND_REQUEST, record.friend, name, record.startedAt)
-        }
-        val usedInvites = LetterTable.selectAll().where { LetterTable.accountId eq accountId }.map {
+    /** The numbers of the live records in the common order of records and letters. */
+    fun sequences(accountId: Uuid): Map<Uuid, Long> =
+        FriendshipTable.select(FriendshipTable.id, FriendshipTable.sequence)
+            .where { (FriendshipTable.accountId eq accountId) and (FriendshipTable.state neq FriendshipState.ENDED) }
+            .associate { it[FriendshipTable.id] to it[FriendshipTable.sequence] }
+
+    /** Returns the letters about used invites with their number in the common order. */
+    fun usedInvites(accountId: Uuid): List<Pair<Long, Letter>> =
+        LetterTable.selectAll().where { LetterTable.accountId eq accountId }.map {
             it[LetterTable.sequence] to Letter(
                 id = it[LetterTable.id],
                 kind = LetterKind.valueOf(it[LetterTable.kind]),
@@ -102,7 +88,14 @@ internal object FriendStore {
                 receivedAt = it[LetterTable.receivedAt].toKotlin(),
             )
         }
-        return records.map { it.second } to (requests + usedInvites).sortedBy { it.first }.map { it.second }
+
+    /**
+     * Stores the [rows] of a transition. The waiting messages of a friendship that isn't live any more leave the outbox, except the
+     * message about its end.
+     */
+    fun save(before: Records, rows: List<Friendship>) {
+        rows.forEach(::save)
+        Outbox.removeRequestsAndConfirms(before.all.map { it.id }, before.idsThatEndWith(rows))
     }
 
     /** Stores a new or a changed record. */
@@ -115,6 +108,10 @@ internal object FriendStore {
             it[friendDomain] = record.friend.domain
             it[friendAccountId] = record.friendAccountId
             it[displayName] = record.displayName
+            it[supersededId] = record.supersededId
+            it[friendKey] = record.key?.toByteArray()
+            it[isWaiting] = record.isWaiting
+            it[mark] = record.mark
             it[state] = record.state
             it[isOwnRequest] = record.isOwnRequest
             it[isCanceled] = record.isCanceled
@@ -138,16 +135,57 @@ internal object FriendStore {
         }
     }
 
+    /** Sets the answer to the last visit. */
+    fun setMark(id: Uuid, mark: VisitMark?) {
+        FriendshipTable.update({ (FriendshipTable.id eq id) and (FriendshipTable.state eq FriendshipState.ACTIVE) }) {
+            it[FriendshipTable.mark] = mark
+        }
+    }
+
     /** Returns the number of friends and sent requests. */
-    fun countFriends(accountId: Uuid, now: Instant): Int =
-        count(accountId, now, listOf(FriendshipState.ACTIVE, FriendshipState.SENT))
-
-    /** Returns the number of received requests that wait. */
-    fun countWaiting(accountId: Uuid, now: Instant): Int = count(accountId, now, listOf(FriendshipState.RECEIVED))
-
-    private fun count(accountId: Uuid, now: Instant, states: List<FriendshipState>): Int = FriendshipTable.selectAll()
-        .where { (FriendshipTable.accountId eq accountId) and (FriendshipTable.state inList states) and isLive(now) }
+    fun countFriends(accountId: Uuid, now: Instant): Int = FriendshipTable.selectAll()
+        .where { (FriendshipTable.accountId eq accountId) and (FriendshipTable.state inList FRIENDS) and isLive(now) }
         .count().toInt()
+
+    /** Returns the domains of the received requests that wait. A request next to a live record doesn't count. */
+    fun waitingDomains(accountId: Uuid, now: Instant): List<String?> = FriendshipTable.select(FriendshipTable.friendDomain)
+        .where {
+            (FriendshipTable.accountId eq accountId) and (FriendshipTable.state eq FriendshipState.RECEIVED) and
+                (FriendshipTable.isWaiting eq false) and isLive(now)
+        }
+        .map { it[FriendshipTable.friendDomain] }
+
+    private val FRIENDS = listOf(FriendshipState.ACTIVE, FriendshipState.CONFIRMING, FriendshipState.SENT)
+
+    // The IDs of the requests from other instances.
+
+    /**
+     * Tells if a record of this address had the ID, or if a request with the ID arrived already. Each lookup uses all columns of an index.
+     * So its time doesn't grow with the number of requests that an attacker sent before (P-046).
+     */
+    fun isSeen(accountId: Uuid, address: FriendAddress, friendshipId: Uuid): Boolean {
+        val isInRecord = FriendshipTable.selectAll().where {
+            (FriendshipTable.accountId eq accountId) and isFrom(address) and (FriendshipTable.friendshipId eq friendshipId)
+        }.count() > 0
+        val isSuperseded = FriendshipTable.selectAll().where {
+            (FriendshipTable.accountId eq accountId) and isFrom(address) and (FriendshipTable.supersededId eq friendshipId)
+        }.count() > 0
+        val isSeen = SeenRequestTable.selectAll().where {
+            (SeenRequestTable.accountId eq accountId) and (SeenRequestTable.friendDomain eq address.domain.orEmpty()) and
+                (SeenRequestTable.friendUserName eq address.userName) and (SeenRequestTable.friendshipId eq friendshipId)
+        }.count() > 0
+        return isInRecord || isSuperseded || isSeen
+    }
+
+    fun addSeen(accountId: Uuid, address: FriendAddress, friendshipId: Uuid, now: Instant) {
+        SeenRequestTable.insertIgnore {
+            it[SeenRequestTable.accountId] = accountId
+            it[friendDomain] = checkNotNull(address.domain)
+            it[friendUserName] = address.userName
+            it[SeenRequestTable.friendshipId] = friendshipId
+            it[seenAt] = now.toSql()
+        }
+    }
 
     /** Counts also the requests that ended. */
     fun countRequestsAfter(accountId: Uuid, time: Instant): Int = FriendshipTable.selectAll()
@@ -174,10 +212,6 @@ internal object FriendStore {
             .count() > 0
     }
 
-    /** `a.b.example` is under `b.example` and `example`. */
-    private fun domainAndParents(domain: String): List<String> =
-        generateSequence(domain) { it.substringAfter('.', "").ifEmpty { null } }.toList()
-
     fun addBlock(accountId: Uuid, target: BlockTarget) {
         UserBlockTable.insert {
             it[id] = Uuid.random()
@@ -195,14 +229,14 @@ internal object FriendStore {
     fun hasLetter(accountId: Uuid, id: Uuid): Boolean = LetterTable.selectAll()
         .where { (LetterTable.id eq id) and (LetterTable.accountId eq accountId) }.count() > 0
 
-    fun addInviteUsedLetter(accountId: Uuid, user: LocalAccount, now: Instant) {
+    fun addInviteUsedLetter(accountId: Uuid, user: FriendAddress, name: String, now: Instant) {
         LetterTable.insert {
             it[id] = Uuid.random()
             it[LetterTable.accountId] = accountId
             it[kind] = LetterKind.INVITE_USED.name
             it[friendUserName] = user.userName
-            it[friendDomain] = null
-            it[displayName] = user.displayName
+            it[friendDomain] = user.domain
+            it[displayName] = name
             it[receivedAt] = now.toSql()
         }
     }
@@ -210,11 +244,10 @@ internal object FriendStore {
     fun removeLetter(accountId: Uuid, id: Uuid): Boolean =
         LetterTable.deleteWhere { (LetterTable.id eq id) and (LetterTable.accountId eq accountId) } > 0
 
-    /** Removes the letters from a user of this instance. */
-    fun removeLettersFrom(accountId: Uuid, userName: String) {
-        LetterTable.deleteWhere {
-            (LetterTable.accountId eq accountId) and (friendUserName eq userName) and friendDomain.isNull()
-        }
+    /** Removes the letters from the users that [isFrom] selects. */
+    fun removeLettersFrom(accountId: Uuid, isFrom: (FriendAddress) -> Boolean) {
+        val ids = usedInvites(accountId).map { it.second }.filter { isFrom(it.from) }.map { it.id }
+        LetterTable.deleteWhere { LetterTable.id inList ids }
     }
 
     // Invites.
@@ -238,6 +271,11 @@ internal object FriendStore {
         }
         .count() > 0
 
+    /** Returns the keys of the open invites. */
+    fun inviteKeys(accountId: Uuid, now: Instant): List<ByteArray> = FriendInviteTable.selectAll()
+        .where { (FriendInviteTable.accountId eq accountId) and (FriendInviteTable.expiresAt greater now.toSql()) }
+        .map { it[FriendInviteTable.key] }
+
     fun removeInvite(key: ByteArray) {
         FriendInviteTable.deleteWhere { FriendInviteTable.key eq key }
     }
@@ -256,6 +294,9 @@ internal object FriendStore {
         val old = lockFree(FriendshipTable.endedAt lessEq (now - END_MARKER_LIFETIME).toSql())
         FriendshipTable.deleteWhere { FriendshipTable.id inList old }
         FriendInviteTable.deleteWhere { expiresAt lessEq now.toSql() }
+        SeenRequestTable.deleteWhere { seenAt lessEq (now - SEEN_LIFETIME).toSql() }
+        StrangerMessages.removeOld(now)
+        Outbox.removeExpired(now)
         return expired.size == CLEANUP_BATCH || old.size == CLEANUP_BATCH
     }
 
@@ -267,16 +308,23 @@ internal object FriendStore {
 
     private const val CLEANUP_BATCH = 1_000
 
+    /** The sender sends a request again for 30 days. */
+    private val SEEN_LIFETIME = 31.days
+
     private fun UpdateStatement.setExpired() {
         this[FriendshipTable.state] = FriendshipState.ENDED
         this[FriendshipTable.displayName] = null
         this[FriendshipTable.isCanceled] = false
+        this[FriendshipTable.isWaiting] = false
         this[FriendshipTable.endedAt] = FriendshipTable.expiresAt
         this[FriendshipTable.expiresAt] = null
     }
 
     private fun isLive(now: Instant): Op<Boolean> = (FriendshipTable.state neq FriendshipState.ENDED) and
         (FriendshipTable.expiresAt.isNull() or (FriendshipTable.expiresAt greater now.toSql()))
+
+    private fun isFrom(address: FriendAddress): Op<Boolean> =
+        (FriendshipTable.friendUserName eq address.userName) and domainIs(address.domain)
 
     private fun domainIs(domain: String?): Op<Boolean> =
         if (domain == null) FriendshipTable.friendDomain.isNull() else FriendshipTable.friendDomain eq domain
@@ -294,5 +342,9 @@ internal object FriendStore {
         startedAt = this[FriendshipTable.startedAt].toKotlin(),
         expiresAt = this[FriendshipTable.expiresAt]?.toKotlin(),
         endedAt = this[FriendshipTable.endedAt]?.toKotlin(),
+        supersededId = this[FriendshipTable.supersededId],
+        key = this[FriendshipTable.friendKey]?.toKey(),
+        isWaiting = this[FriendshipTable.isWaiting],
+        mark = this[FriendshipTable.mark],
     )
 }

@@ -6,9 +6,11 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class InstanceDocumentTest {
     private val domain = domain("b.example")
@@ -34,6 +36,25 @@ class InstanceDocumentTest {
     private fun document(vararg keys: InstanceKey) = assertNotNull(parse(text(chain(*keys))))
 
     @Test
+    fun writesADocumentThatEachInstanceAccepts() {
+        val keys = List(3) { InstanceKey.generate() }
+        val signed = keys.mapIndexed { index, key ->
+            InstanceDocument.SignedKey(key.publicKey, keys.getOrNull(index - 1)?.let { KeyRotation.sign(RECEIVER, it, key.publicKey) })
+        }
+        fun write(list: List<InstanceDocument.SignedKey>, port: Int = 443, signer: InstanceKey = keys.last()) =
+            InstanceDocument.write(RECEIVER, list, domain("books.b.example"), port, signer)
+        for (list in listOf(signed, signed.drop(1))) {
+            val document = checkNotNull(InstanceDocument.parse(write(list).encodeToByteArray(), RECEIVER))
+            assertEquals(list.map { it.key }, document.provenOlderKeys + document.currentKey)
+            assertEquals("books.b.example" to 443, document.endpoints.single().let { it.host.toString() to it.port })
+            assertTrue(document.hasSignedEndpoints)
+        }
+        assertFailsWith<IllegalArgumentException> { write(signed, signer = keys[0]) }
+        assertFailsWith<IllegalArgumentException> { write(listOf(signed[0], signed[2])) }
+        assertFailsWith<IllegalArgumentException> { write(signed, port = 80) }
+    }
+
+    @Test
     fun readsADocument() {
         val document = assertNotNull(
             parse(
@@ -48,6 +69,32 @@ class InstanceDocumentTest {
         assertEquals(keys[1].publicKey, document.currentKey)
         assertEquals(listOf("books.b.example:443", "b.example:8443"), document.endpoints.map { "${it.host}:${it.port}" })
         assertEquals(listOf("artlibrary.federation.v1"), document.protocols)
+    }
+
+    /** The keys stay valid without the signature, so an older document still works for the pin. */
+    @Test
+    fun readsTheSignatureOfTheEndpoints() {
+        val endpoints = """[{ "host": "books.b.example", "port": 443 }, { "host": "b.example", "port": 8443 }]"""
+        val listed = listOf("books.b.example:443", "b.example:8443")
+        val (old, current) = keys
+        fun hasSigned(signature: String?, list: String = endpoints): Boolean {
+            val more = signature?.let { """, "endpoints_signature": "$it"""" }.orEmpty()
+            val document = assertNotNull(parse(text(chain(old, current), endpoints = list, more = more)))
+            assertEquals(current.publicKey, document.currentKey)
+            return document.hasSignedEndpoints
+        }
+        fun sign(key: InstanceKey = current, of: FederationDomain = domain, list: List<String> = listed) =
+            encodeBase64Url(EndpointsSignature.sign(of, key, list))
+
+        assertTrue(hasSigned(sign()))
+        assertFalse(hasSigned(null))
+        assertFalse(hasSigned("no signature"))
+        assertFalse(hasSigned(sign(key = old)))
+        assertFalse(hasSigned(sign(of = domain("a.example"))))
+        assertFalse(hasSigned(sign(list = listed.reversed())))
+        assertFalse(hasSigned(sign(list = listed.take(1))))
+        assertFalse(hasSigned(sign(), list = endpoints.replace("books", "evil")))
+        assertFalse(hasSigned(sign(), list = endpoints.replace("8443", "9443")))
     }
 
     @Test
