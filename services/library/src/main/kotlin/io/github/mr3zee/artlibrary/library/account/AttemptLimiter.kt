@@ -17,6 +17,9 @@ interface AttemptLimiter {
 
     /** Gives [source] an own count for [userName]. Call it only when the user proved to be the owner of the account. */
     suspend fun remember(userName: String, source: RequestSource)
+
+    /** Deletes the count and the remembered sources of [userName]. The account doesn't exist any more. */
+    suspend fun forget(userName: String)
 }
 
 /** An attempt without a call of one of the functions counts as a failure and as a success. */
@@ -66,6 +69,12 @@ data class AttemptLimits(
             successes = SourceLimit(20, 1.days),
             remembersSources = false,
         )
+
+        /**
+         * The limits of a sign-in for the use of a password link. The key isn't a user name but the hash of the code. Otherwise a stranger could
+         * block the links of all users.
+         */
+        val PASSWORD_LINK = AttemptLimits(remembersSources = false)
     }
 }
 
@@ -116,6 +125,12 @@ class InMemoryAttemptLimiter(
     }
 
     override suspend fun remember(userName: String, source: RequestSource) = mutex.withLock { addSource(userName, source) }
+
+    override suspend fun forget(userName: String) = mutex.withLock {
+        userNames.removeAll(userName)
+        lastSources.remove(userName)?.keys?.forEach { rememberedSources.removeAll("$it $userName") }
+        Unit
+    }
 
     private fun addSource(userName: String, source: RequestSource) {
         // All requests without a source share this one, so it says nothing about the user.

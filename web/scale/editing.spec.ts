@@ -40,6 +40,91 @@ test('a read is written, stamped, changed, crossed out, and taken back', async (
   await expectSound(page)
 })
 
+test('the line "Not finished" is written, changed, crossed out, and taken back', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Neuromancer')
+  const words = book.getByRole('button', { name: 'Not finished? Write why' })
+  const line = book.getByRole('button', { name: 'Change the line “Not finished”' })
+  await words.click()
+  const review = book.getByRole('textbox', { name: 'Review' })
+  await expect(review).toBeFocused()
+  await expect(book.getByRole('textbox', { name: 'Date read' })).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await expect(words).toBeFocused()
+  await page.keyboard.press('Enter')
+  await page.keyboard.type('Too many wires.')
+  await book.getByRole('button', { name: '6 of 10', exact: true }).click()
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(line).toBeFocused()
+  await expect(announced(page)).toHaveText('The line “Not finished” is on the card.')
+  await expect(words).toHaveCount(0)
+  await expect(book.locator('.page-line')).toContainText(['Too many wires.'])
+  await expect(item(page, 'Neuromancer')).toContainText('rated 6 of 10')
+
+  await line.click()
+  await book.getByRole('button', { name: '6 of 10', exact: true }).click()
+  await book.getByRole('button', { name: '7 of 10', exact: true }).click()
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(item(page, 'Neuromancer')).toContainText('rated 7 of 10')
+  await expect(line).toBeEnabled()
+
+  // The rating of a later read takes the place of this one on the sticker, and the line stays below the read.
+  await book.getByRole('button', { name: 'Write a line' }).click()
+  await book.getByRole('button', { name: '9 of 10', exact: true }).click()
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(item(page, 'Neuromancer')).toContainText('rated 9 of 10')
+  await expect(book.locator('.page-line')).toHaveCount(2)
+  await expect(book.locator('.page-line').last()).toContainText('Not finished')
+
+  await expect(line).toBeEnabled()
+  await line.click()
+  await book.getByRole('button', { name: 'Cross out' }).click()
+  await expect(slip(page)).toContainText('The line is erased.')
+  await expect(line).toHaveCount(0)
+  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await expect(line).toHaveCount(1)
+  await expectSound(page)
+})
+
+test('the free line and the newest read of a long card are visible without a scroll', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const title = 'Thinking, Fast and Slow'
+  let book = await openBook(page, title)
+  for (let year = 2016; year < 2024; year++) {
+    await book.getByRole('button', { name: 'Write a line' }).click()
+    await book.getByRole('textbox', { name: 'Date read' }).fill(String(year))
+    await book.getByRole('textbox', { name: 'Review' }).fill('It is better each time, and the last chapters are the best ones.')
+    await book.getByRole('button', { name: 'Write it down' }).click()
+    await expect(book.getByRole('button', { name: `Change the line of ${String(year)}` })).toBeEnabled()
+  }
+  await page.mouse.click(12, 320)
+  await expect(book).toHaveCount(0)
+  await rest(page)
+  book = await openBook(page, title)
+  await expect(book.locator('.page-line')).toHaveCount(9)
+  const list = book.locator('.page-card ol')
+  for (const [width, height] of [...WINDOWS, [820, 600] as const]) {
+    await page.setViewportSize({ width, height })
+    await rest(page)
+    const isVisible = await list.evaluate((all) => {
+      const { top, bottom } = all.getBoundingClientRect()
+      const shown = [all.querySelector('.page-free'), all.querySelector('.page-line')].map((each) => each?.getBoundingClientRect())
+      return all.scrollTop === 0 && all.scrollHeight > all.clientHeight && shown.every((each) => each && each.top >= top - 1 && each.bottom <= bottom + 1)
+    })
+    expect(isVisible, `${String(width)}x${String(height)}`).toBe(true)
+  }
+  await expect(book.locator('.page-line').first()).toContainText('2023')
+
+  // The line at the end keeps its place on the screen when its form closes.
+  const line = book.getByRole('button', { name: 'Change the line “Not finished”' })
+  await line.click()
+  await book.getByRole('textbox', { name: 'Review' }).fill('The first half was enough.')
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(line).toBeFocused()
+  await expect(line).toBeInViewport()
+  await expectStill(page)
+})
+
 test('the keyboard writes a read and closes one thing after the other', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   await item(page, 'Dune').focus()
@@ -266,7 +351,7 @@ test('the papers are in the window, and their texts are on them at each size', {
       const name = `${size} ${String(width)}x${String(height)}`
       await check(name)
       // Nothing on the card is cut off at the side.
-      expect(await page.evaluate(() => [...document.querySelectorAll('.page-card *, .paper *')].filter((each) => each.scrollWidth > each.clientWidth + 1 && getComputedStyle(each).overflowX !== 'visible' && !each.matches('input')).map((each) => each.className)), name).toEqual([])
+      expect(await page.evaluate(() => [...document.querySelectorAll('.page-card *, .paper *:not(.visually-hidden)')].filter((each) => each.scrollWidth > each.clientWidth + 1 && getComputedStyle(each).overflowX !== 'visible' && !each.matches('input')).map((each) => each.className)), name).toEqual([])
     }
   }
 })

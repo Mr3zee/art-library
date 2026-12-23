@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.with
@@ -41,7 +42,7 @@ interface LibraryApi {
 
     /**
      * Moves an item. From the cart to a shelf, the status becomes [BuiltInStatus.UNREAD]. From a shelf to
-     * the cart, the item loses its status. An item with reads can't move to the cart
+     * the cart, the item loses its status. An item with reads or an opinion can't move to the cart
      * ([ApiErrorCode.ITEM_HAS_READS]).
      */
     suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange
@@ -54,6 +55,12 @@ interface LibraryApi {
 
     /** @param format `null` deletes the format */
     suspend fun setFormat(itemId: String, format: BookFormat?): LibraryChange
+
+    /**
+     * Sets the rating and the review of a book that the user didn't finish. Without both, the item has no opinion after it. The reads and
+     * the status stay. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
+     */
+    suspend fun setOpinion(itemId: String, request: OpinionRequest): LibraryChange
 
     /**
      * Adds a read. The status [BuiltInStatus.UNREAD] or [BuiltInStatus.READING] becomes

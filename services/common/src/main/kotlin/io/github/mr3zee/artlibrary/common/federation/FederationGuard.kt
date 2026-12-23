@@ -47,9 +47,15 @@ internal class FederationGuard(
         ownCalls.hasSharedSource = true
         log.write { warn(it) }
     }
-    private val rejected = telemetry.getMeter("io.github.mr3zee.artlibrary.federation")
+    private val rejected = telemetry.getMeter(FEDERATION_METER)
         .counterBuilder("artlibrary.federation.rejected_requests")
         .setDescription("Requests of other instances that failed a check").build()
+    private val limits = LimitMetric(telemetry)
+
+    init {
+        telemetry.getMeter(FEDERATION_METER).gaugeBuilder("artlibrary.federation.nonces.used")
+            .setDescription("The used part of the store for nonces, from 0 to 1").buildWithCallback { it.record(nonces.usedShare) }
+    }
 
     /**
      * Each call counts as a failure until its signature is valid. Otherwise one source can start any number of calls
@@ -65,10 +71,10 @@ internal class FederationGuard(
         if (!isOpen()) return GuardDecision.Reject(Status.UNAVAILABLE)
         if (!sourceLimits) return null
         val source = sources.of(headers, address)
-        failuresOfSource.tryAcquire(source.address)?.let { return rateLimited(it) }
+        failuresOfSource.tryAcquire(source.address)?.let { return rateLimited(ReachedLimit.SOURCE, it) }
         failuresOfSite.tryAcquire(source.site)?.let { wait ->
             failuresOfSource.giveBack(source.address)
-            return rateLimited(wait)
+            return rateLimited(ReachedLimit.NETWORK, wait)
         }
         return null
     }
@@ -82,7 +88,7 @@ internal class FederationGuard(
         val sign = { answer: AnswerSummary -> verification.binding.sign(ownKey(), answer) }
         if (verification is Verification.Unusable) {
             count(CheckStep.NONCE)
-            if (verification.isFull) return rateLimited(1.minutes, sign)
+            if (verification.isFull) return rateLimited(ReachedLimit.CAPACITY, 1.minutes, sign)
             return GuardDecision.Reject(Status.UNAUTHENTICATED, sign = sign)
         }
         if (verification is Verification.Refused) {
@@ -95,7 +101,7 @@ internal class FederationGuard(
             sharedSource.add(verification.caller.domain, source)
         }
         val domain = verification.caller.domain
-        val release = capacity.tryAcquire(domain, peers.isKnown(domain), call.path) ?: return rateLimited(null, sign)
+        val release = capacity.tryAcquire(domain, peers.isKnown(domain), call.path) ?: return rateLimited(ReachedLimit.CAPACITY, null, sign)
         return GuardDecision.Accept(verification.caller, release, sign)
     }
 
@@ -109,7 +115,10 @@ internal class FederationGuard(
     }
 
     private fun refuse(caller: VerifiedCaller): Refusal? {
-        callsOfDomain.tryAcquire(caller.domain)?.let { return Refusal(FederationError.RATE_LIMITED, it) }
+        callsOfDomain.tryAcquire(caller.domain)?.let {
+            limits.count(ReachedLimit.DOMAIN)
+            return Refusal(FederationError.RATE_LIMITED, it)
+        }
         return if (peers.isAllowed(caller.domain)) null else Refusal(FederationError.INSTANCE_NOT_ALLOWED)
     }
 
@@ -138,13 +147,16 @@ internal class FederationGuard(
         val domain = verification.claimed ?: return
         verification.failure?.let { e -> errors.write { error("The keys of other instances aren't available", e) } }
         val isBelowTotal = allFailures.tryAcquire(Unit) == null
+        if (!isBelowTotal) limits.count(ReachedLimit.TOTAL)
         // The domain passed the check of its form, so it can't change the structure of the log.
         log.write { warn("A request in the name of {} has no valid signature", domain) }
         if (isBelowTotal) loads.signatureFailed(domain, source?.site, verification.isKeyMissing)
     }
 
-    private fun rateLimited(wait: Duration?, sign: ((AnswerSummary) -> Metadata)? = null): GuardDecision.Reject =
-        signedError(FederationError.RATE_LIMITED, sign, wait)
+    private fun rateLimited(limit: ReachedLimit, wait: Duration?, sign: ((AnswerSummary) -> Metadata)? = null): GuardDecision.Reject {
+        limits.count(limit)
+        return signedError(FederationError.RATE_LIMITED, sign, wait)
+    }
 
     private fun signedError(error: FederationError, sign: ((AnswerSummary) -> Metadata)?, wait: Duration? = null) =
         GuardDecision.Reject(error.toStatus(), error.toTrailers(wait), sign)

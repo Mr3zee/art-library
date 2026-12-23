@@ -5,10 +5,12 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
@@ -80,6 +82,8 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun updateProfile(displayName: String) = call("updateProfile") { api.updateProfile(displayName) }
         override suspend fun changePassword(request: ChangePasswordRequest) = call("changePassword") { api.changePassword(request) }
         override suspend fun createInvite() = call("createInvite") { api.createInvite() }
+        override suspend fun usePasswordLink(request: UsePasswordLinkRequest) = call("usePasswordLink") { api.usePasswordLink(request) }
+        override suspend fun removePasswordLetter() = call("removePasswordLetter") { api.removePasswordLetter() }
     }
 
     override val books = object : BooksApi {
@@ -108,6 +112,7 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
         override suspend fun removeItem(itemId: String) = call("removeItem") { api.removeItem(itemId) }
         override suspend fun setStatus(itemId: String, status: StatusRef) = call("setStatus") { api.setStatus(itemId, status) }
         override suspend fun setFormat(itemId: String, format: BookFormat?) = call("setFormat") { api.setFormat(itemId, format) }
+        override suspend fun setOpinion(itemId: String, request: OpinionRequest) = call("setOpinion") { api.setOpinion(itemId, request) }
         override suspend fun addRead(itemId: String, request: ReadRequest) = call("addRead") { api.addRead(itemId, request) }
         override suspend fun updateRead(readId: String, request: ReadRequest) = call("updateRead") { api.updateRead(readId, request) }
         override suspend fun deleteRead(readId: String) = call("deleteRead") { api.deleteRead(readId) }

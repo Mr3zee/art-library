@@ -179,7 +179,7 @@ class PublicRequestLimitsTest {
         }
         val expected = setOf(
             "GET /api/v1/instance", "POST /api/v1/auth/register", "POST /api/v1/auth/login", "POST /api/v1/auth/logout",
-            "GET /.well-known/art-library",
+            "POST /api/v1/auth/password-link", "GET /.well-known/art-library",
         )
         assertEquals(expected, limited.toSet())
         assertFalse(routes.isEmpty())

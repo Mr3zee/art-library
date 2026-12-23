@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
@@ -192,6 +193,75 @@ class SharingServiceTest {
     }
 
     @Test
+    fun eachSwitchRemovesItsPartOfAnOpinion() = test {
+        val item = calls.addItem(shelf(shelf), 0).itemId
+        calls.setOpinion(item, opinion(16, "Too slow"))
+        suspend fun shown(ratings: Boolean, reviews: Boolean, dates: Boolean = true): Opinion? {
+            sharing.setSwitches(switches(ratings = ratings, reviews = reviews, dates = dates))
+            checkFilter()
+            val shown = room().items.single()
+            return if (shown.presence.hasOpinion) shown.opinion.run {
+                opinion(ratingQuarters.takeIf { presence.hasRatingQuarters }, review.takeIf { presence.hasReview })
+            } else null
+        }
+        for (dates in listOf(true, false)) {
+            assertEquals(opinion(16, "Too slow"), shown(ratings = true, reviews = true, dates))
+            assertEquals(opinion(review = "Too slow"), shown(ratings = false, reviews = true, dates))
+            assertEquals(opinion(16), shown(ratings = true, reviews = false, dates))
+            assertEquals(null, shown(ratings = false, reviews = false, dates))
+        }
+        // No visible value is left.
+        calls.setOpinion(item, opinion(16))
+        assertEquals(null, shown(ratings = false, reviews = true))
+        calls.setOpinion(item, opinion(review = "Too slow"))
+        assertEquals(null, shown(ratings = true, reviews = false))
+    }
+
+    /** The bytes and the version for a friend are the same with a hidden opinion and without one. */
+    @Test
+    fun onlyAVisibleOpinionChangesTheVersion() = test {
+        val item = calls.addItem(shelf(shelf), 0).itemId
+        calls.setStatus(item, builtIn(BuiltInStatus.DROPPED))
+        val opinions = listOf(null, opinion(16), opinion(17), opinion(16, "Slow"), opinion(16, "Long"), opinion(review = "Slow"))
+        suspend fun visits() = opinions.map { value ->
+            calls.setOpinion(item, value)
+            checkFilter()
+            val visit = sharing.visit()
+            visit.version to visit.library.itemBytes.toList()
+        }
+        suspend fun count(switches: SharingSwitches): Int {
+            sharing.setSwitches(switches)
+            val visits = visits()
+            assertEquals(visits.distinct().size, visits.map { it.first }.distinct().size)
+            return visits.distinct().size
+        }
+        assertEquals(6, count(switches()))
+        // No opinion, 4, and 4.25.
+        assertEquals(3, count(switches(reviews = false)))
+        // No opinion and two texts.
+        assertEquals(3, count(switches(ratings = false)))
+        assertEquals(1, count(switches(ratings = false, reviews = false)))
+        // An opinion isn't a read with the same values.
+        sharing.setSwitches(switches())
+        calls.setOpinion(item, null)
+        calls.addRead(item, content(null, 16))
+        assertFalse(sharing.visit().version == visits()[1].first)
+    }
+
+    @Test
+    fun countsTheReviewsOfOpinions() = test {
+        val item = add(review = "Good")
+        suspend fun count() = sharing.settings().reviewCount
+        calls.setOpinion(item, opinion(16))
+        assertEquals(1, count())
+        calls.setOpinion(item, opinion(review = "Slow"))
+        assertEquals(2, count())
+        assertEquals(2, sharing.setSwitches(switches(reviews = false)).reviewCount)
+        sharing.setHidden(item)
+        assertEquals(0, count())
+    }
+
+    @Test
     fun aQuarterChangesTheVersionOnlyWhenTheRatingsAreOn() = test {
         val item = calls.addItem(shelf(shelf), 0).itemId
         val read = calls.addRead(item, content("2025", ratingQuarters = 32)).readId
@@ -275,6 +345,7 @@ class SharingServiceTest {
         assertEquals(16, before.version.size)
 
         calls.addRead(book, content("2025", ratingQuarters = 4, review = "No"))
+        calls.setOpinion(book, opinion(4, "No"))
         calls.moveItem(book, shelf(shelf), 1)
         calls.moveItem(book, shelf(shelf), 0)
         calls.setStatus(book, custom(calls.createStatus("Lent", "#aabbcc").statusId))

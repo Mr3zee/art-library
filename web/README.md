@@ -17,6 +17,14 @@ To build the app with demo data, run `VITE_GATEWAY=demo pnpm build`.
 With demo data, the parameter `books` of the address creates a large library with difficult books, for example
 `http://localhost:5173/?books=2000`.
 
+Other parameters start the demo at the front desk:
+
+| Parameter | Shows |
+|---|---|
+| `?signedOut=1` | The front desk without a session. The hint on the card has the demo account. |
+| `?firstRun=1` | A new library without accounts |
+| `?signedOut=1&registration=INVITE` | A library that needs an invite code. `CLOSED` accepts no new readers. |
+
 ## Checks
 
 | Command | Checks |

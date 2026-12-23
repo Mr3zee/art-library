@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.catalog.core.Edition
 import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
+import io.github.mr3zee.artlibrary.catalog.core.noCover
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.ResultRow
@@ -13,6 +14,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.nextLongVal
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.select
@@ -109,12 +111,16 @@ internal class EditionRepository(private val database: ServiceDatabase) {
         val id = UUID.fromString(editionId)
         database.write {
             lockIsbnBatches()
+            // A deletion of an account can have removed the same image. The next lookup downloads it again.
+            if (!shareCover(key)) return@write
             Editions.update({ Editions.id eq id }) { it[coverKey] = key }
             IsbnBatchItems.update({ IsbnBatchItems.editionId eq id }) { it[version] = versions.nextLongVal() }
         }
     }
 
     suspend fun createManual(accountId: String, data: EditionData, cover: Cover?): Edition = database.write {
+        requireAccount(accountId)
+        cover?.let { requireCover(it.key) }
         val editionId = UUID.randomUUID()
         val newWorkId = UUID.randomUUID()
         Works.insert {
@@ -136,7 +142,9 @@ internal class EditionRepository(private val database: ServiceDatabase) {
         selectById(editionId)
     }
 
-    suspend fun updateManual(id: UUID, data: EditionData, cover: Cover?): Edition = database.write {
+    suspend fun updateManual(id: UUID, accountId: String, data: EditionData, cover: Cover?): Edition = database.write {
+        requireAccount(accountId)
+        cover?.let { requireCover(it.key) }
         Editions.update({ Editions.id eq id }) {
             it[coverKey] = cover?.key
             it.setData(data)
@@ -146,6 +154,16 @@ internal class EditionRepository(private val database: ServiceDatabase) {
             it[authors] = data.authors
         }
         selectById(id)
+    }
+
+    /** The cover stays until the transaction ends. Returns `false` when it doesn't exist. */
+    private fun JdbcTransaction.shareCover(key: String): Boolean {
+        shareCovers()
+        return Covers.select(Covers.key).where { Covers.key eq key }.any()
+    }
+
+    private fun JdbcTransaction.requireCover(key: String) {
+        if (!shareCover(key)) noCover()
     }
 
     private fun selectById(id: UUID): Edition =

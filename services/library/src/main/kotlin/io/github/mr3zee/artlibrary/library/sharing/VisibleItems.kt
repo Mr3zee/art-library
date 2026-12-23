@@ -14,12 +14,14 @@ import org.jetbrains.exposed.v1.core.BinaryColumnType
 import org.jetbrains.exposed.v1.core.Column
 import org.jetbrains.exposed.v1.core.CustomFunction
 import org.jetbrains.exposed.v1.core.CustomLongFunction
+import org.jetbrains.exposed.v1.core.Expression
 import org.jetbrains.exposed.v1.core.Join
 import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.compoundOr
 import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
@@ -60,6 +62,10 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
         val isShown = (ItemTable.accountId eq accountId) and (ItemTable.hidden eq false)
         if (switches.showWishlist) isShown else isShown and ItemTable.shelfId.isNotNull()
     }
+    private val opinionReviewHash = hashOf(ItemTable.opinionReview).takeIf { switches.showReviews }
+    private val opinionReviewBytes = CustomLongFunction("octet_length", ItemTable.opinionReview).takeIf { switches.showReviews }
+    /** With the size of the review and not the review: the answer can have no place for it. */
+    private val itemColumns = ITEM_COLUMNS + listOfNotNull(opinionReviewBytes)
     private val itemsOnShelves = ItemTable.join(ShelfTable, JoinType.INNER, ItemTable.shelfId, ShelfTable.id)
 
     fun edition(itemId: Uuid): Uuid? = ItemTable.select(ItemTable.editionId)
@@ -78,10 +84,11 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
         if (shelves.size > SharedLibraryLimits.MAX_SHELVES) tooLarge()
 
         val entries = Entries()
-        val onShelves = itemsOnShelves.select(ITEM_COLUMNS).where { isVisible }
+        val columns = ITEM_COLUMNS + visibleColumns(ItemTable.opinionRatingQuarters) + listOfNotNull(opinionReviewHash)
+        val onShelves = itemsOnShelves.select(columns).where { isVisible }
             .orderBy(ShelfTable.position to SortOrder.ASC, ItemTable.position to SortOrder.ASC)
         entries.add(onShelves)
-        if (switches.showWishlist) entries.add(cart())
+        if (switches.showWishlist) entries.add(cart(columns))
 
         val statuses = customStatuses().filter { it.id in entries.statuses }
         val numbers = statuses.withIndex().associate { (index, status) -> status.id to index + 1 }
@@ -114,7 +121,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
             for (row in rows) {
                 if (count == SharedLibraryLimits.MAX_ITEMS) tooLarge()
                 editions.write(row[ItemTable.editionId].toByteArray())
-                hashes.write(row.toItem(emptyList()).hash(reads[row[ItemTable.id]]))
+                hashes.write(row.hash(reads[row[ItemTable.id]]))
                 countOfShelf.merge(row[ItemTable.shelfId], 1, Int::plus)
                 row[ItemTable.customStatusId]?.let { status ->
                     statusOfItem[count] = statuses.find { it == status } ?: status.also(statuses::add)
@@ -126,7 +133,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
 
     /** The database makes the hash of each review, so the reviews of a large library never leave it here. */
     private fun hashesOfReads(items: List<Uuid>): Map<Uuid, ByteArray> {
-        val review = CustomFunction("sha256", BinaryColumnType(HASH_BYTES), utf8(ReadTable.review)).takeIf { switches.showReviews }
+        val review = hashOf(ReadTable.review).takeIf { switches.showReviews }
         val hashes = HashMap<Uuid, ByteArray>()
         var item: Uuid? = null
         var count = 0
@@ -154,22 +161,28 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
         return hashes
     }
 
-    private fun utf8(text: Column<String?>) = CustomFunction("convert_to", BinaryColumnType(HASH_BYTES), text, stringLiteral("UTF8"))
+    private fun hashOf(text: Column<String?>): CustomFunction<ByteArray?> {
+        val utf8 = CustomFunction("convert_to", BinaryColumnType(HASH_BYTES), text, stringLiteral("UTF8"))
+        return CustomFunction("sha256", BinaryColumnType(HASH_BYTES), utf8)
+    }
 
     /** The columns that no switch hides. */
     private fun visibleColumns(vararg columns: Column<*>): List<Column<*>> = columns.filter {
         when (it) {
             ReadTable.date -> switches.showDates
-            ReadTable.ratingQuarters -> switches.showRatings
-            ReadTable.review -> switches.showReviews
+            ReadTable.ratingQuarters, ItemTable.opinionRatingQuarters -> switches.showRatings
+            ReadTable.review, ItemTable.opinionReview -> switches.showReviews
             else -> true
         }
     }
 
-    private fun SharedItem.hash(reads: ByteArray?): ByteArray = Hash().apply {
-        add(id.toByteArray())
-        add(status.toString())
-        add(format?.name)
+    /** An opinion without a visible value gives the hash of an item without an opinion. */
+    private fun ResultRow.hash(reads: ByteArray?): ByteArray = Hash().apply {
+        add(this@hash[ItemTable.id].toByteArray())
+        add(toStatus().toString())
+        add(this@hash[ItemTable.format]?.name)
+        add(getOrNull(ItemTable.opinionRatingQuarters)?.toString())
+        add(opinionReviewHash?.let { getOrNull(it) })
         add(reads)
     }.finish()
 
@@ -183,7 +196,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
 
     /**
      * Returns the next items, or `null` when the account doesn't show [after]. The items have all their reads, except for one item that is
-     * too large for one answer.
+     * too large for one answer. An item always has its complete opinion, which is much smaller than an answer.
      *
      * @param after the last item that the caller has, or `null` for the start
      * @param readsOfItem the number of reads of [after] that the caller has, or `null` for all
@@ -196,15 +209,21 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
 
         val rows = itemsAfter(start)
         val sizes = sizesOfReads(rows.map { it[ItemTable.id] })
-        val complete = rows.takeWhile { row -> sizes[row[ItemTable.id]]?.let { budget.take(it.count, it.bytes) } ?: true }
+        val complete = rows.takeWhile { row ->
+            val reads = sizes[row[ItemTable.id]]
+            budget.take(reads?.count ?: 0, (reads?.bytes ?: 0) + row.opinionBytes())
+        }
         if (complete.isEmpty() && continued.isEmpty() && rows.isNotEmpty()) {
             val row = rows.first()
-            val first = Budget()
+            val first = Budget().apply { take(0, row.opinionBytes()) }
+            val opinions = opinionsOf(listOf(row[ItemTable.id]))
             val reads = readsOf(row[ItemTable.id], skip = 0, first)
-            return SharedItems(emptyList(), listOf(row.toItem(reads)), hasMoreReads = first.isFull)
+            return SharedItems(emptyList(), listOf(row.toItem(reads, opinions)), hasMoreReads = first.isFull)
         }
-        val reads = readsOf(complete.map { it[ItemTable.id] })
-        return SharedItems(continued, complete.map { it.toItem(reads[it[ItemTable.id]].orEmpty()) }, hasMoreReads = false)
+        val ids = complete.map { it[ItemTable.id] }
+        val reads = readsOf(ids)
+        val opinions = opinionsOf(ids)
+        return SharedItems(continued, complete.map { it.toItem(reads[it[ItemTable.id]].orEmpty(), opinions) }, hasMoreReads = false)
     }
 
     private class Size(val count: Int, val bytes: Long)
@@ -247,16 +266,16 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
         val left = SharedItemsLimits.ITEMS - onShelves.size
         if (left == 0 || !switches.showWishlist) return onShelves
         val isNext = if (start != null && shelf == null) ItemTable.position greater start.item else Op.TRUE
-        return onShelves + cart(isNext).limit(left)
+        return onShelves + cart(itemColumns, isNext).limit(left)
     }
 
-    private fun onShelves(isNext: Op<Boolean>): List<ResultRow> = itemsOnShelves.select(ITEM_COLUMNS)
+    private fun onShelves(isNext: Op<Boolean>): List<ResultRow> = itemsOnShelves.select(itemColumns)
         .where { isVisible and (ShelfTable.accountId eq accountId) and isNext }
         .orderBy(ShelfTable.position to SortOrder.ASC, ItemTable.position to SortOrder.ASC)
         .limit(SharedItemsLimits.ITEMS)
         .toList()
 
-    private fun cart(isNext: Op<Boolean> = Op.TRUE): Query = ItemTable.select(ITEM_COLUMNS)
+    private fun cart(columns: List<Expression<*>>, isNext: Op<Boolean> = Op.TRUE): Query = ItemTable.select(columns)
         .where { isVisible and ItemTable.shelfId.isNull() and isNext }
         .orderBy(ItemTable.position)
 
@@ -268,6 +287,22 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
             .groupBy(ReadTable.itemId)
             .associate { row ->
                 row[ReadTable.itemId] to Size(row[count].toInt(), row[count] * BYTES_OF_READ + (bytes?.let { row[it] } ?: 0))
+            }
+    }
+
+    private fun ResultRow.opinionBytes(): Long = opinionReviewBytes?.let { getOrNull(it) } ?: 0
+
+    /** The visible opinions by the item. An opinion without a visible value is absent. */
+    private fun opinionsOf(items: List<Uuid>): Map<Uuid, SharedOpinion> {
+        val columns = visibleColumns(ItemTable.opinionRatingQuarters, ItemTable.opinionReview)
+        if (columns.isEmpty()) return emptyMap()
+        return ItemTable.select(columns + ItemTable.id)
+            .where { (ItemTable.id inList items) and columns.map { it.isNotNull() }.compoundOr() }
+            .associate { row ->
+                row[ItemTable.id] to SharedOpinion(
+                    ratingQuarters = row.getOrNull(ItemTable.opinionRatingQuarters)?.toInt(),
+                    review = row.getOrNull(ItemTable.opinionReview),
+                )
             }
     }
 
@@ -295,14 +330,17 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
         review = getOrNull(ReadTable.review),
     )
 
-    private fun ResultRow.toItem(reads: List<SharedRead>) = SharedItem(
+    private fun ResultRow.toItem(reads: List<SharedRead>, opinions: Map<Uuid, SharedOpinion>) = SharedItem(
         id = this[ItemTable.id],
         editionId = this[ItemTable.editionId],
-        status = this[ItemTable.builtInStatus]?.let(ItemStatus::BuiltIn)
-            ?: this[ItemTable.customStatusId]?.let { ItemStatus.Custom(it.toString()) },
+        status = toStatus(),
         format = this[ItemTable.format],
         reads = reads,
+        opinion = opinions[this[ItemTable.id]],
     )
+
+    private fun ResultRow.toStatus(): ItemStatus? = this[ItemTable.builtInStatus]?.let(ItemStatus::BuiltIn)
+        ?: this[ItemTable.customStatusId]?.let { ItemStatus.Custom(it.toString()) }
 
     private companion object {
         val ITEM_COLUMNS = listOf(

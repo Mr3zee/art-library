@@ -58,6 +58,24 @@ async function watchNewBooks(page: Page) {
     })
 }
 
+test('the book comes out of the drawer also when the server answers after the card is away', async ({ page }) => {
+  await open(page, 0)
+  await openDrawer(page)
+  await page.keyboard.type(MATILDA)
+  await expect(word(page, CART)).toBeVisible()
+  // The answer of the demo data takes 120 ms. Now it takes longer than the way of the card.
+  await page.evaluate(() => {
+    const wait = window.setTimeout.bind(window)
+    Object.assign(window, { setTimeout: (action: () => void, ms = 0) => wait(action, ms === 120 ? 2500 : ms) })
+  })
+  await word(page, CART).click()
+  await expect(cards(page)).toHaveCount(0)
+  await expect(slip(page)).toHaveCount(0)
+  await expect(slip(page)).toContainText('On the wishlist cart: Matilda')
+  await rest(page)
+  await expect(page.locator('[data-object="drawer-2"]')).toHaveAttribute('aria-expanded', 'false')
+})
+
 test('an ISBN brings its book without Enter, and the book comes out of the drawer', async ({ page }) => {
   await open(page, 0)
   await openDrawer(page)

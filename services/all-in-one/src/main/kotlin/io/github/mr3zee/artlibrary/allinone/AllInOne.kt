@@ -63,7 +63,7 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
             runCatalog: (CatalogConfig, OpenTelemetry) -> CatalogServer = ::startCatalog,
             runLibrary: (LibraryConfig, OpenTelemetry) -> GrpcService = { library, tracing -> startLibrary(library, tracing) },
             runFederation: (FederationConfig, OpenTelemetry) -> Federation =
-                { federation, tracing -> startFederation(federation, tracing) },
+                { federation, tracing -> startFederation(federation, tracing, onLostDatabase = ::stopOnly) },
         ): AllInOne {
             val started = mutableListOf<AutoCloseable>()
             try {
@@ -98,6 +98,12 @@ class AllInOne private constructor(private val services: List<AutoCloseable>, va
                 }
                 throw e
             }
+        }
+
+        /** The own library works without the friends, as with a wrong key. */
+        private fun stopOnly(federation: Federation) {
+            federation.close()
+            log.error("The friends aren't available. After you stopped the other process, start this container again.")
         }
 
         private fun GrpcServiceConfig.internal() = copy(host = LOOPBACK, port = 0)

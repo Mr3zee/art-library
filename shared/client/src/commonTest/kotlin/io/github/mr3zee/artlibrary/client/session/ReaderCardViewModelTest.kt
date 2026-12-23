@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.session
 
+import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
@@ -114,6 +115,16 @@ class ReaderCardViewModelTest {
     }
 
     @Test
+    fun aWrongNameAndAWrongPasswordHaveTheSameText() = runTest {
+        val desk = Desk(this).start()
+        for (reason in listOf("There is no reader with this name.", "The password is wrong.")) {
+            desk.api.reject("login", GatewayException(reason, 401, ApiError(ApiErrorCode.INVALID_CREDENTIALS, reason)))
+            desk.signIn()
+            assertEquals(Messages.WRONG_CREDENTIALS, desk.form?.problem?.text)
+        }
+    }
+
+    @Test
     fun showsAFailedSignIn() = runTest {
         val desk = Desk(this).start()
         desk.signIn(password = "wrong")
@@ -131,6 +142,7 @@ class ReaderCardViewModelTest {
             desk.signIn()
             assertEquals(kind, desk.form?.problem?.kind)
             assertEquals(PASSWORD, desk.form?.texts?.get(ReaderField.PASSWORD))
+            if (kind == ProblemKind.TOO_MANY_REQUESTS) assertEquals(Messages.TOO_MANY_ATTEMPTS, desk.form?.problem?.text)
         }
         desk.model.dismissProblem()
         assertNull(desk.form?.problem)
@@ -185,7 +197,7 @@ class ReaderCardViewModelTest {
         assertEquals(mapOf(ReaderField.USER_NAME to Messages.NAME_TAKEN), desk.form?.problems)
         desk.api.reject("register", apiError(429, ApiErrorCode.TOO_MANY_REQUESTS))
         desk.register("ann")
-        assertEquals(Messages.TOO_MANY_ATTEMPTS, desk.form?.problem?.text)
+        assertEquals(Messages.TOO_MANY_REGISTRATIONS, desk.form?.problem?.text)
         desk.api.reject("register", noConnection)
         desk.model.submit()
         assertEquals(Messages.ACCOUNT_UNCONFIRMED, desk.form?.problem?.text)

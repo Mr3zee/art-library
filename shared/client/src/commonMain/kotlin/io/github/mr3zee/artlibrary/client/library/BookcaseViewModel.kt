@@ -110,7 +110,7 @@ class BookcaseViewModel(
 
     private fun aim(target: ItemTarget) {
         val held = state.value.held ?: return
-        val isRefused = target.place == ItemPlace.Cart && held.face.reads.isNotEmpty()
+        val isRefused = target.place == ItemPlace.Cart && (held.face.reads.isNotEmpty() || held.face.opinion != null)
         val next = held.copy(target = target.takeUnless { isRefused }, isRefused = isRefused)
         if (next != held) update { it.copy(held = next) }
     }

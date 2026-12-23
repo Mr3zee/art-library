@@ -4,20 +4,31 @@ import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
 import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
 import io.github.mr3zee.artlibrary.catalog.v1.CoverSize
+import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataRequest
+import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataResponse
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.Account
+import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
+import io.github.mr3zee.artlibrary.library.v1.AccountDeletion
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.AccountState
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.FindAccountResponse
+import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsRequest
+import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsResponse
+import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionRequest
+import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionResponse
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemRequest
@@ -29,7 +40,12 @@ import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterResponse
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsResponse
+import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedItem
+import io.github.mr3zee.artlibrary.library.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedRead
 import io.github.mr3zee.artlibrary.library.v1.SharedShelf
@@ -41,6 +57,7 @@ import java.io.ByteArrayOutputStream
 import java.lang.reflect.Proxy
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import javax.imageio.IIOImage
 import javax.imageio.ImageIO
@@ -70,10 +87,17 @@ data class FakeBook(
     val statusId: String? = null,
     val ratingQuarters: Int? = null,
     val reviews: List<String> = emptyList(),
+    val opinion: Pair<Int, String>? = null,
 )
 
 /** The library of one account. Each change increases the counter, as `library` does. */
 class FakeOwner(val id: String, val userName: String) {
+    /** An administrator turned the account off. */
+    @Volatile
+    var isOff = false
+
+    /** The reads of friends while the account was off. */
+    var refusedReads = 0
     var displayName = userName.uppercase()
         private set
     var books = listOf<FakeBook>()
@@ -192,6 +216,12 @@ class FakeOwner(val id: String, val userName: String) {
                 if (showsRatings) book.ratingQuarters?.let { ratingQuarters = it }
             }
         }
+        book.opinion?.let { (rating, text) ->
+            opinion = SharedOpinion {
+                if (showsRatings) ratingQuarters = rating
+                review = text
+            }
+        }
     }
 }
 
@@ -235,9 +265,33 @@ class FakeLibrary {
 
     fun add(userName: String) = FakeOwner(Uuid.random().toString(), userName).also { owners[userName] = it }
 
+    /** `library` deletes the account at once. The other services follow. */
+    fun delete(owner: FakeOwner) {
+        owners.remove(owner.userName)
+        deletions += AccountDeletion { accountId = owner.id; userName = owner.userName }
+    }
+
+    /** The deletions that aren't complete. */
+    val deletions: MutableList<AccountDeletion> = CopyOnWriteArrayList()
+
+    @Volatile
+    var failsToFinish = false
+
+    /** The answer to FindUsedEditions has only these editions. */
+    val usedEditions: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     fun owner(userName: String): FakeOwner = owners.getValue(userName)
 
     fun userName(accountId: String): String = ownerOf(accountId).userName
+
+    /** For the calls of SharingService. */
+    private fun visibleOwner(accountId: String) =
+        ownerOf(accountId).also {
+            if (it.isOff) {
+                it.refusedReads++
+                throw GrpcStatusCode.FAILED_PRECONDITION.asException("This account is off.")
+            }
+        }
 
     private fun ownerOf(accountId: String) = owners.values.find { it.id == accountId } ?: notFound("This account doesn't exist.")
 
@@ -268,15 +322,37 @@ class FakeLibrary {
                     userName = owner.userName
                     displayName = owner.displayName
                     role = AccountRole.MEMBER
+                    state = if (owner.isOff) AccountState.OFF else AccountState.ACTIVE
                 }
             }
+        }
+    }
+
+    val administrationService = object : AccountAdministrationService by unused() {
+        override suspend fun listInactiveAccounts(message: ListInactiveAccountsRequest): ListInactiveAccountsResponse {
+            val off = owners.values.filter { it.isOff }.map { it.id }
+            return ListInactiveAccountsResponse { accountIds = off }
+        }
+
+        override suspend fun listAccountDeletions(message: ListAccountDeletionsRequest): ListAccountDeletionsResponse {
+            val open = this@FakeLibrary.deletions.toList()
+            return ListAccountDeletionsResponse { deletions = open }
+        }
+
+        override suspend fun findUsedEditions(message: FindUsedEditionsRequest): FindUsedEditionsResponse =
+            FindUsedEditionsResponse { usedEditionIds = message.editionIds.filter { it in usedEditions } }
+
+        override suspend fun finishAccountDeletion(message: FinishAccountDeletionRequest): FinishAccountDeletionResponse {
+            if (failsToFinish) throw GrpcStatusCode.UNAVAILABLE.asException("No library")
+            deletions.removeIf { it.accountId == message.accountId }
+            return FinishAccountDeletionResponse {}
         }
     }
 
     val sharingService = object : SharingService by unused() {
         override suspend fun getSharedOutline(message: GetSharedOutlineRequest): GetSharedOutlineResponse {
             outlineReads.incrementAndGet()
-            val owner = ownerOf(message.accountId)
+            val owner = visibleOwner(message.accountId)
             return aroundRead {
                 if (owner.extraShelves >= 2_000 || owner.books.size > 200_000) throw GrpcStatusCode.RESOURCE_EXHAUSTED.asException("Too large")
                 owner.outline()
@@ -284,7 +360,7 @@ class FakeLibrary {
         }
 
         override suspend fun getSharedItems(message: GetSharedItemsRequest): GetSharedItemsResponse {
-            val owner = ownerOf(message.accountId)
+            val owner = visibleOwner(message.accountId)
             return aroundRead {
                 owner.items(
                     message.afterItemId.takeIf { message.presence.hasAfterItemId },
@@ -296,6 +372,7 @@ class FakeLibrary {
 
         override suspend fun getSharedItem(message: GetSharedItemRequest): GetSharedItemResponse {
             beforeItem(itemCalls.incrementAndGet())
+            owners.values.find { it.id == message.accountId }?.let { visibleOwner(it.id) }
             val book = owners.values.find { it.id == message.accountId }?.visible()?.find { it.id == message.itemId }
                 ?: notFound("This book doesn't exist.")
             return GetSharedItemResponse { editionId = book.editionId }
@@ -303,7 +380,7 @@ class FakeLibrary {
 
         override suspend fun getSharingCounter(message: GetSharingCounterRequest): GetSharingCounterResponse {
             beforeCounter(counterCalls.incrementAndGet())
-            return GetSharingCounterResponse { sharingCounter = ownerOf(message.accountId).counter }
+            return GetSharingCounterResponse { sharingCounter = visibleOwner(message.accountId).counter }
         }
     }
 
@@ -322,6 +399,24 @@ class FakeCatalog : CatalogService by unused() {
     /** Extra bytes in the title of each edition. */
     @Volatile
     var padding = ""
+
+    /** The manual editions of each account. */
+    val manualEditions = ConcurrentHashMap<String, List<String>>()
+
+    /** The calls of DeleteAccountData: the account and the kept editions. */
+    val deletedAccounts: MutableList<Pair<String, List<String>>> = CopyOnWriteArrayList()
+
+    @Volatile
+    var failsToDelete = false
+
+    override suspend fun listManualEditions(message: ListManualEditionsRequest) =
+        ListManualEditionsResponse { editionIds = manualEditions[message.accountId].orEmpty() }
+
+    override suspend fun deleteAccountData(message: DeleteAccountDataRequest): DeleteAccountDataResponse {
+        if (failsToDelete) throw GrpcStatusCode.UNAVAILABLE.asException("No catalog")
+        deletedAccounts += message.accountId to message.keptEditionIds
+        return DeleteAccountDataResponse {}
+    }
 
     override suspend fun getEditions(message: GetEditionsRequest): GetEditionsResponse {
         require(message.ids.size <= 500)

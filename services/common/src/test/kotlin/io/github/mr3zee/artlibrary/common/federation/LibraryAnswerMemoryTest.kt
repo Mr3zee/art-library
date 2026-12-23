@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
@@ -30,7 +31,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The bytes are `ReadSharedLibraryResponse` of the contract. The field 2 is a batch, its field 1 an item, and the field 5 of it a read. */
+/** The bytes are `ReadSharedLibraryResponse` of the contract. The field 2 is a batch, its field 1 an item, the field 5 of it a read, and the field 6 the opinion. */
 class LibraryAnswerMemoryTest {
     private fun field(number: Int, content: ByteArray): ByteArray {
         val size = generateSequence(content.size) { it ushr 7 }.takeWhile { it > 0 }.toList().ifEmpty { listOf(0) }
@@ -76,6 +77,10 @@ class LibraryAnswerMemoryTest {
             "read" to items(repeated(5_000, field(5, empty)), count = 1),
             "one read in each item" to items(field(5, empty)),
             "read with all values" to items(repeated(5_000, field(5, field(1, x) + byteArrayOf(0x10, 1) + field(3, x))), count = 1),
+            "one opinion in each item" to items(field(6, empty)),
+            "opinion with all values" to items(field(6, byteArrayOf(0x08, 1) + field(2, x))),
+            // The parser joins them.
+            "opinions of one item" to items(repeated(5_000, field(6, field(2, x))), count = 1),
             "more reads" to field(2, field(2, repeated(5_000, field(2, empty)))),
             "more reads of many items" to field(2, repeated(5_000, field(2, empty))),
             "shelf" to library(repeated(5_000, field(2, empty))),
@@ -138,6 +143,7 @@ class LibraryAnswerMemoryTest {
                     cover = SharedCover { dominantColors = List(5) { "#123456" } }
                 }
                 reads = List(5) { SharedRead { date = "2020-01-01"; ratingQuarters = 20 } }
+                opinion = SharedOpinion { ratingQuarters = 20 }
             }
         }
         val messages = listOf(

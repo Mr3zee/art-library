@@ -8,10 +8,28 @@ const DEMO_DELAY_MS = 120
  */
 const selected: unknown = import.meta.env['VITE_GATEWAY'] ?? (import.meta.env.DEV ? 'demo' : 'http')
 
-/** With demo data, `?books=2000` in the address creates a large library with difficult books. */
+export const isDemo = selected === 'demo'
+
+const MODES = ['OPEN', 'INVITE', 'CLOSED']
+
+/**
+ * The address changes the demo data:
+ * - `?books=2000` creates a large library with difficult books.
+ * - `?signedOut=1` starts at the front desk, without a session.
+ * - `?firstRun=1` is a library without accounts.
+ * - `?registration=INVITE` or `CLOSED` limits who can register.
+ */
 function createDemoGateway(): Gateway {
-  const books = Number(new URLSearchParams(window.location.search).get('books'))
-  return createInMemoryGateway(DEMO_DELAY_MS, true, Number.isInteger(books) && books > 0 ? Math.min(books, 10_000) : 0)
+  const address = new URLSearchParams(window.location.search)
+  const books = Number(address.get('books'))
+  const mode = address.get('registration') ?? ''
+  return createInMemoryGateway(
+    DEMO_DELAY_MS,
+    !address.has('signedOut'),
+    Number.isInteger(books) && books > 0 ? Math.min(books, 10_000) : 0,
+    MODES.includes(mode) ? mode : 'OPEN',
+    address.has('firstRun'),
+  )
 }
 
-export const gateway: Gateway = selected === 'demo' ? createDemoGateway() : getHttpGateway()
+export const gateway: Gateway = isDemo ? createDemoGateway() : getHttpGateway()

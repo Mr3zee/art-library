@@ -342,6 +342,7 @@ class CanceledCallTest {
         val account = LocalAccount(Uuid.random(), "ann", "Ann")
         override suspend fun byId(id: Uuid) = account
         override suspend fun byUserName(userName: String) = account
+        override suspend fun inactiveIds() = emptySet<Uuid>()
     }
 
     /** Without the signal, a stored message waits for the next run of the job. */

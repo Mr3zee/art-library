@@ -3,6 +3,7 @@
 package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.Ribbon
 import io.github.mr3zee.artlibrary.client.library.UNSAVED_READ_ID
@@ -22,6 +23,8 @@ import io.github.mr3zee.artlibrary.domain.Rating
  * @property ribbon the status, or `null` for a book on the cart
  * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
  * @property reads newest first
+ * @property opinion the line "Not finished" of the card, or `null`
+ * @property shelfRating the rating on the sticker, or `null` for a book without a sticker. Don't take it from [reads].
  */
 @JsExport
 class BookView internal constructor(internal val face: BookFace) {
@@ -49,6 +52,8 @@ class BookView internal constructor(internal val face: BookFace) {
     val ribbon: RibbonView? = face.ribbon?.let(::RibbonView)
     val format: String? = face.format?.name
     val reads: Array<ReadView> = face.reads.map(::ReadView).toTypedArray()
+    val opinion: OpinionView? = face.opinion?.let(::OpinionView)
+    val shelfRating: RatingView? = face.shelfRating?.let(::RatingView)
 }
 
 /**
@@ -74,6 +79,13 @@ class ReadView internal constructor(read: BookRead) {
     val rating: RatingView? = read.rating?.let(::RatingView)
     val review: String? = read.review
     val isSaving: Boolean = read.id == UNSAVED_READ_ID
+}
+
+/** The rating and the review of a book that the user didn't finish. At least one of them isn't `null`. */
+@JsExport
+class OpinionView internal constructor(opinion: Opinion) {
+    val rating: RatingView? = opinion.rating?.let(::RatingView)
+    val review: String? = opinion.review
 }
 
 /**

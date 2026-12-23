@@ -159,6 +159,35 @@ class VisitServiceTest {
     }
 
     @Test
+    fun showsTheOpinion() = test {
+        owner.setBooks { listOf(FakeBook(opinion = 17 to "Too slow"), FakeBook(reviews = listOf("Good"))) }
+        val room = visit()
+        val (first, second) = room.items()
+        assertEquals(17 to "Too slow", first.opinion.let { it.ratingQuarters to it.review })
+        assertEquals(0, first.reads.size)
+        assertFalse(second.presence.hasOpinion)
+
+        owner.setBooks { all -> all.map { book -> book.copy(opinion = book.opinion?.copy(first = 18)) } }
+        val changed = visit(room.version)
+        assertEquals(18, changed.items().first().opinion.ratingQuarters)
+        owner.setSwitches(ratings = false)
+        assertFalse(visit(changed.version).items().first().opinion.presence.hasRatingQuarters)
+    }
+
+    /** A page counts the text of an opinion, and an item in more than one page keeps its opinion. */
+    @Test
+    fun splitsLongOpinionsIntoPages() = test {
+        val text = "ж".repeat(10_000)
+        val books = List(40) { FakeBook(opinion = 17 to text) } + largeBook().copy(opinion = 20 to text, reviews = List(60) { "$it".padEnd(10_000, 'x') })
+        owner.setBooks { books }
+        val room = visit()
+        assertTrue(room.pages.size >= 4, "${room.pages.size}")
+        assertEquals(books.map { it.opinion }, room.items().map { it.opinion.ratingQuarters to it.opinion.review })
+        assertEquals(60, room.items().last().reads.size)
+        for (page in room.pages) assertTrue(page.items.sumOf { it.opinion.review.encodeToByteArray().size } <= 384 * 1024)
+    }
+
+    @Test
     fun dropsItemWithoutEdition() = test {
         val shown = FakeBook()
         val lost = FakeBook(statusId = owner.statuses.first())

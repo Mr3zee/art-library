@@ -27,7 +27,8 @@ import kotlinx.rpc.grpc.GrpcStatusException
 class SecrecyExplorationTest {
     private enum class Step {
         REQUEST_VICTIM, REQUEST_ALLY, END_VICTIM, END_ALLY, CONFIRM_VICTIM, READ, READ_PAGE, READ_COVER, READ_COVER_OF_VICTIM,
-        NEW_KEY, VICTIM_DECLINES, VICTIM_BLOCKS, VICTIM_UNBLOCKS, VICTIM_IS_DISABLED, VICTIM_IS_ENABLED, ALLY_ACCEPTS, ALLY_REMOVES,
+        NEW_KEY, VICTIM_DECLINES, VICTIM_BLOCKS, VICTIM_UNBLOCKS, VICTIM_IS_DISABLED, VICTIM_IS_ENABLED,
+        VICTIM_IS_OFF, VICTIM_IS_ON, ALLY_ACCEPTS, ALLY_REMOVES,
         WAIT_MINUTES, WAIT_HOURS, CLEAN_UP, RUN_JOBS,
     }
 
@@ -91,11 +92,13 @@ class SecrecyExplorationTest {
                 Step.READ_COVER -> call { eve.outcome(eve.cover(move.id, shown.id)) }
                 Step.READ_COVER_OF_VICTIM -> call { eve.outcome(eve.cover(move.id, bookOfVictim.id)) }
                 Step.NEW_KEY -> if (keys.hasNext()) eve.key = keys.next() else null
-                Step.VICTIM_DECLINES -> victim?.view()?.letters?.forEach { victim.decline(it.id) }.let { null }
+                Step.VICTIM_DECLINES -> tryUser { victim?.view()?.letters?.forEach { victim.decline(it.id) } }
                 Step.VICTIM_BLOCKS -> tryUser { victim?.block("eve@$name") }
                 Step.VICTIM_UNBLOCKS -> tryUser { victim?.unblockAll() }
                 Step.VICTIM_IS_DISABLED -> disable(isEnabled = false)
                 Step.VICTIM_IS_ENABLED -> disable(isEnabled = true)
+                Step.VICTIM_IS_OFF -> victim?.owner?.isOff = true
+                Step.VICTIM_IS_ON -> victim?.owner?.isOff = false
                 Step.ALLY_ACCEPTS -> tryUser {
                     ally.view().letters.lastOrNull()?.let { ally.accept(it.id, it.newLock.offeredKeyId.takeIf { _ -> it.presence.hasNewLock }) }
                 }
@@ -148,6 +151,6 @@ class SecrecyExplorationTest {
 
         /** A new key ends the reads for a long time, so it is rare. */
         val STEPS_OF_WALK = List(3) { Step.entries - Step.NEW_KEY - Step.ALLY_REMOVES - Step.REQUEST_ALLY }.flatten() + Step.entries +
-            List(9) { Step.READ } + List(4) { Step.READ_PAGE } + List(3) { Step.READ_COVER } + List(6) { Step.REQUEST_VICTIM } + List(3) { Step.ALLY_ACCEPTS } + List(4) { Step.RUN_JOBS }
+            List(12) { Step.READ } + List(8) { Step.READ_PAGE } + List(3) { Step.READ_COVER } + List(6) { Step.REQUEST_VICTIM } + List(3) { Step.ALLY_ACCEPTS } + List(4) { Step.RUN_JOBS }
     }
 }

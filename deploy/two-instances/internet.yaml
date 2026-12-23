@@ -1,0 +1,19 @@
+# The "internet" of deploy/two-instances-test.sh: one network and its DNS server. It is a project of its own, because both instances use it.
+services:
+  dns:
+    image: coredns/coredns:1.12.4
+    command: [-conf, /Corefile]
+    environment:
+      A_ADDRESS: ${A_ADDRESS:?}
+      B_ADDRESS: ${B_ADDRESS:?}
+    volumes:
+      - ./Corefile:/Corefile:ro
+    networks:
+      default:
+        ipv4_address: ${DNS_ADDRESS:?}
+
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: ${INTERNET_SUBNET:?}

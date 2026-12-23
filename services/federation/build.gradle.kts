@@ -10,7 +10,11 @@ application {
     mainClass = "io.github.mr3zee.artlibrary.federation.MainKt"
 }
 
+val federationContract = configurations.dependencyScope("federationContract")
+val federationContractFile = configurations.resolvable("federationContractFile") { extendsFrom(federationContract.get()) }
+
 dependencies {
+    federationContract(project(projects.proto.path, "federationContract"))
     implementation(projects.shared.domain)
     implementation(libs.exposed.java.time)
 
@@ -23,6 +27,13 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.logback.classic)
     testImplementation(libs.opentelemetry.sdk.testing)
+}
+
+// The descriptor of `artlibrary.federation.v1`, for `buf breaking` against the last release.
+distributions.main {
+    contents {
+        from(federationContractFile) { into("contract") }
+    }
 }
 
 // `build` leaves out the long random walks and the tests that wait for a time limit. CI runs `slowTest` for each commit on `main`.

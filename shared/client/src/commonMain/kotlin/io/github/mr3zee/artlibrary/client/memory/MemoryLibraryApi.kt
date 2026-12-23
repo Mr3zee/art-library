@@ -13,6 +13,8 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -74,8 +76,8 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         checkIndex(target.index)
         val item = library.item(itemId)
         library.checkPlace(target.place)
-        if (target.place == ItemPlace.Cart && item.reads.isNotEmpty()) {
-            conflict(ApiErrorCode.ITEM_HAS_READS, "This book has reads, so it can't move to the cart.")
+        if (target.place == ItemPlace.Cart && (item.reads.isNotEmpty() || item.opinion != null)) {
+            conflict(ApiErrorCode.ITEM_HAS_READS, "This book has a read, a rating, or a review, so it can't move to the cart.")
         }
 
         val status = if (item.place == ItemPlace.Cart || target.place == ItemPlace.Cart) initialStatus(target.place)
@@ -108,6 +110,14 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val session = state.session()
         val item = session.library.item(itemId)
         session.apply(change(items = listOf(item.copy(format = format))))
+    }
+
+    override suspend fun setOpinion(itemId: String, request: OpinionRequest): LibraryChange = call {
+        val session = state.session()
+        val opinion = request.toOpinion()
+        val item = session.library.item(itemId)
+        item.checkInLibrary()
+        session.apply(change(items = listOf(item.copy(opinion = opinion))))
     }
 
     override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse = call {
@@ -300,9 +310,16 @@ private fun MemoryAccount.sortedReads(reads: List<BookRead>): List<BookRead> =
 private fun ReadRequest.toRead(id: String) = BookRead(
     id = id,
     date = date?.let { PartialDate.parse(it).orBadRequest().toString() },
-    ratingQuarters = ratingQuarters?.let { Rating.ofQuarters(it).orBadRequest().quarters },
-    review = validateReview(review).orBadRequest().ifEmpty { null },
+    ratingQuarters = checkedRating(ratingQuarters),
+    review = checkedReview(review),
 )
+
+private fun OpinionRequest.toOpinion(): Opinion? =
+    Opinion(checkedRating(ratingQuarters), checkedReview(review)).takeIf { it != Opinion() }
+
+private fun checkedRating(quarters: Int?): Int? = quarters?.let { Rating.ofQuarters(it).orBadRequest().quarters }
+
+private fun checkedReview(text: String?): String? = validateReview(text).orBadRequest().ifEmpty { null }
 
 private fun CustomStatusRequest.toStatus(id: String) = CustomStatus(
     id = id,

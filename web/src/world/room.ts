@@ -25,6 +25,10 @@ export interface Room {
   cart: { left: number; right: number; boardLeft: number; boardWidth: number; /** The visible boards. */ rows: number }
   duster: { x: number; y: number }
   bell: { x: number; y: number }
+  /** The bell of the front desk, on top of the bookcase. */
+  deskBell: { x: number }
+  /** The middle of the note about the whole library, on the cornice. */
+  note: { x: number }
   /** The spare label holders on the wall, and the crate on the floor in front of the wall. */
   spare: { x: number; y: number }
   crate: { x: number }
@@ -61,6 +65,8 @@ const LENS = 0.14
 const CART_LEVER_SIZE = 0.52
 const CART_LEVER_MM = 26
 const CART_ROWS = 2
+/** The note stands completely above the first bay and not in front of the bell. */
+const NOTE_BESIDE_BELL_MM = 255
 
 export type Shape = Pick<ShapeView, 'bays' | 'boardMm' | 'visibleBoards' | 'spaceMm' | 'cartBoardMm'>
 
@@ -82,6 +88,12 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
   const cartLeft = opening.right + tokens['size.aisle']
   const cartRight = cartLeft + shape.cartBoardMm + 2 * post
   const aisle = opening.right + tokens['size.aisle'] * 0.5
+  const bays = Array.from({ length: shape.bays }, (_, bay) => {
+    const left = margin + stile + bay * (shape.boardMm + stile)
+    return { left, right: left + shape.boardMm }
+  })
+  // An upright between two bays is in the view from each of them.
+  const upright = (bays[Math.max(0, Math.ceil(shape.bays / 2) - 1)]?.right ?? 0) + stile / 2
   return {
     width: cartRight + CART_LEVER_MM + margin,
     height,
@@ -92,14 +104,13 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     floor,
     bookcase: { left: margin, right: opening.right, bottom: floor, top },
     opening,
-    bays: Array.from({ length: shape.bays }, (_, bay) => {
-      const left = margin + stile + bay * (shape.boardMm + stile)
-      return { left, right: left + shape.boardMm }
-    }),
+    bays,
     bayWidth: shape.boardMm,
     cart: { left: cartLeft, right: cartRight, boardLeft: cartLeft + post, boardWidth: shape.cartBoardMm, rows: CART_ROWS },
     duster: { x: aisle, y: opening.top - 6 },
     bell: { x: aisle + 14, y: opening.top - 30 - tokens['size.duster'] * 1.14 },
+    deskBell: { x: upright },
+    note: { x: upright - NOTE_BESIDE_BELL_MM },
     spare: { x: aisle + 4, y: floor + 158 },
     crate: { x: aisle + 2 },
     lever: { x: opening.right + 5, y: opening.bottom + row * 1.22, z: -14, top: opening.top - 6, size: 1 },

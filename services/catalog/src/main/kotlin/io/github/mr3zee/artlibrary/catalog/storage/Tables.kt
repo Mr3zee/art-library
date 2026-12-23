@@ -90,4 +90,16 @@ internal object CoverDownloads : Table("cover_download") {
     val attempts = integer("attempts").databaseGenerated()
 }
 
+internal object CoverUploads : Table("cover_upload") {
+    val accountId = text("account_id")
+    val coverKey = text("cover_key").references(Covers.key)
+}
+
+internal object DeletedAccounts : Table("deleted_account") {
+    val accountId = text("account_id")
+    val deletedAt = timestampWithTimeZone("deleted_at")
+
+    override val primaryKey = PrimaryKey(accountId)
+}
+
 internal fun Instant.toSql(): OffsetDateTime = toJavaInstant().atOffset(ZoneOffset.UTC)

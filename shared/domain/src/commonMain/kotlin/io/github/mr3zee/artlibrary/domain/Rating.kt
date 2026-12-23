@@ -33,3 +33,14 @@ value class Rating private constructor(val quarters: Int) : Comparable<Rating> {
             )
     }
 }
+
+/**
+ * The one rating of an item that its sticker shows and that [ShelfSort.RATING] uses (P-086, T-103).
+ *
+ * Without reads, it is the rating of the opinion. Otherwise only the latest read counts: without a rating of this read, the item has no
+ * shelf rating. An older rating never takes the place of a missing one.
+ *
+ * @param readRatings the ratings of the reads, with the latest read first
+ */
+fun shelfRating(readRatings: List<Rating?>, opinionRating: Rating?): Rating? =
+    if (readRatings.isEmpty()) opinionRating else readRatings.first()

@@ -50,6 +50,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Room, all three browsers: one time, before you report | `pnpm test:scale`. It waits for other heavy runs on this machine. |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
 | IDs in the docs | `node tools/check-ids.mjs` |
+| Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
 | Images and a new instance | `tools/smoke-stack.sh`. It removes its containers, volumes, and images at the end. |
 
 - Never add a wait, a retry, or a longer timeout to hide a failure. Find the cause: a flaky test often shows a real bug.
@@ -68,8 +69,8 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 
 ### The disk of Docker
 
-- The tests, `tools/smoke-stack.sh`, `deploy/backup-test.sh`, and `tools/heavy-run.sh` call `tools/docker-space.sh` first. They
-  stop when Docker has little free space. The script removes nothing.
+- The tests, `tools/smoke-stack.sh`, `deploy/backup-test.sh`, `deploy/two-instances-test.sh`, and
+  `tools/heavy-run.sh` call `tools/docker-space.sh` first. They stop when Docker has little free space. The script removes nothing.
 - When it stops your run, run `tools/docker-space.sh`. Remove your own Compose projects with `tools/compose-remove.sh`, wait for the
   runs of the other agents, or report it. Don't lower the limit, and never prune.
 - Create a database in a test only with `TestPostgres`: its data is in memory, and each database goes away after its test.

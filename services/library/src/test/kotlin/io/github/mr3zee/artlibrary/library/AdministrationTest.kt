@@ -1,0 +1,571 @@
+package io.github.mr3zee.artlibrary.library
+
+import io.github.mr3zee.artlibrary.common.TelemetryRecorder
+import io.github.mr3zee.artlibrary.common.tablesWith
+import io.github.mr3zee.artlibrary.library.account.AttemptLimit
+import io.github.mr3zee.artlibrary.library.account.AttemptLimits
+import io.github.mr3zee.artlibrary.library.account.PasswordHasher
+import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.account.SourceLimit
+import io.github.mr3zee.artlibrary.library.v1.AccountState
+import io.github.mr3zee.artlibrary.library.v1.CancelPasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
+import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
+import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
+import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
+import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsRequest
+import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionRequest
+import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListManagedAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ManagedAccount
+import io.github.mr3zee.artlibrary.library.v1.RemovePasswordLetterRequest
+import io.github.mr3zee.artlibrary.library.v1.SetAccountOffRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
+import io.github.mr3zee.artlibrary.library.v1.UsePasswordLinkRequest
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.presence
+import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertContentEquals
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.grpc.GrpcStatusCode
+
+private const val NEW_PASSWORD = "battery staple"
+
+/** The rules of `administration.proto`. */
+class AdministrationTest {
+    private val clock = TestClock()
+
+    /** It is fast, and it shows the work of each call. */
+    private class RecordingHasher : PasswordHasher {
+        val calls = CopyOnWriteArrayList<String>()
+
+        override suspend fun hash(password: String): String = "hash of $password".also { calls += "hash" }
+
+        override suspend fun verify(password: String, hash: String?): Boolean {
+            calls += if (hash == null) "decoy" else "verify"
+            return hash == "hash of $password"
+        }
+
+        override fun isOutdated(hash: String): Boolean = false
+
+        suspend fun workOf(call: suspend () -> Unit): List<String> {
+            calls.clear()
+            call()
+            return calls.toList()
+        }
+    }
+
+    private val passwords = RecordingHasher()
+
+    private fun test(
+        mode: RegistrationMode = RegistrationMode.OPEN,
+        limits: AttemptLimits = NO_LIMITS,
+        passwordLinkLimits: AttemptLimits = NO_LIMITS,
+        block: suspend TestServer.() -> Unit,
+    ) = TestServer(mode, limits, NO_LIMITS, clock, passwords, passwordLinkLimits = passwordLinkLimits)
+        .use { runBlocking { it.block() } }
+
+    private suspend fun TestServer.list(administrator: String) =
+        administration.listManagedAccounts(ListManagedAccountsRequest { administratorId = administrator })
+
+    private suspend fun TestServer.setOff(administrator: String, account: String, value: Boolean = true) {
+        administration.setAccountOff(SetAccountOffRequest {
+            administratorId = administrator
+            accountId = account
+            off = value
+        })
+    }
+
+    private suspend fun TestServer.delete(administrator: String, account: String) {
+        administration.deleteAccount(DeleteAccountRequest {
+            administratorId = administrator
+            accountId = account
+        })
+    }
+
+    private suspend fun TestServer.link(administrator: String, account: String): CreatePasswordLinkResponse =
+        administration.createPasswordLink(CreatePasswordLinkRequest {
+            administratorId = administrator
+            accountId = account
+        })
+
+    private suspend fun TestServer.cancelLink(administrator: String, account: String) {
+        administration.cancelPasswordLink(CancelPasswordLinkRequest {
+            administratorId = administrator
+            accountId = account
+        })
+    }
+
+    private suspend fun TestServer.useLink(linkCode: String, password: String = NEW_PASSWORD, from: String? = null) {
+        accounts.usePasswordLink(UsePasswordLinkRequest {
+            code = linkCode
+            newPassword = password
+            from?.let { source = testSource(it) }
+        })
+    }
+
+    private suspend fun TestServer.changePassword(account: String, token: String, new: String = "own new password") {
+        accounts.changePassword(ChangePasswordRequest {
+            accountId = account
+            sessionToken = token
+            currentPassword = PASSWORD
+            newPassword = new
+        })
+    }
+
+    private suspend fun TestServer.deletions() =
+        administration.listAccountDeletions(ListAccountDeletionsRequest {}).deletions.map { it.accountId to it.userName }
+
+    private suspend fun TestServer.inactive() = administration.listInactiveAccounts(ListInactiveAccountsRequest {}).accountIds
+
+    private fun TestServer.makeAdministrator(name: String) = execute("UPDATE account SET role = 'ADMINISTRATOR' WHERE user_name = '$name'")
+
+    private suspend fun TestServer.invite(account: String) = accounts.createInvite(CreateInviteRequest { accountId = account }).code
+
+    // The administrator.
+
+    @Test
+    fun onlyAnActiveAdministratorManagesAccounts() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob").account.id
+        val cat = register("cat").account.id
+        makeAdministrator("cat")
+        setOff(ann, cat)
+        val calls = listOf<suspend (String) -> Unit>(
+            { list(it) }, { setOff(it, bob) }, { setOff(it, bob, false) }, { delete(it, bob) }, { link(it, bob) }, { cancelLink(it, bob) },
+        )
+        for (call in calls) for (wrong in listOf(bob, cat, "", "x", Uuid.random().toString())) {
+            assertStatus(GrpcStatusCode.PERMISSION_DENIED) { call(wrong) }
+        }
+        assertEquals(3, count("account"))
+        assertEquals(0, count("password_link"))
+        signIn("bob")
+    }
+
+    @Test
+    fun listHasTheStateOfEachAccount() = test {
+        val ann = register("ann").account.id
+        clock.advance(1.hours)
+        val bob = register("bob").account.id
+        val expiry = link(ann, bob).expiresAt
+        fun read(account: ManagedAccount) =
+            listOf(account.id, account.userName, account.displayName, account.state)
+        assertEquals(listOf(ann, "ann", "Name", AccountState.ACTIVE), read(list(ann).accounts.first()))
+        val entry = list(ann).accounts.last()
+        assertEquals(listOf(bob, "bob", "Name", AccountState.ACTIVE), read(entry))
+        assertEquals(clock.now().epochSeconds, entry.createdAt.seconds)
+        assertEquals(expiry, entry.passwordLinkExpiresAt)
+        assertFalse(list(ann).accounts.first().presence.hasPasswordLinkExpiresAt)
+
+        clock.advance(24.hours)
+        assertFalse(list(ann).accounts.last().presence.hasPasswordLinkExpiresAt)
+
+        link(ann, bob)
+        setOff(ann, bob)
+        assertEquals(AccountState.OFF, list(ann).accounts.last().state)
+        assertFalse(list(ann).accounts.last().presence.hasPasswordLinkExpiresAt)
+    }
+
+    @Test
+    fun nobodyChangesTheOwnAccount() = test {
+        val ann = register("ann")
+        val id = ann.account.id
+        for (call in listOf<suspend () -> Unit>({ setOff(id, id) }, { delete(id, id) }, { link(id, id) }, { cancelLink(id, id) })) {
+            assertStatus(GrpcStatusCode.FAILED_PRECONDITION, call)
+        }
+        assertEquals(id, resolve(ann.sessionToken).id)
+        assertStatus(GrpcStatusCode.NOT_FOUND) { setOff(id, Uuid.random().toString()) }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { delete(id, "x") }
+    }
+
+    @Test
+    fun oneAdministratorAlwaysStays() {
+        val actions = listOf<suspend TestServer.(String, String) -> Unit>({ by, id -> setOff(by, id) }, { by, id -> delete(by, id) })
+        for (action in actions) repeat(5) {
+            test {
+                val names = List(6) { "user$it" }
+                val ids = names.map { register(it).account.id }
+                names.forEach { makeAdministrator(it) }
+                // Each one works on the next one, so without an order all of them can end.
+                inParallel(ids.size) { runCatching { action(ids[it], ids[(it + 1) % ids.size]) } }
+                val active = select("SELECT count(*) FROM account WHERE role = 'ADMINISTRATOR' AND NOT is_off") { it.getInt(1) }.single()
+                assertTrue(active >= 1)
+            }
+        }
+    }
+
+    // Off and on.
+
+    @Test
+    fun offEndsAllSessionsAndOnKeepsTheRest() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob")
+        val id = bob.account.id
+        val second = signIn("bob").sessionToken
+        val calls = AccountCalls(library, id)
+        calls.addItem(CART, 0)
+        val before = calls.get()
+
+        setOff(ann, id)
+        for (token in listOf(bob.sessionToken, second)) assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(token) }
+        assertEquals(listOf(id), inactive())
+        assertEquals(AccountState.OFF, accounts.findAccount(FindAccountRequest { key = FindAccountRequest.Key.AccountId(id) }).account.state)
+        setOff(ann, id)
+
+        setOff(ann, id, value = false)
+        assertEquals(emptyList(), inactive())
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(second) }
+        assertEquals(bob.account, resolve(signIn("bob").sessionToken))
+        assertEquals(before, calls.get())
+    }
+
+    /** A session can't start after the lock of the account. This is the check for a row that is there in any case. */
+    @Test
+    fun sessionOfAnAccountThatIsOffIsNotValid() = test {
+        register("ann")
+        val token = register("bob").sessionToken
+        execute("UPDATE account SET is_off = true WHERE user_name = 'bob'")
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(token) }
+    }
+
+    @Test
+    fun signInWithoutActiveAccountIsLikeAnUnknownName() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob").account.id
+        setOff(ann, bob)
+        suspend fun result(name: String, password: String): Pair<String?, List<String>> {
+            var description: String? = null
+            val work = passwords.workOf { description = assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn(name, password) } }
+            return description to work
+        }
+        val unknown = result("nobody", PASSWORD)
+        assertEquals(listOf("decoy"), unknown.second)
+        assertEquals(unknown, result("bob", PASSWORD))
+        assertEquals(unknown, result("bob", "wrong password"))
+        // An active account with a wrong password: another hash, and the same number of them.
+        assertEquals(unknown.first to listOf("verify"), result("ann", "wrong password"))
+
+        delete(ann, bob)
+        assertEquals(unknown, result("bob", PASSWORD))
+    }
+
+    @Test
+    fun signInAttemptsOfAnAccountThatIsOffCount() = test(limits = NO_LIMITS.copy(userName = AttemptLimit(3, 15.minutes))) {
+        val ann = register("ann").account.id
+        setOff(ann, register("bob").account.id)
+        repeat(3) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("bob") } }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("bob") }
+    }
+
+    @Test
+    fun noFriendReadsAnAccountThatIsOff() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob").account.id
+        val item = AccountCalls(library, bob).addItem(CART, 0).itemId
+        val calls = SharingCalls(sharing, bob)
+        val reads = listOf<suspend () -> Unit>({ calls.outline() }, { calls.items() }, { calls.edition(item) }, { calls.counter() })
+        setOff(ann, bob)
+        for (read in reads) assertStatus(GrpcStatusCode.FAILED_PRECONDITION, read)
+        setOff(ann, bob, value = false)
+        for (read in reads) read()
+        delete(ann, bob)
+        for (read in reads) assertStatus(GrpcStatusCode.NOT_FOUND, read)
+    }
+
+    @Test
+    fun invitesOfAnAdministratorStopWithTheAccount() = test(RegistrationMode.INVITE) {
+        val ann = register("ann").account.id
+        val bob = register("bob", invite(ann)).account.id
+        makeAdministrator("bob")
+        val codes = List(2) { invite(bob) }
+        setOff(ann, bob)
+        assertStatus(GrpcStatusCode.NOT_FOUND) { register("cat", codes[0]) }
+        assertStatus(GrpcStatusCode.PERMISSION_DENIED) { invite(bob) }
+        setOff(ann, bob, value = false)
+        register("cat", codes[0])
+        delete(ann, bob)
+        assertStatus(GrpcStatusCode.NOT_FOUND) { register("dan", codes[1]) }
+        // An invite from before the migration has no administrator.
+        val old = invite(ann)
+        execute("UPDATE invite SET created_by = NULL")
+        register("dan", old)
+    }
+
+    // The password link.
+
+    @Test
+    fun linkSetsANewPasswordOneTime() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob")
+        val link = link(ann, bob.account.id)
+        assertEquals((clock.now() + 24.hours).epochSeconds, link.expiresAt.seconds)
+        // 256 bits in base64url.
+        assertTrue(Regex("[A-Za-z0-9_-]{43}").matches(link.code), link.code)
+        // The link alone changes nothing.
+        assertFalse(resolve(bob.sessionToken).presence.hasPasswordLinkUsedAt)
+
+        assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { useLink(link.code, "short") }
+        useLink(link.code)
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(bob.sessionToken) }
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("bob") }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { useLink(link.code) }
+        assertEquals(0, count("password_link"))
+
+        // The letter is there until the user puts it away. Nobody else sees it.
+        val signedIn = signIn("bob", NEW_PASSWORD)
+        assertEquals(clock.now().epochSeconds, signedIn.account.passwordLinkUsedAt.seconds)
+        assertTrue(resolve(signedIn.sessionToken).presence.hasPasswordLinkUsedAt)
+        val found = accounts.findAccount(FindAccountRequest { key = FindAccountRequest.Key.UserName("bob") }).account
+        val listed = accounts.listAccounts(ListAccountsRequest { accountId = ann }).accounts
+        assertTrue((listed + found).none { it.presence.hasPasswordLinkUsedAt || it.presence.hasLastPasswordLinkUseAt })
+        repeat(2) {
+            val account = accounts.removePasswordLetter(RemovePasswordLetterRequest { accountId = bob.account.id }).account
+            assertFalse(account.presence.hasPasswordLinkUsedAt)
+        }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { accounts.removePasswordLetter(RemovePasswordLetterRequest { accountId = "x" }) }
+    }
+
+    /** An administrator who uses a link for another account can put the letter away, and the user still sees the use. */
+    @Test
+    fun nothingRemovesTheTimeOfTheLastUse() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob")
+        val id = bob.account.id
+        assertFalse(bob.account.presence.hasLastPasswordLinkUseAt)
+        useLink(link(ann, id).code, PASSWORD)
+        val usedAt = clock.now().epochSeconds
+        clock.advance(1.hours)
+
+        val session = signIn("bob").sessionToken
+        accounts.removePasswordLetter(RemovePasswordLetterRequest { accountId = id })
+        accounts.updateProfile(UpdateProfileRequest { accountId = id; displayName = "Bob" })
+        changePassword(id, session)
+        cancelLink(ann, id)
+        setOff(ann, id)
+        setOff(ann, id, value = false)
+        val account = resolve(signIn("bob", "own new password").sessionToken)
+        assertFalse(account.presence.hasPasswordLinkUsedAt)
+        assertEquals(usedAt, account.lastPasswordLinkUseAt.seconds)
+
+        // A new use changes it.
+        useLink(link(ann, id).code)
+        assertEquals(clock.now().epochSeconds, signIn("bob", NEW_PASSWORD).account.lastPasswordLinkUseAt.seconds)
+    }
+
+    /** The turn-off deletes the link. This is the check for a row that is there in any case. */
+    @Test
+    fun linkOfAnAccountThatIsOffIsNotValid() = test {
+        val ann = register("ann").account.id
+        val code = link(ann, register("bob").account.id).code
+        execute("UPDATE account SET is_off = true WHERE user_name = 'bob'")
+        assertStatus(GrpcStatusCode.NOT_FOUND) { useLink(code) }
+    }
+
+    /** The deletion commits between the first lookup of a call and its lock. The answer is the one for a name or a link that doesn't exist. */
+    @Test
+    fun deletionDuringACallIsNotVisible() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob")
+        val code = link(ann, register("cat").account.id).code
+        val dan = register("dan")
+        fun delete(name: String) = "DELETE FROM account WHERE user_name = '$name'"
+
+        val unknownName = assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("nobody") }
+        assertEquals(unknownName, assertStatus(GrpcStatusCode.UNAUTHENTICATED) { commitDuring(delete("bob")) { signIn("bob") } })
+        val unknownLink = assertStatus(GrpcStatusCode.NOT_FOUND) { useLink("unknown") }
+        assertEquals(unknownLink, assertStatus(GrpcStatusCode.NOT_FOUND) { commitDuring(delete("cat")) { useLink(code) } })
+        val noSession = assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(bob.sessionToken) }
+        assertEquals(noSession, assertStatus(GrpcStatusCode.UNAUTHENTICATED) {
+            commitDuring(delete("dan")) { changePassword(dan.account.id, dan.sessionToken) }
+        })
+    }
+
+    @Test
+    fun databaseHasOnlyTheHashOfTheLink() = test {
+        val ann = register("ann").account.id
+        val code = link(ann, register("bob").account.id).code
+        val stored = select("SELECT code_hash FROM password_link") { it.getBytes(1) }.single()
+        assertContentEquals(MessageDigest.getInstance("SHA-256").digest(code.encodeToByteArray()), stored)
+        assertEquals(emptyList(), database.tablesWith(code))
+    }
+
+    @Test
+    fun linksWithoutEffectAreAllEqual() = test {
+        val ann = register("ann").account.id
+        val users = List(8) { register("user$it") }
+        val ids = users.map { it.account.id }
+        val used = link(ann, ids[0]).code.also { useLink(it) }
+        val replaced = link(ann, ids[1]).code
+        val new = link(ann, ids[1]).code
+        assertNotEquals(replaced, new)
+        val canceled = link(ann, ids[2]).code.also { cancelLink(ann, ids[2]) }
+        val deleted = link(ann, ids[3]).code.also { delete(ann, ids[3]) }
+        val off = link(ann, ids[4]).code.also { setOff(ann, ids[4]) }
+        assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { link(ann, ids[4]) }
+        val changed = link(ann, ids[6]).code.also { changePassword(ids[6], users[6].sessionToken) }
+        val onAgain = link(ann, ids[7]).code.also { for (value in listOf(true, false)) setOff(ann, ids[7], value) }
+
+        suspend fun result(code: String): Pair<String?, List<String>> {
+            var description: String? = null
+            val work = passwords.workOf { description = assertStatus(GrpcStatusCode.NOT_FOUND) { useLink(code) } }
+            return description to work
+        }
+        val unknown = result("unknown")
+        assertEquals(listOf("hash"), unknown.second)
+        for (code in listOf("", "A".repeat(43), used, replaced, canceled, deleted, off, changed, onAgain)) assertEquals(unknown, result(code))
+        assertEquals(listOf("hash"), passwords.workOf { useLink(new) })
+        // The own password still works, and a wrong current password cancels nothing.
+        signIn("user6", "own new password")
+        val kept = link(ann, ids[7]).code
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { changePassword(ids[7], "wrong") }
+        useLink(kept)
+
+        val last = link(ann, ids[5]).code
+        clock.advance(24.hours)
+        assertEquals(unknown, result(last))
+        val inTime = link(ann, ids[5]).code
+        clock.advance(24.hours - 1.seconds)
+        useLink(inTime)
+    }
+
+    @Test
+    fun parallelUsesOfALinkHaveOneSuccess() = test {
+        val ann = register("ann").account.id
+        val bob = register("bob").account.id
+        repeat(5) {
+            val code = link(ann, bob).code
+            val results = inParallel(6) { runCatching { useLink(code, "new password $it") } }
+            val winner = results.indices.single { results[it].isSuccess }
+            signIn("bob", "new password $winner")
+        }
+    }
+
+    @Test
+    fun failedUsesOfLinksHaveTheirOwnLimitForEachSource() {
+        val limits = NO_LIMITS.copy(failures = SourceLimit(3, 15.minutes), userName = AttemptLimit(2, 15.minutes))
+        test(passwordLinkLimits = limits) {
+            val ann = register("ann").account.id
+            val code = link(ann, register("bob").account.id).code
+            repeat(3) { assertStatus(GrpcStatusCode.NOT_FOUND) { useLink("guess $it", from = "1") } }
+            assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { useLink("guess", from = "1") }
+            assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { useLink(code, from = "1") }
+            // The source can still sign in, and the guesses of a stranger don't block the user.
+            signIn("bob", from = "1")
+            useLink(code, from = "2")
+        }
+    }
+
+    /** Wrong passwords of a stranger block the user name. The user of the link signs in at once at the same place. */
+    @Test
+    fun placeOfTheLinkHasItsOwnCount() = test(limits = NO_LIMITS.copy(userName = AttemptLimit(3, 15.minutes))) {
+        val ann = register("ann").account.id
+        val code = link(ann, register("bob").account.id).code
+        repeat(3) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("bob", "wrong password", from = "1") } }
+        useLink(code, from = "2")
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("bob", NEW_PASSWORD, from = "1") }
+        signIn("bob", NEW_PASSWORD, from = "2")
+    }
+
+    // The deletion.
+
+    @Test
+    fun deletionRemovesEverythingAndLeavesARecord() = test {
+        val ann = register("ann").account.id
+        val bob = register("canary-user")
+        val id = bob.account.id
+        val edition = Uuid.random().toString()
+        val shared = Uuid.random().toString()
+        val calls = AccountCalls(library, id)
+        val shelf = calls.get().shelves.single().id
+        val item = calls.addItem(shelf(shelf), 0, edition).itemId
+        calls.addItem(CART, 0, shared)
+        calls.addRead(item, content("2020", 40, "canary review"))
+        val status = calls.createStatus("canary status", "#112233").statusId
+        calls.setStatus(item, custom(status))
+        calls.createShelf("canary shelf", 1)
+        AccountCalls(library, ann).addItem(CART, 0, shared)
+        link(ann, id)
+        val annBefore = AccountCalls(library, ann).get()
+
+        delete(ann, id)
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(bob.sessionToken) }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { delete(ann, id) }
+        assertStatus(GrpcStatusCode.NOT_FOUND) { calls.addItem(CART, 0) }
+        assertEquals(listOf(ann), list(ann).accounts.map { it.id })
+        assertEquals(1, list(ann).unfinishedDeletions)
+        assertEquals(listOf(id to "canary-user"), deletions())
+        for (text in listOf("canary", id)) assertEquals(listOf("account_deletion"), database.tablesWith(text))
+
+        val used = administration.findUsedEditions(FindUsedEditionsRequest { editionIds = listOf(edition, shared, "x") })
+        assertEquals(listOf(shared), used.usedEditionIds)
+        repeat(2) { administration.finishAccountDeletion(FinishAccountDeletionRequest { accountId = id }) }
+        administration.finishAccountDeletion(FinishAccountDeletionRequest { accountId = "x" })
+        assertEquals(emptyList(), deletions())
+        assertEquals(0, list(ann).unfinishedDeletions)
+        for (text in listOf("canary", id)) assertEquals(emptyList(), database.tablesWith(text))
+        assertEquals(annBefore, AccountCalls(library, ann).get())
+    }
+
+    @Test
+    fun nameOfADeletedAccountStaysReserved() = test {
+        val ann = register("ann").account.id
+        delete(ann, register("bob").account.id)
+        val taken = assertStatus(GrpcStatusCode.ALREADY_EXISTS) { register("ann") }?.replace("ann", "bob")
+        assertEquals(taken, assertStatus(GrpcStatusCode.ALREADY_EXISTS) { register("bob") })
+        deletions().forEach { (id, _) -> administration.finishAccountDeletion(FinishAccountDeletionRequest { accountId = id }) }
+        assertEquals(taken, assertStatus(GrpcStatusCode.ALREADY_EXISTS) { register("bob") })
+    }
+
+    @Test
+    fun manyEditionsFitIntoOneQuestion() = test {
+        val ann = register("ann").account.id
+        val edition = Uuid.random().toString()
+        AccountCalls(library, ann).addItem(CART, 0, edition)
+        val ids = List(70_000) { Uuid.random().toString() } + edition
+        assertEquals(listOf(edition), administration.findUsedEditions(FindUsedEditionsRequest { editionIds = ids }).usedEditionIds)
+    }
+
+    // The log.
+
+    @Test
+    fun eachChangeWritesOneLineWithoutAnAccount() = TelemetryRecorder("library").use { recorder ->
+        val secrets = mutableMapOf("user name" to "canary-user", "new password" to NEW_PASSWORD)
+        TestServer(telemetry = recorder.telemetry, passwords = passwords).use { server ->
+            runBlocking {
+                with(server) {
+                    val ann = register("canary-admin").account.id
+                    val bob = register("canary-user").account.id
+                    secrets += mapOf("administrator" to ann, "account" to bob, "administrator name" to "canary-admin")
+                    list(ann)
+                    repeat(2) { setOff(ann, bob) }
+                    repeat(2) { setOff(ann, bob, value = false) }
+                    secrets["canceled link"] = link(ann, bob).code
+                    repeat(2) { cancelLink(ann, bob) }
+                    secrets["link"] = link(ann, bob).code.also { useLink(it) }
+                    delete(ann, bob)
+                }
+            }
+        }
+        val lines = recorder.console.filter { "administrator" in it }.map { it.substringAfter("An administrator ").trimEnd() }
+        val expected = listOf(
+            "turned an account off.", "turned an account on.", "made a password link.", "canceled a password link.", "made a password link.",
+            "deleted an account.",
+        )
+        assertEquals(expected, lines)
+        assertEquals("", recorder.leaks(secrets).joinToString("\n"))
+    }
+}

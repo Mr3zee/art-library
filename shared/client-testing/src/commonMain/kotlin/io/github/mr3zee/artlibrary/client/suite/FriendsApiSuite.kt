@@ -418,6 +418,16 @@ abstract class FriendsApiSuite : FriendsSuite() {
     }
 
     @Test
+    fun letterAboutAnInviteGoesWithTheFriendship() = test {
+        for ((remover, friend) in listOf("ann" to "bob", "bob" to "ann")) {
+            send("bob", "ann", invite("ann"))
+            assertEquals(LetterKind.INVITE_USED, letter("ann").kind)
+            person(remover) { friends.removeFriend(friend(remover, friend).id) }
+            assertEquals(emptyList(), friendsOf("ann").letters)
+        }
+    }
+
+    @Test
     fun inviteWorksOneTime() = test {
         val invite = invite("ann")
         send("bob", "ann", invite)

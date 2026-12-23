@@ -2,6 +2,7 @@
 # Saves the databases, the covers, and the instance key to a new directory. The services stop for this time, so all parts are from one
 # moment. They start again at the end, also after an error or Ctrl+C. The last line says if the backup is complete.
 # Usage: backup.sh DIRECTORY [all-in-one]. The second argument is for an instance in one container.
+# It uses the files in COMPOSE_FILE, from the environment or from deploy/.env, and compose.yaml without it. A relative path starts in deploy/.
 # For another project than the default one, set COMPOSE_PROJECT_NAME.
 set -eu
 umask 077
@@ -10,8 +11,10 @@ if [ $# -lt 1 ] || [ $# -gt 2 ]; then
   echo 'Usage: backup.sh DIRECTORY [all-in-one]' >&2
   exit 2
 fi
+deploy=$(cd "$(dirname "$0")" && pwd)
+# In this directory, Compose reads .env with your COMPOSE_FILE. Another selection of files changes the networks and the ports of a server.
 compose() {
-  docker compose --file "$(dirname "$0")/compose.yaml" "$@"
+  (cd "$deploy" && docker compose "$@")
 }
 case ${2:-} in
   '') services='catalog library federation gateway' covers=catalog keys=federation ;;

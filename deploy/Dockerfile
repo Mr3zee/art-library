@@ -25,7 +25,10 @@ COPY services services
 #
 # /out/app has the scripts and the code of this repository, and /out/libraries has all other libraries. all-in-one has the
 # libraries of all services, so the other directories link to its files.
-RUN --mount=type=cache,target=/root/.gradle \
+#
+# `locked`: the step for the client and a second build on this computer wait. Two Gradle processes in different containers can't share the
+# lock of the cache, and one fails.
+RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
     --mount=type=bind,source=deploy/gradle-deps,target=/gradle-deps \
     set -e; \
     if [ -d /gradle-deps/modules-2 ]; then export GRADLE_RO_DEP_CACHE=/gradle-deps; fi; \
@@ -55,7 +58,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 # The Kotlin code of the web app, as an npm package.
 FROM gradle AS client
 COPY kotlin-js-store kotlin-js-store
-RUN --mount=type=cache,target=/root/.gradle \
+RUN --mount=type=cache,target=/root/.gradle,sharing=locked \
     --mount=type=cache,target=/usr/local/share/.cache/yarn \
     --mount=type=bind,source=deploy/gradle-deps,target=/gradle-deps \
     if [ -d /gradle-deps/modules-2 ]; then export GRADLE_RO_DEP_CACHE=/gradle-deps; fi && \

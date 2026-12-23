@@ -16,8 +16,12 @@ interface Sources {
   catalog: Pick<Catalog, 'added' | 'takeBack' | 'forgetAdded'>
 }
 
-/** What the slip of paper says now. A problem comes before a removal, and the removal is there again after it. */
-export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookModel, labels, catalog }: Sources, announce: (text: string) => void) {
+/**
+ * What the slip of paper says now. A problem comes before a removal, and the removal is there again after it.
+ *
+ * @param isOut nobody is signed in, so the keys do nothing
+ */
+export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookModel, labels, catalog }: Sources, isOut: boolean, announce: (text: string) => void) {
   // The label itself shows the problem of its text.
   const shelfProblem = shelves.draft ? null : shelves.problem
   const problem = undo.problem ?? book.problem ?? shelfProblem ?? null
@@ -51,7 +55,7 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
     if (text !== undefined) latest.announce(kind !== 'problem' ? `${text} Press Control Z to take it back.` : text)
   }, [key, kind, text, latest])
 
-  const canUndo = !!slip || !!move || !!added
+  const canUndo = (!!slip || !!move || !!added) && !isOut
   useEffect(() => {
     if (!canUndo) return
     const onKeyDown = (event: KeyboardEvent) => {
