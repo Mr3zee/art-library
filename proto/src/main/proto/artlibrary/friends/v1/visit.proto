@@ -15,7 +15,7 @@ import "artlibrary/federation/v1/shared_library.proto";
 //   structure, and each value. For a friend on this instance, it builds the answer from `SharingService.GetSharedLibrary`
 //   and `CatalogService.GetEditions`.
 // - An item with an edition in `GetEditionsResponse.missing_ids` isn't in the answer: not in the batches, not in a list, and
-//   not in `item_count`. A custom status that only this item has is absent too. The service logs an error. The visitor
+//   not in `item_count`. A custom status that only this item has is absent too. The service logs nothing about it (P-049). The visitor
 //   sees no placeholder.
 // - The limits of the contract between instances for the number of shelves, items, statuses, and reads, and for the size of
 //   the complete library, apply to a friend on this instance too. They count only the visible data.
