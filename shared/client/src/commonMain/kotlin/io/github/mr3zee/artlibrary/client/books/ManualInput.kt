@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.ManualEdition
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.domain.ValidationError
@@ -12,6 +13,7 @@ import io.github.mr3zee.artlibrary.domain.validateManualEdition
 
 /** @property checked the fields that can show a problem */
 internal data class ManualInput(
+    val dateOrder: DateOrder,
     val texts: Map<ManualField, String> = emptyMap(),
     val checked: Set<ManualField> = emptySet(),
 ) {
@@ -22,7 +24,7 @@ internal data class ManualInput(
     fun toRequest(coverKey: String?): ManualBookRequest? {
         if (problems().isNotEmpty()) return null
         val edition = ManualField.entries.fold(ManualEdition(title = "")) { edition, field ->
-            when (val read = edition.with(field, texts[field].orEmpty())) {
+            when (val read = edition.with(field, texts[field].orEmpty(), dateOrder)) {
                 is Validation.Valid -> read.value
                 is Validation.Invalid -> return null
             }
@@ -46,13 +48,13 @@ internal data class ManualInput(
 
     /** Checks one field with the rules for the whole edition. */
     private fun problemOf(field: ManualField): String? {
-        val edition = ManualEdition(title = "Title").with(field, texts[field].orEmpty())
+        val edition = ManualEdition(title = "Title").with(field, texts[field].orEmpty(), dateOrder)
         val result = if (edition is Validation.Valid) validateManualEdition(edition.value) else edition
         return (result as? Validation.Invalid)?.message
     }
 }
 
-private fun ManualEdition.with(field: ManualField, text: String): Validation<ManualEdition> {
+private fun ManualEdition.with(field: ManualField, text: String, dateOrder: DateOrder): Validation<ManualEdition> {
     val value = optionalText(text)
     fun number(set: (Int) -> ManualEdition): Validation<ManualEdition> = when {
         value == null -> Validation.Valid(this)
@@ -64,7 +66,7 @@ private fun ManualEdition.with(field: ManualField, text: String): Validation<Man
         ManualField.SUBTITLE -> Validation.Valid(copy(subtitle = value))
         ManualField.AUTHORS -> Validation.Valid(copy(authors = parseAuthors(text)))
         ManualField.PUBLISHER -> Validation.Valid(copy(publisher = value))
-        ManualField.PUBLISH_DATE -> when (val date = value?.let(::parseTypedDate)) {
+        ManualField.PUBLISH_DATE -> when (val date = value?.let { parseTypedDate(it, dateOrder) }) {
             null -> Validation.Valid(this)
             is Validation.Valid -> Validation.Valid(copy(publishDate = date.value.toString()))
             is Validation.Invalid -> date

@@ -553,7 +553,7 @@ private fun LibraryItem.toProto(): Item {
             Read {
                 id = read.id
                 content = ReadContent {
-                    date = read.date
+                    read.date?.let { date = it }
                     read.ratingQuarters?.let { ratingQuarters = it }
                     read.review?.let { review = it }
                 }
@@ -579,7 +579,7 @@ private fun ItemStatus.toApi(): StatusRef = when (val kind = kind) {
 }
 
 private fun ReadContent.toApi() =
-    ReadRequest(date, ratingQuarters.takeIf { presence.hasRatingQuarters }, review.takeIf { presence.hasReview })
+    ReadRequest(date.takeIf { presence.hasDate }, ratingQuarters.takeIf { presence.hasRatingQuarters }, review.takeIf { presence.hasReview })
 
 private fun BookEdition.toProto(): Edition {
     val api = this

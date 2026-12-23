@@ -20,6 +20,7 @@ import io.github.mr3zee.artlibrary.client.library.save
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.CatalogText
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.parseAuthors
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.readCatalogText
@@ -55,6 +56,7 @@ class CardCatalogViewModel(
     private val store: LibraryStore,
     private val undo: UndoStore,
     private val drafts: Drafts,
+    private val dateOrder: DateOrder,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val pause: Duration = 400.milliseconds,
     private val shape: BookcaseShape = BookcaseShape(),
@@ -271,7 +273,7 @@ class CardCatalogViewModel(
                 is CatalogText.WrongIsbn -> ManualField.ISBN to text
                 else -> ManualField.TITLE to text
             }
-            drafts.manual = ManualInput(texts = mapOf(field))
+            drafts.manual = ManualInput(dateOrder, texts = mapOf(field))
         }
         drafts.manualProblem = null
         drafts.inHand = null
@@ -541,7 +543,7 @@ class CardCatalogViewModel(
                 texts = input.texts,
                 problems = input.problems().filterKeys { it in input.checked },
                 understoodAuthors = parseAuthors(input.texts[ManualField.AUTHORS].orEmpty()),
-                understoodDate = parseTypedDate(input.texts[ManualField.PUBLISH_DATE].orEmpty()).valueOrNull()?.toWords(),
+                understoodDate = parseTypedDate(input.texts[ManualField.PUBLISH_DATE].orEmpty(), dateOrder).valueOrNull()?.toWords(),
                 cover = drafts.cover,
                 isSaving = drafts.isManualSaving,
                 problem = drafts.manualProblem,

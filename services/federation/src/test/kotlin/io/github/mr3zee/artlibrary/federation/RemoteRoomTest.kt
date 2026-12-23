@@ -291,6 +291,12 @@ class RemoteRoomTest {
     }
 
     @Test
+    fun keepsTheOrderOfReadsWithoutADate() {
+        val reads = listOf(SharedRead { date = "2015" }, SharedRead { review = "Text" }, SharedRead {})
+        assertEquals(reads, single(item("1", reads = reads)).reads)
+    }
+
+    @Test
     fun showsNoRatingForAWrongNumberOfQuarters() {
         fun shown(quarters: Int) = single(item("1", reads = listOf(SharedRead { date = "2015"; ratingQuarters = quarters; review = "Text" })))
             .reads.single().also { assertEquals("2015" to "Text", it.date to it.review) }

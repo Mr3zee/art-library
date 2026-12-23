@@ -16,6 +16,7 @@ import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Validation
 import kotlinx.coroutines.CoroutineDispatcher
@@ -42,14 +43,16 @@ data class OpenBookState(
  * The book that the user pulled out of the shelf: its library card, its ribbon, and its format.
  *
  * An unfinished line of the card stays when the user puts the book back, and it is there again when the user pulls the
- * book out. The lines and the work that saves them are in [Drafts], so they don't depend on this view model.
+ * book out. A new line that has only its first date goes away, because it would open later with an old date. The lines and the work that saves them are in [Drafts], so they don't depend on this view model.
  *
+ * @param dateOrder the order of the locale of the user, for a date such as `3/4/2015`
  * @param shape the bookcase that the book comes from. The book has the same size in the hand and on its board.
  */
 class OpenBookViewModel(
     private val store: LibraryStore,
     private val undo: UndoStore,
     private val drafts: Drafts,
+    private val dateOrder: DateOrder,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val shape: BookcaseShape = BookcaseShape(),
 ) : ViewModel<OpenBookState>(OpenBookState(), dispatcher) {
@@ -62,11 +65,14 @@ class OpenBookViewModel(
     }
 
     fun pullOut(itemId: String) {
+        this.itemId?.let(::forgetUntouchedLine)
+        forgetUntouchedLine(itemId)
         this.itemId = itemId
         show(problem = null)
     }
 
     fun putBack() {
+        itemId?.let(::forgetUntouchedLine)
         itemId = null
         drafts.status = drafts.status?.takeIf { it.isSaving || it.attempt != null }
         show(problem = null)
@@ -84,7 +90,7 @@ class OpenBookViewModel(
     fun writeEntry(date: String = "") {
         val item = openItem() ?: return refuse()
         if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
-        openEntry(ReadKey(item.id, readId = null)) { ReadInput(date = date) }
+        openEntry(ReadKey(item.id, readId = null)) { ReadInput(date = date, startDate = date.takeIf { it.isNotBlank() }) }
     }
 
     /** Starts to change a line of the library card, or continues the unfinished change. */
@@ -98,7 +104,7 @@ class OpenBookViewModel(
     private fun openEntry(key: ReadKey, create: () -> ReadInput) {
         val open = drafts.openReads[key.itemId]
         if (open != null && open in drafts.savingReads) return refuse(Messages.STILL_SAVING)
-        if (key !in drafts.reads) drafts.reads[key] = create()
+        if (drafts.reads[key]?.isUntouched != false) drafts.reads[key] = create()
         drafts.openReads[key.itemId] = key
         show(problem = null)
     }
@@ -137,7 +143,7 @@ class OpenBookViewModel(
     /** Saves the line. When a value isn't valid or the server rejects the line, the line stays open. */
     fun saveEntry() {
         val key = editableKey() ?: return
-        val request = drafts.reads.getValue(key).toRequest()
+        val request = drafts.reads.getValue(key).toRequest(dateOrder)
         if (request == null) {
             changeEntry { it.copy(showsDateProblem = true) }
             return
@@ -146,6 +152,8 @@ class OpenBookViewModel(
             cancelEntry()
             return
         }
+        // The user wants this line now, so it stays also when the save fails.
+        drafts.reads[key] = drafts.reads.getValue(key).copy(startDate = null)
         drafts.savingReads += key
         show(problem = null)
         drafts.scope.launch {
@@ -413,6 +421,11 @@ class OpenBookViewModel(
         if (drafts.openReads[key.itemId] == key) drafts.openReads -= key.itemId
     }
 
+    private fun forgetUntouchedLine(itemId: String) {
+        val key = drafts.openReads[itemId] ?: return
+        if (key !in drafts.savingReads && drafts.reads.getValue(key).isUntouched) forget(key)
+    }
+
     private fun changeEntry(change: (ReadInput) -> ReadInput) {
         val key = editableKey() ?: return
         drafts.reads[key] = change(drafts.reads.getValue(key))
@@ -450,7 +463,7 @@ class OpenBookViewModel(
         val key = item?.let { drafts.openReads[it.id] }
         mutableState.value = OpenBookState(
             book = item?.let { library?.bookFace(it.id, shape) },
-            entry = key?.let { drafts.reads.getValue(it).toDraft(it.readId, isSaving = it in drafts.savingReads) },
+            entry = key?.let { drafts.reads.getValue(it).toDraft(it.readId, isSaving = it in drafts.savingReads, dateOrder) },
             statuses = library?.takeIf { item != null }?.statusPicker(item, drafts.status) ?: StatusPicker(),
             shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
             problem = drafts.bookProblem,
@@ -463,7 +476,7 @@ class OpenBookViewModel(
             val attempt = input.attempt ?: continue
             if (key in drafts.savingReads) continue
             val savedId = library.findRead(key.itemId, attempt) ?: continue
-            if (input.toRequest() == attempt.request) forget(key) else turnIntoChange(key, savedId)
+            if (input.toRequest(dateOrder) == attempt.request) forget(key) else turnIntoChange(key, savedId)
             confirm()
         }
         val status = drafts.status?.takeIf { !it.isSaving } ?: return

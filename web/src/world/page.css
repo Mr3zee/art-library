@@ -168,6 +168,11 @@
   flex-wrap: wrap;
 }
 
+/* A read without a date has an empty ruled line. */
+.page-line > .page-date {
+  min-height: var(--line);
+}
+
 .page-line .page-rating {
   margin-inline-start: auto;
 }

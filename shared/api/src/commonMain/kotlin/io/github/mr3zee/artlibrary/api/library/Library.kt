@@ -58,7 +58,10 @@ data class LibraryItem(
     /** `null` for each item on the cart, and only for these items. */
     val status: StatusRef? = null,
     val format: BookFormat? = null,
-    /** Newest date first. For equal dates, the read that was added last is first. */
+    /**
+     * Newest date first, and the reads without a date after all others. For equal dates and for reads without a date, the read
+     * that was added last is first.
+     */
     val reads: List<BookRead> = emptyList(),
     val addedAt: Instant,
     /** No friend sees the item. */
@@ -71,8 +74,8 @@ data class LibraryItem(
 @Serializable
 data class BookRead(
     val id: String,
-    /** `2015`, `2015-03`, or `2015-03-14`. */
-    val date: String,
+    /** `2015`, `2015-03`, or `2015-03-14`. `null`: the user doesn't know the date. */
+    val date: String? = null,
     /** 4 to 40: the rating times 4. */
     val ratingQuarters: Int? = null,
     val review: String? = null,

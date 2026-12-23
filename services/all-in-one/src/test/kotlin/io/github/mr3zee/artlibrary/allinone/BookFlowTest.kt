@@ -46,7 +46,7 @@ class BookFlowTest {
                 itemId = id,
                 title = edition.title,
                 authors = edition.authors,
-                latestReadDate = item.latestRead?.let { PartialDate.parse(it.date).valueOrNull() },
+                latestReadDate = item.latestRead?.date?.let { PartialDate.parse(it).valueOrNull() },
                 latestRating = item.latestRead?.ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() },
                 spineColor = checkNotNull(RgbColor.parse("#808080").valueOrNull()),
             )
