@@ -119,8 +119,10 @@ export const sign = defineObject({
 })
 
 const NOTE = { width: 250, height: 96 }
+/** The pin is this far over the lower edge of the note. */
+const PIN_MM = 9
 
-/** A slip of paper with a pin on the cornice: a message about the whole library. A press takes it away. */
+/** A stiff slip of paper with a pin on the cornice: a message about the whole library. It stands over the books. A press takes it away. */
 export class PinnedNote implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
@@ -137,18 +139,18 @@ export class PinnedNote implements Body {
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.note
-    const { left, right, top } = room.bookcase
-    const place = new Vector3((left + right) / 2, top - 8, 24)
+    const { top } = room.bookcase
+    const place = new Vector3(room.note.x, top - tokens['size.cornice'] + PIN_MM, 24)
     this.group.position.copy(place)
     this.group.visible = false
     const pin = new SolidBuilder()
-    pin.add(new SphereGeometry(4.4, 24, 14), at(0, -6, 3.4))
+    pin.add(new SphereGeometry(4.4, 24, 14), at(0, 0, 3.4))
     this.pin = new Mesh(pin.build(), materials.brass)
     this.pin.castShadow = true
     this.group.add(this.pin)
     this.hotspot = {
       order: 4,
-      box: new Box3(place.clone().add(new Vector3(-NOTE.width / 2, -NOTE.height, -4)), place.clone().add(new Vector3(NOTE.width / 2, 0, 8))),
+      box: new Box3(place.clone().add(new Vector3(-NOTE.width / 2, -PIN_MM, -4)), place.clone().add(new Vector3(NOTE.width / 2, NOTE.height - PIN_MM, 8))),
     }
   }
 
@@ -173,7 +175,7 @@ export class PinnedNote implements Body {
         this.group.remove(this.paper)
         this.paper.geometry.dispose()
       }
-      this.paper = new Mesh(createPaper(NOTE.width, NOTE.height, this.sheet.rectOf(0)), this.material)
+      this.paper = new Mesh(createPaper(NOTE.width, NOTE.height, this.sheet.rectOf(0)).translate(0, NOTE.height - PIN_MM, 0), this.material)
       this.paper.castShadow = true
       this.paper.receiveShadow = true
       this.group.add(this.paper)

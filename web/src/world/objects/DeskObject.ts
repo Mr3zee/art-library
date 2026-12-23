@@ -1,9 +1,11 @@
-import { Box3, BufferAttribute, CylinderGeometry, ExtrudeGeometry, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, PointLight, Shape, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three'
+import { Box3, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, PointLight, Vector3, type BufferGeometry, type MeshStandardMaterial, type Texture } from 'three'
 import { tokens } from '../../design/design.ts'
-import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
+import { engrave } from './engraving.ts'
+import { feltCap } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at, facing, points } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
@@ -13,10 +15,9 @@ import { TextSheet } from './TextSheet.ts'
 /** The desk goes on beyond a very wide window. */
 const SIDE = 1500
 const TOP = 12
-/** A half of the slot in the desk top, and the brass around it. */
-const SLOT = { width: 103, depth: 1.7, rim: 7 }
-const CARD = { ...DESK.card, thickness: 1, corner: 4 }
-const LIST = { ...DESK.list, thickness: 0.8, corner: 1.5 }
+/** A half of the slot in the desk top, and the brass around it. The slot has space for two cards. */
+const SLOT = { width: 103, depth: 4.6, rim: 6 }
+const LIST = { ...DESK.list, thickness: 0.8, corner: 1.5, lean: 0.14, roll: 0.012 }
 /** The desk top starts so far from the reader that nothing of the room is behind it. */
 const APRON = { z: 182, depth: 12, bottom: -64 }
 const DRAWER = DESK.drawer
@@ -24,72 +25,70 @@ const DRAWER = DESK.drawer
 const FELT = -42
 /** The things in the drawer. */
 const BELL = { x: -118, z: 110, radius: 19, size: 0.85 }
-const CAP = { x: -68, lift: 22 }
-const RAIL = { left: -32, right: 74, z: 110 }
+const CAP = { x: -66, lift: 24 }
+/** The slide: a dark block with a sloped plate at its front. */
+const SLIDE = { ...DESK.slide, width: DESK.slide.right - DESK.slide.left, height: 13.6, plate: 15, slope: 0.46 }
 /** The three places of the knob: calm, as the device, and lively. */
-export const NOTCHES = [-18, 20, 60] as const
-const LABEL = { width: 118, height: 14 }
-/** The card waits so far down while the server reads it. */
-const HALF_WAY = 0.62
-/** The card leaves the slot before it turns. */
-const TURN_LIFT = 11
+export const NOTCHES = [12, 62, 112] as const
+const LABEL = DESK.label
 /** The drawer is so far out that the desk top isn't above the bell. */
 const OUT = 0.9
 const GRAIN = 2.1
-const LIGHT = { x: -70, y: 330, z: 290, power: 4.2, reach: 1000 }
+/** The light of the desk comes from a lamp behind the reader. */
+const LIGHT = { x: -210, y: 430, z: 560, power: 4.4, reach: 1300 }
 
 /** Where a paper of the desk is on the window. */
 export interface PaperPlace {
-  /** The middle of the paper in CSS pixels, and the pixels for one millimeter. */
+  /** The middle of the paper in CSS pixels. */
   x: number
   y: number
-  unit: number
-  /** The turn of the card, in radians. */
-  angle: number
+  /** One millimeter of the paper to the right, and one millimeter down, in CSS pixels. */
+  right: readonly [number, number]
+  down: readonly [number, number]
   /** The hidden parts at the upper and at the lower edge, in millimeters. */
   hiddenTop: number
   hiddenBottom: number
 }
 
-export type PaperName = 'card' | 'list'
+export type PaperName = CardName | 'list'
 type Project = (x: number, y: number, z: number) => { x: number; y: number; scale: number }
 
-/** The front desk with the reader's card, and its drawer with the switches of the room. */
+/** The front desk with the cards, and its drawer with the switches of the room. */
 export class DeskObject implements Body {
   readonly group = new Group()
   onMove: () => void = () => undefined
   /** The engine sets it. */
   project: Project = () => ({ x: 0, y: 0, scale: 1 })
-  private readonly card = new Group()
+  readonly cards: DeskCards
+  /** The back edge of the desk on the window, or `null` while the desk is below it. */
+  edge: number | null = null
+  /** Everything except the light: a scene with another number of lights would compile its materials again. */
+  private readonly furniture = new Group()
   private readonly drawer = new Group()
-  private readonly cap = new Group()
+  private readonly cap: Mesh
+  private readonly capShade: Mesh
   private readonly knob = new Group()
+  private readonly list: Mesh
   private readonly light: PointLight
-  private readonly veil: Mesh
-  private readonly shade: Mesh
+  private readonly drawerShade: Mesh
   /** What the closed drawer hides. */
   private readonly inside = new Group()
-  private readonly labelMaterial: MeshStandardMaterial
-  private label: Mesh | null = null
+  private readonly materials: BodyParts['materials']
+  /** The label of the drawer, and the words on the plate of the slide. */
+  private printed: Mesh[] = []
   private sheet: TextSheet | null = null
+  private plate: Texture | null = null
   private readonly motor: Motor
-  private readonly lift = new Spring(0, 0.0006, tokens['motion.paper'])
-  /** 1: the whole card is in the slot, so it isn't in front of an open book. */
-  private readonly tuck = new Spring(0, 0.001, tokens['motion.paper'])
-  private readonly turn = new Spring(0, 0.0008, { duration: tokens['motion.turn'] / 1000, bounce: 0 })
   private readonly slide = new Spring(0, 0.0006, tokens['motion.travel'])
-  /** 0: the felt cap is beside the bell, and 1: it is on the bell. */
+  /** 0: the felt cap lies beside the bell, and 1: it is on the bell. */
   private readonly cover = new Spring(0, 0.001, { duration: tokens['motion.settle'].duration, bounce: 0 })
   private readonly notch = new Spring(NOTCHES[1], 0.02, tokens['motion.pull'])
   private readonly glow = new Spring(0, 0.004, { duration: tokens['motion.light'] / 1000, bounce: 0 })
-  private plan: DeskPlan | null = null
   private readonly listeners = new Map<PaperName, (place: PaperPlace) => void>()
-  private onFace: (() => void) | null = null
-  private onDown: (() => void) | null = null
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
-    this.labelMaterial = materials.deskLabel
+    this.materials = materials
     this.group.position.x = room.width / 2
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
@@ -109,22 +108,30 @@ export class DeskObject implements Body {
     this.addPen(brass)
     // The desk goes down to the floor.
     wood.block({ x: -SIDE, y: -460, z: APRON.z - 8, width, height: 460 + APRON.bottom, depth: APRON.depth, bevel: 1.2, grain: 'x', seed: 843, tint: 0.9 })
-    this.group.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.brass))
-    this.group.add(this.penHolder(materials.rubber))
+    // A box below the slot holds the cards, so nobody sees them through the open drawer.
+    wood.block({ x: -DRAWER.width / 2 - 20, y: -170, z: SLOT.depth + 4, width: DRAWER.width + 40, height: 170 - TOP, depth: 6, bevel: 0.8, grain: 'x', seed: 845, tint: 0.3 })
+    const { furniture } = this
+    furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.brass), this.penHolder(materials.rubber))
 
-    const body = new Mesh(roundedSheet(CARD), materials.indexCard)
-    body.position.y = CARD.height / 2
-    this.shade = new Mesh(new PlaneGeometry(CARD.width + 26, 44).rotateX(-Math.PI / 2).translate(0, 0.15, -12), materials.shade)
-    this.card.add(body)
-    this.group.add(this.card, this.shade)
+    this.cards = new DeskCards(materials)
+    furniture.add(this.cards.shades, ...CARDS.map((name) => this.cards.groups[name]))
+    // The shadows of the inkwell and of the pen fall away from the light.
+    furniture.add(flatShade(materials.footShade, -140, 0.2, 18, 92, 66, 0.4), flatShade(materials.footShade, -154, 0.25, 32, 50, 52))
+    furniture.add(flatShade(materials.footShade, 180, 0.2, 52, 138, 26, 0.5), flatShade(materials.footShade, 177, 0.25, 57, 122, 13, 0.5))
+    this.drawerShade = new Mesh(new PlaneGeometry(DRAWER.width + 30, 420).translate(0, -210, 0), materials.shade)
+    this.drawerShade.position.set(4, DRAWER.top + 2, APRON.z + APRON.depth + 0.4)
+    furniture.add(this.drawerShade)
+
+    const cloth = feltCap(BELL.radius)
+    this.cap = new Mesh(cloth, materials.deskFelt)
+    this.capShade = flatShade(materials.footShade, CAP.x, FELT + 0.3, BELL.z - 3, 62, 56)
+    this.list = new Mesh(roundedSheet(LIST), materials.deskCard)
     this.buildDrawer(materials)
 
     this.light = new PointLight(tokens['color.light'], 0, LIGHT.reach, 2)
     this.light.position.set(LIGHT.x, LIGHT.y, LIGHT.z)
-    this.group.add(this.light)
-    this.veil = new Mesh(new PlaneGeometry(1, 1), materials.veil)
-    this.veil.visible = false
-    this.group.add(this.veil)
+    this.group.add(furniture, this.light)
+    furniture.visible = false
     this.apply()
   }
 
@@ -156,125 +163,110 @@ export class DeskObject implements Body {
     wood.block({ x: left + 5, y: bottom + 1, z: back, width: width - 10, height: 29, depth: 4, bevel: 0.8, grain: 'x', seed: 859, tint: 0.9 })
     wood.block({ x: left + 5, y: bottom + 1, z: back, width: width - 10, height: 2.6, depth: APRON.z + 3 - back, bevel: 0.4, grain: 'x', seed: 861, tint: 0.85 })
     const face = APRON.z + 15
-    addFrame(brass, -LABEL.width / 2 - 1.2, bottom + 20, face, LABEL.width + 2.4, LABEL.height + 2.4, 1.4)
-    addKnob(brass, 0, bottom + 11, face, 4.2)
+    addFrame(brass, -LABEL.width / 2 - 1.2, bottom + 21.4, face, LABEL.width + 2.4, LABEL.height + 2.4, 1.2)
+    addKnob(brass, 0, bottom + 12, face, 4.2)
     const felt = new SolidBuilder()
-    felt.block({ x: left + 6, y: FELT - 1.1, z: LIST.z + 1, width: width - 12, height: 1, depth: APRON.z - LIST.z, bevel: 0.2, grain: 'x', seed: 5 })
+    felt.block({ x: left + 6, y: FELT - 1.1, z: back + 4, width: width - 12, height: 1, depth: APRON.z - back - 4, bevel: 0.2, grain: 'x', seed: 5 })
 
     // The bell of the desk.
     const dark = new SolidBuilder()
     dark.add(new CylinderGeometry(BELL.radius + 1, BELL.radius + 1.6, 3, 48).scale(BELL.size, 1, BELL.size), at(BELL.x, FELT + 1.5, BELL.z))
     brass.add(new LatheGeometry(points([[BELL.radius, 4], [BELL.radius + 0.7, 4.8], [BELL.radius - 0.4, 6.6], [16.6, 11], [12.4, 15], [6.6, 17.4], [2.2, 18], [2, 20], [3, 21], [2.8, 22.6], [0, 23.2]]), 56).scale(BELL.size, BELL.size, BELL.size), at(BELL.x, FELT, BELL.z))
-    // Its cap of felt.
-    const cloth = new SolidBuilder()
-    const outer = [[BELL.radius + 2.4, 0.2], [BELL.radius + 4.4, 1], [BELL.radius + 4.4, 3.4], [BELL.radius + 2.6, 4.4], [BELL.radius + 2.2, 8], [18.6, 15], [13.4, 20.6], [6, 23.8], [3.2, 24.2], [4.4, 25.8], [3.6, 27.6], [0, 28.2]] as const
-    cloth.add(new LatheGeometry(points(outer), 48), at(0, 0, 0))
-    cloth.add(new LatheGeometry(points([[BELL.radius + 1.6, 0.2], [BELL.radius + 1.6, 8], [17.8, 14.4], [0, 23.8]]).reverse(), 48), at(0, 0, 0))
-    this.cap.add(new Mesh(cloth.build(), materials.padFelt))
-    this.cap.scale.setScalar(BELL.size)
-    this.cap.position.set(CAP.x, FELT, BELL.z)
+    this.cap.position.z = BELL.z
 
-    // The slide with three notches.
-    const { left: from, right: to, z } = RAIL
-    dark.block({ x: from - 5, y: FELT, z: z - 13, width: to - from + 10, height: 5, depth: 26, bevel: 1.2, grain: 'x', seed: 21 })
-    brass.block({ x: from, y: FELT + 4.6, z: z - 9, width: to - from, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 22 })
-    brass.block({ x: from, y: FELT + 4.6, z: z + 3.4, width: to - from, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 23 })
-    for (const x of [from + 4, to - 4]) for (const side of [-6.2, 6.2]) addScrewOnTop(brass, x, FELT + 6, z + side)
-    for (const x of NOTCHES) dark.block({ x: x - 0.6, y: FELT + 5.2, z: z - 9, width: 1.2, height: 1, depth: 5.6, bevel: 0.1, grain: 'z', seed: 24 })
+    // The slide with three notches, and its plate.
+    const { left: from, width: long, height, z } = SLIDE
+    dark.block({ x: from - 3, y: FELT, z: z - 13, width: long + 6, height, depth: 20, bevel: 1.2, grain: 'x', seed: 21 })
+    dark.block({ x: from - 3, y: FELT, z: z + 6, width: long + 6, height: height * 0.45, depth: 5, bevel: 0.8, grain: 'x', seed: 25 })
+    const rail = FELT + height - 0.4
+    brass.block({ x: from, y: rail, z: z - 11, width: long, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 22 })
+    brass.block({ x: from, y: rail, z: z + 0.4, width: long, height: 1.4, depth: 5.6, bevel: 0.4, grain: 'x', seed: 23 })
+    for (const x of [from + 4, from + long - 4]) for (const side of [-8.2, 3.2]) addScrewOnTop(brass, x, rail + 1.4, z + side)
+    for (const x of NOTCHES) for (const side of [-11, 0.4]) dark.block({ x: x - 0.6, y: rail + 0.6, z: z + side, width: 1.2, height: 1, depth: 5.6, bevel: 0.1, grain: 'z', seed: 24 })
+    const plate = new SolidBuilder()
+    plate.plate({ x: -long / 2 - 2, y: 0, z: 0, width: long + 4, height: SLIDE.plate, depth: 1.2, bevel: 0.4, round: 1.6, crown: 0.02 })
+    brass.add(plate.build(), this.platePose)
+    for (const x of [from + 1, from + long - 1]) addScrewOn(brass, this.platePose, x - from - long / 2, SLIDE.plate / 2)
     const knob = new SolidBuilder()
-    knob.add(new LatheGeometry(points([[0, 0], [2.4, 0], [2.4, 3], [6.4, 4], [7, 6], [6.4, 9], [4.6, 11.6], [0, 12.6]]), 36), at(0, 0, 0))
+    knob.add(new LatheGeometry(points([[0, 0], [2.2, 0], [2.2, 2.4], [5.6, 3.2], [6.2, 5], [5.6, 7.6], [4, 9.4], [0, 10.2]]), 36), at(0, 0, 0))
     this.knob.add(new Mesh(knob.build(), materials.brass))
-    this.knob.position.set(NOTCHES[1], FELT + 4.6, z)
+    this.knob.position.set(NOTCHES[1], rail + 0.6, z - 2.6)
 
-    const list = new Mesh(roundedSheet(LIST), materials.indexCard)
-    list.position.set(LIST.x, LIST.bottom + LIST.height / 2, LIST.z)
+    const { list } = this
+    list.rotation.set(-LIST.lean, 0, LIST.roll)
+    list.position.set(LIST.x, LIST.bottom + (LIST.height / 2) * Math.cos(LIST.lean) + 0.8, LIST.z - (LIST.height / 2) * Math.sin(LIST.lean))
     this.inside.add(new Mesh(felt.build(), materials.padTin), new Mesh(dark.build(), materials.rubber), this.cap, this.knob, list)
+    this.inside.add(this.capShade, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
     drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.brass), this.inside)
-    this.group.add(drawer)
+    this.furniture.add(drawer)
+  }
+
+  /** The lower edge of the plate, which looks up to the reader. */
+  private get platePose(): Matrix4 {
+    return at(SLIDE.left + SLIDE.width / 2, FELT + 0.3, SLIDE.front - 0.4).multiply(new Matrix4().makeRotationX(-SLIDE.slope))
   }
 
   /** @param density pixels for one millimeter */
   print(density: number) {
     this.sheet?.texture.dispose()
-    if (this.label) {
-      this.drawer.remove(this.label)
-      this.label.geometry.dispose()
+    this.plate?.dispose()
+    for (const mesh of this.printed) {
+      mesh.geometry.dispose()
+      this.drawer.remove(mesh)
     }
-    this.sheet = new TextSheet([{ ...LABEL, text: 'Sounds & motion', size: 10.4, font: 'font.typewriter', lines: 1 }], density * 1.5)
-    this.labelMaterial.map = this.sheet.texture
-    this.labelMaterial.needsUpdate = true
-    this.label = new Mesh(createPaper(LABEL.width, LABEL.height, this.sheet.rectOf(0)), this.labelMaterial)
-    this.label.position.set(0, DRAWER.bottom + 21.2 + LABEL.height, APRON.z + 15.6)
-    this.drawer.add(this.label)
+    const { deskLabel, deskPlate } = this.materials
+    this.sheet = new TextSheet([{ width: LABEL.width, height: LABEL.height, text: 'Sounds & motion', size: LABEL.text, font: 'font.typewriter', lines: 1 }], density * 2)
+    deskLabel.map = this.sheet.texture
+    const label = new Mesh(createPaper(LABEL.width, LABEL.height, this.sheet.rectOf(0)), deskLabel)
+    label.position.set(0, DRAWER.bottom + 22.6 + LABEL.height, APRON.z + 15.6)
+    const [width, height] = [SLIDE.width - 6, SLIDE.plate - 2]
+    this.plate = engrave(NOTCHES.map((x, index) => ({ text: ENGRAVED[index] ?? '', x: x - SLIDE.left - 3, size: SLIDE.text })), width, height, density * 2)
+    deskPlate.map = this.plate
+    for (const material of [deskLabel, deskPlate]) material.needsUpdate = true
+    const words = new Mesh(createPaper(width, height, [0, 0, 1, 1]), deskPlate)
+    words.applyMatrix4(this.platePose.multiply(at(0, SLIDE.plate - 1, 1.26)))
+    this.printed = [label, words]
+    this.drawer.add(label, words)
   }
 
   setPlan(plan: DeskPlan) {
-    this.plan = plan
-    const { distance, above } = plan
-    // The dark air of an open book covers the visible strip of the desk in the library view.
-    const z = DESK.front + 8
-    const top = above.library * (1 - (distance - z) / (distance - DESK.back))
-    this.veil.position.set(0, top - 100, z)
-    this.veil.scale.set(2 * SIDE, 200, 1)
+    this.cards.setPlan(plan, window.innerHeight)
     this.apply()
   }
 
   /** The place of the desk top in front of the camera. */
-  place(y: number, z: number) {
-    this.group.position.y = y
-    this.group.position.z = z
+  place(x: number, y: number, z: number) {
+    this.group.position.set(x, y, z)
     this.group.updateMatrixWorld()
-    // In the library view, the drawer is below the window.
-    this.drawer.visible = this.project(this.group.position.x, y - TOP, z + DESK.front).y < window.innerHeight
+    const edge = this.project(x, y, z + DESK.back).y
+    this.edge = edge < window.innerHeight ? edge : null
+    // In the library view, nothing of the desk costs a draw call.
+    this.furniture.visible = this.edge !== null
     this.report()
   }
 
-  /** @param state the card is up, half in the slot, or down with only its name line above the desk */
-  setCard(state: 'up' | 'sending' | 'down') {
-    const target = { up: 1, sending: HALF_WAY, down: 0 }[state]
-    if (this.lift.target === target) return
-    playSound(target === 1 ? 'slide-out' : state === 'sending' ? 'paper' : 'label', { weight: 0.1 })
-    this.lift.aim(target)
+  setCards(state: CardsState) {
+    if (this.cards.set(state)) this.start()
+  }
+
+  renewCard(show: () => void) {
+    this.cards.renew(show)
     this.start()
   }
 
-  setTucked(isTucked: boolean) {
-    if (this.tuck.target === Number(isTucked)) return
-    this.tuck.aim(Number(isTucked))
+  dragCard(distance: number, canLeave: boolean) {
+    this.cards.drag(distance, canLeave)
     this.start()
   }
 
-  /** The state at the start, before the room is visible. */
-  jump() {
-    for (const spring of [this.lift, this.tuck, this.turn, this.slide, this.cover, this.notch, this.glow]) spring.jump(spring.target)
+  dropCard() {
+    this.cards.drop()
     this.start()
   }
 
-  /** @param onFace the other side of the card looks to the reader now */
-  turnCard(onFace: () => void) {
-    this.onFace?.()
-    this.onFace = null
-    if (this.lift.target === 0 || prefersReducedMotion()) {
-      onFace()
-      return
-    }
-    playSound('paper')
-    this.onFace = onFace
-    this.turn.jump(0)
-    this.turn.aim(1)
+  pushCard() {
+    this.cards.push()
     this.start()
-  }
-
-  /** Calls the listener when the card is down. */
-  whenDown(listener: () => void) {
-    this.onDown = listener
-    if (this.lift.isAtRest && this.lift.target === 0) this.reachDown()
-  }
-
-  private reachDown() {
-    const { onDown } = this
-    this.onDown = null
-    onDown?.()
   }
 
   setDrawer(isOpen: boolean) {
@@ -299,29 +291,13 @@ export class DeskObject implements Body {
     this.start()
   }
 
-  setVeiled(isVeiled: boolean) {
-    this.veil.visible = isVeiled
-  }
-
   private start() {
     this.motor.start(this.step)
   }
 
   private readonly step = (seconds: number): boolean => {
+    this.cards.step(seconds)
     for (const spring of this.free()) spring.step(seconds)
-    if (this.onFace && this.turn.value >= 0.5) {
-      const { onFace } = this
-      this.onFace = null
-      onFace()
-    }
-    if (this.turn.isAtRest && this.turn.value === 1) this.turn.jump(0)
-    // The card went down before it could turn.
-    if (this.lift.target < 1 && this.lift.isAtRest && this.turn.target === 1 && this.turn.value === 0) {
-      this.turn.jump(0)
-      this.onFace?.()
-      this.onFace = null
-    }
-    if (this.onDown && this.lift.target === 0 && this.lift.isAtRest) this.reachDown()
     this.apply()
     this.report()
     this.onMove()
@@ -331,12 +307,8 @@ export class DeskObject implements Body {
 
   /** The springs that can move now. The other ones wait, because their part would go through another part. */
   private free(): Spring[] {
-    const { lift, tuck, turn, slide, cover, notch, glow } = this
+    const { slide, cover, notch, glow } = this
     const free = [notch, glow]
-    const isTurning = turn.value > 0 && turn.value < 1
-    if (!isTurning) free.push(lift, tuck)
-    // The card turns only when it can leave the slot.
-    if (isTurning || (turn.target === 1 && lift.target === 1 && lift.value > 0.99 && tuck.value < 0.01)) free.push(turn)
     const isCapInAir = cover.value > 0.001 && cover.value < 0.999
     if (slide.target === 1 || !isCapInAir) free.push(slide)
     // The cap goes higher than the desk top, so it moves only in front of the desk.
@@ -346,29 +318,25 @@ export class DeskObject implements Body {
   }
 
   private apply() {
-    const turn = this.turn.value
-    // Up out of the slot, around, and down again.
-    const out = smooth(0, 0.22, turn) * (1 - smooth(0.78, 1, turn))
-    const tip = this.plan?.tip ?? 40
-    const low = tip - CARD.height
-    this.card.position.y = low + (-DESK.inSlot - low) * this.lift.value - (tip + 1) * this.tuck.value + out * TURN_LIFT
-    this.card.rotation.y = this.angle
-    // In the library view, the edge of the desk hides it.
-    this.shade.visible = this.lift.value > 0
-    this.drawer.position.z = this.slide.value * DRAWER.travel
-    this.inside.visible = this.slide.value > 0
+    this.cards.apply()
+    const slide = this.slide.value
+    this.drawer.position.z = slide * DRAWER.travel
+    this.inside.visible = slide > 0
+    this.drawerShade.visible = slide > 0.02
+    this.drawerShade.scale.y = Math.max(0.01, slide)
     const cover = this.cover.value
-    this.cap.position.x = CAP.x + (BELL.x - CAP.x) * smooth(0.2, 0.8, cover)
-    this.cap.position.y = FELT + CAP.lift * smooth(0, 0.3, cover) * (1 - smooth(0.7, 1, cover)) + 1.8 * smooth(0.7, 1, cover)
+    const { cap } = this
+    cap.position.x = CAP.x + (BELL.x - CAP.x) * smooth(0.25, 0.75, cover)
+    cap.position.y = FELT + CAP.lift * smooth(0, 0.3, cover) * (1 - smooth(0.7, 1, cover)) + 1.8 * smooth(0.7, 1, cover)
+    // The felt is soft: beside the bell, the cap lies flat, and on the bell it takes the form of the bell.
+    const full = smooth(0.05, 0.45, cover)
+    const wide = BELL.size * (1.12 - 0.12 * full)
+    cap.scale.set(wide, BELL.size * (0.46 + 0.54 * full), wide)
+    cap.rotation.y = 0.5 * (1 - full)
+    this.capShade.position.x = cap.position.x
     this.knob.position.x = this.notch.value
     const { x, y, z, power } = LIGHT
     this.light.intensity = power * Math.max(0, this.glow.value) * (x * x + y * y + z * z)
-  }
-
-  /** One side of the card looks like the other one, so the second half of the turn starts at -90 degrees. */
-  private get angle(): number {
-    const turn = smooth(0.2, 0.8, this.turn.value)
-    return (turn < 0.5 ? turn : turn - 1) * Math.PI
   }
 
   listen(name: PaperName, listener: (place: PaperPlace) => void): () => void {
@@ -380,23 +348,35 @@ export class DeskObject implements Body {
   }
 
   private report() {
+    this.group.updateMatrixWorld()
     for (const [name, listener] of this.listeners) listener(this.placeOf(name))
   }
 
   placeOf(name: PaperName): PaperPlace {
-    const { x, y, z } = this.group.position
-    if (name === 'card') {
-      const bottom = this.card.position.y
-      const place = this.project(x, y + bottom + CARD.height / 2, z + CARD.thickness / 2)
-      return { ...place, unit: place.scale, angle: this.angle, hiddenTop: 0, hiddenBottom: Math.max(0, 1.6 - bottom) }
+    const paper = name === 'list' ? this.list : this.cards.groups[name]
+    const size = name === 'list' ? LIST : CARD
+    const middle = name === 'list' ? 0 : CARD.height / 2
+    const [dx, dy, front] = [size.width / 2, size.height / 2, size.thickness / 2]
+    const look = (x: number, y: number) => {
+      const point = new Vector3(x, y + middle, front).applyMatrix4(paper.matrixWorld)
+      return this.project(point.x, point.y, point.z)
     }
-    const depth = this.drawer.position.z + LIST.z + LIST.thickness / 2
-    const place = this.project(x + LIST.x, y + LIST.bottom + LIST.height / 2, z + depth)
+    const [center, left, right, top, bottom] = [look(0, 0), look(-dx, 0), look(dx, 0), look(0, dy), look(0, -dy)]
+    const place = {
+      x: center.x,
+      y: center.y,
+      right: [(right.x - left.x) / size.width, (right.y - left.y) / size.width],
+      down: [(bottom.x - top.x) / size.height, (bottom.y - top.y) / size.height],
+    } as const
+    if (name !== 'list') {
+      const hidden = this.edge === null ? { top: 0, bottom: CARD.height } : this.cards.hiddenOf(name)
+      return { ...place, hiddenTop: hidden.top, hiddenBottom: hidden.bottom }
+    }
     // The desk top hides the card until the drawer is out.
+    const { x, y, z } = this.group.position
     const edge = this.project(x, y - TOP, z + DESK.front)
-    const top = place.y - (LIST.height / 2) * place.scale
-    const hidden = depth > DESK.front ? 0 : LIST.height
-    return { ...place, unit: place.scale, angle: 0, hiddenTop: Math.max(hidden, Math.min(LIST.height, (edge.y - top) / place.scale)), hiddenBottom: 0 }
+    const isUnder = this.drawer.position.z + LIST.z > DESK.front
+    return { ...place, hiddenTop: isUnder ? Math.max(0, Math.min(LIST.height, (edge.y - top.y) / place.down[1])) : LIST.height, hiddenBottom: 0 }
   }
 
   private spot(x: number, y: number, z: number, width: number, height: number, depth: number, order: number): Hotspot {
@@ -404,23 +384,15 @@ export class DeskObject implements Body {
     return { order, box: new Box3(low, low.clone().add(new Vector3(width, height, depth))) }
   }
 
-  /** The visible part of the card. */
-  get cardSpot(): Hotspot {
-    const bottom = Math.max(0, this.card.position.y)
-    return this.spot(-CARD.width / 2, bottom, -2, CARD.width, this.card.position.y + CARD.height - bottom, 4, 21)
-  }
-
   /** The brass around the slot takes the card. */
   get slotSpot(): Hotspot {
-    return this.spot(-SLOT.width - 9, -2, -SLOT.depth - SLOT.rim, 2 * SLOT.width + 18, 5, 2 * (SLOT.depth + SLOT.rim), 22)
+    return this.spot(-SLOT.width - 9, -4, -SLOT.depth - SLOT.rim, 2 * SLOT.width + 18, 7, 2 * (SLOT.depth + SLOT.rim), 22)
   }
 
-  /** The front of the drawer. In the library view, the desk top stands for it. */
-  drawerSpot(isInView: boolean): Hotspot {
+  /** The front of the drawer. */
+  get drawerSpot(): Hotspot {
     const { width, top, bottom } = DRAWER
-    if (isInView) return this.spot(-width / 2, bottom, APRON.z + 12 + this.drawer.position.z, width, top - bottom, 6, 23)
-    const reach = this.plan ? this.plan.distance * 0.24 : SIDE
-    return this.spot(-reach, -4, DESK.back, 2 * reach, 4, -DESK.back * 1.4, 20)
+    return this.spot(-width / 2, bottom, APRON.z + 12 + this.drawer.position.z, width, top - bottom, 6, 23)
   }
 
   get bellSpot(): Hotspot {
@@ -430,7 +402,7 @@ export class DeskObject implements Body {
   }
 
   get slideSpot(): Hotspot {
-    return this.spotBelow(RAIL.left - 5, RAIL.right + 5, RAIL.z, 15, 13)
+    return this.spotBelow(SLIDE.left - 5, SLIDE.right + 5, SLIDE.front - 6, 25, 9)
   }
 
   /** A thing in the drawer. The reader looks at it from above, so its front edge is lower on the window than its middle. */
@@ -439,25 +411,26 @@ export class DeskObject implements Body {
     return this.spot(left, FELT - low, this.drawer.position.z + z, right - left, height + low, 1, 24)
   }
 
-  /** The nearest notch to a point of the window, from 0 to 1. */
+  /** The nearest notch to a point of the window, from 0 to 2. */
   notchAt(x: number): number {
-    const z = this.drawer.position.z + RAIL.z
-    const distances = NOTCHES.map((notch) => Math.abs(this.project(this.group.position.x + notch, this.group.position.y + FELT + 10, this.group.position.z + z).x - x))
+    const { x: left, y, z } = this.group.position
+    const distances = NOTCHES.map((notch) => Math.abs(this.project(left + notch, y + FELT + 10, z + this.drawer.position.z + SLIDE.z).x - x))
     return distances.indexOf(Math.min(...distances))
   }
 
   get isMoving(): boolean {
-    return [this.lift, this.tuck, this.turn, this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
+    return this.cards.isMoving || [this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
   }
 
-  /** For the tests: the boxes of the solid parts that move, in the space of the desk. */
+  /** For the tests: the solid parts that move. */
   get parts() {
-    return { card: this.card, drawer: this.drawer, cap: this.cap, knob: this.knob }
+    return { ...this.cards.groups, drawer: this.drawer, cap: this.cap, knob: this.knob }
   }
 
   dispose() {
     this.motor.stop(this.step)
     this.sheet?.texture.dispose()
+    this.plate?.dispose()
     this.light.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
@@ -465,9 +438,19 @@ export class DeskObject implements Body {
   }
 }
 
-const smooth = (from: number, to: number, value: number) => {
-  const share = Math.min(1, Math.max(0, (value - from) / (to - from)))
-  return share * share * (3 - 2 * share)
+/** A soft shadow on a level place. @param turn the angle around the vertical axis, in radians */
+function flatShade(material: BodyParts['materials']['shade'], x: number, y: number, z: number, width: number, depth: number, turn = 0): Mesh {
+  const shade = new Mesh(new PlaneGeometry(width, depth).rotateX(-Math.PI / 2), material)
+  shade.position.set(x, y, z)
+  shade.rotation.y = turn
+  return shade
+}
+
+/** A screw on the sloped plate. */
+function addScrewOn(brass: SolidBuilder, pose: Matrix4, x: number, y: number) {
+  const screw = new SolidBuilder()
+  addScrew(screw, 0, 0, 0, 1.1, x)
+  brass.add(screw.build(), pose.clone().multiply(at(x, y, 1.2)), 1)
 }
 
 /** The pen lies on the desk top, a little turned. */
@@ -482,23 +465,6 @@ function addScrewOnTop(brass: SolidBuilder, x: number, y: number, z: number) {
   brass.add(screw.build(), at(x, y, z).multiply(facing(0, 0, 0).invert()), 1)
 }
 
-/** A sheet of stiff paper with round corners. Its middle is at the origin. */
-function roundedSheet({ width, height, thickness, corner }: { width: number; height: number; thickness: number; corner: number }): BufferGeometry {
-  const [x, y] = [width / 2, height / 2]
-  const shape = new Shape()
-  shape.moveTo(-x + corner, -y)
-  shape.lineTo(x - corner, -y).quadraticCurveTo(x, -y, x, -y + corner)
-  shape.lineTo(x, y - corner).quadraticCurveTo(x, y, x - corner, y)
-  shape.lineTo(-x + corner, y).quadraticCurveTo(-x, y, -x, y - corner)
-  shape.lineTo(-x, -y + corner).quadraticCurveTo(-x, -y, -x + corner, -y)
-  const geometry = new ExtrudeGeometry(shape, { depth: thickness, bevelEnabled: false, curveSegments: 6 }).translate(0, 0, -thickness / 2)
-  const position = geometry.getAttribute('position')
-  const uv = geometry.getAttribute('uv')
-  for (let index = 0; index < position.count; index++) uv.setXY(index, position.getX(index) / 1300, position.getY(index) / 325)
-  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(position.count).fill(1), 1))
-  return geometry
-}
-
 /** The desk is nearer than the bookcase, and its wood has the same grain on the window. */
 function fineGrain(geometry: BufferGeometry): BufferGeometry {
   const uv = geometry.getAttribute('uv')
@@ -507,6 +473,8 @@ function fineGrain(geometry: BufferGeometry): BufferGeometry {
 }
 
 const SPEEDS = ['REDUCED', 'SYSTEM', 'FULL'] as const
+/** The words on the slide. */
+export const ENGRAVED = ['Calm', 'As this device', 'Lively'] as const
 const SPEED_TEXTS = ['Calm: things move without a swing', 'As this device', 'Lively: everything swings']
 
 /** The names of the items at the desk. The other ones wait while the reader is there. */
@@ -514,36 +482,29 @@ export const isDeskItem = (name: string) => name.startsWith('desk')
 
 export const desk = defineObject({
   create: (parts) => new DeskObject(parts),
-  update: (body, { desk, settings, isReady }) => {
-    body.setCard(desk.isCardUp ? (desk.isSending ? 'sending' : 'up') : 'down')
-    body.setTucked(desk.isBookOut)
-    body.setDrawer(desk.isDrawerOpen)
+  update: (body, { desk, settings }) => {
+    const { cards, isDrawerOpen, view } = desk
+    const state = isDrawerOpen ? 'tip' : !desk.isCardUp ? 'gone' : desk.isSending ? 'sending' : 'up'
+    body.setCards({ state, ...cards })
+    body.setDrawer(isDrawerOpen)
     body.setSwitches(!settings.isSoundOn, notchOf(settings.motion))
-    body.setLight(desk.view !== 'library' ? 1 : settings.isLampOn && isReady ? 0.62 : 0.3)
+    body.setLight(Number(view !== 'library'))
   },
   describe: (body, { desk, settings, settingsModel, announce }): RoomItem[] => {
-    const { view, isDrawerOpen, isOut, isCardUp } = desk
-    const isHere = view !== 'library'
+    const { view, isDrawerOpen, isCardUp, hasForm } = desk
+    // In the library, the bell on the bookcase stands for the desk.
+    if (view === 'library') return []
     const spot = (find: (body: DeskObject) => Hotspot) => () => (body ? find(body) : null)
     const items: RoomItem[] = []
-    if (!isOut) {
-      items.push({
-        role: 'button',
-        name: 'desk-card',
-        label: `Reader's card of ${desk.readerName}, at the front desk`,
-        isExpanded: isCardUp,
-        hotspot: spot((each) => each.cardSpot),
-        use: isCardUp ? desk.leave : desk.raiseCard,
-      })
-    } else {
-      items.push({ role: 'button', name: 'desk-slot', label: 'Slot of the desk: hand in the card', hotspot: () => (isDrawerOpen ? null : (body?.slotSpot ?? null)), use: desk.handIn })
+    if (isCardUp) {
+      items.push({ role: 'button', name: 'desk-slot', label: hasForm ? 'Slot of the desk: hand in the card' : 'Slot of the desk: put the card back', hotspot: spot((each) => each.slotSpot), use: desk.handIn })
     }
     items.push({
       role: 'button',
       name: 'desk-drawer',
       label: 'Drawer of the desk: sounds and motion',
       isExpanded: isDrawerOpen,
-      hotspot: spot((each) => each.drawerSpot(isHere)),
+      hotspot: spot((each) => each.drawerSpot),
       use: () => {
         desk.setDrawer(!isDrawerOpen)
       },

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { parseDesign } from '../design/validate.ts'
-import { DESK, planDesk } from './deskPlan.ts'
+import { BELL_SPACE_MM, DESK, planDesk } from './deskPlan.ts'
 import { frameRoom } from './framing.ts'
 import { createRoom } from './room.ts'
 
@@ -24,20 +24,20 @@ void test('a raised card is in the window with a size for reading, and the drawe
     const plan = planDesk(frameRoom(width, height, room, tokens), tokens)
     const at = (y: number, z: number) => look(height, plan.distance, plan.above.desk, 0, y, z)
     assert.ok(plan.unit * DESK.card.width >= Math.min(336, width - 28) - 0.01 && plan.unit * DESK.card.width <= width, name)
-    assert.ok(at(DESK.card.height - DESK.inSlot, 0) > 0, name)
+    assert.ok(at(DESK.card.height - DESK.inSlotBehind, 0) > 0, name)
     assert.ok(at(DESK.drawer.bottom, DESK.front) <= height, name)
   }
 })
 
-void test('a lowered card shows its line, and it ends below the drawers of the bookcase', () => {
+void test('in the library view, the desk is below the window, and the bell stays in the view of the desk', () => {
   for (const [width, height] of WINDOWS) {
     const name = `${String(width)}x${String(height)}`
     const framing = frameRoom(width, height, room, tokens)
     const plan = planDesk(framing, tokens)
-    const top = look(height, plan.distance, plan.above.library, 0, plan.tip, 0)
-    const drawers = height / 2 + (framing.y - 49) * framing.scale
-    assert.ok(top >= drawers, `${name}: ${String(top)} is above ${String(drawers)}`)
-    assert.ok(height - top >= 14, name)
+    assert.ok(look(height, plan.distance, plan.above.library, 0, 0, DESK.back) > height, name)
+    // The top of the window is so far above the bookcase after the camera went down.
+    const space = framing.y + height / framing.scale / 2 - plan.sitDown - room.bookcase.top
+    assert.ok(plan.sitDown > 0 && space >= BELL_SPACE_MM - 0.01, `${name}: ${String(space)}`)
   }
 })
 

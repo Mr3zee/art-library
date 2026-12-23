@@ -15,35 +15,26 @@ interface DrawerListProps {
   onMotion: (motion: string) => void
 }
 
-/** The printed card at the back of the drawer: what lies in front of it, and the version of the app. */
+/** The small printed card in the drawer: the version of the app. Without the 3D scene, it has the settings too. */
 export function DrawerList({ engine, plan, desk, settings, onMotion }: DrawerListProps) {
   if (!engine && !desk.isDrawerOpen) return null
   const speeds = [['REDUCED', 'Calm'], ['SYSTEM', 'As this device'], ['FULL', 'Lively']] as const
   return (
     <DeskPaper engine={engine} name="list" className="drawer-list" size={DESK.list} unit={plan.listUnit} isInert={!desk.isDrawerOpen}>
-      {/* The bell and the slide have their own elements in the mirror of the room. */}
-      <section aria-hidden={!!engine}>
-        <h3>Sounds</h3>
-        <button key={String(settings.isSoundOn)} type="button" tabIndex={engine ? -1 : 0} onClick={desk.toggleSound}>
-          {settings.isSoundOn ? 'The bell is free' : 'The bell has its cap on'}
-        </button>
-      </section>
-      <section aria-hidden={!!engine}>
-        <h3>Motion</h3>
+      {!engine && (
         <div>
+          <button type="button" onClick={desk.toggleSound}>{settings.isSoundOn ? 'Sounds are on' : 'Sounds are off'}</button>
           {speeds.map(([motion, name]) => (
-            <button key={motion} type="button" tabIndex={engine ? -1 : 0} data-chosen={settings.motion === motion} onClick={() => { onMotion(motion) }}>
+            <button key={motion} type="button" data-chosen={settings.motion === motion} onClick={() => { onMotion(motion) }}>
               {name}
             </button>
           ))}
         </div>
-      </section>
-      <section>
-        <h3>Art Library{typeof VERSION === 'string' && ` ${VERSION}`}</h3>
-        <a className="paper-word" href={RELEASES} target="_blank" rel="noreferrer">
-          What is new
-        </a>
-      </section>
+      )}
+      <h3>Art Library{typeof VERSION === 'string' && ` ${VERSION}`}</h3>
+      <a className="paper-word" href={RELEASES} target="_blank" rel="noopener noreferrer">
+        What is new
+      </a>
     </DeskPaper>
   )
 }

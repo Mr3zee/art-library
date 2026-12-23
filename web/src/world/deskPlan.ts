@@ -5,14 +5,21 @@ import type { Framing } from './framing.ts'
 export const DESK = {
   back: -200,
   front: 200,
-  /** An index card of 8 x 5 inches. */
-  card: { width: 200, height: 124 },
-  /** The part of a raised card that stays in the slot. */
-  inSlot: 4,
+  /** An index card. The lower part of a raised one is in the slot. */
+  card: { width: 200, height: 140 },
+  inSlot: 20,
+  /** The card behind stands higher, so its title is above the one in front. */
+  inSlotBehind: 4,
+  /** The cards lean back, in radians. */
+  lean: 0.06,
   /** The front board of the drawer, and how far the drawer comes out. */
   drawer: { width: 330, top: -12.8, bottom: -53, travel: 162, back: 30 },
-  /** The printed card that stands at the back of the drawer. */
-  list: { x: 1, width: 306, height: 30, z: 40, bottom: -43.4 },
+  /** The small printed card that leans at the back of the drawer. */
+  list: { x: 88, width: 112, height: 27, z: 46, bottom: -43.4 },
+  /** The brass slide with the engraved words of the motion. */
+  slide: { left: -10, right: 134, z: 110, front: 125, text: 9.6 },
+  /** The label on the front of the drawer. */
+  label: { width: 64, height: 9.6, text: 6.6 },
 } as const
 
 /** What the reader looks at. */
@@ -34,38 +41,41 @@ export interface DeskPlan {
   shift: number
   /** In a narrow window, the reader leans back from the open drawer until everything in it is in the view. */
   back: number
-  /** The part of a lowered card above the desk top: the line with the name. */
-  tip: number
+  /** The camera goes down by this part of the way to the desk, in millimeters. The desk comes up for the rest. */
+  sitDown: number
 }
 
+/** No text at the desk is smaller, in CSS pixels. */
+export const LEAST_TEXT_PX = 12
 const CARD_PX = 336
 const CARD_SHARE = 0.45
 const MARGIN_PX = 14
-/** The visible part of the desk in the library view. */
-const STRIP_PX = 16
-/** The lowered card ends below the drawers of the card catalog, at this height of the room. */
-const BELOW_DRAWERS_MM = 46
-/** The line with the name of the reader. */
+/** In the library view, the desk is so far below the window. */
+const BELOW_PX = 8
+/** The bell on the bookcase stays in the view at the desk: this space above the bookcase must stay visible. */
+export const BELL_SPACE_MM = 54
+/** The line with the name of the reader, on a card that is down while the drawer is open. */
 export const NAME_LINE_MM = 24
 /** The camera is so far above an open drawer, in parts of the distance. */
 export const LOOK_DOWN = 0.43
 const DRAWER_BOTTOM_PX = 26
 const DRAWER_MARGIN_PX = 4
-/** The edges of the bell of the drawer, which is the nearest thing at the side. */
+/** The nearest things at the sides of the drawer: the bell and the slide. */
 const BELL = { side: 142, z: 110 }
 
-export function planDesk({ width, height, scale, y }: Framing, tokens: Tokens): DeskPlan {
+export function planDesk({ width, height }: Framing, tokens: Tokens): DeskPlan {
   const half = height / 2
   const focal = half / Math.tan((tokens['scene.lens'] * Math.PI) / 360)
   const card = Math.min(Math.max(CARD_PX, height * CARD_SHARE), width - 2 * MARGIN_PX)
   const unit = card / DESK.card.width
   const distance = focal / unit
-  const library = ((half - STRIP_PX) * (distance - DESK.back)) / focal
+  const library = ((half + BELOW_PX) * (distance - DESK.back)) / focal
   // The front of the desk with its drawer is at the lower edge of the window.
   const desk = ((half - MARGIN_PX) * (distance - DESK.front)) / focal + DESK.drawer.bottom
   const side = width / 2 - DRAWER_MARGIN_PX
   const farEnough = Math.max(
     (focal * (DESK.list.width / 2 + DESK.list.x)) / side + DESK.list.z,
+    (focal * (DESK.slide.right + 5)) / side + DESK.slide.front,
     (focal * BELL.side) / side + BELL.z,
   ) + DESK.drawer.travel
   const back = Math.max(0, farEnough - distance)
@@ -76,8 +86,6 @@ export function planDesk({ width, height, scale, y }: Framing, tokens: Tokens): 
   const highest = (height - DRAWER_BOTTOM_PX - DRAWER_MARGIN_PX + DESK.drawer.bottom * front - (DESK.list.bottom + DESK.list.height) * listUnit) / (front - listUnit)
   const drawer = Math.min(away * LOOK_DOWN, highest)
   const axis = height - DRAWER_BOTTOM_PX - (drawer - DESK.drawer.bottom) * front
-  const roomBelow = Math.max(0, (half / scale - y) * scale)
-  const visible = Math.min(BELOW_DRAWERS_MM * scale + roomBelow, NAME_LINE_MM * unit)
   return {
     distance,
     unit,
@@ -85,6 +93,6 @@ export function planDesk({ width, height, scale, y }: Framing, tokens: Tokens): 
     above: { library, desk, drawer },
     back,
     shift: (2 * axis) / height - 1,
-    tip: library + (visible - half) / unit,
+    sitDown: Math.min(library - desk, tokens['size.wall-above'] - BELL_SPACE_MM),
   }
 }

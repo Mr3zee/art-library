@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { Box3, Group, Mesh, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
+import { Box3, Group, Mesh, Plane, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -49,6 +49,8 @@ const TEXT_DENSITY = 1.6
 /** The boards of the bookcase are built in groups, so a new board doesn't build them all again each time. */
 const BOARDS_STEP = 8
 const FOCUS_MARGIN = 5
+/** Farther than each place of the room, in millimeters. */
+const FAR = 1e6
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
 
@@ -73,7 +75,7 @@ export class Engine {
   readonly objects: Bodies
   readonly travels: Record<Area, Travel>
   private readonly root = new Group()
-  private readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
+  readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
   /** Empty boards above the first shelf. They are in the view while nobody is signed in. */
   private readonly spares: { mesh: Mesh; rows: number }[] = []
   private isEmpty = false
@@ -81,6 +83,8 @@ export class Engine {
   private readonly absence = new Spring(0, 0.0006, { ...tokens['motion.shelf'], duration: tokens['motion.arrival'] / 1000 })
   /** The books on the shelves belong to a reader who left. */
   private isStale = false
+  /** The floor of the room ends at the desk. Without it, the floor would lie in front of the lower part of the desk. */
+  private readonly floorEnd = new Plane(new Vector3(0, 0, -1), FAR)
   private deskPlan: DeskPlan | null = null
   private deskView: DeskView = 'library'
   private readonly focusLine: Mesh
@@ -101,7 +105,6 @@ export class Engine {
   private focusedItem: string | null = null
   private landing: string | null = null
   private isGapMarked = false
-  private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
   private waitingId: string | null = null
@@ -111,6 +114,8 @@ export class Engine {
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
   private watcher: FrameWatcher | null = null
+  /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
+  inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
   /** The number of the frames since the start. */
   frames = 0
@@ -121,10 +126,12 @@ export class Engine {
     this.renderer = renderer
     this.room = room
     const materials = createMaterials(renderer, tokens)
+    renderer.localClippingEnabled = true
+    materials.floor.clippingPlanes = [this.floorEnd]
     this.materials = materials
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
-    this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row)
+    this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row, { bookcase: room.bays, cart: [{ left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth }] })
     this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
     this.papers = new Papers({ motor: this.motor, materials, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: this.changeShadows })
     this.stamp = new StampTool(this.papers.stage)
@@ -171,7 +178,9 @@ export class Engine {
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
     this.objects.desk.project = (x, y, z) => this.project(x, y, z)
-    for (const body of this.bodies) {
+    this.objects.duster.frontOf = () => this.field.front
+    for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
+      body.group.name = name
       body.onMove = changed
       ;(body.area ? this.contents[body.area] : this.root).add(body.group)
     }
@@ -214,15 +223,15 @@ export class Engine {
   private buildFurniture() {
     const { materials, room } = this
     const place = buildRoom(room)
-    this.add(place.wall, materials.wall, false)
+    this.add(place.wall, materials.wall, false).name = 'wall'
     this.add(place.wainscot, materials.wainscot, false)
-    this.add(place.floor, materials.floor, false)
+    this.add(place.floor, materials.floor, false).name = 'floor'
     this.add(place.rail, materials.wood, false)
-    this.add(buildCase(room, tokens).wood, materials.wood)
+    this.add(buildCase(room, tokens).wood, materials.wood).name = 'bookcase'
     const cart = buildCart(room, this.cart, tokens)
-    this.add(cart.wood, materials.wood)
-    this.add(cart.brass, materials.brass)
-    this.add(cart.rubber, materials.rubber)
+    this.add(cart.wood, materials.wood).name = 'cart'
+    this.add(cart.brass, materials.brass).name = 'cart'
+    this.add(cart.rubber, materials.rubber).name = 'cart'
     this.addSpares('bookcase', buildBoards(room, room.visibleRows, tokens).wood, room.visibleRows)
     this.addSpares('cart', buildCartBoards(room, this.cart.rows, tokens).wood, this.cart.rows)
     const shades = buildFootShades(room, tokens)
@@ -248,12 +257,14 @@ export class Engine {
       this.replace(this.boards)
       this.boardRows = rows
       this.boards = this.add(buildBoards(this.room, rows, tokens).wood, this.materials.shelfWood.bookcase, true, this.contents.bookcase)
+      this.boards.name = 'bookcase boards'
       this.boards.customDepthMaterial = this.materials.shelfShadow.bookcase
     }
     if (this.cart.boards > this.cartRows) {
       this.replace(this.cartBoards)
       this.cartRows = this.cart.boards
       this.cartBoards = this.add(buildCartBoards(this.room, this.cartRows, tokens).wood, this.materials.shelfWood.cart, true, this.contents.cart)
+      this.cartBoards.name = 'cart boards'
       this.cartBoards.customDepthMaterial = this.materials.shelfShadow.cart
     }
   }
@@ -296,8 +307,8 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll } = this.materials
-    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll]) {
+    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt } = this.materials
+    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)
@@ -314,13 +325,15 @@ export class Engine {
     if (this.frames === SHOWN_FRAMES) this.onShown()
     if (this.wasMoving && !this.motor.isHurried) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
-    this.motor.tick(this.wasMoving ? seconds : 1 / 60, this.wasMoving ? seconds * 1000 : 0)
+    const time = this.wasMoving ? seconds : 1 / 60
+    const frameMs = this.wasMoving ? seconds * 1000 : 0
+    if (this.inspect) this.inspect(time, (part) => { this.motor.tick(part, frameMs) })
+    else this.motor.tick(time, frameMs)
     this.wasMoving = this.motor.isMoving
     this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
-    this.objects.desk.setVeiled(this.veil.visible)
     this.pulled.showText(this.renderer.getPixelRatio())
   }
 
@@ -363,16 +376,22 @@ export class Engine {
     const isSame = view === this.deskView
     this.deskView = view
     if (!this.deskPlan || (isSame && !isInstant)) return
-    const { above, shift, back } = this.deskPlan
+    const { above, shift, back, sitDown } = this.deskPlan
     const isDrawer = view === 'drawer'
-    this.rig.look(view === 'library' ? null : this.room.width / 2, above[view] - above.library, isDrawer ? shift : 0, isDrawer ? back : 0, isInstant)
+    // Above the desk, the camera is where the plan wants it. A part of the way is a motion of the desk itself.
+    const rise = view === 'library' ? 0 : view === 'desk' ? -sitDown : above.drawer - above.library
+    const lift = above.library + rise - above[view]
+    this.rig.look({ isDesk: view !== 'library', rise, lift, shift: isDrawer ? shift : 0, back: isDrawer ? back : 0 }, isInstant)
   }
 
   /** The desk belongs to the place of the reader, so it is always at the same distance from the camera. */
   private placeDesk() {
     if (!this.deskPlan) return
-    const { y, distance } = this.rig.view
-    this.objects.desk.place(y - this.deskPlan.above.library, distance - this.deskPlan.distance - this.rig.leanedBack)
+    const { x, y, distance } = this.rig.view
+    const { desk } = this.objects
+    desk.place(x, y - this.deskPlan.above.library + this.rig.deskLift, distance - this.deskPlan.distance - this.rig.leanedBack)
+    this.floorEnd.constant = desk.edge === null ? FAR : desk.group.position.z
+    this.papers.cutBelow(desk.edge)
     this.placeFocusLine()
   }
 
@@ -384,6 +403,7 @@ export class Engine {
     if (this.absence.target > 0 === isAway) return
     if (isAway) {
       this.isStale = true
+      this.field.sinkAll()
       // A book in the hand goes to its place first.
       if (this.view?.heldItemId) this.arrange(Object.create(this.view, { heldItemId: { value: null } }) as BookcaseView)
       // A case without shelves gets the empty boards from below.
@@ -399,7 +419,10 @@ export class Engine {
     const isMoving = this.absence.step(seconds)
     for (const { mesh } of this.spares) mesh.visible = this.absence.value > 0
     for (const area of AREAS) this.applyScroll(area)
-    if (!isMoving && this.absence.value === 1) this.forgetReader()
+    const isGone = !isMoving && this.absence.value === 1
+    // A book that is still on its way finishes it.
+    if (isGone && this.field.isFlying) return true
+    if (isGone) this.forgetReader()
     return isMoving
   }
 
@@ -457,7 +480,6 @@ export class Engine {
     if (this.density === 0) return
     this.showEmptyShelves(false)
     const { room } = this
-    const before = this.plan.sections.map(({ row }) => row.id)
     this.plan = planShelving(view, room)
     this.cart = planCart(view.cart.boards, room, tokens)
     this.buildBoards()
@@ -476,16 +498,12 @@ export class Engine {
     this.travels.bookcase.setLimit(room.row, this.plan.rows - room.visibleRows)
     this.travels.cart.setLimit(room.row, this.cart.boards - this.cart.rows)
     for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
-    const tidyUp = view.lastTidyUp
-    const isTidy = tidyUp !== null && tidyUp !== undefined && tidyUp.number !== this.tidyUps
-    this.tidyUps = tidyUp?.number ?? 0
     this.field.arrange(
       {
         boards,
         openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
         heldId: view.heldItemId ?? null,
-        tidyRow: isTidy ? tidyUp.shelfId : null,
-        hasOtherShelves: before.length > 0 && isOtherOrder(before, this.plan.sections.map(({ row }) => row.id)),
+        dustedAt: this.objects.duster.passesAt,
       },
       this.density,
     )
@@ -559,7 +577,11 @@ export class Engine {
   /** The next change of the library removes the book, and the crate gets it. */
   give(itemId: string) {
     const place = this.field.lastPlaceOf(itemId)
-    if (place) this.field.give(place, this.objects.crate.poseOf(place.book))
+    if (!place) return
+    const { crate } = this.objects
+    const { pose, leaving } = crate.placeFor(place.book, this.field.inCrate.filter((book) => book.itemId !== itemId))
+    for (const each of leaving) this.field.sink(each, true)
+    this.field.give(place, pose, crate.rim)
   }
 
   open(book: BookView) {
@@ -644,6 +666,12 @@ export class Engine {
       if (size) size.value = [width, height]
     }
     return hotspot?.box ?? null
+  }
+
+  /** For the tests: the place of the line around the object with the focus. */
+  get focusMark() {
+    const { visible, position, scale } = this.focusLine
+    return visible ? { left: position.x - scale.x / 2, bottom: position.y - scale.y / 2, z: position.z, width: scale.x, height: scale.y } : null
   }
 
   /** A point of the room on the window, in CSS pixels, and the pixels for one millimeter there. */
@@ -737,11 +765,6 @@ export class Engine {
     this.materials.dispose()
     this.motor.dispose()
   }
-}
-
-/** The shelves changed their places. A new shelf at the end changes no place. */
-function isOtherOrder(before: readonly string[], now: readonly string[]): boolean {
-  return before.some((id, index) => now[index] !== id)
 }
 
 const VEIL_Z = 96

@@ -87,8 +87,25 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
+    /** The papers of the desk have only the light of the desk, as the wood beside them. */
+    deskCard: createSolidMaterial(
+      { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
+    ),
+    /** The plate with the engraved words. */
+    deskPlate: createSolidMaterial(
+      { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'] * 0.6, roughness: tokens['material.brass.roughness'] * 1.5, normalMap: surfaces.brass.normal },
+      { detail: surfaces.brass.detail, tile: surfaces.brass.tile, hasPictures: true },
+    ),
+    deskFelt: new MeshStandardMaterial({ color: new Color(tokens['color.ribbon.dropped']).multiplyScalar(0.62), roughness: 1, normalMap: surfaces.cloth.normal, normalScale: new Vector2(1.4, 1.4) }),
+    bellCard: paper(),
     slip: createSolidMaterial(
       { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
+    ),
+    /** The slip is far in front of the shelves, where the lamp is weak. It looks as light as the other papers. */
+    nearSlip: createSolidMaterial(
+      { color: new Color(tokens['color.paper.slip']).multiplyScalar(3), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
     crateTag: paper(),
