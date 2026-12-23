@@ -460,7 +460,10 @@ export class BookField {
     }
     this.fitRows(rows, seconds)
     for (const [actor, state] of states) {
-      if (state === 'rest') this.moving.delete(actor)
+      if (state === 'rest') {
+        actor.rememberPlace()
+        this.moving.delete(actor)
+      }
       if (state === 'landed') this.land(actor)
       if (state === 'given') this.onGiven(actor.weight)
       const isHidden = state !== 'moving' && !this.boards.isNearView(actor.place) && !this.isBusy(actor)

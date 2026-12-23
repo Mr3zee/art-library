@@ -460,6 +460,11 @@ export class Actor {
     return isMoving || isSwinging ? 'moving' : 'rest'
   }
 
+  /** The next motion starts where the book is now. With calm motion, the last step was a jump. */
+  rememberPlace() {
+    this.before = { x: this.x.value, lean: this.lean.value }
+  }
+
   /** The book in its row, for the check of the space beside it. */
   get rowBook(): RowBook {
     const { thicknessMm: thickness, heightMm: height } = this.place.book
