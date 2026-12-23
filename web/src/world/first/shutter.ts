@@ -5,6 +5,8 @@ import { ABOVE, BANDS, placeCloth } from './roll.ts'
 
 /** The knob comes near its end before the shutter starts. */
 const LIFT_DELAY_MS = 180
+/** The part of a fast lift in which the knob comes to its end. */
+const KNOB_SHARE = 0.6
 /** Before the lift, the shutter goes down a little. */
 const DIP = 5
 /** The shadow of the rail. */
@@ -52,16 +54,25 @@ export async function openShutter(hasRoom: boolean): Promise<void> {
   const root = findShutter()
   if (!root || root.dataset['phase'] === 'open') return
   root.dataset['phase'] = 'open'
-  const motion = hasRoom && !prefersReducedMotion() ? lift(root, isFastLoad(performance.now(), firstPaint())) : [root.animate({ opacity: [1, 0] }, { duration: tokens['motion.fade'], fill: 'forwards' })]
   progress.finish()
+  const motion = hasRoom && !prefersReducedMotion() ? lift(root, isFastLoad(performance.now(), firstPaint())) : [root.animate({ opacity: [1, 0] }, { duration: tokens['motion.fade'], fill: 'forwards' })]
   await Promise.allSettled(motion.map(({ finished }) => finished))
   root.remove()
 }
 
 const firstPaint = () => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null
 
+/** The knob is on its way to the end. It goes the whole way before the shutter is gone. */
+function hurry(root: HTMLElement) {
+  for (const motion of root.getAnimations({ subtree: true })) {
+    if (!(motion instanceof CSSTransition)) continue
+    const left = Number(motion.effect?.getComputedTiming().endTime ?? 0) - Number(motion.currentTime ?? 0)
+    motion.playbackRate = Math.max(1, left / (tokens['motion.shutter-fast'] * KNOB_SHARE))
+  }
+}
+
 function lift(root: HTMLElement, isFast: boolean): Animation[] {
-  root.dataset['lift'] = isFast ? 'fast' : 'full'
+  if (isFast) hurry(root)
   const cloths = [...root.querySelectorAll<HTMLElement>('.first-cloth')]
   // The plate and the rail go around the drum too.
   const things = [...(cloths[0]?.children ?? [])].slice(1)

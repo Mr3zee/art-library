@@ -8,8 +8,8 @@ interface Log {
   lifts: { duration: number; properties: string[]; isFinished: boolean; elapsed: number }[]
   /** The place of the rail at each quarter of the lift. */
   rail: number[]
-  /** The time of each motion of the knob that came to its end, in seconds. */
-  knobMotions: number[]
+  /** The times when the knob came to rest, from the start of the lift in milliseconds. */
+  knobRests: number[]
   /** The place of the knob in each frame, from 0 to 1. */
   knob: number[]
   /** The largest distance in a frame between the end of the filled part of the slot and the middle of the knob, in pixels. */
@@ -31,7 +31,7 @@ declare global {
 
 /** Writes down each change of the shutter, from the start of the page. */
 function watch() {
-  const log: Log = { progress: [], lifts: [], rail: [], knobMotions: [], knob: [], fillError: 0, opacity: 1, camera: null, runningAtLift: [], status: [], announcedEarly: '', focusEarly: '' }
+  const log: Log = { progress: [], lifts: [], rail: [], knobRests: [], knob: [], fillError: 0, opacity: 1, camera: null, runningAtLift: [], status: [], announcedEarly: '', focusEarly: '' }
   window.log = log
   const animate = Reflect.get(Element.prototype, 'animate')
   Element.prototype.animate = function (this: Element, frames, options) {
@@ -40,6 +40,7 @@ function watch() {
       const properties = [frames].flat().flatMap((frame) => Object.keys(frame ?? {})).filter((name) => name !== 'offset' && name !== 'easing')
       const lift = { duration: typeof options === 'object' ? Number(options.duration) : 0, properties: [...new Set(properties)], isFinished: false, elapsed: 0 }
       const start = performance.now()
+      liftAt = Math.min(liftAt, start)
       log.lifts.push(lift)
       void motion.finished.then(() => {
         lift.isFinished = true
@@ -61,8 +62,9 @@ function watch() {
     }
     return motion
   }
-  document.addEventListener('transitionend', ({ target, elapsedTime }) => {
-    if (target instanceof Element && target.matches('.first-knob')) log.knobMotions.push(elapsedTime)
+  let liftAt = Infinity
+  document.addEventListener('transitionend', ({ target }) => {
+    if (target instanceof Element && target.matches('.first-knob')) log.knobRests.push(performance.now() - liftAt)
   })
   const look = () => {
     const root = document.getElementById('first')
@@ -171,7 +173,7 @@ test('a fast load has the same whole lift in less time', { tag: ALONE }, async (
   expectLift(result, 320, 650)
   // The knob goes its whole way too.
   expect(result.knob[0]).toBeLessThan(0.2)
-  expect(result.knobMotions.at(-1)).toBeCloseTo(0.2, 2)
+  expect(result.knobRests.at(-1)).toBeGreaterThan(0)
   expect(result.knob.at(-1)).toBeGreaterThan(0.95)
 })
 

@@ -108,8 +108,7 @@ function styles(tokens: Tokens): string {
     @keyframes first-breath { from { opacity: 0.45; } to { opacity: 1; } }
     html[data-motion='full'] #first:not([data-phase='failed']) .first-leaks > i { animation: first-breath 2.8s ease-in-out infinite alternate; }
     html[data-motion='full'] .first-leaks { transition: opacity 0.8s, clip-path 0.7s ease-out; }
-    html[data-motion='full'] :is(.first-knob, .first-fill) { transition: transform 0.6s cubic-bezier(0.35, 0, 0.2, 1); }
-    html[data-motion='full'] [data-lift='fast'] :is(.first-knob, .first-fill, .first-leaks) { transition-duration: 0.2s; }`
+    html[data-motion='full'] :is(.first-knob, .first-fill) { transition: transform 0.6s cubic-bezier(0.35, 0, 0.2, 1); }`
 }
 
 /** The light comes up from the rail, slat by slat. Without progress, all gaps are dark. */

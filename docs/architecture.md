@@ -289,7 +289,7 @@ The gateway sends the header `Content-Security-Policy` with each response:
 | Response | Policy |
 |---|---|
 | API | Loads nothing |
-| Web app | Scripts, fonts, and requests only from the gateway. Images also from `data:` and `blob:`, because the app draws its textures. Styles also from a `<style>` element, because the app creates one with the variables of the design. No `style` attributes in HTML. |
+| Web app | Scripts, fonts, and requests only from the gateway. Images also from `data:` and `blob:`, because the app draws its textures and the first picture of the page has its wood in the page. Styles also from a `<style>` element, because the page has one for its first picture, and the app creates one with the variables of the design. No `style` attributes in HTML. |
 
 - A script can still set the styles of an element, as React does.
 - An image from another site doesn't load. The covers come from the gateway. A build with demo data shows no covers when
