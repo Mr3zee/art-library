@@ -276,6 +276,9 @@ const TIRE = [[0.5, -0.2], [0.62, -0.27], [0.76, -0.26], [0.79, -0.22], [0.83, -
 const HUB = [[0.54, 0], [0.54, 0.24], [0.5, 0.29], [0.45, 0.26], [0.4, 0.16], [0.26, 0.15], [0.2, 0.24], [0, 0.26]] as const
 
 /** The library cart: two posts at each side, rails of brass, and casters with rubber tires. */
+/** The posts of the cart end this far above the books. The rail between them is above the books too, so a high book comes out under it. */
+export const CART_POST_MM = 20
+
 export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   const wood = new SolidBuilder()
   const brass = new SolidBuilder()
@@ -285,8 +288,7 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   const depth = tokens['size.board-depth']
   const radius = tokens['size.caster'] / 2
   const low = floor + tokens['size.caster'] * CASTER_HEIGHT - 2
-  // The posts end above the last board. They hold the rail.
-  const top = plan.top + 5
+  const top = plan.top + CART_POST_MM
 
   for (const { x, z } of wheelsOf(room, tokens)) {
     // The tire touches the floor.
@@ -312,9 +314,11 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
       wood.block({ x, y: low, z, width: post, height: top - low, depth: post, bevel: 2, grain: 'y', seed: 401 + Math.round(x + z) })
       // Brass at both ends of a post, and a turned ball on it.
       for (const [y, rim] of [[low - 0.2, 7], [top - 9, 0]] as const) {
-        brass.block({ x: x - 0.7, y, z: z - 0.7, width: post + 1.4, height: 9, depth: post + 1.4, bevel: 1.7, grain: 'x', seed: 7, crown: 0.24 })
+        // The inner side is flat, because the boards with their books travel past it.
+        const outside = (width: number) => ({ x: x === cart.left ? x - width : x, width: post + width })
+        brass.block({ ...outside(0.7), y, z: z - 0.7, height: 9, depth: post + 1.4, bevel: 1.7, grain: 'x', seed: 7, crown: 0.24 })
         // The rolled rim where the cap ends on the wood.
-        brass.block({ x: x - 1.5, y: y + rim, z: z - 1.5, width: post + 3, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
+        brass.block({ ...outside(1.5), y: y + rim, z: z - 1.5, height: 2.2, depth: post + 3, bevel: 1, grain: 'x', seed: 8, crown: 0.24 })
       }
       brass.add(turned([[0, 0], [5.8, 0], [5.6, 1.2], [2.8, 2], [2.3, 2.8], [2.8, 3.6], [4.6, 5], [5.5, 7.4], [5, 10], [3, 12.2], [0, 13]], 32), at(x + post / 2, top, z + post / 2))
     }

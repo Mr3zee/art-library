@@ -1,7 +1,7 @@
 import { Box3, BufferAttribute, Group, Mesh, PlaneGeometry, SphereGeometry, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addFrame, addScrew, at } from './furniture.ts'
+import { addFrame, addScrew, at, CART_POST_MM } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
@@ -19,7 +19,7 @@ const REFUSAL = 'You have read this book. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
 /** The length of the pins between the sign and the upper rail of the cart. */
 const PIN = 14
-/** The sign comes near to the reader when it has something to say. */
+/** The sign comes near to the reader when it has something to say. It stays above the books that go to the cart, and behind the ones that come across the room. */
 const NEAR = { scale: 1.9, z: 60 }
 
 /** The sign of the cart. Its back says why the cart doesn't take a book. */
@@ -39,7 +39,7 @@ export class CartSign implements Body {
   constructor({ materials, room, cart, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.sign
-    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + 5 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
+    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + CART_POST_MM + SIGN.height / 2, -tokens['size.cart-post'] / 2)
     this.group.position.copy(this.rest)
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
@@ -97,7 +97,7 @@ export class CartSign implements Body {
     const isComing = this.near.step(seconds)
     this.board.rotation.x = this.turn.value
     this.group.scale.setScalar(1 + (NEAR.scale - 1) * this.near.value)
-    this.group.position.set(this.rest.x, this.rest.y - 12 * this.near.value, this.rest.z + NEAR.z * this.near.value)
+    this.group.position.set(this.rest.x, this.rest.y, this.rest.z + NEAR.z * this.near.value)
     this.onMove()
     return isTurning || isComing
   }

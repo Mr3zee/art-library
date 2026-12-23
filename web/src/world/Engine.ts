@@ -86,6 +86,10 @@ export class Engine {
   cart: CartPlan
   plan: Shelving = { sections: [], ends: [], rows: 0 }
   private view: BookcaseView | null = null
+  /** The next states of the library. They wait until the motions before them end. */
+  private readonly next: BookcaseView[] = []
+  /** The reader wants this book. It waits until its board has its last state. */
+  private wanted: BookView | null = null
   private items: readonly Item[] = []
   private hovered: Item | null = null
   private focusedItem: string | null = null
@@ -160,7 +164,15 @@ export class Engine {
       }
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
-    this.objects.duster.frontOf = () => this.field.front
+    const { duster, doors } = this.objects
+    duster.frontOf = () => this.field.front
+    duster.isHookFree = () => !this.field.isInUse(room.duster.x - HOOK_MM, room.duster.x + HOOK_MM)
+    doors.canClose = () => this.field.isFrontFree
+    this.field.isWayFree = (depth, isGroup) => !doors.isTurning && (depth === 0 || duster.makeWay(depth, isGroup))
+    this.field.onHiddenDrop = ({ area, board }) => {
+      this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
+    }
+    for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
       body.group.name = name
       body.onMove = changed
@@ -297,14 +309,22 @@ export class Engine {
     // The time since the last frame is long after a rest.
     const time = this.wasMoving ? seconds : 1 / 60
     const frameMs = this.wasMoving ? seconds * 1000 : 0
-    if (this.inspect) this.inspect(time, (part) => { this.motor.tick(part, frameMs) })
-    else this.motor.tick(time, frameMs)
+    if (this.inspect) this.inspect(time, (part) => { this.move(part, frameMs) })
+    else this.move(time, frameMs)
     this.wasMoving = this.motor.isMoving
     this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
+  }
+
+  private move(seconds: number, frameMs: number) {
+    this.motor.tick(seconds, frameMs)
+    this.objects.doors.check()
+    this.objects.duster.check()
+    if (this.next.length > 0) this.takeNext()
+    if (this.wanted && this.canPullOut(this.wanted)) this.pullOut(this.wanted)
   }
 
   /** Sets the listeners for the ends of the motions. */
@@ -356,25 +376,43 @@ export class Engine {
     if (this.view) this.arrange(this.view)
   }
 
+  /** Shows a new state of the library. It waits when a motion that is on its way is in the way of a new one. */
   arrange(view: BookcaseView) {
     this.view = view
     if (this.density === 0) return
+    const last = this.next.at(-1)
+    // Only the last place of a book in the hand counts. Each other action has its own motion.
+    if (last?.heldItemId && last.heldItemId === view.heldItemId) this.next.pop()
+    this.next.push(view)
+    this.takeNext()
+  }
+
+  private takeNext() {
+    while (this.next[0] && this.show(this.next[0])) this.next.shift()
+    this.field.isInHurry = this.next.length > 0
+  }
+
+  /** @returns `false` when the state must wait */
+  private show(view: BookcaseView): boolean {
     const { room } = this
-    this.plan = planShelving(view, room)
-    this.cart = planCart(view.cart.boards, room, tokens)
-    this.buildBoards()
-    this.objects.labels.arrange(this.plan.sections, view.shelves, this.density)
-    this.objects.doors.arrange(this.plan.ends, this.plan.rows)
+    const plan = planShelving(view, room)
     const boards: Record<Area, Place[][]> = { bookcase: [], cart: [] }
     const put = (place: Place) => {
       ;(boards[place.area][place.board] ??= []).push(place)
     }
-    for (const { row, bay, start } of this.plan.sections) {
+    for (const { row, bay, start } of plan.sections) {
       const left = room.bays[bay]?.left ?? 0
       for (const placed of row.books) put({ book: placed.book, placed, row: row.id, area: 'bookcase', board: start + placed.board, x: left + placed.offsetMm })
     }
     for (const placed of view.cart.books) put({ book: placed.book, placed, row: view.cart.id, area: 'cart', board: placed.board, x: room.cart.boardLeft + placed.offsetMm })
     for (const area of AREAS) boards[area] = Array.from(boards[area], (places: Place[] | undefined) => places ?? [])
+    const heldId = view.heldItemId ?? null
+    if (!this.field.canArrange({ boards, heldId })) return false
+    this.plan = plan
+    this.cart = planCart(view.cart.boards, room, tokens)
+    this.buildBoards()
+    this.objects.labels.arrange(this.plan.sections, view.shelves, this.density)
+    this.objects.doors.arrange(this.plan.ends, this.plan.rows)
     this.travels.bookcase.setLimit(room.row, this.plan.rows - room.visibleRows)
     this.travels.cart.setLimit(room.row, this.cart.boards - this.cart.rows)
     for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
@@ -382,12 +420,16 @@ export class Engine {
       {
         boards,
         openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
-        heldId: view.heldItemId ?? null,
+        heldId,
         dustedAt: this.objects.duster.passesAt,
       },
       this.density,
     )
     this.pulled.place()
+    if (this.waitingId !== null) this.holdInFront(this.waitingId)
+    // The pointer went on while its book was still in the row.
+    this.onShift()
+    return true
   }
 
   /** Holds the book of the keyboard in front of its place, or `null` when the pointer has it. */
@@ -462,8 +504,31 @@ export class Engine {
   }
 
   open(book: BookView) {
+    if (this.pulled.awayId === book.itemId || this.canPullOut(book)) this.pullOut(book)
+    else this.wanted = book
+  }
+
+  /** The book stands at its place, and its board is in the view and doesn't move. */
+  private canPullOut({ itemId }: BookView): boolean {
+    const place = this.field.placeOf(itemId)
+    if (this.next.length > 0 || !this.field.isOnBoard(itemId)) return false
+    if (!place) return true
+    this.travels[place.area].reveal(place.board, place.area === 'cart' ? this.cart.rows : this.room.visibleRows)
+    return !this.travels[place.area].isMoving
+  }
+
+  private pullOut(book: BookView) {
+    this.wanted = null
     // The spine has its text only under the object that is on the board.
     this.pulled.open(this.field.bookOf(book.itemId) ?? book)
+  }
+
+  /** The reader puts the open book back. */
+  close() {
+    const { wanted } = this
+    this.wanted = null
+    if (wanted) this.pulled.onReturned(wanted.itemId)
+    else this.pulled.close()
   }
 
   private aim(x: number, y: number) {
@@ -639,6 +704,8 @@ export class Engine {
 }
 
 const VEIL_Z = 96
+/** The duster on its hook takes this much space to each side. */
+const HOOK_MM = 40
 
 /** A wall of shade in front of the furniture, and a part that lies on the floor in front of it. */
 function createVeil(room: Room): BufferGeometry {

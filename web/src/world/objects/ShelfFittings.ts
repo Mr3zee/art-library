@@ -262,6 +262,8 @@ interface Cabinet {
   /** From 0 for closed doors to 1 for open ones. */
   open: Spring
   isLeaving: boolean
+  /** The doors stay open until no book is where they turn. */
+  isWaiting: boolean
 }
 
 /** Pairs of doors close the free space below the last shelf of a bay. They open when a shelf needs the space. */
@@ -275,6 +277,8 @@ export class CabinetDoors implements Body {
   private readonly motor: Motor
   private hasPlan = false
   onMove: () => void = () => undefined
+  /** No book is where the doors turn. */
+  canClose: () => boolean = () => true
 
   constructor({ materials, room, motor }: BodyParts) {
     this.room = room
@@ -289,7 +293,7 @@ export class CabinetDoors implements Body {
 
   /** @param ends the first free board of each bay @param rows the number of the boards of the highest bay */
   arrange(ends: readonly number[], rows: number) {
-    const wanted = new Map<string, Omit<Cabinet, 'open' | 'isLeaving'>>()
+    const wanted = new Map<string, Omit<Cabinet, 'open' | 'isLeaving' | 'isWaiting'>>()
     for (const [bay, end] of ends.entries()) {
       for (let board = rows; board > end; board -= 2) {
         // From the bottom, so doors that stay don't change.
@@ -302,6 +306,7 @@ export class CabinetDoors implements Body {
       if (next) Object.assign(cabinet, next)
       else {
         cabinet.isLeaving = true
+        cabinet.isWaiting = false
         cabinet.open.aim(1)
       }
       if (next) wanted.delete(key)
@@ -309,9 +314,21 @@ export class CabinetDoors implements Body {
     for (const [key, cabinet] of wanted) {
       const open = new Spring(this.hasPlan ? 1 : 0, 0.002, { duration: tokens['motion.turn'] / 1000, bounce: 0 })
       open.aim(0)
-      this.cabinets.set(key, { ...cabinet, open, isLeaving: false })
+      this.cabinets.set(key, { ...cabinet, open, isLeaving: false, isWaiting: this.hasPlan })
     }
     this.hasPlan = true
+    this.motor.start(this.step)
+  }
+
+  /** A door turns in front of the shelves. */
+  get isTurning(): boolean {
+    return [...this.cabinets.values()].some(({ open, isWaiting }) => !isWaiting && !open.isAtRest)
+  }
+
+  /** Doors wait to close. */
+  check() {
+    if (![...this.cabinets.values()].some(({ isWaiting }) => isWaiting) || !this.canClose()) return
+    for (const cabinet of this.cabinets.values()) cabinet.isWaiting = false
     this.motor.start(this.step)
   }
 
@@ -321,7 +338,7 @@ export class CabinetDoors implements Body {
     const matrix = new Matrix4()
     const turn = new Matrix4()
     for (const [key, cabinet] of this.cabinets) {
-      isMoving = cabinet.open.step(seconds) || isMoving
+      if (!cabinet.isWaiting) isMoving = cabinet.open.step(seconds) || isMoving
       if (cabinet.isLeaving && cabinet.open.value > 0.99) {
         this.cabinets.delete(key)
         continue

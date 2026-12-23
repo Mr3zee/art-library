@@ -6,6 +6,7 @@ import type { Materials } from '../materials/materials.ts'
 import { PaperLayer } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
+import { SLIP_Z } from './slipRect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { useKept } from './useKept.ts'
 
@@ -24,8 +25,6 @@ interface UndoSlipProps {
 }
 
 const UNIT = tokens['size.slip-grain']
-/** In front of the open book with its papers, and of the last lane where a hand moves a book. */
-const SLIP_Z = 1180
 
 /** One slip of paper for everything that the user can take back, and for the problems. */
 export function UndoSlip({ engine, note, rect, onUndo, onLeave }: UndoSlipProps) {

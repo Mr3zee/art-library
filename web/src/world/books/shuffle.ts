@@ -15,8 +15,6 @@ export interface Mover {
   thickness: number
   height: number
   width: number
-  /** The book is in front of the shelf already, because a new action came during the last one. */
-  isOut: boolean
 }
 
 /** The way of one book in the time of the shuffle, in seconds. */
@@ -60,8 +58,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
   const lanes = colorLanes(movers)
   const count = Math.max(0, ...lanes) + 1
   const depth = Math.max(0, ...movers.map(({ width }) => width)) + BETWEEN_MM
-  const isOut = movers.some((mover) => mover.isOut)
-  const size = isOut || count <= MAX_LANES ? count : MAX_LANES - 1
+  const size = count <= MAX_LANES ? count : MAX_LANES - 1
   const rounds = Math.ceil(count / size)
   const [out, across] = SECONDS[Math.min(rounds, SECONDS.length) - 1] ?? SECONDS[0]
   const start = Math.max(0, ...movers.map(delayOf))
@@ -100,12 +97,11 @@ export function moveOnTrack(pose: Pose, from: Pose, to: Pose, track: Track, { ou
   return time >= track.inAt
 }
 
-/** The first free lane for each book. A book that is in front of another one gets a lane in front of it. */
+/** The first free lane for each book. */
 function colorLanes(movers: readonly Mover[]): number[] {
   const order = movers.map((_, index) => index).sort((a, b) => {
     const [first, second] = [movers[a], movers[b]]
     if (!first || !second) return 0
-    if (first.isOut || second.isOut) return first.from.z - second.from.z
     return second.from.y - first.from.y || first.from.x - second.from.x
   })
   const colors = movers.map(() => -1)
@@ -114,10 +110,6 @@ function colorLanes(movers: readonly Mover[]): number[] {
     const mover = movers[index]
     if (!mover) continue
     let lane = 0
-    colors.forEach((color, other) => {
-      const behind = movers[other]
-      if (color >= lane && behind && (mover.isOut || behind.isOut) && overlaps(mover, behind, mover.from, behind.from)) lane = color + 1
-    })
     while (lanes[lane]?.some((other) => meets(mover, movers[other]))) lane++
     ;(lanes[lane] ??= []).push(index)
     colors[index] = lane
@@ -138,11 +130,6 @@ function frame({ thickness, height, width }: Mover, { x, y, lean, yaw }: Pose) {
     width: (thickness * cosine + height * Math.abs(sine)) / 2 + beside,
     height: (thickness * Math.abs(sine) + height * cosine) / 2,
   }
-}
-
-function overlaps(first: Mover, second: Mover, a: Pose, b: Pose): boolean {
-  const [one, two] = [frame(first, a), frame(second, b)]
-  return Math.abs(one.x - two.x) < one.width + two.width - SLACK_MM && Math.abs(one.y - two.y) < one.height + two.height - SLACK_MM
 }
 
 /** Two books in one lane would touch on their ways. Both move with the same share of their ways at each time. */

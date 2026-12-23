@@ -48,6 +48,8 @@ export class Travel {
   /** Called when a shelf passes the edge of the case, and when the shelves come to rest. */
   onPass: () => void = () => undefined
   onStop: () => void = () => undefined
+  /** The shelves stay where they are while a book from the hand goes in. */
+  isHeld: () => boolean = () => false
 
   /** @param seconds the time of a step to the next shelf */
   constructor(motor: Motor, seconds: number, onMove: () => void) {
@@ -202,6 +204,7 @@ export class Travel {
   }
 
   private readonly step = (seconds: number): boolean => {
+    if (!this.finger && this.spring.velocity === 0 && this.isHeld()) return true
     if (this.pull !== 0) {
       // A small pull is slow, and the end of the lever is fast.
       const speed = this.pull * Math.abs(this.pull) * FULL_SPEED * this.row

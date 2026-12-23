@@ -3,6 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { Spring } from '../springs.ts'
 import { bindingOf, depthOf, weightOf } from './bookStyle.ts'
+import type { Opening } from './Boards.ts'
 import type { Binding } from './caseGeometry.ts'
 import { createPose, mixPose, smooth, type Pose } from './pose.ts'
 import type { RowBook } from './rowSpace.ts'
@@ -24,13 +25,14 @@ export interface Place {
 }
 
 /**
- * What a book must wait for before a part of its way: `start` is the book of the reader, `column` is a book that passes in
- * front of this one, `side` is a book in a lane behind the one of this book, `gap` is the free space on the board, and `crate` is the free space in the crate.
+ * What a book must wait for before a part of its way: `column` is a book that passes in front of this one, `side` is a book
+ * in a lane behind the one of this book, `gap` is the free space on the board, and `crate` is the free space in the crate.
+ * No wait has a time limit. `BookField.canArrange` lets an action start only when each of its waits ends.
  */
-export type Gate = 'start' | 'column' | 'side' | 'gap' | 'crate'
+export type Gate = 'column' | 'side' | 'gap' | 'crate'
 
-/** Tells a flying book whether its way is free. `sleep` is a wait for the user, so it has no limit and needs no frames. */
-export type IsOpen = (actor: Actor, gate: Gate) => 'open' | 'wait' | 'sleep'
+/** Tells a flying book whether its way is free. */
+export type IsOpen = (actor: Actor, gate: Gate) => boolean
 
 /**
  * One straight part of a way. `lane` comes straight to the front, `front` goes in front of the gap, and `in` goes straight
@@ -52,7 +54,6 @@ interface Flight {
   /** The start of the current leg, or `null` before the leg starts. */
   from: Pose | null
   time: number
-  waited: number
   delay: number
 }
 
@@ -61,10 +62,7 @@ export interface RunningShuffle extends Shuffle {
   lanes: number
   /** The time since the start, in seconds. */
   time: number
-  waited: number
   order: number
-  /** It waits for the book of the reader, so it needs no frames. */
-  isAsleep: boolean
 }
 
 /** The way of a book that changes its place together with other books. */
@@ -84,10 +82,6 @@ const HAND_YAW = -24 * RADIANS
 export const OUT_MM = 12
 /** The last millimeters on a board are a fall, when the board above leaves space for it. */
 const FALL_MM = 4
-/** In millimeters for one second. */
-const GIVE_WAY_SPEED = 1800
-/** A book that waits longer goes on, so no mistake can stop it forever. */
-const MAX_WAIT = 10
 /** The depth of a lane for a single book. A book in the hand swings, so it needs more than its own width. */
 export const LANE_MM = tokens['size.board-depth'] + 2
 /** A head that swings back could touch a book in the lane behind. */
@@ -132,8 +126,6 @@ export class Actor {
   tipLimit = Infinity
   /** The time of the book in the crate is over before it is in it. */
   mustSink = false
-  /** The book makes room for one behind it, so it waits further out. */
-  isGivingWay = false
   /** A later action waits for an earlier one. */
   order = 0
   /** The width that the graphics card draws. A very wide book touches the back of the bookcase. */
@@ -142,7 +134,6 @@ export class Actor {
   private flight: Flight | null = null
   private ride: Ride | null = null
   private before = { x: 0, lean: 0 }
-  private blocked = 0
   private lastX = 0
   private speed = 0
   private readonly goal = createPose()
@@ -150,6 +141,8 @@ export class Actor {
   private crateTop = 0
   /** The place in the crate. */
   private readonly crate = createPose()
+  /** The part of the furniture where the boards are visible. A single book in front of the shelf stays inside of it. */
+  opening: Opening = { top: Infinity, bottom: -Infinity }
 
   /** @param space the height between two boards */
   constructor(place: Place, floor: number, space: number) {
@@ -282,11 +275,10 @@ export class Actor {
   private start(kind: FlightKind, legs: Leg[], delay = 0) {
     this.mode = 'flight'
     this.isCut = false
-    this.isGivingWay = false
     this.ride = null
     // A heavy book is slower.
     const slower = 0.85 + this.weight * tokens['motion.weight'] * 0.5
-    this.flight = { kind, legs: legs.map((leg) => ({ ...leg, seconds: prefersReducedMotion() ? 0 : leg.seconds * slower })), from: null, time: 0, waited: 0, delay }
+    this.flight = { kind, legs: legs.map((leg) => ({ ...leg, seconds: prefersReducedMotion() ? 0 : leg.seconds * slower })), from: null, time: 0, delay }
   }
 
   /** The time to go across the room, in seconds. */
@@ -295,9 +287,9 @@ export class Actor {
   }
 
   /** The way to the lane of the book. A book that is there already needs no time. */
-  private toLane(): Leg[] {
+  private toLane(gate?: Gate): Leg[] {
     const distance = this.laneZ - this.pose.z
-    return distance > 4 ? [{ name: 'lane', seconds: 0.12 + distance / 2200, gate: 'column' }] : []
+    return distance > 4 ? [{ name: 'lane', seconds: 0.12 + distance / 2200, ...(gate && { gate }) }] : []
   }
 
   /** Sends the book from the hand or from the crate to its place. A new flight starts where the book is now. */
@@ -305,22 +297,26 @@ export class Actor {
     this.mustSink = false
     const goal = this.goalAt(floor)
     this.start('drop', [
-      ...(this.isAtCrate ? [{ name: 'lift', seconds: 0.26, gate: 'start' } as const] : []),
+      ...(this.isAtCrate ? [{ name: 'lift', seconds: 0.26 } as const] : []),
       ...this.toLane(),
       { name: 'front', seconds: this.secondsTo(goal.x, goal.y) },
       { name: 'in', seconds: IN_SECONDS + 0.06, gate: 'gap' },
     ])
   }
 
-  /** The book comes from the front, for example with a new library. */
-  arrive(floor: number, delay = 0) {
-    Object.assign(this.pose, this.goalAt(floor), { z: FRONT_MM + this.width })
-    this.start('arrive', [{ name: 'in', seconds: IN_SECONDS + 0.2 }], delay)
+  /**
+   * The book comes from the front, for example with a new library.
+   *
+   * @param isLate other books are on the boards already, so it waits in its lane for its gap
+   */
+  arrive(floor: number, delay = 0, isLate = false) {
+    Object.assign(this.pose, this.goalAt(floor), { z: isLate ? this.laneZ : FRONT_MM + this.width })
+    this.start('arrive', [{ name: 'in', seconds: IN_SECONDS + 0.2, ...(isLate && { gate: 'gap' as const }) }], delay)
   }
 
   /** The book isn't in the library anymore. */
   leave() {
-    this.start('leave', [...this.toLane(), { name: 'away', seconds: 0.4 }])
+    this.start('leave', [...this.toLane('column'), { name: 'away', seconds: 0.4 }])
   }
 
   /** The book goes to its new place together with other ones. */
@@ -366,7 +362,8 @@ export class Actor {
       this.pose.y += distance
       this.handY.value += distance
     }
-    if (this.mode !== 'flight' || this.isGiven) return
+    // A single book in front of the shelves goes to the place where its board is then.
+    if (this.mode !== 'flight' || this.isGiven || this.isBeforeShelf) return
     this.pose.y += distance
     if (this.flight?.from) this.flight.from.y += distance
     if (this.ride) {
@@ -380,20 +377,14 @@ export class Actor {
     return this.ride !== null
   }
 
-  /** A book from the hand is in its lane in front of the shelf, so it can go on together with other books. */
-  get isInFront(): boolean {
-    return this.flight?.kind === 'drop' && !this.isRiding && !this.isGoingIn && this.isInLane
+  /** A single book is out of its row and not on the way into its gap yet. */
+  private get isBeforeShelf(): boolean {
+    return this.flight?.kind === 'drop' && !this.ride && this.isClear && !this.isGoingIn
   }
 
-  /** The book is in front of its gap and waits for it. */
-  get isWaitingForGap(): boolean {
-    return !this.isRiding && this.flight?.legs[0]?.name === 'in' && this.flight.from === null
-  }
-
-  /** The book has its lane and is on the way to it, also when it moved less than a millimeter. */
-  get hasLane(): boolean {
-    if (this.isClear) return false
-    return this.mode === 'hand' ? this.handZ.velocity !== 0 : this.flight?.legs[0]?.name === 'lane' && this.flight.from !== null
+  /** A book from the hand or from the crate that isn't on its board yet. */
+  get isDropping(): boolean {
+    return this.flight?.kind === 'drop' && !this.ride
   }
 
   /** A given book is still on its way to the crate, in front of the shelves. */
@@ -402,9 +393,14 @@ export class Actor {
     return name === 'lane' || name === 'over'
   }
 
-  /** The book must come out of its row, but it can't yet. */
+  /** The book must come out of its row, but it isn't out yet. */
   get isBehind(): boolean {
     return !this.isClear && (this.mode === 'hand' || this.flight?.legs[0]?.name === 'lane')
+  }
+
+  /** The book isn't in the library anymore. It goes to the front and away. */
+  get isGoingAway(): boolean {
+    return this.flight?.kind === 'leave'
   }
 
   /** The book goes straight into its gap. */
@@ -419,9 +415,9 @@ export class Actor {
     return this.mode === 'crate' || leg?.name === 'fall' || leg?.name === 'sink' || leg?.name === 'lift'
   }
 
-  /** The book left the lanes: it is over the crate or in it, or it is almost in its gap. */
+  /** The book left the lanes: it is over the crate or in it, or it is almost in its gap. A book on the way out of the crate has a lane. */
   get isBehindLanes(): boolean {
-    return (this.isAtCrate || this.isGoingIn) && this.pose.z < FRONT_MM + LANE_MM
+    return ((this.isAtCrate && this.flight?.legs[0]?.name !== 'lift') || this.isGoingIn) && this.pose.z < FRONT_MM + LANE_MM
   }
 
   /** Where the way of the book ends: the left end of its foot, seen from the front. */
@@ -496,7 +492,7 @@ export class Actor {
         hasLanded = kind === 'drop' || kind === 'arrive'
         this.settle(floor)
       }
-      isMoving ||= state !== 'asleep'
+      isMoving = true
     }
     const isSwinging = this.stepRibbon(seconds)
     if (hasLanded) return 'landed'
@@ -517,26 +513,19 @@ export class Actor {
     return { x, lean, wantedX: x, wantedLean: lean, thickness, height, isFixed: true }
   }
 
-  /** The books beside this one leave only this space. @returns `false` when the book can't move for a long time */
-  fit({ x, lean }: RowBook, seconds: number, floor: number): boolean {
-    const isFree = x === this.x.value && lean === this.lean.value
-    const isStuck = !isFree && Math.abs(x - this.before.x) < 0.02 && Math.abs(lean - this.before.lean) < 0.0002
-    this.blocked = isStuck ? this.blocked + seconds : 0
-    if (isFree) return true
+  /** The books beside this one leave only this space. */
+  fit({ x, lean }: RowBook, seconds: number, floor: number) {
     if (seconds > 0) {
       if (x !== this.x.value) this.x.hold(x, (x - this.before.x) / seconds)
       if (lean !== this.lean.value) this.lean.hold(lean, (lean - this.before.lean) / seconds)
     }
     this.readShelf(floor)
-    return this.blocked < MAX_WAIT
   }
 
   private stepHand(seconds: number, isOpen: IsOpen): boolean {
     const { pose } = this
-    const wasClear = this.isClear && (this.isInLane || isOpen(this, 'side') === 'open')
-    const isFree = this.isClear || isOpen(this, 'column') === 'open'
-    let isMoving = !isFree
-    if (isFree) isMoving = this.handZ.step(seconds) || isMoving
+    const wasClear = this.isClear && (this.isInLane || isOpen(this, 'side'))
+    let isMoving = this.handZ.step(seconds)
     isMoving = this.handTip.step(seconds) || isMoving
     // In its row, the book can only come straight out.
     if (wasClear) for (const spring of [this.handX, this.handY, this.handYaw, this.handLean]) isMoving = spring.step(seconds) || isMoving
@@ -559,12 +548,11 @@ export class Actor {
     return isMoving
   }
 
-  /** `asleep` is a book that waits for the reader, so it needs no frames. */
-  private stepFlight(seconds: number, floor: number, isOpen: IsOpen): 'moving' | 'over' | 'asleep' {
+  private stepFlight(seconds: number, floor: number, isOpen: IsOpen): 'moving' | 'over' {
     const { flight, ride, pose } = this
     if (!flight) return 'over'
     if (ride) {
-      if (!moveOnTrack(pose, ride.from, ride.to, ride.track, ride.shuffle, ride.shuffle.time)) return ride.shuffle.isAsleep ? 'asleep' : 'moving'
+      if (!moveOnTrack(pose, ride.from, ride.to, ride.track, ride.shuffle, ride.shuffle.time)) return 'moving'
       this.ride = null
       if (ride.isDeparting) return 'over'
       flight.legs = [{ name: 'in', seconds: ride.shuffle.time === Infinity ? 0 : IN_SECONDS, gate: 'gap' }]
@@ -574,16 +562,13 @@ export class Actor {
     const [leg] = flight.legs
     if (!leg) return 'over'
     if (!flight.from) {
-      const state = leg.seconds > 0 && leg.gate ? isOpen(this, leg.gate) : 'open'
-      if (state !== 'open') {
-        if (state === 'sleep') return 'asleep'
-        flight.waited += seconds
-        if (this.isGivingWay) pose.z = Math.min(Math.max(pose.z, this.laneZ), pose.z + seconds * GIVE_WAY_SPEED)
-        if (flight.waited < MAX_WAIT) return 'moving'
+      if (leg.seconds > 0 && leg.gate && !isOpen(this, leg.gate)) {
+        // The boards can travel while the book waits for its gap.
+        if (leg.name === 'in' && this.isBeforeShelf) pose.y = this.frontY(floor)
+        return 'moving'
       }
       flight.from = { ...pose }
       flight.time = 0
-      flight.waited = 0
     }
     flight.time += seconds
     const share = leg.seconds === 0 ? 1 : Math.min(1, flight.time / leg.seconds)
@@ -592,6 +577,17 @@ export class Actor {
     flight.legs.shift()
     flight.from = null
     return flight.legs.length === 0 ? 'over' : 'moving'
+  }
+
+  /** Beside a leaning book, there is no space for a fall. */
+  private get fall(): number {
+    return this.tipLimit < Infinity ? 0 : Math.max(0, Math.min(FALL_MM, this.space - this.place.book.heightMm - 2))
+  }
+
+  /** The height of the book in front of its gap. For a hidden board, it waits at the edge of the opening. */
+  private frontY(floor: number): number {
+    const y = this.goalAt(floor).y + this.fall
+    return Math.max(this.opening.bottom, Math.min(this.opening.top - this.place.book.heightMm, y))
   }
 
   /** A leaning book goes in and out along its own side, so it slides past the books beside it. */
@@ -603,15 +599,13 @@ export class Actor {
     const { pose, stop, crate } = this
     const goal = this.goalAt(floor)
     const soft = smooth(0, 1, share)
-    // Beside a leaning book, there is no space for a fall.
-    const fall = this.tipLimit < Infinity ? 0 : Math.max(0, Math.min(FALL_MM, this.space - this.place.book.heightMm - 2))
     switch (name) {
       case 'lane':
         // The angles of the hand stay, because they need the space that the book has now.
         Object.assign(stop, from, { z: this.laneZ })
         break
       case 'front':
-        Object.assign(stop, goal, { z: from.z, y: goal.y + fall })
+        Object.assign(stop, goal, { z: from.z, y: this.frontY(floor) })
         break
       case 'in':
         Object.assign(pose, goal, { z: from.z + (goal.z - from.z) * soft, y: goal.y + (from.y - goal.y) * (1 - smooth(0.84, 1, share)) })

@@ -3,6 +3,9 @@ import { LENS } from '../CameraRig.ts'
 import type { Framing } from '../framing.ts'
 import type { Rect } from './rect.ts'
 
+/** In front of the open book with its papers, and of the last lane where a book moves. */
+export const SLIP_Z = 1180
+
 export interface SlipPlace {
   /** The right edge of the open book, or `null`. */
   bookRight: number | null
