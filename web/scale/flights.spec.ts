@@ -1,5 +1,4 @@
 import { expect, type Page } from '@playwright/test'
-import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import { expectOnShelf, isbnOf, open, press, rest, slip, test } from './room.ts'
 
 const MATILDA = '9780142410370'
@@ -7,7 +6,7 @@ const DRAWER = 2
 
 interface Flight {
   /** The looks at the books on their way: one after each step of the collision check, so a slow computer has them all too. */
-  steps: number
+  frames: number
   /** The way of the drawer in millimeters, at the first and at the last step in which a book is lower than its edge. */
   least: number
 }
@@ -18,7 +17,7 @@ const drawer = (page: Page) => page.locator(`[data-object="drawer-${String(DRAWE
 async function watch(page: Page) {
   await page.evaluate((index) => {
     const known = ((window as unknown as { known?: Set<string> }).known ??= new Set(window.room.boards.keys()))
-    const flight: Flight = { steps: 0, least: Infinity }
+    const flight: Flight = { frames: 0, least: Infinity }
     window.room.watchCollisions()
     Object.assign(window, { flight })
     const { motor } = window.room.engine
@@ -30,7 +29,7 @@ async function watch(page: Page) {
     const look = () => {
       const fresh = window.room.books.filter(({ itemId, mode }) => !known.has(itemId) && mode !== 'shelf')
       if (fresh.length === 0) return
-      flight.steps++
+      flight.frames++
       const { drawers } = window.room.engine.objects
       const { top } = drawers.spaceOf(index)
       const { slides } = drawers as unknown as { slides: { value: number }[] }
@@ -76,7 +75,7 @@ for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['cart', 2000],
     await expect(slip(page)).toBeVisible()
     await expectOnShelf(page, 'Matilda')
     const out = await there()
-    expect(out.steps).toBeGreaterThan(ENOUGH)
+    expect(out.frames).toBeGreaterThan(ENOUGH)
     expect(out.contacts).toEqual([])
     expect(out.least).toBeGreaterThan(OPEN)
     await expect(drawer(page)).toHaveAttribute('aria-expanded', 'false')
@@ -86,7 +85,7 @@ for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['cart', 2000],
     await expectGone(page)
     await rest(page)
     const home = await back()
-    expect(home.steps).toBeGreaterThan(ENOUGH)
+    expect(home.frames).toBeGreaterThan(ENOUGH)
     expect(home.contacts).toEqual([])
     expect(home.least).toBeGreaterThan(OPEN)
     await expect(drawer(page)).toHaveAttribute('aria-expanded', 'false')
@@ -104,8 +103,8 @@ test('Control Z takes a new book back into the open drawer', async ({ page }) =>
   await page.keyboard.press('Control+z')
   await expectGone(page)
   await rest(page)
-  const { steps, least, contacts } = await back()
-  expect(steps).toBeGreaterThan(ENOUGH)
+  const { frames, least, contacts } = await back()
+  expect(frames).toBeGreaterThan(ENOUGH)
   expect(least).toBeGreaterThan(OPEN)
   expect(contacts).toEqual([])
 })
@@ -117,14 +116,13 @@ test('the books of a list go through nothing on their way to the cart and back',
   await page.locator('.catalog-card:not([inert]) textarea').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
   const there = await watch(page)
   await choice(page, /on the (wishlist )?cart/i).click()
-  // The books leave the drawer one after the other: 43 seconds on a quiet machine, with and without the collision check.
-  await expect(slip(page)).toContainText('40 new books', { timeout: within(90_000, LIST_FRAMES) })
+  await expect(slip(page)).toContainText('40 new books', { timeout: 60_000 })
   expect((await there()).contacts).toEqual([])
   const back = await watch(page)
   await slip(page).getByRole('button', { name: 'Take the list back' }).click()
   await expectGone(page)
   await rest(page)
-  const { steps, contacts } = await back()
-  expect(steps).toBeGreaterThan(ENOUGH)
+  const { frames, contacts } = await back()
+  expect(frames).toBeGreaterThan(ENOUGH)
   expect(contacts).toEqual([])
 })
