@@ -34,7 +34,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Duration.Companion.minutes
 
 /** The server for other instances, with a client that sends chosen bytes. */
@@ -319,18 +319,24 @@ class FederationServerTest {
                 canceled.complete(Unit)
             }
         })
-        val limits = { method: String -> FederationLimits.of(method).copy(time = 400.milliseconds) }
-        TestInstance(services = services, limits = limits).use { instance ->
-            val slowHandler = rawCall(instance.port, LIBRARY, signedHeaders("/$LIBRARY", empty), empty)
-            assertEquals(Status.Code.DEADLINE_EXCEEDED, slowHandler.status.code)
-            assertEquals(1, slowHandler.messages.size)
-            assertSigned(slowHandler, LIBRARY)
-            canceled.get(5, TimeUnit.SECONDS)
-
-            val slowCaller =
-                rawCall(instance.port, LIBRARY, signedHeaders("/$LIBRARY", empty), empty, halfClose = false)
-            assertEquals(Status.Code.DEADLINE_EXCEEDED, slowCaller.status.code)
-            assertEquals(1, instance.guard.calls.size)
+        val clock = TestClock()
+        TestInstance(services = services, clock = clock).use { instance ->
+            withPlainChannel(instance.port) { channel ->
+                val call = channel.newCall(bytesMethod(LIBRARY), CallOptions.DEFAULT)
+                val listener = RawListener()
+                call.start(listener, signedHeaders("/$LIBRARY", empty))
+                call.request(2)
+                call.sendMessage(empty)
+                call.halfClose()
+                await { listener.messages.size == 1 }
+                clock.advance(29.seconds)
+                assertTrue(!listener.answer.isDone)
+                clock.advance(1.seconds)
+                val answer = listener.answer.get(10, TimeUnit.SECONDS)
+                assertEquals(Status.Code.DEADLINE_EXCEEDED, answer.status.code)
+                assertSigned(answer, LIBRARY)
+                canceled.get(5, TimeUnit.SECONDS)
+            }
         }
     }
 
@@ -416,14 +422,6 @@ class FederationServerTest {
                 Thread.sleep(300)
                 assertEquals(32, running.get())
             }
-        }
-    }
-
-    private fun await(condition: () -> Boolean) {
-        val end = System.nanoTime() + TimeUnit.SECONDS.toNanos(10)
-        while (!condition()) {
-            check(System.nanoTime() < end) { "The condition didn't become true." }
-            Thread.sleep(10)
         }
     }
 }

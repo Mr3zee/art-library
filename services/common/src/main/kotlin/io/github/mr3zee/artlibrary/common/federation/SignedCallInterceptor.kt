@@ -170,8 +170,12 @@ private class SignedClientCall<Request, Response>(
     private fun end(status: Status, trailers: Metadata) {
         if (isEnded) return
         isEnded = true
-        release(reserved)
-        listener.onClose(status, trailers)
+        try {
+            release(reserved)
+        } finally {
+            // Without this call, the code of the caller waits forever.
+            listener.onClose(status, trailers)
+        }
     }
 
     private inner class AnswerListener(private val request: SignedRequest) : Listener<ByteArray>() {

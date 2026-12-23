@@ -124,6 +124,22 @@ class FederationGuardTest {
     }
 
     @Test
+    fun acceptsNoOtherKeyFromTheStore() {
+        val confused = object : Peers {
+            override fun key(domain: FederationDomain, keyId: String) = callerKey.publicKey
+            override fun isKnown(domain: FederationDomain) = true
+            override fun isAllowed(domain: FederationDomain) = true
+        }
+        with(Fixture(peers = confused)) {
+            check(request()).accept()
+            val clock = clock.time.epochSecond
+            val parameters = SignatureParameters(clock, NONCE, friend, otherKey.publicKey.id)
+            val headers = RequestSignature.create(callerKey, path, byteArrayOf(1), RECEIVER, parameters).toMetadata()
+            assertEquals("UNAUTHENTICATED {} false", check(IncomingCall(path, headers, byteArrayOf(1), null)).answer())
+        }
+    }
+
+    @Test
     fun revealsTheDestinationAndTheTimeInThisOrder(): Unit = with(Fixture()) {
         val wrongDestination = "UNAUTHENTICATED {art-library-reason=WRONG_DESTINATION} false"
         val wrongTime = "UNAUTHENTICATED {art-library-reason=CLOCK_SKEW, art-library-time=1782212400} false"

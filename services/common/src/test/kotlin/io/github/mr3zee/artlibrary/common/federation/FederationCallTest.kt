@@ -551,6 +551,77 @@ class FederationCallTest {
         }
     }
 
+    @Test
+    fun givesBackTheMemoryOfAnUnsignedAnswer() {
+        val broken = object : SigningKey {
+            override val publicKey = receiverKey.publicKey
+            override fun sign(text: ByteArray): ByteArray = error("no key file")
+        }
+        instance(guard = guard(key = { broken })).use { instance ->
+            withPlainChannel(instance.port) { channel ->
+                val memory = MemoryBudget(1_000)
+                val end = startSigned(channel, LIBRARY, empty, memory).get(10, TimeUnit.SECONDS)
+                assertEquals(Status.Code.UNAVAILABLE, end.code)
+                assertEquals(1_000, memory.free)
+            }
+        }
+    }
+
+    @Test
+    fun givesTheCallerOnlyTheSignedPartOfTheTrailers() {
+        val change = { a: ProxiedAnswer ->
+            a.trailers.put(FederationMetadata.TIME, "1")
+            a.trailers.discardAll(FederationMetadata.RETRY_AFTER)
+            a.trailers.put(FederationMetadata.RETRY_AFTER, "999999")
+            a
+        }
+        val error = FederationException(FederationError.RATE_LIMITED, 5.seconds)
+        instance(TestServices(capabilities = { throw error })).use { instance ->
+            TlsProxy(instance.port, change = change).use { proxy ->
+                val client = testClient(proxy.port)
+                val failure = runBlocking { assertFailsWith<FederationCallException> { client.capabilities() } }
+                client.shutdownNow()
+                assertTrue(failure.isSigned)
+                assertEquals(FederationReason.RATE_LIMITED, failure.reason)
+                assertEquals(1.hours, failure.retryAfter)
+                assertNull(failure.receiverTime)
+            }
+        }
+    }
+
+    @Test
+    fun sendsNoTextOfAStatus() {
+        val guard = CallGuard { GuardDecision.Reject(Status.INTERNAL.withDescription("account 17")) }
+        instance(guard = guard).use { instance ->
+            assertNull(rawCall(instance.port, CAPABILITIES, Metadata(), empty).status.description)
+        }
+    }
+
+    /** Eight processors or more must not give more threads to strangers. */
+    @Test
+    fun checksCallsOnFewThreads() {
+        val threads = Collections.synchronizedSet(mutableSetOf<String>())
+        val guard = CallGuard {
+            threads += Thread.currentThread().name
+            Thread.sleep(2)
+            GuardInterceptor.generalRejection()
+        }
+        instance(guard = guard).use { instance ->
+            withPlainChannel(instance.port) { channel ->
+                val calls = List(100) {
+                    RawListener().also { listener ->
+                        val call = channel.newCall(bytesMethod(CAPABILITIES), CallOptions.DEFAULT)
+                        call.start(listener, Metadata())
+                        call.sendMessage(empty)
+                        call.halfClose()
+                    }
+                }
+                calls.forEach { it.answer.get(20, TimeUnit.SECONDS) }
+            }
+        }
+        assertTrue(threads.size <= 8 && threads.all { it.startsWith("federation-checks-") }, threads.toString())
+    }
+
     /** A flag for compression without the header for it. */
     @Test
     fun rejectsAMessageThatClaimsCompression() = instance().use { instance ->
