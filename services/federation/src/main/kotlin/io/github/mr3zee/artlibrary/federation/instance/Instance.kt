@@ -47,7 +47,7 @@ internal class Instance private constructor(private val database: ServiceDatabas
         if (domain != null && pattern.matches(domain)) invalid("The entry has the domain of this instance.")
         return database.write {
             // One change of the lists at a time, because of the limit.
-            InstanceTable.selectAll().forUpdate().single()
+            InstanceTable.selectAll().forUpdate().forEach { _ -> }
             val isPresent = PeerRuleTable.selectAll()
                 .where { (PeerRuleTable.list eq list) and (PeerRuleTable.pattern eq patternText) }.count() > 0
             if (!isPresent) {
