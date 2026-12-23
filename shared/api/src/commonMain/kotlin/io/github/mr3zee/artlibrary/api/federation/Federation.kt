@@ -17,7 +17,27 @@ data class FederationSettings(
     val rules: List<InstanceRule> = emptyList(),
     /** In alphabetical order. */
     val knownInstances: List<KnownInstance> = emptyList(),
+    /** `host:port` for other instances, as the document has it. `null` without a domain. */
+    val endpoint: String? = null,
+    /** The number of the [endpoint] in the document. It only rises. `null` without a domain. */
+    val endpointsVersion: Long? = null,
+    /** The reverse proxy in front of the web app, not the one for other instances. */
+    val proxy: ProxyState = ProxyState.UNKNOWN,
 )
+
+/** What the gateway saw in the last hour. A problem means that all users behind the proxy share one limit for passwords. */
+@Serializable
+enum class ProxyState {
+    /** A value that a newer server added. */
+    UNKNOWN,
+    NO_PROBLEM,
+
+    /** `GATEWAY_TRUSTED_PROXIES` doesn't have the address of a proxy in the own network. */
+    NOT_TRUSTED,
+
+    /** A trusted proxy sends no valid address of its client in `X-Forwarded-For`. */
+    CLIENT_NOT_NAMED,
+}
 
 @Serializable
 enum class FederationMode {
@@ -124,6 +144,8 @@ data class AccountFederation(
 data class SetAccountFederationRequest(val enabled: Boolean)
 
 /**
+ * The body of `POST /api/v1/admin/federation/key/rotation/finish`.
+ *
  * Finishes a rotation without a check of the published document. The administrator confirms that other instances can load the document with
  * the new key.
  */
@@ -152,14 +174,14 @@ data class SelfTestReport(
 data class SelfTestResult(
     val check: SelfTestCheck = SelfTestCheck.UNKNOWN,
     val outcome: SelfTestOutcome = SelfTestOutcome.UNKNOWN,
-    /** A technical detail in English, for example the address in DNS. */
-    val detail: String? = null,
+    /** `null` for [SelfTestOutcome.OK] and [SelfTestOutcome.PRIVATE_ADDRESS]. */
+    val reason: SelfTestReason? = null,
 )
 
 /** "Self-test" in `docs/federation.md` describes the checks. */
 @Serializable
 enum class SelfTestCheck {
-    /** A check that a newer server added. Show the outcome and the detail. */
+    /** A check that a newer server added. Show the outcome. */
     UNKNOWN,
     DNS,
     DOCUMENT,
@@ -186,4 +208,94 @@ enum class SelfTestOutcome {
 
     /** The own network answers with a private address, so the check says nothing about the outside. */
     PRIVATE_ADDRESS,
+}
+
+@Serializable
+enum class SelfTestReason {
+    /** A value that a newer server added. Show a general text. */
+    UNKNOWN,
+
+    /** DNS has no address for the host, or it didn't answer. */
+    NO_ADDRESS,
+
+    /** DNS has an address that no other instance calls, for example `127.0.0.1`. */
+    FORBIDDEN_ADDRESS,
+
+    /** The host has more than 64 addresses. */
+    TOO_MANY_ADDRESSES,
+
+    /** No connection from inside. Many home routers don't connect the own public address. */
+    NO_CONNECTION,
+
+    /** The check didn't finish in time. */
+    TIMEOUT,
+
+    /** The check needs the address, and DNS has none that it can use. */
+    DNS_NOT_OK,
+
+    /** In the mode OFF, the instance has no public document. */
+    MODE_OFF,
+
+    /** The status isn't 200, for example for a redirect. */
+    HTTP_STATUS,
+
+    /** The content isn't a document of this domain. */
+    DOCUMENT_NOT_VALID,
+
+    /** The document has another key than this instance, for example an old static file. */
+    OTHER_KEY,
+
+    /** The document has another endpoint than this instance. */
+    OTHER_ENDPOINT,
+
+    /** The endpoints have no valid signature of the current key. */
+    ENDPOINT_NOT_SIGNED,
+
+    /** The certificate ended, or it isn't valid yet. */
+    CERTIFICATE_EXPIRED,
+
+    /** The certificate has another name, or no known authority signed it. */
+    CERTIFICATE_NOT_VALID,
+
+    /** The other end doesn't speak TLS 1.2 or 1.3. */
+    TLS_FAILED,
+
+    /** The endpoint doesn't accept `h2`. */
+    NO_HTTP2,
+
+    /** The call didn't reach the port for other instances of this service. */
+    WRONG_SERVICE,
+
+    /** The call reached this service, but its answer came back without the valid signature in the trailers. */
+    ANSWER_NOT_SIGNED,
+
+    /** A service answers that trusts its callers. Close this path at once. */
+    INTERNAL_INTERFACE_PUBLIC,
+
+    /** `FEDERATION_TRUSTED_PROXIES` doesn't have the address of the reverse proxy. */
+    PROXY_NOT_TRUSTED,
+
+    /** The reverse proxy doesn't send the address of its client in `X-Forwarded-For`. */
+    CLIENT_NOT_NAMED,
+
+    /** All other instances have one source address, for example the one of a tunnel. */
+    SHARED_SOURCE,
+
+    /** `FEDERATION_SOURCE_LIMITS` is `off`. */
+    SOURCE_LIMITS_OFF,
+
+    /** Another instance answered that the clocks differ by more than 5 minutes. */
+    CLOCK_SKEW,
+
+    /** A host has no CAA record. */
+    NO_CAA_RECORD,
+
+    /** The CAA record of a host names no ACME account. */
+    CAA_WITHOUT_ACCOUNT,
+
+    /** The API of the web app answers on the public address. */
+    WEB_APP_PUBLIC,
+
+    /** The answer is `UNAUTHENTICATED`. Most likely, the reverse proxy changed a header or the message. */
+    REQUEST_REJECTED,
 }

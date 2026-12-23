@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.FederationServerConfiguration
+import io.github.mr3zee.artlibrary.common.federation.OwnCalls
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
 import io.github.mr3zee.artlibrary.common.federation.answerMemory
 import io.github.mr3zee.artlibrary.common.federation.federationServer
@@ -32,7 +33,9 @@ import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.instance.KeyFile
 import io.github.mr3zee.artlibrary.federation.instance.OwnKeys
 import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
+import io.github.mr3zee.artlibrary.federation.instance.SelfTest
 import io.github.mr3zee.artlibrary.federation.peers.KnownPeers
+import io.github.mr3zee.artlibrary.federation.peers.PeerError
 import io.github.mr3zee.artlibrary.federation.remote.Delivery
 import io.github.mr3zee.artlibrary.federation.remote.FriendshipAuthorization
 import io.github.mr3zee.artlibrary.federation.remote.FriendshipServiceImpl
@@ -165,6 +168,7 @@ internal class InstanceContact private constructor(
     private val domain: FederationDomain,
     val keys: OwnKeys,
     val peers: KnownPeers,
+    endpoint: PublicEndpoint,
     private val network: InstanceNetwork,
     accounts: AccountDirectory,
     instance: Instance,
@@ -184,7 +188,17 @@ internal class InstanceContact private constructor(
         VisitMemory(sentMemoryMib, shareMib = (sentMemoryMib / 2).coerceAtLeast(1), config.visitMaxWait) { throw FederationException(FederationError.RATE_LIMITED) },
     )
     private val connections = InstanceConnections()
-    private val calls = network.createCalls(RequestSigner(domain) { keys.current }, connections)
+    private val signer = RequestSigner(domain) { keys.current }
+    private val calls = network.createCalls(signer, connections)
+    private val ownCalls = OwnCalls()
+    val selfTest = SelfTest(
+        keys, network.createProbes(domain, endpoint, signer, ownCalls), clock,
+        mode = { instance.state().mode },
+        skewDays = { peers.knownInstances().mapNotNull { it.lastError }.filter { it.first == PeerError.CLOCK_SKEW }.map { it.second } },
+    )
+
+    /** A command for a computer in another network. The domain has only letters, digits, dots, and hyphens. */
+    val outsideCommand get() = "curl --fail $documentAddress"
     val delivery = Delivery(
         database, accounts, instance, peers, calls, clock,
         options.random, load = if (options.hasLoadLimit) loads::loadForUser else network.createLoader()::load,
@@ -202,7 +216,7 @@ internal class InstanceContact private constructor(
             config.externalHost, config.externalPort, telemetry,
             FederationServerConfiguration(
                 domain, key = { keys.current }, peers, loads, FriendshipAuthorization(messages), config.trustedProxies,
-                config.hasSourceLimits,
+                config.hasSourceLimits, ownCalls,
             ),
         ) {
             registerService<InstanceService> { capabilities }
@@ -296,7 +310,7 @@ internal class InstanceContact private constructor(
             val keys = OwnKeys.open(database, domain, endpoint, KeyFile(config.keyFile), clock.now())
             peers.open()
             network.refreshOwnAddresses()
-            InstanceContact(domain, keys, peers, network, accounts, instance, database, libraries, config, clock, options)
+            InstanceContact(domain, keys, peers, endpoint, network, accounts, instance, database, libraries, config, clock, options)
         }
     }
 }

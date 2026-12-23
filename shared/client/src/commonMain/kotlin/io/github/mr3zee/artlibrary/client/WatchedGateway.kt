@@ -170,6 +170,7 @@ internal class WatchedGateway(
             watch { api.setAccountEnabled(accountId, enabled) }
 
         override suspend fun rotateKey() = watch { api.rotateKey() }
+        override suspend fun finishKeyRotation(keyId: String) = watch { api.finishKeyRotation(keyId) }
         override suspend fun confirmKeyBackup(keyId: String) = watch { api.confirmKeyBackup(keyId) }
         override suspend fun runSelfTest() = watch { api.runSelfTest() }
     }

@@ -4,9 +4,12 @@ import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.InstanceContact
 import io.github.mr3zee.artlibrary.federation.fail
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
+import io.github.mr3zee.artlibrary.federation.instance.Check
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.instance.InstanceState
+import io.github.mr3zee.artlibrary.federation.instance.Outcome
+import io.github.mr3zee.artlibrary.federation.instance.Reason
 import io.github.mr3zee.artlibrary.federation.instance.RuleList
 import io.github.mr3zee.artlibrary.federation.invalid
 import io.github.mr3zee.artlibrary.federation.notFound
@@ -37,6 +40,10 @@ import io.github.mr3zee.artlibrary.friends.v1.RemoveInstanceRuleRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveInstanceRuleResponse
 import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestRequest
 import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestResponse
+import io.github.mr3zee.artlibrary.friends.v1.SelfTestCheck
+import io.github.mr3zee.artlibrary.friends.v1.SelfTestOutcome
+import io.github.mr3zee.artlibrary.friends.v1.SelfTestReason
+import io.github.mr3zee.artlibrary.friends.v1.SelfTestResult
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationResponse
 import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeRequest
@@ -44,8 +51,6 @@ import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeResponse
 import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationResponse
 import io.github.mr3zee.artlibrary.friends.v1.invoke
-import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.asException
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode as ProtoFederationMode
 import io.github.mr3zee.artlibrary.friends.v1.RuleList as ProtoRuleList
 
@@ -110,8 +115,18 @@ internal class InstanceSettingsServiceImpl(
     }.let { ConfirmKeyBackupResponse { settings = it } }
 
     override suspend fun runSelfTest(message: RunSelfTestRequest): RunSelfTestResponse = answer {
-        requireContact()
-        throw GrpcStatusCode.UNIMPLEMENTED.asException("RunSelfTest isn't implemented yet.")
+        val contact = requireContact()
+        val report = contact.selfTest.run()
+        RunSelfTestResponse {
+            results = report.map { (testedCheck, result) ->
+                SelfTestResult {
+                    check = testedCheck.toProto()
+                    outcome = result.outcome.toProto()
+                    result.reason?.let { reason = it.toProto() }
+                }
+            }
+            outsideCommand = contact.outsideCommand
+        }
     }
 
     private fun requireContact(): InstanceContact {
@@ -125,6 +140,10 @@ internal class InstanceSettingsServiceImpl(
         val known = knownInstances()
         InstanceSettings {
             instance.domain?.let { domain = it }
+            ownKeys?.let {
+                endpoint = it.endpointText
+                endpointsVersion = it.numberOfEndpoints
+            }
             mode = state.mode.toProto()
             ownKey?.let {
                 key = InstanceKey {
@@ -195,4 +214,56 @@ private fun ProtoRuleList.toCore(): RuleList = when (this) {
 private fun RuleList.toProto(): ProtoRuleList = when (this) {
     RuleList.BLOCK -> ProtoRuleList.BLOCK
     RuleList.ALLOW -> ProtoRuleList.ALLOW
+}
+
+private fun Check.toProto(): SelfTestCheck = when (this) {
+    Check.DNS -> SelfTestCheck.DNS
+    Check.DOCUMENT -> SelfTestCheck.DOCUMENT
+    Check.CERTIFICATE -> SelfTestCheck.CERTIFICATE
+    Check.HTTP2 -> SelfTestCheck.HTTP2
+    Check.SIGNED_CALL -> SelfTestCheck.SIGNED_CALL
+    Check.INTERNAL_PORT_CLOSED -> SelfTestCheck.INTERNAL_PORT_CLOSED
+    Check.SOURCE_ADDRESS -> SelfTestCheck.SOURCE_ADDRESS
+    Check.CLOCK -> SelfTestCheck.CLOCK
+    Check.CAA_RECORD -> SelfTestCheck.CAA_RECORD
+    Check.WEB_APP_PRIVATE -> SelfTestCheck.WEB_APP_PRIVATE
+}
+
+private fun Outcome.toProto(): SelfTestOutcome = when (this) {
+    Outcome.OK -> SelfTestOutcome.OK
+    Outcome.WARNING -> SelfTestOutcome.WARNING
+    Outcome.FAILED -> SelfTestOutcome.FAILED
+    Outcome.NOT_CHECKED -> SelfTestOutcome.NOT_CHECKED
+    Outcome.PRIVATE_ADDRESS -> SelfTestOutcome.PRIVATE_ADDRESS
+}
+
+private fun Reason.toProto(): SelfTestReason = when (this) {
+    Reason.NO_ADDRESS -> SelfTestReason.NO_ADDRESS
+    Reason.FORBIDDEN_ADDRESS -> SelfTestReason.FORBIDDEN_ADDRESS
+    Reason.TOO_MANY_ADDRESSES -> SelfTestReason.TOO_MANY_ADDRESSES
+    Reason.NO_CONNECTION -> SelfTestReason.NO_CONNECTION
+    Reason.TIMEOUT -> SelfTestReason.TIMEOUT
+    Reason.DNS_NOT_OK -> SelfTestReason.DNS_NOT_OK
+    Reason.MODE_OFF -> SelfTestReason.MODE_OFF
+    Reason.HTTP_STATUS -> SelfTestReason.HTTP_STATUS
+    Reason.DOCUMENT_NOT_VALID -> SelfTestReason.DOCUMENT_NOT_VALID
+    Reason.OTHER_KEY -> SelfTestReason.OTHER_KEY
+    Reason.OTHER_ENDPOINT -> SelfTestReason.OTHER_ENDPOINT
+    Reason.ENDPOINT_NOT_SIGNED -> SelfTestReason.ENDPOINT_NOT_SIGNED
+    Reason.CERTIFICATE_EXPIRED -> SelfTestReason.CERTIFICATE_EXPIRED
+    Reason.CERTIFICATE_NOT_VALID -> SelfTestReason.CERTIFICATE_NOT_VALID
+    Reason.TLS_FAILED -> SelfTestReason.TLS_FAILED
+    Reason.NO_HTTP2 -> SelfTestReason.NO_HTTP2
+    Reason.WRONG_SERVICE -> SelfTestReason.WRONG_SERVICE
+    Reason.REQUEST_REJECTED -> SelfTestReason.REQUEST_REJECTED
+    Reason.ANSWER_NOT_SIGNED -> SelfTestReason.ANSWER_NOT_SIGNED
+    Reason.INTERNAL_INTERFACE_PUBLIC -> SelfTestReason.INTERNAL_INTERFACE_PUBLIC
+    Reason.PROXY_NOT_TRUSTED -> SelfTestReason.PROXY_NOT_TRUSTED
+    Reason.CLIENT_NOT_NAMED -> SelfTestReason.CLIENT_NOT_NAMED
+    Reason.SHARED_SOURCE -> SelfTestReason.SHARED_SOURCE
+    Reason.SOURCE_LIMITS_OFF -> SelfTestReason.SOURCE_LIMITS_OFF
+    Reason.CLOCK_SKEW -> SelfTestReason.CLOCK_SKEW
+    Reason.NO_CAA_RECORD -> SelfTestReason.NO_CAA_RECORD
+    Reason.CAA_WITHOUT_ACCOUNT -> SelfTestReason.CAA_WITHOUT_ACCOUNT
+    Reason.WEB_APP_PUBLIC -> SelfTestReason.WEB_APP_PUBLIC
 }

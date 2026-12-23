@@ -17,6 +17,7 @@ import kotlin.time.Duration.Companion.minutes
  * instances have contact.
  *
  * @param sourceLimits `false` for `FEDERATION_SOURCE_LIMITS=off`. Only the administrator decides it.
+ * @param ownCalls the call of the self-test
  */
 internal class FederationGuard(
     ownDomain: FederationDomain,
@@ -29,7 +30,9 @@ internal class FederationGuard(
     private val clock: FederationClock,
     nonces: NonceStore = NonceStore(clock),
     private val capacity: CallCapacity = CallCapacity(),
+    private val ownCalls: OwnCalls = OwnCalls(),
 ) : CallGuard {
+    private val domain = ownDomain
     private val verifier = RequestVerifier(ownDomain, peers, clock, nonces)
     private val failuresOfSource = RateLimiter<String>(FAILURES_OF_SOURCE, 1.minutes, clock)
     private val failuresOfSite = RateLimiter<String>(FAILURES_OF_SITE, 1.minutes, clock)
@@ -38,7 +41,10 @@ internal class FederationGuard(
     // Forged requests write many entries. They must not hide the errors.
     private val errors = LimitedLog(LoggerFactory.getLogger(FederationGuard::class.java), clock)
     private val log = LimitedLog(LoggerFactory.getLogger(FederationGuard::class.java), clock)
-    private val sharedSource = SharedSourceWarning { log.write { warn(it) } }
+    private val sharedSource = SharedSourceWarning {
+        ownCalls.hasSharedSource = true
+        log.write { warn(it) }
+    }
     private val rejected = telemetry.getMeter("io.github.mr3zee.artlibrary.federation")
         .counterBuilder("artlibrary.federation.rejected_requests")
         .setDescription("Requests of other instances that failed a check").build()
@@ -60,6 +66,7 @@ internal class FederationGuard(
 
     override fun check(call: IncomingCall): GuardDecision {
         val source = if (sourceLimits) sources.of(call.headers, call.address) else null
+        acceptOwn(call, source)?.let { return it }
         val verification = verifier.verify(call.path, call.headers, call.message, ::refuse)
         if (verification is Verification.Unproven) return reject(verification, source)
         verification as Verification.Proven
@@ -81,6 +88,19 @@ internal class FederationGuard(
         val domain = verification.caller.domain
         val release = capacity.tryAcquire(domain, peers.isKnown(domain), call.path) ?: return rateLimited(null, sign)
         return GuardDecision.Accept(verification.caller, release, sign)
+    }
+
+    /** The call of the self-test uses no place and no limit, because only one can run. */
+    private fun acceptOwn(call: IncomingCall, source: Source?): GuardDecision.Accept? {
+        val key = ownKey()
+        val binding = ownCalls.accept(call, domain, key, clock) {
+            if (sourceLimits) sources.stateOf(call.headers, call.address) else SourceState.NOT_USED
+        } ?: return null
+        if (source != null) {
+            failuresOfSource.giveBack(source.address)
+            failuresOfSite.giveBack(source.site)
+        }
+        return GuardDecision.Accept(VerifiedCaller(domain, key.publicKey)) { binding.sign(ownKey(), it) }
     }
 
     private fun refuse(caller: VerifiedCaller): Refusal? {

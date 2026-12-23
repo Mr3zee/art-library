@@ -67,6 +67,17 @@ internal class OwnKeys private constructor(
     @Volatile
     private var marker: String? = null
 
+    val endpointText: String get() = "${endpoint.host}:${endpoint.port}"
+    val numberOfEndpoints: Long get() = endpointsVersion
+
+    /** Compares the published [document] with the own state, for the self-test. The next key is fine while a rotation waits. */
+    fun problemOf(document: InstanceDocument): Reason? = when {
+        document.currentKey != current.publicKey && document.currentKey != next?.publicKey -> Reason.OTHER_KEY
+        document.endpoints.none { it.host == endpoint.host && it.port == endpoint.port } -> Reason.OTHER_ENDPOINT
+        document.endpointsVersion == null -> Reason.ENDPOINT_NOT_SIGNED
+        else -> null
+    }
+
     val isRotationWaiting: Boolean get() = next != null
 
     /** The lock keeps the document and the key for the signatures together. */
@@ -117,6 +128,7 @@ internal class OwnKeys private constructor(
         file.writeNext(key)
         database.write { insert(key.publicKey, signature, OwnKeyState.NEXT) }
         next = key
+        log.info("The administrator started a rotation of the instance key. The new key is {}.", key.publicKey.id)
     }
 
     /**
@@ -142,6 +154,7 @@ internal class OwnKeys private constructor(
             fail(ErrorKind.WRONG_STATE, "No new key waits.")
         }
         if (keyId != key.publicKey.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the new key. Load the settings again.")
+        log.info("The administrator finished the rotation to the key {} without a check of the published document.", key.publicKey.id)
         useNext(key)
         true
     }

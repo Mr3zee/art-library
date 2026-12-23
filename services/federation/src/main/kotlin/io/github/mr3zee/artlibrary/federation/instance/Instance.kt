@@ -24,6 +24,7 @@ import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import org.slf4j.LoggerFactory
 
 enum class FederationMode { OFF, OPEN, ALLOWLIST }
 
@@ -77,7 +78,7 @@ internal class Instance private constructor(
         if (mode != FederationMode.OFF) requireDomain()
         InstanceTable.update { it[InstanceTable.mode] = mode }
         readState()
-    }
+    }.also { log.info("The administrator set the federation mode of this instance to {}.", mode) }
 
     suspend fun addRule(list: RuleList, patternText: String): InstanceState {
         val pattern = DomainPattern.parse(patternText).orInvalid()
@@ -141,6 +142,7 @@ internal class Instance private constructor(
 
     companion object {
         private const val MAX_RULES = 10_000
+        private val log = LoggerFactory.getLogger(Instance::class.java)
 
         /** @throws StartupException when the database has another domain */
         suspend fun open(database: ServiceDatabase, domain: String?, firstMode: FederationMode): Instance = database.write {

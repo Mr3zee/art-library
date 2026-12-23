@@ -54,7 +54,12 @@ internal object ForbiddenAddresses {
 }
 
 /** The host of an endpoint or of a document isn't safe, or it has no address. */
-class EndpointException internal constructor(val problem: Problem, cause: Throwable? = null) :
+class EndpointException internal constructor(
+    val problem: Problem,
+    cause: Throwable? = null,
+    /** Each forbidden address is one of a private network (split DNS). Only the self-test uses it. */
+    val isPrivate: Boolean = false,
+) :
     Exception("The endpoint can't be used: $problem", cause), SafeMessage {
     enum class Problem {
         FORBIDDEN_PORT,
@@ -192,9 +197,13 @@ class EndpointResolver internal constructor(
             OwnAddresses.NotKnown -> throw EndpointException(EndpointException.Problem.OWN_ADDRESS_NOT_KNOWN)
             null -> emptySet()
         }
-        for (address in addresses) {
+        val forbidden = addresses.filter { address ->
             val kind = ForbiddenAddresses.kindOf(address.address)
-            if (address in own || kind != null && kind !in allowed) throw EndpointException(EndpointException.Problem.FORBIDDEN_ADDRESS)
+            address in own || kind != null && kind !in allowed
+        }
+        if (forbidden.isNotEmpty()) {
+            val isPrivate = forbidden.all { ForbiddenAddresses.kindOf(it.address) in PRIVATE_KINDS }
+            throw EndpointException(EndpointException.Problem.FORBIDDEN_ADDRESS, isPrivate = isPrivate)
         }
         return select(addresses.distinct()).map { FederationEndpoint(host.toString(), it, port) }
     }
@@ -207,6 +216,7 @@ class EndpointResolver internal constructor(
 
     companion object {
         private const val MAX_ADDRESSES = 64
+        private val PRIVATE_KINDS = setOf(AddressKind.PRIVATE, AddressKind.SHARED)
         private const val MAX_ADDRESSES_OF_VERSION = 2
 
         /** Only for the self-test, which calls the own address. No other code may use it, because it doesn't check this. */
@@ -214,7 +224,7 @@ class EndpointResolver internal constructor(
             EndpointResolver(allowedKinds(allowPrivateAddresses), ownAddresses = null, SystemResolver)
 
         private fun allowedKinds(allowPrivateAddresses: Boolean): Set<AddressKind> =
-            if (allowPrivateAddresses) setOf(AddressKind.PRIVATE, AddressKind.SHARED) else emptySet()
+            if (allowPrivateAddresses) PRIVATE_KINDS else emptySet()
 
         internal fun isAllowedPort(port: Int): Boolean = port == HTTPS_PORT || port in 1_024..65_535
     }
