@@ -13,5 +13,5 @@
     "noUnusedLocals": true,
     "noUnusedParameters": true
   },
-  "include": ["vite.config.ts", "nightRoom.ts", "scripts", "src/**/*.test.ts"]
+  "include": ["vite.config.ts", "firstPicture.ts", "firstPicture.test.ts", "scale/csp.ts", "scripts", "src/**/*.test.ts"]
 }

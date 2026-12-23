@@ -149,6 +149,7 @@ test('a reload and another window keep the place of each book', { tag: NIGHTLY }
   await page.setViewportSize({ width: 834, height: 1112 })
   await page.reload()
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await rest(page)
   expect(await places(page)).toEqual(before)
 })
 

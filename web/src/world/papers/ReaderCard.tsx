@@ -9,6 +9,8 @@ import { hintOf, PRINTED, PRINTED_LEAVE } from './cardTexts.ts'
 import { DeskPaper } from './DeskPaper.tsx'
 
 interface ReaderCardProps {
+  /** The shutter in front of the room is open, so the pen can go to the card. */
+  isRoomOpen: boolean
   engine: Engine | null
   plan: DeskPlan
   card: ReaderCardView
@@ -39,7 +41,7 @@ const PULL_MM = 26
 const STILL_PX = 5
 
 /** The card of the reader in the slot of the front desk, and the blank card of a new reader behind it. */
-export function ReaderCard({ engine, plan, card, model, desk, announce }: ReaderCardProps) {
+export function ReaderCard({ isRoomOpen, engine, plan, card, model, desk, announce }: ReaderCardProps) {
   const { isCardUp, isOut, cards } = desk
   const isKnown = card.phase !== 'UNKNOWN'
   /** The card keeps its last words until nobody sees it: after a sign-in, a sign-out, and the end of a session. */
@@ -63,7 +65,7 @@ export function ReaderCard({ engine, plan, card, model, desk, announce }: Reader
   const written = shown.form?.fields.find(({ field }) => field === 'USER_NAME')?.text ?? ''
   if (shown.form && written !== userName) setUserName(written)
 
-  const isActive = isCardUp && isSame && !cards.isTaken
+  const isActive = isRoomOpen && isCardUp && isSame && !cards.isTaken
   const onPointerDown = useHand(engine, plan.unit, isActive, { push: desk.handIn, pull: isOut ? null : desk.takeCard })
   if (!isKnown || (!engine && !isCardUp)) return null
   const library = shown.instance?.name ?? null
