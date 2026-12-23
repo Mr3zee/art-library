@@ -1,7 +1,9 @@
 import { spawnSync } from 'node:child_process'
-import { existsSync, readFileSync } from 'node:fs'
+import { appendFileSync, existsSync, readFileSync, unlinkSync } from 'node:fs'
 import { availableParallelism, loadavg } from 'node:os'
 import { fileURLToPath } from 'node:url'
+import { report, type Spec, type Suite } from './report.ts'
+import { serveRoom } from './serveRoom.ts'
 
 const HELP = `Runs the browser tests of the room. Each run builds the app and uses its own free port.
 
@@ -17,22 +19,12 @@ Other options go to Playwright, for example: -g <title>, --project=webkit.
 Variables: SCALE_PORT (a fixed port), SCALE_URL (a server that runs already), SCALE_WORKERS (the tests at the same time),
 SCALE_FULL=1 (all sizes of the window).`
 
-interface Spec {
-  title: string
-  file: string
-  tags: string[]
-  tests: { projectName: string; results: { status: string; duration: number }[] }[]
-}
-interface Suite {
-  specs?: Spec[]
-  suites?: Suite[]
-}
-
 const web = fileURLToPath(new URL('..', import.meta.url))
 const heavyRun = fileURLToPath(new URL('../../tools/heavy-run.sh', import.meta.url))
 const results = `${web}node_modules/.scale/results.json`
-// The CI draws with the processor, so one test uses all of it.
-const defaultWorkers = process.env['CI'] ? 1 : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
+const isSoftware = Boolean(process.env['CI'])
+// Without a graphics card, a browser draws with all processors, and two tests use the time in which the other one waits.
+const defaultWorkers = isSoftware ? Math.max(1, Math.floor(availableParallelism() / 2)) : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
 
 const [mode, ...rest] = process.argv.slice(2)
 if (!mode || !['quick', 'all', 'repeat'].includes(mode) || rest.includes('--help') || rest.includes('-h')) {
@@ -109,13 +101,37 @@ const parts = [
 const start = performance.now()
 let status = 0
 const ran: Spec[] = []
+const server = process.env['SCALE_URL'] ? null : await serveRoom()
+const url = process.env['SCALE_URL'] ?? server?.url ?? ''
+
+/** The time limits of the tests depend on the speed of a computer without a graphics card. */
+let frameMs = 0
+if (isSoftware) {
+  const speed = spawnSync(process.execPath, [`${web}scale/speed.ts`, url], { cwd: web, encoding: 'utf8', stdio: ['ignore', 'pipe', 'inherit'] })
+  frameMs = Number(speed.stdout.trim() || NaN)
+  if (speed.status !== 0 || !(frameMs > 0)) {
+    server?.stop()
+    console.error('The room draws no motion on this computer, so the tests can\'t run.')
+    process.exit(1)
+  }
+  console.log(`This computer has no graphics card. One frame of a motion with 2,000 books takes ${String(frameMs)} ms.`)
+}
 for (const part of parts) {
   const [load = 0] = loadavg()
   if (part.name === 'alone' && load > availableParallelism() * 0.75) {
     console.warn(`The load of this machine is ${load.toFixed(1)}. The next tests measure frames, and they can fail because of the load.`)
   }
   console.log(`\n${String(part.count)} tests, ${part.workers === 1 ? 'one after the other' : `${String(part.workers)} at the same time`}`)
-  const env = { SCALE_PART: part.name, PLAYWRIGHT_JSON_OUTPUT_FILE: results }
+  const env = {
+    SCALE_URL: url,
+    SCALE_PART: part.name,
+    PLAYWRIGHT_JSON_OUTPUT_FILE: results,
+    // The second part must not delete the traces of the first one.
+    SCALE_RESULTS: `node_modules/.scale/results/${part.name}`,
+    // Tests at the same time share the processors.
+    ...(frameMs > 0 ? { SCALE_FRAME_MS: String(frameMs * part.workers) } : {}),
+  }
+  if (existsSync(results)) unlinkSync(results)
   const run = playwright([...options, `--workers=${String(part.workers)}`, '--reporter=list,json'], env, 'inherit')
   status = Math.max(status, run.status)
   if (existsSync(results)) ran.push(...specsOf(JSON.parse(readFileSync(results, 'utf8')) as Suite))
@@ -135,5 +151,10 @@ if (mode === 'repeat') {
   console.log('\nPassed:')
   for (const [name, { passed, count }] of rates) console.log(`  ${String(passed)} of ${String(count)} (${String(Math.round((passed / count) * 100))}%)  ${name}`)
 }
+server?.stop()
+const text = report(ran)
+if (text) console.log(`\n${text}`)
+const summary = process.env['GITHUB_STEP_SUMMARY']
+if (summary && text) appendFileSync(summary, `### Room tests\n\n\`\`\`\n${text}\n\`\`\`\n`)
 console.log(`\n${status === 0 ? 'Passed' : 'FAILED'} after ${minutes(start)}.`)
 process.exit(status)

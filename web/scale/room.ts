@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { RoomProbe } from '../src/world/testHook.ts'
 
 declare global {
@@ -37,18 +37,20 @@ export async function open(page: Page, books = BOOKS) {
   await rest(page)
 }
 
-/** Waits until the canvas has the size of the window and draws no frames anymore, also on a slow machine. */
+/** Waits until the canvas has the size of the window and its last picture, and draws no frames anymore. */
 export async function rest(page: Page) {
   await page.waitForTimeout(100)
   await page.evaluate(async () => {
     const isStill = () => {
       const canvas = document.querySelector('canvas')
-      return canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && !window.room.isMoving
+      return canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && window.room.isSettled
     }
     const start = performance.now()
     let frames = -1
+    const first = window.room.frames
     for (let still = 0; still < 10; ) {
-      if (performance.now() - start > 90_000) throw new Error('The room never comes to rest.')
+      const time = performance.now() - start
+      if (time > 90_000) throw new Error(`The room doesn't come to rest in ${String(Math.round(time / 1000))} s. It drew ${String(window.room.frames - first)} frames, and ${window.room.isMoving ? 'something moves' : 'nothing moves'}.`)
       await new Promise((resolve) => requestAnimationFrame(resolve))
       still = isStill() && window.room.frames === frames ? still + 1 : 0
       frames = window.room.frames
@@ -171,11 +173,31 @@ export const press = async (page: Page, name: string) => {
 /** The name of the item of a label. */
 export const labelOf = async (page: Page, name: string) => (await page.locator('[data-object^="label "]', { hasText: `Label of the shelf ${name}` }).getAttribute('data-object')) ?? ''
 
+/** Waits until the book lies open in front of the reader. A failure says how far it came. */
+export async function expectReady(page: Page, book: Locator) {
+  const start = performance.now()
+  const before = await page.evaluate(() => window.room.frames)
+  try {
+    await expect(book).toHaveAttribute('data-ready', 'true')
+  } catch (error) {
+    const { frames, way, angle, isMoving } = await page.evaluate(() => {
+      const { frames, isMoving, engine } = window.room
+      return { frames, isMoving, way: engine.pulled.progress, angle: engine.pulled.openAngle }
+    })
+    const seconds = (performance.now() - start) / 1000
+    const count = frames - before
+    throw new Error(
+      `The book isn't open after ${seconds.toFixed(1)} s and ${String(count)} frames (${String(Math.round((seconds * 1000) / Math.max(1, count)))} ms for each). It is at ${String(Math.round(way * 100))}% of its way, its cover is at ${String(Math.round(angle * 100))}%, and ${isMoving ? 'it still moves' : 'nothing moves'}.`,
+      { cause: error },
+    )
+  }
+}
+
 export async function openBook(page: Page, title: string) {
   const { x, y } = await pointOf(page, title)
   await page.mouse.click(x, y)
   const book = page.getByRole('dialog', { name: title })
-  await expect(book).toHaveAttribute('data-ready', 'true')
+  await expectReady(page, book)
   await rest(page)
   return book
 }

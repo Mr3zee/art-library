@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { ALONE, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
+import { ALONE, expectReady, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -16,7 +16,7 @@ test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await page.keyboard.press('Enter')
   const book = page.getByRole('dialog', { name: 'Dune' })
   await expect(book.getByRole('group', { name: 'Library card' })).toBeFocused()
-  await expect(book).toHaveAttribute('data-ready', 'true')
+  await expectReady(page, book)
   await page.keyboard.press('Tab')
   await expect(book.getByRole('button', { name: /^Change the line of/ }).first()).toBeFocused()
   await page.keyboard.press('Shift+Tab')
