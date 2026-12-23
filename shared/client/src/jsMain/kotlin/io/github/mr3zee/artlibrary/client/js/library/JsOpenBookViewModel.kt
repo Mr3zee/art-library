@@ -87,6 +87,26 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
         model.removeOpinion()
     }
 
+    fun openNotes() {
+        model.openNotes()
+    }
+
+    fun typeNotes(text: String) {
+        model.typeNotes(text)
+    }
+
+    fun cancelNotes() {
+        model.cancelNotes()
+    }
+
+    fun saveNotes() {
+        model.saveNotes()
+    }
+
+    fun removeNotes() {
+        model.removeNotes()
+    }
+
     /** @param status `UNREAD`, `READING`, `READ`, `POSTPONED`, or `DROPPED` */
     fun setStatus(status: String) {
         model.setStatus(StatusRef.BuiltIn(BuiltInStatus.valueOf(status)))
@@ -140,6 +160,8 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
 class OpenBookView internal constructor(state: OpenBookState, val book: BookView?) {
     val entry: EntryView? = state.entry?.let(::EntryView)
     val offersOpinion: Boolean = state.offersOpinion
+    val privateNotes: String? = state.privateNotes
+    val notesDraft: NotesDraftView? = state.notesDraft?.let(::NotesDraftView)
     val statuses: Array<StatusOptionView> = state.statuses.options.map(::StatusOptionView).toTypedArray()
     val statusLimitReason: String? = state.statuses.limitReason
     val statusDraft: StatusDraftView? = state.statuses.draft?.let(::StatusDraftView)

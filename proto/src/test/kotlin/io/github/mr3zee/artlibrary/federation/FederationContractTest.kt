@@ -18,7 +18,7 @@ import kotlin.test.assertTrue
 /** Pins the parts of `artlibrary.federation.v1` that must never change without a decision. */
 class FederationContractTest {
     private val files: List<FileDescriptorProto> =
-        FileDescriptorSet.parseFrom(File(System.getProperty("federation.descriptor")).readBytes()).fileList
+        FileDescriptorSet.parseFrom(File(System.getProperty("contract.descriptor")).readBytes()).fileList
             .filter { it.`package` == "artlibrary.federation.v1" }
             .sortedBy { it.name }
 

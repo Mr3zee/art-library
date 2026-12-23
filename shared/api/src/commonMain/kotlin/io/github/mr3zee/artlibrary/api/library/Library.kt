@@ -68,6 +68,8 @@ data class LibraryItem(
     val hidden: Boolean = false,
     /** Always `null` for an item on the cart. */
     val opinion: Opinion? = null,
+    /** Only the owner gets them. An item on the cart can have notes too. */
+    val privateNotes: String? = null,
 ) {
     /** The first read. The function `shelfRating` in `shared/domain` tells which rating the shelf shows. */
     val latestRead: BookRead? get() = reads.firstOrNull()

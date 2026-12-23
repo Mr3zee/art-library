@@ -483,6 +483,9 @@ The step L1b is done.
 
 The step L1c is done. It also has the plain line "Not finished" and the order of the lines of P-097.
 
+The step L1d is done, so L1 is complete. It also has the private note as a plain last line of the card, with the words "Only you see this", for a
+book on a shelf and on the cart. L2d replaces this line with the folded note.
+
 L1 needs F10, which changes the filter and the contracts for friends. L1 also needs the merge of the web branch of WP5b-2,
 because the JavaScript types change.
 

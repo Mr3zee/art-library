@@ -342,6 +342,80 @@ class LibraryServiceTest {
         assertEquals(valid, calls.get().items.single().opinion)
     }
 
+    // The private notes.
+
+    @Test
+    fun setsChangesAndDeletesPrivateNotes() = test {
+        for (item in listOf(add(), add(CART))) {
+            assertFalse(item(item).presence.hasPrivateNotes)
+            val before = item(item)
+            calls.setPrivateNotes(item, " Lent to Bob.\n\tAsk in May. ").applied().assertParts(items = listOf(item))
+            assertEquals("Lent to Bob.\n\tAsk in May.", item(item).privateNotes)
+            calls.setPrivateNotes(item, "Bob has it").applied()
+            assertEquals("Bob has it", item(item).privateNotes)
+            for (empty in listOf(null, "", " \n")) {
+                calls.setPrivateNotes(item, "Text").applied()
+                calls.setPrivateNotes(item, empty).applied().assertParts(items = listOf(item))
+                assertEquals(before, item(item))
+                // The item has no notes to delete.
+                calls.setPrivateNotes(item, empty).applied()
+            }
+        }
+        for (id in listOf("x", unknown)) notFound { calls.setPrivateNotes(id, "Text") }
+        assertEquals(emptyList(), storedNotes(client.items.keys))
+    }
+
+    @Test
+    fun privateNotesStayInEachOtherChange() = test {
+        val item = add()
+        calls.setPrivateNotes(item, "Mine").applied()
+        val second = addShelf()
+        val status = addStatus()
+        move(item, CART, 0)
+        move(item, onShelf(second), 0)
+        calls.setFormat(item, BookFormat.PAPER).applied()
+        calls.setStatus(item, custom(status)).applied()
+        calls.setOpinion(item, opinion(8, "Text")).applied()
+        val readId = addRead(item, "2020")
+        calls.updateRead(readId, content("2021")).applied()
+        calls.deleteRead(readId).applied()
+        calls.deleteStatus(status, BuiltInStatus.READ).applied()
+        calls.deleteShelf(second, firstShelf()).applied()
+        assertEquals("Mine", item(item).privateNotes)
+        // The notes don't keep a book away from the cart.
+        calls.setOpinion(item, null).applied()
+        move(item, CART, 0)
+        assertEquals("Mine", item(item).privateNotes)
+    }
+
+    @Test
+    fun rejectsWrongPrivateNotes() = test {
+        val item = add()
+        val longest = "ж".repeat(10_000)
+        calls.setPrivateNotes(item, " $longest ").applied()
+        for (wrong in listOf(longest + "ж", "a\u0000")) invalid { calls.setPrivateNotes(item, wrong) }
+        assertEquals(longest, calls.get().items.single().privateNotes)
+    }
+
+    @Test
+    fun privateNotesGoAwayWithTheItemAndTheAccount() = test {
+        val (removed, kept) = listOf(add(), add(CART))
+        for (item in listOf(removed, kept)) calls.setPrivateNotes(item, "Notes").applied()
+        assertEquals(setOf(removed, kept), storedNotes(client.items.keys).toSet())
+        calls.removeItem(removed).applied()
+        assertEquals(listOf(kept), storedNotes(listOf(removed, kept)))
+
+        val other = newAccount()
+        val item = other.addItem(CART, 0).itemId
+        other.setPrivateNotes(item, "Notes")
+        server.execute("DELETE FROM account WHERE id = (SELECT account_id FROM item WHERE id = '$item')")
+        assertEquals(listOf(kept), storedNotes(listOf(item, removed, kept)))
+    }
+
+    /** Returns the IDs that have a row. */
+    private fun storedNotes(items: Collection<String>): List<String> =
+        server.select("SELECT item_id FROM private_notes") { it.getString(1) }.filter { it in items }
+
     // Reads.
 
     @Test
@@ -591,6 +665,7 @@ class LibraryServiceTest {
         invalid { calls.addRead("x", content("2020", ratingQuarters = 41)) }
         invalid { calls.updateRead("x", content("2020", ratingQuarters = 41)) }
         invalid { calls.moveItem("x", CART, -1) }
+        invalid { calls.setPrivateNotes("x", "a\u0000") }
         // A wrong value and a wrong state.
         invalid { calls.addRead(wish, content("tomorrow")) }
         invalid { calls.setOpinion(wish, opinion(41)) }
@@ -646,6 +721,7 @@ class LibraryServiceTest {
             { setStatus(item, unread) },
             { setFormat(item, null) },
             { setOpinion(item, opinion(8)) },
+            { setPrivateNotes(item, "Text") },
             { addRead(item, content("2020")) },
             { updateRead(read, content("2020")) },
             { deleteRead(read) },

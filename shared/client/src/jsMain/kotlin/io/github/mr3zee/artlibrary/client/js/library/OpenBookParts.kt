@@ -3,6 +3,7 @@
 package io.github.mr3zee.artlibrary.client.js.library
 
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.library.NotesDraft
 import io.github.mr3zee.artlibrary.client.library.ReadDraft
 import io.github.mr3zee.artlibrary.client.library.StatusDraft
 import io.github.mr3zee.artlibrary.client.library.StatusOption
@@ -19,6 +20,15 @@ class EntryView internal constructor(draft: ReadDraft) {
     val dateProblem: String? = draft.dateProblem
     val reviewRemaining: Int? = draft.reviewRemaining
     val reviewProblem: String? = draft.reviewProblem
+    val isSaving: Boolean = draft.isSaving
+}
+
+/** See `NotesDraft` in `shared/client`. */
+@JsExport
+class NotesDraftView internal constructor(draft: NotesDraft) {
+    val text: String = draft.text
+    val remaining: Int? = draft.remaining
+    val problem: String? = draft.problem
     val isSaving: Boolean = draft.isSaving
 }
 

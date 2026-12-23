@@ -121,6 +121,7 @@ runs it.
 | D-WP5B4-2 | After an answer such as "service isn't available", the typed password stays in its field and in the view model without a time limit. This makes a second try easy. | Web | WP5b-4 | Open |
 | D-WP5B4-3 | After too many attempts, the card shows a fixed time to wait. The real limits are from 1 minute to 1 day. The server must send the time. | Web, gateway | WP5b-4 | Open |
 | D-WP5B4-4 | Without a session, the levers and the "New shelf" sign are visible and don't react. | Web | WP5b-4 | Open |
+| D-L1D-1 | The library of an account is one message of at most 64 MiB. Private notes double the possible text of an item: about 1,600 items with a full review and full notes in two-byte letters reach the limit, and then the library doesn't load. Before, it was about 3,300 items with one full review each. Send the library in pages, or load the notes with the open book. | Library | L1d | Open |
 | D-A1-1 | `GET /admin/accounts` returns all accounts in one answer, as `GET /admin/federation/accounts` does. An instance with many thousands of accounts needs pages. | `library`, gateway | A1 | Open |
 | D-A1-2 | An uploaded cover from before `cover_upload` has no owner. The deletion of an account doesn't find it, unless one of its editions uses it. The cleanup of C8 must include it. | `catalog` | A1 | Open |
 | D-A1-3 | A manual edition that another account has stays after the deletion of its creator. Nobody can edit it, and nothing deletes it when the last account removes the book. | `catalog` | A1 | Open |

@@ -16,6 +16,7 @@ internal object Messages {
     const val NOT_SENT = "The server doesn't answer, so nothing was sent. Try again later."
     const val NO_OPEN_BOOK = "Take a book from the room first."
     const val NO_OPEN_LINE = "Start a line on the card first."
+    const val NO_OPEN_NOTES = "Open the private note first."
     const val NO_OPEN_STATUS = "Start a status first."
     const val NO_OPEN_LABEL = "Choose a label first."
     const val STILL_SAVING = "The app is still saving. Wait a moment."
@@ -27,6 +28,7 @@ internal object Messages {
     const val CHOOSE_SHELF_FOR_BOOKS = "Choose another shelf for the books first."
 
     const val REMOVED_READ = "The line is erased."
+    const val REMOVED_NOTES = "The private note is erased."
     const val REMOVED_BOOK = "The book is removed."
     const val REMOVED_SHELF = "The shelf is removed."
     const val REMOVED_STATUS = "The status is removed."

@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.client.books.ManualInput
 import io.github.mr3zee.artlibrary.client.books.NewItem
 import io.github.mr3zee.artlibrary.client.books.Picture
 import io.github.mr3zee.artlibrary.client.library.LabelDraft
+import io.github.mr3zee.artlibrary.client.library.NotesInput
 import io.github.mr3zee.artlibrary.client.library.ReadInput
 import io.github.mr3zee.artlibrary.client.library.ReadKey
 import io.github.mr3zee.artlibrary.client.library.StatusInput
@@ -43,6 +44,10 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
     /** The line that the user writes, by the ID of the book. */
     internal val openReads = mutableMapOf<String, ReadKey>()
     internal val savingReads = mutableSetOf<ReadKey>()
+
+    /** The private notes that the user writes, by the ID of the book. */
+    internal val notes = mutableMapOf<String, NotesInput>()
+    internal val savingNotes = mutableSetOf<String>()
     internal var status: StatusInput? = null
     internal var bookProblem: Problem? = null
 
@@ -76,6 +81,8 @@ class Drafts(private val dispatcher: CoroutineDispatcher = Dispatchers.Main.imme
         reads.clear()
         openReads.clear()
         savingReads.clear()
+        notes.clear()
+        savingNotes.clear()
         status = null
         bookProblem = null
         label = null
