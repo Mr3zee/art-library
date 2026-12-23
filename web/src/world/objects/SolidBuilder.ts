@@ -26,10 +26,10 @@ export interface Block {
 export interface Plate extends Omit<Block, 'grain' | 'seed'> {
   /** The radius of the corners. */
   round: number
+  /** The parts of a round corner. A tiny plate needs only a few. */
+  corners?: number
 }
 
-/** The parts of a round corner of a plate. */
-const CORNER_STEPS = 4
 /** The pores of the end grain are dots, so the texture is this much shorter there. */
 const END_GRAIN = 14
 
@@ -137,11 +137,11 @@ export class SolidBuilder {
   }
 
   /** Adds a brass plate: a round outline, a bevel around the front, and a face that is a little crowned. */
-  plate({ x, y, z, width, height, depth, bevel, round, tint = 1, crown = 0.16 }: Plate) {
+  plate({ x, y, z, width, height, depth, bevel, round, tint = 1, crown = 0.16, corners = 4 }: Plate) {
     const middle = [x + width / 2, y + height / 2] as const
     const outline = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sideX = 1, sideY = 1], corner) =>
-      Array.from({ length: CORNER_STEPS + 1 }, (_, step) => {
-        const angle = ((corner + step / CORNER_STEPS) * Math.PI) / 2
+      Array.from({ length: corners + 1 }, (_, step) => {
+        const angle = ((corner + step / corners) * Math.PI) / 2
         return { outX: Math.cos(angle), outY: Math.sin(angle), centerX: sideX * (width / 2 - round), centerY: sideY * (height / 2 - round) }
       }),
     )

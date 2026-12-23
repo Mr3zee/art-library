@@ -28,12 +28,12 @@ export const points = (profile: readonly (readonly [number, number])[]) => profi
 /** A turned knob that looks to the reader. */
 export function addKnob(brass: SolidBuilder, x: number, y: number, z: number, radius: number) {
   const profile = [[0, 0], [1.05, 0], [1.05, 0.12], [0.62, 0.2], [0.5, 0.35], [0.42, 0.75], [0.7, 1], [1, 1.35], [0.94, 1.75], [0.6, 2.05], [0, 2.15]] as const
-  brass.add(turned(profile.map(([r, h]) => [r * radius, h * radius] as const), 28, 2), facing(x, y, z))
+  brass.add(turned(profile.map(([r, h]) => [r * radius, h * radius] as const), 26, 1), facing(x, y, z))
 }
 
 /** A screw with a slot. */
 export function addScrew(brass: SolidBuilder, x: number, y: number, z: number, radius: number, angle: number) {
-  brass.add(new SphereGeometry(radius, 14, 7, 0, Math.PI * 2, 0, Math.PI / 2), facing(x, y, z).multiply(new Matrix4().makeScale(1, 0.5, 1)), 0.95)
+  brass.add(new SphereGeometry(radius, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), facing(x, y, z).multiply(new Matrix4().makeScale(1, 0.5, 1)), 0.95)
   const slot = new PlaneGeometry(radius * 1.7, radius * 0.34)
   brass.add(slot, at(x, y, z + radius * 0.52).multiply(new Matrix4().makeRotationZ(angle)), 0.12)
 }
@@ -291,8 +291,8 @@ export function buildCart(room: Room, plan: CartPlan, tokens: Tokens) {
   for (const { x, z } of wheelsOf(room, tokens)) {
     // The tire touches the floor.
     const axle = floor + radius
-    rubber.add(turned(TIRE.map(([r, h]) => [r * radius, h * radius] as const), 56, 2), facing(x, axle, z))
-    for (const side of [1, -1]) brass.add(turned(HUB.map(([r, h]) => [r * radius, h * radius] as const), 40, 2), facing(x, axle, z).multiply(new Matrix4().makeRotationX(side === 1 ? 0 : Math.PI)))
+    rubber.add(turned(TIRE.map(([r, h]) => [r * radius, h * radius] as const), 52, 1), facing(x, axle, z))
+    for (const side of [1, -1]) brass.add(turned(HUB.map(([r, h]) => [r * radius, h * radius] as const), 36, 1), facing(x, axle, z).multiply(new Matrix4().makeRotationX(side === 1 ? 0 : Math.PI)))
     for (let spoke = 0; spoke < 5; spoke++) {
       const angle = (spoke / 5) * Math.PI * 2
       brass.add(new SphereGeometry(radius * 0.09, 8, 6), at(x + Math.cos(angle) * radius * 0.34, axle + Math.sin(angle) * radius * 0.34, z + radius * 0.18), 0.35)

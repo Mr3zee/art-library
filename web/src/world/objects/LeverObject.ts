@@ -136,7 +136,8 @@ export class LeverObject implements Body {
     const count = Math.ceil((way - 20) / LINK_MM)
     for (let link = 0; link < count; link++) {
       const turned = link % 2 === 0
-      const ring = new TorusGeometry(1.9, 0.6, 7, 18)
+      // The links of the small lever are only a few pixels large.
+      const ring = size < 1 ? new TorusGeometry(1.9, 0.6, 5, 12) : new TorusGeometry(1.9, 0.6, 6, 18)
       links.add(ring, at(2.4 - 6 + 3.6, 12 + link * LINK_MM, 0).multiply(at(0, 0, 0).makeRotationY(turned ? 0 : Math.PI / 2)).multiply(at(0, 0, 0).makeScale(1, 1.75, 1)))
     }
     this.chain = new Mesh(links.build(), materials.brass)
