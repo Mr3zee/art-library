@@ -115,6 +115,15 @@ CREATE TABLE inbox (
 );
 CREATE INDEX inbox_pair ON inbox (domain, sender_user_name, recipient_user_name, id);
 
+-- The requests and the ends from domains without a friendship, for one registrable domain and one day.
+CREATE TABLE stranger_message (
+    owner    text    NOT NULL,
+    day      date    NOT NULL,
+    messages integer NOT NULL,
+    PRIMARY KEY (owner, day)
+);
+CREATE INDEX stranger_message_day ON stranger_message (day);
+
 -- The messages to other instances. The ID gives the order for one account and one address.
 CREATE TABLE outbox (
     id               bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY,

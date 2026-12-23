@@ -48,6 +48,7 @@ internal const val MAX_WAITING_OF_OWNER = 10
  * @property from has no domain for a user of this instance
  * @property senderId `null` for a user of another instance
  * @property key the key of the signature, or `null` for a user of this instance
+ * @property hasOldKey the domain has a newer key now, but some user didn't confirm it yet
  */
 internal class FriendRequest(
     val friendshipId: Uuid,
@@ -56,6 +57,7 @@ internal class FriendRequest(
     val senderId: Uuid?,
     val key: InstancePublicKey?,
     val receivedAt: Instant,
+    val hasOldKey: Boolean = false,
 ) {
     val expiresAt = receivedAt + FriendLimits.REQUEST_LIFETIME
 }
@@ -129,7 +131,10 @@ internal fun Recipient.receive(request: FriendRequest): ReceivedRequest {
 
     val main = records.main
     // A request with another key is never an agreement, also not with an invite.
-    if (main != null && main.key != request.key) return one(waitNextTo(new, request))
+    if (main != null && main.key != request.key) {
+        // The record has the new key already. A letter about the old one would ask the user to end a good friendship.
+        return if (request.hasOldKey) nothing else one(waitNextTo(new, request))
+    }
 
     // These records have a place already.
     val hasPlace = main?.state == SENT || main?.state == CONFIRMING || main?.state == ACTIVE || friends < FriendLimits.MAX_FRIENDS

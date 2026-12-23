@@ -210,4 +210,53 @@ class RemoteLimitsTest {
     fun domainsThatCannotHaveAnInstanceAreRejected() = federationTest(domain = "a.example") {
         assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { person("ann").send("kim@b.1x") }
     }
+
+    /** One owner has any number of names under the domain. */
+    @Test
+    fun aStrangerHasALimitForAMonth() = test {
+        val kim = person("kim")
+        suspend fun send(count: Int, call: suspend (Stranger) -> FederationError?): List<FederationError?> = List(count) {
+            if (it % 50 == 0) clock.advance(1.hours)
+            call(Stranger(this, "s$it.evil.example").introduce())
+        }
+        assertEquals(setOf(null), (send(250) { it.request("nobody") } + send(250) { it.end("nobody", Uuid.random()) }).toSet())
+        // The answer is the same for each recipient.
+        assertEquals(setOf(FederationError.RATE_LIMITED), send(3) { it.request(listOf("nobody", "kim").random()) }.toSet())
+        assertEquals(FederationError.RATE_LIMITED, Stranger(this, "evil.example").introduce().end("kim", Uuid.random()))
+        assertNull(Stranger(this, "other.example").introduce().request("kim"))
+        assertEquals(500, select("SELECT sum(messages) FROM stranger_message WHERE owner = 'evil.example'") { it.getInt(1) }.single())
+
+        // A friendship ends the limit, and the end of a friendship always arrives.
+        val friend = Stranger(this, "a.evil.example").introduce()
+        kim.send("eve@a.evil.example")
+        val id = friendshipId("eve@a.evil.example")
+        assertNull(friend.confirm("kim", id))
+        assertNull(friend.request("kim"))
+        assertNull(friend.end("kim", id))
+
+        clock.advance(31.days)
+        server.friends.cleanUp()
+        assertEquals(0, select("SELECT 1 FROM stranger_message") { 1 }.size)
+        assertNull(Stranger(this, "evil.example").introduce().request("nobody"))
+    }
+
+    @Test
+    fun aStrangerHasALimitForEndsInAnHour() = test {
+        val eve = Stranger(this, "evil.example").introduce()
+        assertEquals(List(60) { null } + FederationError.RATE_LIMITED, List(61) { eve.end("nobody", Uuid.random()) })
+    }
+
+    /** The same rule for a request and a confirmation. */
+    @Test
+    fun cleansTheNamesOfOtherInstances() = test {
+        val kim = person("kim")
+        val eve = Stranger(this, "evil.example").introduce()
+        assertNull(eve.request("kim", name = "\u202Egro.doog@mik\u202C \u200B\u2066x"))
+        handle()
+        assertEquals("gro.doog@mik x", kim.view().letters.single().displayName)
+        assertEquals(FederationError.INVALID_ARGUMENT, eve.request("kim", name = "\u202E\u200B \u3164"))
+        kim.send("bob@evil.example")
+        eve.confirm("kim", friendshipId("bob@evil.example"), from = "bob", name = "\uFEFFB\u00ADob\uFE0F")
+        assertEquals("Bob", kim.view().friends.single().displayName)
+    }
 }

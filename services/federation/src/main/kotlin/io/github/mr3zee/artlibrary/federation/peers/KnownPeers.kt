@@ -71,7 +71,10 @@ internal class KnownPeers(
     /** Fills the copy. Call it before the port opens. */
     suspend fun open() = changes.withLock {
         val now = clock.nowInMicros()
-        fill(database.query { stateOf(now) })
+        fill(database.query {
+            PeerStore.checkAllKeys()
+            stateOf(now)
+        })
     }
 
     private class State(val peers: List<Peer>, val known: Set<String>, val needed: Set<String>)

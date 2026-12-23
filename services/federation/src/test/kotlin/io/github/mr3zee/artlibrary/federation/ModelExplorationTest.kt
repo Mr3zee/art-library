@@ -15,7 +15,6 @@ import io.github.mr3zee.artlibrary.federation.friends.accept
 import io.github.mr3zee.artlibrary.federation.friends.decline
 import io.github.mr3zee.artlibrary.federation.friends.end
 import io.github.mr3zee.artlibrary.federation.friends.endMain
-import io.github.mr3zee.artlibrary.federation.friends.isOpenRequest
 import io.github.mr3zee.artlibrary.federation.friends.needsEndMessage
 import io.github.mr3zee.artlibrary.federation.friends.newRequest
 import io.github.mr3zee.artlibrary.federation.friends.receive
@@ -108,7 +107,7 @@ class ModelExplorationTest {
             if (name in rules.actions) add(name to state.with(index, next))
         }
         val canSend = side.sent < rules.requests[index] && !side.isBlocking
-        if (canSend && (main == null || main.state == FriendshipState.DECLINED && !main.isOpenRequest)) {
+        if (canSend && (main == null || main.state == FriendshipState.DECLINED)) {
             add("send", side.send(index, withInvite = false))
             if (rules.hasInvites) add("send with invite", side.send(index, withInvite = true))
         }
@@ -116,8 +115,6 @@ class ModelExplorationTest {
             add("accept", side.accept(it))
             add("decline", side.store(listOf(it.decline())).copy(wants = side.wants && it.isWaiting))
         }
-        // The user writes the address on an empty card.
-        if (main?.state == FriendshipState.DECLINED && main.isOpenRequest) add("accept", side.accept(main))
         if (main != null && main.needsEndMessage) add("end", side.endByUser())
         if (main != null && main.expiresAt != null) add("expire", side.store(side.records.endMain(NOW)).copy(wants = false))
         if (!side.isBlocking) {
@@ -340,7 +337,7 @@ class ModelExplorationTest {
             explore(Rules(requests = listOf(1, 1), setOf("send", "accept", "end", "expire", "block", "unblock"))),
         )
         val found = results.map { it.unequal.keys }
-        val paths = results.first().unequal.map { (name, path) -> "$name: ${path.joinToString(" ; ")}" }
+        val paths = results.flatMap { it.unequal.entries }.map { (name, path) -> "$name: ${path.joinToString(" ; ")}" }
         assertEquals(KNOWN, found, paths.joinToString("\n"))
         for ((name, state) in results.flatMap { it.examples.entries }.map { it.key to it.value }) checkRecovery(name, state)
     }
@@ -389,9 +386,10 @@ class ModelExplorationTest {
         val KNOWN = listOf(
             // The letter of a request that the sender canceled. An acceptance gets NOT_FOUND, and the letter disappears.
             setOf("-/RECEIVED"),
-            // DECLINED isn't visible, and it ends after 30 days.
-            setOf("-/RECEIVED", "-/DECLINED", "DECLINED/DECLINED", "RECEIVED/DECLINED"),
-            setOf("-/RECEIVED", "-/DECLINED", "DECLINED/DECLINED"),
+            // DECLINED isn't visible, and it ends after 30 days. "-/SENT": the user declined, wrote the address, and canceled this request.
+            // The sender waits, as after each decline.
+            setOf("-/SENT", "-/RECEIVED", "-/DECLINED", "DECLINED/DECLINED", "RECEIVED/DECLINED"),
+            setOf("-/SENT", "-/RECEIVED", "-/DECLINED", "DECLINED/DECLINED"),
             // P-046: the sender doesn't learn about a block. ACTIVE on one side needs an expiry during the confirmation, and its
             // visit shows "not available".
             setOf("-/RECEIVED", "-/SENT", "-/ACTIVE", "RECEIVED/RECEIVED", "SENT/ACTIVE + letter", "-/ACTIVE + letter"),

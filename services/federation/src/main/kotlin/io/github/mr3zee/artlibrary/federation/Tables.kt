@@ -116,6 +116,14 @@ internal object InboxTable : Table("inbox") {
     val failures = integer("failures").databaseGenerated()
 }
 
+internal object StrangerMessageTable : Table("stranger_message") {
+    val owner = text("owner")
+    val day = date("day")
+    val messages = integer("messages")
+
+    override val primaryKey = PrimaryKey(owner, day)
+}
+
 internal object OutboxTable : Table("outbox") {
     val id = long("id").databaseGenerated()
     val recordId = uuid("record_id")

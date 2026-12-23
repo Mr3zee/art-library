@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.federation.instance.domainAndParents
 import io.github.mr3zee.artlibrary.federation.instance.toKey
 import io.github.mr3zee.artlibrary.federation.peers.AGREED
 import io.github.mr3zee.artlibrary.federation.remote.Outbox
+import io.github.mr3zee.artlibrary.federation.remote.StrangerMessages
 import io.github.mr3zee.artlibrary.federation.toKotlin
 import io.github.mr3zee.artlibrary.federation.toSql
 import kotlin.time.Duration.Companion.days
@@ -294,6 +295,7 @@ internal object FriendStore {
         FriendshipTable.deleteWhere { FriendshipTable.id inList old }
         FriendInviteTable.deleteWhere { expiresAt lessEq now.toSql() }
         SeenRequestTable.deleteWhere { seenAt lessEq (now - SEEN_LIFETIME).toSql() }
+        StrangerMessages.removeOld(now)
         Outbox.removeExpired(now)
         return expired.size == CLEANUP_BATCH || old.size == CLEANUP_BATCH
     }

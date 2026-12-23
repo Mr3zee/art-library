@@ -240,9 +240,6 @@ class RemoteExplorationTest {
         for (side in sides) side.person.view().letters.forEach { side.person.decline(it.id) }
         sides[0].person.send(sides[1].address)
         calmDown()
-        // The first try can accept a declined request that the sender doesn't have any more. Then nothing is left, and a second try works.
-        if (sides[0].person.view().state() == "-") sides[0].person.send(sides[1].address)
-        calmDown()
         // It accepts the request also when the user declined an earlier one.
         sides[1].person.send(sides[0].address)
         calmDown()
@@ -295,8 +292,6 @@ class RemoteExplorationTest {
         /** Equal, or one of the states in "What remains" of `docs/federation.md`. */
         val KNOWN = setOf(
             "-/-", "FRIEND/FRIEND", "LETTER/SENT", "-/SENT", "-/LETTER", "-/FRIEND",
-            // Each request arrived while the other side was paused, and a paused account gets no requests (P-052).
-            "SENT/SENT",
         )
     }
 }

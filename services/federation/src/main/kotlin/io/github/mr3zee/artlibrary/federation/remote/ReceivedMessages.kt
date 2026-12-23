@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.federation.friends.ConfirmResult
 import io.github.mr3zee.artlibrary.federation.friends.EndResult
 import io.github.mr3zee.artlibrary.federation.friends.FriendRequest
 import io.github.mr3zee.artlibrary.federation.friends.FriendStore
+import io.github.mr3zee.artlibrary.federation.friends.FriendshipState
 import io.github.mr3zee.artlibrary.federation.friends.InviteCodes
 import io.github.mr3zee.artlibrary.federation.friends.LocalAccount
 import io.github.mr3zee.artlibrary.federation.friends.ReadResult
@@ -72,14 +73,14 @@ internal class ReceivedMessages(
 ) {
     private val ownDomain = checkNotNull(instance.domain)
     private val requestsOfOwner = RateLimiter<String>(MESSAGES_OF_OWNER, 1.hours, nanoTime = ::nanoTime)
-    private val endsOfOwner = RateLimiter<String>(MESSAGES_OF_OWNER, 1.hours, nanoTime = ::nanoTime)
+    private val endsOfStranger = RateLimiter<String>(MESSAGES_OF_OWNER, 1.hours, nanoTime = ::nanoTime)
+    private val markersOfOwner = RateLimiter<String>(MESSAGES_OF_OWNER, 1.hours, nanoTime = ::nanoTime)
 
     private fun nanoTime(): Long = (clock.now() - Instant.fromEpochSeconds(0)).inWholeNanoseconds
 
     /** `RequestFriendship`. The result comes later, from [handleInbox]. */
     suspend fun request(caller: Caller, message: RequestFriendshipRequest) {
-        val name = message.senderDisplayName
-        checkDisplayName(name)
+        val name = displayNameOf(message.senderDisplayName)
         val proof = if (message.presence.hasInviteProof) message.inviteProof.toByteArray() else null
         if (proof != null && proof.size != PROOF_BYTES) invalidArgument()
         val received = InboxMessage(
@@ -92,7 +93,9 @@ internal class ReceivedMessages(
             receivedAt = clock.nowInMicros(),
         )
         requestsOfOwner.tryAcquire(caller.domain.registrable)?.let { throw FederationException(FederationError.RATE_LIMITED, it) }
+        val isStranger = !peers.isKnown(caller.domain)
         database.write {
+            if (isStranger) countStranger(caller, received.receivedAt)
             // The key must be in the database before a record needs it.
             PeerStore.addIfAbsent(peers.strangers.toPeer(caller.domain, received.receivedAt))
             PeerStore.setReceived(received.pair.domain, received.receivedAt)
@@ -106,9 +109,15 @@ internal class ReceivedMessages(
     suspend fun end(caller: Caller, message: EndFriendshipRequest) {
         val pair = pairOf(caller, message.senderUserName, message.recipientUserName)
         val id = message.friendshipId.toId()
+        // The end of a friendship always arrives. A stranger can only cancel requests.
+        val isStranger = !peers.isKnown(caller.domain)
+        if (isStranger) {
+            endsOfStranger.tryAcquire(caller.domain.registrable)?.let { throw FederationException(FederationError.RATE_LIMITED, it) }
+        }
         val account = accounts.findRecipient(pair.recipient)
         val now = clock.nowInMicros()
         val isPaused = database.write {
+            if (isStranger) countStranger(caller, now)
             // The key and the record must belong together.
             shareDomains(setOf(pair.domain))
             val records = FriendStore.records(accountIdOf(pair, account), pair.from, now)
@@ -120,6 +129,11 @@ internal class ReceivedMessages(
         onReceived()
     }
 
+    /** The answer is the same for each recipient, because only an agreement of an own user makes a domain known. */
+    private fun countStranger(caller: Caller, now: Instant) {
+        if (!StrangerMessages.add(caller.domain.registrable, now)) throw FederationException(FederationError.RATE_LIMITED)
+    }
+
     private fun add(message: InboxMessage) {
         if (Inbox.size() >= MAX_INBOX) throw FederationException(FederationError.RATE_LIMITED)
         Inbox.add(message)
@@ -127,8 +141,7 @@ internal class ReceivedMessages(
 
     /** `ConfirmFriendship` */
     suspend fun confirm(caller: Caller, message: ConfirmFriendshipRequest): ConfirmFriendshipResponse {
-        val name = message.accepterDisplayName
-        checkDisplayName(name)
+        val name = displayNameOf(message.accepterDisplayName)
         val pair = pairOf(caller, message.accepterUserName, message.requesterUserName)
         val id = message.friendshipId.toId()
         val superseded = if (message.presence.hasSupersededFriendshipId) message.supersededFriendshipId.toId() else null
@@ -249,7 +262,10 @@ internal class ReceivedMessages(
         }
         val waitingOwners = FriendStore.waitingDomains(accountId, now).map { ownerOf(it) }
         val isBlocking = FriendStore.isBlocked(accountId, from)
-        val isRefusing = !instance.allowsContact(accountId, message.pair.domain)
+        // Both users agreed already when the own user sent a request. During a pause, the agreement gives no access (P-052).
+        val key = message.currentKey()
+        val hasSent = records.main?.state == FriendshipState.SENT && records.main.key == key
+        val isRefusing = !instance.allowsContact(accountId, message.pair.domain) && !hasSent
         val recipient = Recipient(
             accountId = accountId,
             records = records,
@@ -261,7 +277,9 @@ internal class ReceivedMessages(
             waitingOfOwner = waitingOwners.count { it == ownerOf(message.pair.domain) },
         )
         val name = checkNotNull(message.displayName)
-        val received = recipient.receive(FriendRequest(message.friendshipId, from, name, senderId = null, message.currentKey(), now))
+        val currentKey = PeerStore.get(message.pair.domain)?.keys?.current
+        val request = FriendRequest(message.friendshipId, from, name, senderId = null, key, now, hasOldKey = key != currentKey)
+        val received = recipient.receive(request)
         FriendStore.save(records, received.rows)
         FriendStore.addSeen(accountId, from, message.friendshipId, now)
         if (received.agreed == null) return
@@ -284,7 +302,7 @@ internal class ReceivedMessages(
         val result = records.receiveEnd(message.friendshipId, key, now)
         FriendStore.save(records, result.rowsToStore(accountId, from, key, now))
         // The request with this ID can arrive later. The limit bounds the rows of a hostile instance.
-        if (endsOfOwner.tryAcquire(ownerOf(message.pair.domain)) == null) FriendStore.addSeen(accountId, from, message.friendshipId, now)
+        if (markersOfOwner.tryAcquire(ownerOf(message.pair.domain)) == null) FriendStore.addSeen(accountId, from, message.friendshipId, now)
     }
 
     private fun accountIdOf(pair: InboxPair, account: LocalAccount?): Uuid = nobody(pair.recipient).let { account?.id ?: it }
@@ -313,9 +331,9 @@ internal class ReceivedMessages(
         return InboxPair(caller.domain.toString(), sender, recipient)
     }
 
-    private fun checkDisplayName(name: String) {
-        val isValid = name.isNotBlank() && name.codePointCount(0, name.length) <= MAX_NAME_LENGTH && name.none { it.isISOControl() }
-        if (!isValid) invalidArgument()
+    private fun displayNameOf(name: String): String {
+        val isValid = name.codePointCount(0, name.length) <= MAX_NAME_LENGTH && name.none { it.isISOControl() }
+        return cleanName(name).takeIf { isValid && it.isNotEmpty() } ?: invalidArgument()
     }
 
     private fun ByteString.toId(): Uuid = if (size == Uuid.SIZE_BYTES) Uuid.fromByteArray(toByteArray()) else invalidArgument()

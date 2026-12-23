@@ -110,7 +110,9 @@ internal class Friends(
                 is NextStep.Send -> {
                     val domain = domainOf(address)
                     PeerStore.addIfAbsent(others.peers.strangers.toPeer(domain, now))
-                    val request = newRequest(me, address, recipientId = null, PeerStore.get(domain)?.keys?.pin?.key, now)
+                    // The user knows the address with the key of the old record. When the instance has a new one now, the user sees that.
+                    val key = step.replaced?.key ?: PeerStore.get(domain)?.keys?.pin?.key
+                    val request = newRequest(me, address, recipientId = null, key, now)
                     val records = FriendStore.records(me.id, address, now)
                     FriendStore.save(records, listOfNotNull(step.replaced?.end(now), request))
                     Outbox.add(OutboxKind.REQUEST, request, now, invite?.let { proofOf(it, request, me) })
@@ -129,6 +131,13 @@ internal class Friends(
         class Send(val replaced: Friendship?) : NextStep
     }
 
+    /**
+     * The user writes the address of the sender. A declined request of another instance has no letter, so the user can't see its key, and the
+     * sender can have lost it. A new request works in each case: when the other one still exists, the two cross.
+     */
+    private fun canAcceptByAddress(record: Friendship): Boolean =
+        record.isOpenRequest && (record.friend.domain == null || record.state == FriendshipState.RECEIVED)
+
     /** Checks a new request with the data of the sender only. The order is the one in `friends.proto`. */
     private fun nextStep(me: LocalAccount, to: FriendAddress, hasInvite: Boolean, now: Instant): NextStep {
         val records = FriendStore.records(me.id, to, now)
@@ -141,7 +150,7 @@ internal class Friends(
             fail(ErrorKind.WRONG_STATE, "You block ${complete(to)}. Remove the block first.")
         }
         checkContact(me, to)
-        val open = own?.takeIf { it.isOpenRequest } ?: records.waiting?.takeIf { it.isOpenRequest }
+        val open = records.all.find { canAcceptByAddress(it) }
         if (open != null) {
             // The user must see the new key in the letter first.
             if (newLock(records, open, keysOf(to)) != null) lockChanged()

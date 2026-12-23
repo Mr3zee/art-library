@@ -393,4 +393,55 @@ class RemoteKeyTest {
         contact.messages.handleInbox()
         assertEquals(emptyList(), states())
     }
+
+    /** The user declined a letter. Then the instance gets a new lock, and the user writes the address. */
+    @Test
+    fun theAddressOfADeclinedLetterWithANewLock() = twoInstances {
+        val newKey = InstanceKey.generate()
+        val oldId = a.key.id
+        ann.send("kim@b.example")
+        settle()
+        kim.declineFrom("ann")
+        takeOver("a.example", newKey)
+        for (gap in listOf(24, 1, 2, 3)) {
+            clock.advance(gap.hours)
+            b.contact.peers.update(domain("a.example"), DocumentLoad.Loaded(documentOf("a.example", newKey)))
+        }
+        val request = kim.send("ann@a.example").sentRequests.single()
+        assertTrue(request.presence.hasNewLock)
+        assertEquals(oldId to newKey.publicKey.id, request.newLock.knownKeyId to request.newLock.offeredKeyId)
+        // Nothing goes to the new owner of the domain before the user confirms the key.
+        network.calls.clear()
+        settle()
+        assertEquals(emptyList(), network.calls.filter { it.from == "b.example" && it.request != null })
+        kim.confirmLock(request.id, newKey.publicKey.id)
+        assertTrue(!kim.view().sentRequests.single().presence.hasNewLock)
+    }
+
+    /** The user confirmed the new key, and another user didn't. So the instance still accepts the old key. */
+    @Test
+    fun aRequestWithTheOldKeyMakesNoLetterAfterTheConfirmation() = federationTest(domain = "b.example") {
+        val (kim, bob) = listOf("kim", "bob").map { person(it) }
+        val eve = Stranger(this, "a.example").introduce()
+        for (person in listOf(kim, bob)) {
+            person.send("eve@a.example")
+            assertNull(eve.confirm(person.name, friendshipIdOf(person)))
+        }
+        val old = eve.key
+        eve.key = InstanceKey.generate()
+        for (gap in listOf(0, 1, 2, 3)) {
+            clock.advance(gap.hours)
+            eve.introduce()
+        }
+        kim.confirmLock(kim.friendId("eve"), eve.key.publicKey.id)
+        eve.key = old
+        assertNull(eve.request("kim"))
+        assertNull(eve.request("bob"))
+        contact.messages.handleInbox()
+        assertEquals(emptyList(), kim.view().letters)
+        assertEquals(1, bob.view().letters.size)
+    }
+
+    private fun TestFederation.friendshipIdOf(person: Person): Uuid =
+        select("SELECT friendship_id FROM friendship WHERE account_id = '${person.owner.id}'") { Uuid.parse(it.getString(1)) }.single()
 }

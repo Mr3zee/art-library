@@ -589,4 +589,50 @@ class RemoteFriendsTest {
         assertFalse(hasVersion(Stranger(a, "b.example")))
         assertFalse(hasVersion(Stranger(a, "c.example", realKey)))
     }
+
+    /** The sender canceled, and the message about it is still on its way. The card of the other user must not disappear. */
+    @Test
+    fun theAddressOfADeclinedLetterMakesANewRequest() = twoInstances {
+        ann.send("kim@b.example")
+        settle()
+        kim.declineFrom("ann")
+        network.fate = { Fate.REQUEST_LOST }
+        ann.cancelTo("kim")
+        network.settle()
+        network.fate = { Fate.ARRIVES }
+        assertEquals(1, kim.send("ann@a.example").sentRequests.size)
+        clock.advance(1.hours)
+        settle()
+        assertEquals(1, kim.view().sentRequests.size)
+        ann.acceptFrom("kim")
+        settle()
+        assertEquals(listOf(FriendCondition.OPEN), (ann.view().friends + kim.view().friends).map { it.condition }.distinct())
+    }
+
+    @Test
+    fun theAddressOfADeclinedLetterMakesAFriendWhenTheSenderStillWaits() = twoInstances {
+        ann.send("kim@b.example")
+        settle()
+        kim.declineFrom("ann")
+        kim.send("ann@a.example")
+        settle()
+        assertEquals(listOf(1, 1), listOf(ann, kim).map { it.view().friends.size })
+        assertEquals(listOf(FriendCondition.OPEN), (ann.view().friends + kim.view().friends).map { it.condition }.distinct())
+    }
+
+    /** P-052: a paused account gets no letters. But when its user sent a request before, both users agree already. */
+    @Test
+    fun crossingRequestsMeetAlsoDuringAPause() = twoInstances {
+        kim.send("ann@a.example")
+        fun rule(isEnabled: Boolean) = SetAccountFederationRequest { accountId = kim.owner.id; enabled = isEnabled }
+        b.settings.setAccountFederation(rule(false))
+        ann.send("kim@b.example")
+        settle()
+        assertEquals(listOf("CONFIRMING"), b.states())
+        assertEquals(listOf(FriendCondition.PAUSED), kim.view().friends.map { it.condition })
+        assertEquals(FederationError.NOT_FRIENDS, Stranger(b, "a.example", a.contact.keys.current).read(Uuid.random(), "ann"))
+        b.settings.setAccountFederation(rule(true))
+        settle()
+        assertEquals(listOf("ACTIVE", "ACTIVE"), a.states() + b.states())
+    }
 }

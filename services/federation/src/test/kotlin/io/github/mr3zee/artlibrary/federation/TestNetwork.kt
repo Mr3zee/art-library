@@ -260,11 +260,11 @@ internal class Stranger(private val app: TestFederation, val domain: String, var
         })
     }
 
-    suspend fun confirm(to: String, id: Uuid, from: String = "eve", superseded: Uuid? = null) = send {
+    suspend fun confirm(to: String, id: Uuid, from: String = "eve", superseded: Uuid? = null, name: String = "Eve") = send {
         app.contact.messages.confirm(caller, ConfirmFriendshipRequest {
             friendshipId = ByteString(id.toByteArray())
             accepterUserName = from
-            accepterDisplayName = "Eve"
+            accepterDisplayName = name
             requesterUserName = to
             superseded?.let { supersededFriendshipId = ByteString(it.toByteArray()) }
         })

@@ -137,6 +137,11 @@ internal object PeerStore {
         PeerTable.update({ PeerTable.domain eq domain }) { it[receivedAt] = now.toSql() }
     }
 
+    /** Reads each key one time, so that its slow check is over before the first message (P-046). */
+    fun checkAllKeys() {
+        FriendshipTable.select(FriendshipTable.friendKey).withDistinct().forEach { it[FriendshipTable.friendKey]?.toKey() }
+    }
+
     /** The domains with a friendship of some user. [states] selects the records. */
     fun domainsWith(states: List<FriendshipState>, now: Instant): List<String> =
         FriendshipTable.select(FriendshipTable.friendDomain).withDistinct()
