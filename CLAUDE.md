@@ -114,3 +114,14 @@ The containers whose names start with `other-` belong to another project. Never 
 Use at most 8 Gradle workers.
 The disk is small: remove your images after each smoke test.
 ```
+
+## Tests and time
+- While you work, run only the narrow tests of what you change: one Gradle test class or module, `pnpm test:quick <spec>`
+  in one browser.
+- Before your report, run one time: lint and typecheck, the unit tests, the Gradle tests of the modules you touched, and
+  `pnpm test:quick` for the areas you touched.
+- Don't run the complete browser suite in three browsers, `slowTest`, `timingTest`, a smoke stack, or a repeat of a whole
+  suite, unless your task changes that code or your brief asks for it. The coordinator runs the complete verification one
+  time on `main` after each batch of merges.
+- A new browser test: repeat it 10 times in one browser, one time.
+- Don't wait idle for a long run. Do the next step meanwhile, or end your work and report what is still running.
