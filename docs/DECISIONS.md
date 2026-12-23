@@ -64,6 +64,31 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-053 | 2026-12-23 | When the key of another instance changes without proof, each user decides for each friend on that instance if the friendship continues. | Question |
 | P-054 | 2026-12-23 | The project has no relay. A self-hoster makes the instance reachable directly, or with an existing tunnel on a rented server. This row replaces P-050 and the relay part of T-019. | Question |
 | P-055 | 2026-12-23 | The stakeholder approved the design of friends and federation: equal instances with a `federation` service, the friendship flows by address and by invite link, visits and copies to the own wishlist, and the states of a friendship. | Question |
+| P-056 | 2026-12-24 | A self-hosted instance is independent. Its setup and its work use nothing central: no service of the project, no shared account, no shared key. An instance contacts only other instances, and the book sources that its administrator configured. The hosted instance of the project is one more instance with the same rules. | Stakeholder |
+| P-057 | 2026-12-24 | A user sees the open invite links in the address book and can revoke each link. A revoked link stops at once. | Question |
+| P-058 | 2026-12-24 | When the key in an invite link doesn't match the instance, the sender gets a notice that the invite isn't valid and that a new one is needed. | Question |
+| P-059 | 2026-12-24 | A declined friend request is visible nowhere. To change the decision, the user types the address again. | Question |
+| P-060 | 2026-12-24 | When the own catalog can't find a friend's book, the copy to the own wishlist takes the title, the author, and the cover from the friend's instance. The copy doesn't fail because a book source is missing. | Question |
+| P-061 | 2026-12-24 | A book that the user puts on a full board moves the row. The last books of the board go to the next board of the same named shelf, with one continuous animation. The order inside the named shelf doesn't change. This shift is a part of the user's action in the sense of P-037. | Question |
+| P-062 | 2026-12-24 | During fast travel of the shelves, the passing spines have no text. The texts fade in when the shelves slow down. | Question |
+| P-063 | 2026-12-24 | A wooden crate on the floor with the paper tag "Give away" removes a book. The user drags the book into the crate. The book lies on top for 8 seconds, and the user can take it back. | Question |
+| P-064 | 2026-12-24 | Editing defaults: a new read starts with the date of today, and the user can change or clear it. A date such as `3/4/2015` is read in the order of the browser's locale. Undo lasts 8 seconds. A complete ISBN in the card catalog brings its book without Enter. The books of a removed custom status become unread. A bulk list takes ISBNs only. | Question |
+| P-065 | 2026-12-24 | One source can create 20 new accounts each day. No device cookie for now. Look at both again before the hosted instance opens. | Question |
+| P-066 | 2026-12-24 | A visit loads the library of a friend in parts. The size of a library never blocks a visit. | Question |
+| P-067 | 2026-12-24 | A rating is a number from 1 to 10 in steps of 0.25, in the whole library: by hand, on the sticker, for friends, and from an import. This row replaces P-004. | Question |
+| P-068 | 2026-12-24 | Import: the Goodreads export file comes first, then the continuous sync with Hardcover. | Question |
+| P-069 | 2026-12-24 | A read can have no date. The library card shows an empty date line. | Question |
+| P-070 | 2026-12-24 | An import doubles the stars of the source. A value between two steps of 0.25 goes up to the next step. | Question |
+| P-071 | 2026-12-24 | Imported "to-read" books go to the cart. Books that the source marks as owned go to a shelf as unread. | Question |
+| P-072 | 2026-12-24 | Imported books wait in a delivery crate at the door, which has a delivery label and looks different from the "Give away" crate. A delivery book on the desk lists what arrived. | Question |
+| P-073 | 2026-12-24 | When a book in the room changes at the source, a slip appears in the book, and the user accepts or declines the change. Each connection has a switch to accept without a question. A sync never overwrites a value that the user changed in the room. | Question |
+| P-074 | 2026-12-24 | Each owner of an instance registers an own app at Hardcover. The project has no shared app (P-056). | Question |
+| P-075 | 2026-12-24 | Private notes of a source become a private field on the library card. Friends never see this field. Private books of a source arrive hidden from friends. | Question |
+| P-076 | 2026-12-24 | A book in the library can have a rating and a review without a read, so that a dropped book keeps them. | Question |
+| P-077 | 2026-12-24 | Bulk actions of an import take the books with a sure or a likely match. Only the books with an unsure match wait for an answer of the user. | Question |
+| P-078 | 2026-12-24 | The project will run the first public instance. The legal work and the operation are for much later. Until then the work is development only, and the architecture stays ready for a hosted instance. The open questions about the operation stay in [Questions for the hosted instance](cloud-questions.md). | Question |
+| P-079 | 2026-12-24 | An administrator can turn an account off, delete it, and make a one-time link for a new password. The user sees a letter in the room when such a link was used. The books and the friends of an account stay hidden from the administrator. | Question |
+| P-080 | 2026-12-24 | An instance doesn't look for new versions (P-056). The settings drawer shows the version and a link to the releases. | Stakeholder |
 
 ## Technical decisions
 

@@ -57,6 +57,17 @@ The design is [Friends and federation](federation.md).
 | F15 | Internet trial, final guides | F14 | Planned |
 | F16 | End-to-end and compatibility tests | F7, F13 | Planned |
 
+## Work packages from the answers of 2026-12-24
+
+| ID | Package | Needs | State |
+|---|---|---|---|
+| L1 | Library model 2: ratings in steps of 0.25 (P-067), a read without a date (P-069), a rating and a review without a read (P-076), a private notes field (P-075), and the editing defaults of P-064. Contracts, database, `library`, the view models, and the filter for friends. | F10 | Planned |
+| L2 | Library model 2 in the room: the rating stamp and the sticker with steps of 0.25, the empty date line, the rating of a book without a read, and the private notes on the library card | L1, WP5b-2 | Planned |
+| F17 | Friends follow-ups: the list of open invite links with revoke (P-057), the notice for an invite with a wrong key (P-058), and the copy of a friend's book with the friend's data (P-060) | F10, F11 | Planned |
+| A1 | Administrator actions on an account: turn off, delete, a one-time link for a new password, and the letter in the room (P-079) | F11 | Planned |
+| I1 | Import: the design with the answers P-068 to P-077, then the Goodreads file, the delivery crate, and the delivery book | L1 | Planned |
+| I2 | Continuous sync with Hardcover, with an app of each instance owner (P-074), and the slip in the book (P-073) | I1 | Planned |
+
 ## Maintenance rounds
 
 A maintenance round is a work package without features. A round starts in each of these cases:
