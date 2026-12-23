@@ -90,6 +90,8 @@ export class BookField {
   private readonly queue = new Map<string, NewBook>()
   /** The books of the list that left the drawer. */
   private leftDrawer = 0
+  /** The time of the flights in seconds. It is slower than the real time after a slow frame, so two stacks keep their distance. */
+  private clock = 0
   /** The books that go back into their drawer with the next change of the library. */
   private returning: { itemIds: ReadonlySet<string>; drawer: DrawerSpace } | null = null
   /** When the next new books can start. */
@@ -284,7 +286,7 @@ export class BookField {
   private readonly release = () => {
     const now = performance.now()
     let hasChanged = false
-    while (this.queue.size > 0 && (now >= this.nextStart || prefersReducedMotion())) {
+    while (this.queue.size > 0 && (this.clock >= this.nextStart || prefersReducedMotion())) {
       // A single book doesn't wait for the rest of a list.
       const waiting = [...this.queue.values()].sort((a, b) => Number(a.isMany) - Number(b.isMany))
       const [first] = waiting
@@ -314,7 +316,7 @@ export class BookField {
       this.leftDrawer += next.length
       const { x, area, board } = first.place
       const isNear = Math.abs(x - first.drawer.x) < NEAR_MM && this.floorOf({ area, board }) - first.drawer.top < NEAR_MM
-      this.nextStart = now + tokens['motion.emerge-pause'] * (isNear ? 2 : 1)
+      this.nextStart = this.clock + (tokens['motion.emerge-pause'] / 1000) * (isNear ? 2 : 1)
     }
     if (hasChanged) this.mount()
   }
@@ -526,6 +528,7 @@ export class BookField {
   }
 
   private readonly step = (seconds: number): boolean => {
+    this.clock += seconds
     this.release()
     let isGone = false
     for (const actor of this.moving) {

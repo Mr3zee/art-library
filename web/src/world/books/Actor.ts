@@ -69,11 +69,14 @@ export class Load {
   /** The size in the drawer. */
   readonly size: number
   private readonly thickness: number
+  /** The distance of each book from the first one. It stays the same in the hand, also when the places on the board change. */
+  private readonly offsets: ReadonlyMap<Actor, number>
 
   constructor(drawer: DrawerSpace, books: readonly Actor[]) {
     const [first, last] = [books[0], books.at(-1)]
     this.drawer = drawer
     this.books = books
+    this.offsets = new Map(books.map((book) => [book, book.place.x - (first ?? book).place.x]))
     this.width = Math.max(...books.map(({ place }) => place.book.widthMm))
     this.height = Math.max(...books.map(({ place }) => place.book.heightMm))
     this.thickness = first && last ? last.place.x - first.place.x + last.place.book.thicknessMm : 0
@@ -97,7 +100,7 @@ export class Load {
   readPose(pose: Pose, book: Actor, goal: Pose, share: number) {
     const { drawer, width, height, size } = this
     const { risen, lane, arrived, turned, inside } = WAY
-    const offset = book.place.x - (this.books[0] ?? book).place.x
+    const offset = this.offsets.get(book) ?? 0
     const forward = smooth(risen, lane, share)
     const across = smooth(risen + 0.02, arrived, share)
     const turn = smooth(arrived - 0.06, turned, share)

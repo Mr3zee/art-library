@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
 import { findPaleWords, turnLampOff } from './contrast.ts'
-import { announced, BOOKS, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -95,15 +95,17 @@ test('the slip puts a new book back into the drawer', async ({ page }) => {
   await expect(slip(page)).toHaveCount(0)
 })
 
-test('the slip of a new book goes away after 8 seconds', { tag: NIGHTLY }, async ({ page }) => {
+test('the slip of a new book goes away after 8 seconds', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
   await open(page, 0)
   await openDrawer(page)
   await page.keyboard.type(MATILDA)
   await word(page, CART).click()
   await expect(slip(page)).toBeVisible()
-  await page.waitForTimeout(6500)
-  await expect(slip(page)).toBeVisible()
-  await expect(slip(page)).toHaveCount(0, { timeout: 4000 })
+  const start = Date.now()
+  await expect(slip(page)).toHaveCount(0)
+  const seconds = (Date.now() - start) / 1000
+  expect(seconds).toBeGreaterThan(6.5)
+  expect(seconds).toBeLessThan(10.5)
   await expect(item(page, 'Matilda')).toBeAttached()
 })
 
@@ -279,13 +281,16 @@ test('a list goes on without its card, and the user can stop it', async ({ page 
   await expect(word(page, 'Go on')).toBeVisible()
   await rest(page)
   const stopped = await count()
-  await page.waitForTimeout(2500)
+  // Nothing comes while the user does something else.
+  await closeDrawer(page)
+  await openDrawer(page)
+  await rest(page)
   expect(await count()).toBe(stopped)
   await word(page, 'Go on').click()
   await expect(card(page)).toContainText('60 books are in.', { timeout: 60_000 })
 })
 
-test('200 books at once stay smooth in a large library, and none of them pops in', { tag: NIGHTLY }, async ({ page }) => {
+test('200 books at once stay smooth in a large library, and none of them pops in', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
   await open(page)
   await openDrawer(page)
   await tab(page, 'A list').click()
@@ -321,12 +326,16 @@ test('the shelves go to the place of a new book, but a list does not pull them a
   await tab(page, 'A list').click()
   await card(page).getByRole('textbox').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index + 10)).join('\n'))
   await word(page, SHELF_OF_LIST).click()
+  const before = await scroll()
   await card(page).getByRole('button', { name: 'Shelf 20', exact: true }).click()
   await expect(card(page)).toContainText(/[1-9]\d* of 40 books are in/)
+  // The shelves go to the first book of the list.
+  await expect.poll(scroll).not.toBe(before)
+  const followed = await scroll()
   await page.keyboard.press('PageUp')
-  await page.waitForTimeout(1200)
+  await expect.poll(scroll).toBeLessThan(followed)
   const place = await scroll()
-  await page.waitForTimeout(3000)
+  await expect(card(page)).toContainText('40 books are in.', { timeout: 60_000 })
   expect(await scroll()).toBe(place)
 })
 
@@ -443,7 +452,7 @@ test('the words of a list on its way stay on the card with each title', async ({
   while (await stop.isVisible()) {
     for (const name of await findLostWords(page)) lost.add(name)
     looks++
-    await page.waitForTimeout(120)
+    await page.evaluate(() => new Promise(requestAnimationFrame))
   }
   expect(looks).toBeGreaterThan(20)
   // The card turns over at the end, and it has no words to press then.
