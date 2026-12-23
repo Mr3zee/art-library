@@ -8,7 +8,7 @@ export const UNIT = tokens['size.slip-grain']
 const OPEN_ENOUGH = 0.72
 
 /** How each card of the catalog stands in its drawer. */
-export function standIn(engine: Engine | null, drawer: number, { rect, drawerX }: CardPlace): { home: (engine: Engine) => ScreenPose; stands: NonNullable<PaperSpec['stands']> } {
+export function standIn(engine: Engine | null, drawer: number, { rect, drawerX, drawerY }: CardPlace): { home: (engine: Engine) => ScreenPose; stands: NonNullable<PaperSpec['stands']> } {
   const { drawers } = engine?.objects ?? {}
   return {
     home: (scene) => {
@@ -22,9 +22,10 @@ export function standIn(engine: Engine | null, drawer: number, { rect, drawerX }
     stands: {
       canRise: () => !drawers || (drawers.opennessOf(drawer) > OPEN_ENOUGH && !drawers.isClosing(drawer)),
       drift: () => {
-        if (!engine) return 0
+        if (!engine) return { x: 0, y: 0 }
         const { x, top } = engine.objects.drawers.spaceOf(drawer)
-        return engine.project(x, top, CARD_Z).x - drawerX
+        const now = engine.project(x, top, CARD_Z)
+        return { x: now.x - drawerX, y: now.y - drawerY }
       },
     },
   }

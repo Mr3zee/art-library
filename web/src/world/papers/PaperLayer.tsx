@@ -6,6 +6,8 @@ import type { Paper, PaperSpec, ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import './papers.css'
 
+const NOWHERE = { x: 0, y: 0 }
+
 export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace' | 'onWay' | 'tilt'>
 
 export interface PaperLayerProps {
@@ -61,7 +63,7 @@ function Layer({ engine, className, isOpen, rect, unit, z, home, build, stands, 
     const { current } = element
     if (!engine || !current) return
     const { rect, unit, stands } = latest.current
-    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? 0 } } : {}), ...(latest.current.drift ? { drift: () => latest.current.drift?.() ?? 0 } : {}), ...build(engine.materials) })
+    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), ...(stands ? { stands: { canRise: () => latest.current.stands?.canRise() ?? true, drift: () => latest.current.stands?.drift() ?? NOWHERE } } : {}), ...(latest.current.drift ? { drift: () => latest.current.drift?.() ?? NOWHERE } : {}), ...build(engine.materials) })
     paper.current = added
     if (handleRef) handleRef.current = added
     return () => {

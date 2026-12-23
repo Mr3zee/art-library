@@ -31,13 +31,13 @@ export interface PaperSpec {
   /** The angle in front of the reader, in radians, clockwise. */
   tilt?: number
   /** The way of the drawer on the window since the paper came, for a paper that lies on a standing one. */
-  drift?: () => number
+  drift?: () => { x: number; y: number }
   /** The paper stands in a drawer: first its lower edge comes up out of it, and then the paper comes to the reader. */
   stands?: {
     /** The drawer is open far enough. */
     canRise: () => boolean
     /** How far the drawer is from the place that `rect` expects, in CSS pixels. The camera can move to the side. */
-    drift: () => number
+    drift: () => { x: number; y: number }
   }
   /** Called with the distance from the rest in CSS pixels and with the depth, for a tool that stands on the paper. */
   onPlace?: (x: number, y: number, z: number) => void
@@ -355,14 +355,15 @@ export class Paper {
     const { value } = this.way
     const share = stands ? smooth(RISEN * 0.9, 1, value) : value
     const mix = (from: number, to: number) => from + (to - from) * share
-    const drift = Math.round(follow?.() ?? 0)
+    const { x: aside, y: down } = follow?.() ?? { x: 0, y: 0 }
+    const [drift, sink] = [Math.round(aside), Math.round(down)]
     const x = mix(start.x, rect.left + rect.width / 2 + this.shiftX.value + drift)
     const scale = Math.max(0.001, mix(start.scale, 1))
     const rise = Math.min(1, value / RISEN)
     const half = rect.height / 2
     const y = stands
-      ? (start.y + half * start.scale) * (1 - rise) + (rect.top + rect.height + this.shiftY.value) * rise - half * scale
-      : mix(start.y, rect.top + half + this.shiftY.value)
+      ? (start.y + half * start.scale) * (1 - rise) + (rect.top + rect.height + this.shiftY.value + sink) * rise - half * scale
+      : mix(start.y, rect.top + half + this.shiftY.value + sink)
     const angle = mix(start.angle, tilt)
     const turn = this.turn.value < 0.5 ? this.turn.value * Math.PI : (this.turn.value - 1) * Math.PI
     placeOnScreen(this.group, this.stage, x, y, mix(start.z, z) + (this.isLow ? this.row.shift() * (NEAR_Z - Math.floor(z / GROUP_MM) * GROUP_MM) : 0), unit * scale)
@@ -370,7 +371,7 @@ export class Paper {
     const depth = this.group.position.z + (half / unit) * this.group.scale.x * Math.abs(Math.sin(turn))
     if (turn !== 0) placeOnScreen(this.group, this.stage, x, y, depth, unit * scale)
     this.group.rotation.set(-turn, 0, -angle)
-    const isStill = value === 1 && this.shiftX.value === 0 && this.shiftY.value === 0 && turn === 0 && drift === 0
+    const isStill = value === 1 && this.shiftX.value === 0 && this.shiftY.value === 0 && turn === 0 && drift === 0 && sink === 0
     element.style.transform =
       isStill
         ? tilt === 0 ? 'none' : `rotate(${tilt.toFixed(4)}rad)`

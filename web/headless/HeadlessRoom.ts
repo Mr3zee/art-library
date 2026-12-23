@@ -56,6 +56,8 @@ export async function createHeadlessRoom(books: number) {
   /** @returns `null` when something put the card away */
   const isCardOut = () => (isCardOpen && card ? card.isOut : null)
   const openCard = async () => {
+    // A press on the room leaves the desk first.
+    if (isAtDesk) ring()
     if (!card) {
       const place = placeCard(framing, room, DRAWER, null)
       const sheet = new Mesh(new BoxGeometry(place.rect.width / UNIT, place.rect.height / UNIT, 0.5))

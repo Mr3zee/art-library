@@ -116,7 +116,7 @@ test('Control Z takes a new book back into the open drawer', async ({ page }) =>
 })
 
 /** More than 10 of these books wait in the drawer, so the faster pace of a long list applies. */
-const LIST = 14
+const LIST = 20
 /** The longest time for a list: its books overlap on their ways, and here each one waits for the end of the one before it. */
 const listMs = (books: number) => books * design.tokens['motion.emerge']
 
