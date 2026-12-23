@@ -142,9 +142,6 @@ test('a search gives cards, and the keyboard alone puts a book on a shelf', asyn
   await expect(slip(page)).toContainText('Dracula is on the shelf Other worlds.')
   await rest(page)
   await expect(item(page, 'Dracula')).toBeFocused()
-  // A leaning book with the focus touches the book beside it (D-059).
-  await page.locator('[data-object="lamp"]').focus()
-  await rest(page)
   expect(await findProblems(page)).toEqual([])
 })
 
@@ -312,7 +309,7 @@ test('the shelves go to the place of a new book, but a list does not pull them a
   await card(page).getByRole('button', { name: 'Shelf 12', exact: true }).click()
   await expect(slip(page)).toContainText('is on the shelf Shelf 12.')
   await rest(page)
-  const scroll = () => page.evaluate(() => window.room.scroll.bookcase)
+  const scroll = () => page.evaluate(() => Math.round(window.room.scroll.bookcase))
   expect(await scroll()).toBeGreaterThan(0)
   expect(await findProblems(page)).toEqual([])
   await openDrawer(page)

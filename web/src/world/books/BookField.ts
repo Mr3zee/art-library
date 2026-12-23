@@ -441,6 +441,7 @@ export class BookField {
   }
 
   private land(actor: Actor) {
+    if (this.awayId === null) actor.lean.aim(this.leanOf(actor))
     if (!actor.isSilent) {
       playSound('thud', { weight: actor.weight })
       for (const other of pushNeighbors(actor, this.neighborOf)) this.wake(other)
@@ -498,7 +499,23 @@ export class BookField {
     const most = Math.max(0.02, Math.atan2(space, Math.min(book.widthMm, tokens['size.board-depth'])))
     actor.tip.aim(isOut ? Math.min(tokens['motion.tip'] * RADIANS, most) : 0)
     actor.pull.aim(actor.rest + (isOut ? 9 : 0))
+    if (this.awayId === null) actor.lean.aim(this.leanOf(actor))
     this.wake(actor)
+  }
+
+  /**
+   * The angle of a book beside its neighbors. The back of a tipped book is higher than the book itself. So a leaning one
+   * stands up a little, and its top still touches the book beside it and doesn't go into it.
+   */
+  private leanOf(actor: Actor): number {
+    const lean = actor.place.placed.leanDegrees * RADIANS
+    const tip = actor.tip.target
+    const { heightMm, widthMm, thicknessMm } = actor.place.book
+    // The next book of the board can also be in the other half of the bookcase.
+    const next = this.neighborOf(actor, 1)
+    const isBeside = next !== undefined && next.place.x - actor.place.x < thicknessMm * 2
+    if (lean <= 0 || tip === 0 || isBeside) return lean
+    return Math.asin((Math.sin(lean) * heightMm) / (heightMm * Math.cos(tip) + widthMm * Math.sin(tip)))
   }
 
   private lift(itemId: string) {
@@ -564,7 +581,7 @@ export class BookField {
     const away = this.awayId === null ? undefined : this.actors.get(this.awayId)
     const leans = away && leansBeside(away, this.openness, this.neighborOf)
     for (const actor of this.actors.values()) {
-      const target = actor.place.placed.leanDegrees * RADIANS + (leans?.get(actor) ?? 0)
+      const target = this.leanOf(actor) + (leans?.get(actor) ?? 0)
       if (actor.lean.target === target) continue
       actor.lean.aim(target)
       this.wake(actor)
