@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
-import { QualityControl } from './quality.ts'
+import { mock, test } from 'node:test'
+import { QualityControl, REST_MS, SharpRest } from './quality.ts'
 
 function run(control: QualityControl, frames: number, time: (level: number) => number) {
   for (let count = 0; count < frames; count++) control.add(time(control.level))
@@ -62,4 +62,31 @@ void test('the higher level comes back after a slow time, and a useless try make
     last = control.level
   }
   assert.ok(tries >= 1 && tries <= 4, String(tries))
+})
+
+void test('a low level is only for motions, and the picture at rest has the best level', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const levels: number[] = []
+  const rest = new SharpRest((level) => levels.push(level))
+  // A frame without a motion, for example for a new cover.
+  rest.frame(false, 3)
+  assert.deepEqual(levels, [])
+  for (let count = 0; count < 5; count++) rest.frame(true, 3)
+  assert.deepEqual(levels, [3])
+  rest.frame(false, 3)
+  mock.timers.tick(REST_MS - 1)
+  assert.deepEqual(levels, [3])
+  // The next motion of the same gesture starts before the rest.
+  rest.frame(true, 3)
+  mock.timers.tick(REST_MS * 5)
+  assert.deepEqual(levels, [3])
+  rest.frame(false, 3)
+  mock.timers.tick(REST_MS)
+  assert.deepEqual(levels, [3, 0])
+  rest.frame(false, 3)
+  mock.timers.tick(REST_MS * 5)
+  assert.deepEqual(levels, [3, 0])
+  rest.frame(true, 2)
+  assert.deepEqual(levels, [3, 0, 2])
+  mock.timers.reset()
 })

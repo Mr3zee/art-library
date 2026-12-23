@@ -284,6 +284,15 @@ function createProbe(engine: Engine) {
       const { bookcase, cart } = engine.travels
       return { bookcase: bookcase.position, bookcaseLimit: bookcase.limit, cart: cart.position, cartLimit: cart.limit, row: engine.room.row }
     },
+    /** Frames that are so slow that the quality control goes to its lowest level. */
+    slowDown() {
+      // Each step down must make the frames faster. Otherwise the control takes the step back.
+      for (const [milliseconds, frames] of [[150, 120], [100, 144], [60, 144]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+    },
+    /** The pixels for one CSS pixel, and the size of the picture of the shadows. */
+    get sharpness() {
+      return { ratio: engine.renderer.getPixelRatio(), shadow: engine.objects.lamp.shadowSize }
+    },
     /** The next change of the library fails as if the server had a problem. */
     failNextChange() {
       failNextChange(gateway)

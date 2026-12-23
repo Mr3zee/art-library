@@ -1,23 +1,36 @@
 import { useEffect, useState } from 'react'
 import type { Engine } from './Engine.ts'
-import { LEVELS, QualityControl, type Quality } from './quality.ts'
+import { LEVELS, QualityControl, SharpRest, type Quality } from './quality.ts'
 
-/** Lowers the quality when the motions of the scene are slow. A scene at rest changes nothing. */
+/** The first frames of a tab that comes back are slow for other reasons. */
+const RETURN_MS = 1000
+
+/** Lowers the quality while the motions of the scene are slow. The picture at rest always has the best quality. */
 export function useQuality(engine: Engine | null): Quality {
   const [level, setLevel] = useState(0)
   useEffect(() => {
     if (!engine) return
     const control = new QualityControl()
-    engine.watchFrameTime((milliseconds) => {
-      if (control.add(milliseconds)) setLevel(control.level)
+    const rest = new SharpRest(setLevel)
+    let quietUntil = 0
+    engine.watchFrames({
+      onTime: (milliseconds) => {
+        if (!document.hidden && performance.now() >= quietUntil) control.add(milliseconds)
+      },
+      onFrame: (isMoving) => {
+        rest.frame(isMoving, control.level)
+      },
     })
     const restart = () => {
       control.restart()
+      quietUntil = performance.now() + RETURN_MS
     }
     document.addEventListener('visibilitychange', restart)
     return () => {
       document.removeEventListener('visibilitychange', restart)
-      engine.watchFrameTime(null)
+      engine.watchFrames(null)
+      rest.dispose()
+      setLevel(0)
     }
   }, [engine])
   return LEVELS[level] ?? LEVELS[0]

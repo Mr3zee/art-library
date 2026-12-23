@@ -32,7 +32,6 @@ import { useNightPicture } from './useNightPicture.ts'
 import { useNotices } from './useNotices.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
-import { useQuality } from './useQuality.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
 import './world.css'
 
@@ -56,7 +55,6 @@ export default function World() {
   const [engine, setEngine] = useState<Engine | null>(null)
   const [canDraw] = useState(hasWebGl)
   const [isLost, setIsLost] = useState(false)
-  const quality = useQuality(engine)
   const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
   const { announcement, announce } = useAnnouncements(view)
   const world = useRef<HTMLElement>(null)
@@ -93,10 +91,6 @@ export default function World() {
   const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
 
   // The state goes to the engine before the browser draws. The order matters: the pictures need the density.
-  const { shadowSize } = quality
-  useLayoutEffect(() => {
-    engine?.objects.lamp.setShadowSize(shadowSize)
-  }, [engine, shadowSize])
   useLayoutEffect(() => {
     if (hasFonts) engine?.setPixelRatio(settledRatio)
   }, [engine, hasFonts, settledRatio])
@@ -257,7 +251,7 @@ export default function World() {
         <Stage
           engine={engine}
           room={room}
-          pixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio, quality.pixelRatio)}
+          maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
           onEngine={setEngine}
           onLost={setIsLost}

@@ -921,6 +921,7 @@ Frames:
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
+  The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
 
 DOM mirror (T-075):
 

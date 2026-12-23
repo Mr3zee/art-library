@@ -26,6 +26,13 @@ import { Travel } from './Travel.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
 
+export interface FrameWatcher {
+  /** The time of a frame of a motion. */
+  onTime: (milliseconds: number) => void
+  /** Called after the motions of each frame. */
+  onFrame: (isMoving: boolean) => void
+}
+
 export interface EngineListeners {
   onRead: (isReading: boolean) => void
   onReturned: (itemId: string) => void
@@ -93,7 +100,7 @@ export class Engine {
   /** Called in each frame in which the boards or the camera move, and when they come to rest. */
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
-  private onFrameTime: ((milliseconds: number) => void) | null = null
+  private watcher: FrameWatcher | null = null
   private wasMoving = false
   /** The number of the frames since the start. */
   frames = 0
@@ -281,10 +288,11 @@ export class Engine {
   tick(seconds: number) {
     this.frames++
     if (this.frames === SHOWN_FRAMES) this.onShown()
-    if (this.wasMoving) this.onFrameTime?.(seconds * 1000)
+    if (this.wasMoving) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
     this.motor.tick(this.wasMoving ? seconds : 1 / 60, this.wasMoving ? seconds * 1000 : 0)
     this.wasMoving = this.motor.isMoving
+    this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
@@ -309,8 +317,12 @@ export class Engine {
     for (const travel of Object.values(this.travels)) travel.onGoal = listener
   }
 
-  watchFrameTime(listener: ((milliseconds: number) => void) | null) {
-    this.onFrameTime = listener
+  watchFrames(watcher: FrameWatcher | null) {
+    this.watcher = watcher
+  }
+
+  reportFrameTime(milliseconds: number) {
+    this.watcher?.onTime(milliseconds)
   }
 
   /** The window has a new size. Only the camera changes. */

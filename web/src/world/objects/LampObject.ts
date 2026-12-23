@@ -145,6 +145,10 @@ export class LampObject implements Body {
   }
 
   /** A weak graphics card gets a smaller picture of the shadows. */
+  get shadowSize(): number {
+    return this.key.shadow.mapSize.x
+  }
+
   setShadowSize(size: number) {
     const { shadow } = this.key
     if (shadow.mapSize.x === size) return

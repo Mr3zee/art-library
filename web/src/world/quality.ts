@@ -102,3 +102,51 @@ export class QualityControl {
     return true
   }
 }
+
+/** A motion that starts within this time after another one is the same gesture. */
+export const REST_MS = 200
+
+/**
+ * Chooses the level that the scene shows. A lower level keeps a motion smooth, but nobody needs it in a still picture. So
+ * the scene has the best level at rest, and the level of the quality control only while something moves.
+ */
+export class SharpRest {
+  private readonly onChange: (level: number) => void
+  private shown = 0
+  private isActive = false
+  private timer: ReturnType<typeof setTimeout> | undefined
+
+  /** @param onChange gets each new level */
+  constructor(onChange: (level: number) => void) {
+    this.onChange = onChange
+  }
+
+  /**
+   * Call it after each frame. A single frame without a motion, for example for a new cover, changes nothing.
+   *
+   * @param level the level of the quality control
+   */
+  frame(isMoving: boolean, level: number) {
+    if (!isMoving && !this.isActive) return
+    clearTimeout(this.timer)
+    this.isActive = true
+    if (isMoving) {
+      this.show(level)
+      return
+    }
+    this.timer = setTimeout(() => {
+      this.isActive = false
+      this.show(0)
+    }, REST_MS)
+  }
+
+  private show(level: number) {
+    if (this.shown === level) return
+    this.shown = level
+    this.onChange(level)
+  }
+
+  dispose() {
+    clearTimeout(this.timer)
+  }
+}
