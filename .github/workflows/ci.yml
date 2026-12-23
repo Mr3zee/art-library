@@ -37,8 +37,9 @@ jobs:
       # The runner has 4 processors and 16 GB. The limits are for Gradle, for its two Kotlin daemons, which get the
       # same heap, and for the tests, with 512 MB for each worker. The heaps together have at most 8 GB.
       # The job `timing` runs the tests that measure real time.
+      # Without `--continue`, Gradle starts no other test task after a failure, and the log doesn't show which ones are missing.
       - name: Build and test Kotlin
-        run: ./gradlew build -x timingTest --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+        run: ./gradlew build -x timingTest --continue --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
