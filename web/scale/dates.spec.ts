@@ -8,6 +8,9 @@ const labelsOf = (page: Page) => linesOf(page).evaluateAll((all) => all.map((eac
 async function startLine(page: Page) {
   await page.getByRole('button', { name: 'Write a line' }).click()
   await expect(field(page)).toBeFocused()
+  // While the line opens, the card scrolls, and a press on a word can end next to it.
+  const motions = () => page.locator('.page-card').evaluate((card) => card.getAnimations({ subtree: true }).length)
+  await expect.poll(motions).toBe(0)
 }
 
 async function save(page: Page) {
@@ -50,8 +53,9 @@ test.describe('in a time zone that is a day ahead', () => {
     expect(await labelsOf(page)).toEqual(expect.arrayContaining([undated, undated, ...before]))
     expect((await labelsOf(page)).slice(2)).toEqual(before)
     // The second one has no other value, and it keeps its empty ruled line.
-    const [height, line] = await book.locator('.page-line').nth(1).evaluate((each) => [each.getBoundingClientRect().height, parseFloat(getComputedStyle(each).lineHeight)])
-    expect(height).toBeCloseTo(line, 0)
+    const lines = () => book.locator('.page-line').nth(1).evaluate((each) => each.getBoundingClientRect().height / parseFloat(getComputedStyle(each).lineHeight))
+    // The line opens with an animation.
+    await expect.poll(lines).toBeCloseTo(1, 1)
     await linesOf(page).first().click()
     await expect(field(page)).toHaveValue('')
     await field(page).fill('2025-02')
