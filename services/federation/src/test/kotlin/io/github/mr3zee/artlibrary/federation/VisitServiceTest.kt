@@ -74,7 +74,7 @@ class VisitServiceTest {
     @Test
     fun showsTheRoom() = test {
         val status = owner.statuses.first()
-        val shelf = FakeBook(statusId = status, rating = 7, reviews = listOf("Good"))
+        val shelf = FakeBook(statusId = status, ratingQuarters = 28, reviews = listOf("Good"))
         val cart = FakeBook(isOnCart = true)
         owner.setBooks { listOf(shelf, cart) }
         val room = visit()
@@ -90,7 +90,7 @@ class VisitServiceTest {
 
         val (first, second) = room.items()
         assertEquals(SharedStatus.Kind.CustomStatusId(status), first.status.kind)
-        assertEquals("Good" to 7, first.reads.single().let { it.review to it.rating })
+        assertEquals("Good" to 28, first.reads.single().let { it.review to it.ratingQuarters })
         assertFalse(second.presence.hasStatus)
         assertEquals("Author", first.edition.authors.single())
         // A manual edition has no key: it is the ID of the edition.
@@ -149,13 +149,13 @@ class VisitServiceTest {
 
     @Test
     fun switchesChangeTheRoom() = test {
-        owner.setBooks { listOf(FakeBook(rating = 7, reviews = listOf("Good")), FakeBook(isOnCart = true)) }
+        owner.setBooks { listOf(FakeBook(ratingQuarters = 28, reviews = listOf("Good")), FakeBook(isOnCart = true)) }
         val version = visit().version
         owner.setSwitches(ratings = false, cart = false)
         val room = visit(version)
         assertFalse(room.header().presence.hasCart)
         assertEquals(1, room.items().size)
-        assertFalse(room.items().single().reads.single().presence.hasRating)
+        assertFalse(room.items().single().reads.single().presence.hasRatingQuarters)
     }
 
     @Test
@@ -319,7 +319,7 @@ class VisitServiceTest {
         owner.setBooks { List(3) { largeBook() } + hidden }
         val quiet = visit()
         beforePage(2) {
-            repeat(3) { owner.setBooks { books -> books.map { if (it.id == hidden.id) it.copy(rating = 5) else it } } }
+            repeat(3) { owner.setBooks { books -> books.map { if (it.id == hidden.id) it.copy(ratingQuarters = 20) else it } } }
             owner.setBooks { it + FakeBook(isHidden = true) }
         }
         assertEquals(quiet.content, visit().content)

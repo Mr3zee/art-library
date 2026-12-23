@@ -136,7 +136,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
             hash = Hash()
             count = 0
         }
-        ReadTable.select(listOf(ReadTable.itemId) + visibleColumns(ReadTable.date, ReadTable.rating) + listOfNotNull(review))
+        ReadTable.select(listOf(ReadTable.itemId) + visibleColumns(ReadTable.date, ReadTable.ratingQuarters) + listOfNotNull(review))
             .where { ReadTable.itemId inList items }
             .orderBy(ReadTable.itemId to SortOrder.ASC, ReadTable.date to SortOrder.DESC, ReadTable.sequence to SortOrder.DESC)
             .fetchSize(FETCHED_ITEMS)
@@ -147,7 +147,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
                 }
                 if (++count > SharedLibraryLimits.MAX_READS_OF_ITEM) tooLarge()
                 hash.add(row.getOrNull(ReadTable.date))
-                hash.add(row.getOrNull(ReadTable.rating)?.toString())
+                hash.add(row.getOrNull(ReadTable.ratingQuarters)?.toString())
                 hash.add(review?.let { row.getOrNull(it) })
             }
         finish()
@@ -160,7 +160,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
     private fun visibleColumns(vararg columns: Column<*>): List<Column<*>> = columns.filter {
         when (it) {
             ReadTable.date -> switches.showDates
-            ReadTable.rating -> switches.showRatings
+            ReadTable.ratingQuarters -> switches.showRatings
             ReadTable.review -> switches.showReviews
             else -> true
         }
@@ -286,12 +286,12 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
     }
 
     private fun reads(): Query = ReadTable
-        .select(visibleColumns(ReadTable.itemId, ReadTable.date, ReadTable.rating, ReadTable.review))
+        .select(visibleColumns(ReadTable.itemId, ReadTable.date, ReadTable.ratingQuarters, ReadTable.review))
         .orderBy(ReadTable.date to SortOrder.DESC, ReadTable.sequence to SortOrder.DESC)
 
     private fun ResultRow.toRead() = SharedRead(
         date = getOrNull(ReadTable.date),
-        rating = getOrNull(ReadTable.rating)?.toInt(),
+        ratingQuarters = getOrNull(ReadTable.ratingQuarters)?.toInt(),
         review = getOrNull(ReadTable.review),
     )
 

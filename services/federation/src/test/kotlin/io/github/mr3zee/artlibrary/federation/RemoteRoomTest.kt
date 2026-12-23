@@ -273,13 +273,13 @@ class RemoteRoomTest {
             language = "EN"
             sourceKey = SharedEditionKey { source = SharedEditionSource.OPEN_LIBRARY; key = "../../admin" }
             cover = SharedCover { width = 0; height = 10; dominantColors = listOf("#112233") }
-        }, listOf(SharedRead { date = "0000"; rating = 11; review = "\u200B" })) {
+        }, listOf(SharedRead { date = "0000"; ratingQuarters = 41; review = "\u200B" })) {
             format = SharedBookFormat.UNRECOGNIZED(99)
             status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.UNRECOGNIZED(99)) }
         })
         assertFalse(wrong.presence.hasStatus || wrong.presence.hasFormat)
         val read = wrong.reads.single()
-        assertFalse(read.presence.hasDate || read.presence.hasRating || read.presence.hasReview)
+        assertFalse(read.presence.hasDate || read.presence.hasRatingQuarters || read.presence.hasReview)
         val edition = wrong.edition
         assertEquals("Untitled", edition.title)
         assertEquals(List(49) { "A".repeat(200) }, edition.authors)
@@ -288,6 +288,14 @@ class RemoteRoomTest {
             hasSubtitle || hasPublishDate || hasIsbn13 || hasPageCount || hasHeightMm || hasWidthMm || hasThicknessMm || hasLanguage ||
                 hasSourceKey || hasCover
         })
+    }
+
+    @Test
+    fun showsNoRatingForAWrongNumberOfQuarters() {
+        fun shown(quarters: Int) = single(item("1", reads = listOf(SharedRead { date = "2015"; ratingQuarters = quarters; review = "Text" })))
+            .reads.single().also { assertEquals("2015" to "Text", it.date to it.review) }
+        for (quarters in listOf(Int.MIN_VALUE, -4, 0, 3, 41, Int.MAX_VALUE)) assertFalse(shown(quarters).presence.hasRatingQuarters, "$quarters")
+        assertEquals((4..40).toList(), (4..40).map { shown(it).ratingQuarters })
     }
 
     @Test
@@ -305,7 +313,7 @@ class RemoteRoomTest {
             language = "eng"
             sourceKey = SharedEditionKey { source = SharedEditionSource.GOOGLE_BOOKS; key = "a_B-1" }
             cover = SharedCover { width = 2_000; height = 1; dominantColors = listOf("#112233", "#aabbcc") }
-        }, listOf("2015", "2015-03", "2016-02-29").map { SharedRead { date = it; rating = 10; review = "One\n\nTwo" } }) {
+        }, listOf("2015", "2015-03", "2016-02-29").map { SharedRead { date = it; ratingQuarters = 40; review = "One\n\nTwo" } }) {
             format = SharedBookFormat.EBOOK
             status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READING) }
         }
@@ -329,6 +337,6 @@ class RemoteRoomTest {
         assertTrue(ManualEditionLimits.TITLE_MAX_LENGTH <= 500 && ManualEditionLimits.AUTHOR_MAX_LENGTH <= 200 && ManualEditionLimits.MAX_AUTHORS <= 50)
         assertTrue(ManualEditionLimits.PUBLISHER_MAX_LENGTH <= 200 && LibraryLimits.REVIEW_MAX_LENGTH <= 10_000 && AccountLimits.DISPLAY_NAME_MAX_LENGTH <= 60)
         assertTrue(LibraryLimits.SHELF_NAME_MAX_LENGTH <= 60 && LibraryLimits.CUSTOM_STATUS_NAME_MAX_LENGTH <= 30)
-        assertTrue(LibraryLimits.MAX_CUSTOM_STATUSES <= 100 && Rating.MAX <= 10)
+        assertTrue(LibraryLimits.MAX_CUSTOM_STATUSES <= 100 && Rating.MIN_QUARTERS >= 4 && Rating.MAX_QUARTERS <= 40)
     }
 }

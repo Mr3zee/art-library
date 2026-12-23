@@ -43,7 +43,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         val edition = books.createManual(ManualBookRequest(title, authors = listOf("Author")))
         val place = if (isOnCart) ItemPlace.Cart else ItemPlace.OnShelf(library.getLibrary().shelves.first().id)
         val id = library.addItem(edition.id, ItemTarget(place, Int.MAX_VALUE)).itemId
-        if (!isOnCart) library.addRead(id, ReadRequest("2024-05", rating = 7, review = review))
+        if (!isOnCart) library.addRead(id, ReadRequest("2024-05", ratingQuarters = 29, review = review))
         id
     }
 
@@ -65,7 +65,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(listOf(wish), room.cart)
         assertEquals(listOf(first, second, wish), room.items.map { it.id })
         assertEquals(listOf("First", "Second", "Wish"), room.items.map { it.edition.title })
-        assertEquals(listOf(VisitedRead("2024-05", 7, "Good")), room.items.first().reads)
+        assertEquals(listOf(VisitedRead("2024-05", 29, "Good")), room.items.first().reads)
         assertEquals(own.items.first { it.id == first }.status, room.items.first().status)
         assertNull(room.items.last().status)
         assertNull(room.items.first().edition.sourceKey)
@@ -119,7 +119,7 @@ abstract class VisitApiSuite : FriendsSuite() {
 
     /** Adds one book with long reviews, so the library has some pages. A page has at most 384 KiB. */
     private suspend fun addLargeBook(): String = add("Large").also { id ->
-        person("ann") { repeat(50) { library.addRead(id, ReadRequest("2025", rating = 1, review = "$it".padEnd(10_000, 'ж'))) } }
+        person("ann") { repeat(50) { library.addRead(id, ReadRequest("2025", ratingQuarters = 4, review = "$it".padEnd(10_000, 'ж'))) } }
     }
 
     @Test
@@ -215,7 +215,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         val before = visit()
         person("ann") {
             val shelf = library.getLibrary().shelves.first().id
-            library.addRead(book, ReadRequest("2025", rating = 1, review = "No"))
+            library.addRead(book, ReadRequest("2025", ratingQuarters = 4, review = "No"))
             library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 1))
             library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 0))
         }
@@ -273,7 +273,7 @@ abstract class VisitApiSuite : FriendsSuite() {
     @Test
     fun eachSwitchRemovesItsData() = test {
         val book = add("A", review = "Good")
-        person("ann") { library.addRead(book, ReadRequest("2025", rating = 9)) }
+        person("ann") { library.addRead(book, ReadRequest("2025", ratingQuarters = 36)) }
         add("Wish", isOnCart = true)
         val all = SharingSwitches.DEFAULT
         suspend fun reads() = room().items.first().reads
@@ -281,10 +281,10 @@ abstract class VisitApiSuite : FriendsSuite() {
         switches(all.copy(showRatings = false))
         assertEquals(listOf(VisitedRead("2025"), VisitedRead("2024-05", review = "Good")), reads())
         switches(all.copy(showReviews = false))
-        assertEquals(listOf(VisitedRead("2025", 9), VisitedRead("2024-05", 7)), reads())
+        assertEquals(listOf(VisitedRead("2025", 36), VisitedRead("2024-05", 29)), reads())
         // The reads keep their order.
         switches(all.copy(showDates = false))
-        assertEquals(listOf(VisitedRead(rating = 9), VisitedRead(rating = 7, review = "Good")), reads())
+        assertEquals(listOf(VisitedRead(ratingQuarters = 36), VisitedRead(ratingQuarters = 29, review = "Good")), reads())
 
         switches(all.copy(showWishlist = false))
         val room = room()

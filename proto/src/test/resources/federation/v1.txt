@@ -77,7 +77,7 @@ message SharedStatus
   2 oneof kind string custom_status_id
 message SharedRead
   1 optional string date
-  2 optional int32 rating
+  2 optional int32 rating_quarters
   3 optional string review
 message SharedEdition
   1 optional SharedEditionKey source_key

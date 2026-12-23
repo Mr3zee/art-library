@@ -100,11 +100,13 @@ private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, Cust
 /** A very tall book is a little lower than it is, so it fits on the boards. */
 internal fun BookLook.onABoard(shape: BookcaseShape): BookLook = copy(heightMm = heightMm.coerceAtMost(shape.tallestBookMm))
 
+internal val BookRead.rating: Rating? get() = ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }
+
 internal fun BookFace.toShelfBook() = ShelfBook(
     itemId = itemId,
     title = title,
     authors = authors,
     latestReadDate = latestRead?.let { PartialDate.parse(it.date).valueOrNull() },
-    latestRating = latestRead?.rating?.let { Rating.of(it).valueOrNull() },
+    latestRating = latestRead?.rating,
     spineColor = look.spineColor,
 )

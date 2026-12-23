@@ -73,8 +73,8 @@ data class BookRead(
     val id: String,
     /** `2015`, `2015-03`, or `2015-03-14`. */
     val date: String,
-    /** 1 to 10. */
-    val rating: Int? = null,
+    /** 4 to 40: the rating times 4. */
+    val ratingQuarters: Int? = null,
     val review: String? = null,
 )
 

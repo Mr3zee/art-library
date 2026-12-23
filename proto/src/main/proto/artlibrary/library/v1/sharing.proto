@@ -147,8 +147,8 @@ message SharedItem {
 message SharedRead {
   // Absent: the switch for the dates is off.
   optional string date = 1;
-  // Absent: no rating, or the switch is off.
-  optional int32 rating = 2;
+  // 4 to 40: the rating times 4. Absent: no rating, or the switch is off.
+  optional int32 rating_quarters = 2;
   // Absent: no review, or the switch is off.
   optional string review = 3;
 }

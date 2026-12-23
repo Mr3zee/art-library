@@ -34,7 +34,7 @@ class OutageTest {
 
         stopCatalog()
         library = library.after(ann.library.moveItem(added.itemId, ItemTarget(shelf, 0)))
-        library = library.after(ann.library.addRead(added.itemId, ReadRequest("2020", 8)).change)
+        library = library.after(ann.library.addRead(added.itemId, ReadRequest("2020", 32)).change)
         library = library.after(ann.library.createShelf("New", 0).change)
         // A new item needs its edition from the catalog. The failed call changes nothing.
         assertUnavailable { ann.library.addItem(other.id, ItemTarget(ItemPlace.Cart, 0)) }

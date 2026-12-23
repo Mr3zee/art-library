@@ -110,7 +110,7 @@ class SharedLibraryServiceTest {
     /** The condition for the release: hidden and deleted are equal byte for byte, also with an item that the catalog doesn't know. */
     @Test
     fun hiddenIsTheSameAsDeleted() = test {
-        val shown = List(3) { FakeBook(rating = 5, reviews = listOf("Text")) }
+        val shown = List(3) { FakeBook(ratingQuarters = 20, reviews = listOf("Text")) }
         val hidden = listOf(FakeBook(isHidden = true, statusId = owner.statuses[0]), FakeBook(isHidden = true, isOnCart = true))
         val lost = FakeBook(statusId = owner.statuses[1])
         app.catalog.missing += lost.editionId
@@ -138,7 +138,7 @@ class SharedLibraryServiceTest {
             beforeCheck(number) {
                 owner.setBooks { it + FakeBook(isHidden = true) }
                 // The friend doesn't see the item without an edition either.
-                owner.setBooks { books -> books.map { if (it.id == lost.id) it.copy(rating = number) else it } }
+                owner.setBooks { books -> books.map { if (it.id == lost.id) it.copy(ratingQuarters = number) else it } }
             }
             assertEquals(expected.map { it.bytes() }, pages().map { it.bytes() }, "check $number")
         }

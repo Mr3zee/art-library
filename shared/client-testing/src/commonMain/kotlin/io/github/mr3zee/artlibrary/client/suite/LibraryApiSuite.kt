@@ -70,8 +70,8 @@ abstract class LibraryApiSuite : GatewaySuite() {
     private suspend fun move(itemId: String, place: ItemPlace, index: Int): LibraryChange =
         library.moveItem(itemId, ItemTarget(place, index)).applied()
 
-    private suspend fun addRead(itemId: String, date: String, rating: Int? = null, review: String? = null): String =
-        library.addRead(itemId, ReadRequest(date, rating, review)).also { it.change.applied() }.readId
+    private suspend fun addRead(itemId: String, date: String, ratingQuarters: Int? = null, review: String? = null): String =
+        library.addRead(itemId, ReadRequest(date, ratingQuarters, review)).also { it.change.applied() }.readId
 
     // Items.
 
@@ -251,13 +251,13 @@ abstract class LibraryApiSuite : GatewaySuite() {
     @Test
     fun updateAndDeleteOfReadKeepStatus() = test {
         val item = add()
-        val readId = addRead(item, "2020", rating = 8, review = " Good.\n")
+        val readId = addRead(item, "2020", ratingQuarters = 32, review = " Good.\n")
         assertEquals("Good.", item(item).latestRead?.review)
         library.setStatus(item, unread).applied()
 
         library.updateRead(readId, ReadRequest("2021", review = " ")).applied()
         assertEquals("2021", item(item).latestRead?.date)
-        assertNull(item(item).latestRead?.rating)
+        assertNull(item(item).latestRead?.ratingQuarters)
         assertNull(item(item).latestRead?.review)
         assertEquals(unread, item(item).status)
 
@@ -270,13 +270,25 @@ abstract class LibraryApiSuite : GatewaySuite() {
     }
 
     @Test
+    fun keepsTheQuartersOfARating() = test {
+        val item = add()
+        val readId = addRead(item, "2020", ratingQuarters = 4)
+        for (quarters in listOf(33, 34, 35, 40)) {
+            library.updateRead(readId, ReadRequest("2020", quarters)).applied()
+            assertEquals(quarters, item(item).latestRead?.ratingQuarters)
+        }
+    }
+
+    @Test
     fun rejectsWrongRead() = test {
         val item = add()
         val wrong = listOf(
             ReadRequest(""),
             ReadRequest("2020-02-30"),
-            ReadRequest("2020", rating = 0),
-            ReadRequest("2020", rating = 11),
+            ReadRequest("2020", ratingQuarters = -4),
+            ReadRequest("2020", ratingQuarters = 0),
+            ReadRequest("2020", ratingQuarters = 3),
+            ReadRequest("2020", ratingQuarters = 41),
             ReadRequest("2020", review = "a".repeat(LibraryLimits.REVIEW_MAX_LENGTH + 1)),
         )
         for (request in wrong) assertError(400, ApiErrorCode.BAD_REQUEST) { library.addRead(item, request) }
@@ -458,7 +470,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
     fun reportsFirstErrorInDocumentedOrder() = test {
         val wish = add(cart)
         // A wrong value and an unknown ID.
-        assertError(400, ApiErrorCode.BAD_REQUEST) { library.addRead("x", ReadRequest("2020", rating = 11)) }
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.addRead("x", ReadRequest("2020", ratingQuarters = 41)) }
         assertError(400, ApiErrorCode.BAD_REQUEST) { library.moveItem("x", ItemTarget(cart, index = -1)) }
         assertError(400, ApiErrorCode.BAD_REQUEST) { library.renameShelf("x", " ") }
         // A wrong value and a wrong state.

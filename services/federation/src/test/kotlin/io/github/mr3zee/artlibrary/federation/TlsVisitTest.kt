@@ -81,7 +81,7 @@ class TlsVisitTest {
 
     @Test
     fun visitsAFriendOverTheNetwork() = test {
-        val book = FakeBook(rating = 4)
+        val book = FakeBook(ratingQuarters = 16)
         kim.owner.setBooks { listOf(book, largeBook(1), largeBook(2), FakeBook(isHidden = true)) }
         val room = visit()
         assertEquals(kim.owner.visible().map { it.id }, room.items().map { it.id })
@@ -233,7 +233,7 @@ class TlsVisitTest {
     fun aLargeLibraryArrivesWithTheDefaultHeap() = test {
         val heap = Runtime.getRuntime().maxMemory() / (1024 * 1024)
         assertTrue(heap in 400..470, "$heap MiB")
-        kim.owner.setBooks { List(50_000) { FakeBook(rating = it % 10 + 1, reviews = listOf("Review $it".padEnd(200, 'x'))) } }
+        kim.owner.setBooks { List(50_000) { FakeBook(ratingQuarters = it % 37 + 4, reviews = listOf("Review $it".padEnd(200, 'x'))) } }
         val visitors = listOf(ann to friendId) + List(4) { index ->
             val visitor = a.service.person("visitor$index")
             val ticket = kim.createInvite().ticket

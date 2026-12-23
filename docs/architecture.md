@@ -414,7 +414,7 @@ All these routes need a session.
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND` |
-| `POST /library/items/{itemId}/reads` | `ReadRequest` | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
+| `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `POST /library/shelves` | `CreateShelfRequest` | 201 `CreateShelfResponse` | |
@@ -773,7 +773,7 @@ Rules for the modules:
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
 | `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
-| `read` | Item, date, rating, review, order of creation |
+| `read` | Item, date, rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status.

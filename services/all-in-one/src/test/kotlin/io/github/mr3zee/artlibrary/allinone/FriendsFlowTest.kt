@@ -100,7 +100,7 @@ class FriendsFlowTest {
         val shown = ann.addBook(ManualBookRequest("Shown"))
         val secret = ann.addBook(ManualBookRequest("Secret title"))
         ann.addBook(ManualBookRequest("Wish"), isOnCart = true)
-        for (item in listOf(shown, secret)) ann.library.addRead(item, ReadRequest("2024", 8, "Review of $item"))
+        for (item in listOf(shown, secret)) ann.library.addRead(item, ReadRequest("2024", 32, "Review of $item"))
         var room = bob.visits.visit(friend)
         assertEquals(listOf("Shown", "Secret title", "Wish"), room.room().titles())
 
@@ -115,7 +115,7 @@ class FriendsFlowTest {
         val switches = SharingSwitches.DEFAULT
         ann.sharing.setSwitches(switches.copy(showReviews = false))
         val read = refresh().items.first().reads.single()
-        assertEquals(Triple("2024", 8, null), Triple(read.date, read.rating, read.review))
+        assertEquals(Triple("2024", 32, null), Triple(read.date, read.ratingQuarters, read.review))
         ann.sharing.setSwitches(switches.copy(showReviews = false, showWishlist = false))
         assertEquals(listOf("Shown"), refresh().titles())
         assertNull(room.room().cart)

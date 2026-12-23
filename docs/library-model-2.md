@@ -477,6 +477,8 @@ Each step goes through all modules and leaves a green build. Steps by layer woul
 sessions, because a changed contract breaks each user of it. The steps of L1 run one after the other, because they change
 the same files.
 
+The step L1a is done.
+
 L1 needs F10, which changes the filter and the contracts for friends. L1 also needs the merge of the web branch of WP5b-2,
 because the JavaScript types change.
 

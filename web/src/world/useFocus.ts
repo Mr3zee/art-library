@@ -19,9 +19,14 @@ export function useFocus(engine: Engine | null, view: BookcaseView, world: RefOb
     tabStops,
     lastFocusedId: () => lastFocused.current,
     focusBook,
-    /** A book that landed takes the focus only when no other element has it. */
-    offerFocus: (itemId: string) => {
-      if (document.activeElement === document.body || document.activeElement === world.current) focusBook(itemId)
+    /**
+     * A book that landed takes the focus only when no other element has it.
+     *
+     * @param before the element that had the focus before the book moved. The book can take the focus from it.
+     */
+    offerFocus: (itemId: string, before?: Element | null) => {
+      const { activeElement } = document
+      if (activeElement === document.body || activeElement === world.current || activeElement === before) focusBook(itemId)
     },
     focusItem: (name: string) => {
       focus(`[data-object="${CSS.escape(name)}"]`)

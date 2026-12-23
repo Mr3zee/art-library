@@ -20,6 +20,9 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
+      - name: Check the IDs in the docs
+        run: node tools/check-ids.mjs
+
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -35,10 +38,6 @@ jobs:
       # same heap, and for the tests, with 512 MB for each worker. The heaps together have at most 8 GB.
       - name: Build and test Kotlin
         run: ./gradlew build --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
-
-      - name: Run the slow tests
-        if: github.event_name == 'push'
-        run: ./gradlew :services:all-in-one:slowTest :services:federation:slowTest --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
@@ -77,6 +76,11 @@ jobs:
       - name: Test the room with 2,000 books
         working-directory: web
         run: pnpm test:scale --project=chromium
+
+      # At the end, so that a failure doesn't hide the results of the web app.
+      - name: Run the slow tests
+        if: github.event_name == 'push'
+        run: ./gradlew :services:all-in-one:slowTest :services:federation:slowTest --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
 
       - name: Upload test reports
         if: failure()

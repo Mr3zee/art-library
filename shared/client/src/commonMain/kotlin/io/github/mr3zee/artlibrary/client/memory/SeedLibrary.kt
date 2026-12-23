@@ -19,35 +19,35 @@ private val shelves = listOf(SeedShelf("Other worlds", 12), SeedShelf("Classics"
 
 private val lentOut = CustomStatus("status-lent", "Lent out", "#3f7f8c")
 
-private class SeedRead(val date: String, val rating: Int? = null, val review: String? = null)
+private class SeedRead(val date: String, val ratingQuarters: Int? = null, val review: String? = null)
 
 /** The reads by ISBN, oldest first. Each of these books has the status read, unless [statuses] has another one. */
 private val reads: Map<String, List<SeedRead>> = mapOf(
     "9780441172719" to listOf(
-        SeedRead("2012", 8, "Slow at the start, then impossible to put down."),
-        SeedRead("2024-03-02", 10, "Even better the second time. The politics make sense now."),
+        SeedRead("2012", 32, "Slow at the start, then impossible to put down."),
+        SeedRead("2024-03-02", 40, "Even better the second time. The politics make sense now."),
     ),
-    "9780441478125" to listOf(SeedRead("2021-11", 9, "The journey across the ice is the best part.")),
-    "9780553293357" to listOf(SeedRead("2016", 7)),
+    "9780441478125" to listOf(SeedRead("2021-11", 36, "The journey across the ice is the best part.")),
+    "9780553293357" to listOf(SeedRead("2016", 29)),
     "9780345391803" to listOf(
         SeedRead("2008"),
-        SeedRead("2015-07", 9),
-        SeedRead("2025-05-25", 9, "Read it on Towel Day, of course."),
+        SeedRead("2015-07", 35),
+        SeedRead("2025-05-25", 35, "Read it on Towel Day, of course."),
     ),
-    "9780547928227" to listOf(SeedRead("2003", 10, "The first long book that I finished on my own.")),
-    "9780060853983" to listOf(SeedRead("2019-06", 8, "Crowley and his car deserve their own shelf.")),
-    "9780765382030" to listOf(SeedRead("2023-01-18", 7, "Great ideas, flat characters.")),
-    "9780804139021" to listOf(SeedRead("2015-10-04", 8)),
-    "9780141439518" to listOf(SeedRead("2018-02", 9, "Funnier than I expected.")),
-    "9780451524935" to listOf(SeedRead("2010", 9)),
-    "9780061120084" to listOf(SeedRead("2011-08", 8)),
-    "9780679720201" to listOf(SeedRead("2022-09-10", 6, "Short and cold. I respect it more than I like it.")),
-    "9780141180144" to listOf(SeedRead("2009", 9), SeedRead("2020-04", 10, "The cat. Always the cat.")),
-    "9780156453806" to listOf(SeedRead("2023-07-29", 10, "One city each evening.")),
-    "9781590171998" to listOf(SeedRead("2024-12", 9, "A quiet life, told perfectly.")),
-    "9780553380163" to listOf(SeedRead("2013", 7)),
-    "9780374533557" to listOf(SeedRead("2017", 4, "I stopped halfway and skimmed the rest.")),
-    "9780465050659" to listOf(SeedRead("2020-10-11", 8, "I can't look at doors the same way.")),
+    "9780547928227" to listOf(SeedRead("2003", 40, "The first long book that I finished on my own.")),
+    "9780060853983" to listOf(SeedRead("2019-06", 34, "Crowley and his car deserve their own shelf.")),
+    "9780765382030" to listOf(SeedRead("2023-01-18", 28, "Great ideas, flat characters.")),
+    "9780804139021" to listOf(SeedRead("2015-10-04", 32)),
+    "9780141439518" to listOf(SeedRead("2018-02", 36, "Funnier than I expected.")),
+    "9780451524935" to listOf(SeedRead("2010", 36)),
+    "9780061120084" to listOf(SeedRead("2011-08", 32)),
+    "9780679720201" to listOf(SeedRead("2022-09-10", 24, "Short and cold. I respect it more than I like it.")),
+    "9780141180144" to listOf(SeedRead("2009", 36), SeedRead("2020-04", 40, "The cat. Always the cat.")),
+    "9780156453806" to listOf(SeedRead("2023-07-29", 40, "One city each evening.")),
+    "9781590171998" to listOf(SeedRead("2024-12", 36, "A quiet life, told perfectly.")),
+    "9780553380163" to listOf(SeedRead("2013", 28)),
+    "9780374533557" to listOf(SeedRead("2017", 16, "I stopped halfway and skimmed the rest.")),
+    "9780465050659" to listOf(SeedRead("2020-10-11", 32, "I can't look at doors the same way.")),
 )
 
 private val statuses: Map<String, StatusRef> = mapOf(
@@ -102,7 +102,7 @@ internal fun MemoryState.addDemoAccount(signIn: Boolean) {
 
 private fun MemoryState.seedItem(account: MemoryAccount, book: SeedBook, place: ItemPlace, number: Int): LibraryItem {
     val bookReads = reads[book.isbn13].orEmpty().map { seed ->
-        BookRead(nextId("read"), seed.date, seed.rating, seed.review)
+        BookRead(nextId("read"), seed.date, seed.ratingQuarters, seed.review)
             .also { account.readNumbers[it.id] = nextNumber() }
     }
     val status = when {

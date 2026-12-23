@@ -99,12 +99,15 @@ class UpgradeTest {
             )
         }
         val (libraryColumns, catalogColumns) = library.columns() to catalog.columns()
-        fun data() = library.rows(libraryColumns - "session") + catalog.rows(catalogColumns)
+        // V4 of `library` changes the unit of a rating, so this column has its own check.
+        val sameColumns = libraryColumns - "session" + ("read" to libraryColumns.getValue("read").split(",").minus("rating").joinToString(","))
+        fun data() = library.rows(sameColumns) + catalog.rows(catalogColumns)
         val before = data()
 
         run(domain = null) { client ->
             client.auth.login(LoginRequest("ann", password))
             assertEquals(before, data())
+            assertEquals(listOf("36"), library.read("SELECT rating_quarters FROM read"))
             assertEquals(listOf("$item"), client.library.getLibrary().shelves.single().itemIds)
             val settings = client.federation.getSettings()
             assertEquals(null to FederationMode.OFF, settings.domain to settings.mode)

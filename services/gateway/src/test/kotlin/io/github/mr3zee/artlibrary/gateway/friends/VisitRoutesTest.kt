@@ -132,7 +132,7 @@ class VisitRoutesTest {
             reads = listOf(
                 SharedRead {
                     date = "2024"
-                    rating = 7
+                    ratingQuarters = 35
                     review = "Good"
                 },
                 SharedRead {},
@@ -190,7 +190,7 @@ class VisitRoutesTest {
                     ),
                     status = StatusRef.Custom("c1"),
                     format = BookFormat.EBOOK,
-                    reads = listOf(VisitedRead("2024", 7, "Good"), VisitedRead()),
+                    reads = listOf(VisitedRead("2024", 35, "Good"), VisitedRead()),
                 ),
                 VisitedItem("i2", VisitedEdition("i2")),
             ),
@@ -215,14 +215,14 @@ class VisitRoutesTest {
             result = ReadFriendLibraryResponse.Result.Page(FriendLibraryPage {
                 version = ByteString(versionBytes)
                 firstItem = 7
-                continuedReads = listOf(SharedRead { rating = 3 })
+                continuedReads = listOf(SharedRead { ratingQuarters = 12 })
                 items = listOf(item("i8"))
             })
         }
         val visits = FakeVisits({ page }, { page }, { closed(RoomClosedReason.CHANGED) })
         testGateway(visits = visits) {
             val expected = VisitPage(
-                VERSION, firstItem = 7, continuedReads = listOf(VisitedRead(rating = 3)), items = listOf(VisitedItem("i8", VisitedEdition("i8"))),
+                VERSION, firstItem = 7, continuedReads = listOf(VisitedRead(ratingQuarters = 12)), items = listOf(VisitedItem("i8", VisitedEdition("i8"))),
             )
             assertEquals(expected, client.visit("?page=__4").read())
             // The page names its version, so another version has no effect.

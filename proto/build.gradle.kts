@@ -51,7 +51,9 @@ val describeFederationContract = tasks.register<Exec>("describeFederationContrac
 
 tasks.test {
     inputs.file(describeFederationContract.map { federationDescriptor.get() }).withPropertyName("federationDescriptor")
+        .withPathSensitivity(PathSensitivity.NONE)
     inputs.dir(protoSources.dir("artlibrary/federation")).withPropertyName("federationSources")
-    systemProperty("federation.descriptor", federationDescriptor.get().asFile.path)
-    systemProperty("federation.sources", protoSources.dir("artlibrary/federation/v1").asFile.path)
+        .withPathSensitivity(PathSensitivity.RELATIVE)
+    pathProperty("federation.descriptor", federationDescriptor.get().asFile)
+    pathProperty("federation.sources", protoSources.dir("artlibrary/federation/v1").asFile)
 }

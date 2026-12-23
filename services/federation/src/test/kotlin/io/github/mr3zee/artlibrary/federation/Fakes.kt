@@ -68,7 +68,7 @@ data class FakeBook(
     val isOnCart: Boolean = false,
     val isHidden: Boolean = false,
     val statusId: String? = null,
-    val rating: Int? = null,
+    val ratingQuarters: Int? = null,
     val reviews: List<String> = emptyList(),
 )
 
@@ -189,7 +189,7 @@ class FakeOwner(val id: String, val userName: String) {
             SharedRead {
                 date = "2026"
                 review = text
-                if (showsRatings) book.rating?.let { rating = it }
+                if (showsRatings) book.ratingQuarters?.let { ratingQuarters = it }
             }
         }
     }

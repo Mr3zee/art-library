@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, places, rest, someBook, test, WINDOWS } from './room.ts'
+import { ALONE, BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, places, rest, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
 const MAX_DRAW_CALLS = 120
@@ -152,7 +152,7 @@ test('a reload and another window keep the place of each book', { tag: NIGHTLY }
   expect(await places(page)).toEqual(before)
 })
 
-test('the scene stays in its budgets and draws nothing at rest', async ({ page }) => {
+test('the scene stays in its budgets and draws nothing at rest', { tag: ALONE }, async ({ page }) => {
   await open(page)
   const atRest = await page.evaluate(() => window.room.stats)
   expect(atRest.drawCalls).toBeLessThan(MAX_DRAW_CALLS)
@@ -226,7 +226,7 @@ test('a book that goes two boards down moves the other books in one motion, and 
 
 test.describe('on a screen with two pixels for one', () => {
   test.use({ deviceScaleFactor: 2 })
-  test('the room at rest is sharp also on a slow computer, and it draws nothing', { tag: NIGHTLY }, async ({ page }) => {
+  test('the room at rest is sharp also on a slow computer, and it draws nothing', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
     await open(page)
     const textures = await page.evaluate(() => window.room.stats.textures)
     const full = await page.evaluate(() => window.room.sharpness)

@@ -57,8 +57,8 @@ class SharingServiceTest {
 
     private suspend fun room(): SharedLibrary = sharing.visit().library
 
-    private suspend fun add(rating: Int? = 7, review: String? = null): String =
-        calls.addItem(shelf(shelf), Int.MAX_VALUE).itemId.also { calls.addRead(it, content("2024-05", rating, review)) }
+    private suspend fun add(ratingQuarters: Int? = 29, review: String? = null): String =
+        calls.addItem(shelf(shelf), Int.MAX_VALUE).itemId.also { calls.addRead(it, content("2024-05", ratingQuarters, review)) }
 
     private suspend fun wish(): String = calls.addItem(CART, Int.MAX_VALUE).itemId
 
@@ -76,7 +76,7 @@ class SharingServiceTest {
     @Test
     fun showsTheRoom() = test {
         val first = add(review = "Good")
-        val second = add(rating = null)
+        val second = add(ratingQuarters = null)
         val wish = wish()
         calls.createShelf("Empty", 0)
         val room = room()
@@ -85,7 +85,7 @@ class SharingServiceTest {
         assertEquals(listOf(wish), room.cart?.itemIds)
         assertEquals(listOf(first, second, wish), room.items.map { it.id })
         assertEquals(listOf(true, true, false), room.items.map { it.presence.hasStatus })
-        assertFalse(room.items[1].reads.single().presence.hasRating)
+        assertFalse(room.items[1].reads.single().presence.hasRatingQuarters)
         assertFalse(room.items[1].reads.single().presence.hasReview)
     }
 
@@ -130,7 +130,7 @@ class SharingServiceTest {
         val items = shelves.flatMap { id -> List(3) { calls.addItem(shelf(id), 0).itemId } } + wish()
         for (item in items.dropLast(1)) {
             calls.setStatus(item, custom(status))
-            calls.addRead(item, content("2020", rating = 5, review = "Good"))
+            calls.addRead(item, content("2020", ratingQuarters = 20, review = "Good"))
         }
         for (item in items) sharing.setHidden(item)
 
@@ -165,7 +165,7 @@ class SharingServiceTest {
     @Test
     fun eachSwitchRemovesItsData() = test {
         val item = add(review = "Good")
-        calls.addRead(item, content("2025", rating = 9))
+        calls.addRead(item, content("2025", ratingQuarters = 36))
         val wish = wish()
         suspend fun reads(switches: SharingSwitches): List<List<Any?>> {
             sharing.setSwitches(switches)
@@ -173,15 +173,15 @@ class SharingServiceTest {
             return room().items.first().reads.map {
                 listOf(
                     if (it.presence.hasDate) it.date else null,
-                    if (it.presence.hasRating) it.rating else null,
+                    if (it.presence.hasRatingQuarters) it.ratingQuarters else null,
                     if (it.presence.hasReview) it.review else null,
                 )
             }
         }
         assertEquals(listOf(listOf("2025", null, null), listOf("2024-05", null, "Good")), reads(switches(ratings = false)))
-        assertEquals(listOf(listOf("2025", 9, null), listOf("2024-05", 7, null)), reads(switches(reviews = false)))
+        assertEquals(listOf(listOf("2025", 36, null), listOf("2024-05", 29, null)), reads(switches(reviews = false)))
         // The reads keep their order.
-        assertEquals(listOf(listOf(null, 9, null), listOf(null, 7, "Good")), reads(switches(dates = false)))
+        assertEquals(listOf(listOf(null, 36, null), listOf(null, 29, "Good")), reads(switches(dates = false)))
         // The number of reads stays visible.
         val none = switches(ratings = false, dates = false, reviews = false, wishlist = false)
         assertEquals(List(2) { listOf(null, null, null) }, reads(none))
@@ -189,6 +189,19 @@ class SharingServiceTest {
         assertEquals("Name", room().ownerDisplayName)
         sharing.setSwitches(switches())
         assertEquals(listOf(wish), room().cart?.itemIds)
+    }
+
+    @Test
+    fun aQuarterChangesTheVersionOnlyWhenTheRatingsAreOn() = test {
+        val item = calls.addItem(shelf(shelf), 0).itemId
+        val read = calls.addRead(item, content("2025", ratingQuarters = 32)).readId
+        suspend fun versions() = listOf(32, 33, 34, 35).map { quarters ->
+            calls.updateRead(read, content("2025", quarters))
+            sharing.visit().version
+        }.distinct().size
+        assertEquals(4, versions())
+        sharing.setSwitches(switches(ratings = false))
+        assertEquals(1, versions())
     }
 
     @Test
@@ -217,7 +230,7 @@ class SharingServiceTest {
             calls.moveItem(hidden, shelf(if (round == 0) shelf else second), 0)
         }
         // Reads that the caller doesn't have yet.
-        calls.addRead(items[0], content("2025", rating = 1))
+        calls.addRead(items[0], content("2025", ratingQuarters = 4))
         val all = sharing.items().items
         val part = sharing.items(all[0].id, reads = 1)
         assertEquals(all[0].reads.drop(1), part.continuedReads)
@@ -241,7 +254,7 @@ class SharingServiceTest {
         val before = sharing.visit()
         assertEquals(16, before.version.size)
 
-        calls.addRead(book, content("2025", rating = 1, review = "No"))
+        calls.addRead(book, content("2025", ratingQuarters = 4, review = "No"))
         calls.moveItem(book, shelf(shelf), 1)
         calls.moveItem(book, shelf(shelf), 0)
         calls.setStatus(book, custom(calls.createStatus("Lent", "#aabbcc").statusId))

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { findProblems, lift, NIGHTLY, open, places, pointOf, rest, test, WINDOWS } from './room.ts'
+import { findProblems, lift, NIGHTLY, objectOf, open, places, pointOf, rest, test, WINDOWS } from './room.ts'
 
 test('the text of the open book is on its pages at each size of the window', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
@@ -131,4 +131,36 @@ test('a book in the hand goes back when the graphics card stops', { tag: NIGHTLY
   await page.mouse.up()
   await rest(page)
   expect(await places(page)).toEqual(before)
+})
+
+test('the duster is one drawing with few triangles, and its feathers follow its motion', async ({ page }) => {
+  await open(page, 0)
+  const head = await page.evaluate(() => {
+    const { duster } = window.room.engine.objects
+    const meshes: { triangles: number; isTransparent: boolean }[] = []
+    duster.group.traverse((object) => {
+      if (!('isMesh' in object)) return
+      const { geometry, material } = object as unknown as { geometry: { index: { count: number } | null }; material: { transparent: boolean; forceSinglePass: boolean } }
+      // Two passes would draw the feathers in a wrong order.
+      if (material.transparent && !material.forceSinglePass) throw new Error('The feathers need one pass.')
+      meshes.push({ triangles: (geometry.index?.count ?? 0) / 3, isTransparent: material.transparent })
+    })
+    return meshes
+  })
+  expect(head.filter((each) => each.isTransparent)).toHaveLength(1)
+  expect(head.reduce((sum, { triangles }) => sum + triangles, 0)).toBeLessThan(40_000)
+
+  const textures = await page.evaluate(() => window.room.stats.textures)
+  const { x, y } = await objectOf(page, 'duster')
+  await page.mouse.move(x, y)
+  await rest(page)
+  await page.mouse.click(x, y)
+  await page.mouse.move(x - 300, y + 60, { steps: 6 })
+  await expect.poll(() => page.evaluate(() => Math.abs(window.room.engine.materials.featherBend.value))).toBeGreaterThan(0.005)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await expect.poll(() => page.evaluate(() => Math.abs(window.room.engine.materials.featherBend.value))).toBeLessThan(0.02)
+  await page.setViewportSize({ width: 1000, height: 600 })
+  await rest(page)
+  expect(await page.evaluate(() => window.room.stats.textures)).toBe(textures)
 })

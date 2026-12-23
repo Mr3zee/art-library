@@ -48,7 +48,7 @@ private fun coverUrl(friendId: String, itemId: String): String =
 
 internal fun SharedRead.toApi() = VisitedRead(
     date = date.takeIf { presence.hasDate },
-    rating = rating.takeIf { presence.hasRating },
+    ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
     review = review.takeIf { presence.hasReview },
 )
 
