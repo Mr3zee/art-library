@@ -171,10 +171,11 @@
   border-radius: calc(var(--u) * 1.5);
   color: var(--color-ink-stamp);
   font-family: var(--font-typewriter);
-  font-size: calc(var(--u) * 7.2);
+  align-self: center;
+  font-size: calc(var(--u) * 6);
   font-style: normal;
-  line-height: 1.5;
-  transform: rotate(-3deg);
+  line-height: 1.35;
+  transform: rotate(-2deg);
 }
 
 .card-words {
@@ -217,10 +218,13 @@
 
 .drawer-list {
   display: grid;
-  grid-template-columns: 32% 40% 28%;
+  /* On a narrow window the paper is small, but its words aren't. */
+  --t: max(var(--u), 1.6px);
+  grid-template-columns: 30% 39% 31%;
   box-sizing: border-box;
-  padding: calc(var(--u) * 2.5) calc(var(--u) * 6);
-  font-size: calc(var(--u) * 6.4);
+  align-content: center;
+  padding: 0 calc(var(--u) * 6);
+  font-size: calc(var(--t) * 6.4);
 }
 
 .drawer-list section {
@@ -231,9 +235,9 @@
   margin: 0;
   color: var(--color-ink-print);
   font-family: var(--font-typewriter);
-  font-size: calc(var(--u) * 7);
+  font-size: calc(var(--t) * 6.8);
   font-weight: 400;
-  line-height: calc(var(--u) * 11);
+  line-height: calc(var(--t) * 11);
   white-space: nowrap;
 }
 
@@ -244,13 +248,22 @@
   color: var(--color-ink-pencil);
   font-family: var(--font-print);
   font-size: inherit;
-  line-height: calc(var(--u) * 12);
+  line-height: calc(var(--t) * 12);
   cursor: pointer;
 }
 
 .drawer-list div {
   display: flex;
   gap: calc(var(--u) * 6);
+}
+
+/* The cap flies in front of these words, so the new ones come after it. */
+.drawer-list section:first-child button {
+  animation: card-ink var(--motion-fade) ease-out 0.75s backwards;
+}
+
+[data-motion='reduced'] :is(.card-side, .drawer-list section:first-child button) {
+  animation: none;
 }
 
 .drawer-list button[data-chosen='true'],
@@ -266,6 +279,6 @@
 
 .drawer-list .paper-word {
   padding: 0;
-  font-size: calc(var(--u) * 6.8);
-  line-height: calc(var(--u) * 12);
+  font-size: calc(var(--t) * 6.6);
+  line-height: calc(var(--t) * 12);
 }

@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 
-const PORT = 5287
+/** Two runs on one machine need two ports. */
+const PORT = Number(process.env['SCALE_PORT'] ?? 5287)
 const isSoftware = Boolean(process.env['CI'])
 
 /** The tests of the room with a large library. They build the app with demo data and serve the build. */

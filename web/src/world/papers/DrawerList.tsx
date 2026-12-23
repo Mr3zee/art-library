@@ -24,7 +24,7 @@ export function DrawerList({ engine, plan, desk, settings, onMotion }: DrawerLis
       {/* The bell and the slide have their own elements in the mirror of the room. */}
       <section aria-hidden={!!engine}>
         <h3>Sounds</h3>
-        <button type="button" tabIndex={engine ? -1 : 0} onClick={desk.toggleSound}>
+        <button key={String(settings.isSoundOn)} type="button" tabIndex={engine ? -1 : 0} onClick={desk.toggleSound}>
           {settings.isSoundOn ? 'The bell is free' : 'The bell has its cap on'}
         </button>
       </section>

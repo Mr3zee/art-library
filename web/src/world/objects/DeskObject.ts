@@ -2,7 +2,7 @@ import { Box3, BufferAttribute, CylinderGeometry, ExtrudeGeometry, Group, LatheG
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
-import { DESK, type DeskPlan } from '../deskPlan.ts'
+import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { addFrame, addKnob, addScrew, at, facing, points } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
@@ -22,9 +22,9 @@ const APRON = { z: 182, depth: 12, bottom: -64 }
 const DRAWER = DESK.drawer
 const FELT = DESK.list.bottom
 /** The things in the drawer. */
-const BELL = { x: -118, z: 108, radius: 19 }
-const CAP = { x: -66, lift: 26 }
-const RAIL = { left: -32, right: 74, z: 108 }
+const BELL = { x: -118, z: 128, radius: 19, size: 0.85 }
+const CAP = { x: -68, lift: 22 }
+const RAIL = { left: -32, right: 74, z: 128 }
 /** The three places of the knob: calm, as the device, and lively. */
 export const NOTCHES = [-18, 20, 60] as const
 const LABEL = { width: 118, height: 14 }
@@ -32,6 +32,8 @@ const LABEL = { width: 118, height: 14 }
 const HALF_WAY = 0.62
 /** The card leaves the slot before it turns. */
 const TURN_LIFT = 11
+/** The drawer is so far out that the desk top isn't above the bell. */
+const OUT = 0.9
 const GRAIN = 2.1
 const LIGHT = { x: -70, y: 330, z: 290, power: 4.2, reach: 1000 }
 
@@ -99,6 +101,8 @@ export class DeskObject implements Body {
     wood.block({ ...front, x: -DRAWER.width / 2 - 2, y: APRON.bottom, width: DRAWER.width + 4, height: DRAWER.bottom - 1.4 - APRON.bottom, seed: 839 })
 
     this.addPen(brass)
+    // The desk goes down to the floor.
+    wood.block({ x: -SIDE, y: -460, z: APRON.z - 8, width, height: 460 + APRON.bottom, depth: APRON.depth, bevel: 1.2, grain: 'x', seed: 843, tint: 0.9 })
     this.group.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.brass))
     this.group.add(this.penHolder(materials.rubber))
 
@@ -156,14 +160,15 @@ export class DeskObject implements Body {
 
     // The bell of the desk.
     const dark = new SolidBuilder()
-    dark.add(new CylinderGeometry(BELL.radius + 2.5, BELL.radius + 3.5, 3, 48), at(BELL.x, FELT + 1.5, BELL.z))
-    brass.add(new LatheGeometry(points([[BELL.radius, 4], [BELL.radius + 0.7, 4.8], [BELL.radius - 0.4, 6.6], [16.6, 11], [12.4, 15], [6.6, 17.4], [2.2, 18], [2, 20], [3, 21], [2.8, 22.6], [0, 23.2]]), 56), at(BELL.x, FELT, BELL.z))
+    dark.add(new CylinderGeometry(BELL.radius + 1, BELL.radius + 1.6, 3, 48).scale(BELL.size, 1, BELL.size), at(BELL.x, FELT + 1.5, BELL.z))
+    brass.add(new LatheGeometry(points([[BELL.radius, 4], [BELL.radius + 0.7, 4.8], [BELL.radius - 0.4, 6.6], [16.6, 11], [12.4, 15], [6.6, 17.4], [2.2, 18], [2, 20], [3, 21], [2.8, 22.6], [0, 23.2]]), 56).scale(BELL.size, BELL.size, BELL.size), at(BELL.x, FELT, BELL.z))
     // Its cap of felt.
     const cloth = new SolidBuilder()
-    const outer = [[BELL.radius + 2.4, 0.2], [BELL.radius + 3.2, 2], [BELL.radius + 2.4, 8], [19, 15], [14, 20.4], [8, 23.6], [0, 24.6]] as const
+    const outer = [[BELL.radius + 2.4, 0.2], [BELL.radius + 4.4, 1], [BELL.radius + 4.4, 3.4], [BELL.radius + 2.6, 4.4], [BELL.radius + 2.2, 8], [18.6, 15], [13.4, 20.6], [6, 23.8], [3.2, 24.2], [4.4, 25.8], [3.6, 27.6], [0, 28.2]] as const
     cloth.add(new LatheGeometry(points(outer), 48), at(0, 0, 0))
     cloth.add(new LatheGeometry(points([[BELL.radius + 1.6, 0.2], [BELL.radius + 1.6, 8], [17.8, 14.4], [0, 23.8]]).reverse(), 48), at(0, 0, 0))
     this.cap.add(new Mesh(cloth.build(), materials.padFelt))
+    this.cap.scale.setScalar(BELL.size)
     this.cap.position.set(CAP.x, FELT, BELL.z)
 
     // The slide with three notches.
@@ -277,11 +282,6 @@ export class DeskObject implements Body {
     if (this.cover.target === Number(isMuffled) && this.notch.target === x) return
     this.cover.aim(Number(isMuffled))
     this.notch.aim(x)
-    // Nothing moves in a closed drawer: the cap would hit the desk top.
-    if (this.slide.value < 0.5) {
-      this.cover.jump(this.cover.target)
-      this.notch.jump(x)
-    }
     this.start()
   }
 
@@ -300,19 +300,41 @@ export class DeskObject implements Body {
   }
 
   private readonly step = (seconds: number): boolean => {
-    let isMoving = false
-    for (const spring of [this.lift, this.turn, this.slide, this.cover, this.notch, this.glow]) isMoving = spring.step(seconds) || isMoving
+    for (const spring of this.free()) spring.step(seconds)
     if (this.onFace && this.turn.value >= 0.5) {
       const { onFace } = this
       this.onFace = null
       onFace()
     }
     if (this.turn.isAtRest && this.turn.value === 1) this.turn.jump(0)
+    // The card went down before it could turn.
+    if (this.lift.target < 1 && this.lift.isAtRest && this.turn.target === 1 && this.turn.value === 0) {
+      this.turn.jump(0)
+      this.onFace?.()
+      this.onFace = null
+    }
     if (this.onDown && this.lift.target === 0 && this.lift.isAtRest) this.reachDown()
     this.apply()
     this.report()
+    this.onMove()
     this.motor.redraw()
-    return isMoving
+    return this.isMoving || !this.glow.isAtRest
+  }
+
+  /** The springs that can move now. The other ones wait, because their part would go through another part. */
+  private free(): Spring[] {
+    const { lift, turn, slide, cover, notch, glow } = this
+    const free = [notch, glow]
+    const isTurning = turn.value > 0 && turn.value < 1
+    if (!isTurning) free.push(lift)
+    // The card turns only when it can leave the slot.
+    if (isTurning || (turn.target === 1 && lift.target === 1 && lift.value > 0.99)) free.push(turn)
+    const isCapInAir = cover.value > 0.001 && cover.value < 0.999
+    if (slide.target === 1 || !isCapInAir) free.push(slide)
+    // The cap goes higher than the desk top, so it moves only in front of the desk.
+    if (slide.value > OUT) free.push(cover)
+    else if (slide.value < 0.5) cover.jump(cover.target)
+    return free
   }
 
   private apply() {
@@ -391,11 +413,18 @@ export class DeskObject implements Body {
 
   get bellSpot(): Hotspot {
     const left = BELL.x - BELL.radius - 5
-    return this.spot(left, FELT, this.drawer.position.z + BELL.z - 20, CAP.x + BELL.radius + 5 - left, 26, 40, 24)
+    const right = (this.cover.target === 1 ? BELL.x : CAP.x) + BELL.radius + 5
+    return this.spotBelow(left, right, BELL.z, 22, 20)
   }
 
   get slideSpot(): Hotspot {
-    return this.spot(RAIL.left - 5, FELT, this.drawer.position.z + RAIL.z - 13, RAIL.right - RAIL.left + 10, 17, 26, 24)
+    return this.spotBelow(RAIL.left - 5, RAIL.right + 5, RAIL.z, 15, 13)
+  }
+
+  /** A thing in the drawer. The reader looks at it from above, so its front edge is lower on the window than its middle. */
+  private spotBelow(left: number, right: number, z: number, height: number, radius: number): Hotspot {
+    const low = radius * LOOK_DOWN
+    return this.spot(left, FELT - low, this.drawer.position.z + z, right - left, height + low, 1, 24)
   }
 
   /** The nearest notch to a point of the window, from 0 to 1. */

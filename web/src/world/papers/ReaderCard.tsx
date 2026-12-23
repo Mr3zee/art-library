@@ -20,7 +20,7 @@ type Input = Pick<InputHTMLAttributes<HTMLInputElement>, 'type' | 'autoComplete'
 
 /** The words on the card, and what a password manager needs to know. */
 const FIELDS: Record<string, { label: string; input: Input }> = {
-  USER_NAME: { label: 'Reader', input: { type: 'text', autoComplete: 'username', autoCapitalize: 'none' } },
+  USER_NAME: { label: 'User name', input: { type: 'text', autoComplete: 'username', autoCapitalize: 'none' } },
   PASSWORD: { label: 'Password', input: { type: 'password', autoComplete: 'current-password' } },
   DISPLAY_NAME: { label: 'Your name', input: { type: 'text', autoComplete: 'name' } },
   INVITE_CODE: { label: 'Invite', input: { type: 'text', autoComplete: 'off', autoCapitalize: 'none' } },
@@ -144,7 +144,7 @@ function hintOf(card: ReaderCardView, kind: string): string {
   if (card.phase === 'FIRST_RUN') return 'The first card of this library. Its reader keeps the keys.'
   if (card.isExpired && kind === 'SIGN_IN') return 'Your card has run out. Hand it in again.'
   if (isDemo && kind === 'SIGN_IN') return `To look around: ${getDemoUserName()}, ${getDemoPassword()}`
-  if (kind === 'REGISTER') return 'The reader line has small letters, without spaces.'
+  if (kind === 'REGISTER') return 'The user name has small letters, without spaces.'
   return ''
 }
 
@@ -211,7 +211,7 @@ function Account({ card, model, desk, isActive, announce }: SideProps & { desk: 
       </header>
       <div className="card-lines">
         <div className="card-line">
-          <span>Known as</span>
+          <span>User name</span>
           <b dir="auto">{account?.userName ?? ''}</b>
           {account?.role === 'ADMINISTRATOR' && <i className="card-stamp">Keeps the keys</i>}
         </div>

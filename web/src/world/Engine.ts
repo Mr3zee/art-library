@@ -362,15 +362,16 @@ export class Engine {
     const isSame = view === this.deskView
     this.deskView = view
     if (!this.deskPlan || (isSame && !isInstant)) return
-    const { above, shift } = this.deskPlan
-    this.rig.look(view === 'library' ? null : this.room.width / 2, above[view] - above.library, view === 'drawer' ? shift : 0, isInstant)
+    const { above, shift, back } = this.deskPlan
+    const isDrawer = view === 'drawer'
+    this.rig.look(view === 'library' ? null : this.room.width / 2, above[view] - above.library, isDrawer ? shift : 0, isDrawer ? back : 0, isInstant)
   }
 
   /** The desk belongs to the place of the reader, so it is always at the same distance from the camera. */
   private placeDesk() {
     if (!this.deskPlan) return
     const { y, distance } = this.rig.view
-    this.objects.desk.place(y - this.deskPlan.above.library, distance - this.deskPlan.distance)
+    this.objects.desk.place(y - this.deskPlan.above.library, distance - this.deskPlan.distance - this.rig.leanedBack)
     this.placeFocusLine()
   }
 

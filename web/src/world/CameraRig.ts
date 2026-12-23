@@ -27,6 +27,8 @@ export class CameraRig {
   private readonly rise = new Spring(0, 0.1, tokens['motion.camera'])
   /** The shift of the lens down, in halves of the window. It shows a lower part of the room without a turn of the camera. */
   private readonly shift = new Spring(0, 0.0004, tokens['motion.camera'])
+  /** How far the reader leans back from the desk, in millimeters. The desk goes away, and the library stays. */
+  private readonly back = new Spring(0, 0.1, tokens['motion.camera'])
   /** The camera stays in front of this place while the reader looks at the desk. */
   private heldX: number | null = null
   /** The furniture that the reader left for the desk. */
@@ -57,7 +59,12 @@ export class CameraRig {
   }
 
   get isStill(): boolean {
-    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest
+    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest && this.back.isAtRest
+  }
+
+  /** How far the desk is behind its usual place in front of the camera. */
+  get leanedBack(): number {
+    return this.back.value
   }
 
   get canPan(): boolean {
@@ -93,12 +100,12 @@ export class CameraRig {
    * @param x the middle of the desk, or `null` for the library
    * @param isInstant the room isn't visible yet, or the window has a new size
    */
-  look(x: number | null, rise: number, shift: number, isInstant: boolean) {
+  look(x: number | null, rise: number, shift: number, back: number, isInstant: boolean) {
     clearTimeout(this.timer)
     const goal = x ?? (this.framing && this.heldX !== null ? nearestStop(this.framing, this.leftX) : this.x.target)
     if (x !== null && this.heldX === null) this.leftX = this.x.target
     this.heldX = x
-    for (const [spring, value] of [[this.x, goal], [this.rise, rise], [this.shift, shift]] as const) {
+    for (const [spring, value] of [[this.x, goal], [this.rise, rise], [this.shift, shift], [this.back, back]] as const) {
       if (isInstant) spring.jump(value)
       else spring.aim(value)
     }
@@ -158,8 +165,9 @@ export class CameraRig {
     const isZooming = this.size.step(seconds)
     const isRisen = this.rise.step(seconds)
     const isShifting = this.shift.step(seconds)
+    const isLeaning = this.back.step(seconds)
     this.apply()
-    const isMoving = isPanning || isRising || isZooming || isRisen || isShifting
+    const isMoving = isPanning || isRising || isZooming || isRisen || isShifting || isLeaning
     if (!isMoving) this.onStill()
     return isMoving
   }
