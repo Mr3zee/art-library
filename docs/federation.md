@@ -1150,8 +1150,12 @@ The reader's instance doesn't trust the content:
 - It rejects the complete answer only for an error in the structure: a size, an ID that exists two times, a reference
   without a target, or a wrong count. For a wrong single value, it uses a fallback, for example a cut text or no date.
   The comment of `ReadSharedLibraryResponse` has the list.
-- It removes control characters, characters that change the text direction, and characters that nobody sees from all texts. The rule is in
-  `remote/RemoteText.kt`. It also applies to a display name in a friend request and in a confirmation, before the service stores the name.
+- It removes control characters, characters that change the text direction, and characters that nobody sees from all texts. A review keeps its
+  line breaks. The rule is in `remote/RemoteText.kt`.
+- The two joiners (U+200C, U+200D) and the emoji selector (U+FE0F) stay where they change the form of the text: between two Arabic letters
+  that would join, after a virama of an Indic script, and in an emoji. Everywhere else, the rule removes them.
+- The same rule applies to each display name before a friend sees it: in a friend request, in a confirmation, and for a user of the own
+  instance. A name without a visible character becomes the user name.
 - Wherever the app shows a name from another instance, it also shows the complete address with the domain in the form with A-labels
   (`xn--...`), as the service returns it. The app never shows a decoded form alone.
 - The app shows all texts as text and never as HTML or as a link.

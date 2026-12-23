@@ -200,6 +200,19 @@ class VisitServiceTest {
         assertEquals("Ann B.", bob.view().friends.single().displayName)
     }
 
+    /** The rule for a name of another instance also applies to a user of this one (T-101). */
+    @Test
+    fun cleansTheNameOfTheOwner() = test {
+        for ((name, shown) in listOf("\u202EAnn\u200B" to "Ann", "\u200B" to "ann", "علی\u200Cرضا" to "علی\u200Cرضا")) {
+            owner.rename(name)
+            assertEquals(shown, visit().header().ownerDisplayName)
+            assertEquals(shown, bob.view().friends.single().displayName)
+        }
+        val carl = app.person("carl").also { it.owner.rename("\u202ECarl\u2066") }
+        carl.send("bob")
+        assertEquals("Carl", bob.view().letters.single().displayName)
+    }
+
     // The limits.
 
     @Test

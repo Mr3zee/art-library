@@ -49,7 +49,7 @@ internal suspend fun AccountDirectory.findRecipient(userName: String): LocalAcco
 }
 
 /** A friend on this instance whose library the account can visit. */
-internal class VisitedFriend(val recordId: Uuid, val ownerId: Uuid, val displayName: String)
+internal class VisitedFriend(val recordId: Uuid, val ownerId: Uuid, val ownerName: String, val displayName: String)
 
 /**
  * What the friendships need for other instances.
@@ -349,7 +349,7 @@ internal class Friends(
         val id = parseId(friendId) ?: return null
         val record = database.query { FriendStore.liveById(account, id, clock.nowInMicros()) }
         if (record?.state != FriendshipState.ACTIVE) return null
-        return VisitedFriend(record.id, record.friendAccountId ?: return null, checkNotNull(record.displayName))
+        return VisitedFriend(record.id, record.friendAccountId ?: return null, record.friend.userName, checkNotNull(record.displayName))
     }
 
     /** Writes only a new name. So a visit leaves no trace in the database (P-049). */

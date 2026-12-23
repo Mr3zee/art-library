@@ -141,7 +141,7 @@ internal class VisitServiceImpl(
             is LibraryRead.Open -> read.response
         }
         val (editions, missing) = readEditions(shared.library.items.map { it.editionId }.distinct())
-        val room = buildRoom(shared, editions, missing) ?: return Prepared.Closed(RoomClosedReason.TOO_LARGE)
+        val room = buildRoom(shared, friend.ownerName, editions, missing) ?: return Prepared.Closed(RoomClosedReason.TOO_LARGE)
         return Prepared.Open(room, Access(message, ownerId, shared.version, shared.sharingCounter))
     }
 

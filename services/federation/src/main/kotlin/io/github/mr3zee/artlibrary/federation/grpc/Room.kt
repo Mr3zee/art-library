@@ -5,6 +5,7 @@ package io.github.mr3zee.artlibrary.federation.grpc
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.federation.remote.shownName
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
 import io.github.mr3zee.artlibrary.federation.v1.SharedCart
@@ -24,6 +25,8 @@ import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
+import io.github.mr3zee.artlibrary.library.v1.SharedItem as LibraryItem
+import io.github.mr3zee.artlibrary.library.v1.SharedRead as LibraryRead
 import io.github.mr3zee.artlibrary.library.v1.presence
 import java.nio.ByteBuffer
 import java.security.MessageDigest
@@ -32,8 +35,6 @@ import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.GrpcMarshaller
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
-import io.github.mr3zee.artlibrary.library.v1.SharedItem as LibraryItem
-import io.github.mr3zee.artlibrary.library.v1.SharedRead as LibraryRead
 
 /** The limits of `artlibrary.federation.v1`. They count only the visible data. */
 private const val MAX_SHELVES = 500
@@ -60,10 +61,16 @@ internal class Room(val header: SharedLibraryHeader, val batches: List<SharedLib
 /**
  * Adds the editions to a visible library. An item in [missingEditions] is absent everywhere, as a hidden item.
  *
+ * @param ownerName the user name of the owner, for a display name without a visible character
  * @param editions has each other edition of the library by its ID
  * @return `null` when the room breaks a limit of the contract
  */
-internal fun buildRoom(shared: GetSharedLibraryResponse, editions: Map<String, Edition>, missingEditions: Set<String>): Room? {
+internal fun buildRoom(
+    shared: GetSharedLibraryResponse,
+    ownerName: String,
+    editions: Map<String, Edition>,
+    missingEditions: Set<String>,
+): Room? {
     val library = shared.library
     val shown = library.items.filter { it.editionId !in missingEditions }
     val usedStatuses = shown.mapNotNull { (it.status.kind as? ItemStatus.Kind.CustomStatusId)?.value }.toSet()
@@ -83,7 +90,7 @@ internal fun buildRoom(shared: GetSharedLibraryResponse, editions: Map<String, E
     missingEditions.sorted().forEach { version.add(it.encodeToByteArray()) }
 
     val header = SharedLibraryHeader {
-        ownerDisplayName = library.ownerDisplayName
+        ownerDisplayName = shownName(library.ownerDisplayName, ownerName)
         shelves = library.shelves.map { shelf ->
             SharedShelf {
                 id = shelf.id
