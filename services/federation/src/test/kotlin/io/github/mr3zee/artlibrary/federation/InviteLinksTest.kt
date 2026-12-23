@@ -301,6 +301,34 @@ class InviteLinksTest {
         clock.advance(5.minutes)
         a.contact.delivery.run()
         assertEquals(listOf(SentRequestState.INVITE_NOT_VALID), bob.sentStates())
+
+        // A try to load isn't a document, also for a known instance.
+        network.documents["b.example"] = FAILED_LOAD
+        clock.advance(5.minutes)
+        val cat = a.person("cat")
+        cat.send("kim@b.example", "a".repeat(26), "c".repeat(26))
+        a.contact.delivery.run()
+        assertEquals(listOf(SentRequestState.SENT), cat.sentStates())
+    }
+
+    /** The instance has a new key without a proof, and the link has it. The document stays unproven until the end of the recheck. */
+    @Test
+    fun aLinkForTheNewKeyWaitsForTheRecheck() = twoInstances {
+        befriend()
+        val newKey = InstanceKey.generate()
+        takeOver("b.example", newKey)
+        clock.advance(5.minutes)
+        val bob = a.person("bob")
+        bob.send("lee@b.example", "a".repeat(26), newKey.publicKey.id)
+        a.contact.delivery.run()
+        assertEquals(listOf(SentRequestState.SENT), bob.sentStates())
+        repeat(4) {
+            clock.advance(24.hours)
+            settle()
+        }
+        val sent = bob.view().sentRequests.single()
+        assertEquals(SentRequestState.SENT, sent.state)
+        assertEquals(newKey.publicKey.id, sent.newLock.offeredKeyId)
     }
 
     /** The instance has a new key without a proof. The user confirms it, and the old link is still wrong. */
