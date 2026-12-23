@@ -400,7 +400,7 @@ class RestoreTest {
     fun anUpdateRemembersTheReplacedKeys() {
         val server = Server()
         val (old, current) = List(2) { InstanceKey.generate() }
-        server.migrate("3")
+        server.migrate("4")
         server.write("INSERT INTO instance (domain, mode) VALUES ('a.example', 'OPEN')")
         server.write("INSERT INTO instance_key (public_key, state) VALUES (${old.publicKey.sql()}, 'OLD'), (${current.publicKey.sql()}, 'CURRENT')")
         server.keyFile.parent.createDirectories()

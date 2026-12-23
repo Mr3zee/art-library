@@ -90,7 +90,7 @@ class LibraryServiceTest {
 
     private suspend fun move(itemId: String, place: Place, index: Int) = calls.moveItem(itemId, place, index).applied()
 
-    private suspend fun addRead(itemId: String, date: String, ratingQuarters: Int? = null, review: String? = null): String =
+    private suspend fun addRead(itemId: String, date: String?, ratingQuarters: Int? = null, review: String? = null): String =
         calls.addRead(itemId, content(date, ratingQuarters, review)).also { it.change.applied() }.readId
 
     private suspend fun addStatus(name: String = "Lent", color: String = "#aabbcc"): String =
@@ -302,6 +302,20 @@ class LibraryServiceTest {
 
         calls.updateRead(old, content("2020-03")).applied()
         assertEquals(listOf(day, secondMarch, old, march, year), item(item).reads.map { it.id })
+    }
+
+    @Test
+    fun readWithoutADateIsTheOldest() = test {
+        val item = add()
+        val first = addRead(item, null)
+        assertEquals(content(null), item(item).reads.single().content)
+        val old = addRead(item, "0001")
+        val second = addRead(item, null)
+        assertEquals(listOf(old, second, first), item(item).reads.map { it.id })
+        calls.updateRead(old, content(null)).applied()
+        assertEquals(listOf(second, old, first), item(item).reads.map { it.id })
+        // The library after a new start has the same order.
+        assertEquals(item(item), calls.get().items.single { it.id == item })
     }
 
     @Test
@@ -664,6 +678,7 @@ class LibraryServiceTest {
             "UPDATE read SET rating_quarters = 3 WHERE id = '$readId'",
             "UPDATE read SET rating_quarters = 41 WHERE id = '$readId'",
             "UPDATE read SET date = '2020-3' WHERE id = '$readId'",
+            "UPDATE read SET date = '' WHERE id = '$readId'",
             "DELETE FROM shelf WHERE id = '${firstShelf()}'",
         )
         for (sql in statements) {

@@ -127,9 +127,11 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
 
     /** A request of this gateway arrives. Only a valid invite has an effect. Otherwise the user there decides later. */
     internal fun receive(record: FriendRecord, invite: InviteTicket?) {
-        val user = users[record.address] ?: return
         val domain = checkNotNull(record.address.domain)
-        if (invite == null || invite.keyId != keyId(domain) || !isOnline(domain) || !user.inviteCodes.remove(invite.code)) return
+        if (invite?.keyId == null) return
+        record.inviteKeyId = invite.keyId
+        friends.checkInvite(record)
+        if (invite.keyId != keyId(domain) || !isOnline(domain) || users[record.address]?.inviteCodes?.remove(invite.code) != true) return
         acceptRequest(record.address.toString(), friends.account(record.accountId).account.userName)
     }
 

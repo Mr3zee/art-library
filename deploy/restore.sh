@@ -61,6 +61,11 @@ compose run --rm --no-deps -T --entrypoint tar "$covers" --extract --directory /
 for database in $databases; do
   compose exec -T postgres pg_restore --username postgres --dbname "$database" --exit-on-error --single-transaction < "$source/$database.dump"
 done
+if [ -f "$source/federation.dump" ]; then
+  # A user can have revoked a link after the backup, or somebody can have used it. Without a start of the service, there is no table.
+  compose exec -T postgres psql --quiet --username postgres --dbname federation --set ON_ERROR_STOP=1 --command \
+    "DO 'BEGIN IF to_regclass(''public.friend_invite'') IS NOT NULL THEN DELETE FROM public.friend_invite; END IF; END'"
+fi
 if [ ! -d "$source/keys" ] && [ -f "$source/federation.dump" ]; then
   query="SELECT count(*) FROM instance_key"
   count=$(compose exec -T postgres psql --username postgres --dbname federation --tuples-only --no-align --command "$query" 2> /dev/null || echo 0)

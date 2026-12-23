@@ -158,6 +158,8 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.ADDRESS_BLOCKED -> "You block this address. Remove the block first."
     ApiErrorCode.FEDERATION_NOT_ALLOWED -> "Your administrator doesn't allow contact with this library."
     ApiErrorCode.LOCK_CHANGED -> "The lock changed again. Compare the new key before you continue."
+    ApiErrorCode.INVITE_USED -> "Somebody used this invite link already, so you can't revoke it."
+    ApiErrorCode.SOURCE_NOT_CONFIGURED -> "This instance doesn't use this book source."
     ApiErrorCode.NOT_FRIENDS -> "This door doesn't open."
     ApiErrorCode.FRIEND_PAUSED -> "This library isn't open at the moment."
     ApiErrorCode.FRIEND_OFFLINE -> "Nobody answers the door. Try again later."

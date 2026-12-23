@@ -138,7 +138,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
         }
         ReadTable.select(listOf(ReadTable.itemId) + visibleColumns(ReadTable.date, ReadTable.ratingQuarters) + listOfNotNull(review))
             .where { ReadTable.itemId inList items }
-            .orderBy(ReadTable.itemId to SortOrder.ASC, ReadTable.date to SortOrder.DESC, ReadTable.sequence to SortOrder.DESC)
+            .orderBy(ReadTable.itemId to SortOrder.ASC, *ReadTable.newestFirst)
             .fetchSize(FETCHED_ITEMS)
             .forEach { row ->
                 if (row[ReadTable.itemId] != item) {
@@ -287,7 +287,7 @@ internal class VisibleItems(private val accountId: Uuid, private val switches: S
 
     private fun reads(): Query = ReadTable
         .select(visibleColumns(ReadTable.itemId, ReadTable.date, ReadTable.ratingQuarters, ReadTable.review))
-        .orderBy(ReadTable.date to SortOrder.DESC, ReadTable.sequence to SortOrder.DESC)
+        .orderBy(*ReadTable.newestFirst)
 
     private fun ResultRow.toRead() = SharedRead(
         date = getOrNull(ReadTable.date),

@@ -102,11 +102,13 @@ internal fun BookLook.onABoard(shape: BookcaseShape): BookLook = copy(heightMm =
 
 internal val BookRead.rating: Rating? get() = ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }
 
+internal val BookRead.partialDate: PartialDate? get() = date?.let { PartialDate.parse(it).valueOrNull() }
+
 internal fun BookFace.toShelfBook() = ShelfBook(
     itemId = itemId,
     title = title,
     authors = authors,
-    latestReadDate = latestRead?.let { PartialDate.parse(it.date).valueOrNull() },
+    latestReadDate = latestRead?.partialDate,
     latestRating = latestRead?.rating,
     spineColor = look.spineColor,
 )

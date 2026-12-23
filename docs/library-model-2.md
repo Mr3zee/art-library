@@ -479,6 +479,8 @@ the same files.
 
 The step L1a is done.
 
+The step L1b is done.
+
 L1 needs F10, which changes the filter and the contracts for friends. L1 also needs the merge of the web branch of WP5b-2,
 because the JavaScript types change.
 

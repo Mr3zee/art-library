@@ -227,8 +227,8 @@ message Item {
   optional ItemStatus status = 4;
   // Absent: the user didn't set a format.
   optional BookFormat format = 5;
-  // Newest date first. For equal dates, the read that was added last is first. The latest read of the
-  // item is the first one. The dates have the order of `PartialDate` in `shared/domain`, which is the
+  // Newest date first, and the reads without a date after all others. For equal dates and for reads without a
+  // date, the read that was added last is first. The latest read of the item is the first one. The dates have the order of `PartialDate` in `shared/domain`, which is the
   // byte order of the texts: `2015` is before `2015-03`, and `2015-03` is before `2015-03-14`.
   repeated Read reads = 6;
   // The time of AddItem. A move doesn't change it.
@@ -284,8 +284,8 @@ message Read {
 
 message ReadContent {
   // `2015`, `2015-03`, or `2015-03-14`. A date in the future is valid, because the service doesn't have
-  // the time zone of the user.
-  string date = 1;
+  // the time zone of the user. Absent: the user doesn't know the date. An empty text is not valid.
+  optional string date = 1;
   // 4 to 40: the rating times 4.
   optional int32 rating_quarters = 2;
   // At most 10,000 characters. The service trims it. A review without text becomes no review.

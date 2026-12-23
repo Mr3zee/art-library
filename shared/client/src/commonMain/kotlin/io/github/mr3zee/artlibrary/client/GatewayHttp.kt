@@ -76,6 +76,11 @@ internal class GatewayHttp(
         timeout { requestTimeoutMillis = selfTestTimeout.inWholeMilliseconds }
     }
 
+    /** Copies the cover of a friend. The gateway reads it from the other instance and converts it, so it takes as long as an upload. */
+    suspend inline fun <reified T> copyCover(path: String): T = post(path) {
+        timeout { requestTimeoutMillis = uploadTimeout.inWholeMilliseconds }
+    }
+
     /** Sends a file, which can take longer than the other requests. */
     suspend inline fun <reified T> upload(path: String, content: OutgoingContent): T = post(path) {
         timeout { requestTimeoutMillis = uploadTimeout.inWholeMilliseconds }

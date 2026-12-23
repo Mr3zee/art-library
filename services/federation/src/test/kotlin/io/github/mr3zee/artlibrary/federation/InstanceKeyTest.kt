@@ -330,7 +330,7 @@ class InstanceKeyTest {
     }
 
     @Test
-    fun externalPortHasOnlyTheContractOfOtherInstances() = run {
+    fun externalPortHasOnlyTheContractOfOtherInstances(): Unit = run {
         val client = grpcClient("$LOOPBACK:${server.externalPort}", OpenTelemetry.noop())
         try {
             assertStatus(GrpcStatusCode.UNIMPLEMENTED) { client.withService<Health>().check(HealthCheckRequest {}) }

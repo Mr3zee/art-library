@@ -172,6 +172,8 @@ expect "$status" 143
 expect_text 'NOT complete'
 is_running || { echo 'The stopped backup did not start the services again.' >&2; exit 1; }
 
+sign_in
+get --request POST "$api/friends/invites" > /dev/null
 expect_status 0 backup "$directory/backup"
 expect_text 'The backup is complete'
 [ -s "$directory/backup/keys/instance.key" ] || { echo 'The backup has no key.' >&2; exit 1; }
@@ -183,6 +185,8 @@ compose build --quiet "$service" "$keys"
 "$root/deploy/restore.sh" "$directory/backup" ${mode:+"$mode"}
 expect_status 1 "$root/deploy/restore.sh" "$directory/backup" ${mode:+"$mode"}
 expect_text 'has data already'
+links=$(compose exec -T postgres psql --username postgres --dbname federation --tuples-only --no-align --command 'SELECT count(*) FROM friend_invite')
+expect "$links" 0
 compose up --build --detach --wait --wait-timeout 180 "$service"
 expect "$(state)" "$before"
 

@@ -9,10 +9,12 @@ import io.github.mr3zee.artlibrary.api.friends.Friend
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
+import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.InviteLink
@@ -21,6 +23,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.test.runTest
 
 class MemoryFriendsApiTest : FriendsApiSuite() {
@@ -46,7 +49,8 @@ class MemoryFederationAdminApiTest : FederationAdminApiSuite() {
 }
 
 class SimulatedInstancesTest {
-    private val gateway = InMemoryGateway(domain = "a.example")
+    private val clock = TestClock()
+    private val gateway = InMemoryGateway(domain = "a.example", clock = clock)
     private val others = gateway.otherInstances
     private val kim = "kim@b.example"
     private val me = InMemoryGateway.DEMO_USER_NAME
@@ -58,6 +62,60 @@ class SimulatedInstancesTest {
         gateway.friends.sendRequest(kim)
         others.acceptRequest(kim, me)
         return friend().id
+    }
+
+    /** P-058. */
+    @Test
+    fun inviteWithAnotherKeyIsNotValid() = runTest {
+        others.addUser(kim, "Kim")
+        val link = assertNotNull(InviteLink.parse(others.createInvite(kim), "a.example").valueOrNull())
+        val wrong = InviteTicket(link.code, "b".repeat(26))
+        suspend fun states() = gateway.friends.getFriends().sentRequests.map { it.state }
+        for (address in listOf(kim, "nobody@b.example")) {
+            assertEquals(SentRequestState.SENT, gateway.friends.sendRequest(address, wrong).sentRequests.single().state)
+            clock.advance(1.hours)
+            val request = gateway.friends.getFriends().sentRequests.single()
+            assertEquals(SentRequestState.INVITE_NOT_VALID, request.state)
+            assertEquals(emptyList(), gateway.friends.cancelRequest(request.id).sentRequests)
+        }
+        // A wrong code says nothing.
+        gateway.friends.sendRequest("nobody@b.example", InviteTicket("a".repeat(26), link.keyId))
+        assertEquals(listOf(SentRequestState.SENT), states())
+        // The other instance shows no key.
+        others.setOnline("b.example", false)
+        gateway.friends.sendRequest(kim, wrong)
+        assertEquals(List(2) { SentRequestState.SENT }, states())
+        others.setOnline("b.example", true)
+        assertEquals(List(2) { SentRequestState.SENT }, states())
+        clock.advance(1.hours)
+        assertEquals(listOf(SentRequestState.SENT, SentRequestState.INVITE_NOT_VALID), states())
+        // The link is still open.
+        val state = gateway.friends.sendRequest(kim, InviteTicket(link.code, link.keyId))
+        assertEquals(listOf(kim) to 1, state.friends.map { it.address } to state.sentRequests.size)
+    }
+
+    /** The instance with the address of the link has another key. */
+    @Test
+    fun requestFromAnotherInstanceThanTheOneOfTheLinkIsALetter() = runTest {
+        others.addUser(kim, "Kim")
+        val wrong = InviteTicket("a".repeat(26), "b".repeat(26))
+        suspend fun assertOnlyALetter() {
+            val state = gateway.friends.getFriends()
+            assertEquals(listOf(0, 1, 1), listOf(state.friends.size, state.sentRequests.size, state.letters.size))
+            assertEquals(LetterKind.FRIEND_REQUEST, state.letters.single().kind)
+        }
+        gateway.friends.sendRequest(kim, wrong)
+        others.sendRequest(kim, me)
+        assertOnlyALetter()
+        val state = gateway.friends.getFriends()
+        gateway.friends.cancelRequest(state.sentRequests.single().id)
+
+        // The letter is first.
+        others.sendRequest(kim, me)
+        gateway.friends.sendRequest(kim, wrong)
+        assertOnlyALetter()
+        gateway.friends.acceptLetter(gateway.friends.getFriends().letters.single().id)
+        assertEquals(listOf(kim), gateway.friends.getFriends().friends.map { it.address })
     }
 
     @Test

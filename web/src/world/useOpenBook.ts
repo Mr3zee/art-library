@@ -2,9 +2,10 @@ import { createOpenBookViewModel, type OpenBookView } from 'art-library-client'
 import { useEffect, useState } from 'react'
 import { gateway } from '../gateway.ts'
 import { useViewModel } from '../useViewModel.ts'
+import { dateOrderOf } from './dates.ts'
 import type { Engine } from './Engine.ts'
 
-const create = () => createOpenBookViewModel(gateway)
+const create = () => createOpenBookViewModel(gateway, dateOrderOf(navigator.language))
 
 /** The book in front of the reader. It stays on the screen until it is back on its board. */
 export function useOpenBook(engine: Engine | null) {

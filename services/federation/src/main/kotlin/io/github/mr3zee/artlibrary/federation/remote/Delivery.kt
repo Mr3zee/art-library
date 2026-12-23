@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.friends.FriendStore
 import io.github.mr3zee.artlibrary.federation.friends.LocalAccount
+import io.github.mr3zee.artlibrary.federation.friends.endForInvalidInvite
 import io.github.mr3zee.artlibrary.federation.friends.receiveConfirmAnswer
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockAccounts
@@ -190,18 +191,16 @@ internal class Delivery(
             log.warn("A message to another instance waits, because its account doesn't exist")
             return postpone(message, 1.hours)
         }
-        // The instance isn't the one in the invite link. The request stays "sent".
-        if (message.invite != null && peer.keys?.hasInList(message.invite.keyId) != true) {
-            // The link can also be newer than the last loaded document.
-            loadAfterFailure(peer.domain)
-            val isKnownNow = peer(peer.domain)?.keys?.hasInList(message.invite.keyId) == true
-            return postpone(message, if (isKnownNow) Duration.ZERO else 1.hours)
+        // After the first try, the other instance can have the request. Then the user must see "sent", and a cancel must tell the other instance.
+        if (message.invite != null && !message.isTried && peer.keys?.hasInList(message.invite.keyId) != true) {
+            return checkInvite(message, message.invite.keyId, account)
         }
         try {
             val to = peer.destination()
             when (message.kind) {
                 OutboxKind.REQUEST -> {
                     val hasProof = message.invite != null && hasInvites(peer)
+                    if (message.invite != null && !message.isTried && !database.write { Outbox.setTried(message.id) }) return
                     calls.requestFriendship(to, message.toRequest(account, hasProof))
                     finish(message)
                 }
@@ -230,6 +229,61 @@ internal class Delivery(
                 fail(peer, e)
             }
         }
+    }
+
+    /**
+     * The key of the invite link isn't in the key list of the instance. An old document, for example from a cache, has the same effect as a
+     * wrong link. So the request ends only after two documents without the key. Until then, it stays "sent".
+     *
+     * The decision uses only the link and the public document, and it comes before each contact about the request. So it tells the sender
+     * nothing about the recipient (P-046, P-058).
+     */
+    private suspend fun checkInvite(message: OutboxMessage, keyId: String, account: LocalAccount) {
+        val before = database.query { linkState(message) }
+        val isLoadDue = before.missedAt == null || clock.nowInMicros() >= before.missedAt + LINK_CHECK_GAP
+        if (!before.hasKey(keyId) && !before.isWrong && isLoadDue) loadAfterFailure(message.domain)
+        val state = database.query { linkState(message) }
+        val loadedAt = state.peer?.loadedAt
+        when {
+            state.hasKey(keyId) -> postpone(message, Duration.ZERO)
+            state.isWrong -> endForInvalidInvite(message, keyId, account)
+            loadedAt == null || state.peer.loadFailures > 0 -> postpone(message, 1.hours)
+            else -> {
+                val next = maxOf(loadedAt + LEAST_LOAD_GAP, state.missedAt?.plus(LINK_CHECK_GAP) ?: loadedAt)
+                postpone(message, (next - clock.nowInMicros()).coerceAtLeast(1.minutes))
+            }
+        }
+    }
+
+    /** @property missedAt the time of the first document without the key of the link. Each document with the key removes it. */
+    private class LinkState(val peer: Peer?, val missedAt: Instant?) {
+        fun hasKey(keyId: String) = peer?.keys?.hasInList(keyId) == true
+
+        /** The last load is the second document without the key. */
+        val isWrong: Boolean
+            get() = missedAt != null && peer?.loadedAt != null && peer.loadFailures == 0 && !peer.holdsMessages &&
+                peer.loadedAt >= missedAt + LINK_CHECK_GAP
+    }
+
+    private fun linkState(message: OutboxMessage) = LinkState(PeerStore.get(message.domain), Outbox.linkMissedAt(message.id))
+
+    private val OutboxMessage.domain get() = checkNotNull(to.domain?.let(FederationDomain::parse))
+
+    private suspend fun endForInvalidInvite(message: OutboxMessage, keyId: String, account: LocalAccount) {
+        database.write {
+            lockAccounts(setOf(account.userName))
+            shareDomains(setOf(message.domain.toString()))
+            // Another load can have changed the keys, and the user can have canceled the request.
+            val state = linkState(message)
+            if (state.hasKey(keyId) || !state.isWrong) return@write
+            if (!Outbox.remove(message.id)) return@write
+            val now = clock.nowInMicros()
+            FriendStore.endExpired(message.accountId, now)
+            val records = FriendStore.records(message.accountId, message.to, now)
+            val rows = records.endForInvalidInvite(message.friendshipId, now)
+            if (rows.isNotEmpty()) FriendStore.save(records, rows)
+        }
+        peers.recordsChanged(message.domain)
     }
 
     private suspend fun finish(message: OutboxMessage) {
@@ -344,6 +398,9 @@ internal class Delivery(
         val log = LoggerFactory.getLogger(Delivery::class.java)
         val FIRST_DELAYS = listOf(5.seconds, 15.seconds, 60.seconds)
         val MAX_DELAY = 6.hours
+
+        /** The least time between the two documents that show a wrong invite link. */
+        val LINK_CHECK_GAP = 1.hours
 
         /** The domains with a call at the same time. */
         const val MAX_DOMAINS = 16

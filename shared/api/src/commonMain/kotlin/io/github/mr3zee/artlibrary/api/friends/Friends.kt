@@ -22,6 +22,8 @@ data class Friends(
     val sentRequests: List<SentRequest> = emptyList(),
     val letters: List<Letter> = emptyList(),
     val blocks: List<FriendBlock> = emptyList(),
+    /** The own invite links that didn't expire. A revoked link isn't in the list. */
+    val invites: List<OwnInvite> = emptyList(),
 )
 
 @Serializable
@@ -77,7 +79,23 @@ data class SentRequest(
     val expiresAt: Instant,
     /** The key of the complete instance changed. It tells nothing about the user. */
     val newLock: NewLock? = null,
+    val state: SentRequestState = SentRequestState.UNKNOWN,
 )
+
+@Serializable
+enum class SentRequestState {
+    /** The server never sends this value. A client uses it for a value that a newer server added. Show it as [SENT]. */
+    UNKNOWN,
+
+    /** The request has no answer. The user can't know more. */
+    SENT,
+
+    /**
+     * The key in the invite link isn't a key of the other instance, so nothing was sent and nobody there knows about the request. The
+     * server decides it after two checks with at least 1 hour between them. Until then, the state is [SENT]. The user needs a new link. The state says nothing about the other user. `DELETE /api/v1/friends/requests/{id}` puts it away.
+     */
+    INVITE_NOT_VALID,
+}
 
 @Serializable
 data class Letter(
@@ -148,10 +166,35 @@ data class ConfirmLockRequest(
     val confirmedKeyId: String,
 )
 
-/** The response of `POST /api/v1/friends/invites`. The link makes one friendship. It is a secret. */
+/**
+ * The response of `POST /api/v1/friends/invites`. The link makes one friendship. It is a secret, and no other response has it.
+ *
+ * @property id the [OwnInvite.id] of the link
+ */
 @Serializable
-data class FriendInvite(val link: String, val expiresAt: Instant) {
-    override fun toString(): String = "FriendInvite(expiresAt=$expiresAt)"
+data class FriendInvite(val id: String, val link: String, val expiresAt: Instant) {
+    override fun toString(): String = "FriendInvite(id=$id, expiresAt=$expiresAt)"
+}
+
+/** An invite link of the account, without its secret. `DELETE /api/v1/friends/invites/{id}` revokes an open one. */
+@Serializable
+data class OwnInvite(
+    val id: String,
+    val createdAt: Instant,
+    val expiresAt: Instant,
+    /** The last characters of the link code, so that the user finds the link in a chat. `null` for a link of an old version. */
+    val hint: String? = null,
+    val state: InviteState = InviteState.UNKNOWN,
+)
+
+@Serializable
+enum class InviteState {
+    /** The server never sends this value. A client uses it for a value that a newer server added. */
+    UNKNOWN,
+    OPEN,
+
+    /** A person used the link. The user can't revoke it. To end the friendship, the user removes the friend. */
+    USED,
 }
 
 /** The body of `POST /api/v1/friends/blocks`. */

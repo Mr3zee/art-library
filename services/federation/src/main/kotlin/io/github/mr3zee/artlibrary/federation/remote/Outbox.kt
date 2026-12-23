@@ -16,8 +16,10 @@ import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
+import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
@@ -31,6 +33,8 @@ internal class InviteProof(val proof: ByteArray, val keyId: String)
 
 /**
  * @property recordKey the key of the friendship, or `null` before the first document of the other instance
+ * @property linkMissedAt the first verified document without the key of the invite link, or `null`
+ * @property isTried a request with an invite link went out, so the other instance can have it
  * @property failures the number of tries without a final answer
  */
 internal class OutboxMessage(
@@ -43,6 +47,8 @@ internal class OutboxMessage(
     val supersededId: Uuid?,
     val invite: InviteProof?,
     val recordKey: InstancePublicKey?,
+    val linkMissedAt: Instant?,
+    val isTried: Boolean,
     val nextTryAt: Instant,
     val failures: Int,
 )
@@ -96,10 +102,40 @@ internal object Outbox {
                     supersededId = row[OutboxTable.supersededId],
                     invite = row[OutboxTable.inviteProof]?.let { InviteProof(it, checkNotNull(row[OutboxTable.inviteKeyId])) },
                     recordKey = row[FriendshipTable.friendKey]?.toKey(),
+                    linkMissedAt = row[OutboxTable.linkMissedAt]?.toKotlin(),
+                    isTried = row[OutboxTable.isTried],
                     nextTryAt = row[OutboxTable.nextTryAt].toKotlin(),
                     failures = row[OutboxTable.failures],
                 )
             }
+
+    /**
+     * Returns the key ID in the invite link of a request that didn't arrive yet. The statement is the same for each recipient, also with
+     * `null` (P-046).
+     */
+    fun linkKeyId(recordId: Uuid?): String? = OutboxTable.select(OutboxTable.inviteKeyId)
+        .where { (OutboxTable.recordId eq (recordId ?: Uuid.NIL)) and (OutboxTable.kind eq OutboxKind.REQUEST) }
+        .firstNotNullOfOrNull { it[OutboxTable.inviteKeyId] }
+
+    /**
+     * Compares the invite links of the waiting requests with a loaded document. Call it with the lock of the domain.
+     *
+     * @param keyIds the keys in the document, and the older ones of the trusted key
+     * @param isVerified a document that isn't verified can only show that a link can be right
+     */
+    fun checkLinks(domain: String, keyIds: Set<String>, isVerified: Boolean, now: Instant) {
+        OutboxTable.update({ (OutboxTable.friendDomain eq domain) and (OutboxTable.inviteKeyId inList keyIds) }) { it[linkMissedAt] = null }
+        if (!isVerified) return
+        OutboxTable.update({
+            (OutboxTable.friendDomain eq domain) and (OutboxTable.inviteKeyId notInList keyIds) and OutboxTable.linkMissedAt.isNull()
+        }) { it[linkMissedAt] = now.toSql() }
+    }
+
+    fun linkMissedAt(id: Long): Instant? =
+        OutboxTable.select(OutboxTable.linkMissedAt).where { OutboxTable.id eq id }.singleOrNull()?.get(OutboxTable.linkMissedAt)?.toKotlin()
+
+    /** Returns false when the message is gone. */
+    fun setTried(id: Long): Boolean = OutboxTable.update({ OutboxTable.id eq id }) { it[isTried] = true } > 0
 
     /** Returns false when a change of the user removed the message already. Then its answer has no effect. */
     fun remove(id: Long): Boolean = OutboxTable.deleteWhere { OutboxTable.id eq id } > 0
