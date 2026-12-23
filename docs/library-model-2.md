@@ -430,7 +430,8 @@ The step L2b checks the ring in screenshots with 1 and 2 device pixels for each 
 - A book without a read and without an opinion has two pencil lines: "Write a line" and "Not finished? Write why". When
   the status is dropped or postponed, the second one is above the first one.
 - The form is the form of a read without the date field: the same stamp, the same pad, and the same review.
-- "Cross out" removes the opinion with the same stroke as a read, and the undo slip brings it back for 8 seconds (P-064).
+- "Cross out" removes the opinion with the same stroke as a read, and the undo slip brings it back for 8 seconds (P-064). For an undo while a form
+  is open, see `UndoStore` in [architecture.md](architecture.md).
 - The sticker is the same as for a read.
 - When the user adds a read later, its line comes above the opinion. The sticker comes off, and the sticker with the
   rating of the read goes on.
