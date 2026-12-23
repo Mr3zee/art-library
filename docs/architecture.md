@@ -915,6 +915,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
 | `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, the slip, the reader card, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
+| `first/` | The shutter in front of the room during the first load |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
 | `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
 | `PointerControl.ts` | Turns the mouse and the finger into actions |
@@ -937,6 +938,19 @@ Frames:
   the large one.
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
   The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
+
+First picture (P-102):
+
+- `web/firstPicture.ts` puts a wooden shutter into `index.html`: HTML and a `<style>` element, without a script and without
+  `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
+- `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
+  only when one of them ends. It never goes back.
+- Behind the shutter, `Motor` runs each motion to its end in a few frames. The shutter rolls up when the room is ready and
+  draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
+- A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
+  without WebGL, the shutter fades. After that, it isn't in the page anymore.
+- When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
+  sheet shows the paper after 20 seconds.
 
 DOM mirror (T-075):
 
