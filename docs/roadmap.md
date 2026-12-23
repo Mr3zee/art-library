@@ -42,9 +42,9 @@ The design is [Friends and federation](federation.md).
 | F1 | Contracts in `proto`, and a trial of the transport with kotlinx-rpc | | Done |
 | F2 | Signing of requests and answers, limits, safe TLS client | F1 | In progress |
 | F3 | `library`: `FindAccount`, sharing switches, hidden books, filter | F1 | Done |
-| F4 | Friendships on one instance, state table, invites | F1, F3 | In progress |
+| F4 | Friendships on one instance, state table, invites | F1, F3 | Done |
 | F5 | Web: door, address book, invites, blocks, switches | F1, WP5d | Planned |
-| F6 | Gateway and HTTP client, visits on one instance | F4 | Planned |
+| F6 | Gateway and HTTP client, visits on one instance | F4 | In progress |
 | F7 | Web: visit, copy to the wishlist | F5 | Planned |
 | F8 | Remote friendships, keys, recheck, rotation | F2, F4 | Planned |
 | F9 | Security review 1: verifier and state machine | F8 | Planned |
