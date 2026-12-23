@@ -29,10 +29,10 @@ export class CameraRig {
   private readonly shift = new Spring(0, 0.0004, tokens['motion.camera'])
   /** How far the reader leans back from the desk, in millimeters. The desk goes away, and the library stays. */
   private readonly back = new Spring(0, 0.1, tokens['motion.camera'])
-  /** The camera stays in front of this place while the reader looks at the desk. */
-  private heldX: number | null = null
-  /** The furniture that the reader left for the desk. */
-  private leftX = 0
+  /** How far the desk comes up from its place below the window. */
+  private readonly lift = new Spring(0, 0.1, tokens['motion.camera'])
+  /** The reader looks at the desk, so the camera doesn't move to the side. */
+  private isHeld = false
   private readonly motor: Motor
   private framing: Framing | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
@@ -58,8 +58,12 @@ export class CameraRig {
     return this.x.target
   }
 
+  get stops(): readonly number[] {
+    return this.framing?.stops ?? []
+  }
+
   get isStill(): boolean {
-    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest && this.back.isAtRest
+    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest && this.rise.isAtRest && this.shift.isAtRest && this.back.isAtRest && this.lift.isAtRest
   }
 
   /** How far the desk is behind its usual place in front of the camera. */
@@ -67,8 +71,12 @@ export class CameraRig {
     return this.back.value
   }
 
+  get deskLift(): number {
+    return this.lift.value
+  }
+
   get canPan(): boolean {
-    return this.heldX === null && (this.framing?.stops.length ?? 0) > 1
+    return !this.isHeld && (this.framing?.stops.length ?? 0) > 1
   }
 
   frame(framing: Framing) {
@@ -77,9 +85,9 @@ export class CameraRig {
     this.framing = framing
     this.camera.aspect = framing.width / framing.height
     // The user stays at the same furniture.
-    const x = this.heldX ?? (before && before.stops.length > 1 && framing.stops.length === before.stops.length
+    const x = before && before.stops.length > 1 && framing.stops.length === before.stops.length
       ? (framing.stops[before.stops.indexOf(nearestStop(before, this.x.target))] ?? this.x.target)
-      : nearestStop(framing, isFirst ? 0 : this.x.target))
+      : nearestStop(framing, isFirst ? 0 : this.x.target)
     const height = framing.height / framing.scale
     if (isFirst) {
       this.x.jump(x)
@@ -95,22 +103,21 @@ export class CameraRig {
   }
 
   /**
-   * Looks at the desk, or at the library again.
+   * Looks at the desk, or at the library again. The desk is in front of the camera at each place of the room.
    *
-   * @param x the middle of the desk, or `null` for the library
    * @param isInstant the room isn't visible yet, or the window has a new size
    */
-  look(x: number | null, rise: number, shift: number, back: number, isInstant: boolean) {
+  look({ isDesk, rise, lift, shift, back }: { isDesk: boolean; rise: number; lift: number; shift: number; back: number }, isInstant: boolean) {
     clearTimeout(this.timer)
-    const goal = x ?? (this.framing && this.heldX !== null ? nearestStop(this.framing, this.leftX) : this.x.target)
-    if (x !== null && this.heldX === null) this.leftX = this.x.target
-    this.heldX = x
-    for (const [spring, value] of [[this.x, goal], [this.rise, rise], [this.shift, shift], [this.back, back]] as const) {
-      if (isInstant) spring.jump(value)
+    this.isHeld = isDesk
+    const x = this.framing ? nearestStop(this.framing, this.x.target) : this.x.target
+    for (const [spring, value] of [[this.x, x], [this.rise, rise], [this.lift, lift], [this.shift, shift], [this.back, back]] as const) {
+      // A new size moves the camera to the side as it does without the desk.
+      if (isInstant && spring !== this.x) spring.jump(value)
       else spring.aim(value)
     }
     if (isInstant) this.apply()
-    else this.motor.start(this.step)
+    this.motor.start(this.step)
   }
 
   panBy(distance: number) {
@@ -165,7 +172,7 @@ export class CameraRig {
     const isZooming = this.size.step(seconds)
     const isRisen = this.rise.step(seconds)
     const isShifting = this.shift.step(seconds)
-    const isLeaning = this.back.step(seconds)
+    const isLeaning = [this.back.step(seconds), this.lift.step(seconds)].includes(true)
     this.apply()
     const isMoving = isPanning || isRising || isZooming || isRisen || isShifting || isLeaning
     if (!isMoving) this.onStill()

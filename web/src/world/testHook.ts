@@ -266,6 +266,10 @@ function createProbe(engine: Engine) {
     get given() {
       return engine.field.given?.title ?? null
     },
+    /** The line of light around the object with the focus of the keyboard, on the screen, or `null`. */
+    get focusMark() {
+      return engine.focusMark && boxOf(engine.focusMark.left, engine.focusMark.bottom, engine.focusMark.z, engine.focusMark.width, engine.focusMark.height)
+    },
     /** The middle of an object on the screen. */
     object(name: string) {
       const hotspot = engine.itemOf(name)?.hotspot()

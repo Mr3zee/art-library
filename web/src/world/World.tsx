@@ -69,8 +69,13 @@ export default function World() {
   const openBook = useOpenBook(engine)
   const shownView = openBook.shown
   const shown = shownView?.book ?? null
+  /** The labels that the user types on, also on their way back. */
+  const [labelCount, setLabelCount] = useState(0)
   const { card, cardModel, desk } = useDesk({
-    isBookOut: shown !== null,
+    isRoomBusy: shown !== null || labelCount > 0,
+    onPush: () => {
+      engine?.objects.desk.pushCard()
+    },
     onHome: (item) => {
       // The mirror is active again after the next render.
       requestAnimationFrame(() => {
@@ -87,7 +92,7 @@ export default function World() {
   const { isOut } = desk
   const page = useRef<PageHandle>(null)
   const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
-  const slip = useSlip({ undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, announce)
+  const slip = useSlip({ undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -120,12 +125,12 @@ export default function World() {
   useLayoutEffect(() => {
     if (isReady) engine?.arrange(view)
   }, [engine, isReady, view])
-  // The shelves leave after the open book is back on them.
-  const isBookOut = shown !== null
+  // The shelves leave after the open book and the labels are back on them.
+  const isRoomBusy = shown !== null || labelCount > 0
   useLayoutEffect(() => {
-    if (isOut && !isBookOut) engine?.setAway(true)
+    if (isOut && !isRoomBusy) engine?.setAway(true)
     else if (!isOut && isReady) engine?.setAway(false)
-  }, [engine, isOut, isBookOut, isReady])
+  }, [engine, isOut, isRoomBusy, isReady])
   useLayoutEffect(() => {
     engine?.look(desk.view)
   }, [engine, desk.view])
@@ -138,6 +143,7 @@ export default function World() {
   }, [isClosing])
   const { onReturned, onLanded, onLabelClosed } = useLatest({
     onLabelClosed: (item: string) => {
+      if (isOut) return
       // The item of a new shelf comes with the next render.
       requestAnimationFrame(() => {
         focus.focusItem(item)
@@ -202,6 +208,10 @@ export default function World() {
     else focus.focusItem('crate')
   }
   const { isDusterInHand } = view
+  // Nothing stays in the hand of a reader who left.
+  useEffect(() => {
+    if (isOut && isDusterInHand) hangDuster({ model, focusItem: () => undefined })
+  }, [isOut, isDusterInHand, model])
   const isHeld = !!view.heldItemId
   const isBusy = shown !== null || isDusterInHand || isHeld
   const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld, isAtDesk }, {
@@ -357,11 +367,14 @@ export default function World() {
         shelves={shelves}
         model={shelvesModel}
         screen={screen}
+        isAway={isOut || isAtDesk || !isReady}
         onClosed={onLabelClosed}
+        onCount={setLabelCount}
       />
       <UndoSlip
         engine={hasScene ? engine : null}
-        note={slip.note}
+        // At the desk, the slip waits below the window. Its time goes on.
+        note={isAtDesk || isOut ? null : slip.note}
         rect={slipRect(screen.width, screen.height, slipPlace)}
         onUndo={slip.undo}
         onLeave={slip.leave}

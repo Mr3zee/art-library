@@ -21,9 +21,6 @@
   outline-offset: 0.1em;
 }
 
-.drawer-list[data-plain='true'] {
-  z-index: 2;
-}
 
 /* Without the 3D scene, the papers lie on the lower edge of the window, over the list. */
 .desk-paper[data-plain='true'] {
@@ -37,34 +34,115 @@
   outline: 1px solid var(--color-ink-pencil);
 }
 
-.card-side,
-.card-side > * {
-  height: 100%;
-  margin: 0;
+.desk-paper[data-plain='true'].drawer-list {
+  z-index: 2;
+  width: auto !important;
+  height: auto !important;
 }
 
-.card-side {
+/* The blank card is a strip above the other one, and the hand can't push a plain sheet, so its words are visible. */
+.desk-paper[data-plain='true'].card-behind {
+  bottom: calc(1em + var(--u) * 140);
+  height: auto !important;
+}
+
+.desk-paper[data-plain='true'].card-behind .card-side {
+  display: none;
+}
+
+.desk-paper[data-plain='true'] :is(.card-tab, .reader-card > * > .visually-hidden) {
+  position: static;
+  width: auto;
+  height: auto;
+  clip-path: none;
+  opacity: 1;
+}
+
+.reader-card > :is(form, .card-side) {
+  /* No text on a card is smaller than this. */
+  --print: max(var(--least), calc(var(--u) * 7.2));
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  height: 100%;
+  margin: 0;
+  /* The slot hides the lower 20 mm of the card. */
+  padding: 0 calc(var(--u) * 7) calc(var(--u) * 24.5);
+  font-size: var(--print);
   animation: card-ink var(--motion-fade) ease-out;
 }
 
+/* The words change on a card at rest, so the new ones come softly. */
 @keyframes card-ink {
   from {
     opacity: 0;
   }
 }
 
-.card-side > * {
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
-  padding: 0 calc(var(--u) * 7);
-  /* The printed lines of the card: the first one is 16 mm below the red one. */
-  background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--u) * 15.5), var(--color-paper-rule) calc(var(--u) * 15.5) calc(var(--u) * 16)) 0 calc(var(--u) * 23) / 100% calc(var(--u) * 80) no-repeat;
-  font-size: calc(var(--u) * 7.2);
+[data-motion='reduced'] .reader-card > :is(form, .card-side) {
+  animation: none;
 }
 
-/* The part above the red line stays visible when the card is in the desk. */
+/* The hand takes the card where it has no line to write on. */
+.reader-card {
+  cursor: grab;
+  touch-action: none;
+}
+
+.reader-card[data-held='true'] {
+  cursor: grabbing;
+}
+
+.reader-card :is(header, .card-line, .card-note, footer, h2) {
+  user-select: none;
+}
+
+.card-edge {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(var(--u) * 8);
+  cursor: pointer;
+}
+
+/* The part of the card behind that stands above the front one. Its title is ink on the card. */
+.card-tab {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: calc(var(--u) * 16);
+  padding: 0;
+  border: none;
+  background: none;
+  color: transparent;
+  font-size: 1px;
+  cursor: pointer;
+}
+
+.desk-paper[data-plain='true'] .card-tab {
+  color: inherit;
+  font: inherit;
+}
+
+.desk-paper .card-tab:focus-visible {
+  outline: calc(var(--u) * 1.2) solid var(--color-ink-pen);
+  outline-offset: calc(var(--u) * -2.4);
+}
+
+@media (hover: hover) {
+  .card-behind:hover h2 {
+    text-decoration: underline;
+    text-decoration-thickness: 0.06em;
+    text-underline-offset: 0.2em;
+  }
+}
+
+/* The part above the red line stays visible while the drawer is open. */
 .reader-card header {
+  position: relative;
   display: flex;
   flex: none;
   gap: calc(var(--u) * 6);
@@ -73,7 +151,6 @@
   margin: 0 calc(var(--u) * -7);
   padding: 0 calc(var(--u) * 7) calc(var(--u) * 1.6);
   box-sizing: border-box;
-  border-bottom: calc(var(--u) * 0.7) solid var(--color-paper-margin);
 }
 
 .reader-card header .card-line {
@@ -82,7 +159,8 @@
 
 .reader-card h2 {
   flex: none;
-  margin: 0;
+  align-self: flex-start;
+  margin: calc(var(--u) * 3.6) 0 0;
   color: var(--color-ink-print);
   font-family: var(--font-typewriter);
   font-size: calc(var(--u) * 8);
@@ -94,11 +172,40 @@
 .reader-card h2 small {
   display: block;
   max-width: calc(var(--u) * 70);
+  transition: opacity var(--motion-fade);
   overflow: hidden;
   font-family: var(--font-print);
-  font-size: calc(var(--u) * 7.2);
+  font-size: var(--print);
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* The front card would cut these words. */
+.reader-card .card-line {
+  transition: opacity var(--motion-fade);
+}
+
+.card-behind :is(h2 small, .card-line) {
+  opacity: 0;
+}
+
+/* The printed lines of the card. */
+.card-rules {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+.card-rules line {
+  stroke: var(--color-paper-rule);
+  stroke-width: 0.6;
+}
+
+.card-rules line:first-child {
+  stroke: var(--color-paper-margin);
+  stroke-width: 0.7;
 }
 
 .card-lines {
@@ -135,8 +242,7 @@
   text-underline-offset: 0.25em;
 }
 
-.card-line input,
-.card-line b {
+.card-line :is(input, b, .card-ink) {
   flex: 1;
   min-width: 0;
   overflow: hidden;
@@ -158,7 +264,30 @@
   caret-color: var(--color-ink-pen);
 }
 
-.paper .card-line input:focus-visible {
+/* A press on the ink starts to write on this line. */
+.card-line .card-ink {
+  height: calc(var(--u) * 15);
+  padding: 0;
+  border: none;
+  background: none;
+  line-height: calc(var(--u) * 17.5);
+  text-align: start;
+  white-space: nowrap;
+  cursor: text;
+}
+
+.card-line .card-pencil {
+  color: var(--color-ink-pencil);
+  font-size: calc(var(--u) * 10);
+}
+
+@media (hover: hover) {
+  .card-line .card-ink:hover {
+    box-shadow: 0 calc(var(--u) * 0.6) 0 var(--color-ink-pencil);
+  }
+}
+
+.paper .card-line :is(input, .card-ink):focus-visible {
   outline: none;
   box-shadow: 0 calc(var(--u) * 0.9) 0 var(--color-ink-pen);
 }
@@ -186,14 +315,10 @@
   color: var(--color-ink-stamp);
   font-family: var(--font-typewriter);
   align-self: center;
-  font-size: calc(var(--u) * 6);
+  font-size: var(--print);
   font-style: normal;
   line-height: 1.35;
   transform: rotate(-2deg);
-}
-
-.card-words {
-  justify-content: space-between;
 }
 
 .card-note {
@@ -211,88 +336,63 @@
   color: var(--color-ink-stamp);
 }
 
+/* The printed instruction of the form. */
 .reader-card footer {
-  display: flex;
   flex: none;
-  align-items: center;
-  justify-content: space-between;
-  height: calc(var(--u) * 16);
-  margin-bottom: calc(var(--u) * 5);
-  font-size: calc(var(--u) * 7.8);
+  color: var(--color-ink-print);
+  font-size: var(--print);
+  line-height: 1.35;
+  white-space: nowrap;
 }
 
-.reader-card footer .paper-word:last-child {
-  margin-inline-start: auto;
+.reader-card footer p {
+  margin: 0;
 }
 
-.card-small {
-  color: var(--color-ink-faded);
-  font-size: calc(var(--u) * 7.2);
+.card-print {
+  display: block;
+  padding: 0;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
 }
 
 .drawer-list {
-  display: grid;
   /* On a narrow window the paper is small, but its words aren't. */
-  --t: max(var(--u), 0.1rem);
-  grid-template-columns: 30% 39% 31%;
+  --t: max(var(--least), calc(var(--u) * 8.6));
   box-sizing: border-box;
-  align-content: center;
-  padding: 0 calc(var(--u) * 6);
-  font-size: calc(var(--t) * 6.4);
-}
-
-.drawer-list section {
-  min-width: 0;
+  padding: calc(var(--u) * 2.6) calc(var(--u) * 6) 0;
 }
 
 .drawer-list h3 {
   margin: 0;
   color: var(--color-ink-print);
   font-family: var(--font-typewriter);
-  font-size: calc(var(--t) * 6.8);
+  font-size: var(--t);
   font-weight: 400;
-  line-height: calc(var(--t) * 11);
+  line-height: 1.25;
   white-space: nowrap;
 }
 
-.drawer-list button {
+.drawer-list .paper-word {
+  display: block;
   padding: 0;
+  font-size: var(--t);
+  line-height: 1.25;
+}
+
+.drawer-list button {
+  display: block;
   border: none;
   background: none;
   color: var(--color-ink-pencil);
-  font-family: var(--font-print);
-  font-size: inherit;
-  line-height: calc(var(--t) * 12);
+  font: inherit;
   cursor: pointer;
 }
 
-.drawer-list div {
-  display: flex;
-  gap: calc(var(--u) * 6);
-}
-
-/* The cap flies in front of these words, so the new ones come after it. */
-.drawer-list section:first-child button {
-  animation: card-ink var(--motion-fade) ease-out calc(var(--motion-turn) * 1.2) backwards;
-}
-
-[data-motion='reduced'] :is(.card-side, .drawer-list section:first-child button) {
-  animation: none;
-}
-
-.drawer-list button[data-chosen='true'],
-.drawer-list section:first-child button {
-  color: var(--color-ink-pen);
-}
-
 .drawer-list button[data-chosen='true'] {
-  text-decoration: underline;
-  text-decoration-thickness: 0.12em;
-  text-underline-offset: 0.25em;
-}
-
-.drawer-list .paper-word {
-  padding: 0;
-  font-size: calc(var(--t) * 6.6);
-  line-height: calc(var(--t) * 12);
+  color: var(--color-ink-pen);
 }

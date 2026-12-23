@@ -34,15 +34,22 @@ interface LabelEditorProps {
   shelves: ShelvesView
   model: ShelvesViewModel
   screen: { width: number; height: number }
+  /** The reader is at the front desk, or left. The labels go back, and the text stays in the view model. */
+  isAway: boolean
   /** The label is back, or its shelf is gone. */
   onClosed: (item: string) => void
+  /** The number of the labels in front of the reader. */
+  onCount: (count: number) => void
 }
 
 /** The labels that the user types on: a holder comes from its shelf to the reader and goes back with its new name. */
-export function LabelEditor({ engine, shelves, model, screen, onClosed }: LabelEditorProps) {
+export function LabelEditor({ engine, shelves, model, screen, isAway, onClosed, onCount }: LabelEditorProps) {
   const [sessions, setSessions] = useState<readonly Session[]>([])
   const [lastDraft, setLastDraft] = useState<LabelDraftView | null>(null)
-  const draft = shelves.draft ?? null
+  const all = shelves.draft ?? null
+  // A text of the last session waits until its shelf is there again.
+  const isKnown = all === null || all.shelfId == null || shelves.labels.some(({ shelfId }) => shelfId === all.shelfId)
+  const draft = isAway || !isKnown ? null : all
   if (draft !== lastDraft) {
     setLastDraft(draft)
     setSessions((all) => follow(all, draft, shelves))
@@ -51,6 +58,10 @@ export function LabelEditor({ engine, shelves, model, screen, onClosed }: LabelE
   useLayoutEffect(() => {
     engine?.objects.labels.hide(away)
   })
+  const { length } = sessions
+  useLayoutEffect(() => {
+    onCount(length)
+  }, [length, onCount])
   return sessions.map((session) => (
     <Label
       key={session.key}
@@ -81,7 +92,7 @@ function shelfOf({ shelfId, known }: Session, { labels }: ShelvesView): string |
   return shelfId ?? labels.find((label) => !known.has(label.shelfId))?.shelfId ?? null
 }
 
-interface LabelProps extends LabelEditorProps {
+interface LabelProps extends Omit<LabelEditorProps, 'isAway' | 'onCount'> {
   session: Session
   onGone: () => void
 }

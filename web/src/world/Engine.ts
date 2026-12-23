@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { Box3, Group, Mesh, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
+import { Box3, Group, Mesh, Plane, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -49,6 +49,8 @@ const TEXT_DENSITY = 1.6
 /** The boards of the bookcase are built in groups, so a new board doesn't build them all again each time. */
 const BOARDS_STEP = 8
 const FOCUS_MARGIN = 5
+/** Farther than each place of the room, in millimeters. */
+const FAR = 1e6
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
 
@@ -80,6 +82,8 @@ export class Engine {
   private readonly absence = new Spring(0, 0.0006, { ...tokens['motion.shelf'], duration: tokens['motion.arrival'] / 1000 })
   /** The books on the shelves belong to a reader who left. */
   private isStale = false
+  /** The floor of the room ends at the desk. Without it, the floor would lie in front of the lower part of the desk. */
+  private readonly floorEnd = new Plane(new Vector3(0, 0, -1), FAR)
   private deskPlan: DeskPlan | null = null
   private deskView: DeskView = 'library'
   private readonly focusLine: Mesh
@@ -120,6 +124,8 @@ export class Engine {
     this.renderer = renderer
     this.room = room
     const materials = createMaterials(renderer, tokens)
+    renderer.localClippingEnabled = true
+    materials.floor.clippingPlanes = [this.floorEnd]
     this.materials = materials
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
@@ -295,8 +301,8 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll } = this.materials
-    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll]) {
+    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt } = this.materials
+    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)
@@ -319,7 +325,6 @@ export class Engine {
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
-    this.objects.desk.setVeiled(this.veil.visible)
     this.pulled.showText(this.renderer.getPixelRatio())
   }
 
@@ -362,16 +367,22 @@ export class Engine {
     const isSame = view === this.deskView
     this.deskView = view
     if (!this.deskPlan || (isSame && !isInstant)) return
-    const { above, shift, back } = this.deskPlan
+    const { above, shift, back, sitDown } = this.deskPlan
     const isDrawer = view === 'drawer'
-    this.rig.look(view === 'library' ? null : this.room.width / 2, above[view] - above.library, isDrawer ? shift : 0, isDrawer ? back : 0, isInstant)
+    // Above the desk, the camera is where the plan wants it. A part of the way is a motion of the desk itself.
+    const rise = view === 'library' ? 0 : view === 'desk' ? -sitDown : above.drawer - above.library
+    const lift = above.library + rise - above[view]
+    this.rig.look({ isDesk: view !== 'library', rise, lift, shift: isDrawer ? shift : 0, back: isDrawer ? back : 0 }, isInstant)
   }
 
   /** The desk belongs to the place of the reader, so it is always at the same distance from the camera. */
   private placeDesk() {
     if (!this.deskPlan) return
-    const { y, distance } = this.rig.view
-    this.objects.desk.place(y - this.deskPlan.above.library, distance - this.deskPlan.distance - this.rig.leanedBack)
+    const { x, y, distance } = this.rig.view
+    const { desk } = this.objects
+    desk.place(x, y - this.deskPlan.above.library + this.rig.deskLift, distance - this.deskPlan.distance - this.rig.leanedBack)
+    this.floorEnd.constant = desk.edge === null ? FAR : desk.group.position.z
+    this.papers.cutBelow(desk.edge)
     this.placeFocusLine()
   }
 
@@ -625,6 +636,12 @@ export class Engine {
       if (size) size.value = [width, height]
     }
     return hotspot?.box ?? null
+  }
+
+  /** For the tests: the place of the line around the object with the focus. */
+  get focusMark() {
+    const { visible, position, scale } = this.focusLine
+    return visible ? { left: position.x - scale.x / 2, bottom: position.y - scale.y / 2, z: position.z, width: scale.x, height: scale.y } : null
   }
 
   /** A point of the room on the window, in CSS pixels, and the pixels for one millimeter there. */
