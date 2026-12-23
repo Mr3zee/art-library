@@ -97,6 +97,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-086 | 2026-12-24 | The rating and the review of a book without a read stay on the card as the line "Not finished" when the user adds a read later. The sticker shows the rating of the latest read. | Question |
 | P-087 | 2026-12-24 | Friends see the rating and the review of a book that isn't finished, under the existing switches for ratings and reviews. | Question |
 | P-088 | 2026-12-24 | In an import, the books without any match wait in the delivery crate with the books that have an unsure match. This row adds to P-077. | Question |
+| P-089 | 2026-12-24 | A solid thing in the room never passes through another solid thing: books, furniture, objects, and papers, at rest and in each animation. Collision tests check this rule for each package that adds or changes an object or a motion. The physical behavior of the room is a work stream of its own. | Demo |
 
 ## Technical decisions
 

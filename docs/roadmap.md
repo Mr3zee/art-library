@@ -68,6 +68,19 @@ The design is [Friends and federation](federation.md).
 | I1 | Import: the design with the answers P-068 to P-077, then the Goodreads file, the delivery crate, and the delivery book | L1, L2, F5 | Planned |
 | I2 | Continuous sync with Hardcover, with an app of each instance owner (P-074), and the slip in the book (P-073) | I1 | Planned |
 
+## Work stream: the physical room
+
+The stakeholder asked for this stream on 2026-12-24 (P-089). It runs beside the feature packages. A feature package
+that adds an object or a motion passes the collision tests of V1 before its merge.
+
+| ID | Package | Needs | State |
+|---|---|---|---|
+| V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | In progress |
+| V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | In progress |
+| V3 | One planner for the paths of books: lanes in depth, the order of motions, interruptions. The motions of all packages use it. | V1 | Planned |
+| V4 | The collision scenarios run in CI for each change of the scene, with the pictures of the worst frames as build output | V1, WP6b | Planned |
+| V5 | Review of the whole room by an independent agent after each milestone: clipping, detail, sharpness, cost at rest. The stakeholder gets the list before the demo. | V1, V2 | Planned |
+
 ## Maintenance rounds
 
 A maintenance round is a work package without features. A round starts in each of these cases:
