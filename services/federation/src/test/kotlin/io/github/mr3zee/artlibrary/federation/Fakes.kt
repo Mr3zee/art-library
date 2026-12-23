@@ -45,6 +45,7 @@ import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsResponse
 import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsRequest
 import io.github.mr3zee.artlibrary.library.v1.ListInactiveAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedItem
+import io.github.mr3zee.artlibrary.library.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedRead
 import io.github.mr3zee.artlibrary.library.v1.SharedShelf
@@ -86,6 +87,7 @@ data class FakeBook(
     val statusId: String? = null,
     val ratingQuarters: Int? = null,
     val reviews: List<String> = emptyList(),
+    val opinion: Pair<Int, String>? = null,
 )
 
 /** The library of one account. Each change increases the counter, as `library` does. */
@@ -212,6 +214,12 @@ class FakeOwner(val id: String, val userName: String) {
                 date = "2026"
                 review = text
                 if (showsRatings) book.ratingQuarters?.let { ratingQuarters = it }
+            }
+        }
+        book.opinion?.let { (rating, text) ->
+            opinion = SharedOpinion {
+                if (showsRatings) ratingQuarters = rating
+                review = text
             }
         }
     }

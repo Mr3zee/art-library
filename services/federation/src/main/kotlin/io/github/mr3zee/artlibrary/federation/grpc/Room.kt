@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
@@ -29,6 +30,7 @@ import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.SharedItem as LibraryItem
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
+import io.github.mr3zee.artlibrary.library.v1.SharedOpinion as LibraryOpinion
 import io.github.mr3zee.artlibrary.library.v1.SharedRead as LibraryRead
 import io.github.mr3zee.artlibrary.library.v1.presence
 import java.nio.ByteBuffer
@@ -54,7 +56,7 @@ private const val READS_FRAME_BYTES = 128
 internal const val VERSION_BYTES = 16
 private const val HASH_BYTES = 16
 
-/** The measured memory of the objects of one item and of one read, without their texts. */
+/** The measured memory of the objects of one item and of one read, without their texts. An opinion has less than a read. */
 private const val ITEM_OBJECT_BYTES = 2L * 1024
 private const val READ_OBJECT_BYTES = 400L
 
@@ -83,7 +85,7 @@ internal class LibraryPage(
         get() {
             val bytes = (header?.let { headerMarshaller.toBytes(it).size } ?: 0).toLong() +
                 items.sumOf { itemMarshaller.toBytes(it).size } + continuedReads.sumOf { readMarshaller.toBytes(it).size }
-            val reads = items.sumOf { it.reads.size } + continuedReads.size
+            val reads = items.sumOf { it.reads.size + if (it.presence.hasOpinion) 1 else 0 } + continuedReads.size
             val shelves = header?.shelves?.size ?: 0
             return bytes * COPIES + items.size * ITEM_OBJECT_BYTES + (reads + shelves) * READ_OBJECT_BYTES
         }
@@ -130,8 +132,11 @@ internal class LibraryPage(
 
 private fun SharedItem.visitSize(): Long {
     val texts = edition.run { listOf(title, subtitle, publisher, publishDate, isbn13, language, sourceKey.key) + authors + cover.dominantColors }
-    return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.visitSize() }
+    return VisitLimits.ITEM_SIZE + id.length + texts.sumOf { it.length.toLong() } + reads.sumOf { it.visitSize() } +
+        if (presence.hasOpinion) opinion.visitSize() else 0L
 }
+
+private fun SharedOpinion.visitSize(): Long = 0L + VisitLimits.READ_SIZE + review.length
 
 private fun SharedRead.visitSize(): Long = 0L + VisitLimits.READ_SIZE + date.length + review.length
 
@@ -161,6 +166,7 @@ internal fun SharedItem.withReads(reads: List<SharedRead>) = SharedItem {
     if (item.presence.hasStatus) status = item.status
     if (item.presence.hasFormat) format = item.format
     this.reads = reads
+    if (item.presence.hasOpinion) opinion = item.opinion
 }
 
 /** The limits of a page for its items. The first item always has a place. */
@@ -280,6 +286,13 @@ internal fun LibraryItem.toShared(edition: SharedEdition) = SharedItem {
         BookFormat.UNSPECIFIED, is BookFormat.UNRECOGNIZED -> SharedBookFormat.UNSPECIFIED
     }
     reads = item.reads.map { it.toShared() }
+    if (item.presence.hasOpinion) opinion = item.opinion.toShared()
+}
+
+private fun LibraryOpinion.toShared() = SharedOpinion {
+    val opinion = this@toShared
+    if (opinion.presence.hasRatingQuarters) ratingQuarters = opinion.ratingQuarters
+    if (opinion.presence.hasReview) review = opinion.review
 }
 
 private fun ItemStatus.toShared(): SharedStatus? = when (val kind = kind) {

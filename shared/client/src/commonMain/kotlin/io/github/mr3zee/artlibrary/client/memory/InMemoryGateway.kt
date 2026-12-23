@@ -33,7 +33,8 @@ import kotlin.time.Duration
  * @param delay the duration of each call
  * @param batchDelay the time that a batch of ISBNs needs for each book that isn't stored yet
  * @param generatedBooks more than 0 gives the account of [MemorySeed.DEMO] this number of generated books on
- * its shelves in place of the 40 books, and more books on the cart. For tests of the visuals.
+ * its shelves in place of the 40 books, and more books on the cart. The lookup then finds [GENERATED_SOURCE_BOOKS] more
+ * books. For tests of the visuals.
  */
 class InMemoryGateway(
     seed: MemorySeed = MemorySeed.DEMO,
@@ -64,6 +65,11 @@ class InMemoryGateway(
     /** The next change of the library of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
     fun failNextChange() {
         state.session().failsNextChange = true
+    }
+
+    /** The next lookup, search, or start of a batch fails, because the book sources don't answer. For tests of the UI. */
+    fun failNextLookup() {
+        state.failsNextLookup = true
     }
 
     init {

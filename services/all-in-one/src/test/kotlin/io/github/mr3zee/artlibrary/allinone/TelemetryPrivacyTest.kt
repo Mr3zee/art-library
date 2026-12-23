@@ -132,6 +132,8 @@ class TelemetryPrivacyTest {
         ).also(::mark).text("itemId")
         secrets += "review" to "Canaryreview"
         ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","ratingQuarters":28,"review":"Canaryreview"}""").also(::mark)
+        secrets += "review of an opinion" to "Canaryopinion"
+        ann.send("PUT", "/api/v1/library/items/$item/opinion", """{"ratingQuarters":28,"review":"Canaryopinion"}""").also(::mark)
         ann.send("GET", "/api/v1/library").also(::mark)
 
         val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")

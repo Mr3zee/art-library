@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -11,6 +12,9 @@ import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 
+/** The index of a book without a read. */
+private const val UNFINISHED = 3
+
 /** The room of a simulated user on another instance. */
 internal fun sampleRoom(displayName: String): VisitedLibrary {
     val items = (seedOtherBooks + seedLibraryBooks).take(24).mapIndexed { index, book ->
@@ -18,8 +22,13 @@ internal fun sampleRoom(displayName: String): VisitedLibrary {
         VisitedItem(
             id = "visited-$index",
             edition = book.toEdition().toVisited(),
-            status = if (isOnCart) null else StatusRef.BuiltIn(if (index % 3 == 0) BuiltInStatus.UNREAD else BuiltInStatus.READ),
+            status = when {
+                isOnCart -> null
+                index == UNFINISHED -> StatusRef.BuiltIn(BuiltInStatus.DROPPED)
+                else -> StatusRef.BuiltIn(if (index % 3 == 0) BuiltInStatus.UNREAD else BuiltInStatus.READ)
+            },
             reads = if (isOnCart || index % 3 == 0) emptyList() else listOf(VisitedRead("20${10 + index}", ratingQuarters = 20 + index * 3 % 21)),
+            opinion = if (index == UNFINISHED) VisitedOpinion(ratingQuarters = 18, review = "Not for me.") else null,
         )
     }
     val ids = items.map { it.id }

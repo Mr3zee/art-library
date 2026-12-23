@@ -453,6 +453,7 @@ hide this, and that is out of scope.
 | Reads: ratings, as a number of quarters from 4 to 40 (T-102) | Yes | One switch for the library (P-043) |
 | Reads: dates | Yes | One switch for the library (P-043) |
 | Reads: reviews | Yes | One switch for the library (P-043) |
+| Opinion of a book without a finished read (P-086): rating and review | Yes | The switches for the ratings and for the reviews |
 | Wishlist cart | Yes | One switch for the library (P-042) |
 | Metadata and cover of each visible book, also for a manual edition | Yes | Hide one book |
 | Display name | Yes | None |
@@ -472,6 +473,7 @@ library, account IDs, sessions, the account that made a manual edition, and othe
   social network.
 - When the owner hides the dates, the reads keep their order. A read without a date (P-069) then looks the same as each other
   read.
+- When the switches hide each value of an opinion, the item has no opinion. A friend can't tell that it exists.
 
 ## Discovery and trust
 
@@ -1192,7 +1194,7 @@ sequenceDiagram
   Note over B: Changes nothing
 ```
 
-The copy is a new book of the visitor (P-047). It has no rating, review, or status of the friend.
+The copy is a new book of the visitor (P-047). It has no rating, review, opinion, or status of the friend.
 
 ### Calls
 
@@ -1243,7 +1245,8 @@ The reader's instance doesn't trust the content:
   instances can have different releases.
 - It rejects the page only for an error in the structure: a size, an ID that exists two times in the page, or a count or a version that
   doesn't fit the pages before. For a wrong single value, it uses a fallback, for example a cut text or no date.
-  A rating outside 4 to 40 quarters becomes no rating.
+  A rating outside 4 to 40 quarters becomes no rating. An opinion without a valid value and an opinion of an item on the cart become no
+  opinion.
   The comments in `shared_library.proto` have the list.
 - It removes control characters, characters that change the text direction, and characters that nobody sees from all texts. A review keeps its
   line breaks. The rule is in `CleanText.kt` of `services/common`.
@@ -1262,7 +1265,8 @@ The rules P-042, P-043, and P-044 apply before the data leaves the instance of t
 
 1. `library` reads the library of the owner in one transaction.
 2. It removes the hidden items from the shelves, the cart, and the list of items.
-3. It removes the ratings, the dates, the reviews, and the cart when their switch is off.
+3. It removes the ratings, the dates, the reviews, and the cart when their switch is off. The switches for the ratings and the reviews
+   also apply to the opinions. An opinion without a value that is left goes away.
 4. It keeps only the custom statuses that a visible item has.
 5. It returns the type `SharedLibrary`. This type has no field for "hidden", a stored position, or a revision. So
    `federation` can't send these data by mistake. The answer also has a hash of the `SharedLibrary`. `federation` adds
@@ -1370,7 +1374,7 @@ The contract between instances needs no new call:
 - A source that the instance doesn't have is `SOURCE_NOT_CONFIGURED` and counts as "not found". So a book with only a Google Books key
   becomes a manual copy on an instance without an API key.
 - When the own catalog finds the book, the edition and the cover come from the public source, not from the friend.
-- The item is new. The status, the format, the reads, and the reviews of the friend aren't in the copy.
+- The item is new. The status, the format, the reads, and the opinion of the friend aren't in the copy.
 - The visitor's instance makes at most two reads of one cover at the owner's instance. No message says that they are for a copy.
 - The copy stays after the friendship ends, because it is data of the visitor. This is the only data that stays.
 

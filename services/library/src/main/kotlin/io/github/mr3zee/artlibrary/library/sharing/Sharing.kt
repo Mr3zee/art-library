@@ -90,10 +90,12 @@ class Sharing(private val database: ServiceDatabase) {
     private fun visitedAccount(accountId: String): ResultRow? =
         findAccount(accountId)?.also { if (it[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This library isn't open at the moment.") }
 
-    private fun reviewCount(accountId: Uuid): Int = readsWithItems()
-        .select(ReadTable.id)
-        .where { (ItemTable.accountId eq accountId) and (ItemTable.hidden eq false) and ReadTable.review.isNotNull() }
-        .count().toInt()
+    private fun reviewCount(accountId: Uuid): Int {
+        val isShown = (ItemTable.accountId eq accountId) and (ItemTable.hidden eq false)
+        val inReads = readsWithItems().select(ReadTable.id).where { isShown and ReadTable.review.isNotNull() }.count()
+        val inOpinions = ItemTable.select(ItemTable.id).where { isShown and ItemTable.opinionReview.isNotNull() }.count()
+        return (inReads + inOpinions).toInt()
+    }
 }
 
 private fun ResultRow.toSwitches() = SharingSwitches(

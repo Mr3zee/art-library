@@ -16,6 +16,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchRequest
@@ -123,6 +124,7 @@ import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.Read
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
@@ -139,6 +141,8 @@ import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
+import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
+import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.Shelf
@@ -366,6 +370,9 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             val format = if (message.presence.hasFormat) DomainBookFormat.valueOf(message.format.toString()) else null
             api.setFormat(message.itemId, format)
         }.let { SetFormatResponse { change = it } }
+
+        override suspend fun setOpinion(message: SetOpinionRequest) =
+            change(message.accountId) { api.setOpinion(message.itemId, message.opinion.toApi()) }.let { SetOpinionResponse { change = it } }
 
         override suspend fun addRead(message: AddReadRequest) = call {
             checkAccount(message.accountId)
@@ -647,8 +654,16 @@ private fun LibraryItem.toProto(): Item {
             }
         }
         addedAt = api.addedAt.toTimestamp()
+        api.opinion?.let { value ->
+            opinion = Opinion {
+                value.ratingQuarters?.let { ratingQuarters = it }
+                value.review?.let { review = it }
+            }
+        }
     }
 }
+
+private fun Opinion.toApi() = OpinionRequest(ratingQuarters.takeIf { presence.hasRatingQuarters }, review.takeIf { presence.hasReview })
 
 private fun Target.toApi() = ItemTarget(
     place = when (val kind = place.kind) {

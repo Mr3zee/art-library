@@ -55,6 +55,7 @@ import io.github.mr3zee.artlibrary.library.v1.MoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.Read
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
@@ -67,6 +68,8 @@ import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
+import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
+import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.Shelf
@@ -99,6 +102,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
 import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
+import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
 import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
 import io.github.mr3zee.artlibrary.domain.BookFormat as ApiBookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus as ApiBuiltInStatus
@@ -158,6 +162,7 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
     override suspend fun removeItem(message: RemoveItemRequest) = record(message).let { RemoveItemResponse { change = it } }
     override suspend fun setStatus(message: SetStatusRequest) = record(message).let { SetStatusResponse { change = it } }
     override suspend fun setFormat(message: SetFormatRequest) = record(message).let { SetFormatResponse { change = it } }
+    override suspend fun setOpinion(message: SetOpinionRequest) = record(message).let { SetOpinionResponse { change = it } }
     override suspend fun updateRead(message: UpdateReadRequest) = record(message).let { UpdateReadResponse { change = it } }
     override suspend fun deleteRead(message: DeleteReadRequest) = record(message).let { DeleteReadResponse { change = it } }
     override suspend fun renameShelf(message: RenameShelfRequest) = record(message).let { RenameShelfResponse { change = it } }
@@ -299,6 +304,29 @@ class LibraryRoutesTest {
             SetFormatRequest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
+            },
+            emptyMap(),
+        ),
+        Change(
+            "PUT /items/i/opinion",
+            """{"ratingQuarters":17,"review":" Slow.\n"}""",
+            SetOpinionRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                opinion = Opinion {
+                    ratingQuarters = 17
+                    review = "Slow."
+                }
+            },
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+        ),
+        Change(
+            "PUT /items/i/opinion",
+            """{"review":" "}""",
+            SetOpinionRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                opinion = Opinion {}
             },
             emptyMap(),
         ),
@@ -493,6 +521,10 @@ class LibraryRoutesTest {
             "PUT /items/i/status" to """{"status":null}""",
             "PUT /items/i/format" to "{}",
             "PUT /items/i/format" to """{"format":"SCROLL"}""",
+            "PUT /items/i/opinion" to """{"ratingQuarters":3}""",
+            "PUT /items/i/opinion" to """{"ratingQuarters":41}""",
+            "PUT /items/i/opinion" to """{"ratingQuarters":8.75}""",
+            "PUT /items/i/opinion" to """{"review":"${"a".repeat(10_001)}"}""",
             "POST /items/i/reads" to """{"date":"2015-13"}""",
             "POST /items/i/reads" to """{"date":""}""",
             "POST /items/i/reads" to """{"date":"2015","ratingQuarters":3}""",
@@ -704,6 +736,10 @@ class LibraryRoutesTest {
             },
         )
         addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
+        opinion = Opinion {
+            ratingQuarters = 17
+            review = "Slow."
+        }
     }
     private val apiFullItem = LibraryItem(
         id = "i",
@@ -713,6 +749,7 @@ class LibraryRoutesTest {
         format = ApiBookFormat.AUDIOBOOK,
         reads = listOf(BookRead("r2", "2016", 40, "Good."), BookRead("r1", "2015-03-14"), BookRead("r0", review = "Long ago.")),
         addedAt = addedAt,
+        opinion = ApiOpinion(17, "Slow."),
     )
     private val cartItem = Item {
         id = "j"

@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedItem
 import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
@@ -37,7 +38,11 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.toList
+import kotlinx.io.Buffer
 import kotlinx.io.bytestring.ByteString
+import kotlinx.io.readByteArray
+import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
+import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 
 /** The checks of the answer of a hostile instance, which can have any value in a valid message. */
 class RemoteRoomTest {
@@ -305,6 +310,56 @@ class RemoteRoomTest {
     }
 
     @Test
+    fun checksEachValueOfAnOpinion() {
+        fun shown(change: SharedOpinion.Builder.() -> Unit) = single(item("1") { opinion = SharedOpinion(change) })
+        for (quarters in listOf(Int.MIN_VALUE, -4, 0, 3, 41, Int.MAX_VALUE)) {
+            val opinion = shown { ratingQuarters = quarters; review = "Text" }.opinion
+            assertFalse(opinion.presence.hasRatingQuarters, "$quarters")
+            assertEquals("Text", opinion.review)
+            // No valid value is left.
+            assertFalse(shown { ratingQuarters = quarters }.presence.hasOpinion, "$quarters")
+        }
+        assertEquals((4..40).toList(), (4..40).map { shown { ratingQuarters = it }.opinion.ratingQuarters })
+        for (text in listOf("", " \n", "\u200B")) {
+            assertFalse(shown { review = text }.presence.hasOpinion)
+            assertFalse(shown { ratingQuarters = 8; review = text }.opinion.presence.hasReview)
+        }
+        assertFalse(shown {}.presence.hasOpinion)
+        assertEquals("📚".repeat(10_000), shown { review = "📚".repeat(10_001) }.opinion.review)
+        assertEquals("One\n\nTwo", shown { review = "One\n\nTwo\u202E" }.opinion.review)
+    }
+
+    @Test
+    fun anItemOnTheCartHasNoOpinion() {
+        val book = item("1") { opinion = SharedOpinion { ratingQuarters = 8; review = "Text" } }
+        val room = open(first(2, listOf(shelf("s", 1)), 1), batch(book, item("2") { opinion = book.opinion }))
+        assertEquals(listOf(true, false), room.page.items.map { it.presence.hasOpinion })
+    }
+
+    /** Protobuf joins two values of a field that isn't repeated, so a hostile instance can't show two opinions. */
+    @OptIn(ExperimentalRpcApi::class)
+    @Test
+    fun twoOpinionsBecomeOne() {
+        val marshaller = grpcMarshallerOf<SharedItem>()
+        fun bytes(item: SharedItem) = marshaller.encode(item).readByteArray()
+        val first = item("1") { opinion = SharedOpinion { ratingQuarters = 8; review = "First" } }
+        val second = SharedItem { opinion = SharedOpinion { ratingQuarters = 41; review = "Second" } }
+        val both = marshaller.decode(Buffer().apply { write(bytes(first) + bytes(second)) })
+        val shown = single(both).opinion
+        assertEquals("Second", shown.review)
+        assertFalse(shown.presence.hasRatingQuarters)
+    }
+
+    /** The opinions count for the size of a visit, as the reads do. */
+    @Test
+    fun aVisitWithLongOpinionsEndsAboveItsSize() {
+        val opinion = SharedOpinion { review = "x".repeat(10_000) }
+        val (pages, end) = readUntilTheEnd(200_000) { page -> batch(*Array(100) { item("$page-$it") { this.opinion = opinion } }) }
+        assertEquals(RemotePage.TooLarge, end)
+        assertTrue(pages in 95..104, "$pages")
+    }
+
+    @Test
     fun keepsEachValidValue() {
         val valid = item("1", edition(title = "T".repeat(500)) {
             subtitle = "Subtitle"
@@ -322,6 +377,7 @@ class RemoteRoomTest {
         }, listOf("2015", "2015-03", "2016-02-29").map { SharedRead { date = it; ratingQuarters = 40; review = "One\n\nTwo" } }) {
             format = SharedBookFormat.EBOOK
             status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READING) }
+            opinion = SharedOpinion { ratingQuarters = 4; review = "Three\nFour" }
         }
         assertEquals(valid.toString(), single(valid).toString())
         // An item on the cart has no status.

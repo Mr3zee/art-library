@@ -10,7 +10,7 @@ object VisitLimits {
     /** For the object of an item, without its texts. */
     const val ITEM_SIZE = 100
 
-    /** For the object of a read, without its texts. */
+    /** For the object of a read or an opinion, without its texts. */
     const val READ_SIZE = 50
 
     /** Far above a real library. The browser needs at most 2 bytes for each character. */

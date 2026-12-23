@@ -27,6 +27,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
@@ -36,6 +37,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
@@ -80,12 +82,13 @@ class JsonFormatTest {
             place = ItemPlace.Cart,
             format = BookFormat.EBOOK,
             reads = listOf(BookRead("r", "2015-03"), BookRead("s")),
+            opinion = Opinion(35),
             addedAt = Instant.parse("2026-12-22T10:00:00Z"),
         )
         assertJson(
             """{"revision":7,"items":[{"id":"i","editionId":"e",""" +
                 """"place":{"type":"CART"},"format":"EBOOK","reads":[{"id":"r","date":"2015-03"},{"id":"s"}],""" +
-                """"addedAt":"2026-12-22T10:00:00Z"}],""" +
+                """"addedAt":"2026-12-22T10:00:00Z","opinion":{"ratingQuarters":35}}],""" +
                 """"editions":[{"id":"e","title":"T","source":"MANUAL","sourceKey":"e"}]}""",
             LibraryChange(
                 revision = 7,
@@ -171,8 +174,9 @@ class JsonFormatTest {
         assertEquals(setOf("version", "room", "firstItem", "continuedReads", "items", "nextPage"), names(VisitPage.serializer()))
         assertEquals(setOf("ownerDisplayName", "shelves", "cartItemCount", "itemCount", "customStatuses"), names(VisitedRoom.serializer()))
         assertEquals(setOf("id", "name", "itemCount"), names(VisitedShelf.serializer()))
-        assertEquals(setOf("id", "edition", "status", "format", "reads"), names(VisitedItem.serializer()))
+        assertEquals(setOf("id", "edition", "status", "format", "reads", "opinion"), names(VisitedItem.serializer()))
         assertEquals(setOf("date", "ratingQuarters", "review"), names(VisitedRead.serializer()))
+        assertEquals(setOf("ratingQuarters", "review"), names(VisitedOpinion.serializer()))
         assertEquals(
             setOf("width", "height", "dominantColors", "smallUrl", "mediumUrl", "largeUrl"),
             names(VisitedCover.serializer()),

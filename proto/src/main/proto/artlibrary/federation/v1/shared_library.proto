@@ -183,6 +183,16 @@ message SharedItem {
   // Newest date first, then the reads without a date, as the owner sees them. A field that the owner hides is absent. The number of reads is
   // visible also when all fields are hidden. At most 1,000 for one item, with `more_reads`.
   repeated SharedRead reads = 5;
+  // The rating and the review of a book that the owner didn't finish. Absent: the owner has none, or hides all its values. An opinion of
+  // an item on the cart, or without a valid value, is ignored.
+  optional SharedOpinion opinion = 6;
+}
+
+message SharedOpinion {
+  // 4 to 40: the rating times 4. Absent: no rating, or the owner hides the ratings.
+  optional int32 rating_quarters = 1;
+  // At most 10,000 characters. Absent: no review, or the owner hides the reviews.
+  optional string review = 2;
 }
 
 // Without a known arm, or with an unknown built-in status, the room shows the book without a ribbon.

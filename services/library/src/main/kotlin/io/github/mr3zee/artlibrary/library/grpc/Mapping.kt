@@ -13,6 +13,8 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.collection.CustomStatus
 import io.github.mr3zee.artlibrary.library.collection.Item
 import io.github.mr3zee.artlibrary.library.collection.LibraryChange
+import io.github.mr3zee.artlibrary.library.collection.Opinion
+import io.github.mr3zee.artlibrary.library.collection.OpinionValues
 import io.github.mr3zee.artlibrary.library.collection.Place
 import io.github.mr3zee.artlibrary.library.collection.Read
 import io.github.mr3zee.artlibrary.library.collection.ReadValues
@@ -40,6 +42,7 @@ import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
 import io.github.mr3zee.artlibrary.library.v1.Item as ProtoItem
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus as ProtoItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange as ProtoLibraryChange
+import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
 import io.github.mr3zee.artlibrary.library.v1.Place as ProtoPlace
 import io.github.mr3zee.artlibrary.library.v1.Read as ProtoRead
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
@@ -102,6 +105,11 @@ internal fun ReadContent.toCore() = ReadValues(
     review = if (presence.hasReview) review else null,
 )
 
+internal fun ProtoOpinion.toCore() = OpinionValues(
+    ratingQuarters = if (presence.hasRatingQuarters) ratingQuarters else null,
+    review = if (presence.hasReview) review else null,
+)
+
 // Responses.
 
 /** @param isForOwner nobody else sees the letter about a password link */
@@ -144,6 +152,13 @@ internal fun Item.toProto() = ProtoItem {
     reads = item.reads.map { it.toProto() }
     addedAt = item.addedAt.toProto()
     hidden = item.hidden
+    item.opinion?.let { opinion = it.toProto() }
+}
+
+private fun Opinion.toProto() = ProtoOpinion {
+    val opinion = this@toProto
+    opinion.ratingQuarters?.let { ratingQuarters = it }
+    opinion.review?.let { review = it }
 }
 
 private fun Place.toProto() = ProtoPlace {

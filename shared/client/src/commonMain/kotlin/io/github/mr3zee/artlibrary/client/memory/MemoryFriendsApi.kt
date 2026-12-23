@@ -16,6 +16,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedOpinion
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -202,7 +203,9 @@ internal class MemorySharingApi(
     private fun settings(account: MemoryAccount) = SharingSettings(
         switches = friends.switches[account.account.id] ?: SharingSwitches.DEFAULT,
         reviewed = account.account.id in friends.switches,
-        reviewCount = account.library.items.filter { !it.hidden }.sumOf { item -> item.reads.count { it.review != null } },
+        reviewCount = account.library.items.filter { !it.hidden }.sumOf { item ->
+            item.reads.count { it.review != null } + if (item.opinion?.review != null) 1 else 0
+        },
     )
 }
 
@@ -241,6 +244,11 @@ private fun LibraryItem.toVisited(edition: BookEdition, switches: SharingSwitche
             review = read.review.takeIf { switches.showReviews },
         )
     },
+    // Without a visible value, nothing shows that the opinion exists.
+    opinion = VisitedOpinion(
+        ratingQuarters = opinion?.ratingQuarters.takeIf { switches.showRatings },
+        review = opinion?.review.takeIf { switches.showReviews },
+    ).takeIf { it != VisitedOpinion() },
 )
 
 internal fun BookEdition.toVisited() = VisitedEdition(
