@@ -192,10 +192,12 @@ separately to the libraries of friends:
 |---|---|---|
 | Answers of one account at the same time | 4 | The next one waits for at most 5 seconds, then 503 `SERVICE_UNAVAILABLE` |
 | Memory of all answers | A quarter of the heap, from 64 MiB to 1 GiB | The same |
+| Memory of all answers of one account | Half of the memory of all answers | The same |
 | Time for the browser to read the answer | 30 seconds | The gateway closes the connection |
 
-An answer reserves 16 MiB before its size is known. A larger answer waits for the rest of its memory. An answer that is
-larger than the limit gets all the memory.
+An answer reserves 16 MiB before its size is known. A larger answer gives this part back and then waits for all of its
+memory, so two answers don't wait for each other. An answer that is larger than the limit of the account counts as this
+limit.
 
 When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
 service is back can still fail, and the next calls work.
