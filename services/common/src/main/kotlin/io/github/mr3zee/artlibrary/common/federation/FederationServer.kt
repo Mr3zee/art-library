@@ -134,7 +134,7 @@ private class FederationServerFactory(
 }
 
 /** Puts [guard] before each service, on the bytes of the messages. */
-private class GuardedServerBuilder(private val builder: ServerBuilder<*>, private val guard: GuardInterceptor) :
+internal class GuardedServerBuilder(private val builder: ServerBuilder<*>, private val guard: GuardInterceptor) :
     ForwardingServerBuilder<GuardedServerBuilder>() {
     override fun delegate(): ServerBuilder<*> = builder
 

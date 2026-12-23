@@ -25,8 +25,14 @@ internal class TestClock : FederationClock {
     override fun schedule(delay: Duration, task: () -> Unit): () -> Unit {
         val timer = Timer(nanos + delay.inWholeNanoseconds, task)
         timers += timer
+        scheduled++
         return { synchronized(this) { timers -= timer } }
     }
+
+    /** All timers since the start. */
+    @get:Synchronized
+    var scheduled = 0
+        private set
 
     @get:Synchronized
     val timerCount: Int get() = timers.size
