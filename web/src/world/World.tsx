@@ -149,6 +149,14 @@ export default function World() {
     if (engine) updateBodies(engine.objects, state)
   })
 
+  /** The book goes from the hand into the crate. The slip can bring it back. */
+  const giveAway = (itemId: string) => {
+    const next = findNeighbor(view, itemId, 'right') ?? findNeighbor(view, itemId, 'left')
+    engine?.give(itemId)
+    undoModel.removeBook(itemId)
+    if (next !== null) focus.focusBook(next)
+    else focus.focusItem('crate')
+  }
   const { isDusterInHand } = view
   const isHeld = !!view.heldItemId
   const isBusy = shown !== null || isDusterInHand || isHeld
@@ -167,6 +175,7 @@ export default function World() {
     drop: () => {
       model.drop()
     },
+    give: giveAway,
     putBack: () => {
       model.putBack()
     },
@@ -197,6 +206,8 @@ export default function World() {
     ArrowDown: () => { model.carryDown() },
     Enter: () => { model.drop() },
     ' ': () => { model.drop() },
+    Delete: () => { if (view.heldItemId) giveAway(view.heldItemId) },
+    Backspace: () => { if (view.heldItemId) giveAway(view.heldItemId) },
     // The focus and the boards stay until the book has a place.
     Tab: () => undefined,
     PageUp: () => undefined,

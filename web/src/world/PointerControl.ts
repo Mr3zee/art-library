@@ -28,6 +28,8 @@ export interface PointerActions {
   carryOver: (rowId: string, board: number, offsetMm: number) => void
   carryAway: () => void
   drop: () => void
+  /** The held book goes into the crate. */
+  give: (itemId: string) => void
   putBack: () => void
   /** The duster goes from the hand to a shelf, or back to its hook. */
   putDuster: (point: GrabPoint) => void
@@ -76,6 +78,7 @@ export class PointerControl {
   private hasHover = false
   private hoveredKey = ''
   private lastHit = ''
+  private isOverCrate = false
 
   constructor(engine: Engine, actions: PointerActions) {
     this.engine = engine
@@ -318,6 +321,18 @@ export class PointerControl {
     const { press } = this
     if (press?.state !== 'dragging') return
     const [x, y] = [this.x / this.width, this.y / this.height]
+    const { crate } = this.engine.objects
+    const held = press.target?.kind === 'book' ? press.target.place.book : null
+    this.isOverCrate = held !== null && this.engine.isOverCrate(x, y)
+    crate.setReady(this.isOverCrate)
+    if (held && this.isOverCrate) {
+      const place = crate.above(held)
+      this.engine.field.carry(place.x, place.y)
+      if (this.lastHit !== 'away') this.actions.carryAway()
+      this.lastHit = 'away'
+      this.driveAtEdge(0)
+      return
+    }
     const near = this.engine.pointAt(x, y, 70)
     this.engine.field.carry(near.x + press.gripX, near.y + press.gripY)
     const point = this.pointAt(0)
@@ -389,9 +404,11 @@ export class PointerControl {
     this.y = event.clientY
     // The last move can still wait for its frame. The book lands where the pointer is, not where it was.
     if (press.state === 'dragging') this.carry()
+    const given = this.isOverCrate && press.state === 'dragging' && press.target?.kind === 'book' ? press.target.place.book.itemId : null
     this.end()
     const isStill = Math.hypot(event.clientX - press.startX, event.clientY - press.startY) <= DRAG_PX
-    if (press.state === 'dragging') this.actions.drop()
+    if (given !== null) this.actions.give(given)
+    else if (press.state === 'dragging') this.actions.drop()
     else if (press.state === 'holding') press.grip?.end(this.pointAt(0), isStill && performance.now() - press.startedAt < CLICK_MS)
     else if (press.state === 'pressed' && press.target && isStill) {
       if (press.target.kind === 'book') this.actions.open(press.target.place.book.itemId)
@@ -415,6 +432,8 @@ export class PointerControl {
     else if (press?.state === 'scrolling') travels[press.area].release()
     else if (press?.state === 'panning') rig.release()
     this.press = null
+    this.isOverCrate = false
+    this.engine.objects.crate.setReady(false)
     cancelAnimationFrame(this.frame)
     this.frame = 0
     this.setCursor('')

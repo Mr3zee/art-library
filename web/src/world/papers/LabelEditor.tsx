@@ -129,8 +129,12 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
     if (isOpen || !wasOpen.current) return
     wasOpen.current = false
     playSound('label', { delay: tokens['motion.paper'].duration * 0.8 })
-    if (hadFocus.current || document.activeElement === document.body) onClosed(shelfId === null ? 'spare' : `label ${shelfId}`)
-  }, [isOpen, shelfId, onClosed])
+    if (hadFocus.current || document.activeElement === document.body) {
+      // A removed shelf has no label anymore.
+      const isThere = shelves.labels.some((each) => each.shelfId === shelfId)
+      onClosed(shelfId === null ? 'spare' : `label ${isThere ? shelfId : (shelves.labels[0]?.shelfId ?? '')}`)
+    }
+  }, [isOpen, shelfId, shelves, onClosed])
 
   const onBlur = ({ relatedTarget }: FocusEvent) => {
     if (root.current?.contains(relatedTarget)) return
@@ -202,11 +206,12 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
           {!isNew && !isChoosing && (
             <>
               <div>
-                <button type="button" className="paper-word" data-quiet disabled={index <= 0} onClick={() => { move(-1) }}>
-                  One place up
+                <span>Move it</span>
+                <button type="button" className="paper-word" data-quiet aria-label="Move the shelf one place earlier" disabled={index <= 0} onClick={() => { move(-1) }}>
+                  Earlier
                 </button>
-                <button type="button" className="paper-word" data-quiet disabled={index >= shelves.labels.length - 1} onClick={() => { move(1) }}>
-                  One place down
+                <button type="button" className="paper-word" data-quiet aria-label="Move the shelf one place later" disabled={index >= shelves.labels.length - 1} onClick={() => { move(1) }}>
+                  Later
                 </button>
               </div>
               <button

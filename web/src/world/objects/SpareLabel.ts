@@ -72,7 +72,7 @@ export class SpareLabel implements Body {
       this.paper.geometry.dispose()
     }
     const size = labelPaper()
-    this.sheet = new TextSheet([{ ...size, text: 'New shelf', size: tokens['size.label-text'] * 1.12, font: 'font.handwriting', color: 'color.ink.pencil', lines: 1 }], density)
+    this.sheet = new TextSheet([{ ...size, text: 'New shelf', size: tokens['size.label-text'] * 1.12, font: 'font.label', lines: 1 }], density)
     this.material.map = this.sheet.texture
     this.material.needsUpdate = true
     this.paper = new Mesh(createPaper(size.width, size.height, this.sheet.rectOf(0)).translate(0, size.height / 2, 0), this.material)

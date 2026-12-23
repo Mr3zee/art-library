@@ -63,6 +63,9 @@ export class BookField {
   private focusedId: string | null = null
   private heldId: string | null = null
   private awayId: string | null = null
+  private giving: { itemId: string; pose: Pose } | null = null
+  /** A book landed in the crate. */
+  onGiven: (weight: number) => void = () => undefined
   /** How far the pulled book is out of its gap, from 0 to 1. */
   private openness = 0
 
@@ -102,7 +105,13 @@ export class BookField {
       const place = this.boards.of(itemId)
       wanted.delete(itemId)
       if (!place) {
-        if (itemId === heldId) continue
+        if (itemId === heldId || actor.isGiven) continue
+        if (itemId === this.giving?.itemId) {
+          actor.give(this.giving.pose)
+          this.giving = null
+          this.wake(actor)
+          continue
+        }
         if (this.boards.isNearView(actor.place) && !isFirst) {
           actor.fly('leave')
           actor.isCut = !this.boards.isInView(actor.place)
@@ -159,7 +168,8 @@ export class BookField {
     const { itemId } = place.book
     actor.place = place
     if (actor.mode === 'hand' && itemId === this.heldId) return false
-    if (wasHeld || actor.mode === 'hand') {
+    // A book from the crate goes back like one from the hand.
+    if (wasHeld || actor.mode === 'hand' || actor.isGiven) {
       actor.fly('drop')
       this.wake(actor)
       return false
@@ -309,6 +319,7 @@ export class BookField {
       const state = actor.step(seconds, this.floorOf(actor.place))
       if (state === 'rest') this.moving.delete(actor)
       if (state === 'landed') this.land(actor)
+      if (state === 'given') this.onGiven(actor.weight)
       const isHidden = state !== 'moving' && !this.boards.isNearView(actor.place) && !this.isBusy(actor)
       if (state === 'gone' || isHidden) {
         this.remove(actor)
@@ -323,6 +334,30 @@ export class BookField {
     this.instances.uploadTraits()
     this.uploadMatrices()
     return this.moving.size > 0
+  }
+
+  /**
+   * The next change of the library takes this book away, and it goes into the crate.
+   *
+   * @param pose its place in the crate
+   */
+  give(itemId: string, pose: Pose) {
+    this.sinkGiven()
+    this.giving = { itemId, pose }
+  }
+
+  /** The book in the crate, while the user can take it back. */
+  get given(): BookView | null {
+    return [...this.actors.values()].find((actor) => actor.isGiven)?.place.book ?? null
+  }
+
+  /** The user can't take the book back anymore. */
+  sinkGiven() {
+    for (const actor of this.actors.values()) {
+      if (!actor.isGiven || actor.isSinking) continue
+      actor.sink()
+      this.wake(actor)
+    }
   }
 
   private land(actor: Actor) {
@@ -460,7 +495,8 @@ export class BookField {
   }
 
   bookOf(itemId: string): BookView | undefined {
-    return this.placeOf(itemId)?.book
+    // A book in the hand that isn't over a board has no place in the library.
+    return (this.placeOf(itemId) ?? this.actors.get(itemId)?.place)?.book
   }
 
   get places(): Place[] {

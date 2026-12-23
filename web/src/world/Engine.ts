@@ -163,6 +163,9 @@ export class Engine {
     materials.shelves.bookcase.uRange.value = [opening.bottom, opening.top]
     // The board above the first visible one would show its cut.
     materials.shelves.cart.uRange.value = [this.cart.bottom - 1, this.cart.top - 0.6]
+    this.field.onGiven = (weight) => {
+      this.objects.crate.land(weight)
+    }
     this.buildFurniture()
     this.focusLine = this.add(new PlaneGeometry(1, 1), materials.focus, false)
     this.focusLine.visible = false
@@ -417,6 +420,17 @@ export class Engine {
     this.rig.reveal(bay.left, bay.right)
     const top = this.room.opening.top - section.start * this.room.row + this.travels.bookcase.target
     return { left: bay.left, right: bay.right, top, bottom: top - this.room.space }
+  }
+
+  /** The hand holds a book over the crate. */
+  isOverCrate(x: number, y: number): boolean {
+    return this.aim(x, y).intersectBox(this.objects.crate.reach, this.touchPoint) !== null
+  }
+
+  /** The next change of the library removes the book, and the crate gets it. */
+  give(itemId: string) {
+    const book = this.field.bookOf(itemId)
+    if (book) this.field.give(itemId, this.objects.crate.poseOf(book))
   }
 
   open(book: BookView) {
