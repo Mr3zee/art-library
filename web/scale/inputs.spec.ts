@@ -439,3 +439,20 @@ test('the invisible button puts the book back, and its focus mark goes around th
   await expect(book).toHaveCount(0)
   await expect(item(page, 'Dune')).toBeFocused()
 })
+
+// React renders in a task of its own, and the browser can draw frames before it. A slow machine does that now and then.
+test('a book gets the focus back when the page renders some frames late', { tag: NIGHTLY }, async ({ page }) => {
+  await page.addInitScript(() => {
+    const send = MessagePort.prototype.postMessage
+    MessagePort.prototype.postMessage = function (this: MessagePort, message: unknown) {
+      if ('isLate' in window) setTimeout(() => { send.call(this, message) }, 100)
+      else send.call(this, message)
+    }
+  })
+  await open(page, 0)
+  const book = await openBook(page, 'Dune')
+  await page.evaluate(() => { Object.assign(window, { isLate: true }) })
+  await page.keyboard.press('Escape')
+  await expect(book).toHaveCount(0)
+  await expect(item(page, 'Dune')).toBeFocused()
+})
