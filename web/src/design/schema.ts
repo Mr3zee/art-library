@@ -214,6 +214,10 @@ export const tokenSchema = {
   'size.tag-inset': number('px', 0, 24),
   /** The distance of the papers from the edge of the window and from other objects. */
   'size.near-margin': number('px', 6, 28),
+  /** The index card of the card catalog in front of the reader, and one card of a search result. */
+  'size.near-card': number('px', 320, 460),
+  'size.near-card-height': number('px', 300, 420),
+  'size.near-strip': number('px', 36, 56),
   /** The grain of the slip: pixels for one millimeter of its paper. */
   'size.slip-grain': number('ratio', 1.5, 4),
 
@@ -278,6 +282,9 @@ export const tokenSchema = {
   'motion.strike': number('ms', 200, 1400),
   /** A removed book sinks into the crate. */
   'motion.sink': number('ms', 300, 2500),
+  /** The way of a new book from the drawer to its place, and the pause between two new books. */
+  'motion.emerge': number('ms', 500, 3000),
+  'motion.emerge-pause': number('ms', 40, 400),
   'motion.shake': number('ms', 200, 1200),
   'motion.sweep': number('ms', 500, 3000),
   /** The time in which the books of the first load start to slide in. */

@@ -82,5 +82,5 @@ function Layer({ engine, className, isOpen, rect, unit, z, home, build, onGone, 
 
 /** A press on a word doesn't take the focus from the field. Safari gives it to nothing, and the field would close. */
 function keepFocus(event: MouseEvent) {
-  if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+  if (!(event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)) event.preventDefault()
 }

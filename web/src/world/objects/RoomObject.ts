@@ -44,6 +44,16 @@ export interface LabelActions {
   move: (shelfId: string, index: number) => void
 }
 
+/** The open drawer of the card catalog. */
+export interface CatalogDrawer {
+  /** The drawer that is open for the card or for new books, or `null`. */
+  openDrawer: number | null
+  /** The drawer whose card is in front of the reader, or `null`. */
+  cardDrawer: number | null
+  /** Takes the card out of a drawer, or puts it away. */
+  toggle: (index: number) => void
+}
+
 export interface GivenBook {
   title: string
   /** Its last place on the boards. It is `null` without the 3D scene. */
@@ -60,6 +70,7 @@ export interface RoomState {
   settingsModel: ReturnType<typeof createSettingsViewModel>
   shelves: ShelvesView
   labelActions: LabelActions
+  catalog: CatalogDrawer
   undo: UndoView
   undoModel: UndoViewModel
   /** The book in the crate, while the user can take it back. */

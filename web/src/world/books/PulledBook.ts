@@ -128,7 +128,7 @@ export class PulledBook {
       if (this.book) this.end()
       this.build(book)
       const weight = weightOf(book)
-      this.start = { ...(this.field.poseOf(book.itemId) ?? { x: 0, y: 0, z: 0, tip: 0, lean: 0, yaw: 0 }) }
+      this.start = { ...(this.field.poseOf(book.itemId) ?? { x: 0, y: 0, z: 0, tip: 0, lean: 0, yaw: 0, size: 1 }) }
       this.field.setAway(book.itemId)
       this.way.jump(0)
       this.cover.jump(0)

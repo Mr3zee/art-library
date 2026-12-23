@@ -4,7 +4,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Motor } from '../springs.ts'
-import { Actor, type Area, type Place } from './Actor.ts'
+import { Actor, type Area, type DrawerSpace, type Place } from './Actor.ts'
 import { BookInstances } from './BookInstances.ts'
 import { Boards, isSamePlace, type Opening } from './Boards.ts'
 import type { CoverShelf } from './CoverShelf.ts'
@@ -33,6 +33,8 @@ const MAX_STAGGERED = 24
 const ARRIVAL_MM = 190
 /** More than the width of the room. */
 const FAR_MM = 10_000
+/** With many new books, only one of them in this time makes a sound. */
+const THUD_MS = 320
 
 /**
  * All books of the room and their motions. Only the books near the view have an actor. The books move without React. A
@@ -64,6 +66,21 @@ export class BookField {
   private heldId: string | null = null
   private awayId: string | null = null
   private giving: { place: Place; pose: Pose } | null = null
+  /** The open drawer that the next new books come from. */
+  private source: { drawer: DrawerSpace; isMany: boolean } | null = null
+  /** The book that goes back into its drawer with the next change of the library. */
+  private returning: { itemId: string; drawer: DrawerSpace } | null = null
+  /** When the next new book can start. */
+  private nextStart = 0
+  private lastThud = 0
+  private hadBooksInDrawer = false
+  /**
+   * A new book came out of the drawer. Returns `true` when the shelves show its place at the end of their travel, so the
+   * book goes there in front of the reader.
+   */
+  onEmerge: (place: Place, isMany: boolean) => boolean = () => true
+  /** The last book left the drawer, or it is in it. */
+  onDrawerFree: () => void = () => undefined
   /** A book landed in the crate. */
   onGiven: (weight: number) => void = () => undefined
   /** How far the pulled book is out of its gap, from 0 to 1. */
@@ -97,6 +114,7 @@ export class BookField {
     this.requestTexts()
     this.materials.book.uClip.value = [openings.bookcase.bottom, openings.bookcase.top, openings.cart.bottom, openings.cart.top]
 
+    if (this.source && !isFirst) this.takeOut(this.source, before)
     const wanted = this.boards.nearView()
     const moved: Actor[] = []
     const first: Actor[] = []
@@ -109,6 +127,14 @@ export class BookField {
         if (itemId === this.giving?.place.book.itemId) {
           actor.give(this.giving.pose)
           this.giving = null
+          this.wake(actor)
+          continue
+        }
+        if (itemId === this.returning?.itemId) {
+          actor.store(this.returning.drawer)
+          this.materials.book.uDrawer.value = this.returning.drawer.bottom
+          this.returning = null
+          this.hadBooksInDrawer = true
           this.wake(actor)
           continue
         }
@@ -162,14 +188,54 @@ export class BookField {
     this.mount()
   }
 
+  /**
+   * The next new books come out of this drawer, or `null` when none come.
+   *
+   * @param isMany the books come one after the other, and they are quiet
+   */
+  expect(drawer: DrawerSpace | null, isMany = false) {
+    this.source = drawer && { drawer, isMany }
+  }
+
+  /** The next change of the library takes this book away, and it goes into the drawer. */
+  sendBack(itemId: string, drawer: DrawerSpace): boolean {
+    if (!this.actors.has(itemId)) return false
+    this.returning = { itemId, drawer }
+    return true
+  }
+
+  /** A book is in the drawer or on its way out. */
+  get hasBooksInDrawer(): boolean {
+    for (const actor of this.moving) if (actor.isInDrawer) return true
+    return false
+  }
+
+  private takeOut({ drawer, isMany }: { drawer: DrawerSpace; isMany: boolean }, before: ReadonlyMap<string, Place>) {
+    const now = performance.now()
+    for (const place of this.boards.all) {
+      const { itemId } = place.book
+      if (before.has(itemId) || this.actors.has(itemId)) continue
+      if (!isMany) this.source = null
+      if (!this.onEmerge(place, isMany)) continue
+      const actor = this.add(place)
+      const start = Math.max(now, this.nextStart)
+      this.nextStart = start + tokens['motion.emerge-pause']
+      actor.emerge(drawer, (start - now) / 1000)
+      actor.isSilent = isMany
+      this.materials.book.uDrawer.value = drawer.bottom
+      this.hadBooksInDrawer = true
+      this.wake(actor)
+    }
+  }
+
   /** Gives a book its new place. Returns `true` when the book must leave its board for it. */
   private follow(actor: Actor, place: Place, wasHeld: boolean, hasOtherShelves: boolean): boolean {
     const old = actor.place
     const { itemId } = place.book
     actor.place = place
     if (actor.mode === 'hand' && itemId === this.heldId) return false
-    // A book from the crate goes back like one from the hand.
-    if (wasHeld || actor.mode === 'hand' || actor.isGiven) {
+    // A book from the crate or from the drawer goes back like one from the hand.
+    if (wasHeld || actor.mode === 'hand' || actor.isGiven || actor.isStored) {
       actor.fly('drop')
       this.wake(actor)
       return false
@@ -178,6 +244,7 @@ export class BookField {
       actor.settle(this.floorOf(place))
       return false
     }
+    if (actor.isEmerging) return false
     if (actor.mode === 'flight') return !isSamePlace(old, place)
     if (old.row !== place.row || old.placed.board !== place.placed.board) return true
     // The whole shelf has another place. Its books pass in front of the other ones.
@@ -331,6 +398,9 @@ export class BookField {
       this.instances.writeShares(actor)
     }
     if (isGone) this.mount()
+    const { hasBooksInDrawer } = this
+    if (this.hadBooksInDrawer && !hasBooksInDrawer) this.onDrawerFree()
+    this.hadBooksInDrawer = hasBooksInDrawer
     this.instances.uploadTraits()
     this.uploadMatrices()
     return this.moving.size > 0
@@ -376,7 +446,13 @@ export class BookField {
       for (const other of pushNeighbors(actor, this.neighborOf)) this.wake(other)
       this.onLanded(actor.place.book.itemId)
     }
+    // A long list of new books is a quiet row of thuds.
+    else if (actor.hasEmerged && performance.now() - this.lastThud > THUD_MS) {
+      this.lastThud = performance.now()
+      playSound('thud', { weight: actor.weight * 0.5 })
+    }
     actor.isSilent = false
+    actor.hasEmerged = false
   }
 
   private wake(actor: Actor) {

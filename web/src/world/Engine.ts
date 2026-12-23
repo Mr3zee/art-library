@@ -31,6 +31,8 @@ export interface EngineListeners {
   onReturned: (itemId: string) => void
   onLanded: (itemId: string) => void
   onShown: () => void
+  /** The last new book left its drawer, or a book is back in it. */
+  onDrawerFree: () => void
 }
 
 /**
@@ -92,6 +94,8 @@ export class Engine {
   /** Called in each frame in which the boards or the camera move, and when they come to rest. */
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
+  /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
+  private followed: { target: number; x: number } | null = null
   private onFrameTime: ((milliseconds: number) => void) | null = null
   private wasMoving = false
   /** The number of the frames since the start. */
@@ -167,6 +171,7 @@ export class Engine {
     this.field.onGiven = (weight) => {
       this.objects.crate.land(weight)
     }
+    this.field.onEmerge = (place, isMany) => this.showNew(place, isMany)
     this.buildFurniture()
     this.focusLine = this.add(new PlaneGeometry(1, 1), materials.focus, false)
     this.focusLine.visible = false
@@ -291,13 +296,14 @@ export class Engine {
   }
 
   /** Sets the listeners for the ends of the motions. */
-  listen({ onRead, onReturned, onLanded, onShown }: EngineListeners) {
+  listen({ onRead, onReturned, onLanded, onShown, onDrawerFree }: EngineListeners) {
     this.onShown = onShown
     // An engine that is on the screen already doesn't tell it again.
     if (this.frames >= SHOWN_FRAMES) onShown()
     this.pulled.onRead = onRead
     this.pulled.onReturned = onReturned
     this.field.onLanded = onLanded
+    this.field.onDrawerFree = onDrawerFree
   }
 
   /** Calls the listener for each new stop of the shelves. */
@@ -401,6 +407,34 @@ export class Engine {
     const { board, area, x, book } = place
     this.travels[area].reveal(board, area === 'cart' ? this.cart.rows : this.room.visibleRows)
     this.rig.reveal(x, x + book.thicknessMm)
+  }
+
+  /**
+   * The next new books come out of this drawer, or `null` when none come.
+   *
+   * @param isMany the books of a list. The view follows them until the user moves it.
+   */
+  expectBooks(drawer: number | null, isMany = false) {
+    this.followed = null
+    this.field.expect(drawer === null ? null : this.objects.drawers.spaceOf(drawer), isMany)
+  }
+
+  /** The next change of the library takes the book away. Returns `true` when the reader sees how it goes into the drawer. */
+  sendBack(itemId: string, drawer: number): boolean {
+    return this.field.sendBack(itemId, this.objects.drawers.spaceOf(drawer))
+  }
+
+  private showNew({ area, board, x, book }: Place, isMany: boolean): boolean {
+    const travel = this.travels[area]
+    const rows = area === 'cart' ? this.cart.rows : this.room.visibleRows
+    const { followed } = this
+    if (isMany && followed && (followed.target !== travel.target || followed.x !== this.rig.targetX)) {
+      return board >= travel.shelf && board < travel.shelf + rows
+    }
+    travel.reveal(board, rows)
+    this.rig.reveal(x, x + book.thicknessMm)
+    this.followed = { target: travel.target, x: this.rig.targetX }
+    return true
   }
 
   /** The book nearest to another one on the visible boards at the end of the travel, or `null` when that one is visible. */

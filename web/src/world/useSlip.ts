@@ -1,6 +1,7 @@
 import type { OpenBookView, OpenBookViewModel, ShelvesView, ShelvesViewModel, UndoView, UndoViewModel } from 'art-library-client'
 import { useEffect } from 'react'
 import { useLatest } from '../useLatest.ts'
+import type { AddedBook, Catalog } from './useCatalog.ts'
 import type { ShelfMove, useLabels } from './useLabels.ts'
 import type { SlipNote } from './papers/UndoSlip.tsx'
 
@@ -12,30 +13,35 @@ interface Sources {
   book: OpenBookView
   bookModel: OpenBookViewModel
   labels: Pick<ReturnType<typeof useLabels>, 'lastMove' | 'undoMove' | 'forgetMove'>
+  catalog: Pick<Catalog, 'added' | 'takeBack' | 'forgetAdded'>
 }
 
 /** What the slip of paper says now. A problem comes before a removal, and the removal is there again after it. */
-export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookModel, labels }: Sources, announce: (text: string) => void) {
+export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookModel, labels, catalog }: Sources, announce: (text: string) => void) {
   // The label itself shows the problem of its text.
   const shelfProblem = shelves.draft ? null : shelves.problem
   const problem = undo.problem ?? book.problem ?? shelfProblem ?? null
   // The slip is about the last thing that the user did.
   const { lastMove } = labels
-  const move = lastMove && !(undo.slip && undo.slip.startedAtMillis > lastMove.startedAtMillis) ? lastMove : null
-  const slip = move ? null : undo.slip
-  const note = noteOf(problem?.text ?? null, move, slip)
+  const newest = Math.max(undo.slip?.startedAtMillis ?? 0, lastMove?.startedAtMillis ?? 0, catalog.added?.startedAtMillis ?? 0)
+  const added = catalog.added?.startedAtMillis === newest ? catalog.added : null
+  const move = !added && lastMove?.startedAtMillis === newest ? lastMove : null
+  const slip = added || move ? null : undo.slip
+  const note = noteOf(problem?.text ?? null, added, move, slip)
 
   const latest = useLatest({
     announce,
     undo: () => {
-      announce('It is back.')
-      if (move) labels.undoMove()
+      announce(added ? 'The book is back in the drawer.' : 'It is back.')
+      if (added) catalog.takeBack()
+      else if (move) labels.undoMove()
       else undoModel.undo()
     },
     leave: () => {
       if (undo.problem) undoModel.dismissProblem()
       else if (book.problem) bookModel.dismissProblem()
       else if (shelfProblem) shelvesModel.dismissProblem()
+      else if (added) catalog.forgetAdded()
       else if (move) labels.forgetMove()
       else undoModel.finish()
     },
@@ -45,7 +51,7 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
     if (text !== undefined) latest.announce(kind !== 'problem' ? `${text} Press Control Z to take it back.` : text)
   }, [key, kind, text, latest])
 
-  const canUndo = !!slip || !!move
+  const canUndo = !!slip || !!move || !!added
   useEffect(() => {
     if (!canUndo) return
     const onKeyDown = (event: KeyboardEvent) => {
@@ -63,8 +69,9 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
   return { note, undo: latest.undo, leave: latest.leave }
 }
 
-function noteOf(problem: string | null, move: ShelfMove | null, slip: UndoView['slip']): SlipNote | null {
+function noteOf(problem: string | null, added: AddedBook | null, move: ShelfMove | null, slip: UndoView['slip']): SlipNote | null {
   if (problem !== null) return { kind: 'problem', key: `problem ${problem}`, text: problem }
+  if (added) return { kind: 'added', key: `added ${String(added.number)}`, text: added.text, startedAtMillis: added.startedAtMillis, windowMillis: added.windowMillis }
   if (move) return { kind: 'move', key: `move ${String(move.number)}`, text: move.text, startedAtMillis: move.startedAtMillis, windowMillis: move.windowMillis }
   return slip ? { kind: 'removal', key: `removal ${String(slip.number)}`, text: slip.text, startedAtMillis: slip.startedAtMillis, windowMillis: slip.windowMillis } : null
 }

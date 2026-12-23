@@ -14,8 +14,9 @@ import type { SpineAtlas } from './SpineAtlas.ts'
 const CAPACITY = 1024
 /** The ribbon of a closed book bends from its upper end. */
 export const HEAD_STIFFNESS = 2
-/** The numbers of `traits.w` for the shader: 0 and 1 are the areas, and 2 is free space. The other two are added to it. */
+/** The numbers of `traits.w` for the shader: 0 and 1 are the areas, 2 is free space, and 3 is the drawer. The other two are added to it. */
 const FREE = 2
+const DRAWER = 3
 const FOCUS = 4
 const CUT = 8
 
@@ -136,7 +137,7 @@ export class BookInstances {
     // The furniture cuts only the books on its boards, and the ones that come from a hidden board or go there.
     const isCut = actor.mode === 'flight' && actor.isCut
     const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
-    const number = isCut ? AREAS.indexOf(area) + CUT : isOnBoard ? AREAS.indexOf(area) : FREE
+    const number = isCut ? AREAS.indexOf(area) + CUT : actor.isInDrawer ? DRAWER : isOnBoard ? AREAS.indexOf(area) : FREE
     const variation = book.variation / 10_000
     this.cases[actor.binding].traits.setXYZW(actor.index, variation, wearOf(book), isGilded(book) ? 1 : 0, number + (actor.hasFocus ? FOCUS : 0))
     this.pages.traits.setW(actor.pageIndex, number)

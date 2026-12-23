@@ -1,5 +1,6 @@
 import { Box3, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, Vector3, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
+import type { DrawerSpace } from '../books/Actor.ts'
 import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
@@ -12,7 +13,10 @@ const PEEK_MM = 5
 const SLIDE = { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 1000 }
 const LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 
-/** The drawers of the card catalog. A drawer slides out with its index cards. */
+/** The thickness of the front of a drawer, with its frame. */
+const FRONT_MM = 13
+
+/** The drawers of the card catalog. A drawer slides out with its index cards, and new books come out of it. */
 export class CatalogDrawers implements Body {
   readonly group = new Group()
   readonly hotspots: Hotspot[]
@@ -84,14 +88,19 @@ export class CatalogDrawers implements Body {
     return this.places.length
   }
 
-  /** Opens a drawer and closes the other one. The open drawer closes. */
-  toggle(index: number) {
-    this.openIndex = this.openIndex === index ? null : index
+  /** Opens a drawer and closes the other one. */
+  open(index: number | null) {
+    if (this.openIndex === index) return
+    this.openIndex = index
+    if (index === null) playSound('put-back', { weight: 0.5 })
+    else playSound('slide-out', { weight: 0.6 })
     this.settle()
   }
 
-  isOpen(index: number): boolean {
-    return this.openIndex === index
+  /** The inner space of a drawer when it is open. */
+  spaceOf(index: number): DrawerSpace {
+    const { x, y, width, height } = this.places[index] ?? { x: 0, y: 0, width: 1, height: 1 }
+    return { x: x + width / 2, z: (OPEN_MM - FRONT_MM) / 2, width: width - 10, bottom: y + 2, top: y + height }
   }
 
   private settle() {
@@ -128,17 +137,19 @@ export class CatalogDrawers implements Body {
 
 export const drawers = defineObject({
   create: (parts) => new CatalogDrawers(parts),
-  describe: (body, { refresh }): ButtonItem[] =>
-    (body?.hotspots ?? []).map((hotspot, index) => ({
+  update: (body, { catalog }) => {
+    body.open(catalog.openDrawer)
+  },
+  describe: (body, { catalog }): ButtonItem[] =>
+    // Without the 3D scene, one drawer is enough.
+    (body?.hotspots ?? [null]).map((hotspot, index) => ({
       role: 'button',
       name: `drawer-${String(index)}`,
-      label: `Card catalog, drawer ${String(index + 1)}`,
-      isExpanded: body?.isOpen(index) === true,
+      label: `Card catalog, drawer ${String(index + 1)}: add a book`,
+      isExpanded: catalog.cardDrawer === index,
       hotspot: () => hotspot,
       use: () => {
-        body?.toggle(index)
-        playSound('slide-out', { weight: 0.6 })
-        refresh()
+        catalog.toggle(index)
       },
     })),
 })

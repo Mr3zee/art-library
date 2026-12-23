@@ -23,8 +23,8 @@ export interface Place {
 
 /** The way of a book between two places. */
 interface Flight {
-  /** `give` goes into the crate, and `sink` goes down in it. */
-  kind: 'move' | 'drop' | 'arrive' | 'leave' | 'give' | 'sink'
+  /** `give` goes into the crate, and `sink` goes down in it. `emerge` comes out of a drawer, and `store` goes back into it. */
+  kind: 'move' | 'drop' | 'arrive' | 'leave' | 'give' | 'sink' | 'emerge' | 'store'
   from: Pose
   time: number
   delay: number
@@ -39,6 +39,22 @@ const HAND_YAW = -24 * RADIANS
 /** The part of a drop until the book is in front of its place. Then it slides in. */
 const APPROACH = 0.64
 const FALL_MM = 4
+/** The parts of the way out of a drawer: up out of it, then to the front of the place, and then into the gap. */
+const RISE = 0.3
+const REACH = 0.8
+/** The turn of a book in a drawer. Its cover is to the reader, as on an index card. */
+const DRAWER_YAW = -66 * RADIANS
+const DRAWER_SIZE = 0.6
+
+/** An open drawer: its inner space in the room. */
+export interface DrawerSpace {
+  /** The middle of the drawer. */
+  x: number
+  z: number
+  width: number
+  bottom: number
+  top: number
+}
 const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 
 /** A book near the view, with its motions. */
@@ -71,6 +87,8 @@ export class Actor {
   hasFocus = false
   /** The book is one of many that arrive together, so it makes no sound. */
   isSilent = false
+  /** The book came out of a drawer and isn't on its board yet. */
+  hasEmerged = false
   index = 0
   pageIndex = 0
   ribbonIndex = -1
@@ -82,6 +100,10 @@ export class Actor {
   private readonly stop = createPose()
   /** The place in the crate. */
   private readonly crate = createPose()
+  /** The place in the drawer, and over it. */
+  private readonly inDrawer = createPose()
+  private readonly overDrawer = createPose()
+  private drawerTop = 0
 
   constructor(place: Place, floor: number) {
     const weight = weightOf(place.book)
@@ -113,6 +135,7 @@ export class Actor {
   settle(floor: number) {
     this.mode = 'shelf'
     this.flight = null
+    this.pose.size = 1
     this.x.jump(this.place.x)
     this.shift.jump(0)
     this.lean.jump(this.place.placed.leanDegrees * RADIANS)
@@ -142,6 +165,7 @@ export class Actor {
     goal.tip = 0
     goal.lean = this.place.placed.leanDegrees * RADIANS
     goal.yaw = 0
+    goal.size = 1
   }
 
   take(lift: number) {
@@ -204,6 +228,50 @@ export class Actor {
     if (this.flight) this.flight.duration = tokens['motion.sink'] / 1000
   }
 
+  private setDrawer({ x, z, width, bottom, top }: DrawerSpace) {
+    const { widthMm, heightMm } = this.place.book
+    const [across, back] = [widthMm * Math.sin(-DRAWER_YAW), widthMm * Math.cos(DRAWER_YAW)]
+    const size = Math.min(DRAWER_SIZE, (width - 8) / across)
+    Object.assign(this.inDrawer, createPose(), { x: x - (across * size) / 2, y: bottom - heightMm * size, z: z + (back * size) / 2, yaw: DRAWER_YAW, size })
+    Object.assign(this.overDrawer, this.inDrawer, { y: top + 6 })
+    this.drawerTop = top
+  }
+
+  /**
+   * The book comes out of a drawer and goes to its place.
+   *
+   * @param delay the seconds until the book starts. It isn't visible before.
+   */
+  emerge(drawer: DrawerSpace, delay: number) {
+    this.setDrawer(drawer)
+    Object.assign(this.pose, this.inDrawer)
+    this.hasEmerged = true
+    this.fly('emerge', delay)
+    if (this.flight) this.flight.duration = tokens['motion.emerge'] / 1000
+  }
+
+  /** The book goes back into a drawer. */
+  store(drawer: DrawerSpace) {
+    this.setDrawer(drawer)
+    this.fly('store')
+    if (this.flight) this.flight.duration = (tokens['motion.emerge'] / 1000) * 0.8
+  }
+
+  /** The book is on its way from a drawer to its place. The place can change on the way. */
+  get isEmerging(): boolean {
+    return this.flight?.kind === 'emerge'
+  }
+
+  /** The book is on its way back into a drawer. */
+  get isStored(): boolean {
+    return this.flight?.kind === 'store'
+  }
+
+  /** A part of the book is still in a drawer, or already. */
+  get isInDrawer(): boolean {
+    return (this.flight?.kind === 'emerge' || this.flight?.kind === 'store') && this.pose.y < this.drawerTop
+  }
+
   /** The book is on its way into the crate, in it, or on its way down. */
   get isGiven(): boolean {
     return this.mode === 'crate' || this.flight?.kind === 'give' || this.flight?.kind === 'sink'
@@ -219,7 +287,7 @@ export class Actor {
   }
 
   get isLeaving(): boolean {
-    return this.flight?.kind === 'leave' || this.isGiven
+    return this.flight?.kind === 'leave' || this.flight?.kind === 'store' || this.isGiven
   }
 
   /**
@@ -243,14 +311,14 @@ export class Actor {
     } else if (this.mode === 'hand') isMoving = this.stepHand(seconds) || isMoving
     else if (this.mode === 'flight') {
       const isOver = this.stepFlight(seconds, floor)
-      if (isOver && (this.flight?.kind === 'leave' || this.flight?.kind === 'sink')) return 'gone'
+      if (isOver && (this.flight?.kind === 'leave' || this.flight?.kind === 'sink' || this.flight?.kind === 'store')) return 'gone'
       if (isOver && this.flight?.kind === 'give') {
         this.mode = 'crate'
         this.flight = null
         return 'given'
       }
       if (isOver) {
-        hasLanded = this.flight?.kind === 'drop' || this.flight?.kind === 'arrive'
+        hasLanded = this.flight?.kind === 'drop' || this.flight?.kind === 'arrive' || this.flight?.kind === 'emerge'
         this.settle(floor)
       }
       isMoving = true
@@ -297,6 +365,24 @@ export class Actor {
     if (flight.kind === 'sink') {
       Object.assign(stop, flight.from, { y: flight.from.y - this.place.book.heightMm - 12 })
       mixPose(pose, flight.from, stop, share ** 2 * (3 - 2 * share))
+      return share >= 1
+    }
+    if (flight.kind === 'store') {
+      if (share < 0.6) mixPose(pose, flight.from, this.overDrawer, smooth(0, 0.6, share))
+      else mixPose(pose, this.overDrawer, this.inDrawer, smooth(0.6, 1, share))
+      return share >= 1
+    }
+    if (flight.kind === 'emerge') {
+      if (share < RISE) {
+        mixPose(pose, this.inDrawer, this.overDrawer, smooth(0, RISE, share))
+        return false
+      }
+      Object.assign(stop, goal, { z: 36, y: goal.y + FALL_MM, lean: 0 })
+      if (share < REACH) mixPose(pose, this.overDrawer, stop, smooth(RISE, REACH, share))
+      else {
+        mixPose(pose, stop, goal, smooth(REACH, 0.97, share))
+        pose.y = goal.y + FALL_MM * (1 - smooth(0.93, 1, share))
+      }
       return share >= 1
     }
     if (flight.kind === 'leave') {
