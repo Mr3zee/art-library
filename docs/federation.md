@@ -1191,7 +1191,8 @@ The reader's instance doesn't trust the content:
 - It checks the answer against the limits of v1 in the contract, and not against `shared/domain`, because the two
   instances can have different releases.
 - It rejects the page only for an error in the structure: a size, an ID that exists two times in the page, or a count or a version that
-  doesn't fit the pages before. For a wrong single value, it uses a fallback, for example a cut text or no date. A rating outside 4 to 40 quarters becomes no rating.
+  doesn't fit the pages before. For a wrong single value, it uses a fallback, for example a cut text or no date.
+  A rating outside 4 to 40 quarters becomes no rating.
   The comments in `shared_library.proto` have the list.
 - It removes control characters, characters that change the text direction, and characters that nobody sees from all texts. A review keeps its
   line breaks. The rule is in `remote/RemoteText.kt`.
