@@ -19,7 +19,7 @@ export function useQuality(engine: Engine | null): Quality {
         if (!document.hidden && performance.now() >= quietUntil) control.add(milliseconds)
       },
       onFrame: (isMoving) => {
-        rest.frame(isMoving, control.level, restOf(control))
+        rest.frame(isMoving, control.level, restOf(control, engine.motor.isHurried))
       },
       isPending: () => rest.isPending,
     })

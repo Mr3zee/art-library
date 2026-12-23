@@ -20,7 +20,8 @@ async function measureFrame(url: string): Promise<number> {
     await page.addInitScript(silence)
     await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
     await page.goto(`${url}/?books=2000`)
-    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0 && window.room.isSettled)
+    // Behind the shutter, a motion ends in a few frames.
+    await page.waitForFunction(() => !document.getElementById('first') && 'room' in window && window.room.books.length > 0 && window.room.isSettled)
     return await page.evaluate(async (count) => {
       const { room } = window
       room.engine.travels.bookcase.stepBy(2)

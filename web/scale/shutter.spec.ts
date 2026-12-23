@@ -124,7 +124,7 @@ const setFirstPaint = (page: Page, milliseconds: number) =>
 
 test.beforeEach(async ({ page }) => {
   // The room must not need another server.
-  await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
   await page.addInitScript(watch)
 })
 
@@ -164,6 +164,41 @@ for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?si
     expect(result.knob.at(-1)).toBeCloseTo(1, 2)
   })
 }
+
+test.describe('on a screen with two pixels for one', () => {
+  test.use({ deviceScaleFactor: 2 })
+  test('the last picture of a computer without a graphics card is there before the shutter starts', async ({ page }) => {
+    await setFirstPaint(page, 1000)
+    // The page thinks that the processor draws, so it starts with the lowest quality on each computer.
+    await page.addInitScript(() => {
+      const getParameter = Reflect.get(WebGL2RenderingContext.prototype, 'getParameter')
+      WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name) {
+        return name === this.RENDERER ? 'SwiftShader' : (getParameter.call(this, name) as unknown)
+      }
+      const animate = Reflect.get(Element.prototype, 'animate')
+      Element.prototype.animate = function (this: Element, frames, options) {
+        if (this.matches('.first-cloth') && !('lift' in window)) {
+          const lift = { isSettled: window.room.isSettled, ratios: [] as number[] }
+          Object.assign(window, { lift })
+          const look = () => {
+            const { ratio } = window.room.sharpness
+            if (lift.ratios.at(-1) !== ratio) lift.ratios.push(ratio)
+            requestAnimationFrame(look)
+          }
+          look()
+        }
+        return animate.call(this, frames, options)
+      }
+    })
+    await page.goto('/')
+    await rest(page)
+    expectLift(await log(page), 900, 650)
+    expect((await log(page)).knob.at(-1)).toBeCloseTo(1, 2)
+    // The sharp picture of a pause comes after one second. It must not come while the reader looks at the room.
+    await page.waitForTimeout(1200)
+    expect(await page.evaluate(() => Reflect.get(window, 'lift') as unknown)).toEqual({ isSettled: true, ratios: [1] })
+  })
+})
 
 test('the shutter doesn’t come back when the session ends', async ({ page }) => {
   await page.goto('/')

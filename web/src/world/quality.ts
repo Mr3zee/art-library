@@ -167,7 +167,11 @@ export interface Rest {
 const SLOW_REST: Rest = { level: LOWEST, milliseconds: 1000 }
 const SHARP_REST: Rest = { level: 0, milliseconds: REST_MS }
 
-export const restOf = (control: QualityControl): Rest => (control.isCrawling ? SLOW_REST : SHARP_REST)
+/** @param isHidden nobody sees the room, so its last picture comes at once: it must be there before the shutter opens */
+export function restOf(control: QualityControl, isHidden = false): Rest {
+  const rest = control.isCrawling ? SLOW_REST : SHARP_REST
+  return isHidden ? { ...rest, milliseconds: 0 } : rest
+}
 
 /**
  * Chooses the level that the scene shows. A lower level keeps a motion smooth, but nobody needs it in a still picture. So

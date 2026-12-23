@@ -67,7 +67,7 @@ export function useShutter({ engine, hasScene, isShown, hasFonts, isSessionKnown
     let frames = -1
     let still = 0
     const look = () => {
-      const isStill = !hasScene || (engine !== null && !engine.motor.isMoving && engine.frames === frames && !hasMotion())
+      const isStill = !hasScene || (engine !== null && engine.isSettled && engine.frames === frames && !hasMotion())
       still = isStill ? still + 1 : 0
       frames = engine?.frames ?? -1
       if (still < STILL_FRAMES) request = requestAnimationFrame(look)
