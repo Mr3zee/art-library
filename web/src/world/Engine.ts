@@ -422,8 +422,10 @@ export class Engine {
     return { left: bay.left, right: bay.right, top, bottom: top - this.room.space }
   }
 
-  /** The hand holds a book over the crate. */
+  /** The hand holds a book over the crate, and not over the furniture beside it. */
   isOverCrate(x: number, y: number): boolean {
+    const front = this.pointAt(x, y, 0)
+    if (front.x < this.room.bookcase.right || front.x > this.room.cart.left) return false
     return this.aim(x, y).intersectBox(this.objects.crate.reach, this.touchPoint) !== null
   }
 

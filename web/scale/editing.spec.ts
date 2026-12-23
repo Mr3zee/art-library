@@ -36,7 +36,7 @@ test('a read is written, stamped, changed, crossed out, and taken back', async (
   const before = await lines.count()
   await book.getByRole('button', { name: 'Write a line' }).click()
   await expect(book.getByRole('textbox', { name: 'Date read' })).toBeFocused()
-  await page.keyboard.type('may 2024')
+  await page.keyboard.type('2024-05')
   await expect(book.getByText('= May 2024')).toBeVisible()
   await book.getByRole('button', { name: '8 of 10', exact: true }).click()
   await book.getByRole('textbox', { name: 'Review' }).fill('Better the second time.')
