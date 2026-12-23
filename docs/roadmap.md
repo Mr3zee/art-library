@@ -76,7 +76,8 @@ that adds an object or a motion passes the collision tests of V1 before its merg
 
 | ID | Package | Needs | State |
 |---|---|---|---|
-| V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | Done on its branch. The merge waits for its last test run. |
+| V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | Done. The seven scenarios have no contact. A stress test with quick actions at the same time still finds contacts (D-WP5F-1, D-WP5F-4): V1b. |
+| V1b | The contacts of the stress test, the stress test as a failing test, the focus fault D-WP5F-5, and the fixed waits in the browser specs that can hide races | V1 | Planned |
 | V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | Done |
 | V3 | One planner for the paths of books: lanes in depth, the order of motions, interruptions. The motions of all packages use it. | V1 | Planned |
 | V4 | The collision scenarios run in CI for each change of the scene, with the pictures of the worst frames as build output | V1, WP6b | Planned |

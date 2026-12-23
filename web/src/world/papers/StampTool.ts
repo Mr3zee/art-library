@@ -20,6 +20,9 @@ interface Pose {
 
 /** The depth of the papers of the open book. */
 export const PAGE_Z = 258
+/** A half of the size of the round foot and of the long one. */
+const RATING_FOOT = { width: 3.7, height: 3.7 }
+const WORD_FOOT = { width: 17, height: 6 }
 /** The hand waits a moment on the paper, lifts the stamp, and takes it away. In parts of the time of the fall. */
 const HOLD = 0.32
 const LEAVE = 1.5
@@ -146,15 +149,15 @@ export class StampTool {
       const across = ease(Math.min(1, share / 0.72))
       const down = Math.max(0, (share - 0.6) / 0.4) ** 2
       const height = from.height + (24 - from.height) * across
-      this.show(null, { x: mix(from.x, target.x, across), y: mix(from.y, target.y, across), height: height * (1 - down), tilt: mix(from.tilt, 0.5, across) * (1 - down * 0.6) })
+      this.show(null, { x: mix(from.x, target.x, across), y: mix(from.y, target.y, across), height: height * (1 - down), tilt: mix(from.tilt, 0.5, across) * (1 - down) })
     } else if (share < 1 + HOLD) {
-      this.show(null, { ...target, height: 0, tilt: 0.2 })
+      this.show(null, { ...target, height: 0, tilt: 0 })
     } else {
       const end = this.away()
       const part = Math.min(1, (share - 1 - HOLD) / LEAVE)
       const across = ease(part)
       const arc = Math.sin(Math.PI * Math.min(1, part * 1.1)) * 16
-      this.show(null, { x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: mix(this.liftFrom, end.height, across) + Math.max(0, arc), tilt: mix(0.2, end.tilt, across) })
+      this.show(null, { x: mix(target.x, end.x, across), y: mix(target.y, end.y, across), height: mix(this.liftFrom, end.height, across) + Math.max(0, arc), tilt: mix(0, end.tilt, across) })
       if (part === 1) {
         this.target = null
         if (this.rest) this.choose('rating')
@@ -184,8 +187,12 @@ export class StampTool {
     const { x, y, height, tilt } = this.now
     // The height is in millimeters of the book, and the first call tells their size in the room.
     placeOnScreen(this.group, this.stage, x, y, this.ground, this.unit)
-    placeOnScreen(this.group, this.stage, x, y, this.ground + height * this.group.scale.x, this.unit)
-    this.group.rotation.set(tilt * 0.95, tilt * 0.42, 0)
+    const [turnX, turnY] = [tilt * 0.95, tilt * 0.42]
+    // A tilted stamp stands on the edge of its foot.
+    const foot = this.feet.rating.visible ? RATING_FOOT : WORD_FOOT
+    const edge = foot.width * Math.sin(turnY) + foot.height * Math.sin(turnX)
+    placeOnScreen(this.group, this.stage, x, y, this.ground + (height + edge) * this.group.scale.x, this.unit)
+    this.group.rotation.set(turnX, turnY, 0)
   }
 
   dispose() {

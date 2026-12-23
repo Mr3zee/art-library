@@ -941,6 +941,26 @@ Frames:
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
   The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
 
+Ways of the books (P-089):
+
+- A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the motions.
+- A book comes straight out of its row, passes in a lane in front of the shelf, and goes straight into its gap.
+- `planShuffle` in `shuffle.ts` gives the lanes to books that change their places together. Two books share a lane only
+  when their ways don't meet. For many lanes, the books go in rounds. A book to or from a hidden board goes straight up or
+  down, and the furniture cuts it.
+- A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
+  After three lanes, the next book waits in its row.
+- A book that is still in its row blocks no other book. It takes its lane when it starts, in front of the books that are out.
+- A book that waits in front of its gap goes a lane further out when another book must come out behind it.
+- `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.
+- A flying book has gates (`Gate` in `Actor.ts`). It goes into its gap only when the books beside the gap made room.
+- During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
+  them.
+- The book of the reader leaves its row before it turns. Its cover is shut before it goes back into its gap.
+- The books in the crate stand side by side, and each one stays for its own 8 seconds. Then it goes down behind the front
+  of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
+  crate. The slip takes only the last book back.
+
 DOM mirror (T-075):
 
 - Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
@@ -964,13 +984,17 @@ Papers in front of the reader:
 - `UndoSlip` shows each removal, each move of a shelf by hand, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
   after a new start of the graphics card too.
-- A removed book is in the mode `crate` of its `Actor` until the slip ends. It isn't in the layout of the library then.
+- A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
 Test hook:
 
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
   pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail.
+- `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
+  returns its report. The volumes are oriented boxes around the drawn parts. The check has 120 samples for one second of
+  motion and a tolerance of 0.5 mm. It ignores feathers, cords, and ribbons, the parts that the furniture hides, and the
+  parts outside of the window. Without a test, nothing of it runs.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
 
 ## Federation (milestone 2)
