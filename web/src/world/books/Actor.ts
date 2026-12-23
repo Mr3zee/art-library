@@ -83,6 +83,8 @@ export const OUT_MM = 12
 const FALL_MM = 4
 /** The depth of a lane for a single book. A book in the hand swings, so it needs more than its own width. */
 export const LANE_MM = tokens['size.board-depth'] + 2
+/** A book that leaves the library goes this much further to the front. */
+export const AWAY_MM = 160
 /** The hand can swing a book this much out of its lane. */
 const LANE_SLACK_MM = 10
 /** A head that swings back could touch a book in the lane behind. */
@@ -250,7 +252,7 @@ export class Actor {
 
   /** The back of the book is in front of the shelf, so the book can go to the side. */
   get isClear(): boolean {
-    return this.pose.z - this.width >= FRONT_MM * 0.5
+    return this.pose.z - this.width >= FRONT_MM - 1
   }
 
   /** The book is in its lane, or almost. */
@@ -335,6 +337,11 @@ export class Actor {
   /** The book comes out of the crate, before it goes on together with other books. */
   get isLifting(): boolean {
     return this.flight?.legs[0]?.name === 'lift'
+  }
+
+  /** The book goes back to the shelves, and it isn't in front of the crate yet. */
+  get isLeavingCrate(): boolean {
+    return this.ride !== null && this.flight?.kind === 'drop' && this.pose.z - this.width < FRONT_MM
   }
 
   /** The depth where the book passes the other ones of its group. */
@@ -634,7 +641,7 @@ export class Actor {
         Object.assign(stop, crate, this.overCrate(Math.max(from.y, this.crateTop)))
         break
       case 'away':
-        Object.assign(stop, from, { z: from.z + 160, y: from.y + 30, yaw: HAND_YAW })
+        Object.assign(stop, from, { z: from.z + AWAY_MM, y: from.y + 30, yaw: HAND_YAW })
         break
       case 'sink':
         Object.assign(stop, crate, this.overCrate(from.y - this.place.book.heightMm - 12))

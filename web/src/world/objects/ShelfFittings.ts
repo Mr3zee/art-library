@@ -278,7 +278,7 @@ export class CabinetDoors implements Body {
   private hasPlan = false
   onMove: () => void = () => undefined
   /** No book is where the doors turn. */
-  canClose: () => boolean = () => true
+  canTurn: (isOpening: boolean) => boolean = () => true
 
   constructor({ materials, room, motor }: BodyParts) {
     this.room = room
@@ -304,10 +304,11 @@ export class CabinetDoors implements Body {
     for (const [key, cabinet] of this.cabinets) {
       const next = wanted.get(key)
       if (next) Object.assign(cabinet, next)
-      else {
-        cabinet.isLeaving = true
-        cabinet.isWaiting = false
-        cabinet.open.aim(1)
+      // The doors turn where the books go, so they wait until the front is free.
+      if (!next !== cabinet.isLeaving) {
+        cabinet.isLeaving = !next
+        cabinet.isWaiting = true
+        cabinet.open.aim(next ? 0 : 1)
       }
       if (next) wanted.delete(key)
     }
@@ -320,16 +321,18 @@ export class CabinetDoors implements Body {
     this.motor.start(this.step)
   }
 
-  /** A door turns in front of the shelves. */
-  get isTurning(): boolean {
-    return [...this.cabinets.values()].some(({ open, isWaiting }) => !isWaiting && !open.isAtRest)
+  /** A door turns in front of the shelves, or it must open before a book goes in. */
+  get isInWay(): boolean {
+    return [...this.cabinets.values()].some(({ open, isLeaving, isWaiting }) => (isLeaving || !isWaiting) && !open.isAtRest)
   }
 
-  /** Doors wait to close. */
+  /** Lets the doors turn that wait. */
   check() {
-    if (![...this.cabinets.values()].some(({ isWaiting }) => isWaiting) || !this.canClose()) return
-    for (const cabinet of this.cabinets.values()) cabinet.isWaiting = false
-    this.motor.start(this.step)
+    for (const cabinet of this.cabinets.values()) {
+      if (!cabinet.isWaiting || !this.canTurn(cabinet.isLeaving)) continue
+      cabinet.isWaiting = false
+      this.motor.start(this.step)
+    }
   }
 
   private readonly step = (seconds: number): boolean => {

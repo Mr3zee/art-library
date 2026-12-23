@@ -105,17 +105,11 @@ export default function World() {
   }, [isClosing])
   const { onReturned, onLanded, onLabelClosed } = useLatest({
     onLabelClosed: (item: string) => {
-      // The item of a new shelf comes with the next render.
-      requestAnimationFrame(() => {
-        focus.focusItem(item)
-      })
+      focus.focusNewItem(item)
     },
     onReturned: (itemId: string) => {
       openBook.forget()
-      // The mirror is active again after the next render. The user can already be in a label or on the slip then.
-      requestAnimationFrame(() => {
-        focus.offerFocus(itemId, focusAtClose.current)
-      })
+      focus.returnFocus(itemId, focusAtClose.current)
     },
     onLanded: (itemId: string) => {
       focus.offerFocus(itemId)

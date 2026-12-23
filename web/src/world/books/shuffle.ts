@@ -94,7 +94,8 @@ export function moveOnTrack(pose: Pose, from: Pose, to: Pose, track: Track, { ou
   pose.x = mix(from.x, to.x, share)
   pose.y = mix(from.y, to.y, share)
   pose.z = mix(mix(from.z, track.lane, outShare), track.front, front)
-  pose.tip = mix(from.tip, 0, outShare)
+  // A book under the pointer is tipped. It stands up before other ones pass in front of it.
+  pose.tip = mix(from.tip, 0, Math.max(outShare, smooth(0, out / 2, time)))
   pose.lean = mix(from.lean, to.lean, share)
   pose.yaw = mix(from.yaw, to.yaw, share)
   return time >= track.inAt

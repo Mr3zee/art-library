@@ -353,19 +353,23 @@ export class PulledBook {
     // The lens moves a near point away from the middle of the view.
     const middle = y + (0.5 - READING_Y) * (height / nearer)
     const { position, rotation } = this.group
+    // The open book lies in front of the shelves. A very thick one is flatter there, which the reader can't see from the front.
+    const thick = mix(1, Math.min(scale, (READING_Z - BEFORE_CRATE_MM) / (book.thicknessMm - board)), turn)
     const size = mix(1, scale, turn)
+    // A very wide book is narrower on its board, like the drawn one there. It gets its real width while it turns.
+    const deep = size * mix(own / book.widthMm, 1, smooth(0, 0.5, turn))
     // A book of the cart passes the crate at once.
     const near = this.field.placeOf(book.itemId)?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
     // The book grows while it turns, and its back must not go into the shelf again.
-    const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + size * book.widthMm * Math.cos((Math.PI / 2) * turn)
+    const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + deep * book.widthMm * Math.cos((Math.PI / 2) * turn)
     const front = pose.z + out * (near + own - pose.z)
     position.set(
       mix(pose.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
       mix(pose.y, middle - (book.heightMm * scale) / 2, turn),
-      Math.max(mix(front, READING_Z - (book.thicknessMm - board) * scale, turn), turn > 0 ? Math.min(clear, front + (clear - front) * turn * 8) : 0),
+      Math.max(mix(front, READING_Z - (book.thicknessMm - board) * thick, turn), turn > 0 ? front + (clear - front) * Math.min(1, turn * 8) : 0),
     )
     rotation.set((this.start?.tip ?? 0) * (1 - out), (-Math.PI / 2) * turn, pose.lean * (1 - turn))
-    this.group.scale.setScalar(size)
+    this.group.scale.set(thick, size, deep)
     this.front.rotation.y = -OPEN_ANGLE * this.opened
     // The cover takes some pages with it. They fall back, the last one first.
     this.loose.forEach((sheet, index) => {

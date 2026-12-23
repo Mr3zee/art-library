@@ -183,7 +183,8 @@ export class DusterObject implements Body {
 
   /** It isn't in the way of books that go up to this depth, everywhere in front of the shelves. */
   isAway(depth: number): boolean {
-    return this.isHome || (this.state !== 'sweep' && this.z.value >= depth - 1)
+    if (this.state === 'hand' || this.state === 'shelf') return this.makeWay(depth, false)
+    return this.isHome || (this.state === 'hook' && this.z.value >= depth - 1)
   }
 
   /** The depth in front of all books, and never nearer to the shelves than before. */

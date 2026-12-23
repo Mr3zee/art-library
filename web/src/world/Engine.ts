@@ -168,11 +168,12 @@ export class Engine {
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
     const { duster, doors } = this.objects
     duster.frontOf = () => this.field.front
-    duster.isHookFree = () => !this.field.isInUse(room.duster.x - HOOK_MM, room.duster.x + HOOK_MM)
+    const hook = room.duster
+    duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster
     this.field.isDusterAway = (depth) => duster.isAway(depth)
-    doors.canClose = () => this.field.isFrontFree
-    this.field.isWayFree = (depth, isGroup) => !doors.isTurning && (depth === 0 || duster.makeWay(depth, isGroup))
+    doors.canTurn = (isOpening) => this.field.isFrontFree(isOpening)
+    this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth, isGroup))
     this.field.isStill = (area) => !this.travels[area].isMoving
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {

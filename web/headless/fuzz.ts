@@ -19,7 +19,9 @@ for (let seed = first; seed <= last; seed++) {
       const line = `T ${(performance.now() / 1000).toFixed(3)} ${books.map((e) => `${e.place.book.itemId.slice(-4)} ${e.phase} x${e.pose.x.toFixed(1)} y${e.pose.y.toFixed(0)} z${e.pose.z.toFixed(0)} tip${e.pose.tip.toFixed(3)} yaw${e.pose.yaw.toFixed(2)} lean${e.pose.lean.toFixed(3)} w${String(e.place.book.widthMm)} t${String(e.place.book.thicknessMm)} h${String(e.place.book.heightMm)} b${String(e.place.board)}`).join(' || ')} | ${t.bookcase.position.toFixed(0)}/${t.bookcase.target.toFixed(0)} ${t.cart.position.toFixed(0)}/${t.cart.target.toFixed(0)} D ${duster.state} ${duster.x.value.toFixed(0)},${duster.y.value.toFixed(0)},${duster.z.value.toFixed(0)} d${duster.depth.toFixed(0)} t${duster.sweepTime.toFixed(2)}`
       const p = (engine.field as never as { pulled: { inRow: { x: number; lean: number } | null } | null }).pulled
       const st = (engine.pulled as never as { start: { tip: number } | null; way: { value: number } })
-      if (line !== last && (p?.inRow || books.some((e) => e.mode !== 'shelf'))) log(line + (p?.inRow ? ` P x${p.inRow.x.toFixed(1)} lean${p.inRow.lean.toFixed(3)} tip${String(st.start?.tip.toFixed(3))} way${st.way.value.toFixed(3)}` : ''))
+      if (line !== last && (engine.pulled.awayId || p?.inRow || books.some((e) => e.mode !== 'shelf') || traced === 'D')) log(line + (engine.pulled.awayId ? ` P x${String(p?.inRow?.x.toFixed(1))} lean${String(p?.inRow?.lean.toFixed(3))} tip${String(st.start?.tip.toFixed(3))} way${st.way.value.toFixed(3)} ${String(engine.pulled.awayId)} at ${(engine.pulled as never as {group: {position: {toArray(): number[]}; scale: {z: number}}}).group.position.toArray().map((v) => v.toFixed(0)).join()} s${(engine.pulled as never as {group: {scale: {z: number}}}).group.scale.z.toFixed(2)}` : ''))
+      const far = (engine.field as never as { front: number }).front
+      if (far > 1080 && process.env["FAR"]) log("FAR", far, engine.field.visible.filter((e) => e.mode !== "shelf").map((e) => `${e.phase} z${e.pose.z.toFixed(0)}`).join("; "))
       last = line
     }
   }
