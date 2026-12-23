@@ -942,24 +942,40 @@ Papers in front of the reader:
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
   read. The inks change in the dark moment between the two lights.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
-- `UndoSlip` shows each removal, each move of a shelf by hand, each single new book, and each problem of the view models. It lies beside the
+- `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
   after a new start of the graphics card too.
 - A removed book is in the mode `crate` of its `Actor` until the slip ends. It isn't in the layout of the library then.
-- `CatalogCard` is the index card of an open drawer. Its home is the drawer. It has one size for all its texts, so a new
-  text needs no new paper. The found books are a second paper on it (`ResultCards`), and `CardPile` shows the progress of
-  a list. While a list fills a shelf, the card stands in front of the other half of the bookcase.
-- A push on the drawer, a click on the furniture or the wall, and Escape close the drawer. The card keeps what is on it.
-- `useCatalog` connects the drawer, the card, and the way of the new book. The drawer stays open until the last book is
-  out of it (`onDrawerFree`).
-- A new book starts in the drawer, small enough for it, and `uDrawer` cuts the part of the book below the edge of the
-  drawer. A list starts one book each `motion.emerge-pause`.
+- `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
+  hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
+- `placeCard` (`catalogRect.ts`) puts the card on the upper edge of its drawer. In a narrow window, the camera first goes to
+  the part of the bookcase with the drawer. The choice of a shelf moves nothing. While the books of a list come out, the
+  card stands beside the opening of the drawer.
+- `CardSheet` builds the card with its thickness, the hole for the rod, and the thread into the drawer. All sizes of the
+  text come from `size.card-line`, the distance between two printed lines.
+- A card has two sides. `Paper.turnOver` turns it, and the text changes in the frame in which only the edge is visible.
+- No text can push a word off the card. A long text ends with dots, the names of the shelves scroll on their side of the card,
+  and lines without a book are on several cards with 3 lines each.
+- The text of a card is above the canvas, but books pass in front of the card. `Papers.uncover` cuts the outline of each
+  such book out of the text in each frame (`cutOut.ts`).
+- A push on the drawer, a click on the furniture or the wall, and Escape close the drawer. The view model keeps all texts.
+  Only "Tear it up" and "Another list" clear a card.
+- `useCatalog` connects the drawers, the cards, and the way of the new books. A drawer stays open until its card is down and
+  the last book is out of it or in it (`onDrawerFree`). The user can add one book while a list is on its way.
+- `Load.readPose` in `Actor.ts` has the whole way between a drawer and a board: up, forward into the free space in front of
+  the furniture, along it, and straight into the gap. The way back is the same. The neighbors make room before a book
+  arrives, and they close the gap after it left.
+- The first 10 books of a list come one by one. The other ones come in stacks of at most 8 books that stand side by side on
+  their board (`loads.ts`). One load leaves each `motion.emerge-pause`.
+- A book waits in the drawer for its cover for at most 1.2 seconds. Without a picture it has its cloth cover with the title.
+- `Travel` moves before all other motions of a frame (`Motor.lead`), so a book never is one frame behind its board.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
 Test hook:
 
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
-  pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail,
+  pixels in front of the furniture, and the number of the frames. `findCrossings` names the solid things that moving books
+  are inside of. `failNextChange` makes the next save fail,
   and `failNextLookup` makes the next lookup or search fail.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
   `SCALE_PORT` gives the tests another port, so two worktrees can run them at the same time.
