@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.FriendCondition
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
 import io.github.mr3zee.artlibrary.friends.v1.LetterKind
@@ -15,6 +16,7 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
@@ -82,7 +84,7 @@ class RemoteKeyTest {
     }
 
     private suspend fun TwoInstances.documentOfB() =
-        InstanceDocument.parse(b.contact.keys.view().document.encodeToByteArray(), domain("b.example"))
+        InstanceDocument.parse(b.contact.keys.publicDocument().encodeToByteArray(), domain("b.example"))
 
     @Test
     fun linkWithANewKeyLoadsTheDocument() = twoInstances {
@@ -444,4 +446,65 @@ class RemoteKeyTest {
 
     private fun TestFederation.friendshipIdOf(person: Person): Uuid =
         select("SELECT friendship_id FROM friendship WHERE account_id = '${person.owner.id}'") { Uuid.parse(it.getString(1)) }.single()
+
+    /** Only the friends can load the document. Before the rotation ends, it must not have the new key. */
+    @Test
+    fun aRotationThatWaitsKeepsTheFriendships() = twoInstances {
+        befriend()
+        // The document came from a static web server at the start. Now the service makes it, but can't load it.
+        network.documents["b.example"] = loaded(documentOf("b.example", b.contact.keys.current))
+        b.settings.startKeyRotation(StartKeyRotationRequest {})
+        network.documents.clear()
+        network.withoutWayToItself += "b.example"
+        val old = b.key
+        clock.advance(24.hours)
+        settle()
+        assertEquals(old, b.key)
+        assertNotNull(a.contact.peers.key(domain("b.example"), old.id))
+        assertEquals(FriendCondition.OPEN, ann.friend().condition)
+
+        val next = b.settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.key.nextKeyId
+        b.settings.finishKeyRotation(FinishKeyRotationRequest { keyId = next })
+        settle()
+        assertEquals(next, b.key.id)
+        assertNotNull(a.contact.peers.key(domain("b.example"), next))
+        kim.removeFriend("ann")
+        settle()
+        assertEquals(emptyList(), ann.view().friends)
+    }
+
+    /** Somebody else controls the document for some time, and keeps the real key in it. */
+    @Test
+    fun anEndpointWithoutASignatureGetsNoCall() = twoInstances {
+        befriend()
+        fun endpoints() = a.select("SELECT endpoints FROM peer") { it.getString(1) }.single()
+        network.documents["b.example"] = loaded(documentOf("b.example", b.contact.keys.current, host = "attacker.example", isSigned = false))
+        clock.advance(24.hours)
+        settle()
+        assertEquals("b.example:443", endpoints())
+        network.calls.clear()
+        ann.removeFriend("kim")
+        settle()
+        assertEquals(emptyList(), network.calls.filter { it.from == "a.example" })
+        assertEquals(listOf("END"), a.outbox())
+
+        // The next load is the one of a recheck, and not the one of the next day.
+        network.documents.clear()
+        clock.advance(1.hours)
+        settle()
+        assertEquals(emptyList(), a.outbox())
+        assertEquals(emptyList(), kim.view().friends)
+    }
+
+    @Test
+    fun aSignedEndpointIsUsedAtOnce() = twoInstances {
+        befriend()
+        network.documents["b.example"] = loaded(documentOf("b.example", b.contact.keys.current, host = "new.b.example"))
+        clock.advance(24.hours)
+        settle()
+        assertEquals("new.b.example:443", a.select("SELECT endpoints FROM peer") { it.getString(1) }.single())
+        ann.removeFriend("kim")
+        settle()
+        assertEquals(emptyList(), kim.view().friends)
+    }
 }

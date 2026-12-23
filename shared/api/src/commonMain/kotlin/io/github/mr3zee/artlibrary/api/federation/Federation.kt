@@ -42,6 +42,8 @@ data class InstanceKey(
     val rotationWaits: Boolean = false,
     /** The JSON text for `/.well-known/art-library`. */
     val document: String,
+    /** The new key while [rotationWaits]. The value for [FinishKeyRotationRequest]. */
+    val nextKeyId: String? = null,
 )
 
 @Serializable
@@ -120,6 +122,16 @@ data class AccountFederation(
 /** The body of `PUT /api/v1/admin/federation/accounts/{accountId}`. */
 @Serializable
 data class SetAccountFederationRequest(val enabled: Boolean)
+
+/**
+ * Finishes a rotation without a check of the published document. The administrator confirms that other instances can load the document with
+ * the new key.
+ */
+@Serializable
+data class FinishKeyRotationRequest(
+    /** [InstanceKey.nextKeyId] */
+    val keyId: String,
+)
 
 /** The body of `PUT /api/v1/admin/federation/key/backup`. */
 @Serializable

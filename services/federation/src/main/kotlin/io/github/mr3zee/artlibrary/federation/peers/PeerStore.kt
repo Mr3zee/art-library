@@ -87,6 +87,7 @@ internal object PeerStore {
         this[PeerTable.candidateChecks] = keys?.candidate?.checks ?: 0
         this[PeerTable.candidateCheckAt] = keys?.candidate?.nextCheck?.toSql()
         this[PeerTable.endpoints] = peer.endpoints.joinToString(" ") { "${it.host}:${it.port}" }
+        this[PeerTable.endpointChecks] = peer.endpointChecks
         this[PeerTable.features] = peer.features?.joinToString(" ")
         this[PeerTable.featuresAt] = peer.featuresAt?.toSql()
         this[PeerTable.loadedAt] = peer.loadedAt?.toSql()
@@ -196,6 +197,7 @@ internal object PeerStore {
             endpoints = this[PeerTable.endpoints].split(' ').filter { it.isNotEmpty() }.map {
                 PublicEndpoint(checkNotNull(FederationDomain.parse(it.substringBefore(':'))), it.substringAfter(':').toInt())
             },
+            endpointChecks = this[PeerTable.endpointChecks],
             features = this[PeerTable.features]?.split(' ')?.filter { it.isNotEmpty() }?.toSet(),
             featuresAt = this[PeerTable.featuresAt]?.toKotlin(),
             loadedAt = this[PeerTable.loadedAt]?.toKotlin(),

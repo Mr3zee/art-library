@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.federation.peers.Peer
+import io.github.mr3zee.artlibrary.federation.peers.PeerError
 import io.github.mr3zee.artlibrary.federation.peers.StrangerKeys
 import io.github.mr3zee.artlibrary.federation.peers.withLoad
 import kotlin.test.Test
@@ -202,5 +203,44 @@ class PeerKeysTest {
         strangers.update(document(real, new), now + 1.hours)
         assertEquals(new.publicKey, strangers.find(name, now + 24.hours)?.current)
         assertNull(strangers.toPeer(name, now + 25.hours).keys)
+    }
+
+    @Test
+    fun endpointsNeedASignature() {
+        val key = InstanceKey.generate()
+        fun document(host: String, isSigned: Boolean) = DocumentLoad.Loaded(documentOf("b.example", key, host = host, isSigned = isSigned))
+        fun hosts() = peer.endpoints.map { it.host.toString() }
+        fun load(host: String, isSigned: Boolean) = peer.withLoad(document(host, isSigned), now).also { peer = it.peer }
+
+        // The first document already pins the key, but its endpoint gets no call.
+        load("evil.example", isSigned = false)
+        assertEquals(key.publicKey, keys.current)
+        assertEquals(emptyList(), hosts())
+        assertTrue(peer.holdsMessages)
+
+        load("b.example", isSigned = true)
+        assertEquals(listOf("b.example"), hosts())
+        assertTrue(!peer.holdsMessages)
+
+        for (next in listOf(1.hours, 2.hours, 3.hours, 24.hours, 24.hours)) {
+            load("evil.example", isSigned = false)
+            assertEquals(listOf("b.example"), hosts())
+            assertTrue(peer.holdsMessages)
+            assertEquals(now + next, peer.loadAt)
+            assertEquals(PeerError.NO_DOCUMENT, peer.lastError)
+        }
+        // A document with the known endpoints needs no proof for them.
+        load("b.example", isSigned = false)
+        assertTrue(!peer.holdsMessages)
+        assertEquals(now + 24.hours, peer.loadAt)
+    }
+
+    @Test
+    fun aStrangerWithoutSignedEndpointsGetsNoCall() {
+        val strangers = StrangerKeys()
+        strangers.update(documentOf("b.example", InstanceKey.generate(), isSigned = false), now)
+        val stranger = strangers.toPeer(domain("b.example"), now)
+        assertTrue(stranger.keys != null && stranger.endpoints.isEmpty() && stranger.holdsMessages)
+        assertEquals(now + 1.hours, stranger.loadAt)
     }
 }

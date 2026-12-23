@@ -45,6 +45,7 @@ internal object PeerTable : Table("peer") {
     val candidateChecks = integer("candidate_checks")
     val candidateCheckAt = timestampWithTimeZone("candidate_check_at").nullable()
     val endpoints = text("endpoints")
+    val endpointChecks = integer("endpoint_checks").nullable()
     val features = text("features").nullable()
     val featuresAt = timestampWithTimeZone("features_at").nullable()
     val loadedAt = timestampWithTimeZone("loaded_at").nullable()

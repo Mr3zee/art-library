@@ -118,7 +118,7 @@ internal fun startFederation(
             registerService<FriendsService> { FriendsServiceImpl(friends, instance.domain) }
             registerService<VisitService> { visits }
             registerService<InstanceSettingsService> {
-                InstanceSettingsServiceImpl(instance, accounts, contact?.keys, peers::knownInstances) { contact?.checkRotation() }
+                InstanceSettingsServiceImpl(instance, accounts, contact, peers::knownInstances)
             }
         }.also { resources += it }
         contact?.start(config, telemetry)?.let { resources += it }
@@ -198,14 +198,44 @@ internal class InstanceContact private constructor(
         jobs.repeat("Key rotation", 1.minutes) { checkRotation() }
     }
 
-    /** Signs with the next key when the published document has it, and tells it to the friends. */
+    /**
+     * Makes a new key only when the other instances can get the document now. Otherwise nobody can check the new key, and each friendship with
+     * another instance stops.
+     */
+    suspend fun startRotation() {
+        if (keys.isRotationWaiting) return checkRotation()
+        val published = keys.loadPublished(network::loadOwnDocument)
+        val document = when (val load = published.load) {
+            is DocumentLoad.Loaded -> load.document
+            is DocumentLoad.Failed -> fail(
+                ErrorKind.WRONG_STATE,
+                "The rotation didn't start, because this instance can't load its own document from $documentAddress (${load.problem}). Without " +
+                    "it, no friend can check the new key. Make sure that this server reaches its own public address.",
+            )
+        }
+        if (document.currentKey != keys.current.publicKey) {
+            fail(ErrorKind.WRONG_STATE, "The rotation didn't start, because $documentAddress has another key. Publish the current document first.")
+        }
+        keys.startRotation()
+        if (keys.finishRotation(published)) tellFriends()
+    }
+
+    /** Signs with the next key when the other instances can see it, and tells it to the friends. */
     suspend fun checkRotation() {
-        if (!keys.isRotationWaiting) return
-        val document = (network.loadOwnDocument(domain) as? DocumentLoad.Loaded)?.document ?: return
-        if (!keys.finishRotation(document)) return
+        if (keys.isRotationWaiting && keys.finishRotation(keys.loadPublished(network::loadOwnDocument))) tellFriends()
+    }
+
+    /** For a network that can't load its own document any more. */
+    suspend fun confirmRotation(keyId: String) {
+        if (keys.confirmRotation(keyId)) tellFriends()
+    }
+
+    private suspend fun tellFriends() {
         peers.greetAll()
         onNewMessage.send()
     }
+
+    private val documentAddress get() = "https://$domain/.well-known/art-library"
 
     companion object {
         private val log = LoggerFactory.getLogger(InstanceContact::class.java)

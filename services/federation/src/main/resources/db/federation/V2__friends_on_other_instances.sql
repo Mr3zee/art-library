@@ -29,6 +29,8 @@ CREATE TABLE peer (
     candidate_check_at timestamptz,
     -- `host:port`, with a space between two endpoints.
     endpoints         text        NOT NULL DEFAULT '',
+    -- The document has other endpoints without a valid signature: the number of later loads with them. No call goes out.
+    endpoint_checks   integer,
     -- With a space between two names. NULL: not known.
     features          text,
     -- The last answer to GetCapabilities. NULL: the next one is due.

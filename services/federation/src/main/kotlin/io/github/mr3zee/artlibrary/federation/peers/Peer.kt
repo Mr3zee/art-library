@@ -8,9 +8,11 @@ import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.common.federation.PinnedKey
 import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import java.time.LocalDate
+import java.time.ZoneOffset
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 /** The time before each load of the recheck: the loads are 1, 3, and 6 hours after the first document with the new key. */
 private val RECHECK_GAPS = listOf(1.hours, 2.hours, 3.hours)
@@ -89,7 +91,9 @@ internal enum class PeerError { NO_CONNECTION, NO_DOCUMENT, NO_VALID_SIGNATURE, 
  * Another instance that an own user has contact with, or that sent a message in the last [ROW_LIFETIME].
  *
  * @property keys `null` when no document arrived yet
- * @property endpoints from the document with the current key
+ * @property endpoints from the document with the current key, and only with a signature by it
+ * @property endpointChecks the document has other endpoints without a valid signature: the number of later loads with them. Otherwise
+ *   `null`.
  * @property features `null` when they aren't known
  * @property featuresAt the last answer to `GetCapabilities`, or `null` when the next call is due
  * @property loadedAt the last try to load the document
@@ -102,6 +106,7 @@ internal data class Peer(
     val loadAt: Instant,
     val keys: PeerKeys? = null,
     val endpoints: List<PublicEndpoint> = emptyList(),
+    val endpointChecks: Int? = null,
     val features: Set<String>? = null,
     val featuresAt: Instant? = null,
     val loadedAt: Instant? = null,
@@ -114,8 +119,11 @@ internal data class Peer(
 ) {
     val isOffline: Boolean get() = callFailures >= FAILURES_OF_OFFLINE
 
-    /** No message leaves during a recheck: a short attack on DNS must not get the names and the IDs in it. */
-    val holdsMessages: Boolean get() = keys?.candidate != null
+    /**
+     * No message leaves during a recheck: a short attack on DNS must not get the names and the IDs in it. It is the same for endpoints
+     * without a proof: somebody else controls the document.
+     */
+    val holdsMessages: Boolean get() = keys?.candidate != null || endpointChecks != null
 
     private companion object {
         const val FAILURES_OF_OFFLINE = 5
@@ -141,8 +149,23 @@ internal fun Peer.withLoad(load: DocumentLoad, now: Instant): PeerUpdate {
     )
     // The endpoints of a key that nobody trusts yet have no effect.
     val isTrusted = document.currentKey == update.keys.current
-    return PeerUpdate(
-        if (isTrusted) loaded.copy(endpoints = document.endpoints.map { PublicEndpoint(it.host, it.port) }) else loaded,
-        update.replaced,
+    return PeerUpdate(if (isTrusted) loaded.withEndpointsOf(document, now) else loaded, update.replaced)
+}
+
+/**
+ * Uses the endpoints of a document with the current key. Without a valid signature, a new endpoint gets no call: the owner of the domain, of
+ * the web host, or of a false certificate can write it. The next loads are at the times of the recheck, so a short attack ends soon.
+ */
+private fun Peer.withEndpointsOf(document: InstanceDocument, now: Instant): Peer {
+    val listed = document.publicEndpoints()
+    if (document.hasSignedEndpoints || listed == endpoints) return copy(endpoints = listed, endpointChecks = null)
+    val checks = if (endpointChecks == null) 0 else endpointChecks + 1
+    return copy(
+        endpointChecks = checks,
+        loadAt = now + (RECHECK_GAPS.getOrNull(checks) ?: DOCUMENT_LIFETIME),
+        lastError = PeerError.NO_DOCUMENT,
+        lastErrorDay = now.toJavaInstant().atOffset(ZoneOffset.UTC).toLocalDate(),
     )
 }
+
+internal fun InstanceDocument.publicEndpoints(): List<PublicEndpoint> = endpoints.map { PublicEndpoint(it.host, it.port) }

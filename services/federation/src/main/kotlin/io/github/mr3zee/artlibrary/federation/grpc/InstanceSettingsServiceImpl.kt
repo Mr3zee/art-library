@@ -1,10 +1,12 @@
 package io.github.mr3zee.artlibrary.federation.grpc
 
+import io.github.mr3zee.artlibrary.federation.ErrorKind
+import io.github.mr3zee.artlibrary.federation.InstanceContact
+import io.github.mr3zee.artlibrary.federation.fail
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.instance.InstanceState
-import io.github.mr3zee.artlibrary.federation.instance.OwnKeys
 import io.github.mr3zee.artlibrary.federation.instance.RuleList
 import io.github.mr3zee.artlibrary.federation.invalid
 import io.github.mr3zee.artlibrary.federation.notFound
@@ -15,6 +17,8 @@ import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleResponse
 import io.github.mr3zee.artlibrary.friends.v1.ConfirmKeyBackupRequest
 import io.github.mr3zee.artlibrary.friends.v1.ConfirmKeyBackupResponse
+import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationRequest
+import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationResponse
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentResponse
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
@@ -46,20 +50,20 @@ import io.github.mr3zee.artlibrary.friends.v1.FederationMode as ProtoFederationM
 import io.github.mr3zee.artlibrary.friends.v1.RuleList as ProtoRuleList
 
 /**
- * @param ownKeys `null` for an instance without a domain
+ * @param contact `null` for an instance without a domain
  * @param knownInstances the domains with an active friendship of some account
- * @param checkRotation looks for the next key in the published document
  */
 internal class InstanceSettingsServiceImpl(
     private val instance: Instance,
     private val accounts: AccountDirectory,
-    private val ownKeys: OwnKeys?,
+    private val contact: InstanceContact?,
     private val knownInstances: suspend () -> List<KnownInstanceView>,
-    private val checkRotation: suspend () -> Unit,
 ) : InstanceSettingsService {
+    private val ownKeys = contact?.keys
+
     override suspend fun getInstanceDocument(message: GetInstanceDocumentRequest): GetInstanceDocumentResponse = answer {
         if (ownKeys == null || instance.state().mode == FederationMode.OFF) notFound("This instance has no document.")
-        val text = ownKeys.view().document
+        val text = ownKeys.publicDocument()
         GetInstanceDocumentResponse { document = text }
     }
 
@@ -87,24 +91,32 @@ internal class InstanceSettingsServiceImpl(
     }
 
     override suspend fun startKeyRotation(message: StartKeyRotationRequest): StartKeyRotationResponse = settings {
-        requireKeys().startRotation()
-        checkRotation()
+        val contact = requireContact()
+        if (instance.state().mode == FederationMode.OFF) {
+            fail(ErrorKind.WRONG_STATE, "The rotation didn't start. In the mode \"off\", this instance has no public document. Change the mode first.")
+        }
+        contact.startRotation()
         instance.state()
     }.let { StartKeyRotationResponse { settings = it } }
 
+    override suspend fun finishKeyRotation(message: FinishKeyRotationRequest): FinishKeyRotationResponse = settings {
+        requireContact().confirmRotation(message.keyId)
+        instance.state()
+    }.let { FinishKeyRotationResponse { settings = it } }
+
     override suspend fun confirmKeyBackup(message: ConfirmKeyBackupRequest): ConfirmKeyBackupResponse = settings {
-        requireKeys().confirmBackup(message.keyId)
+        requireContact().keys.confirmBackup(message.keyId)
         instance.state()
     }.let { ConfirmKeyBackupResponse { settings = it } }
 
     override suspend fun runSelfTest(message: RunSelfTestRequest): RunSelfTestResponse = answer {
-        requireKeys()
+        requireContact()
         throw GrpcStatusCode.UNIMPLEMENTED.asException("RunSelfTest isn't implemented yet.")
     }
 
-    private fun requireKeys(): OwnKeys {
+    private fun requireContact(): InstanceContact {
         instance.requireDomain()
-        return checkNotNull(ownKeys)
+        return checkNotNull(contact)
     }
 
     private suspend fun settings(call: suspend () -> InstanceState): InstanceSettings = answer {
@@ -118,7 +130,8 @@ internal class InstanceSettingsServiceImpl(
                 key = InstanceKey {
                     id = it.id
                     backupConfirmed = it.isSaved
-                    rotationWaits = it.isRotationWaiting
+                    rotationWaits = it.nextId != null
+                    it.nextId?.let { id -> nextKeyId = id }
                     document = it.document
                 }
             }

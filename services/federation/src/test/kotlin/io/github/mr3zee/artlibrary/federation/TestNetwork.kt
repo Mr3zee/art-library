@@ -60,6 +60,9 @@ internal class TestNetwork {
     /** The instance signs with this key: another owner of the domain. */
     val keys = ConcurrentHashMap<String, InstanceKey>()
 
+    /** A home router often doesn't connect the own public address from inside. */
+    val withoutWayToItself: MutableSet<String> = ConcurrentHashMap.newKeySet()
+
     val offline: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val calls: MutableList<SentCall> = java.util.Collections.synchronizedList(mutableListOf())
     val loads: MutableList<Pair<String, String>> = java.util.Collections.synchronizedList(mutableListOf())
@@ -87,7 +90,8 @@ internal class TestNetwork {
 
     fun of(own: String): InstanceNetwork = object : InstanceNetwork {
         override fun createLoader() = DocumentLoader { load(own, it.toString()) }
-        override suspend fun loadOwnDocument(domain: FederationDomain) = load(own, domain.toString())
+        override suspend fun loadOwnDocument(domain: FederationDomain) =
+            if (own in withoutWayToItself) DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) else load(own, domain.toString())
         override fun createCalls(signer: RequestSigner) = Calls(own)
         override suspend fun refreshOwnAddresses() = true
     }
@@ -97,7 +101,7 @@ internal class TestNetwork {
         documents[domain]?.let { return it() }
         val instance = instances[domain]
         if (instance == null || domain in offline) return DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION)
-        val document = InstanceDocument.parse(instance.contact.keys.view().document.encodeToByteArray(), domain(domain))
+        val document = InstanceDocument.parse(instance.contact.keys.publicDocument().encodeToByteArray(), domain(domain))
         return DocumentLoad.Loaded(checkNotNull(document))
     }
 
@@ -178,11 +182,12 @@ internal fun FederationException.toFailure(): CallFailure {
 }
 
 /** A document of [domain]. Each key signs the next one. */
-internal fun documentOf(domain: String, vararg keys: InstanceKey, host: String = domain): InstanceDocument {
+internal fun documentOf(domain: String, vararg keys: InstanceKey, host: String = domain, isSigned: Boolean = true): InstanceDocument {
     val signed = keys.mapIndexed { index, key ->
         InstanceDocument.SignedKey(key.publicKey, keys.getOrNull(index - 1)?.let { KeyRotation.sign(domain(domain), it, key.publicKey) })
     }
-    val text = InstanceDocument.write(domain(domain), signed, domain(host), 443)
+    val text = InstanceDocument.write(domain(domain), signed, domain(host), 443, keys.last())
+        .let { if (isSigned) it else it.replace("endpoints_signature", "nothing") }
     return checkNotNull(InstanceDocument.parse(text.encodeToByteArray(), domain(domain)))
 }
 

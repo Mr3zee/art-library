@@ -10,6 +10,7 @@ import io.github.mr3zee.artlibrary.federation.instance.InstanceKeyException
 import io.github.mr3zee.artlibrary.friends.v1.ConfirmKeyBackupRequest
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
+import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetFriendsRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
@@ -17,6 +18,7 @@ import io.github.mr3zee.artlibrary.friends.v1.InstanceSettings
 import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeRequest
 import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.grpc.health.v1.Health
 import io.grpc.health.v1.HealthCheckRequest
 import io.grpc.health.v1.invoke
@@ -139,6 +141,9 @@ class InstanceKeyTest {
             assertTrue(waiting.rotationWaits)
             assertEquals(old.publicKey.id, waiting.id)
             assertEquals(old.publicKey, key)
+            // The other instances don't see the new key before the service signs with it.
+            assertEquals(old.publicKey, document().currentKey)
+            assertEquals(parse(waiting.document).currentKey.id, waiting.nextKeyId)
             // The second call made no other key.
             assertEquals(listOf(old.publicKey), parse(waiting.document).provenOlderKeys)
             old.publicKey
@@ -152,20 +157,64 @@ class InstanceKeyTest {
         val new = run {
             contact.checkRotation()
             assertEquals(old, key)
-            val document = document()
+            val document = parse(settings().key.document)
             network.documents["a.example"] = loaded(document)
             contact.checkRotation()
             assertEquals(document.currentKey, key)
             val settings = settings().key
             assertEquals(key.id, settings.id)
             // The old backup is useless.
-            assertFalse(settings.rotationWaits || settings.backupConfirmed)
+            assertFalse(settings.rotationWaits || settings.backupConfirmed || settings.presence.hasNextKeyId)
+            assertEquals(key, document().currentKey)
             assertStatus(GrpcStatusCode.ABORTED) { this.settings.confirmKeyBackup(ConfirmKeyBackupRequest { keyId = old.id }) }
             key
         }
         assertFalse(nextFile.exists())
         assertTrue(new != old)
         assertEquals(new, run { key })
+    }
+
+    /** Otherwise the friends trust the new key, and the service signs with the old one. */
+    @Test
+    fun refusesARotationThatNoFriendCanCheck() = run {
+        val old = key
+        suspend fun refused(reason: String) {
+            val message = assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { settings.startKeyRotation(StartKeyRotationRequest {}) }
+            assertTrue(reason in message.orEmpty(), message)
+            assertEquals(old to old, key to parse(settings().key.document).currentKey)
+            assertFalse(settings().key.rotationWaits || nextFile.exists())
+        }
+        network.withoutWayToItself += "a.example"
+        refused("can't load its own document from https://a.example/.well-known/art-library (CONNECTION)")
+        network.withoutWayToItself.clear()
+        network.documents["a.example"] = loaded(documentOf("a.example", InstanceKey.generate()))
+        refused("has another key")
+        network.documents.clear()
+        settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OFF })
+        refused("In the mode \"off\"")
+        settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OPEN })
+        settings.startKeyRotation(StartKeyRotationRequest {})
+        assertTrue(key != old && key == document().currentKey)
+    }
+
+    /** The network changed during the rotation, so the service can't see the published document any more. */
+    @Test
+    fun theAdministratorFinishesARotation() = run {
+        val old = contact.keys.current
+        suspend fun finish(id: String) = settings.finishKeyRotation(FinishKeyRotationRequest { keyId = id }).settings.key
+        assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { finish("x") }
+        network.documents["a.example"] = loaded(documentOf("a.example", old))
+        val next = settings.startKeyRotation(StartKeyRotationRequest {}).settings.key.nextKeyId
+        network.withoutWayToItself += "a.example"
+        contact.checkRotation()
+        assertEquals(old.publicKey, key)
+
+        assertStatus(GrpcStatusCode.ABORTED) { finish(old.publicKey.id) }
+        val finished = finish(next)
+        assertEquals(next to false, finished.id to finished.rotationWaits)
+        assertEquals(next to next, key.id to document().currentKey.id)
+        // The answer of the first call can get lost.
+        assertEquals(next, finish(next).id)
     }
 
     /** The database already has the new current key, and the file still has the old one. */
