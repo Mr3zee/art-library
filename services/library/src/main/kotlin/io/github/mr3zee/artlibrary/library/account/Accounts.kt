@@ -254,9 +254,12 @@ class Accounts(
     suspend fun updateProfile(accountId: String, displayName: String): Account {
         val name = validateDisplayName(displayName).orInvalid()
         return database.write {
-            val account = lockAccount(parseId(accountId)).toAccount().copy(displayName = name)
-            AccountTable.update({ AccountTable.id eq account.id }) { it[AccountTable.displayName] = name }
-            account
+            val account = lockAccount(parseId(accountId))
+            AccountTable.update({ AccountTable.id eq account[AccountTable.id] }) {
+                it[AccountTable.displayName] = name
+                it[sharingCounter] = account[sharingCounter] + 1
+            }
+            account.toAccount().copy(displayName = name)
         }
     }
 

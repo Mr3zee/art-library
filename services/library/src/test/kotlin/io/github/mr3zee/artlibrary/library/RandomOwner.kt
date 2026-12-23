@@ -3,78 +3,133 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.Place
 import kotlin.random.Random
 
-/** An owner who makes random changes. The same seed gives the same changes. */
+/** The items in the order of the shelves, then of the cart. It doesn't depend on the IDs. */
+fun GetLibraryResponse.itemsInOrder(): List<Item> {
+    val byId = items.associateBy { it.id }
+    return (shelves.flatMap { it.itemIds } + cart.itemIds).map(byId::getValue)
+}
+
+/**
+ * An owner who makes random changes. The service makes random IDs, so each choice uses a position and never an ID. The same
+ * seed then gives the same [log].
+ */
 class RandomOwner(private val random: Random, private val calls: AccountCalls, private val sharing: SharingCalls) {
-    /** Makes one change. Returns its name, and `true` when the change is one of the sharing. */
-    suspend fun act(): Pair<String, Boolean> {
+    /** One line for each change, with positions in place of IDs. */
+    val log = mutableListOf<String>()
+
+    /** Makes one change, or none when the library has nothing for it. Returns the name of the change. */
+    suspend fun act(): String {
         val library = calls.get()
-        val item = library.items.sortedBy { it.id }.randomOrNull(random) ?: return "add" to add(library)
-        val onShelf = library.items.filter { it.place.kind is Place.Kind.ShelfId }.sortedBy { it.id }.randomOrNull(random)
-        val read = library.items.flatMap { it.reads }.sortedBy { it.id }.randomOrNull(random)
-        val shelf = library.shelves.random(random)
-        val status = library.customStatuses.statuses.randomOrNull(random)
+        val items = library.itemsInOrder()
+        if (items.isEmpty()) return add(library)
+        val index = items.indices.random(random)
+        val item = items[index]
+        val shelfItem = items.indices.filter { items[it].place.kind is Place.Kind.ShelfId }.randomOrNull(random)
+        val reads = items.flatMap { it.reads }
+        val read = reads.indices.randomOrNull(random)
+        val shelfIndex = library.shelves.indices.random(random)
+        val shelf = library.shelves[shelfIndex]
+        val statuses = library.customStatuses.statuses
+        val statusIndex = statuses.indices.randomOrNull(random)
+        val status = statusIndex?.let { statuses[it].id }
         return when (val action = random.nextInt(20)) {
-            in 0..2 -> "add" to add(library)
+            in 0..2 -> add(library)
             in 3..5 -> {
-                val target = if (item.reads.isEmpty()) place(library) else shelf(shelf.id)
-                calls.moveItem(item.id, target, random.nextInt(6))
-                "move" to false
+                val place = if (item.reads.isEmpty()) randomPlace(library) else shelfIndex
+                val target = random.nextInt(6)
+                calls.moveItem(item.id, library.place(place), target)
+                done("move", index, place, target)
             }
-            6 -> { calls.removeItem(item.id); "remove" to false }
-            in 7..9 -> { sharing.setHidden(item.id, random.nextInt(3) > 0); "hide" to true }
+            6 -> {
+                calls.removeItem(item.id)
+                done("remove", index)
+            }
+            in 7..9 -> {
+                val hidden = random.nextInt(3) > 0
+                sharing.setHidden(item.id, hidden)
+                done("hide", index, hidden)
+            }
             10, 11 -> {
                 val on = List(4) { random.nextInt(3) > 0 }
                 sharing.setSwitches(switches(on[0], on[1], on[2], on[3]))
-                "switch" to true
+                done("switch", on)
             }
-            12, 13 -> { onShelf?.let { calls.addRead(it.id, content()) }; "read" to false }
-            14 -> { read?.let { calls.updateRead(it.id, content()) }; "update of a read" to false }
-            15 -> { read?.let { calls.deleteRead(it.id) }; "delete of a read" to false }
+            12, 13 -> {
+                val values = values()
+                shelfItem?.let { calls.addRead(items[it].id, values.toContent()) }
+                done("read", shelfItem, values)
+            }
+            14 -> {
+                val values = values()
+                read?.let { calls.updateRead(reads[it].id, values.toContent()) }
+                done("update of a read", read, values)
+            }
+            15 -> {
+                read?.let { calls.deleteRead(reads[it].id) }
+                done("delete of a read", read)
+            }
             16 -> {
                 val format = listOf(null, BookFormat.PAPER, BookFormat.EBOOK).random(random)
                 calls.setFormat(item.id, format)
-                "format" to false
+                done("format", index, format?.number)
             }
             17 -> {
-                val value = status?.let { custom(it.id) } ?: builtIn(BuiltInStatus.READING)
-                onShelf?.let { calls.setStatus(it.id, value) }
-                "status" to false
+                shelfItem?.let { calls.setStatus(items[it].id, status?.let(::custom) ?: builtIn(BuiltInStatus.READING)) }
+                done("status", shelfItem, statusIndex)
             }
             18 -> {
+                val name = "Status ${random.nextInt(3)}"
+                val choice = if (status == null) 0 else random.nextInt(4)
                 when {
-                    status == null || random.nextBoolean() && library.customStatuses.statuses.size < 5 ->
-                        calls.createStatus("Status ${random.nextInt(3)}", "#aabbcc")
-                    random.nextBoolean() -> calls.deleteStatus(status.id, BuiltInStatus.READ)
-                    else -> calls.updateStatus(status.id, "Status ${random.nextInt(3)}", "#ddeeff")
+                    choice == 1 -> calls.deleteStatus(checkNotNull(status), BuiltInStatus.READ)
+                    choice == 0 && statuses.size < 5 -> calls.createStatus(name, "#aabbcc")
+                    else -> calls.updateStatus(checkNotNull(status), name, "#ddeeff")
                 }
-                "custom status" to false
+                done("custom status", choice, statusIndex, name)
             }
             19 -> {
-                when {
-                    library.shelves.size < 2 || random.nextInt(3) == 0 -> calls.createShelf("New", random.nextInt(3))
-                    random.nextBoolean() -> calls.moveShelf(shelf.id, random.nextInt(3))
-                    random.nextBoolean() -> calls.renameShelf(shelf.id, "Shelf ${random.nextInt(2)}")
+                val target = random.nextInt(3)
+                val choice = if (library.shelves.size < 2) 0 else random.nextInt(4)
+                when (choice) {
+                    0 -> calls.createShelf("New", target)
+                    1 -> calls.moveShelf(shelf.id, target)
+                    2 -> calls.renameShelf(shelf.id, "Shelf $target")
                     else -> calls.deleteShelf(shelf.id, library.shelves.first { it.id != shelf.id }.id)
                 }
-                "shelf" to false
+                done("shelf", choice, shelfIndex, target)
             }
             else -> error("$action")
         }
     }
 
-    private suspend fun add(library: GetLibraryResponse): Boolean {
-        calls.addItem(place(library), random.nextInt(8))
-        return false
+    private fun done(name: String, vararg values: Any?): String {
+        log += "$name ${values.toList()}"
+        return name
     }
 
-    private fun place(library: GetLibraryResponse): Place =
-        if (random.nextInt(3) == 0) CART else shelf(library.shelves.random(random).id)
+    private suspend fun add(library: GetLibraryResponse): String {
+        val place = randomPlace(library)
+        val target = random.nextInt(8)
+        calls.addItem(library.place(place), target)
+        return done("add", place, target)
+    }
+
+    /** Returns the position of a shelf, or -1 for the cart. */
+    private fun randomPlace(library: GetLibraryResponse): Int =
+        if (random.nextInt(3) == 0) -1 else library.shelves.indices.random(random)
+
+    private fun GetLibraryResponse.place(position: Int): Place = if (position < 0) CART else shelf(shelves[position].id)
+
+    private data class Values(val date: String, val rating: Int?, val review: String?) {
+        fun toContent() = content(date, rating, review)
+    }
 
     /** Few different values, so equal dates and changes without an effect are frequent. */
-    private fun content() = content(
+    private fun values() = Values(
         date = listOf("2020", "2020-03", "2021-01-05").random(random),
         rating = listOf(null, 1, 10).random(random),
         review = listOf(null, "Good", "Плохо 👎").random(random),

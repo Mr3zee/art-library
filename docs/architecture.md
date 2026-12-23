@@ -572,8 +572,8 @@ Rules for the modules:
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status.
 - An account has at most one item for each edition.
-- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of a
-  switch and with each change of `hidden`. For the filter, see [Hidden data](federation.md#hidden-data).
+- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
+  the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 500 shelves, 20,000 items, 1,000
   reads for one item, and 64 MiB. Above a limit, `GetSharedLibrary` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
 - The tables have no column for the art form. It comes with the second art form.

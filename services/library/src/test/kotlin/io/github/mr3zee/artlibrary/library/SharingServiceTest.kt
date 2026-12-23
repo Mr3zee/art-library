@@ -63,6 +63,13 @@ class SharingServiceTest {
 
     private suspend fun wish(): String = calls.addItem(CART, Int.MAX_VALUE).itemId
 
+    private suspend fun rename(name: String) {
+        server.accounts.updateProfile(UpdateProfileRequest {
+            accountId = account
+            displayName = name
+        })
+    }
+
     private suspend fun notFound(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.NOT_FOUND, call)
 
     // The visible library.
@@ -117,6 +124,30 @@ class SharingServiceTest {
     }
 
     @Test
+    fun allBooksHiddenLookLikeEmptyShelves() = test {
+        val shelves = listOf(shelf) + List(3) { calls.createShelf("Shelf $it", it + 1).shelfId }
+        val status = calls.createStatus("Lent", "#aabbcc").statusId
+        val items = shelves.flatMap { id -> List(3) { calls.addItem(shelf(id), 0).itemId } } + wish()
+        for (item in items.dropLast(1)) {
+            calls.setStatus(item, custom(status))
+            calls.addRead(item, content("2020", rating = 5, review = "Good"))
+        }
+        for (item in items) sharing.setHidden(item)
+
+        val withHidden = sharing.visit()
+        assertEquals(shelves, withHidden.library.shelves.map { it.id })
+        assertTrue(withHidden.library.shelves.all { it.itemIds.isEmpty() })
+        assertTrue(withHidden.library.presence.hasCart)
+        assertEquals(0, withHidden.library.items.size + withHidden.library.customStatuses.size)
+        assertEquals(0, sharing.settings().reviewCount)
+
+        for (item in items) calls.removeItem(item)
+        val afterDelete = sharing.visit()
+        assertContentEquals(afterDelete.library.toBytes(), withHidden.library.toBytes())
+        assertEquals(afterDelete.version, withHidden.version)
+    }
+
+    @Test
     fun cartThatIsOffIsNotAnEmptyCart() = test {
         val wish = wish()
         sharing.setHidden(wish)
@@ -162,10 +193,6 @@ class SharingServiceTest {
     @Test
     fun showsTheNewDisplayName() = test {
         val version = sharing.visit().version
-        suspend fun rename(name: String) = server.accounts.updateProfile(UpdateProfileRequest {
-            accountId = account
-            displayName = name
-        })
         rename("Ann")
         assertEquals("Ann", room().ownerDisplayName)
         assertNotEquals(version, sharing.visit().version)
@@ -187,7 +214,6 @@ class SharingServiceTest {
         calls.moveItem(book, shelf(shelf), 1)
         calls.moveItem(book, shelf(shelf), 0)
         calls.setStatus(book, custom(calls.createStatus("Lent", "#aabbcc").statusId))
-        assertEquals(before.sharingCounter, sharing.counter())
         sharing.setHidden(add())
         sharing.setHidden(book)
         // No review exists.
@@ -195,27 +221,76 @@ class SharingServiceTest {
         val after = sharing.visit()
         assertEquals(before.version, after.version)
         assertEquals(before.library, after.library)
-        assertEquals(before.sharingCounter + 3, after.sharingCounter)
+        assertTrue(after.sharingCounter > before.sharingCounter)
 
         calls.setStatus(other, builtIn(BuiltInStatus.DROPPED))
         assertNotEquals(before.version, sharing.visit().version)
     }
 
     @Test
-    fun counterIncreasesWithEachChangeOfSharing() = test {
-        assertEquals(0, sharing.counter())
-        val item = add()
-        assertEquals(0, sharing.counter())
-        sharing.setHidden(item)
-        assertEquals(1, sharing.counter())
-        // The same value counts too.
-        sharing.setHidden(item)
-        assertEquals(2, sharing.counter())
-        sharing.setSwitches(switches())
-        assertEquals(3, sharing.counter())
+    fun counterIncreasesWithEachChange() = test {
+        var counter = sharing.counter()
+        assertEquals(0, counter)
+        suspend fun <T> raises(name: String, change: suspend () -> T): T = change().also {
+            assertEquals(++counter, sharing.counter(), name)
+        }
+        val item = raises("addItem") { calls.addItem(shelf(shelf), 0) }.itemId
+        val second = raises("createShelf") { calls.createShelf("Second", 1) }.shelfId
+        val status = raises("createStatus") { calls.createStatus("Lent", "#aabbcc") }.statusId
+        val read = raises("addRead") { calls.addRead(item, content("2020")) }.readId
+        val changes = listOf<Pair<String, suspend () -> Unit>>(
+            "moveItem" to { calls.moveItem(item, shelf(second), 0) },
+            "reorderShelf" to { calls.reorderShelf(second, listOf(item)) },
+            "setStatus" to { calls.setStatus(item, custom(status)) },
+            "setFormat" to { calls.setFormat(item, null) },
+            "updateRead" to { calls.updateRead(read, content("2021")) },
+            "deleteRead" to { calls.deleteRead(read) },
+            "renameShelf" to { calls.renameShelf(shelf, "First") },
+            "moveShelf" to { calls.moveShelf(shelf, 1) },
+            "updateStatus" to { calls.updateStatus(status, "Lent out", "#aabbcc") },
+            "deleteStatus" to { calls.deleteStatus(status, BuiltInStatus.READ) },
+            "deleteShelf" to { calls.deleteShelf(shelf) },
+            "setHidden" to { sharing.setHidden(item) },
+            "setHidden with the same value" to { sharing.setHidden(item) },
+            "setSwitches" to { sharing.setSwitches(switches()) },
+            "updateProfile" to { rename("Name") },
+            "removeItem" to { calls.removeItem(item) },
+        )
+        for ((name, change) in changes) raises(name, change)
+        assertEquals(counter, sharing.visit().sharingCounter)
+
         notFound { sharing.setHidden("x") }
-        assertEquals(3, sharing.counter())
-        assertEquals(3, sharing.visit().sharingCounter)
+        notFound { calls.removeItem("x") }
+        assertStatus(GrpcStatusCode.INVALID_ARGUMENT) { rename("") }
+        assertEquals(counter, sharing.counter())
+    }
+
+    /** A stream ends when the counter changed and the version is another one. So the end must not depend on hidden data. */
+    @Test
+    fun hiddenChangeDoesNotDecideTheEndOfStream() = test {
+        val secret = add()
+        sharing.setHidden(secret)
+        suspend fun endsStream(change: suspend () -> Unit): Boolean {
+            val before = sharing.visit()
+            change()
+            return sharing.counter() != before.sharingCounter && sharing.visit().version != before.version
+        }
+        // The visible book ends the stream, with and without the hidden change after it.
+        assertTrue(endsStream { add() })
+        assertTrue(endsStream { add(); sharing.setHidden(secret) })
+        assertFalse(endsStream { sharing.setHidden(secret) })
+        assertFalse(endsStream { calls.removeItem(secret) })
+
+        // Changes that take data away from the friends.
+        val item = add()
+        val read = calls.addRead(item, content("2020")).readId
+        assertTrue(endsStream { calls.deleteRead(read) })
+        assertTrue(endsStream { calls.removeItem(item) })
+        sharing.setSwitches(switches(wishlist = false))
+        val moved = calls.addItem(shelf(shelf), 0).itemId
+        assertTrue(endsStream { calls.moveItem(moved, CART, 0) })
+        assertTrue(endsStream { rename("Ann") })
+        rename("Name")
     }
 
     // The owner.
@@ -368,10 +443,10 @@ class SharingServiceTest {
     fun answerIsFromOneMoment() = test {
         val hidden = add()
         val item = add()
+        val start = sharing.counter()
         coroutineScope {
             val writes = async {
                 repeat(60) { index ->
-                    // The counter is odd when the item is hidden.
                     sharing.setHidden(hidden, index % 2 == 0)
                     val status = calls.createStatus("Lent", "#aabbcc").statusId
                     calls.setStatus(item, custom(status))
@@ -381,10 +456,14 @@ class SharingServiceTest {
             var reads = 0
             while (writes.isActive) {
                 val answer = sharing.visit()
-                assertEquals(if (answer.sharingCounter % 2 == 1L) 1 else 2, answer.library.items.size)
+                // Each round has 4 changes. The first one hides or shows the item, and the status exists after the third one.
+                val changes = answer.sharingCounter - start
+                val isHidden = changes > 0 && (changes - 1) / 4 % 2 == 0L
+                assertEquals(if (isHidden) 1 else 2, answer.library.items.size)
                 val status = answer.library.items.last().status.kind
                 val used = listOfNotNull((status as? ItemStatus.Kind.CustomStatusId)?.value)
                 assertEquals(used, answer.library.customStatuses.map { it.id })
+                assertEquals(if (changes % 4 == 3L) 1 else 0, used.size)
                 reads++
             }
             writes.await()
@@ -396,12 +475,13 @@ class SharingServiceTest {
     fun parallelChangesKeepRevisionAndCounter() = test {
         val items = List(5) { add() }
         val start = calls.get().revision
+        val counter = sharing.counter()
         inParallel(40) { index ->
             if (index % 4 == 0) sharing.setSwitches(switches(dates = index % 8 == 0))
             else sharing.setHidden(items[index % items.size], index % 3 == 0)
         }
         assertEquals(start + 30, calls.get().revision)
-        assertEquals(40, sharing.counter())
+        assertEquals(counter + 40, sharing.counter())
     }
 
     // The database.

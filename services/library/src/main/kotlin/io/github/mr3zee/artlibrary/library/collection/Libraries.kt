@@ -125,7 +125,6 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
     suspend fun setHidden(accountId: String, itemId: String, hidden: Boolean): LibraryChange = change(accountId) {
         val item = item(itemId)
         updateItem(item.id) { it[ItemTable.hidden] = hidden }
-        raiseSharingCounter()
         changeOf(items = listOf(item.copy(hidden = hidden)))
     }
 
@@ -273,14 +272,17 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
             changeOf(items = items(itemIds)).copy(customStatuses = customStatuses())
         }
 
-    /** Runs one change of an account, and increases the revision by 1 when [block] doesn't throw. */
+    /** Runs one change of an account. Increases the revision and the sharing counter by 1 when [block] doesn't throw. */
     private suspend fun change(accountId: String, block: AccountLibrary.() -> LibraryChange): LibraryChange =
         database.write {
             val account = lockAccount(parseId(accountId))
             val id = account[AccountTable.id]
             val revision = account[AccountTable.revision] + 1
             val change = AccountLibrary(this, id).block()
-            AccountTable.update({ AccountTable.id eq id }) { it[AccountTable.revision] = revision }
+            AccountTable.update({ AccountTable.id eq id }) {
+                it[AccountTable.revision] = revision
+                it[sharingCounter] = account[sharingCounter] + 1
+            }
             change.copy(revision = revision)
         }
 }

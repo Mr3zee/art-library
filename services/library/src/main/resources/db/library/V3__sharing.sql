@@ -6,7 +6,7 @@ ALTER TABLE account
     ADD COLUMN show_wishlist    boolean NOT NULL DEFAULT true,
     -- The owner saved the switches at least one time.
     ADD COLUMN sharing_reviewed boolean NOT NULL DEFAULT false,
-    -- It increases with each change of a switch or of `item.hidden`.
+    -- It increases with each change of the library, of the switches, and of the display name.
     ADD COLUMN sharing_counter  bigint  NOT NULL DEFAULT 0 CHECK (sharing_counter >= 0),
     ADD CONSTRAINT account_switches_are_on_until_reviewed
         CHECK (sharing_reviewed OR (show_ratings AND show_dates AND show_reviews AND show_wishlist));

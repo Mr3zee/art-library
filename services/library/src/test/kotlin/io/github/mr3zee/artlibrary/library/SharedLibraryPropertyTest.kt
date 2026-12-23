@@ -33,14 +33,28 @@ class SharedLibraryPropertyTest {
     private fun SharedLibrary.hash() =
         ByteString(MessageDigest.getInstance("SHA-256").digest(toBytes()).copyOf(16))
 
+    /** Without this rule, the seed in the message of a failure doesn't help. */
+    @Test
+    fun sameSeedGivesSameActions() = runBlocking {
+        val (first, second) = List(2) { run ->
+            val owner = owner("repeat$run-", seed = 7)
+            repeat(200) { owner.actions.act() }
+            val library = owner.calls.get()
+            val hidden = library.itemsInOrder().map { it.hidden }
+            owner.actions.log to listOf(library.revision, library.shelves.map { it.name to it.itemIds.size }, hidden)
+        }
+        assertEquals(200, first.first.size)
+        assertEquals(first, second)
+    }
+
     @Test
     fun answerWithHiddenItemsEqualsAnswerAfterTheirDelete() = runBlocking {
         var hiddenItems = 0
         for (seed in 1..25) with(owner("delete", seed)) {
             repeat(60) { actions.act() }
-            for (item in calls.get().items) if (random.nextInt(4) == 0) sharing.setHidden(item.id)
+            for (item in calls.get().itemsInOrder()) if (random.nextInt(4) == 0) sharing.setHidden(item.id)
             val withHidden = sharing.visit()
-            val hidden = calls.get().items.filter { it.hidden }.map { it.id }.shuffled(random)
+            val hidden = calls.get().itemsInOrder().filter { it.hidden }.map { it.id }.shuffled(random)
             hiddenItems += hidden.size
 
             for (id in hidden) calls.removeItem(id)
@@ -59,15 +73,20 @@ class SharedLibraryPropertyTest {
         for (seed in 1..10) with(owner("version", seed)) {
             val seen = mutableMapOf<ByteString, SharedLibrary>()
             var before = sharing.visit()
+            var revision = calls.get().revision
             repeat(100) { step ->
-                val (action, isSharing) = actions.act()
-                val message = "seed $seed, step $step, $action"
+                val action = actions.act()
+                val message = "seed $seed, step $step, ${actions.log.last()}"
                 val after = sharing.visit()
-                val expected = calls.get().visible("Name", sharing.settings().switches)
+                val library = calls.get()
+                val expected = library.visible("Name", sharing.settings().switches)
                 assertEquals(expected, after.library, message)
                 assertEquals(before.library == after.library, before.version == after.version, message)
                 assertEquals(after.library, seen.getOrPut(after.version) { after.library }, message)
-                assertEquals(before.sharingCounter + (if (isSharing) 1 else 0), after.sharingCounter, message)
+                // The switches are the only change here that keeps the revision.
+                val changes = library.revision - revision + if (action == "switch") 1 else 0
+                assertEquals(before.sharingCounter + changes, after.sharingCounter, message)
+                revision = library.revision
                 counts.merge(action to (before.version == after.version), 1, Int::plus)
                 before = after
             }
