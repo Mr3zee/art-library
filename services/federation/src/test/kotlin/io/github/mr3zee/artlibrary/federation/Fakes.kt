@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountService
@@ -32,16 +33,23 @@ import io.github.mr3zee.artlibrary.library.v1.SharedRead
 import io.github.mr3zee.artlibrary.library.v1.SharedShelf
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
-import kotlinx.io.bytestring.ByteString
-import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.asException
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
 import java.lang.reflect.Proxy
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+import javax.imageio.IIOImage
+import javax.imageio.ImageIO
+import javax.imageio.ImageWriteParam
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.io.bytestring.ByteString
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
 
 /** Implements a service interface with functions that fail. A fake delegates to it and overrides what the test needs. */
 inline fun <reified T : Any> unused(): T = T::class.java.let { type ->
@@ -237,6 +245,10 @@ class FakeCatalog : CatalogService by unused() {
     val missing: MutableSet<String> = ConcurrentHashMap.newKeySet()
     val withoutCover: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
+    /** The image of each cover. `null`: three chunks that are no image. */
+    @Volatile
+    var image: TestImage? = null
+
     /** Extra bytes in the title of each edition. */
     @Volatile
     var padding = ""
@@ -268,6 +280,7 @@ class FakeCatalog : CatalogService by unused() {
 
     override fun readCover(message: ReadCoverRequest): Flow<ReadCoverResponse> = flow {
         val isSmall = message.size == CoverSize.SMALL
+        image?.let { return@flow send(it) }
         emit(ReadCoverResponse {
             part = ReadCoverResponse.Part.Header(CoverHeader {
                 contentType = "image/jpeg"
@@ -279,7 +292,38 @@ class FakeCatalog : CatalogService by unused() {
         repeat(CHUNKS) { index -> emit(ReadCoverResponse { part = ReadCoverResponse.Part.Chunk(ByteString(index.toByte())) }) }
     }
 
+    private suspend fun FlowCollector<ReadCoverResponse>.send(image: TestImage) {
+        emit(ReadCoverResponse {
+            part = ReadCoverResponse.Part.Header(CoverHeader {
+                contentType = "image/jpeg"
+                totalBytes = image.bytes.size.toLong()
+                width = image.width
+                height = image.height
+            })
+        })
+        for (chunk in image.bytes.toList().chunked(64 * 1024)) {
+            emit(ReadCoverResponse { part = ReadCoverResponse.Part.Chunk(ByteString(chunk.toByteArray())) })
+        }
+    }
+
     companion object {
         const val CHUNKS = 3
     }
+}
+
+class TestImage(val bytes: ByteArray, val width: Int, val height: Int)
+
+/** A real picture with noise. */
+fun testImage(width: Int = 100, height: Int = 200, type: Int = BufferedImage.TYPE_INT_RGB, isProgressive: Boolean = false): TestImage {
+    val image = BufferedImage(width, height, type)
+    for (x in 0 until width) for (y in 0 until height) image.setRGB(x, y, x * 7919 xor y * 104_729)
+    val output = ByteArrayOutputStream()
+    val writer = ImageIO.getImageWritersByFormatName("jpeg").next()
+    val parameters = writer.defaultWriteParam.apply { if (isProgressive) progressiveMode = ImageWriteParam.MODE_DEFAULT }
+    ImageIO.createImageOutputStream(output).use {
+        writer.output = it
+        writer.write(null, IIOImage(image, null, null), parameters)
+    }
+    writer.dispose()
+    return TestImage(output.toByteArray(), width, height)
 }

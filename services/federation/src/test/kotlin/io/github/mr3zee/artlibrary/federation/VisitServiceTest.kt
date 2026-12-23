@@ -63,15 +63,6 @@ class VisitServiceTest {
         Visit(this, ann, bob, cat, bob.friendId("ann")).block()
     }
 
-    private fun List<ReadFriendLibraryResponse.Part>.header(): SharedLibraryHeader =
-        assertIs<ReadFriendLibraryResponse.Part.Header>(first()).value
-
-    private fun List<ReadFriendLibraryResponse.Part>.items() =
-        filterIsInstance<ReadFriendLibraryResponse.Part.Batch>().flatMap { it.value.items }
-
-    private fun List<ReadFriendLibraryResponse.Part>.closed(): RoomClosedReason? =
-        (last() as? ReadFriendLibraryResponse.Part.Closed)?.value?.reason
-
     /** About 600 KB, so a batch has one of them. */
     private fun largeBook() = FakeBook(reviews = List(60) { "x".repeat(10_000) })
 

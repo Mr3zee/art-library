@@ -116,11 +116,16 @@ internal fun buildRoom(
     // The hash has exactly the data that the friend gets. So an item without an edition changes nothing.
     val version = VersionHash()
     version.add(headerMarshaller.toBytes(header(ByteString())))
+    items.forEach { version.add(itemMarshaller.toBytes(it)) }
+    return packRoom(header(version.finish()), items)
+}
 
+/** Puts the items into batches. Returns `null` when the room is larger than the limit of the contract. */
+internal fun packRoom(header: SharedLibraryHeader, items: List<SharedItem>): Room? {
     val batches = mutableListOf<SharedLibraryBatch>()
     val current = mutableListOf<SharedItem>()
     var batchBytes = FRAME_BYTES
-    var roomBytes = headerMarshaller.toBytes(header(version = ByteString(ByteArray(VERSION_BYTES)))).size.toLong() + FRAME_BYTES
+    var roomBytes = headerMarshaller.toBytes(header).size.toLong() + FRAME_BYTES
     fun finishBatch() {
         val batch = current.toList()
         batches += SharedLibraryBatch { this.items = batch }
@@ -129,9 +134,7 @@ internal fun buildRoom(
         batchBytes = FRAME_BYTES
     }
     for (item in items) {
-        val encoded = itemMarshaller.toBytes(item)
-        version.add(encoded)
-        val bytes = encoded.size + FRAME_BYTES
+        val bytes = itemMarshaller.toBytes(item).size + FRAME_BYTES
         if (current.isNotEmpty() && batchBytes + bytes > MAX_BATCH_BYTES) finishBatch()
         current += item
         batchBytes += bytes
@@ -139,7 +142,7 @@ internal fun buildRoom(
     }
     if (current.isNotEmpty()) finishBatch()
     val objectBytes = items.size * ITEM_OBJECT_BYTES + items.sumOf { it.reads.size } * READ_OBJECT_BYTES
-    return Room(header(version.finish()), batches, memoryBytes = roomBytes + objectBytes)
+    return Room(header, batches, memoryBytes = roomBytes + objectBytes)
 }
 
 /**

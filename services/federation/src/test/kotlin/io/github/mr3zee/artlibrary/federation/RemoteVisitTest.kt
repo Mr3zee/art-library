@@ -1,0 +1,339 @@
+package io.github.mr3zee.artlibrary.federation
+
+import io.github.mr3zee.artlibrary.common.federation.FederationError
+import io.github.mr3zee.artlibrary.common.federation.FederationException
+import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.federation.remote.CallFailure
+import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverResponse
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
+import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.federation.v1.presence
+import io.github.mr3zee.artlibrary.friends.v1.FederationMode
+import io.github.mr3zee.artlibrary.friends.v1.FriendCondition as ProtoFriendCondition
+import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
+import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
+import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
+import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
+import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
+import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
+import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeRequest
+import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.presence
+import javax.imageio.ImageIO
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.toList
+import kotlinx.io.bytestring.ByteString
+import kotlinx.rpc.grpc.GrpcStatusCode
+
+/** Ann on `a.example` visits Kim on `b.example`. The network is in memory. */
+class RemoteVisitTest {
+    private class Visit(val instances: TwoInstances, val friendId: String) {
+        val a get() = instances.a
+        val b get() = instances.b
+        val ann get() = instances.ann
+        val kim get() = instances.kim
+        val owner get() = kim.owner
+        val network get() = instances.network
+
+        suspend fun visit(version: ByteString? = null) = ann.visit(friendId, version)
+        suspend fun reason() = visit().closed()
+        suspend fun condition() = ann.view().friends.single().condition
+        suspend fun cover(item: FakeBook, size: SharedCoverSize? = null) = ann.cover(friendId, item.id, size)
+        fun reads() = network.calls.count { it.request is ReadSharedLibraryRequest }
+    }
+
+    private fun test(block: suspend Visit.() -> Unit) = twoInstances {
+        befriend()
+        b.catalog.image = testImage()
+        Visit(this, ann.friendId("kim")).block()
+    }
+
+    @Test
+    fun showsExactlyWhatTheOwnerAllows() = test {
+        val shown = FakeBook(rating = 7, reviews = listOf("Good\nbook"))
+        val hidden = FakeBook(rating = 3, reviews = listOf("secret"))
+        val onCart = FakeBook(isOnCart = true)
+        owner.setBooks { listOf(shown, hidden, onCart) }
+        val all = visit()
+        assertEquals(listOf(shown.id, hidden.id, onCart.id), all.items().map { it.id })
+        assertEquals("KIM", all.header().ownerDisplayName)
+        assertEquals(listOf(onCart.id), all.header().cart.itemIds)
+        assertEquals("Good\nbook" to 7, all.items().first().reads.single().let { it.review to it.rating })
+
+        owner.hide(hidden)
+        val without = visit()
+        assertEquals(listOf(shown.id, onCart.id), without.items().map { it.id })
+        assertEquals(2, without.header().itemCount)
+        assertFalse(hidden.id in without.toString())
+        owner.setSwitches(ratings = false, cart = false)
+        val less = visit()
+        assertFalse(less.header().presence.hasCart)
+        assertFalse(less.items().single().reads.single().presence.hasRating)
+        assertEquals(3, setOf(all, without, less).map { it.header().version }.toSet().size)
+    }
+
+    @Test
+    fun confirmsAnOpenRoomWithOneMessage() = test {
+        owner.setBooks { listOf(FakeBook()) }
+        val version = visit().header().version
+        val same = visit(version)
+        assertTrue(same.single().let { it is ReadFriendLibraryResponse.Part.Header && it.value.unchanged && it.value.version == version })
+        // A new hidden book changes nothing that Ann can see.
+        owner.setBooks { it + FakeBook(isHidden = true) }
+        assertTrue(visit(version).header().unchanged)
+        owner.setBooks { it + FakeBook() }
+        assertEquals(2, visit(version).items().size)
+        // A value of another length is an unknown version.
+        assertEquals(2, visit(ByteString(1)).items().size)
+    }
+
+    /** "Takes effect at once": each way to end or stop the friendship on the side of the owner. */
+    @Test
+    fun theOwnerClosesTheRoom() = test {
+        val book = FakeBook()
+        owner.setBooks { listOf(book) }
+        val version = visit().header().version
+
+        b.settings.setAccountFederation(SetAccountFederationRequest { accountId = owner.id; enabled = false })
+        assertEquals(RoomClosedReason.PAUSED, visit(version).closed())
+        assertEquals(ProtoFriendCondition.PAUSED, condition())
+        assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { cover(book) }
+        b.settings.setAccountFederation(SetAccountFederationRequest { accountId = owner.id; enabled = true })
+        assertTrue(visit(version).header().unchanged)
+        assertEquals(ProtoFriendCondition.OPEN, condition())
+
+        // The message about the end doesn't arrive, so only the visit shows it.
+        network.fate = { if (it.request is EndFriendshipRequest) Fate.REQUEST_LOST else Fate.ARRIVES }
+        kim.block("ann@a.example")
+        assertEquals(RoomClosedReason.NOT_FRIENDS, visit(version).closed())
+        assertStatus(GrpcStatusCode.NOT_FOUND) { cover(book) }
+        // The friendship stays on the card. Only a signed EndFriendship ends it.
+        assertEquals(ProtoFriendCondition.NOT_AVAILABLE, condition())
+        assertEquals(listOf("ACTIVE"), a.states())
+        network.fate = { Fate.ARRIVES }
+        instances.clock.advance(1.hours)
+        instances.settle()
+        assertEquals(emptyList(), ann.view().friends)
+        assertEquals(RoomClosedReason.NOT_FRIENDS, reason())
+    }
+
+    @Test
+    fun theVisitorsSideClosesTheRoomWithoutACall() = test {
+        owner.setBooks { listOf(FakeBook()) }
+        visit()
+        val before = reads()
+        a.settings.setAccountFederation(SetAccountFederationRequest { accountId = ann.owner.id; enabled = false })
+        assertEquals(RoomClosedReason.PAUSED, reason())
+        a.settings.setAccountFederation(SetAccountFederationRequest { accountId = ann.owner.id; enabled = true })
+        a.settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.ALLOWLIST })
+        assertEquals(RoomClosedReason.PAUSED, reason())
+        a.settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OPEN })
+        val stranger = a.person("carl")
+        assertEquals(RoomClosedReason.NOT_FRIENDS, stranger.visit(friendId).closed())
+        assertStatus(GrpcStatusCode.NOT_FOUND) { stranger.cover(friendId, Uuid.random().toString()) }
+        ann.removeFriend("kim")
+        assertEquals(RoomClosedReason.NOT_FRIENDS, reason())
+        assertEquals(before, reads())
+    }
+
+    @Test
+    fun aNewKeyWithoutAProofStopsTheVisits() = test {
+        owner.setBooks { listOf(FakeBook()) }
+        val version = visit().header().version
+        instances.takeOver("b.example", InstanceKey.generate())
+        // The answers have another key. So the instance loads the document and starts a recheck, and nothing shows.
+        instances.clock.advance(10.minutes)
+        assertEquals(RoomClosedReason.OFFLINE, visit(version).closed())
+        val before = reads()
+        assertEquals(RoomClosedReason.OFFLINE, visit(version).closed())
+        assertEquals(before, reads())
+        for (time in listOf(1.hours, 2.hours, 3.hours)) {
+            instances.clock.advance(time)
+            instances.settle()
+        }
+        assertEquals(RoomClosedReason.PAUSED, visit(version).closed())
+        assertEquals(ProtoFriendCondition.NEW_LOCK, condition())
+        assertEquals(before, reads())
+        instances.giveBack("b.example")
+        instances.clock.advance(24.hours)
+        instances.settle()
+        assertTrue(visit(version).header().unchanged)
+    }
+
+    /** The other half of R2: a visit works while the document shows a false endpoint. */
+    @Test
+    fun aFalseEndpointStopsNoVisit() = test {
+        owner.setBooks { listOf(FakeBook()) }
+        network.documents["b.example"] =
+            loaded(documentOf("b.example", b.contact.keys.current, host = "attacker.example", isSigned = false))
+        instances.clock.advance(24.hours)
+        instances.settle()
+        network.calls.clear()
+        assertEquals(1, visit().items().size)
+        assertEquals(listOf("b.example:443"), network.calls.single { it.request is ReadSharedLibraryRequest }.endpoints)
+    }
+
+    /** Only a signed answer changes the card. An answer without a signature shows nothing and changes nothing. */
+    @Test
+    fun anAnswerWithoutASignatureHasNoEffect() = test {
+        owner.setBooks { listOf(FakeBook()) }
+        val rows = a.friendshipRows()
+        for (fate in listOf(Fate.FORGED, Fate.REQUEST_LOST, Fate.ANSWER_LOST)) {
+            network.fate = { fate }
+            val before = reads()
+            assertEquals(RoomClosedReason.OFFLINE, reason())
+            assertEquals(2, reads() - before)
+            assertStatus(GrpcStatusCode.UNAVAILABLE) { cover(owner.books.single()) }
+        }
+        assertEquals(rows, a.friendshipRows())
+        assertEquals(ProtoFriendCondition.OPEN, condition())
+        // One failure is over after a second try.
+        var calls = 0
+        network.fate = { if (++calls == 1) Fate.REQUEST_LOST else Fate.ARRIVES }
+        assertEquals(1, visit().items().size)
+    }
+
+    @Test
+    fun givesTheReasonOfEachSignedError() = test {
+        suspend fun reasonFor(error: FederationError): Pair<RoomClosedReason?, Int> {
+            network.changeLibrary = { throw FederationException(error) }
+            val before = reads()
+            return reason() to reads() - before
+        }
+        assertEquals(RoomClosedReason.TOO_LARGE to 1, reasonFor(FederationError.LIBRARY_TOO_LARGE))
+        assertEquals(RoomClosedReason.OFFLINE to 1, reasonFor(FederationError.RATE_LIMITED))
+        assertEquals(RoomClosedReason.OFFLINE to 2, reasonFor(FederationError.ABORTED))
+        assertEquals(RoomClosedReason.OFFLINE to 2, reasonFor(FederationError.UNAVAILABLE))
+        assertEquals(RoomClosedReason.PAUSED to 1, reasonFor(FederationError.INSTANCE_NOT_ALLOWED))
+        assertEquals(RoomClosedReason.NOT_FRIENDS to 1, reasonFor(FederationError.NO_REQUEST))
+        network.changeLibrary = { throw CallFailure(isSigned = true, GrpcStatusCode.UNIMPLEMENTED) }
+        assertEquals(RoomClosedReason.INCOMPATIBLE, reason())
+        assertEquals(ProtoFriendCondition.NOT_AVAILABLE, condition())
+        network.changeLibrary = { it }
+        assertNull(reason())
+        assertEquals(ProtoFriendCondition.OPEN, condition())
+    }
+
+    @Test
+    fun aWrongStructureShowsNothing() = test {
+        owner.setBooks { listOf(FakeBook()) }
+        network.changeLibrary = { it + it.last() }
+        val before = reads()
+        assertEquals(listOf<ReadFriendLibraryResponse.Part>(), visit().dropLast(1))
+        assertEquals(RoomClosedReason.OFFLINE, reason())
+        // A signed answer doesn't get better.
+        assertEquals(2, reads() - before)
+    }
+
+    /** The friendship ends while the messages go to the visitor. */
+    @Test
+    fun checksTheFriendshipBeforeEachMessage() = test {
+        owner.setBooks { List(4) { FakeBook(reviews = List(60) { "x".repeat(10_000) }) } }
+        val parts = mutableListOf<ReadFriendLibraryResponse.Part>()
+        a.visits.readFriendLibrary(ReadFriendLibraryRequest { accountId = ann.owner.id; friendId = this@test.friendId }).collect {
+            if (parts.isEmpty()) ann.removeFriend("kim")
+            parts += checkNotNull(it.part)
+        }
+        assertEquals(RoomClosedReason.NOT_FRIENDS, parts.closed())
+        assertTrue(parts.size < 6, "${parts.size}")
+    }
+
+    @Test
+    fun getsACheckedCover() = test {
+        val (book, hidden) = List(2) { FakeBook() }
+        owner.setBooks { listOf(book, hidden) }
+        owner.hide(hidden)
+        val parts = cover(book)
+        val header = assertIs<ReadFriendCoverResponse.Part.Header>(parts.first()).value
+        val bytes = parts.drop(1).flatMap { assertIs<ReadFriendCoverResponse.Part.Chunk>(it).value.toByteArray().toList() }.toByteArray()
+        assertEquals(100 to 200, header.width to header.height)
+        assertEquals(bytes.size.toLong(), header.totalBytes)
+        assertEquals(100 to 200, ImageIO.read(bytes.inputStream()).let { it.width to it.height })
+        // The own catalog isn't a shortcut, so the call always goes to the owner (T-082).
+        assertEquals(1, network.calls.count { it.request is ReadSharedCoverRequest })
+
+        val unknown = assertStatus(GrpcStatusCode.NOT_FOUND) { cover(FakeBook()) }
+        assertEquals(unknown, assertStatus(GrpcStatusCode.NOT_FOUND) { cover(hidden) })
+        val before = network.calls.size
+        assertEquals(unknown, assertStatus(GrpcStatusCode.NOT_FOUND) { ann.cover(friendId, "../../covers") })
+        assertEquals(before, network.calls.size)
+    }
+
+    @Test
+    fun aFalseCoverNeverReachesTheBrowser() = test {
+        val book = FakeBook()
+        owner.setBooks { listOf(book) }
+        network.changeCover = { answer -> answer.map { if (it.part is ReadSharedCoverResponse.Part.Chunk) chunk("<script>".encodeToByteArray()) else it } }
+        assertStatus(GrpcStatusCode.UNAVAILABLE) { cover(book) }
+        b.catalog.image = testImage(300, 100)
+        network.changeCover = { it }
+        // Larger than the requested size: the browser keeps it only for a short time.
+        val header = assertIs<ReadFriendCoverResponse.Part.Header>(cover(book, SharedCoverSize.SMALL).first()).value
+        assertTrue(header.fallback)
+    }
+
+    /** T-082 and P-049: the visitor's side stores nothing and shows no visit to its administrator. */
+    @Test
+    fun aVisitStoresNothing() = test {
+        val book = FakeBook(rating = 9, reviews = listOf("A review"))
+        owner.setBooks { listOf(book) }
+        visit()
+        val before = a.dump() to b.dump()
+        val settings = a.settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings
+        repeat(3) { visit() }
+        visit(visit().header().version)
+        cover(book)
+        network.fate = { Fate.FORGED }
+        assertEquals(RoomClosedReason.OFFLINE, reason())
+        assertStatus(GrpcStatusCode.UNAVAILABLE) { cover(book) }
+        assertEquals(before, a.dump() to b.dump())
+        assertEquals(settings, a.settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings)
+    }
+
+    @Test
+    fun cleansTheTextsOfTheOwner() = test {
+        owner.rename("\u202EKim\u0000 B.\u200B")
+        owner.setBooks { listOf(FakeBook(reviews = listOf("Line 1\r\n\u202ELine\u0007 2"))) }
+        b.catalog.padding = "\u2066\n<b>x</b>"
+        val room = visit()
+        assertEquals("Kim B.", room.header().ownerDisplayName)
+        assertEquals("Kim B.", ann.view().friends.single().displayName)
+        assertEquals("Line 1\nLine 2", room.items().single().reads.single().review)
+        assertEquals("Title <b>x</b>", room.items().single().edition.title)
+    }
+
+    /** All rows of the service. The documents of other instances have their own times, and a visit doesn't change them. */
+    private fun TestFederation.dump(): String {
+        val tables = select("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public' ORDER BY 1") { it.getString(1) }
+        return tables.filter { it != "flyway_schema_history" }.joinToString("\n") { table ->
+            val rows = select("SELECT to_jsonb(t) - 'loaded_at' - 'load_at' - 'load_failures' AS row FROM \"$table\" t") { it.getString(1) }
+            "$table: ${rows.sorted()}"
+        }
+    }
+
+    private fun TestFederation.friendshipRows() = select("SELECT to_jsonb(t) FROM friendship t") { it.getString(1) }
+}
+
+internal fun List<ReadFriendLibraryResponse.Part>.header(): SharedLibraryHeader =
+    assertIs<ReadFriendLibraryResponse.Part.Header>(first()).value
+
+internal fun List<ReadFriendLibraryResponse.Part>.items() =
+    filterIsInstance<ReadFriendLibraryResponse.Part.Batch>().flatMap { it.value.items }
+
+internal fun List<ReadFriendLibraryResponse.Part>.closed(): RoomClosedReason? =
+    (last() as? ReadFriendLibraryResponse.Part.Closed)?.value?.reason
+
+internal fun chunk(bytes: ByteArray) = ReadSharedCoverResponse { part = ReadSharedCoverResponse.Part.Chunk(ByteString(bytes)) }

@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.federation.friends.OtherInstances
 import io.github.mr3zee.artlibrary.federation.grpc.FriendsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.InstanceSettingsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryAccounts
+import io.github.mr3zee.artlibrary.federation.grpc.MAX_COVERS_PER_ACCOUNT
 import io.github.mr3zee.artlibrary.federation.grpc.MAX_VISITS_PER_ACCOUNT
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
 import io.github.mr3zee.artlibrary.federation.grpc.Places
@@ -34,10 +35,12 @@ import io.github.mr3zee.artlibrary.federation.peers.KnownPeers
 import io.github.mr3zee.artlibrary.federation.remote.Delivery
 import io.github.mr3zee.artlibrary.federation.remote.FriendshipAuthorization
 import io.github.mr3zee.artlibrary.federation.remote.FriendshipServiceImpl
+import io.github.mr3zee.artlibrary.federation.remote.InstanceConnections
 import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.remote.InstanceServiceImpl
 import io.github.mr3zee.artlibrary.federation.remote.PublicNetwork
 import io.github.mr3zee.artlibrary.federation.remote.ReceivedMessages
+import io.github.mr3zee.artlibrary.federation.remote.RemoteVisits
 import io.github.mr3zee.artlibrary.federation.remote.SharedLibraryServiceImpl
 import io.github.mr3zee.artlibrary.federation.v1.FriendshipService
 import io.github.mr3zee.artlibrary.federation.v1.InstanceService
@@ -127,9 +130,10 @@ internal fun startFederation(
                 clock,
             )
             val visits = VisitServiceImpl(
-                friends, libraries,
+                friends, libraries, contact?.visits,
                 Places(MAX_VISITS_PER_ACCOUNT, config.visitMaxWait, ::tooManyVisits),
                 VisitMemory(config.visitMemoryMib, maxWait = config.visitMaxWait, onBusy = ::tooManyVisits),
+                coverPlaces = Places(MAX_COVERS_PER_ACCOUNT, config.visitMaxWait, ::tooManyVisits),
             )
             registerService<FriendsService> { FriendsServiceImpl(friends, instance.domain) }
             registerService<VisitService> { visits }
@@ -178,10 +182,13 @@ internal class InstanceContact private constructor(
         messages, libraries,
         VisitMemory(SENT_MEMORY_MIB, SENT_MEMORY_MIB_OF_OWNER, config.visitMaxWait) { throw FederationException(FederationError.RATE_LIMITED) },
     )
+    private val connections = InstanceConnections()
+    private val calls = network.createCalls(RequestSigner(domain) { keys.current }, connections)
     val delivery = Delivery(
-        database, accounts, instance, peers, network.createCalls(RequestSigner(domain) { keys.current }), clock,
+        database, accounts, instance, peers, calls, clock,
         options.random, load = if (options.hasLoadLimit) loads::loadForUser else network.createLoader()::load,
     )
+    val visits = RemoteVisits(database, accounts, instance, calls, clock, delivery::loadAfterFailure)
     private var server: GrpcServer? = null
     val port: Int? get() = server?.port
 
@@ -206,7 +213,7 @@ internal class InstanceContact private constructor(
         }
         this.server = server
         log.info("The instance {} listens for other instances on {}:{}", domain, config.externalHost, server.port)
-        return AutoCloseable { closeAll(listOf(loads, AutoCloseable { stop(server) })) }
+        return AutoCloseable { closeAll(listOf(loads, connections, AutoCloseable { stop(server) })) }
     }
 
     private fun stop(server: GrpcServer) = runBlocking {
@@ -220,6 +227,7 @@ internal class InstanceContact private constructor(
         // A slow instance keeps its own run busy, and the next runs skip it.
         jobs.repeat("Messages to other instances", 5.seconds, onNewMessage, canOverlap = true) { delivery.run() }
         jobs.repeat("Own addresses", 1.minutes) { network.refreshOwnAddresses() }
+        jobs.repeat("Unused connections", 1.minutes) { connections.closeUnused() }
         jobs.repeat("Key rotation", 1.minutes) { checkRotation() }
     }
 

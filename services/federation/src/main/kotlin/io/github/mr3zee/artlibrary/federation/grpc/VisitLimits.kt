@@ -18,6 +18,9 @@ internal const val START_BYTES = MAX_ROOM_BYTES
 /** The visits of one account at the same time, for example in two tabs. */
 internal const val MAX_VISITS_PER_ACCOUNT = 2
 
+/** The covers of friends on other instances for one account at the same time. The service holds each one completely. */
+internal const val MAX_COVERS_PER_ACCOUNT = 6
+
 /** One pool for each key. A pool disappears with its last user. */
 private class Pools<Pool : Any>(private val create: () -> Pool) {
     private class Entry<Pool>(val pool: Pool) {

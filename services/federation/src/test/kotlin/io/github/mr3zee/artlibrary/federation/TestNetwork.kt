@@ -14,11 +14,16 @@ import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.remote.Caller
 import io.github.mr3zee.artlibrary.federation.remote.Destination
 import io.github.mr3zee.artlibrary.federation.remote.InstanceCalls
+import io.github.mr3zee.artlibrary.federation.remote.InstanceConnections
 import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.v1.ConfirmFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.ConfirmFriendshipResponse
 import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesResponse
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverResponse
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import java.util.concurrent.ConcurrentHashMap
@@ -26,9 +31,13 @@ import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.GrpcStatusException
+import kotlinx.rpc.grpc.statusCode
 
 internal fun domain(text: String): FederationDomain = checkNotNull(FederationDomain.parse(text)) { text }
 
@@ -72,6 +81,10 @@ internal class TestNetwork {
     /** Runs after the handler of the receiver and before the caller gets the answer. */
     var beforeAnswer: suspend (SentCall) -> Unit = {}
 
+    /** A hostile instance signs any answer to a visit. The service still builds the real one first. */
+    var changeLibrary: suspend (List<ReadSharedLibraryResponse>) -> List<ReadSharedLibraryResponse> = { it }
+    var changeCover: suspend (List<ReadSharedCoverResponse>) -> List<ReadSharedCoverResponse> = { it }
+
     private val late = mutableListOf<suspend () -> Unit>()
 
     /** The requests that are still on their way arrive in any order. A signature is valid for 5 minutes, so they can't be older. */
@@ -93,7 +106,7 @@ internal class TestNetwork {
         override fun createLoader() = DocumentLoader { load(own, it.toString()) }
         override suspend fun loadOwnDocument(domain: FederationDomain) =
             if (own in withoutWayToItself) DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) else load(own, domain.toString())
-        override fun createCalls(signer: RequestSigner) = Calls(own)
+        override fun createCalls(signer: RequestSigner, connections: InstanceConnections) = Calls(own)
         override suspend fun refreshOwnAddresses() = true
     }
 
@@ -118,6 +131,12 @@ internal class TestNetwork {
 
         override suspend fun endFriendship(to: Destination, request: EndFriendshipRequest) =
             call(to, request) { receiver, caller -> receiver.contact.messages.end(caller, request) }
+
+        override suspend fun readSharedLibrary(to: Destination, request: ReadSharedLibraryRequest): List<ReadSharedLibraryResponse> =
+            call(to, request) { receiver, caller -> changeLibrary(receiver.contact.sharedLibraries.readLibrary(caller, request).toList()) }
+
+        override suspend fun readSharedCover(to: Destination, request: ReadSharedCoverRequest): List<ReadSharedCoverResponse> =
+            call(to, request) { receiver, caller -> changeCover(receiver.contact.sharedLibraries.readCover(caller, request).toList()) }
 
         private suspend fun <T> call(to: Destination, request: Any?, handle: suspend (TestFederation, Caller) -> T): T {
             val sent = SentCall(own, to.domain.toString(), request, to.endpoints.map { "${it.host}:${it.port}" }).also { calls += it }
@@ -150,6 +169,8 @@ internal class TestNetwork {
             handle(receiver, Caller(domain(from), known))
         } catch (e: FederationException) {
             throw e.toFailure()
+        } catch (e: GrpcStatusException) {
+            throw CallFailure(isSigned = true, e.status.statusCode)
         }
     }
 
@@ -177,7 +198,10 @@ internal fun FederationException.toFailure(): CallFailure {
         FederationError.INSTANCE_NOT_ALLOWED -> GrpcStatusCode.PERMISSION_DENIED to FederationReason.INSTANCE_NOT_ALLOWED
         FederationError.RATE_LIMITED -> GrpcStatusCode.RESOURCE_EXHAUSTED to FederationReason.RATE_LIMITED
         FederationError.INVALID_ARGUMENT -> GrpcStatusCode.INVALID_ARGUMENT to null
-        else -> error("$error isn't an answer to these calls")
+        FederationError.NO_COVER -> GrpcStatusCode.NOT_FOUND to FederationReason.NO_COVER
+        FederationError.LIBRARY_TOO_LARGE -> GrpcStatusCode.RESOURCE_EXHAUSTED to FederationReason.LIBRARY_TOO_LARGE
+        FederationError.ABORTED -> GrpcStatusCode.ABORTED to null
+        FederationError.UNAVAILABLE -> GrpcStatusCode.UNAVAILABLE to null
     }
     return CallFailure(isSigned = true, code, reason, retryAfter)
 }
@@ -295,6 +319,37 @@ internal class Stranger(private val app: TestFederation, val domain: String, var
 
     suspend fun read(id: Uuid, from: String = "eve") = send {
         app.contact.messages.authorizeRead(caller, ByteString(id.toByteArray()), from)
+    }
+
+    fun library(id: Uuid, from: String = "eve", version: ByteString? = null): Flow<ReadSharedLibraryResponse> =
+        app.contact.sharedLibraries.readLibrary(caller, ReadSharedLibraryRequest {
+            friendshipId = ByteString(id.toByteArray())
+            readerUserName = from
+            version?.let { knownVersion = it }
+        })
+
+    fun cover(id: Uuid, item: String, from: String = "eve"): Flow<ReadSharedCoverResponse> =
+        app.contact.sharedLibraries.readCover(caller, ReadSharedCoverRequest {
+            friendshipId = ByteString(id.toByteArray())
+            readerUserName = from
+            itemId = item
+        })
+
+    /** Returns the error of the answer, or the number of its messages. */
+    suspend fun outcome(answer: Flow<*>): String {
+        var messages = 0
+        return send { answer.collect { messages++ } }?.name ?: "$messages messages"
+    }
+
+    /** The stranger is a friend of [person] after this. Returns the ID of the friendship. */
+    suspend fun befriend(person: Person, from: String = "eve"): Uuid {
+        introduce()
+        val id = Uuid.random()
+        request(person.name, id, from)
+        app.contact.messages.handleInbox()
+        person.acceptFrom(from)
+        read(id, from)
+        return id
     }
 }
 

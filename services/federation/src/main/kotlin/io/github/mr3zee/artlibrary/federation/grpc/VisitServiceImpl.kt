@@ -10,6 +10,9 @@ import io.github.mr3zee.artlibrary.federation.grpc.SnapshotState
 import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
 import io.github.mr3zee.artlibrary.federation.grpc.toShared
 import io.github.mr3zee.artlibrary.federation.grpc.unchangedHeader
+import io.github.mr3zee.artlibrary.federation.parseId
+import io.github.mr3zee.artlibrary.federation.remote.RemoteRoom
+import io.github.mr3zee.artlibrary.federation.remote.RemoteVisits
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
@@ -26,6 +29,8 @@ import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
@@ -36,20 +41,33 @@ import kotlinx.rpc.grpc.asException
 /** The gateway waits this time for a visit. */
 private val VISIT_TIME_LIMIT = 32.seconds
 
+/** The time for the answer of another instance. The rest is for the messages to the gateway. */
+private val REMOTE_TIME_LIMIT = 30.seconds
+
+/** The gateway waits 17 seconds for a cover. */
+private val REMOTE_COVER_TIME_LIMIT = 15.seconds
+
 /** The number of tries to get a room that is still current when the first message leaves. */
 private const val MAX_TRIES = 3
 
-/** The rooms of friends. No function logs who visits whom, or writes it to the database (P-049). */
+/**
+ * The rooms of friends. No function logs who visits whom, or writes it to the database (P-049).
+ *
+ * @param remote the friends on other instances, or `null` for an instance without a domain
+ */
 internal class VisitServiceImpl(
     private val friends: Friends,
     private val libraries: OwnLibraries,
+    private val remote: RemoteVisits?,
     private val places: Places,
     private val memory: VisitMemory,
+    private val coverPlaces: Places,
 ) : VisitService {
     override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow {
+        val start = TimeSource.Monotonic.markNow()
         // The limit is for a slow reader too: the visit holds its memory until the last message leaves.
         val reason = withTimeout(VISIT_TIME_LIMIT) {
-            places.withPlaceOf(message.accountId) { sendRoom(message) }
+            places.withPlaceOf(message.accountId) { sendRoom(message, start) }
         }
         if (reason != null) {
             emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Closed(RoomClosed { this.reason = reason }) })
@@ -57,9 +75,12 @@ internal class VisitServiceImpl(
     }
 
     /** Returns the reason when the room is closed, or `null` after the complete room. */
-    private suspend fun FlowCollector<ReadFriendLibraryResponse>.sendRoom(message: ReadFriendLibraryRequest): RoomClosedReason? {
+    private suspend fun FlowCollector<ReadFriendLibraryResponse>.sendRoom(
+        message: ReadFriendLibraryRequest,
+        start: TimeMark,
+    ): RoomClosedReason? {
         repeat(MAX_TRIES) {
-            val friend = friends.visitedFriend(message.accountId, message.friendId) ?: return RoomClosedReason.NOT_FRIENDS
+            val friend = friends.visitedFriend(message.accountId, message.friendId) ?: return sendRemoteRoom(message, start)
             // The size isn't known before the read, so the visit reserves the memory of a large room.
             when (val end = memory.reserve(message.accountId) { reservation -> sendRoom(friend, message, reservation) }) {
                 VisitEnd.Complete -> return null
@@ -116,6 +137,43 @@ internal class VisitServiceImpl(
         return VisitEnd.Complete
     }
 
+    private suspend fun FlowCollector<ReadFriendLibraryResponse>.sendRemoteRoom(
+        message: ReadFriendLibraryRequest,
+        start: TimeMark,
+    ): RoomClosedReason? {
+        if (remote == null) return RoomClosedReason.NOT_FRIENDS
+        val account = parseId(message.accountId) ?: return RoomClosedReason.NOT_FRIENDS
+        val friendId = parseId(message.friendId) ?: return RoomClosedReason.NOT_FRIENDS
+        val knownVersion = if (message.presence.hasKnownVersion) message.knownVersion.takeIf { it.size == VERSION_BYTES } else null
+        // The visit holds none of the common memory during the call. Otherwise slow instances could stop all visits.
+        val visit = when (val visit = remote.read(account, friendId, knownVersion, REMOTE_TIME_LIMIT - start.elapsedNow())) {
+            is RemoteVisits.Visit.Closed -> return visit.reason
+            is RemoteVisits.Visit.Open -> visit
+        }
+        suspend fun findReasonToClose() = (remote.access(account, friendId) as? RemoteVisits.Access.Closed)?.reason
+        when (val room = visit.room) {
+            is RemoteRoom.Unchanged -> {
+                findReasonToClose()?.let { return it }
+                emit(headerMessage(unchangedHeader(room.version)))
+                findReasonToClose()?.let { return it }
+                remote.finish(account, visit.friend, displayName = null)
+            }
+
+            is RemoteRoom.Open -> memory.reserve(message.accountId, room.room.memoryBytes) {
+                findReasonToClose()?.let { return@reserve it }
+                emit(headerMessage(room.room.header))
+                for (batch in room.room.batches) {
+                    findReasonToClose()?.let { return@reserve it }
+                    emit(batchMessage(batch))
+                }
+                findReasonToClose()?.let { return@reserve it }
+                remote.finish(account, visit.friend, room.room.header.ownerDisplayName)
+                null
+            }?.let { return it }
+        }
+        return null
+    }
+
     private fun headerMessage(header: SharedLibraryHeader) =
         ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Header(header) }
 
@@ -123,9 +181,10 @@ internal class VisitServiceImpl(
         ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Batch(batch) }
 
     override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = flow {
-        val friend = friends.visitedFriend(message.accountId, message.friendId) ?: noCover()
-        val key = libraries.findCover(friend.ownerId, message.itemId) ?: noCover()
+        val friend = friends.visitedFriend(message.accountId, message.friendId)
         val size = if (message.presence.hasSize) message.size else SharedCoverSize.LARGE
+        if (friend == null) return@flow sendRemoteCover(message, size)
+        val key = libraries.findCover(friend.ownerId, message.itemId) ?: noCover()
         libraries.readCover(key, size, ::noCover).collect { answer ->
             val isVisible = libraries.isVisible(friend.ownerId, message.itemId) &&
                 friends.visitedFriend(message.accountId, message.friendId) != null
@@ -141,6 +200,29 @@ internal class VisitServiceImpl(
                 }
 
                 null -> Unit
+            }
+        }
+    }
+
+    private suspend fun FlowCollector<ReadFriendCoverResponse>.sendRemoteCover(message: ReadFriendCoverRequest, size: SharedCoverSize) {
+        if (remote == null) noCover()
+        val account = parseId(message.accountId) ?: noCover()
+        val friendId = parseId(message.friendId) ?: noCover()
+        coverPlaces.withPlaceOf(message.accountId) {
+            val cover = when (val visit = remote.readCover(account, friendId, message.itemId, size, REMOTE_COVER_TIME_LIMIT)) {
+                RemoteVisits.CoverVisit.NoCover -> noCover()
+                RemoteVisits.CoverVisit.Paused -> throw GrpcStatusCode.FAILED_PRECONDITION.asException("The friendship is paused.")
+                RemoteVisits.CoverVisit.Offline -> throw GrpcStatusCode.UNAVAILABLE.asException("The other instance gave no valid answer.")
+                is RemoteVisits.CoverVisit.Open -> visit.cover
+            }
+            memory.reserve(message.accountId, cover.size) {
+                emit(ReadFriendCoverResponse { part = ReadFriendCoverResponse.Part.Header(cover.header) })
+                for (chunk in cover.chunks()) {
+                    if (remote.access(account, friendId) !is RemoteVisits.Access.Open) {
+                        throw GrpcStatusCode.ABORTED.asException("The cover isn't available any more.")
+                    }
+                    emit(ReadFriendCoverResponse { part = ReadFriendCoverResponse.Part.Chunk(chunk) })
+                }
             }
         }
     }

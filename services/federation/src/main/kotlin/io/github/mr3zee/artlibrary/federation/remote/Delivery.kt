@@ -107,7 +107,7 @@ internal class Delivery(
     }
 
     /** After a call without a signed answer: the instance can have another key or another endpoint. */
-    private suspend fun loadAfterFailure(domain: FederationDomain) {
+    suspend fun loadAfterFailure(domain: FederationDomain) {
         val loadedAt = peer(domain)?.loadedAt
         if (loadedAt == null || clock.nowInMicros() - loadedAt >= LEAST_LOAD_GAP) loadDocument(domain)
     }

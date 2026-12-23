@@ -10,18 +10,19 @@ import io.github.mr3zee.artlibrary.common.federation.TestAddresses
 import io.github.mr3zee.artlibrary.common.federation.TestTlsCertificate
 import io.github.mr3zee.artlibrary.common.federation.TestTlsProxy
 import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
+import io.github.mr3zee.artlibrary.federation.remote.InstanceConnections
 import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.remote.SignedInstanceCalls
 import io.github.mr3zee.artlibrary.friends.v1.Friends
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /** Two real services with TLS, signatures, the document of each domain, and the jobs of the service. Only the addresses are special. */
 internal class TlsInstances(private val domains: List<String> = listOf("a.example", "b.example")) {
@@ -64,12 +65,16 @@ internal class TlsInstances(private val domains: List<String> = listOf("a.exampl
         private val loader = addresses.createLoader { instances.getValue(it.toString()).documentPort }
         override fun createLoader() = loader
         override suspend fun loadOwnDocument(domain: FederationDomain): DocumentLoad = loader.load(domain)
-        override fun createCalls(signer: RequestSigner) = calls(signer, telemetry)
+        override fun createCalls(signer: RequestSigner, connections: InstanceConnections) = calls(signer, telemetry, connections)
         override suspend fun refreshOwnAddresses() = true
     }
 
-    fun calls(signer: RequestSigner, telemetry: OpenTelemetry = OpenTelemetry.noop()) = SignedInstanceCalls(
-        signer, addresses.resolver, FederationClients(telemetry, certificates.values.map { it.certificate }),
+    fun calls(
+        signer: RequestSigner,
+        telemetry: OpenTelemetry = OpenTelemetry.noop(),
+        connections: InstanceConnections = InstanceConnections(),
+    ) = SignedInstanceCalls(
+        signer, addresses.resolver, FederationClients(telemetry, certificates.values.map { it.certificate }), connections,
     )
 }
 
