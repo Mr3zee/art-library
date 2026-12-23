@@ -1,0 +1,92 @@
+import { BufferGeometry, CatmullRomCurve3, ExtrudeGeometry, Matrix4, Mesh, Path, PlaneGeometry, Shape, SphereGeometry, TubeGeometry, Vector3 } from 'three'
+import type { Materials } from '../materials/materials.ts'
+import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import type { PaperParts } from './PaperLayer.tsx'
+
+const THICKNESS = 0.5
+const CORNER = 2.2
+const HOLE = { radius: 2.7, up: 7 }
+
+/** @param tabs the left edge and the width of each tab on the upper edge, from the middle of the card */
+function outline(width: number, height: number, tabs: readonly (readonly [number, number])[], tabHeight: number): Shape {
+  const [right, top] = [width / 2, height / 2]
+  const shape = new Shape()
+  shape.moveTo(-right + CORNER, -top)
+  shape.lineTo(right - CORNER, -top)
+  shape.quadraticCurveTo(right, -top, right, -top + CORNER)
+  shape.lineTo(right, top - CORNER)
+  shape.quadraticCurveTo(right, top, right - CORNER, top)
+  for (const [left, wide] of [...tabs].reverse()) {
+    shape.lineTo(left + wide, top)
+    shape.lineTo(left + wide - 2.4, top + tabHeight - 1.6)
+    shape.quadraticCurveTo(left + wide - 2.8, top + tabHeight, left + wide - 4.6, top + tabHeight)
+    shape.lineTo(left + 4.6, top + tabHeight)
+    shape.quadraticCurveTo(left + 2.8, top + tabHeight, left + 2.4, top + tabHeight - 1.6)
+    shape.lineTo(left, top)
+  }
+  shape.lineTo(-right + CORNER, top)
+  shape.quadraticCurveTo(-right, top, -right, top - CORNER)
+  shape.lineTo(-right, -top + CORNER)
+  shape.quadraticCurveTo(-right, -top, -right + CORNER, -top)
+  const hole = new Path()
+  hole.absarc(0, -top + HOLE.up, HOLE.radius, 0, Math.PI * 2, true)
+  shape.holes.push(hole)
+  return shape
+}
+
+interface CardShape {
+  width: number
+  height: number
+  tabs?: readonly (readonly [number, number])[]
+  tabHeight?: number
+  tilt: number
+  /** Without the thread. */
+  isPlain?: boolean
+}
+
+/** An index card with its thickness and its hole for the rod of the drawer. The middle is at the origin. */
+export class CardSheet {
+  readonly parts: PaperParts
+  private readonly height: number
+  private readonly line: Mesh
+
+  constructor(materials: Materials, { width, height, tabs = [], tabHeight = 0, tilt, isPlain = false }: CardShape) {
+    this.height = height
+    const isGuide = tabs.length > 0
+    const solid = new SolidBuilder()
+    const card = new ExtrudeGeometry(outline(width, height, tabs, tabHeight), { depth: THICKNESS, bevelEnabled: true, bevelThickness: 0.08, bevelSize: 0.08, bevelSegments: 1, curveSegments: 10 })
+    // The builder gives the paper the size of its grain.
+    const uv = card.getAttribute('uv')
+    for (let index = 0; index < uv.count; index++) uv.setXY(index, uv.getX(index) / 24, uv.getY(index) / 24)
+    solid.add(card, new Matrix4().makeTranslation(0, 0, -THICKNESS), isGuide ? 0.94 : 1, 3)
+    card.dispose()
+    const sheet = new Mesh(solid.build(), isGuide ? materials.slip : materials.indexCard)
+    sheet.castShadow = sheet.receiveShadow = true
+    const under = new Mesh(new PlaneGeometry(width + 7, height + 7).translate(0.6, -1.6, -THICKNESS - 0.3), materials.shade)
+    const knot = new Mesh(new SphereGeometry(0.95, 10, 8).translate(0.1, -height / 2 + HOLE.up + 1.6, 0.4), materials.twine)
+    this.line = new Mesh(new BufferGeometry(), materials.twine)
+    const parts = isGuide || isPlain ? [under, sheet] : [under, sheet, knot, this.line]
+    this.parts = {
+      parts,
+      tilt,
+      dispose: () => {
+        for (const { geometry } of parts) geometry.dispose()
+      },
+    }
+  }
+
+  /** A thread goes from the hole into the drawer. @param x the place of the drawer below the card, from the middle of the card */
+  setThread(x: number) {
+    const bottom = -this.height / 2
+    const line = new CatmullRomCurve3([
+      new Vector3(0, bottom + HOLE.up + 1.4, -0.4),
+      new Vector3(0.2, bottom + HOLE.up + 0.4, 0.7),
+      new Vector3(x * 0.45, bottom + HOLE.up * 0.5, 0.8),
+      new Vector3(x * 0.92, bottom + 0.4, 0.9),
+      new Vector3(x, bottom - 4, 1.6),
+      new Vector3(x + 0.6, bottom - 10, 2.6),
+    ])
+    this.line.geometry.dispose()
+    this.line.geometry = new TubeGeometry(line, 40, 0.42, 6)
+  }
+}

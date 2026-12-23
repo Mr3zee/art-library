@@ -130,7 +130,7 @@ test('the private note is written, changed, crossed out, and taken back, on a sh
     await field.fill('')
     await book.getByRole('button', { name: 'Write it down' }).click()
     await expect(slip(page)).toContainText('The private note is erased.')
-    await slip(page).getByRole('button', { name: 'Let it go' }).click()
+    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
     await expect(line).toHaveCount(0)
     await expectSound(page)
     await page.keyboard.press('Escape')
