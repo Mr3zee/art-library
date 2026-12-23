@@ -434,7 +434,8 @@ export class Engine {
 
   /** The books of a list come out of this drawer, or `null` when none come. The view follows them until the user moves it. */
   expectList(drawer: number | null) {
-    this.followed = null
+    // The last books leave the drawer after the end of the list. The user can still be at other shelves then.
+    if (drawer !== null) this.followed = null
     this.field.expectList(drawer === null ? null : this.objects.drawers.spaceOf(drawer))
   }
 
