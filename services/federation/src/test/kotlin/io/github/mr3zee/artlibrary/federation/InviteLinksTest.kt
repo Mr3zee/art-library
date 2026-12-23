@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.federation.friends.FriendStore
 import io.github.mr3zee.artlibrary.federation.friends.InviteCodes
+import io.github.mr3zee.artlibrary.federation.remote.Outbox
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleRequest
 import io.github.mr3zee.artlibrary.friends.v1.CreateInviteResponse
@@ -593,19 +594,21 @@ class InviteLinksTest {
         }
     }
 
-    /** The user cancels while the instance asks for the features of the other one. */
+    /**
+     * The instance asks for the features of the other one after it selected the message. The first call fails, because the other instance
+     * doesn't know the key. The user cancels during the second one.
+     */
     @Test
     fun aCanceledRequestDoesNotGoOut() = twoInstances {
         ann.use(kim.createInvite())
-        var isCanceled = false
+        var questions = 0
         network.beforeAnswer = { call ->
-            if (call.from == "a.example" && call.request == null && !isCanceled) {
-                isCanceled = true
+            if (call.from == "a.example" && call.request == null && ++questions == 2) {
                 ann.cancel(ann.view().sentRequests.single().id)
             }
         }
         settle()
-        assertTrue(isCanceled)
+        assertEquals(2, questions)
         assertEquals(0, network.calls.count { it.request is RequestFriendshipRequest })
     }
 
@@ -629,6 +632,17 @@ class InviteLinksTest {
         DriverManager.getConnection(config.jdbcUrl, config.user, config.password).use { connection ->
             connection.createStatement().use {
                 it.execute("INSERT INTO friend_invite VALUES (decode(repeat('07', 32), 'hex'), '$account', '${now + 3.days}')")
+                for ((name, failures) in listOf("new" to 0, "tried" to 2)) {
+                    val record = Uuid.random()
+                    it.execute(
+                        """
+                        INSERT INTO friendship (id, friendship_id, account_id, friend_user_name, friend_domain, state, is_own_request, is_canceled, started_at, expires_at)
+                        VALUES ('$record', '$record', '$account', '$name', 'b.example', 'SENT', true, false, '$now', '${now + 30.days}');
+                        INSERT INTO outbox (record_id, account_id, friend_user_name, friend_domain, kind, friendship_id, invite_proof, invite_key_id, next_try_at, failures, expires_at)
+                        VALUES ('$record', '$account', '$name', 'b.example', 'REQUEST', '$record', '\\x07', 'key', '$now', $failures, '${now + 30.days}')
+                        """,
+                    )
+                }
             }
         }
         ServiceDatabase.open("federation", config).use { database ->
@@ -636,6 +650,9 @@ class InviteLinksTest {
             assertEquals(Triple(now - 4.days, null, false), Triple(invite.createdAt, invite.hint, invite.isUsed))
             assertContentEquals(ByteArray(32) { 7 }, database.query { FriendStore.inviteKeys(account, now) }.single())
             assertTrue(database.write { FriendStore.revokeInvite(account, invite.id, now) })
+            // The earlier release checked the link before each try.
+            val messages = database.query { Outbox.messages("b.example", now) }
+            assertEquals(mapOf("new" to false, "tried" to true), messages.associate { it.to.userName to it.isTried })
         }
     }
 }
