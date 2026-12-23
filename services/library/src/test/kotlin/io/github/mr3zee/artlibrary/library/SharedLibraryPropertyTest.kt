@@ -8,6 +8,7 @@ import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
@@ -15,6 +16,9 @@ import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import org.junit.jupiter.api.AfterAll
+
+/** The private notes in the bytes of a message. */
+private val PRIVATE_NOTES_HEX = RandomOwner.PRIVATE_NOTES.encodeToByteArray().toHexString()
 
 /** The rules of "Hidden data" in `docs/federation.md`, on random libraries. A failure shows the seed. */
 class SharedLibraryPropertyTest {
@@ -120,6 +124,23 @@ class SharedLibraryPropertyTest {
         assertTrue(deleted > 10, "$deleted")
     }
 
+    /** The answers for a friend are the same bytes without the private notes of all items, also of the hidden ones. */
+    @Test
+    fun answerDoesNotShowPrivateNotes() = runBlocking {
+        var deleted = 0
+        for (seed in 1..10) with(owner("notes", seed)) {
+            repeat(80) { actions.act() }
+            val before = sharing.answers()
+            assertFalse(before.any { PRIVATE_NOTES_HEX in it.toByteArray().toHexString() }, "seed $seed")
+            for (item in calls.get().items.filter { it.presence.hasPrivateNotes }) {
+                calls.setPrivateNotes(item.id, null)
+                deleted++
+            }
+            assertEquals(before, sharing.answers(), "seed $seed")
+        }
+        assertTrue(deleted > 20, "$deleted")
+    }
+
     @Test
     fun versionChangesExactlyWhenTheVisibleLibraryChanges() = runBlocking {
         val counts = mutableMapOf<Pair<String, Boolean>, Int>()
@@ -149,6 +170,8 @@ class SharedLibraryPropertyTest {
         for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion")) {
             assertTrue(action to false in counts, action)
         }
+        // No friend sees the private notes, so this change never has another version.
+        assertTrue("private notes" to true in counts && "private notes" to false !in counts)
         for (action in listOf("move", "hide", "switch", "remove", "read", "opinion")) assertTrue(action to true in counts, action)
     }
 }

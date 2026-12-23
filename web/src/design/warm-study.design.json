@@ -218,6 +218,8 @@
     "motion.sweep": 1100,
     "motion.arrival": 900,
     "motion.lamp": 4200,
+    "motion.shutter": 900,
+    "motion.shutter-fast": 320,
     "motion.weight": 0.75,
     "motion.sign": 5200,
     "motion.tip": 10,

@@ -292,6 +292,9 @@ export const tokenSchema = {
   /** The time in which the books of the first load start to slide in. */
   'motion.arrival': number('ms', 0, 2500),
   'motion.lamp': number('ms', 800, 6000),
+  /** The shutter of the first picture rolls up. After a fast load, the same motion is shorter. */
+  'motion.shutter': number('ms', 500, 1500),
+  'motion.shutter-fast': number('ms', 250, 350),
   'motion.weight': number('ratio', 0, 1.5),
   'motion.sign': number('ms', 2000, 12000),
   'motion.tip': number('deg', 2, 20),

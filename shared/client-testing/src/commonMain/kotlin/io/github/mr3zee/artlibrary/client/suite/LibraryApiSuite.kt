@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.with
@@ -355,6 +356,46 @@ abstract class LibraryApiSuite : GatewaySuite() {
         for (request in wrong) assertError(400, ApiErrorCode.BAD_REQUEST) { library.setOpinion(item, request) }
         library.setOpinion(item, OpinionRequest(40, "ж".repeat(LibraryLimits.REVIEW_MAX_LENGTH))).applied()
         assertEquals(LibraryLimits.REVIEW_MAX_LENGTH, item(item).opinion?.review?.length)
+    }
+
+    @Test
+    fun setsChangesAndDeletesPrivateNotes() = test {
+        for (item in listOf(add(), add(cart))) {
+            val before = item(item)
+            library.setPrivateNotes(item, PrivateNotesRequest(" Lent to Bob.\nAsk in May. ")).applied()
+            assertEquals(before.copy(privateNotes = "Lent to Bob.\nAsk in May."), item(item))
+            for (empty in listOf(null, " \n")) {
+                library.setPrivateNotes(item, PrivateNotesRequest("Bob has it")).applied()
+                assertEquals("Bob has it", item(item).privateNotes)
+                library.setPrivateNotes(item, PrivateNotesRequest(empty)).applied()
+                assertEquals(before, item(item))
+            }
+        }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.setPrivateNotes("x", PrivateNotesRequest("Text")) }
+    }
+
+    @Test
+    fun aMoveKeepsThePrivateNotes() = test {
+        val item = add()
+        library.setPrivateNotes(item, PrivateNotesRequest("Mine")).applied()
+        for (place in listOf(cart, shelf())) {
+            move(item, place, index = 0)
+            assertEquals("Mine", item(item).privateNotes)
+        }
+        addRead(item, "2020")
+        library.setOpinion(item, OpinionRequest(16)).applied()
+        assertEquals("Mine", item(item).privateNotes)
+    }
+
+    @Test
+    fun rejectsWrongPrivateNotes() = test {
+        val item = add()
+        val longest = "ж".repeat(LibraryLimits.PRIVATE_NOTES_MAX_LENGTH)
+        library.setPrivateNotes(item, PrivateNotesRequest(longest)).applied()
+        for (wrong in listOf(longest + "ж", "a\u0000")) {
+            assertError(400, ApiErrorCode.BAD_REQUEST) { library.setPrivateNotes(item, PrivateNotesRequest(wrong)) }
+        }
+        assertEquals(longest, item(item).privateNotes)
     }
 
     @Test

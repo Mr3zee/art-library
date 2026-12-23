@@ -11,6 +11,7 @@ import type { Engine } from './Engine.ts'
 import { dateOrderOf } from './dates.ts'
 import { frameRoom } from './framing.ts'
 import { hasWebGl } from './hasWebGl.ts'
+import { useShutter } from './first/useShutter.ts'
 import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
 import { crateFront } from './objects/CrateObject.ts'
@@ -38,7 +39,6 @@ import { useDesk } from './useDesk.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
 import { useLabels } from './useLabels.ts'
-import { useNightPicture } from './useNightPicture.ts'
 import { useNotices } from './useNotices.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
@@ -126,8 +126,11 @@ export default function World() {
     })
   }, [])
   const [isShown, setIsShown] = useState(false)
-  useNightPicture(isShown || !canDraw)
   const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
+  const { isOpen, isLifted } = useShutter({
+    engine, hasScene: canDraw && !isLost, isShown, hasFonts,
+    isSessionKnown: card.phase !== 'UNKNOWN', hasLibrary: view.isLoaded, isWithoutBooks: isOut || !!view.failure,
+  })
 
   // The state goes to the engine before the browser draws. The order matters: the pictures need the density.
   useLayoutEffect(() => {
@@ -312,6 +315,7 @@ export default function World() {
     focus.keepInView()
   }
   useKeys((key) => {
+    if (!isOpen) return false
     if (key === 'Escape') return escape()
     if (shown || isAtDesk) return false
     // The pointer carries its book itself. The page keys then move the boards under it.
@@ -340,10 +344,10 @@ export default function World() {
   const spread = shown && hasScene ? spreadOf(shown, screen.width, screen.height) : null
   if (spread && shown) slipPlace.bookRight = spread.x + pagesOf(shown).width * spread.scale
   return (
-    <main className="world" ref={world} tabIndex={-1}>
+    <main className="world" ref={world} tabIndex={-1} inert={!isOpen}>
       <h1 className="visually-hidden">Art Library</h1>
       <p className="visually-hidden" aria-live="polite">
-        <span key={announcement.number}>{announcement.text}</span>
+        <span key={announcement.number}>{isLifted ? announcement.text : ''}</span>
       </p>
       {canDraw && (
         <Stage
@@ -381,7 +385,7 @@ export default function World() {
           engine?.focusItem(name)
         }}
       />
-      <ReaderCard engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
+      <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
       {shownView && shown && (
         <Page

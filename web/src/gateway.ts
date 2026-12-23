@@ -18,11 +18,13 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
  * - `?signedOut=1` starts at the front desk, without a session.
  * - `?firstRun=1` is a library without accounts.
  * - `?registration=INVITE` or `CLOSED` limits who can register.
+ * - `?http=1` asks the server of the page, and has no demo data. A test gives the answers.
  */
 function createDemoGateway(): Gateway {
   const address = new URLSearchParams(window.location.search)
   const books = Number(address.get('books'))
   const mode = address.get('registration') ?? ''
+  if (address.has('http')) return getHttpGateway()
   return createInMemoryGateway(
     DEMO_DELAY_MS,
     !address.has('signedOut'),

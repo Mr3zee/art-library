@@ -1,5 +1,6 @@
 plugins {
     id("artlibrary.service")
+    id("artlibrary.docker-tests")
     `java-test-fixtures`
 }
 

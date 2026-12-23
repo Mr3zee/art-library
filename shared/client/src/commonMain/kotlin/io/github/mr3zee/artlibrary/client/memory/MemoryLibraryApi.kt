@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -34,6 +35,7 @@ import io.github.mr3zee.artlibrary.domain.newestDateFirst
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
 import io.github.mr3zee.artlibrary.domain.validateIndex
+import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.domain.validateShelfName
 
@@ -118,6 +120,13 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         val item = session.library.item(itemId)
         item.checkInLibrary()
         session.apply(change(items = listOf(item.copy(opinion = opinion))))
+    }
+
+    override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest): LibraryChange = call {
+        val session = state.session()
+        val notes = validatePrivateNotes(request.text).orBadRequest().ifEmpty { null }
+        val item = session.library.item(itemId)
+        session.apply(change(items = listOf(item.copy(privateNotes = notes))))
     }
 
     override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse = call {

@@ -15,6 +15,7 @@ sealed interface Place {
  * @property reads the newest read is first
  * @property hidden no friend sees the item
  * @property opinion always `null` for an item on the cart
+ * @property privateNotes only the owner gets them
  */
 data class Item(
     val id: Uuid,
@@ -26,6 +27,7 @@ data class Item(
     val addedAt: Instant,
     val hidden: Boolean,
     val opinion: Opinion? = null,
+    val privateNotes: String? = null,
 )
 
 /** The rating and the review of a book that the user didn't finish. At least one of them isn't `null`. */

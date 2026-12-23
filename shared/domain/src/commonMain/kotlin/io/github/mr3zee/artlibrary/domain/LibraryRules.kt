@@ -5,6 +5,7 @@ object LibraryLimits {
     const val CUSTOM_STATUS_NAME_MAX_LENGTH = 30
     const val MAX_CUSTOM_STATUSES = 20
     const val REVIEW_MAX_LENGTH = 10_000
+    const val PRIVATE_NOTES_MAX_LENGTH = 10_000
 }
 
 /** The name of the shelf that each new account has. */
@@ -19,13 +20,20 @@ fun validateCustomStatusName(text: String): Validation<String> =
     validateLine("The status name", text, LibraryLimits.CUSTOM_STATUS_NAME_MAX_LENGTH)
 
 /** Trims the review and keeps its line breaks. The result is empty for a blank review, which means "not set". */
-fun validateReview(text: String?): Validation<String> {
+fun validateReview(text: String?): Validation<String> =
+    validateLongText("The review", text, LibraryLimits.REVIEW_MAX_LENGTH)
+
+/** Trims the notes and keeps their line breaks. The result is empty for blank notes, which means "not set". */
+fun validatePrivateNotes(text: String?): Validation<String> =
+    validateLongText("The private note", text, LibraryLimits.PRIVATE_NOTES_MAX_LENGTH)
+
+private fun validateLongText(name: String, text: String?, maxLength: Int): Validation<String> {
     val trimmed = optionalText(text).orEmpty()
     return when {
-        trimmed.length > LibraryLimits.REVIEW_MAX_LENGTH -> tooLong("The review", LibraryLimits.REVIEW_MAX_LENGTH)
+        trimmed.length > maxLength -> tooLong(name, maxLength)
         // Postgres doesn't store the character U+0000.
         trimmed.any { it.isISOControl() && it !in "\n\r\t" } ->
-            Validation.Invalid(ValidationError.WRONG_CHARACTER, "The review has a control character.")
+            Validation.Invalid(ValidationError.WRONG_CHARACTER, "$name has a control character.")
 
         else -> Validation.Valid(trimmed)
     }

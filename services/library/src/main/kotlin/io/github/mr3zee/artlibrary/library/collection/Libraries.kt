@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.domain.afterNewRead
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
 import io.github.mr3zee.artlibrary.domain.validateIndex
+import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.domain.validateShelfName
 import io.github.mr3zee.artlibrary.library.AccountTable
@@ -132,6 +133,16 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
                 it[opinionReview] = opinion?.review
             }
             changeOf(items = listOf(item.copy(opinion = opinion)))
+        }
+    }
+
+    /** @param text `null` or a blank text deletes the notes */
+    suspend fun setPrivateNotes(accountId: String, itemId: String, text: String?): LibraryChange {
+        val notes = validatePrivateNotes(text).orInvalid().ifEmpty { null }
+        return change(accountId) {
+            val item = item(itemId)
+            setPrivateNotes(item.id, notes)
+            changeOf(items = listOf(item.copy(privateNotes = notes)))
         }
     }
 

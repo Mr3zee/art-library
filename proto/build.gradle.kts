@@ -31,21 +31,21 @@ rpc {
 }
 
 val protoSources = layout.projectDirectory.dir("src/main/proto")
-val federationDescriptor = layout.buildDirectory.file("federation/descriptor.binpb")
+val contractDescriptor = layout.buildDirectory.file("contracts/descriptor.binpb")
 
-/** Compiles the federation contract into a descriptor for the contract test. */
-val describeFederationContract = tasks.register<Exec>("describeFederationContract") {
+/** Compiles all contracts into a descriptor for the contract tests. */
+val describeContracts = tasks.register<Exec>("describeContracts") {
     val buf = configurations.named("bufExecutable")
     inputs.files(buf).withPropertyName("buf").withNormalizer(ClasspathNormalizer::class)
     inputs.dir(protoSources).withPropertyName("protoSources").withPathSensitivity(PathSensitivity.RELATIVE)
-    outputs.file(federationDescriptor)
-    val output = federationDescriptor.get().asFile
+    outputs.file(contractDescriptor)
+    val output = contractDescriptor.get().asFile
     val sources = protoSources.asFile
     workingDir = sources
     doFirst {
         val file = buf.get().singleFile
         file.setExecutable(true)
-        commandLine(file.path, "build", sources.path, "--path", "$sources/artlibrary/federation", "-o", output.path)
+        commandLine(file.path, "build", sources.path, "-o", output.path)
     }
 }
 
@@ -54,10 +54,10 @@ val federationContract = configurations.consumable("federationContract")
 artifacts.add(federationContract.name, describeFederationContract.map { federationDescriptor.get() })
 
 tasks.test {
-    inputs.file(describeFederationContract.map { federationDescriptor.get() }).withPropertyName("federationDescriptor")
+    inputs.file(describeContracts.map { contractDescriptor.get() }).withPropertyName("contractDescriptor")
         .withPathSensitivity(PathSensitivity.NONE)
     inputs.dir(protoSources.dir("artlibrary/federation")).withPropertyName("federationSources")
         .withPathSensitivity(PathSensitivity.RELATIVE)
-    pathProperty("federation.descriptor", federationDescriptor.get().asFile)
+    pathProperty("contract.descriptor", contractDescriptor.get().asFile)
     pathProperty("federation.sources", protoSources.dir("artlibrary/federation/v1").asFile)
 }

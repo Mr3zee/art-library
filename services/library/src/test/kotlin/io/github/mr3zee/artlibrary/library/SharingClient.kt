@@ -94,6 +94,39 @@ class SharingCalls(private val service: SharingService, private val account: Str
         return Visit(outline, sharedLibrary(outline.outline, items), pages)
     }
 
+    /**
+     * The bytes of each answer that a friend's visit can depend on: the outline, all parts of the items, the item of each cover, and the
+     * settings. The counter is not in them, because it never leaves the instance.
+     */
+    @OptIn(ExperimentalRpcApi::class)
+    suspend fun answers(): List<ByteString> {
+        val outline = outline()
+        val parts = mutableListOf<GetSharedItemsResponse>()
+        val count = outline.outline.itemHashes.size / 16
+        while (parts.sumOf { it.items.size } < count || parts.lastOrNull()?.hasMoreReads == true) {
+            val last = parts.lastOrNull { it.items.isNotEmpty() }?.items?.last()
+            // The reads of the last item can be in several parts.
+            val reads = if (parts.lastOrNull()?.hasMoreReads == true) {
+                val own = parts.indexOfLast { it.items.isNotEmpty() }
+                last!!.reads.size + parts.drop(own + 1).sumOf { it.continuedReads.size }
+            } else null
+            parts += items(last?.id, reads)
+        }
+        val counter = counter()
+        assertEquals(setOf(counter), (parts.map { it.sharingCounter } + outline.sharingCounter).toSet())
+        return buildList {
+            add(ByteString(grpcMarshallerOf<SharedOutline>().encode(outline.outline).readByteArray()))
+            add(outline.version)
+            add(ByteString(grpcMarshallerOf<SharingSettings>().encode(settings()).readByteArray()))
+            for (part in parts) {
+                part.items.mapTo(this) { ByteString(grpcMarshallerOf<SharedItem>().encode(it).readByteArray()) }
+                part.continuedReads.mapTo(this) { ByteString(grpcMarshallerOf<SharedRead>().encode(it).readByteArray()) }
+                add(ByteString("${part.items.size} ${part.continuedReads.size} ${part.hasMoreReads} ${part.unknownItem}".encodeToByteArray()))
+                for (item in part.items) add(ByteString(edition(item.id).encodeToByteArray()))
+            }
+        }
+    }
+
     suspend fun edition(item: String): String = service.getSharedItem(GetSharedItemRequest {
         accountId = account
         itemId = item

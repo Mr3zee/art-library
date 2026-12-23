@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
-import { nightRoom } from './nightRoom.ts'
+import { firstPicture } from './firstPicture.ts'
 import { kotlinPackage } from './scripts/kotlinPackage.ts'
 
 /** The drawer of the desk shows the version (P-080). A build can give its own one. */
@@ -12,7 +12,7 @@ const gateway = process.env.GATEWAY_URL ?? 'http://127.0.0.1:8480'
 export default defineConfig({
   plugins: [
     react(),
-    nightRoom(),
+    firstPicture(),
     kotlinPackage(),
   ],
   // Three.js is large, and it is in its own file with the scene.

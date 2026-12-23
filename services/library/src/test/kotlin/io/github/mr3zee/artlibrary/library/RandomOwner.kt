@@ -37,7 +37,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
         val statuses = library.customStatuses.statuses
         val statusIndex = statuses.indices.randomOrNull(random)
         val status = statusIndex?.let { statuses[it].id }
-        return when (val action = random.nextInt(22)) {
+        return when (val action = random.nextInt(24)) {
             in 0..2 -> add(library)
             in 3..5 -> {
                 val place = if (item.reads.isEmpty() && !item.presence.hasOpinion) randomPlace(library) else shelfIndex
@@ -109,8 +109,18 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 shelfItem?.let { calls.setOpinion(items[it].id, opinion(values.ratingQuarters, values.review)) }
                 done("opinion", shelfItem, values)
             }
+            22, 23 -> {
+                val text = listOf(null, PRIVATE_NOTES, "$PRIVATE_NOTES 2").random(random)
+                calls.setPrivateNotes(item.id, text)
+                done("private notes", index, text)
+            }
             else -> error("$action")
         }
+    }
+
+    companion object {
+        /** A part of all private notes. */
+        const val PRIVATE_NOTES = "Canarynotes ж"
     }
 
     private fun done(name: String, vararg values: Any?): String {

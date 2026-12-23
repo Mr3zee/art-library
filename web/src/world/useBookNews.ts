@@ -15,7 +15,7 @@ export function useBookNews(view: OpenBookView, announce: (text: string) => void
   }, [view, latest])
 }
 
-function newsOf(before: OpenBookView, { book, entry, problem }: OpenBookView): string | null {
+function newsOf(before: OpenBookView, { book, entry, notesDraft, privateNotes, problem }: OpenBookView): string | null {
   const old = before.book
   if (!book || old?.itemId !== book.itemId || problem) return null
   if (before.entry?.isSaving && !entry) {
@@ -25,6 +25,7 @@ function newsOf(before: OpenBookView, { book, entry, problem }: OpenBookView): s
     const date = read?.date ? dateText(read.date) : read ? null : understoodDate
     return `The line ${date ? `of ${date}` : 'without a date'} is on the card.`
   }
+  if (before.notesDraft?.isSaving && !notesDraft && privateNotes) return 'The private note is on the card. Only you see it.'
   const [status, format] = [book.ribbon && statusName(book.ribbon), book.format]
   if (status !== (old.ribbon && statusName(old.ribbon))) return status ? `The ribbon is ${status} now.` : 'The book has no ribbon now.'
   if (format !== old.format) return format ? `The stamp says ${formatName(format)}.` : 'The stamp of the format is gone.'

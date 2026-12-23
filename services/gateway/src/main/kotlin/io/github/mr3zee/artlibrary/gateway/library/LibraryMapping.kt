@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -17,6 +18,7 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.validateIndex
+import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.library.v1.Item
@@ -59,6 +61,7 @@ internal fun Item.toApi() = LibraryItem(
     addedAt = addedAt.toInstant(),
     hidden = hidden,
     opinion = if (presence.hasOpinion) opinion.toApi() else null,
+    privateNotes = if (presence.hasPrivateNotes) privateNotes else null,
 )
 
 private fun ProtoOpinion.toApi() = Opinion(
@@ -160,3 +163,6 @@ internal fun OpinionRequest.toProto(): ProtoOpinion {
         if (validReview.isNotEmpty()) review = validReview
     }
 }
+
+/** Checks and normalizes the text. Returns `null` when the item has no notes after the request. */
+internal fun PrivateNotesRequest.toProto(): String? = validatePrivateNotes(text).orBadRequest().ifEmpty { null }
