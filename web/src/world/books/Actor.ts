@@ -57,6 +57,8 @@ interface Flight {
 }
 
 export interface RunningShuffle extends Shuffle {
+  /** The first lane for a single book in front of this group. */
+  lanes: number
   /** The time since the start, in seconds. */
   time: number
   waited: number
@@ -82,6 +84,8 @@ const HAND_YAW = -24 * RADIANS
 export const OUT_MM = 12
 /** The last millimeters on a board are a fall, when the board above leaves space for it. */
 const FALL_MM = 4
+/** In millimeters for one second. */
+const GIVE_WAY_SPEED = 1800
 /** A book that waits longer goes on, so no mistake can stop it forever. */
 const MAX_WAIT = 2.5
 /** The depth of a lane for a single book. A book in the hand swings, so it needs more than its own width. */
@@ -126,6 +130,10 @@ export class Actor {
   lane = 1
   /** A higher book that leans over this one leaves less space for a tip. */
   tipLimit = Infinity
+  /** The time of the book in the crate is over before it is in it. */
+  mustSink = false
+  /** The book makes room for one behind it, so it waits further out. */
+  isGivingWay = false
   /** A later action waits for an earlier one. */
   order = 0
   /** The width that the graphics card draws. A very wide book touches the back of the bookcase. */
@@ -274,6 +282,7 @@ export class Actor {
   private start(kind: FlightKind, legs: Leg[], delay = 0) {
     this.mode = 'flight'
     this.isCut = false
+    this.isGivingWay = false
     this.ride = null
     // A heavy book is slower.
     const slower = 0.85 + this.weight * tokens['motion.weight'] * 0.5
@@ -293,6 +302,7 @@ export class Actor {
 
   /** Sends the book from the hand or from the crate to its place. A new flight starts where the book is now. */
   drop(floor: number) {
+    this.mustSink = false
     const goal = this.goalAt(floor)
     this.start('drop', [
       ...(this.isAtCrate ? [{ name: 'lift', seconds: 0.26, gate: 'start' } as const] : []),
@@ -341,6 +351,11 @@ export class Actor {
   }
 
   sink(isFast = false) {
+    if (this.mode !== 'crate') {
+      this.mustSink = true
+      return
+    }
+    this.mustSink = false
     this.start('sink', [{ name: 'sink', seconds: (tokens['motion.sink'] / 1000) * (isFast ? 0.4 : 1) }])
   }
 
@@ -368,6 +383,16 @@ export class Actor {
   /** A book from the hand is in its lane in front of the shelf, so it can go on together with other books. */
   get isInFront(): boolean {
     return this.flight?.kind === 'drop' && !this.isRiding && !this.isGoingIn && this.isInLane
+  }
+
+  /** The book is in front of its gap and waits for it. */
+  get isWaitingForGap(): boolean {
+    return !this.isRiding && this.flight?.legs[0]?.name === 'in' && this.flight.from === null
+  }
+
+  /** The book must come out of its row, but it can't yet. */
+  get isBehind(): boolean {
+    return !this.isClear && (this.mode === 'hand' || this.flight?.legs[0]?.name === 'lane')
   }
 
   /** The book goes straight into its gap. */
@@ -411,7 +436,7 @@ export class Actor {
   }
 
   get isSinking(): boolean {
-    return this.flight?.kind === 'sink'
+    return this.flight?.kind === 'sink' || this.mustSink
   }
 
   /** The book stays on its board: it only tips, swings, or gets its cover. */
@@ -541,6 +566,7 @@ export class Actor {
       if (state !== 'open') {
         if (state === 'sleep') return 'asleep'
         flight.waited += seconds
+        if (this.isGivingWay) pose.z = Math.min(Math.max(pose.z, this.laneZ), pose.z + seconds * GIVE_WAY_SPEED)
         if (flight.waited < MAX_WAIT) return 'moving'
       }
       flight.from = { ...pose }
@@ -565,7 +591,8 @@ export class Actor {
     const { pose, stop, crate } = this
     const goal = this.goalAt(floor)
     const soft = smooth(0, 1, share)
-    const fall = Math.max(0, Math.min(FALL_MM, this.space - this.place.book.heightMm - 2))
+    // Beside a leaning book, there is no space for a fall.
+    const fall = this.tipLimit < Infinity ? 0 : Math.max(0, Math.min(FALL_MM, this.space - this.place.book.heightMm - 2))
     switch (name) {
       case 'lane':
         // The angles of the hand stay, because they need the space that the book has now.
@@ -575,7 +602,7 @@ export class Actor {
         Object.assign(stop, goal, { z: from.z, y: goal.y + fall })
         break
       case 'in':
-        Object.assign(pose, goal, { z: from.z + (goal.z - from.z) * soft, y: goal.y + fall * (1 - smooth(0.84, 1, share)) })
+        Object.assign(pose, goal, { z: from.z + (goal.z - from.z) * soft, y: goal.y + (from.y - goal.y) * (1 - smooth(0.84, 1, share)) })
         return
       case 'over':
         Object.assign(stop, crate, this.overCrate(this.crateTop), { z: from.z })

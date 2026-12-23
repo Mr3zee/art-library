@@ -929,7 +929,7 @@ Frames:
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
   The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
 
-Ways of the books (T-102):
+Ways of the books (P-089):
 
 - A solid thing never passes through another one. `scale/collisions.spec.ts` checks each frame of the motions.
 - A book comes straight out of its row, passes in a lane in front of the shelf, and goes straight into its gap.
@@ -938,6 +938,7 @@ Ways of the books (T-102):
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
   After three lanes, the next book waits in its row.
+- A book that waits in front of its gap goes a lane further out when another book must come out behind it.
 - `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.
 - A flying book has gates (`Gate` in `Actor.ts`). It goes into its gap only when the books beside the gap made room.
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed

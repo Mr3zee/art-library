@@ -40,10 +40,35 @@ const middleBook = async (page: Page, bay: number, offset = 0): Promise<Spot> =>
   return spot
 }
 
+/** Waits until the book in the hand came to the pointer. */
+const inPlace = (page: Page) =>
+  page.evaluate(async () => {
+    const start = performance.now()
+    for (let last = Infinity; performance.now() - start < 20_000; ) {
+      const held = window.room.books.find(({ mode }) => mode === 'hand')
+      const now = held ? held.x + held.y + held.z : Infinity
+      if (Math.abs(now - last) < 0.5) return
+      last = now
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    throw new Error('The book in the hand never stops.')
+  })
+
+/** Waits until a book is on its way. */
+const inFlight = (page: Page) => page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'flight'))
+
+/** Each book in the crate goes when its own time is over. */
+const emptyCrate = (page: Page) => expect.poll(() => page.evaluate(() => window.room.books.filter(({ mode }) => mode !== 'shelf').length), { timeout: 30_000 }).toBe(0)
+
+const resize = async (page: Page, width: number, height: number) => {
+  await page.setViewportSize({ width, height })
+  await page.waitForFunction((width) => window.innerWidth === width, width)
+}
+
 const drag = async (page: Page, from: { x: number; y: number }, to: { x: number; y: number }, steps = 14) => {
   await lift(page, from)
   await page.mouse.move(to.x, to.y, { steps })
-  await page.waitForTimeout(350)
+  await inPlace(page)
   await page.mouse.up()
 }
 
@@ -68,7 +93,7 @@ const tidyUp = async (page: Page, book: { x: number; y: number }, sort: number) 
   await page.mouse.down()
   await page.mouse.up()
   await page.waitForFunction((name) => window.room.object(name) !== null, `tag-${String(sort)}`)
-  await page.waitForTimeout(700)
+  await rest(page)
   await press(page, `tag-${String(sort)}`)
 }
 
@@ -88,7 +113,7 @@ for (const books of LIBRARIES) {
     const book = await middleBook(page, 1)
     await expectSolid(page, 'turn back on the way', async () => {
       await page.mouse.click(book.x, book.y)
-      await page.waitForTimeout(450)
+      await page.waitForFunction(() => (window.room.engine.pulled.solids.parts[0]?.object.matrixWorld.elements[14] ?? 0) > 60)
       await page.keyboard.press('Escape')
       await expect(page.getByRole('dialog')).toHaveCount(0)
     })
@@ -107,14 +132,14 @@ for (const books of LIBRARIES) {
       await lift(page, from)
       for (const x of [130, -100, 90, 0]) {
         await page.mouse.move(from.x + x, from.y + 6, { steps: 9 })
-        await page.waitForTimeout(140)
+        await inPlace(page)
       }
       await page.mouse.up()
     })
     await expectSolid(page, 'back to its place', async () => {
       await lift(page, await middleBook(page, 0))
       await page.mouse.move(700, 25, { steps: 12 })
-      await page.waitForTimeout(200)
+      await inPlace(page)
       await page.mouse.up()
     })
     const cart = await someBook(page, 'cart')
@@ -139,30 +164,28 @@ for (const books of LIBRARIES) {
   test(`4: the crate takes books and gives one back, ${size}`, async ({ page }) => {
     await open(page, books)
     await expectSolid(page, 'one book', async () => { await giveAway(page, await middleBook(page, 1)) })
-    await expectSolid(page, 'the time passes', () => page.waitForTimeout(9000))
+    await expectSolid(page, 'the time passes', () => emptyCrate(page))
     await expectSolid(page, 'five books', async () => {
       for (let count = 0; count < 5; count++) await giveAway(page, await thinBook(page))
     })
     await expectSolid(page, 'one comes back', () => press(page, 'crate'))
-    await expectSolid(page, 'the others go', () => page.waitForTimeout(9000))
-    expect(await page.evaluate(() => window.room.books.filter(({ mode }) => mode !== 'shelf').length)).toBe(0)
+    await expectSolid(page, 'the others go', () => emptyCrate(page))
   })
 
   test(`5: the papers of the open book, ${size}`, async ({ page }) => {
     await open(page, books)
     for (const [width, height] of [[1150, 650], [820, 600]] as const) {
-      await page.setViewportSize({ width, height })
-      // Firefox tells the page about its new size a little later.
-      await page.waitForTimeout(500)
+      await resize(page, width, height)
       await rest(page)
       const at = `${String(width)}x${String(height)}`
       const book = await openBook(page, (await middleBook(page, 0)).title)
       await expectSolid(page, `the form and the stamp ${at}`, async () => {
         await book.getByRole('button', { name: 'Write a line' }).click()
         await page.keyboard.type('2020')
-        await page.waitForTimeout(500)
+        await rest(page)
         await book.getByRole('button', { name: '8 of 10', exact: true }).click()
-        await page.waitForTimeout(400)
+        // The second press comes while the stamp is on its way.
+        await page.waitForFunction(() => window.room.isMoving)
         await book.getByRole('button', { name: '3 of 10', exact: true }).click()
         await rest(page)
         await book.getByRole('button', { name: 'Write it down' }).click()
@@ -204,16 +227,17 @@ for (const books of LIBRARIES) {
         await lift(page, from)
         await page.mouse.move(from.x, 330, { steps: 6 })
         for (let step = 0; step < 6; step++) {
+          const before = await page.evaluate(() => window.room.scroll.bookcase)
           await page.mouse.wheel(0, 550)
-          await page.waitForTimeout(260)
+          await page.waitForFunction((before) => window.room.scroll.bookcase - before > 200, before)
         }
         await page.mouse.up()
       })
       await expectSolid(page, 'the shelves travel over all books', async () => {
         await page.keyboard.press('PageDown')
-        await page.waitForTimeout(500)
+        await rest(page)
         await page.evaluate(() => { window.room.engine.travels.bookcase.stepBy(200) })
-        await page.waitForTimeout(1500)
+        await rest(page)
         await page.evaluate(() => { window.room.engine.travels.bookcase.stepBy(-400) })
       })
     }
@@ -222,20 +246,18 @@ for (const books of LIBRARIES) {
       await press(page, 'duster')
       await page.mouse.move(x - 60, y, { steps: 10 })
       await page.mouse.move(x + 500, y, { steps: 20 })
-      await page.waitForTimeout(300)
+      await rest(page)
       await page.keyboard.press('Escape')
     })
     await expectSolid(page, 'the lamp', async () => {
       await press(page, 'lamp')
-      await page.waitForTimeout(700)
+      await rest(page)
       await press(page, 'lamp')
-      await page.waitForTimeout(1200)
     })
     await expectSolid(page, 'a new size of the window during a flight', async () => {
       await drag(page, await middleBook(page, 0), await middleBook(page, 1))
-      await page.setViewportSize({ width: 900, height: 600 })
-      await page.waitForTimeout(150)
-      await page.setViewportSize({ width: 1150, height: 650 })
+      await resize(page, 900, 600)
+      await resize(page, 1150, 650)
     })
   })
 
@@ -246,7 +268,7 @@ for (const books of LIBRARIES) {
       await lift(page, from)
       await page.mouse.move(700, 60, { steps: 8 })
       await page.mouse.up()
-      await page.waitForTimeout(120)
+      await inFlight(page)
       const other = await page.evaluate((title) => {
         const found = window.room.books.find((each) => each.area === 'bookcase' && each.mode === 'shelf' && each.title !== title && each.thickness > 14)
         return found && { x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
@@ -268,7 +290,7 @@ for (const books of LIBRARIES) {
     await expectSolid(page, 'a book opens during a tidy-up', async () => {
       const book = await middleBook(page, 1)
       await tidyUp(page, book, 4)
-      await page.waitForTimeout(500)
+      await inFlight(page)
       const other = await middleBook(page, 0)
       await page.mouse.click(other.x, other.y)
       await expect(page.getByRole('dialog')).toHaveAttribute('data-ready', 'true')

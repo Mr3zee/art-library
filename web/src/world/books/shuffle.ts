@@ -34,8 +34,8 @@ export interface Track {
 
 export interface Shuffle {
   tracks: Track[]
-  /** The number of the lanes that the books use at the same time, with the one for the new row. */
-  lanes: number
+  /** The depth of all lanes that the books use at the same time, with the one for the new row. */
+  depth: number
   out: number
   across: number
 }
@@ -82,7 +82,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
       inAt: end + (RIPPLE * (mover.to.x - low)) / Math.max(1, high - low),
     }
   })
-  return { tracks, lanes: (rounds > 1 ? size + 1 : size) + (nearest > FRONT_MM ? 1 : 0), out, across }
+  return { tracks, depth: (rounds > 1 ? size + 1 : size) * depth + nearest - FRONT_MM, out, across }
 }
 
 /** Writes where a book is before it goes in. @returns `true` when it waits in front of its gap */
