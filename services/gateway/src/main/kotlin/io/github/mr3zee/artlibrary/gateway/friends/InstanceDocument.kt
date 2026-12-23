@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.limitPublicRequest
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -21,6 +22,7 @@ internal const val INSTANCE_DOCUMENT_PATH = "/.well-known/art-library"
 
 internal fun Route.instanceDocumentRoute(settings: InstanceSettingsService, accounts: AccountService) {
     get(INSTANCE_DOCUMENT_PATH) {
+        call.limitPublicRequest()
         val document = try {
             grpcCall { settings.getInstanceDocument(GetInstanceDocumentRequest {}) }.document
         } catch (e: ApiException) {

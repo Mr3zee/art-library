@@ -9,12 +9,14 @@ import io.github.mr3zee.artlibrary.library.account.AttemptLimit
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.account.SourceLimit
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
+import io.github.mr3zee.artlibrary.library.v1.RequestSource
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -27,6 +29,8 @@ import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.GrpcStatusException
 import kotlinx.rpc.grpc.status
@@ -35,43 +39,55 @@ import kotlinx.rpc.withService
 
 const val PASSWORD = "correct horse"
 
-private val NO_LIMITS = AttemptLimit(Int.MAX_VALUE, 1.minutes)
+val NO_LIMITS = AttemptLimit(Int.MAX_VALUE, 1.minutes).let { AttemptLimits(it, it, SourceLimit(it, it), SourceLimit(it, it)) }
 
 /** A library service with an empty database, and a gRPC client for it. */
 class TestServer(
     mode: RegistrationMode = RegistrationMode.OPEN,
-    limits: AttemptLimits = AttemptLimits(userName = NO_LIMITS, instance = NO_LIMITS),
+    limits: AttemptLimits = NO_LIMITS,
+    registrationLimits: AttemptLimits = limits,
     clock: Clock = Clock.System,
     passwords: PasswordHasher = Argon2PasswordHasher(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) : AutoCloseable {
     private val database = TestPostgres.createDatabase()
     private val server = startLibrary(
-        LibraryConfig(GrpcServiceConfig(LOOPBACK, port = 0, database), registrationMode = mode, attemptLimits = limits),
+        LibraryConfig(
+            GrpcServiceConfig(LOOPBACK, port = 0, database),
+            registrationMode = mode,
+            attemptLimits = limits,
+            registrationLimits = registrationLimits,
+        ),
         telemetry,
         clock,
         passwords,
+        ClockTime(clock),
     )
     val client = grpcClient("$LOOPBACK:${server.port}", OpenTelemetry.noop())
     val accounts = client.withService<AccountService>()
     val library = client.withService<LibraryService>()
     val sharing = client.withService<SharingService>()
 
-    suspend fun register(name: String, code: String? = null, password: String = PASSWORD): RegisterResponse =
+    suspend fun register(name: String, code: String? = null, password: String = PASSWORD, from: String? = null): RegisterResponse =
         accounts.register(RegisterRequest {
             userName = name
             this.password = password
             displayName = " Name "
             code?.let { inviteCode = it }
+            from?.let { source = testSource(it) }
         })
 
-    suspend fun signIn(name: String, password: String = PASSWORD): AuthenticateResponse =
+    suspend fun signIn(name: String, password: String = PASSWORD, from: String? = null): AuthenticateResponse =
         accounts.authenticate(AuthenticateRequest {
             userName = name
             this.password = password
+            from?.let { source = testSource(it) }
         })
 
-    suspend fun resolve(token: String) = accounts.resolveSession(ResolveSessionRequest { sessionToken = token }).account
+    suspend fun resolve(token: String, from: String? = null) = accounts.resolveSession(ResolveSessionRequest {
+        sessionToken = token
+        from?.let { source = testSource(it) }
+    }).account
 
     fun execute(sql: String) {
         connect { it.createStatement().use { statement -> statement.execute(sql) } }
@@ -104,6 +120,11 @@ class TestServer(
     }
 }
 
+fun testSource(text: String) = RequestSource {
+    address = text
+    site = text
+}
+
 suspend fun assertStatus(code: GrpcStatusCode, call: suspend () -> Unit): String? {
     val status = assertFailsWith<GrpcStatusException> { call() }.status
     assertEquals(code, status.statusCode, status.getDescription())
@@ -117,5 +138,13 @@ class TestClock(private var now: Instant = Instant.parse("2026-12-22T10:00:00Z")
     @Synchronized
     fun advance(duration: Duration) {
         now += duration
+    }
+}
+
+/** The time of [clock], for the limits of attempts. */
+class ClockTime(private val clock: Clock) : TimeSource {
+    override fun markNow(): TimeMark = object : TimeMark {
+        private val start = clock.now()
+        override fun elapsedNow(): Duration = clock.now() - start
     }
 }

@@ -102,6 +102,7 @@ new version of a library can't add one. All exporters get the data after this st
 | Resource | `service.name`, `service.version`, `service.instance.id`, `deployment.environment.name`, `telemetry.sdk.*` |
 
 - `source` is `open_library`, `google_books`, `covers`, or `other`.
+- The label `source` is a source of books. Never use it for the source address of a request.
 - A new label of a metric needs an entry in the list. Without it, the label disappears without an error.
 - The services have no spans for the database. A span of a database library has no statement, because its library isn't in the
   list.
@@ -398,6 +399,9 @@ instance decides it. Both have a panel.
 | Many limited sign-ins | More than 100 | 10 minutes | Mail | [Sign-in attack](#sign-in-attack) |
 | Series budget | More than 8,000 active series | 1 hour | Mail | Look for a new label |
 
+- Don't page on the error `Unknown proxy?` of the gateway. A client with a private address can cause it with the header
+  `X-Forwarded-For`, also without a proxy. Check it one time after a change of the proxy. The error `Proxy without the address of its
+  client` always means a wrong setup of a trusted proxy, or a sign-in on the host of the proxy without the proxy.
 - The thresholds are a first guess. After 30 days, delete or change each alert that needed no action.
 - Certificates have 45 days from [2028-02-16][le-features]. Change the threshold of 14 days to 10 then, because the renewal
   starts at about two thirds of the lifetime.

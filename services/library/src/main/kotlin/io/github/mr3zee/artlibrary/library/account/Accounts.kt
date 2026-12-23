@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library.account
 
+import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.AccountLimits
 import io.github.mr3zee.artlibrary.domain.FIRST_SHELF_NAME
@@ -11,6 +12,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.library.AccountTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.InviteTable
+import io.github.mr3zee.artlibrary.library.RequestException
 import io.github.mr3zee.artlibrary.library.SessionTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
@@ -28,6 +30,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.CancellationException
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
@@ -65,13 +68,22 @@ class Accounts(
     suspend fun instanceInfo(): InstanceInfo =
         InstanceInfo(instanceName, registrationMode, hasAccounts = database.query { hasAccounts() })
 
-    suspend fun register(userName: String, password: String, displayName: String, inviteCode: String?): SignedIn {
+    suspend fun register(
+        userName: String,
+        password: String,
+        displayName: String,
+        inviteCode: String?,
+        source: RequestSource,
+    ): SignedIn {
         val name = validateUserName(userName).orInvalid()
         validatePassword(password).orInvalid()
         val display = validateDisplayName(displayName).orInvalid()
         val codeHash = optionalText(inviteCode)?.let(Secrets::hash)
-        registrationLimiter.acquire(name)
+        return registrationLimiter.attempt(name, source) { createAccount(name, password, display, codeHash) }
+            .also { signInLimiter.remember(name, source) }
+    }
 
+    private suspend fun createAccount(name: String, password: String, displayName: String, codeHash: ByteArray?): SignedIn {
         // A registration that isn't allowed costs no hash.
         database.query { checkRegistration(name, codeHash) }
         val passwordHash = passwords.hash(password)
@@ -84,7 +96,7 @@ class Accounts(
                 InviteTable.deleteWhere { InviteTable.codeHash eq checkNotNull(codeHash) }
             }
             val role = if (isFirst) AccountRole.ADMINISTRATOR else AccountRole.MEMBER
-            val account = Account(Uuid.random(), name, display, role)
+            val account = Account(Uuid.random(), name, displayName, role)
             insertAccount(account, passwordHash)
             SignedIn(account, startSession(account.id))
         }
@@ -158,8 +170,10 @@ class Accounts(
         AccountTable.selectAll().orderBy(AccountTable.createdAt).orderBy(AccountTable.id).map { it.toAccount() }
     }
 
-    suspend fun authenticate(userName: String, password: String): SignedIn {
-        signInLimiter.acquire(userName)
+    suspend fun authenticate(userName: String, password: String, source: RequestSource): SignedIn =
+        signInLimiter.attempt(userName, source) { authenticate(userName, password) }
+
+    private suspend fun authenticate(userName: String, password: String): SignedIn {
         val name = validateUserName(userName).valueOrNull()
         // No account has such values, so the fast answer tells nothing about the accounts.
         if (name == null || password.length > AccountLimits.PASSWORD_MAX_LENGTH) wrongCredentials()
@@ -177,7 +191,6 @@ class Accounts(
             session to account[AccountTable.passwordHash]
         }
         if (passwords.isOutdated(hash)) replaceHash(signedIn.account.id, hash, passwords.hash(password))
-        signInLimiter.reset(userName)
         return signedIn
     }
 
@@ -221,21 +234,28 @@ class Accounts(
     private fun wrongCredentials(): Nothing =
         fail(ErrorKind.UNAUTHENTICATED, "The user name or the password is wrong.")
 
-    suspend fun resolveSession(token: String): Account = database.write {
+    /** Remembers [source] when it stores a new end of the session, so at most every 5 minutes for each session. */
+    suspend fun resolveSession(token: String, source: RequestSource): Account {
+        val (account, isRenewed) = findSession(token)
+        if (isRenewed) signInLimiter.remember(account.userName, source)
+        return account
+    }
+
+    private suspend fun findSession(token: String): Pair<Account, Boolean> = database.write {
         val now = clock.now()
         val tokenHash = Secrets.hash(token)
         val session = SessionTable.selectAll()
             .where { (SessionTable.tokenHash eq tokenHash) and (SessionTable.expiresAt greater now.toSql()) }
             .singleOrNull() ?: noSession()
         val newExpiry = now + SESSION_LIFETIME
-        if (newExpiry - session[SessionTable.expiresAt].toKotlin() > SESSION_RENEWAL_STEP) {
+        val isRenewed = newExpiry - session[SessionTable.expiresAt].toKotlin() > SESSION_RENEWAL_STEP &&
             renewSession(tokenHash, newExpiry)
-        }
-        AccountTable.selectAll().where { AccountTable.id eq session[SessionTable.accountId] }.single().toAccount()
+        val account = AccountTable.selectAll().where { AccountTable.id eq session[SessionTable.accountId] }.single()
+        account.toAccount() to isRenewed
     }
 
     /** A page sends many requests at the same time. One of them renews the session, and the others don't wait. */
-    private fun renewSession(tokenHash: ByteArray, newExpiry: Instant) {
+    private fun renewSession(tokenHash: ByteArray, newExpiry: Instant): Boolean {
         val rowIsFree = !SessionTable.selectAll()
             .where {
                 (SessionTable.tokenHash eq tokenHash) and
@@ -243,8 +263,8 @@ class Accounts(
             }
             .forUpdate(ForUpdateOption.PostgreSQL.ForUpdate(ForUpdateOption.PostgreSQL.MODE.SKIP_LOCKED))
             .empty()
-        if (!rowIsFree) return
-        SessionTable.update({ SessionTable.tokenHash eq tokenHash }) { it[expiresAt] = newExpiry.toSql() }
+        if (rowIsFree) SessionTable.update({ SessionTable.tokenHash eq tokenHash }) { it[expiresAt] = newExpiry.toSql() }
+        return rowIsFree
     }
 
     suspend fun endSession(token: String) {
@@ -263,13 +283,22 @@ class Accounts(
         }
     }
 
-    suspend fun changePassword(accountId: String, token: String, currentPassword: String, newPassword: String) {
+    suspend fun changePassword(
+        accountId: String,
+        token: String,
+        currentPassword: String,
+        newPassword: String,
+        source: RequestSource,
+    ) {
         validatePassword(newPassword).orInvalid()
         val found = database.query { findAccount(accountId) } ?: accountNotFound()
-        val id = found[AccountTable.id]
-        val userName = found[AccountTable.userName]
-        passwordChangeLimiter.acquire(userName)
+        passwordChangeLimiter.attempt(found[AccountTable.userName], source) {
+            changePassword(found, token, currentPassword, newPassword)
+        }
+    }
 
+    private suspend fun changePassword(found: ResultRow, token: String, currentPassword: String, newPassword: String) {
+        val id = found[AccountTable.id]
         val tokenHash = Secrets.hash(token)
         database.query { checkSession(tokenHash, id) }
         if (currentPassword.length > AccountLimits.PASSWORD_MAX_LENGTH) wrongPassword()
@@ -279,7 +308,6 @@ class Accounts(
             AccountTable.update({ AccountTable.id eq id }) { it[passwordHash] = newHash }
             SessionTable.deleteWhere { (SessionTable.accountId eq id) and (SessionTable.tokenHash neq tokenHash) }
         }
-        passwordChangeLimiter.reset(userName)
     }
 
     private fun wrongPassword(): Nothing = fail(ErrorKind.FORBIDDEN, "The current password is wrong.")
@@ -317,10 +345,26 @@ class Accounts(
         }
     }
 
-    private suspend fun AttemptLimiter.acquire(userName: String) {
+    /** Runs [action] when no limit is reached, and counts its result. */
+    private suspend fun <T> AttemptLimiter.attempt(userName: String, source: RequestSource, action: suspend () -> T): T {
         // The limiter keeps the text, so a long text that isn't a user name must not fill the memory.
         val key = userName.take(AccountLimits.USER_NAME_MAX_LENGTH + 1)
-        if (!tryAcquire(key)) fail(ErrorKind.LIMIT_REACHED, "Too many attempts. Wait some minutes and try again.")
+        // One text for all limits, so it doesn't show which one is reached.
+        val attempt = start(key, source) ?: fail(ErrorKind.LIMIT_REACHED, "Too many attempts. Try again later.")
+        val result = try {
+            action()
+        } catch (e: CancellationException) {
+            // The caller selects the time of the cancellation, so this attempt still counts.
+            throw e
+        } catch (e: RequestException) {
+            attempt.failed()
+            throw e
+        } catch (e: Exception) {
+            attempt.broke()
+            throw e
+        }
+        attempt.succeeded()
+        return result
     }
 
     private companion object {

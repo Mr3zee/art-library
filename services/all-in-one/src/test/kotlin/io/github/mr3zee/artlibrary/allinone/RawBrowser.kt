@@ -17,7 +17,8 @@ class RawBrowser(private val stack: RealStack) : AutoCloseable {
 
     fun get(path: String, vararg headers: Pair<String, String>) = send("GET", path, null, *headers)
 
-    fun post(path: String, json: String) = send("POST", path, json, "Content-Type" to "application/json")
+    fun post(path: String, json: String, vararg headers: Pair<String, String>) =
+        send("POST", path, json, "Content-Type" to "application/json", *headers)
 
     fun delete(path: String) = send("DELETE", path, null)
 

@@ -59,6 +59,14 @@ docker compose -f deploy/compose.yaml exec postgres psql --username postgres \
   --command "REVOKE CONNECT ON DATABASE federation FROM PUBLIC"
 ```
 
+### Upgrade
+
+Before you start a new version, read the changes that need a step:
+
+- **The gateway needs the address of your reverse proxy.** Set `GATEWAY_TRUSTED_PROXIES`, see [Reverse proxy](#reverse-proxy).
+  Sign-in now has a limit for each source address. Without the variable, the proxy is the only source, and one stranger can
+  block the sign-in of all users. An instance without a proxy needs no change.
+
 ## Development
 
 You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Docker.
@@ -111,6 +119,7 @@ The services read environment variables:
 | `GATEWAY_HTTP_HOST` | `127.0.0.1` | gateway, all-in-one |
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
 | `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. The invite links for friends start with it. | gateway, all-in-one |
+| `GATEWAY_TRUSTED_PROXIES`: the addresses and networks of your reverse proxies, with commas between them, for example `127.0.0.1,::1`. See [Reverse proxy](#reverse-proxy). | None, the gateway trusts no proxy | gateway, all-in-one |
 | `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway, federation |
 | `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation |
@@ -165,6 +174,77 @@ heap. A JVM without
 free memory stops, and Docker starts the container again. Raise the limit when a container stops with the exit code 137 or 3. With a higher
 `FEDERATION_VISIT_MEMORY_MIB`, raise `FEDERATION_MEMORY` by twice the difference. Docker keeps 3 log files of 10 MB for each
 container.
+
+#### Reverse proxy
+
+The gateway limits sign-ins for each source address. Behind a reverse proxy, all requests come from the address of the proxy.
+So **set `GATEWAY_TRUSTED_PROXIES` when you use a proxy**. Without it, all users share one limit, and one stranger can block the
+sign-in of all of them with 2 wrong passwords in 1 minute. The log of the gateway then has the error
+`Unknown proxy?` every 10 minutes. Without a proxy, you can ignore this error: a client in your network sent the header
+`X-Forwarded-For`.
+
+| Setup | `GATEWAY_TRUSTED_PROXIES` |
+|---|---|
+| No proxy | Leave it empty |
+| Gateway and proxy on the same host, without Docker | `127.0.0.1,::1` |
+| Gateway in Compose, proxy on the host | The address of the host in the Docker network, for example `172.18.0.1` |
+| Gateway and proxy in the same Compose project | The fixed address of the proxy container, for example `172.30.0.250` |
+
+- **Trust only the address of the proxy, never the complete Docker network.** Docker can forward clients of a published port from the
+  address of the host in this network. Such a client could then write any source into the header.
+- **Keep the port of the gateway on `127.0.0.1`**, as in the Compose file. Otherwise a client can go around the proxy and
+  write the header itself.
+- **No user may reach the proxy from a trusted address.** Such a user could write any source into the header.
+- The largest network that the gateway accepts has the prefix `/8` for IPv4 and `/16` for IPv6.
+
+This command shows the address of the host in the Docker network:
+
+```shell
+docker network inspect art-library_default --format '{{range .IPAM.Config}}{{.Gateway}} {{end}}'
+```
+
+With Docker Desktop, the gateway can see another address of the host. Docker can select another network when you create the
+project again. To keep it, set a fixed `subnet` as in the example below.
+
+The gateway reads only the header `X-Forwarded-For`, with an address and without a port:
+
+- Caddy and Traefik set it by default, and replace the header of a client. For Caddy on the host,
+  `reverse_proxy 127.0.0.1:8480` is enough. In a Compose project, use `reverse_proxy gateway:8480` and a fixed address as below.
+- nginx needs a line in the configuration. It must replace the header of the client, so use `$remote_addr`:
+
+  ```nginx
+  location / {
+      proxy_pass http://127.0.0.1:8480;
+      proxy_set_header X-Forwarded-For $remote_addr;
+  }
+  ```
+
+- With two proxies in a row, trust both addresses. The outer proxy replaces the header. The inner one trusts the outer one and adds
+  its address: `$proxy_add_x_forwarded_for` in nginx, `trusted_proxies` in Caddy.
+
+This is a proxy in the same Compose project, in a second Compose file. nginx then uses `proxy_pass http://gateway:8480`:
+
+```yaml
+services:
+  gateway:
+    environment:
+      GATEWAY_TRUSTED_PROXIES: 172.30.0.250
+  nginx:
+    image: nginx:alpine
+    depends_on:
+      gateway:
+        condition: service_healthy
+    ports: ["443:443"]
+    volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
+    networks:
+      default:
+        ipv4_address: 172.30.0.250
+networks:
+  default:
+    ipam:
+      config:
+        - subnet: 172.30.0.0/24
+```
 
 The book data comes from Open Library and Google Books:
 

@@ -328,8 +328,80 @@ The tables don't repeat these errors:
 | `PUT /auth/password` | Yes | `ChangePasswordRequest` | 204 | 403 `WRONG_PASSWORD`, 429 `TOO_MANY_REQUESTS` |
 | `POST /auth/invites` | Yes | | 201 `Invite` | 403 `FORBIDDEN` |
 
-`TOO_MANY_REQUESTS` means too many attempts for one user name or for the instance. The library service
-counts the attempts.
+`TOO_MANY_REQUESTS` means that a limit of [attempts](#attempt-limits) is reached.
+
+### Source of a request
+
+The gateway finds the source of each request, for the limits only:
+
+- By default, it is the other end of the connection.
+- `X-Forwarded-For` counts only when the other end is in `GATEWAY_TRUSTED_PROXIES`. The gateway reads the header from the end
+  and stops at the first address that isn't a trusted proxy. A stranger can write only the entries before it.
+- At a text that isn't an address, it stops too. The source is then the proxy that sent the text.
+- `Forwarded`, `X-Real-IP`, and other headers have no effect. Caddy, nginx, and Traefik don't set `Forwarded`, and they can pass
+  it on from a stranger.
+- A trusted network has at least the prefix `/8` for IPv4 and `/16` for IPv6. So a mistake can't trust all addresses.
+- The log has an error every 10 minutes while requests show a wrong setup: a private address that isn't trusted sends
+  `X-Forwarded-For` (`Unknown proxy?`), or a trusted proxy sends a request with a password without a valid address (`Proxy without
+  the address of its client`).
+- An IPv4 address counts as one source. An IPv6 address counts as its network with 64 bits, and the network with 48 bits has an
+  own limit. The federation port uses the same rule. An IPv4 address inside IPv6 counts as
+  IPv4, also with the prefix `64:ff9b::/96` of NAT64.
+- A source never appears in a log, a trace, or a metric, and no service writes it to a database. `library` keeps it in memory
+  for at most 1 day, and the last sources of a user name for 30 days.
+
+### Attempt limits
+
+`library` counts the attempts, because it knows which ones fail. The gateway sends the source in the request. Sign-in, change of
+the password, and registration have separate counts.
+
+| Limit | Sign-in and change of the password | Registration |
+|---|---|---|
+| One user name, all sources without the remembered ones | 10 in 15 minutes. A success deletes the count. | The same |
+| One user name and one remembered source | 10 in 15 minutes. A success deletes the count. | |
+| Failures of one source | 30 in 15 minutes | 20 in 1 hour. A wrong invite code and a user name that another account has are failures. |
+| New accounts of one source | | 20 in 1 day |
+| All attempts of one source, also the successful ones | 30 in 1 minute | The same |
+| All attempts of the instance | 600 in 1 minute | The same |
+
+- An IPv6 network with 48 bits has 5 times the limit of a source.
+- `library` remembers the last 5 sources of each user name for 30 days after the last use: a registration, a sign-in, or the use of
+  a session. A use counts when `library` stores a new end of the session, so at most every 5 minutes. At a remembered source, wrong
+  passwords of a stranger don't lock the user out. The other limits still apply.
+- A source isn't remembered in these cases, and then the user has the limit for all sources:
+  - The place is new.
+  - The user didn't use the app at this place for 30 days. A session that ends by itself is always such a case, because it ends after
+    the same time.
+  - `library` restarted, and the user didn't use a session at this place since then.
+- A user with the same source as another one can find out that this source is remembered. Everybody else gets the same answers as
+  without it.
+- A success isn't a failure of the source. But it doesn't delete the other failures, because a stranger can have an own account.
+- An attempt over a limit doesn't count. An attempt that fails because of the service, for example without a database, counts only
+  for the limits of 1 minute. A canceled one counts.
+- The time spans use a monotonic clock, so a change of the system time doesn't make a block longer.
+- The limit of the instance protects the processor. One source can't reach it.
+- The answer is the same for each limit, and for a user name that doesn't exist. It comes before the check of the account.
+- Each count keeps at most 10,000 names or sources. Above it, the count forgets the one with the oldest last attempt.
+- Requests without a source share one limit.
+
+### Limit of public requests
+
+The gateway counts the requests of a source that have no valid session. Each source has 300 at once and gets 5 more in each
+second. An IPv6 network with 48 bits has 5 times as many. The answer is the same 429 `TOO_MANY_REQUESTS`.
+
+| Request | Counts |
+|---|---|
+| `GET /instance`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /.well-known/art-library` | Yes |
+| A route with a session, and the cookie is wrong or its session ended | Yes. The check costs a transaction, so over the limit the gateway doesn't ask `library`. |
+| A route with a session, without a cookie | No. It costs nothing. |
+| A valid session | No |
+| `GET /health`, `GET /ready` | No. A flood must not make a health check fail. |
+| The files of the web app | No |
+
+- 300 requests are two pages with 150 covers whose session ended.
+- The gateway keeps the hashes of 10,000 tokens that were valid at their last use. They only skip the limit, and `library` still checks
+  each request. So a stranger at the same address doesn't stop a user who is signed in, also not from signing out. A sign-in and a
+  registration add the hash, and a sign-out deletes it. After a restart of the gateway, this needs one successful request.
 
 ### Library
 
@@ -877,6 +949,8 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 
 - TLS, because the gateway serves only HTTP. Set `GATEWAY_PUBLIC_URL` to the `https` address, so that the session
   cookie is `Secure`.
+- The header `X-Forwarded-For`. Set `GATEWAY_TRUSTED_PROXIES` to the address of the proxy, see
+  [Source of a request](#source-of-a-request).
 - The header `Strict-Transport-Security` (HSTS), because the gateway doesn't send it.
 - A time limit for the headers of a request. The gateway closes a connection after 75 seconds without traffic. A
   client that sends its headers slowly has traffic, and only the size limit of the headers stops it.

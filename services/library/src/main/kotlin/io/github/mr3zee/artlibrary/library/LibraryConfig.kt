@@ -8,14 +8,15 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 
 /**
  * @property instanceName the name on the sign-in screen
- * @property attemptLimits the limits for sign-in, for registration, and for changes of a password. Each of the
- *   three has its own count. The limits have no environment variable.
+ * @property attemptLimits the limits for sign-in and for changes of a password. Each of the two has its own count. The
+ *   limits have no environment variable.
  */
 data class LibraryConfig(
     val grpc: GrpcServiceConfig,
     val instanceName: String = "Art Library",
     val registrationMode: RegistrationMode = RegistrationMode.INVITE,
     val attemptLimits: AttemptLimits = AttemptLimits(),
+    val registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION,
 ) {
     companion object {
         fun fromEnvironment(environment: Environment = Environment()): LibraryConfig {

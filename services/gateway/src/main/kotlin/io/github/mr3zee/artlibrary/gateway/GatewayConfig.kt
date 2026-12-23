@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.gateway
 import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.StartupException
+import io.github.mr3zee.artlibrary.common.TrustedProxies
 import java.io.File
 
 /**
@@ -14,6 +15,7 @@ import java.io.File
  * an instance without a domain start with it.
  * @property webDir the directory of the built web app, or `null` to serve only the API
  * @property federationAddress `host:port` of the federation service. Without this service, only the friends don't work.
+ * @property trustedProxies the reverse proxies that can name the source of a request in `X-Forwarded-For`
  */
 data class GatewayConfig(
     val host: String,
@@ -23,6 +25,7 @@ data class GatewayConfig(
     val publicUrl: String = DEFAULT_PUBLIC_URL,
     val webDir: File? = null,
     val federationAddress: String = DEFAULT_FEDERATION_ADDRESS,
+    val trustedProxies: TrustedProxies = TrustedProxies.NONE,
 ) {
     companion object {
         private const val DEFAULT_PUBLIC_URL = "http://localhost:8480"
@@ -36,6 +39,7 @@ data class GatewayConfig(
             publicUrl = publicUrl(environment),
             webDir = webDir(environment),
             federationAddress = environment.string("FEDERATION_ADDRESS", DEFAULT_FEDERATION_ADDRESS),
+            trustedProxies = TrustedProxies.fromEnvironment("GATEWAY_TRUSTED_PROXIES", environment),
         )
 
         private fun publicUrl(environment: Environment): String {

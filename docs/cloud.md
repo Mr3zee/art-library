@@ -116,7 +116,7 @@ other instances (F8) aren't merged, so check its worker for outgoing messages an
 
 | Service | State | With two processes | Needs | Package |
 |---|---|---|---|---|
-| `library` | `InMemoryAttemptLimiter`: attempts for a user name and for the instance (D-011) | Twice the attempts. A restart clears the counts. | A table in the `library` database | N1 |
+| `library` | `InMemoryAttemptLimiter`: attempts for a user name, for a source, and for the instance (D-011) | Twice the attempts. A restart clears the counts. | A table in the `library` database | N1 |
 | `catalog` | `RateLimit`: requests to Open Library (D-030) | Twice the allowed rate. Open Library can block the instance. | A shared limiter in the database, or one process that sends all requests | N2 |
 | `catalog` | `OpenLibrary.turn`: one lookup at a time | Two lookups share the rate and both can run out of time | The same as the limiter | N2 |
 | `catalog` | `IsbnBatchService` and `CoverQueue`: `next()` reads the queue without a claim, and the pauses are in memory (D-030) | Two workers send the same requests and count the attempts twice | A lease, so one process works on each queue | N2 |
@@ -226,15 +226,24 @@ library.example {
 | Part | Today | Needs |
 |---|---|---|
 | `federation` | Reads `X-Forwarded-For` only from the networks in `FEDERATION_TRUSTED_PROXIES`, from right to left | Set it to the address of the Docker bridge |
-| `gateway` | Doesn't read any source address | `GATEWAY_TRUSTED_PROXIES`, with the same rules (C1) |
-| `library` | Counts attempts for a user name and for the instance | A count for each source. The gateway sends the source in the request (C1). |
+| `gateway` | Reads `X-Forwarded-For` only from the networks in `GATEWAY_TRUSTED_PROXIES`, with the same rules (C1) | Set it to the address of the Docker bridge |
+| `library` | Counts attempts for a user name, for a source, and for the instance. The gateway sends the source in the request (C1). | |
 
-**The attempt limits don't fit a public sign-in page.** The limit for the instance is 100 attempts in 1 minute (T-061). One
-stranger can use them up, and then nobody can sign in. The limit for one user name lets a stranger block the sign-in of a
-known user. C1 is a condition for the public web app.
+**One IPv4 address can't block the sign-in of the others.** It has 30 attempts in 1 minute, and the instance has 600, see
+[Attempt limits](architecture.md#attempt-limits). With IPv6, five networks with 64 bits use up the limit of their network with 48
+bits. Some providers put many customers into one such network, and these customers can block each other. What remains:
+
+| Attack | What it needs | Answer |
+|---|---|---|
+| Block the sign-in and the registration of all users | For 1 minute: 20 IPv4 addresses, or 4 IPv6 networks with 48 bits. For a longer time: 300 addresses or 60 networks, because of the limit of failures in 15 minutes. One provider has thousands of such networks. | A block of the networks in the firewall, or a limit in the proxy. Existing sessions continue. |
+| Block the sign-in of one known user | 10 wrong passwords in 15 minutes, from any source | The user can still sign in from the last 5 places where the app was in use in the last 30 days. Existing sessions continue. The block works in a new place, after 30 days without a use, so also after a session ended by itself, and after a restart until the next use of a session (D-054). |
+| Create many accounts in the mode `open` | 20 accounts in 1 day for each address | The mode `invite` |
+| Many requests without a password | Many sources | 5 requests in 1 second for each source. A block in the firewall. |
+| Delay the load of the instance document by a friend's instance | Five IPv6 networks with 64 bits in the same network with 48 bits as this instance. They use up its limit of 25 requests in 1 second. | A block of the networks in the firewall. |
 
 Caddy uses the network of the host. With a published port of Docker, an IPv6 client can get the address of the bridge as
-its source, and then all these clients share one limit.
+its source, and then all these clients share one limit. With the complete Docker network in `GATEWAY_TRUSTED_PROXIES`, such a client
+could write any source, so the list has only the address of the proxy.
 
 ### Firewall
 
@@ -267,7 +276,7 @@ private network.
 | Attack | Protection | What remains |
 |---|---|---|
 | Large volume | The protection of Hetzner is free and automatic. | It filters traffic, not requests. |
-| Many requests to the web app | The limits of C1, the time and size limits of the gateway | One server has a limit. |
+| Many requests to the web app | The limits for passwords and for public requests, the time and size limits of the gateway | One server has a limit. Files of the web app and requests with a valid session have no limit for each source. |
 | Many signatures to check | The limits of [federation](federation.md#limits), and a memory and processor limit for the container | New contacts wait. Friends with a known key continue. |
 | Many expensive calls of one account | The limits for each account, see [Limits for one account](#limits-for-one-account) | D-027, D-031, D-032 |
 
@@ -479,7 +488,7 @@ the volume. The Compose file describes the rest.
 Start with the mode `invite` (T-055):
 
 - Only the administrator can make an invite today. A user can't invite a friend to the instance. Q4 in the questions has the options.
-- With the mode `open`, everyone can test user names (`USER_NAME_TAKEN`). The mode needs C1 and C8 first.
+- With the mode `open`, everyone can test user names (`USER_NAME_TAKEN`). The limit is 20 tests in 1 hour for each source. The mode needs C8 first.
 - The app has no e-mail address of a user. So a user who forgets the password loses the account. C2 adds a one-time link from the
   administrator.
 
@@ -487,7 +496,7 @@ Start with the mode `invite` (T-055):
 
 | Case | Tool today | Needs |
 |---|---|---|
-| Spam accounts | The mode `invite` or `closed` | Limits for each source (C1), turn off an account (C2) |
+| Spam accounts | The mode `invite` or `closed`, and 20 new accounts in 1 day for each source | Turn off an account (C2) |
 | Friend requests from other instances | Limits for each domain, block list, allowlist, `off` ([federation](federation.md#rules-of-the-administrator)) | F11 |
 | Friend requests from own accounts | 20 in 1 day, and the switch for federation of one account (P-052) | F11 |
 | Illegal content in a review, a name, or an uploaded cover | None | A contact address, and a way to turn off an account and to delete a cover (C2) |
@@ -554,7 +563,7 @@ Sizes: S changes one part, M changes one service with its contract or its tables
 
 | ID | Work package | Size | Depends on |
 |---|---|---|---|
-| C1 | Source addresses in the gateway, and attempt limits for each source (D-014) | M | |
+| C1 | Done. Source addresses in the gateway (`GATEWAY_TRUSTED_PROXIES`), and attempt limits for each source in `library` (D-039) | M | |
 | C2 | Accounts: delete, export, turn off, one-time link for a new password. Delete a cover. | L | C8 |
 | C3 | Releases: version, images in the registry for two processor types, signed origin | M | |
 | C4 | Compose file for a public server: Caddy, memory limits, log limits, IPv6, secrets from files | M | C3, F13 |
@@ -588,7 +597,7 @@ These packages start only after a [trigger](#when-to-move-to-k3s) is near.
 |---|---|
 | Hetzner changes prices or stops a plan again | The plan uses only a server, a volume, and S3. A move to another provider is a restore. |
 | One maintainer isn't available | Alerts, a status page, and written steps. An outage of days stays possible. |
-| A stranger blocks all sign-ins | C1 before the web app is public |
+| A stranger blocks all sign-ins | Attempt limits for each source (C1). For many sources, a block in the firewall. |
 | Open Library blocks the address of the instance | One process of the catalog, a contact in the user agent, and the lookup stops without an effect on existing libraries |
 | The domain is lost | Automatic renewal, a lock at the registrar, and a second person with access |
 | The key file is lost | Two copies outside Hetzner, and the monthly drill checks one of them |

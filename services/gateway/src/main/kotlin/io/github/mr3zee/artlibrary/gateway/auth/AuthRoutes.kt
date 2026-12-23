@@ -11,13 +11,19 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UpdateProfileRequest
+import io.github.mr3zee.artlibrary.common.RequestSource
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
 import io.github.mr3zee.artlibrary.domain.validatePassword
 import io.github.mr3zee.artlibrary.domain.validateUserName
+import io.github.mr3zee.artlibrary.gateway.forgetSession
 import io.github.mr3zee.artlibrary.gateway.grpcCall
+import io.github.mr3zee.artlibrary.gateway.limitPublicRequest
+import io.github.mr3zee.artlibrary.gateway.limitSignOut
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
+import io.github.mr3zee.artlibrary.gateway.passwordSource
 import io.github.mr3zee.artlibrary.gateway.receiveJson
+import io.github.mr3zee.artlibrary.gateway.rememberSession
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
@@ -40,6 +46,7 @@ import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
 import io.github.mr3zee.artlibrary.library.v1.ChangePasswordRequest as ProtoChangePasswordRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest as ProtoRegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.RequestSource as ProtoRequestSource
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest as ProtoUpdateProfileRequest
 
 /** Everyone can send a body to these routes, so the limit is small. */
@@ -47,6 +54,7 @@ private const val MAX_AUTH_BYTES = 16L * 1024
 
 internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
     get("/instance") {
+        call.limitPublicRequest()
         val info = grpcCall { accounts.getInstanceInfo(GetInstanceInfoRequest {}) }
         call.respond(InstanceInfo(info.name, info.registrationMode.toApi(), info.hasAccounts))
     }
@@ -54,17 +62,20 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
         install(RequestBodyLimit) { bodyLimit { MAX_AUTH_BYTES } }
 
         post("/register") {
-            val message = call.receiveJson<RegisterRequest>().toProto()
+            call.limitPublicRequest()
+            val message = call.receiveJson<RegisterRequest>().toProto(call.passwordSource())
             val codes = mapOf(
                 GrpcStatusCode.PERMISSION_DENIED to ApiErrorCode.REGISTRATION_CLOSED,
                 GrpcStatusCode.NOT_FOUND to ApiErrorCode.INVALID_INVITE,
                 GrpcStatusCode.ALREADY_EXISTS to ApiErrorCode.USER_NAME_TAKEN,
             )
             val response = grpcCall(codes) { accounts.register(message) }
+            call.rememberSession(response.sessionToken)
             cookie.set(call, response.sessionToken)
             call.respond(HttpStatusCode.Created, response.account.toApi())
         }
         post("/login") {
+            call.limitPublicRequest()
             val request = call.receiveJson<LoginRequest>()
             val codes = mapOf(GrpcStatusCode.UNAUTHENTICATED to ApiErrorCode.INVALID_CREDENTIALS)
             val response = grpcCall(codes) {
@@ -72,15 +83,20 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
                     AuthenticateRequest {
                         userName = request.userName
                         password = request.password
+                        source = call.passwordSource().toProto()
                     },
                 )
             }
+            call.rememberSession(response.sessionToken)
             cookie.set(call, response.sessionToken)
             call.respond(response.account.toApi())
         }
         post("/logout") {
-            cookie.read(call)?.let { token ->
+            val token = cookie.read(call)
+            call.limitSignOut(token)
+            if (token != null) {
                 grpcCall { accounts.endSession(EndSessionRequest { sessionToken = token }) }
+                call.forgetSession(token)
             }
             if (cookie.isIn(call)) {
                 cookie.delete(call)
@@ -120,6 +136,7 @@ private fun Route.accountRoutes(accounts: AccountService, cookie: SessionCookie)
                     sessionToken = call.session.token
                     currentPassword = request.currentPassword
                     newPassword = validPassword
+                    source = call.passwordSource().toProto()
                 },
             )
         }
@@ -131,7 +148,7 @@ private fun Route.accountRoutes(accounts: AccountService, cookie: SessionCookie)
     }
 }
 
-private fun RegisterRequest.toProto(): ProtoRegisterRequest {
+private fun RegisterRequest.toProto(requestSource: RequestSource): ProtoRegisterRequest {
     val validUserName = validateUserName(userName).orBadRequest()
     val validPassword = validatePassword(password).orBadRequest()
     val validDisplayName = validateDisplayName(displayName).orBadRequest()
@@ -141,6 +158,15 @@ private fun RegisterRequest.toProto(): ProtoRegisterRequest {
         password = validPassword
         displayName = validDisplayName
         invite?.let { inviteCode = it }
+        source = requestSource.toProto()
+    }
+}
+
+internal fun RequestSource.toProto(): ProtoRequestSource {
+    val from = this
+    return ProtoRequestSource {
+        address = from.address
+        site = from.site
     }
 }
 

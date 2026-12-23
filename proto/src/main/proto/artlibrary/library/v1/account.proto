@@ -15,6 +15,7 @@ import "google/protobuf/timestamp.proto";
 // - When several errors apply, the first one in the list of the call wins.
 // - Authenticate, Register, and ChangePassword have separate counts of attempts. So the attempts of one call
 //   don't block the other calls.
+// - `source` is the source of the request of the user. All requests without it count as one source.
 service AccountService {
   // Returns the facts that the sign-in screen needs.
   rpc GetInstanceInfo(GetInstanceInfoRequest) returns (GetInstanceInfoResponse);
@@ -27,8 +28,7 @@ service AccountService {
   //
   // Errors:
   // - INVALID_ARGUMENT: a value is not valid.
-  // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name and for
-  //   the instance.
+  // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name, for one source, and for the instance.
   // - PERMISSION_DENIED: the registration mode is CLOSED.
   // - NOT_FOUND: the registration mode is INVITE, and the invite code is missing, unknown, used, or expired.
   // - ALREADY_EXISTS: another account has the user name. The invite code stays valid.
@@ -44,9 +44,12 @@ service AccountService {
 
   // Checks the password and starts a session.
   //
+  // The service remembers the last 5 sources of each user name for 30 days in memory: the sources of a registration, of a
+  // sign-in, and of the use of a session. Each remembered source has an own limit for this user name.
+  //
   // Errors:
-  // - RESOURCE_EXHAUSTED: too many attempts, also for an unknown user name. The limits are for one user name and for
-  //   the instance.
+  // - RESOURCE_EXHAUSTED: too many attempts, also for an unknown user name. The limits are for one user name, for one
+  //   source, and for the instance. The description is the same for each limit.
   // - UNAUTHENTICATED: the user name is unknown or the password is wrong. The description and the
   //   response time are the same in both cases. A value that breaks the limits also gets this error.
   rpc Authenticate(AuthenticateRequest) returns (AuthenticateResponse);
@@ -54,7 +57,8 @@ service AccountService {
   // Returns the account of a session and extends the session to 30 days after this call.
   //
   // The service stores the new end only when it is more than 5 minutes after the stored end. So a session can
-  // end up to 5 minutes earlier than 30 days after its last use.
+  // end up to 5 minutes earlier than 30 days after its last use. When it stores the new end, it also remembers `source` for
+  // the user name, see Authenticate.
   //
   // Errors:
   // - UNAUTHENTICATED: no session has the token, or the session ended.
@@ -73,8 +77,7 @@ service AccountService {
   // Errors:
   // - INVALID_ARGUMENT: the new password is not valid.
   // - NOT_FOUND: no account has the ID.
-  // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name and for
-  //   the instance.
+  // - RESOURCE_EXHAUSTED: too many attempts. The limits are for one user name, for one source, and for the instance.
   // - UNAUTHENTICATED: `session_token` is not a session of the account.
   // - PERMISSION_DENIED: the current password is wrong.
   rpc ChangePassword(ChangePasswordRequest) returns (ChangePasswordResponse);
@@ -116,6 +119,14 @@ enum RegistrationMode {
   REGISTRATION_MODE_CLOSED = 3;
 }
 
+// Where the request of a user comes from, for the limits of attempts only. The service doesn't store it and doesn't log it.
+message RequestSource {
+  // The IPv4 address, or the IPv6 network with 64 bits, for example `2001:db8:0:1:0:0:0:0/64`.
+  string address = 1;
+  // The IPv4 address, or the IPv6 network with 48 bits.
+  string site = 2;
+}
+
 message GetInstanceInfoRequest {}
 
 message GetInstanceInfoResponse {
@@ -134,6 +145,7 @@ message RegisterRequest {
   // 1 to 60 characters after the trim.
   string display_name = 3;
   optional string invite_code = 4;
+  RequestSource source = 5;
 }
 
 message RegisterResponse {
@@ -156,6 +168,7 @@ message CreateInviteResponse {
 message AuthenticateRequest {
   string user_name = 1;
   string password = 2;
+  RequestSource source = 3;
 }
 
 message AuthenticateResponse {
@@ -166,6 +179,7 @@ message AuthenticateResponse {
 
 message ResolveSessionRequest {
   string session_token = 1;
+  RequestSource source = 2;
 }
 
 message ResolveSessionResponse {
@@ -195,6 +209,7 @@ message ChangePasswordRequest {
   string current_password = 3;
   // 10 to 200 characters. The service doesn't trim it.
   string new_password = 4;
+  RequestSource source = 5;
 }
 
 message ChangePasswordResponse {}
