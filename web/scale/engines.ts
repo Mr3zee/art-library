@@ -1,0 +1,45 @@
+/**
+ * The tests that depend on the browser engine. `pnpm test:merge` runs them in WebKit and Chromium too. All other tests run there only in Firefox,
+ * because the same JavaScript computes the same places, orders, and contacts in each engine. `pnpm test:scale` runs all tests in all
+ * three browsers.
+ *
+ * An entry is the title of a test or its start. An entry that fits no test fails the run, so a new title can't take a test away.
+ */
+const GROUPS: { reason: string; tests: string[] }[] = [
+  {
+    reason: 'The engine paints the shutter and its motion with styles, and it applies the policy of the gateway.',
+    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter'],
+  },
+  {
+    reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',
+    tests: ['all words on all papers are readable', 'the text and its picture are the same', 'the ink is on the picture', 'the text of the open book is on its pages', 'the words on the card are easy to read', 'a long text pushes no word off the card', 'the papers are in the window', 'the longest date and the rating'],
+  },
+  {
+    reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
+    tests: ['the scene stays in its budgets', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards'],
+  },
+  {
+    reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',
+    tests: [
+      'the keyboard reaches, opens, and moves each book', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
+      'the focus goes to the free line', 'a key that stays down', 'a click without a pointer', 'a pointer carries a book', 'a finger scrolls with a swipe', 'the shelves stay under a slow finger', 'the lever and all other inputs', 'a finger on a label',
+    ],
+  },
+  {
+    reason: 'The engine reads files, stores the settings, writes dates in a language, and plays the audio.',
+    tests: ['a book by hand has its own cover', 'a reload and another window', 'the lamp turns off', 'the sounds play', 'the drawer has the bell and the slide', 'the choice of the drawer is stronger', 'a date with two meanings', 'an ISBN brings its book without Enter'],
+  },
+  {
+    reason: 'One contact check for each engine shows that the check itself works there.',
+    tests: ['1: a book comes out of a full row and goes back, a small library'],
+  },
+]
+
+const STARTS = GROUPS.flatMap(({ tests }) => tests)
+const quote = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+
+/** Playwright looks for it in "<project> <file> <describe> <title> <tags>". */
+export const ENGINES = new RegExp(`(?:^|\\s)(?:${STARTS.map(quote).join('|')})`)
+
+/** @returns the entries that fit none of the titles */
+export const findUnused = (titles: readonly string[]) => STARTS.filter((start) => !titles.some((title) => title.startsWith(start)))

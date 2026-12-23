@@ -20,15 +20,17 @@ export function silence() {
   })
 }
 
-/** How much faster than a real clock the time of the page goes. */
-const SPEED = Number(process.env['SCALE_SPEED'] ?? 4)
+/** How much faster than on a screen the frames of a motion come, see `clock.ts`. `scripts/scale.ts` sets it. */
+const SPEED = Number(process.env['SCALE_SPEED'] ?? 1)
 
 /** Use this `test` in all files, so no page can forget it. */
 export const test = base.extend<{ clock: 'fast' | 'real' }>({
   clock: ['fast', { option: true }],
-  context: async ({ context, clock }, provide) => {
+  context: async ({ context, clock }, provide, { tags }) => {
     await context.addInitScript(silence)
-    if (clock === 'fast' && SPEED > 1) await context.addInitScript(fastClock, SPEED)
+    // `room.ts` has these tags.
+    const isReal = clock === 'real' || tags.includes('@alone') || tags.includes('@real-clock')
+    if (!isReal && SPEED > 1) await context.addInitScript(fastClock, SPEED)
     await provide(context)
   },
 })

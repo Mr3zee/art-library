@@ -122,6 +122,9 @@ const setFirstPaint = (page: Page, milliseconds: number) =>
     Object.defineProperty(performance, 'getEntriesByName', { value: () => [{ startTime: performance.now() - time }] })
   }, milliseconds)
 
+// The lift is a motion of the browser itself, and these tests look at its time.
+test.use({ clock: 'real' })
+
 test.beforeEach(async ({ page }) => {
   // The room must not need another server.
   await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())

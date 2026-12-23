@@ -1,16 +1,20 @@
 /**
  * Replaces the time of the page: `performance.now`, `Date`, the timers, the animation frames, and the animations of the browser.
  *
- * A motion of the room has a number of frames. The page gets them as fast as the computer draws them, but not faster than `speed` times. Each
- * frame is 1/60 s for the page, so a busy computer makes a test slower and never gives the room a longer frame. All rules about places,
- * order, and contacts see the same frames as on a screen with 60 Hz.
+ * While the room moves, the page gets its frames as fast as the computer draws them, but not faster than `speed` times. Each frame is 1/60 s for
+ * the page, so a busy computer makes a test slower and never gives the room a longer frame. All rules about places, order, and contacts see
+ * the same frames as on a screen with 60 Hz. While nothing moves, the time is the real one: a slip stays for its 8 seconds, so a test on a busy
+ * computer has the time to press it. `hurry` skips such a wait, see `pass` and `rest` in `room.ts`.
  *
- * It says nothing about the speed of the room. A test that measures it needs the real clock: `test.use({ clock: 'real' })`.
+ * It says nothing about the speed of the room. A test that measures it needs the real clock, see `ALONE` and `REAL_CLOCK` in `room.ts`.
  *
  * It runs in the page, so it uses nothing from this file.
  */
 export function fastClock(speed: number) {
   const FRAME = 1000 / 60
+  /** The room has budgets of a few milliseconds for the work in one frame, so the time doesn't stand still during a frame. */
+  const WORK = 12
+  const WAIT_SPEED = 20
   const real = {
     now: performance.now.bind(performance),
     setTimeout: window.setTimeout.bind(window),
@@ -18,17 +22,22 @@ export function fastClock(speed: number) {
   }
   const RealDate = Date
   const startOfDate = RealDate.now() - real.now()
-  /** The time of the page at the real time `since`. Without frames, the time goes on `speed` times as fast. */
+  let hurry = 0
+  /** The time of the page at the real time `since`. */
   let base = real.now()
   let since = base
   let last = base
   let isFrameLoop = false
   const now = () => {
     const passed = real.now() - since
-    // In a loop of frames, only the work of the frame itself takes time, for the budgets that the room has for one frame.
-    last = Math.max(last, base + (isFrameLoop ? passed : passed * speed))
+    // A long frame must not become a long step of the motion. It still ends each loop that waits for a time.
+    const work = Math.min(passed, WORK) + Math.max(0, passed - WORK) / 100
+    last = Math.max(last, base + (isFrameLoop ? work : passed * waitSpeed()))
     return last
   }
+  const waitSpeed = () => (hurry > 0 ? WAIT_SPEED : 1)
+  /** Before the room is there, the page loads and the shutter moves. */
+  const frameSpeed = () => (hurry > 0 || !('room' in window) || window.room.isMoving ? speed : 1)
   const moveTo = (time: number) => {
     base = Math.max(time, last)
     last = base
@@ -101,13 +110,13 @@ export function fastClock(speed: number) {
       sleep = undefined
       runTimers()
       plan()
-    }, Math.max(0, (due - now()) / speed))
+    }, Math.max(0, (due - now()) / waitSpeed()))
   }
 
   channel.port1.onmessage = () => {
     isPosted = false
     const passed = real.now() - frameAt
-    if (passed < FRAME / speed) {
+    if (passed < FRAME / frameSpeed()) {
       // The messages let the input of the test through.
       plan()
       return
@@ -139,7 +148,14 @@ export function fastClock(speed: number) {
   const clearTimer = (id?: number) => {
     if (id !== undefined) timers.delete(id)
   }
+  const setHurry = (change: number) => {
+    now()
+    moveTo(last)
+    hurry += change
+    plan()
+  }
   Object.assign(window, {
+    setHurry,
     setTimeout: addTimer(false),
     setInterval: addTimer(true),
     clearTimeout: clearTimer,

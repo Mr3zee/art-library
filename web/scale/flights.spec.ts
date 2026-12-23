@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { isbnOf, open, press, rest, slip, test } from './room.ts'
+import { isbnOf, open, press, REAL_CLOCK, rest, slip, test } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRAWER = 2
@@ -108,7 +108,8 @@ test('Control Z takes a new book back into the open drawer', async ({ page }) =>
   expect(contacts).toEqual([])
 })
 
-test('the books of a list go through nothing on their way to the cart and back', async ({ page }) => {
+// With a fast clock, the 8 seconds of the slip end while the last books fly.
+test('the books of a list go through nothing on their way to the cart and back', { tag: REAL_CLOCK }, async ({ page }) => {
   await open(page)
   await press(page, `drawer-${String(DRAWER)}`)
   await page.getByRole('button', { name: /a list/i }).first().click()

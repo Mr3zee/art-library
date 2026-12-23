@@ -1,5 +1,6 @@
 import { createServer, type AddressInfo } from 'node:net'
 import { defineConfig } from '@playwright/test'
+import { ENGINES } from './scale/engines.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
 
 const freePort = () =>
@@ -22,6 +23,8 @@ const PORT = Number((process.env['SCALE_PORT'] ??= String(await freePort())))
 /** `scripts/scale.ts` runs the tests in two parts. The tests with the tag `@alone` measure frames or times. */
 const part = process.env['SCALE_PART']
 const ALONE = /@alone/
+/** In the merge tier, only Firefox has all tests. */
+const subset = process.env['SCALE_TIER'] === 'merge' ? { grep: ENGINES } : {}
 const isSoftware = Boolean(process.env['CI'])
 const nightly = isSoftware && !process.env['SCALE_FULL'] ? [/@nightly/] : []
 
@@ -54,9 +57,10 @@ export default defineConfig({
     // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
     { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
     // The engine of Safari. It has no option for the volume.
-    { name: 'webkit', use: { browserName: 'webkit' } },
+    { name: 'webkit', ...subset, use: { browserName: 'webkit' } },
     {
       name: 'chromium',
+      ...subset,
       // The machine of the CI has no graphics card, so it draws with the processor. A quarter of the pixels is enough there.
       use: {
         browserName: 'chromium',
@@ -70,8 +74,7 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: `node_modules/.bin/vite build --outDir node_modules/.scale/app --emptyOutDir && node_modules/.bin/vite preview --outDir node_modules/.scale/app --port ${String(PORT)} --strictPort`,
-          env: { VITE_GATEWAY: 'demo' },
+          command: `node scripts/builtApp.ts ${String(PORT)}`,
           port: PORT,
           reuseExistingServer: false,
           timeout: 120_000,

@@ -337,11 +337,8 @@ test('200 books at once fly into a large library, and none of them pops in', { t
   await bringManyBooks(page)
 })
 
-test.describe('with the real clock', () => {
-  test.use({ clock: 'real' })
-  test('200 books at once stay smooth in a large library', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
-    expectFaster('a slow frame', await bringManyBooks(page), 50)
-  })
+test('200 books at once stay smooth in a large library', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+  expectFaster('a slow frame', await bringManyBooks(page), 50)
 })
 
 test('the shelves go to the place of a new book, but a list does not pull them away from the user', async ({ page }) => {

@@ -4,6 +4,8 @@ import type { RoomProbe } from '../src/world/testHook.ts'
 declare global {
   interface Window {
     room: RoomProbe
+    /** Only with the fast clock: 1 starts and -1 ends a wait that nobody has to see. */
+    setHurry?: (change: 1 | -1) => void
   }
 }
 
@@ -16,10 +18,13 @@ export const IS_FULL = Boolean(process.env['SCALE_FULL'])
 export const NIGHTLY = '@nightly'
 
 /**
- * A test that measures how fast the room is, with the real clock: `test.use({ clock: 'real' })`. It runs when no other test does. On a busy
- * machine it is "not measured", see `measured`. A test that only counts frames or that waits for a time of the page doesn't need this tag.
+ * A test that measures how fast the room is. It has the real clock, and it runs when no other test does. On a busy machine it is "not
+ * measured", see `measure.ts`. A test that only counts frames or that waits for a time of the page doesn't need this tag.
  */
 export const ALONE = '@alone'
+
+/** A test that needs the real clock of `clock.ts` and doesn't measure anything. A whole file uses `test.use({ clock: 'real' })`. */
+export const REAL_CLOCK = '@real-clock'
 
 export const BOOKS = 2000
 export const CART_BOOKS = 150
@@ -41,7 +46,12 @@ export async function open(page: Page, books = BOOKS) {
 }
 
 /** Lets time pass for the page. `page.waitForTimeout` waits for real time, and the page can have a faster clock, see `scale/clock.ts`. */
-export const pass = (page: Page, milliseconds: number) => page.evaluate((time) => new Promise<void>((resolve) => { setTimeout(resolve, time) }), milliseconds)
+export const pass = (page: Page, milliseconds: number) => 
+  page.evaluate(async (time) => {
+    window.setHurry?.(1)
+    await new Promise((resolve) => setTimeout(resolve, time))
+    window.setHurry?.(-1)
+  }, milliseconds)
 
 /** Waits until the shutter is gone, and the canvas has the size of the window and draws no frames anymore, also on a slow machine. */
 export async function rest(page: Page) {
@@ -53,12 +63,14 @@ export async function rest(page: Page) {
     }
     const start = performance.now()
     let frames = -1
+    window.setHurry?.(1)
     for (let still = 0; still < 10; ) {
       if (performance.now() - start > 90_000) throw new Error('The room never comes to rest.')
       await new Promise((resolve) => requestAnimationFrame(resolve))
       still = isStill() && window.room.frames === frames ? still + 1 : 0
       frames = 'room' in window ? window.room.frames : -1
     }
+    window.setHurry?.(-1)
   })
 }
 
