@@ -34,3 +34,10 @@ A maintenance round takes items from this list. See [Roadmap](roadmap.md#mainten
 | D-027 | One account can use up the shared memory for answers of the gateway: 4 slow answers of up to 64 MiB each. Two large answers can block each other while each waits for more memory. Limit each account to a share of the budget. | Gateway | F6 review | Open |
 | D-028 | The full browser test suite of the scene (`pnpm test:scale:full`) has no nightly workflow, and nobody ran it after the trim of the pull request subset. | Web, CI | WP5d | Open |
 | D-029 | Before the commit that starts a new trace for each request, one trace could hold requests of more than one user. Don't assign older traces or their IDs in log lines to one user. | Gateway | F6 | Note |
+| D-030 | Two catalog processes double the request rate to Open Library and count the attempts of a batch job two times. The worker of the batch jobs needs a lease. | Catalog | S2 review | Open |
+| D-031 | Batch jobs have no daily limit for Google Books and don't let the lookups of users go first there. One account can use up the quota. | Catalog | S2 review | Open |
+| D-032 | The limit of 20,000 waiting ISBNs isn't shared between accounts. 10 accounts with 2,000 ISBNs each block all other accounts. | Catalog | S2 review | Open |
+| D-033 | A batch job has no list and no idempotency key. After a lost answer to the start request, the client can't find the job, and the job uses one of the 4 places of the account. | Catalog | S2 review | Open |
+| D-034 | Each poll of a batch job returns all editions. Covers can arrive about 17 minutes after the job is finished, and no field shows when the last cover is there. | Catalog | S2 review | Open |
+| D-035 | A batch job doesn't store a record that lacks the requested ISBN, but a single lookup does. So a batch job can report "not found" for a book that a single lookup finds. | Catalog | S2 review | Open |
+| D-036 | When only the work search of Open Library is down, batch jobs fail. Single lookups continue without the search. | Catalog | S2 review | Open |
