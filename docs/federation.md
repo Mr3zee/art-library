@@ -1842,7 +1842,7 @@ The real authorization also checks the state before the key.
 |---|---|---|
 | Checks of a request | `RequestVerifier` does all checks in one function. No other code can accept a request. | `FederationGuardTest`, and `rejectsEachChangedByteOfARequest` with changed HTTP/2 frames |
 | General answer | One status without text and trailers for each failure before a valid signature, also for an exception | `givesOneGeneralAnswer`, `hidesAFailureOfTheKeyStore`, `hidesAFailureOfTheGuard` |
-| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: 10,000 calls on an idle and 10,000 on a full server, with loads. On each machine, it excludes a difference above about 33 microseconds. One check has about 280. On a quiet laptop, it finds about 12. |
+| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: at least 10,000 calls on an idle and 10,000 on a full server, with loads. A noisy machine makes more calls, until the result is exact enough. On each machine, it excludes a difference above about 35 microseconds. One check has about 280 on a laptop and 550 in CI. On a quiet laptop, it finds about 12. |
 | Equal loads | See [Limits](#limits). | `hidesTheVictimFromTheOwnerOfACanary` |
 | Proof of an error | `isSigned` is true only for an error whose signature this call checked. An error of the own code in the block, or of another call, isn't signed. A block can have only one call. | `countsOnlyTheAnswerOfThisCallAsSigned`, `allowsOneCallInABlock` |
 | A peer that doesn't read | The server resets the stream 2 seconds after the time limit. | `takesThePlaceOfAPeerThatDoesNotRead`, `closesIdleAndOldConnections` |
@@ -2032,7 +2032,7 @@ declined.
 | Task | Tests |
 |---|---|
 | `:services:federation:test` | All tests except the next two rows, also `SecrecyExplorationTest`. A part of `build`. |
-| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. On a busy machine, run it alone. |
+| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. On a busy machine, run it alone. In CI, the job `timing` runs it. |
 | `:services:federation:slowTest` | `RemoteExplorationTest`, `ExplorationTest`, and the tests of `TlsVisitTest` that wait for a time limit. Not a part of `build`. CI runs it on `main`. |
 
 `RemoteExplorationTest` starts with the seed 1. For other walks, set the variable `WALK_SEED` and run the test with `--rerun`.
