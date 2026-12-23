@@ -10,6 +10,10 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
                           └────gRPC──▶ catalog ──▶ Postgres (catalog)
                                           │
                                           └──HTTPS──▶ Open Library, Google Books
+
+federation ──gRPC──▶ library, catalog
+     │
+     └──▶ Postgres (federation)
 ```
 
 | Service | Owns | Interface |
@@ -17,8 +21,10 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
 | `gateway` | The session cookie, static files of the web app | HTTP and JSON for the browser (T-008) |
 | `library` | Accounts, sessions, items, reads, statuses, shelves, positions | gRPC (T-001) |
 | `catalog` | Editions, works, cover files, lookup providers | gRPC (T-001) |
+| `federation` | Friendships, blocks, invite links, the rules for other instances | gRPC (T-001) |
 
-Milestone 2 adds a `federation` service. It is the only service that other instances call (T-017). It has two ports (T-087):
+`federation` is the only service that other instances will call (T-017). It has two ports (T-087). Port 8484 doesn't exist until
+F8, and the gateway doesn't call port 8483 until F6:
 
 | Port | Contract | Callers |
 |---|---|---|
@@ -28,7 +34,7 @@ Milestone 2 adds a `federation` service. It is the only service that other insta
 The gateway calls `federation`. `federation` calls `library` for the accounts and the visible library, and `catalog` for the
 editions and the covers. `library` and `catalog` never call `federation`.
 
-The all-in-one launcher starts the three services in one process (T-007).
+The all-in-one launcher starts the four services in one process (T-007).
 
 A service listens only on `127.0.0.1` by default. The Docker images set `0.0.0.0` for their public
 ports.
@@ -160,10 +166,10 @@ the `ApiErrorCode`, for example `EDITION_NOT_FOUND` for `NOT_FOUND`.
 
 ### Health
 
-| Check | HTTP (`gateway`) | gRPC service name (`catalog`, `library`) | Meaning |
+| Check | HTTP (`gateway`) | gRPC service name (`catalog`, `library`, `federation`) | Meaning |
 |---|---|---|---|
 | Liveness | `/api/v1/health` | Empty | The process runs |
-| Readiness | `/api/v1/ready` | `readiness` | A service reaches its database. The gateway reaches all services, and they are ready. |
+| Readiness | `/api/v1/ready` | `readiness` | A service reaches its database. The gateway reaches `catalog` and `library`, and they are ready. |
 
 ## HTTP API
 
@@ -502,7 +508,7 @@ Each work package changes only its own paths:
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.
-- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the three real services
+- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the four real services
   with fake book sources. The CI check of the images runs `deploy/smoke-test.sh`.
 
 ## Modules
@@ -518,7 +524,7 @@ Each work package changes only its own paths:
 | `services/gateway` | Kotlin JVM, Ktor | The `gateway` service |
 | `services/library` | Kotlin JVM | The `library` service |
 | `services/catalog` | Kotlin JVM | The `catalog` service |
-| `services/federation` | Kotlin JVM | Planned (F4): the `federation` service |
+| `services/federation` | Kotlin JVM | The `federation` service |
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
 | `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |
@@ -587,6 +593,25 @@ Rules for the modules:
 | `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
 | `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
+
+`federation` database:
+
+| Table | Holds |
+|---|---|
+| `instance` | One row: the own domain and the mode for other instances |
+| `peer_rule` | The block list and the allowlist of the administrator |
+| `account_rule` | The accounts with federation turned off |
+| `friendship` | The record of one account for one address: ID for the account, ID of the friendship, address and account ID of the friend, display name, state, own request or not, canceled or not, times |
+| `letter` | The letters that aren't a friend request: a used invite |
+| `user_block` | Account, user name and domain. A block without a user name is for the complete domain. |
+| `friend_invite` | The hash of the code with the address of its maker, account, expiry |
+
+- Two friends on this instance have two rows in `friendship` with the same friendship ID. One transaction changes both.
+- An account has at most one row for one address that isn't `ENDED`.
+- A row stays for 30 days after its end. A request without effect also makes such a row for the recipient, and for a
+  name without an account, so each request does the same work (P-046).
+- A change takes one advisory lock for each user name of this instance that it changes, in a fixed order.
+- A row counts as ended when its expiry is over. A job stores the end and deletes old rows each hour.
 
 ## Designs
 
@@ -660,7 +685,7 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 - The images `gateway` and `all-in-one` have the built web app in `/web`. The build of the web app uses the gateway on
   the origin of the page.
 - The Compose file publishes the gateway, and Postgres for the development. Both listen only on `127.0.0.1` of the host.
-  The catalog and the library have no published port.
+  The other services have no published port.
 
 ## Observability
 

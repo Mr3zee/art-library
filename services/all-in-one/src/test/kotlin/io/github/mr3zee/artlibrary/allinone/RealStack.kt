@@ -14,6 +14,8 @@ import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.PostgresServer
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.federation.FederationConfig
+import io.github.mr3zee.artlibrary.federation.startFederation
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
 import io.github.mr3zee.artlibrary.library.startLibrary
@@ -25,7 +27,7 @@ import kotlin.io.path.deleteRecursively
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode as LibraryRegistrationMode
 
 /**
- * The three real services in one process, with their own databases and cover directory. Only the sources of books are
+ * The four real services in one process, with their own databases and cover directory. Only the sources of books are
  * fake. The databases and the covers stay after [stop], so a second [start] is a restart.
  */
 class RealStack(
@@ -39,6 +41,7 @@ class RealStack(
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(grpc(postgres.createDatabase()), registrationMode = LibraryRegistrationMode.valueOf(mode.name)),
+        federation = FederationConfig(grpc(postgres.createDatabase())),
         gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
     )
     private val clients = mutableListOf<GatewayClient>()
@@ -61,7 +64,13 @@ class RealStack(
     private fun grpc(database: DatabaseConfig) = GrpcServiceConfig(LOOPBACK, port = 0, database)
 
     fun start() {
-        app = AllInOne.start(config, OpenTelemetry.noop(), { config, _ -> runCatalog(config) }, { config, _ -> runLibrary(config) })
+        app = AllInOne.start(
+            config,
+            OpenTelemetry.noop(),
+            { config, _ -> runCatalog(config) },
+            { config, _ -> runLibrary(config) },
+            { config, _ -> startFederation(config, OpenTelemetry.noop(), clock) },
+        )
     }
 
     private fun runCatalog(config: CatalogConfig): CatalogServer {

@@ -3,11 +3,22 @@ package io.github.mr3zee.artlibrary.allinone
 import io.github.mr3zee.artlibrary.catalog.CatalogConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.READINESS
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.federation.FederationConfig
+import io.github.mr3zee.artlibrary.federation.startFederation
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
 import io.github.mr3zee.artlibrary.library.LibraryConfig
+import io.grpc.health.v1.Health
+import io.grpc.health.v1.HealthCheckRequest
+import io.grpc.health.v1.HealthCheckResponse.ServingStatus
+import io.grpc.health.v1.invoke
+import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.sdk.testing.junit5.OpenTelemetryExtension
+import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.withService
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.extension.RegisterExtension
@@ -27,6 +38,7 @@ class AllInOneTest {
         val telemetry: OpenTelemetryExtension = OpenTelemetryExtension.create()
 
         private lateinit var app: AllInOne
+        private var federationPort = 0
 
         @BeforeAll
         @JvmStatic
@@ -35,9 +47,12 @@ class AllInOneTest {
             val config = AllInOneConfig(
                 catalog = CatalogConfig(grpc()),
                 library = LibraryConfig(grpc()),
+                federation = FederationConfig(grpc()),
                 gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
             )
-            app = AllInOne.start(config, telemetry.openTelemetry)
+            app = AllInOne.start(config, telemetry.openTelemetry, runFederation = { federation, tracing ->
+                startFederation(federation, tracing).also { federationPort = it.port }
+            })
         }
 
         @AfterAll
@@ -56,6 +71,19 @@ class AllInOneTest {
     fun isHealthyAndReadyWithBothDatabases() {
         assertEquals(200, get("health"))
         assertEquals(200, get("ready"))
+    }
+
+    @Test
+    fun federationIsHealthyAndReady() = runBlocking {
+        val client = grpcClient("$LOOPBACK:$federationPort", OpenTelemetry.noop())
+        try {
+            val health = client.withService<Health>()
+            for (name in listOf("", READINESS)) {
+                assertEquals(ServingStatus.SERVING, health.check(HealthCheckRequest { service = name }).status)
+            }
+        } finally {
+            client.shutdownNow()
+        }
     }
 
     @Test

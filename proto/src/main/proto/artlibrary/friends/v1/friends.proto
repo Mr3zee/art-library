@@ -39,7 +39,8 @@ import "google/protobuf/timestamp.proto";
 service FriendsService {
   // Returns everything about the friends of the account.
   //
-  // Errors: none.
+  // Errors:
+  // - NOT_FOUND: no account has the ID. All other calls of this service have this error too.
   rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse);
 
   // Sends a friend request, with or without an invite code.

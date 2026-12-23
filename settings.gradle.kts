@@ -22,5 +22,6 @@ include(
     ":services:gateway",
     ":services:library",
     ":services:catalog",
+    ":services:federation",
     ":services:all-in-one",
 )
