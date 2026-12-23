@@ -37,10 +37,11 @@ export interface DrawerSpace {
 /**
  * What a book must wait for before a part of its way: `column` is a book that passes in front of this one, `side` is a book
  * in a lane behind the one of this book, `gap` is the free space on the board, `crate` is the free space in the crate,
- * `drawer` is the free space over the drawer, and `still` is the end of the travel of the shelves.
+ * `drawer` is the free space over the drawer, `still` is the end of the travel of the shelves, and `way` is a book from a
+ * lane further in front that already goes into its gap.
  * No wait has a time limit. `BookField.canArrange` lets an action start only when each of its waits ends.
  */
-export type Gate = 'column' | 'side' | 'gap' | 'crate' | 'drawer' | 'still'
+export type Gate = 'column' | 'side' | 'gap' | 'crate' | 'drawer' | 'still' | 'way'
 
 /** Tells a flying book whether its way is free. */
 export type IsOpen = (actor: Actor, gate: Gate) => boolean
@@ -325,6 +326,11 @@ export class Actor {
     return Math.min(this.tipLimit, Math.max(0, Math.atan2(this.space - this.place.book.heightMm - 2, Math.min(this.place.book.widthMm, this.width))))
   }
 
+  /** Where the hand goes. */
+  get handGoal(): { x: number; y: number } {
+    return { x: this.handX.target, y: this.handY.target }
+  }
+
   carryTo(x: number, y: number) {
     this.handX.aim(x)
     this.handY.aim(y)
@@ -357,7 +363,7 @@ export class Actor {
     const goal = this.goalAt(floor)
     this.start('drop', [
       ...this.toLane(),
-      { name: 'front', seconds: this.secondsTo(goal.x, goal.y) },
+      { name: 'front', seconds: this.secondsTo(goal.x, goal.y), gate: 'way' },
       { name: 'in', seconds: IN_SECONDS + 0.06, gate: 'gap' },
     ])
   }
@@ -682,6 +688,11 @@ export class Actor {
     return this.mode === 'crate' || this.flight?.kind === 'give' || this.flight?.kind === 'sink'
   }
 
+  /** The book goes down in the crate and is gone then. */
+  get isGoingDown(): boolean {
+    return this.flight?.kind === 'sink'
+  }
+
   get isSinking(): boolean {
     return this.flight?.kind === 'sink' || this.mustSink
   }
@@ -771,7 +782,13 @@ export class Actor {
     if (this.handZ.value > this.laneZ + LANE_SLACK_MM) this.handZ.hold(this.laneZ + LANE_SLACK_MM, 0)
     isMoving = this.handTip.step(seconds) || isMoving
     // In its row, the book can only come straight out.
-    if (wasClear) for (const spring of [this.handX, this.handY, this.handYaw, this.handLean]) isMoving = spring.step(seconds) || isMoving
+    if (wasClear) {
+      if (!isOpen(this, 'way')) {
+        for (const spring of [this.handX, this.handY]) spring.hold(spring.value, 0)
+        isMoving = true
+      } else for (const spring of [this.handX, this.handY]) isMoving = spring.step(seconds) || isMoving
+      for (const spring of [this.handYaw, this.handLean]) isMoving = spring.step(seconds) || isMoving
+    }
     else {
       this.handTip.value = Math.max(0, Math.min(this.mostTip, this.handTip.value))
       isMoving = true

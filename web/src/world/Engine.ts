@@ -446,7 +446,7 @@ export class Engine {
     const source = { ...this.source }
     const { back } = source
     // The books of a list that can't start yet come together.
-    if (isSameHand && (view.heldItemId || (last.source.list && source.list && !last.source.back))) this.next.pop()
+    if (isSameHand && (view.heldItemId || (last.source.list && source.list && !last.source.back && !this.field.hasGift))) this.next.pop()
     this.next.push({ view, source })
     const ids = idsOf(view)
     if (back?.itemIds.every((itemId) => !ids.has(itemId))) this.source.back = null
@@ -644,7 +644,8 @@ export class Engine {
   /** The book stands at its place, and its board is in the view and doesn't move. */
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
-    if (this.next.length > 0 || this.papers.hasCard || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
+    // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
+    if (this.next.length > 0 || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
     if (!place) return true
     this.revealBoard(place)
     return !this.travels[place.area].isMoving
