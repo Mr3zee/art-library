@@ -19,6 +19,8 @@ import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.FindAccountResponse
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryRequest
@@ -176,6 +178,10 @@ class FakeLibrary {
     @Volatile
     var aroundRead: suspend (read: () -> GetSharedLibraryResponse) -> GetSharedLibraryResponse = { it() }
 
+    /** An administrator exists, also when a test adds no person. */
+    @Volatile
+    var hasAccounts = true
+
     private val counterCalls = AtomicInteger()
     private val itemCalls = AtomicInteger()
 
@@ -195,6 +201,11 @@ class FakeLibrary {
     }
 
     val accountService = object : AccountService by unused() {
+        override suspend fun getInstanceInfo(message: GetInstanceInfoRequest): GetInstanceInfoResponse {
+            val answer = this@FakeLibrary.hasAccounts
+            return GetInstanceInfoResponse { hasAccounts = answer }
+        }
+
         override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse {
             lookupCount.incrementAndGet()
             duringLookup()

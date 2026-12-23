@@ -63,9 +63,11 @@ service InstanceSettingsService {
   // it and deletes the old key. A call during this time makes no other key and checks the document at once.
   //
   // Errors:
+  // - ABORTED: `key_id` isn't the ID of the current key, for example because another call ended a rotation. Nothing changed.
   // - FAILED_PRECONDITION: the instance has no domain, or the mode is OFF.
   // - FAILED_PRECONDITION: the service can't load the published document, or the document has another key than the current one.
   //   No other instance could check the new key. The description has the reason, for the administrator. Nothing changed.
+  // - FAILED_PRECONDITION: the key file doesn't have the current key. The service can't write the file.
   rpc StartKeyRotation(StartKeyRotationRequest) returns (StartKeyRotationResponse);
 
   // Finishes a rotation that waits, without a check of the published document. The administrator confirms that other instances can
@@ -81,6 +83,7 @@ service InstanceSettingsService {
   //
   // Errors:
   // - FAILED_PRECONDITION: the instance has no domain.
+  // - FAILED_PRECONDITION: the key file doesn't have the current key. The service can't write the file.
   // - ABORTED: `key_id` isn't the ID of the current key, for example after a rotation.
   rpc ConfirmKeyBackup(ConfirmKeyBackupRequest) returns (ConfirmKeyBackupResponse);
 
@@ -240,7 +243,10 @@ message SetAccountFederationRequest {
 
 message SetAccountFederationResponse {}
 
-message StartKeyRotationRequest {}
+message StartKeyRotationRequest {
+  // `InstanceKey.id`, the current key. So a second click or a second administrator makes no second key.
+  string key_id = 1;
+}
 
 message StartKeyRotationResponse {
   InstanceSettings settings = 1;
@@ -287,6 +293,8 @@ enum SelfTestCheck {
   SELF_TEST_CHECK_CERTIFICATE = 3;
   SELF_TEST_CHECK_HTTP2 = 4;
   SELF_TEST_CHECK_SIGNED_CALL = 5;
+  // OK: no internal service answers on the host and the port of the endpoint. It says nothing about other ports of the host and about the
+  // host of the document.
   SELF_TEST_CHECK_INTERNAL_PORT_CLOSED = 6;
   SELF_TEST_CHECK_SOURCE_ADDRESS = 7;
   SELF_TEST_CHECK_CLOCK = 8;
@@ -354,11 +362,12 @@ enum SelfTestReason {
   SELF_TEST_REASON_SHARED_SOURCE = 22;
   // `FEDERATION_SOURCE_LIMITS` is `off`.
   SELF_TEST_REASON_SOURCE_LIMITS_OFF = 23;
-  // Another instance answered that the clocks differ by more than 5 minutes.
+  // Another instance answered that the clocks differ by more than 5 minutes. The clock of this instance or the one of the other instance
+  // is wrong. The answer has no signature.
   SELF_TEST_REASON_CLOCK_SKEW = 24;
   // A host has no CAA record.
   SELF_TEST_REASON_NO_CAA_RECORD = 25;
-  // The CAA record of a host names no ACME account.
+  // The CAA record of a host names no ACME account, or it allows no authority.
   SELF_TEST_REASON_CAA_WITHOUT_ACCOUNT = 26;
   // The API of the web app answers on the public address.
   SELF_TEST_REASON_WEB_APP_PUBLIC = 27;

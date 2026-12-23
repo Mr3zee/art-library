@@ -39,6 +39,9 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.withService
@@ -138,7 +141,7 @@ class InstanceKeyTest {
             assertTrue(settings().key.backupConfirmed)
             // A static web server has the old document.
             network.documents["a.example"] = loaded(documentOf("a.example", old))
-            repeat(2) { settings.startKeyRotation(StartKeyRotationRequest {}) }
+            repeat(2) { startRotation() }
             val waiting = settings().key
             assertTrue(waiting.rotationWaits)
             assertEquals(old.publicKey.id, waiting.id)
@@ -176,12 +179,72 @@ class InstanceKeyTest {
         assertEquals(new, run { key })
     }
 
+    /** A second click, or a second administrator. */
+    @Test
+    fun startsARotationOnlyFromTheCurrentKey() = run {
+        val old = key.id
+        suspend fun start(id: String) = settings.startKeyRotation(StartKeyRotationRequest { keyId = id })
+        for (id in listOf("", "x")) assertStatus(GrpcStatusCode.ABORTED) { start(id) }
+        val results = coroutineScope { List(2) { async { runCatching { start(old) } } }.awaitAll() }
+        assertEquals(1, results.count { it.isSuccess })
+        assertEquals(listOf(old), document().provenOlderKeys.map { it.id })
+        assertStatus(GrpcStatusCode.ABORTED) { start(old) }
+        assertEquals(1, document().provenOlderKeys.size)
+    }
+
+    /** Nothing can replace the key file. The only copy of the current key is in the other file, and no call deletes it. */
+    @Test
+    fun keepsTheCurrentKeyWhenTheFileCantChange() {
+        fun setWritable(isWritable: Boolean) {
+            Files.setPosixFilePermissions(keyFile.parent, PosixFilePermissions.fromString(if (isWritable) "rwx------" else "r-x------"))
+        }
+        run {
+            network.documents["a.example"] = loaded(documentOf("a.example", contact.keys.current))
+            val next = startRotation().settings.key.nextKeyId
+            setWritable(false)
+            try {
+                val finished = settings.finishKeyRotation(FinishKeyRotationRequest { keyId = next }).settings.key
+                assertEquals(next to next, finished.id to key.id)
+                network.documents["a.example"] = loaded(documentOf("a.example", contact.keys.current))
+                assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { startRotation() }
+                // The administrator would save the old key.
+                assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { settings.confirmKeyBackup(ConfirmKeyBackupRequest { keyId = next }) }
+            } finally {
+                setWritable(true)
+            }
+        }
+        setWritable(false)
+        val current = try {
+            run { contact.keys.current }
+        } finally {
+            setWritable(true)
+        }
+        assertContentEquals(current.toPkcs8(), nextFile.readBytes())
+        run {
+            network.documents["a.example"] = loaded(documentOf("a.example", current))
+            assertTrue(startRotation().settings.key.rotationWaits)
+            assertContentEquals(current.toPkcs8(), keyFile.readBytes())
+        }
+        assertEquals(current.publicKey, run { key })
+    }
+
+    /** An older version could finish a rotation two times. Then the instance had no current key and didn't start. */
+    @Test
+    fun startsWithoutACurrentKeyInTheDatabase() {
+        val id = run {
+            startRotation()
+            execute("UPDATE instance_key SET state = 'OLD'")
+            key.id
+        }
+        repeat(2) { assertEquals(id, run { settings().key.id }) }
+    }
+
     /** Otherwise the friends trust the new key, and the service signs with the old one. */
     @Test
     fun refusesARotationThatNoFriendCanCheck() = run {
         val old = key
         suspend fun refused(reason: String) {
-            val message = assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { settings.startKeyRotation(StartKeyRotationRequest {}) }
+            val message = assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { startRotation() }
             assertTrue(reason in message.orEmpty(), message)
             assertEquals(old to old, key to parse(settings().key.document).currentKey)
             assertFalse(settings().key.rotationWaits || nextFile.exists())
@@ -195,7 +258,7 @@ class InstanceKeyTest {
         settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OFF })
         refused("In the mode \"off\"")
         settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OPEN })
-        settings.startKeyRotation(StartKeyRotationRequest {})
+        startRotation()
         assertTrue(key != old && key == document().currentKey)
     }
 
@@ -206,7 +269,7 @@ class InstanceKeyTest {
         suspend fun finish(id: String) = settings.finishKeyRotation(FinishKeyRotationRequest { keyId = id }).settings.key
         assertStatus(GrpcStatusCode.FAILED_PRECONDITION) { finish("x") }
         network.documents["a.example"] = loaded(documentOf("a.example", old))
-        val next = settings.startKeyRotation(StartKeyRotationRequest {}).settings.key.nextKeyId
+        val next = startRotation().settings.key.nextKeyId
         network.withoutWayToItself += "a.example"
         contact.checkRotation()
         assertEquals(old.publicKey, key)
@@ -224,7 +287,7 @@ class InstanceKeyTest {
     fun finishesARotationAfterAStop() {
         val old = run {
             keyFile.readBytes().also {
-                settings.startKeyRotation(StartKeyRotationRequest {})
+                startRotation()
                 assertEquals(1, document().provenOlderKeys.size)
             }
         }
@@ -257,7 +320,7 @@ class InstanceKeyTest {
 
     @Test
     fun documentHasOnlyTheNewestKeys() = run {
-        repeat(22) { settings.startKeyRotation(StartKeyRotationRequest {}) }
+        repeat(22) { startRotation() }
         assertEquals(InstanceDocument.MAX_KEYS - 1, document().provenOlderKeys.size)
         assertEquals(key, document().currentKey)
     }

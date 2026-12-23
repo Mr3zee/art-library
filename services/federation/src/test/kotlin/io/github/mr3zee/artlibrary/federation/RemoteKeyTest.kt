@@ -10,7 +10,6 @@ import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
 import io.github.mr3zee.artlibrary.friends.v1.InstanceErrorKind
 import io.github.mr3zee.artlibrary.friends.v1.LetterKind
 import io.github.mr3zee.artlibrary.friends.v1.NewLock
-import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import kotlin.test.Test
@@ -56,7 +55,7 @@ class RemoteKeyTest {
     fun nobodySeesAProvenRotation() = twoInstances {
         befriend()
         val old = b.key
-        b.settings.startKeyRotation(StartKeyRotationRequest {})
+        b.startRotation()
         assertTrue(b.key != old)
         // The new instance calls its friends at once, and they load the document.
         settle()
@@ -75,7 +74,7 @@ class RemoteKeyTest {
         val lee = Stranger(a, "b.example", oldKey)
         assertNull(lee.request("ann", from = "lee"))
         assertNull(lee.end("ann", a.friendshipId("kim@b.example"), from = "kim"))
-        b.settings.startKeyRotation(StartKeyRotationRequest {})
+        b.startRotation()
         a.contact.peers.update(domain("b.example"), loaded(checkNotNull(documentOfB()))())
         a.contact.messages.handleInbox()
         val view = ann.view()
@@ -90,7 +89,7 @@ class RemoteKeyTest {
     @Test
     fun linkWithANewKeyLoadsTheDocument() = twoInstances {
         befriend()
-        b.settings.startKeyRotation(StartKeyRotationRequest {})
+        b.startRotation()
         clock.advance(10.minutes)
         val ticket = b.person("lee").createInvite().ticket
         assertEquals(b.key.id, ticket.keyId)
@@ -111,7 +110,7 @@ class RemoteKeyTest {
         ann.removeFriend("kim")
         ann.send("kim@b.example")
         settle()
-        b.settings.startKeyRotation(StartKeyRotationRequest {})
+        b.startRotation()
         network.offline.clear()
         repeat(4) {
             clock.advance(12.hours)
@@ -454,7 +453,7 @@ class RemoteKeyTest {
         befriend()
         // The document came from a static web server at the start. Now the service makes it, but can't load it.
         network.documents["b.example"] = loaded(documentOf("b.example", b.contact.keys.current))
-        b.settings.startKeyRotation(StartKeyRotationRequest {})
+        b.startRotation()
         network.documents.clear()
         network.withoutWayToItself += "b.example"
         val old = b.key

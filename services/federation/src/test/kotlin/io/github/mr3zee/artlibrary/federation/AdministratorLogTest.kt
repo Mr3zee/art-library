@@ -7,7 +7,6 @@ import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode
 import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeRequest
-import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -35,17 +34,17 @@ class AdministratorLogTest {
         lateinit var next: String
         val lines = logged {
             settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.ALLOWLIST })
-            next = settings.startKeyRotation(StartKeyRotationRequest {}).settings.key.nextKeyId
+            next = startRotation().settings.key.nextKeyId
             // It only checks the document, so it has no line.
-            settings.startKeyRotation(StartKeyRotationRequest {})
+            startRotation()
             settings.finishKeyRotation(FinishKeyRotationRequest { keyId = next })
         }
         assertEquals(
             listOf(
                 "The administrator set the federation mode of this instance to ALLOWLIST.",
                 "The administrator started a rotation of the instance key. The new key is $next.",
-                "The administrator finished the rotation to the key $next without a check of the published document.",
                 "The instance has the new key $next. Save the key file again.",
+                "The administrator finished the rotation to the key $next without a check of the published document.",
             ),
             lines,
         )

@@ -132,7 +132,7 @@ class FederationAdminRoutesTest {
             answer(message.list to message.pattern).let { AddInstanceRuleResponse { settings = it } }
 
         override suspend fun startKeyRotation(message: StartKeyRotationRequest) =
-            answer(message).let { StartKeyRotationResponse { settings = it } }
+            answer(message.keyId).let { StartKeyRotationResponse { settings = it } }
 
         override suspend fun finishKeyRotation(message: FinishKeyRotationRequest) =
             answer(message.keyId).let { FinishKeyRotationResponse { settings = it } }
@@ -199,7 +199,8 @@ class FederationAdminRoutesTest {
             assertEquals(settings, client.send("GET", "").read())
             assertEquals(settings, client.send("POST", "/rules", """{"list":"ALLOW","pattern":" *.b.example "}""").read())
             assertEquals(ProtoRuleList.ALLOW to "*.b.example", service.received.last())
-            assertEquals(settings, client.send("POST", "/key/rotation").read())
+            assertEquals(settings, client.send("POST", "/key/rotation", """{"keyId":"old"}""").read())
+            assertEquals("old", service.received.last())
             assertEquals(settings, client.send("POST", "/key/rotation/finish", """{"keyId":"new"}""").read())
             assertEquals("new", service.received.last())
         }
@@ -207,6 +208,7 @@ class FederationAdminRoutesTest {
 
     @Test
     fun rejectsUnknownValues() = testGateway(accounts = Administrator(), instanceSettings = unused()) {
+        client.send("POST", "/key/rotation", "{}").assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
         for (mode in listOf("UNKNOWN", "other")) {
             client.send("PUT", "/mode", """{"mode":"$mode"}""").assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
         }

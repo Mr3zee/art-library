@@ -52,6 +52,15 @@ class OwnCalls {
         announced.compareAndSet(call, null)
     }
 
+    /** Only the nonce is checked, because the message isn't there yet. After [accept], no other request has this nonce. */
+    internal fun isAnnounced(headers: Metadata): Boolean {
+        val expected = announced.get() ?: return false
+        return RequestSignature.parse(headers)?.let { hasNonce(it, expected) } == true
+    }
+
+    private fun hasNonce(signature: RequestSignature, expected: Announced) =
+        MessageDigest.isEqual(signature.parameters.nonce.encodeToByteArray(), expected.nonce.encodeToByteArray())
+
     /** Returns `null` for each request that isn't the announced one. The normal checks then decide. */
     internal fun accept(
         call: IncomingCall,
@@ -64,7 +73,7 @@ class OwnCalls {
         if (call.path != PATH) return null
         val signature = RequestSignature.parse(call.headers) ?: return null
         val parameters = signature.parameters
-        val isExpected = MessageDigest.isEqual(parameters.nonce.encodeToByteArray(), expected.nonce.encodeToByteArray()) &&
+        val isExpected = hasNonce(signature, expected) &&
             parameters.domain == ownDomain && signature.destination == ownDomain.toString() &&
             parameters.keyId == ownKey.publicKey.id &&
             abs(clock.now().epochSecond - parameters.created) <= RequestVerifier.MAX_CLOCK_SKEW.inWholeSeconds

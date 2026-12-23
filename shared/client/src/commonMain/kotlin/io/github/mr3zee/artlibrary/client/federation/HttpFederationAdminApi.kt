@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.federation.RuleList
 import io.github.mr3zee.artlibrary.api.federation.SelfTestReport
 import io.github.mr3zee.artlibrary.api.federation.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.api.federation.SetFederationModeRequest
+import io.github.mr3zee.artlibrary.api.federation.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
 import io.github.mr3zee.artlibrary.client.pathPart
@@ -31,7 +32,8 @@ internal class HttpFederationAdminApi(private val http: GatewayHttp) : Federatio
     override suspend fun setAccountEnabled(accountId: String, enabled: Boolean): List<AccountFederation> =
         http.put<AccountFederationList>("$PATH/accounts/${pathPart(accountId)}") { jsonBody(SetAccountFederationRequest(enabled)) }.accounts
 
-    override suspend fun rotateKey(): FederationSettings = http.post("$PATH/key/rotation")
+    override suspend fun rotateKey(keyId: String): FederationSettings =
+        http.post("$PATH/key/rotation") { jsonBody(StartKeyRotationRequest(keyId)) }
 
     override suspend fun finishKeyRotation(keyId: String): FederationSettings =
         http.post("$PATH/key/rotation/finish") { jsonBody(FinishKeyRotationRequest(keyId)) }

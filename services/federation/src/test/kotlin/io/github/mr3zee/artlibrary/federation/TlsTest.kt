@@ -6,7 +6,6 @@ import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.remote.Destination
 import io.github.mr3zee.artlibrary.friends.v1.FriendCondition
-import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.grpc.GrpcStatusCode
@@ -30,7 +29,7 @@ class TlsTest {
 
                 // A new key of one side needs no action of a user.
                 val old = b.service.key
-                b.service.settings.startKeyRotation(StartKeyRotationRequest {})
+                b.service.startRotation()
                 assertTrue(b.service.key != old)
                 kim.removeFriend("ann")
                 ann.waitFor { it.friends.isEmpty() }

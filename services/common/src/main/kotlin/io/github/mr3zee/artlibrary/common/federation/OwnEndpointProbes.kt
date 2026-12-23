@@ -1,11 +1,17 @@
 package io.github.mr3zee.artlibrary.common.federation
 
+import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesRequest
 import io.github.mr3zee.artlibrary.federation.v1.InstanceService
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.AccountService
+import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
+import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.grpc.Metadata
 import io.grpc.health.v1.Health
 import io.grpc.health.v1.HealthCheckRequest
@@ -25,6 +31,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.rpc.grpc.GrpcStatusCode
@@ -198,17 +206,22 @@ class OwnEndpointProbes internal constructor(
         return OwnCallResult(outcome, announced?.source)
     }
 
-    /** Looks for an internal service on the public address. Each internal service has a health check, and port 8484 has none. */
+    /**
+     * Looks for an internal service on the public address. A path rule can open one of them alone, so each one gets a call. The calls read
+     * nothing of a user. Each internal service also has a health check, and port 8484 has none.
+     */
     suspend fun internalInterface(): PublicState? {
         val endpoint = connect(OwnHost.ENDPOINT).second ?: return null
         val client = FederationClients(telemetry, authorities).create(endpoint)
         try {
             val codes = listOf<suspend (GrpcClient) -> Unit>(
                 { it.withService<InstanceSettingsService>().getInstanceDocument(GetInstanceDocumentRequest {}) },
+                { it.withService<AccountService>().getInstanceInfo(GetInstanceInfoRequest {}) },
+                { it.withService<CatalogService>().getEditions(GetEditionsRequest {}) },
                 { it.withService<Health>().check(HealthCheckRequest {}) },
-            ).map { unsignedStatus(client, it) }
+            ).let { calls -> coroutineScope { calls.map { async { unsignedStatus(client, it) } }.awaitAll() } }
             return when {
-                // Both services answer with NOT_FOUND too, and nothing on the public address does.
+                // Two of the services can answer with NOT_FOUND too, and nothing on the public address does.
                 codes.any { it == GrpcStatusCode.OK || it == GrpcStatusCode.NOT_FOUND } -> PublicState.OPEN
                 codes.any { it == null || it == GrpcStatusCode.UNAVAILABLE || it == GrpcStatusCode.DEADLINE_EXCEEDED } -> null
                 else -> PublicState.CLOSED

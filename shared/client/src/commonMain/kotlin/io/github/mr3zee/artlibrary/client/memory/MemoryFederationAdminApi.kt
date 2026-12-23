@@ -72,8 +72,10 @@ internal class MemoryFederationAdminApi(
         accounts()
     }
 
-    override suspend fun rotateKey(): FederationSettings = administrator {
+    override suspend fun rotateKey(keyId: String): FederationSettings = administrator {
         domain()
+        if (friends.mode == FederationMode.OFF) conflict(ApiErrorCode.CONFLICT, "In the mode \"off\", the key can't change.")
+        if (keyId != friends.ownKeyId) conflict(ApiErrorCode.CONFLICT, "This isn't the current key. Load the settings again.")
         friends.ownKeyNumber++
         settings()
     }

@@ -17,13 +17,14 @@ import kotlinx.coroutines.withTimeout
 
 /** Two real services with TLS, signatures, the document of each domain, and the jobs of the service. Only the addresses are special. */
 internal class TlsInstances(domains: List<String> = listOf("a.example", "b.example")) {
-    private val internet = TestInternet(domains)
+    val internet = TestInternet(domains)
 
     /** The gateway of the instance has the document, and port 8484 is behind a reverse proxy. */
     inner class Instance(
         val domain: String,
         telemetry: OpenTelemetry = OpenTelemetry.noop(),
         protocol: String = "h2",
+        library: FakeLibrary = FakeLibrary(),
         configure: (FederationConfig) -> FederationConfig = { it },
     ) : AutoCloseable {
         private val app: TestFederation
@@ -44,7 +45,7 @@ internal class TlsInstances(domains: List<String> = listOf("a.example", "b.examp
         val service get() = app
 
         init {
-            app = TestFederation(domain, clock = null, telemetry = telemetry, realNetwork = internet.network(telemetry), hasJobs = true) {
+            app = TestFederation(domain, clock = null, telemetry = telemetry, realNetwork = internet.network(telemetry), hasJobs = true, library = library) {
                 configure(it.copy(publicEndpoint = site.endpoint))
             }
         }

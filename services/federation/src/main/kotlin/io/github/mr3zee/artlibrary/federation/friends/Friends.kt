@@ -30,9 +30,11 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 
 /** Longer than a normal lookup, and too short for a user to see. */
@@ -377,7 +379,8 @@ internal class Friends(
         friend: FriendAddress?,
         domains: Set<String> = setOfNotNull(friend?.domain),
         action: JdbcTransaction.(now: Instant) -> Unit,
-    ): FriendsView {
+    ): FriendsView = withContext(NonCancellable) {
+        // A canceled call must not skip the change of the copy in memory.
         val view = database.write {
             lockAccounts(setOfNotNull(me.userName, friend?.userName?.takeIf { friend.domain == null }))
             shareDomains(domains)
@@ -389,7 +392,7 @@ internal class Friends(
         }
         for (domain in domains) others.peers.recordsChanged(checkNotNull(FederationDomain.parse(domain)))
         if (domains.isNotEmpty()) others.onNewMessage()
-        return view
+        view
     }
 
     private suspend fun changeRecord(

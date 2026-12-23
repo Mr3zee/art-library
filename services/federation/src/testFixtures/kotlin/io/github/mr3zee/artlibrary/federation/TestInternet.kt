@@ -25,6 +25,10 @@ class TestInternet(domains: List<String>) {
         TestAddresses(domains.flatMap { listOf(it, "books.$it") }.toSet(), certificates.values.map { it.certificate })
     private val sites = mutableMapOf<String, Site>()
 
+    /** Runs before each answer of DNS about a CAA record. */
+    @Volatile
+    var beforeCaa: suspend () -> Unit = {}
+
     /**
      * The reverse proxy of one instance.
      *
@@ -64,6 +68,7 @@ class TestInternet(domains: List<String>) {
         override fun createProbes(domain: FederationDomain, endpoint: PublicEndpoint, signer: RequestSigner, ownCalls: OwnCalls) =
             addresses.createProbes(
                 domain, sites.getValue(domain.toString()).documentPort, endpoint.host, endpoint.port, telemetry, signer, ownCalls,
+                beforeCaa = { beforeCaa() },
             )
 
         override fun createCalls(signer: RequestSigner, connections: InstanceConnections) = calls(signer, telemetry, connections)

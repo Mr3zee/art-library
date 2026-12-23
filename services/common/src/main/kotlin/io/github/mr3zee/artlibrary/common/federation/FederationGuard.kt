@@ -18,6 +18,7 @@ import kotlin.time.Duration.Companion.minutes
  *
  * @param sourceLimits `false` for `FEDERATION_SOURCE_LIMITS=off`. Only the administrator decides it.
  * @param ownCalls the call of the self-test
+ * @param isOpen false while the instance has no account
  */
 internal class FederationGuard(
     ownDomain: FederationDomain,
@@ -31,6 +32,7 @@ internal class FederationGuard(
     nonces: NonceStore = NonceStore(clock),
     private val capacity: CallCapacity = CallCapacity(),
     private val ownCalls: OwnCalls = OwnCalls(),
+    private val isOpen: () -> Boolean = { true },
 ) : CallGuard {
     private val domain = ownDomain
     private val verifier = RequestVerifier(ownDomain, peers, clock, nonces)
@@ -52,8 +54,15 @@ internal class FederationGuard(
     /**
      * Each call counts as a failure until its signature is valid. Otherwise one source can start any number of calls
      * before the first one fails.
+     *
+     * The call of the self-test doesn't count. With a proxy that isn't trusted, all callers share one limit, and the self-test must find
+     * exactly this problem while strangers use the limit up. Only this service and its proxy know the nonce, and [check] still needs the
+     * signature.
      */
     override fun start(headers: Metadata, address: SocketAddress?): GuardDecision.Reject? {
+        if (ownCalls.isAnnounced(headers)) return null
+        // The same answer for each caller and each call, before any other check.
+        if (!isOpen()) return GuardDecision.Reject(Status.UNAVAILABLE)
         if (!sourceLimits) return null
         val source = sources.of(headers, address)
         failuresOfSource.tryAcquire(source.address)?.let { return rateLimited(it) }
@@ -66,7 +75,7 @@ internal class FederationGuard(
 
     override fun check(call: IncomingCall): GuardDecision {
         val source = if (sourceLimits) sources.of(call.headers, call.address) else null
-        acceptOwn(call, source)?.let { return it }
+        acceptOwn(call)?.let { return it }
         val verification = verifier.verify(call.path, call.headers, call.message, ::refuse)
         if (verification is Verification.Unproven) return reject(verification, source)
         verification as Verification.Proven
@@ -91,15 +100,11 @@ internal class FederationGuard(
     }
 
     /** The call of the self-test uses no place and no limit, because only one can run. */
-    private fun acceptOwn(call: IncomingCall, source: Source?): GuardDecision.Accept? {
+    private fun acceptOwn(call: IncomingCall): GuardDecision.Accept? {
         val key = ownKey()
         val binding = ownCalls.accept(call, domain, key, clock) {
             if (sourceLimits) sources.stateOf(call.headers, call.address) else SourceState.NOT_USED
         } ?: return null
-        if (source != null) {
-            failuresOfSource.giveBack(source.address)
-            failuresOfSite.giveBack(source.site)
-        }
         return GuardDecision.Accept(VerifiedCaller(domain, key.publicKey)) { binding.sign(ownKey(), it) }
     }
 

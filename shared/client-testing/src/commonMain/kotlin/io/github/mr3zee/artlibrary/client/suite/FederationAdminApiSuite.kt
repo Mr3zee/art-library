@@ -52,7 +52,7 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
             { federation.removeRule(before.rules.single().id) },
             { federation.getAccounts() },
             { federation.setAccountEnabled(ann, false) },
-            { federation.rotateKey() },
+            { federation.rotateKey(before.key?.id.orEmpty()) },
             { federation.finishKeyRotation(before.key?.id.orEmpty()) },
             { federation.confirmKeyBackup(before.key?.id.orEmpty()) },
             { federation.runSelfTest() },
@@ -69,7 +69,7 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
         register("ann", gateway)
         assertEquals(FederationSettings(mode = FederationMode.OFF, proxy = ProxyState.NO_PROBLEM), gateway.federation.getSettings())
         assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.setMode(FederationMode.OPEN) }
-        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.rotateKey() }
+        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.rotateKey("wrong") }
         assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.finishKeyRotation("wrong") }
         assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.confirmKeyBackup("wrong") }
         assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.runSelfTest() }
@@ -148,10 +148,24 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
         assertTrue(assertNotNull(federation.confirmKeyBackup(old.id).key).backupConfirmed)
 
         // A real instance finishes the rotation later, when its document has the new key.
-        val new = assertNotNull(federation.rotateKey().key)
+        val new = assertNotNull(federation.rotateKey(old.id).key)
         assertTrue(new.rotationWaits || new.id != old.id && !new.backupConfirmed)
         if (!new.rotationWaits) assertError(409, ApiErrorCode.CONFLICT) { federation.confirmKeyBackup(old.id) }
         assertNotEquals("", new.document)
+    }
+
+    @Test
+    fun rotatesOnlyFromTheCurrentKey() = test {
+        val old = assertNotNull(federation.getSettings().key)
+        assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey("wrong") }
+        federation.setMode(FederationMode.OFF)
+        assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey(old.id) }
+        assertEquals(old, federation.setMode(FederationMode.OPEN).key)
+
+        val new = assertNotNull(federation.rotateKey(old.id).key)
+        // A second click makes no second key.
+        if (!new.rotationWaits) assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey(old.id) }
+        assertEquals(new.id to new.nextKeyId, assertNotNull(federation.getSettings().key).let { it.id to it.nextKeyId })
     }
 
     @Test

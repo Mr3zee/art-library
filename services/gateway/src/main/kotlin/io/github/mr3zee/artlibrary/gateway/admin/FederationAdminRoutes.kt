@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.federation.ConfirmKeyBackupRequest
 import io.github.mr3zee.artlibrary.api.federation.FinishKeyRotationRequest
 import io.github.mr3zee.artlibrary.api.federation.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.api.federation.SetFederationModeRequest
+import io.github.mr3zee.artlibrary.api.federation.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.domain.DomainPattern
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettings
@@ -14,7 +15,6 @@ import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
 import io.github.mr3zee.artlibrary.friends.v1.ListAccountRulesRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveInstanceRuleRequest
 import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestRequest
-import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.auth.withAdministrator
@@ -43,6 +43,7 @@ import io.github.mr3zee.artlibrary.friends.v1.ConfirmKeyBackupRequest as ProtoCo
 import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationRequest as ProtoFinishKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest as ProtoSetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeRequest as ProtoSetFederationModeRequest
+import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest as ProtoStartKeyRotationRequest
 
 /**
  * The contact with other instances. `federation` doesn't know the roles, so only [withAdministrator] protects these calls. Each route must
@@ -89,7 +90,10 @@ internal fun Route.federationAdminRoutes(settings: InstanceSettingsService, acco
                 respondAccounts(settings, accounts)
             }
 
-            post("/key/rotation") { respondSettings { settings.startKeyRotation(StartKeyRotationRequest {}).settings } }
+            post("/key/rotation") {
+                val id = call.receiveJson<StartKeyRotationRequest>().keyId
+                respondSettings { settings.startKeyRotation(ProtoStartKeyRotationRequest { keyId = id }).settings }
+            }
             post("/key/rotation/finish") {
                 val id = call.receiveJson<FinishKeyRotationRequest>().keyId
                 respondSettings { settings.finishKeyRotation(ProtoFinishKeyRotationRequest { keyId = id }).settings }

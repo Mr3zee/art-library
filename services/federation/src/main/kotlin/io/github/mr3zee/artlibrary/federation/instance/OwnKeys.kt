@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.common.federation.KeyRotation
+import io.github.mr3zee.artlibrary.federation.ChangeLock
 import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.InstanceKeyTable
 import io.github.mr3zee.artlibrary.federation.InstanceTable
@@ -19,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.io.bytestring.ByteString
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
+import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.selectAll
@@ -57,8 +59,13 @@ internal class OwnKeys private constructor(
     @Volatile
     private var next: InstanceKey? = next
 
-    /** One change at a time. */
-    private val changes = Mutex()
+    private val changes = ChangeLock()
+
+    /**
+     * A change failed. The database can have it, for example when the connection broke during the commit. The next use of [locked] loads the
+     * keys again.
+     */
+    private var isUnclear = false
 
     /** One load of the own document at a time, because each one has its own [marker]. */
     private val loads = Mutex()
@@ -78,10 +85,22 @@ internal class OwnKeys private constructor(
         else -> null
     }
 
-    val isRotationWaiting: Boolean get() = next != null
+    private suspend fun <T> locked(action: suspend () -> T): T = changes.withLock {
+        if (isUnclear) load()
+        action()
+    }
+
+    private suspend fun load() {
+        val (current, next) = checkNotNull(read(database, file)) { "The database has no instance key." }
+        this.current = current
+        this.next = next
+        isUnclear = false
+    }
+
+    suspend fun isRotationWaiting(): Boolean = locked { next != null }
 
     /** The lock keeps the document and the key for the signatures together. */
-    suspend fun view(): OwnKeyView = changes.withLock {
+    suspend fun view(): OwnKeyView = locked {
         val rows = database.query { rows() }
         val current = rows.single { it[InstanceKeyTable.state] == OwnKeyState.CURRENT }
         OwnKeyView(
@@ -96,7 +115,7 @@ internal class OwnKeys private constructor(
      * The document for the other instances. It has the next key only when this service signs with it. Otherwise an instance that loads the
      * document trusts the next key and rejects each signature of the current one.
      */
-    suspend fun publicDocument(): String = changes.withLock {
+    suspend fun publicDocument(): String = locked {
         write(database.query { rows() }.filter { it[InstanceKeyTable.state] != OwnKeyState.NEXT }, current, marker)
     }
 
@@ -120,14 +139,30 @@ internal class OwnKeys private constructor(
         }
     }
 
-    /** Makes the next key. Does nothing when there is one already. */
-    suspend fun startRotation() = changes.withLock {
-        if (next != null) return@withLock
+    /** Fails when [keyId] isn't the current key, for example because another rotation ended. */
+    suspend fun requireCurrent(keyId: String) = locked { checkCurrent(keyId) }
+
+    private fun checkCurrent(keyId: String) {
+        if (keyId != current.publicKey.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the current key. Load the settings again.")
+    }
+
+    /**
+     * Makes the next key. Does nothing when there is one already.
+     *
+     * @param keyId the current key. So two calls at the same time make one new key.
+     */
+    suspend fun startRotation(keyId: String) = locked {
+        checkCurrent(keyId)
+        if (next != null) return@locked
+        // Until the move of the last rotation, the only copy of the current key is in the file for the next one.
+        requireFile()
         val key = InstanceKey.generate()
         val signature = KeyRotation.sign(domain, current, key.publicKey)
         file.writeNext(key)
+        isUnclear = true
         database.write { insert(key.publicKey, signature, OwnKeyState.NEXT) }
         next = key
+        isUnclear = false
         log.info("The administrator started a rotation of the instance key. The new key is {}.", key.publicKey.id)
     }
 
@@ -135,9 +170,9 @@ internal class OwnKeys private constructor(
      * Signs with the next key from now on, when the other instances can see this key: the [published] document has it, or this service makes
      * the document. Returns false without a change.
      */
-    suspend fun finishRotation(published: PublishedDocument): Boolean = changes.withLock {
-        val key = next ?: return false
-        val document = (published.load as? DocumentLoad.Loaded)?.document ?: return false
+    suspend fun finishRotation(published: PublishedDocument): Boolean = locked {
+        val key = next ?: return@locked false
+        val document = (published.load as? DocumentLoad.Loaded)?.document ?: return@locked false
         val isVisible = document.currentKey == key.publicKey || published.isFromHere && document.currentKey == current.publicKey
         if (isVisible) useNext(key)
         isVisible
@@ -147,34 +182,51 @@ internal class OwnKeys private constructor(
      * The administrator confirms that the other instances can load the document with the key [keyId]. Returns false when the service signs with
      * this key already.
      */
-    suspend fun confirmRotation(keyId: String): Boolean = changes.withLock {
+    suspend fun confirmRotation(keyId: String): Boolean = locked {
         val key = next
         if (key == null) {
-            if (keyId == current.publicKey.id) return false
+            if (keyId == current.publicKey.id) return@locked false
             fail(ErrorKind.WRONG_STATE, "No new key waits.")
         }
         if (keyId != key.publicKey.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the new key. Load the settings again.")
-        log.info("The administrator finished the rotation to the key {} without a check of the published document.", key.publicKey.id)
         useNext(key)
+        log.info("The administrator finished the rotation to the key {} without a check of the published document.", key.publicKey.id)
         true
     }
 
     private suspend fun useNext(key: InstanceKey) {
+        isUnclear = true
         database.write {
             InstanceKeyTable.update({ InstanceKeyTable.state eq OwnKeyState.CURRENT }) { it[state] = OwnKeyState.OLD }
-            InstanceKeyTable.update({ InstanceKeyTable.state eq OwnKeyState.NEXT }) { it[state] = OwnKeyState.CURRENT }
+            val changed = InstanceKeyTable.update({
+                (InstanceKeyTable.state eq OwnKeyState.NEXT) and (InstanceKeyTable.publicKey eq key.publicKey.toByteArray())
+            }) { it[state] = OwnKeyState.CURRENT }
+            // Without this check, the instance has no current key, and it doesn't start again.
+            check(changed == 1) { "The database doesn't have the next key." }
         }
         current = key
         next = null
-        // It deletes the old key. After a failure here, the next start does it.
-        file.promoteNext()
+        isUnclear = false
+        // It deletes the old key.
+        file.promoteOrLog()
         log.info("The instance has the new key {}. Save the key file again.", key.publicKey.id)
     }
 
+    /** Fails when the key file doesn't have the current key. First, it repeats the move of the last rotation when that one failed. */
+    private fun requireFile() {
+        val key = current.publicKey
+        val isReady = file.read(key) != null || file.readNext(key) != null && file.promoteOrLog()
+        if (!isReady) {
+            fail(ErrorKind.WRONG_STATE, "The key file doesn't have the current key. Check the file, its directory, and the log of the service.")
+        }
+    }
+
     /** The administrator saved the file of the key [keyId]. */
-    suspend fun confirmBackup(keyId: String) = changes.withLock {
+    suspend fun confirmBackup(keyId: String) = locked {
         val key = current.publicKey
         if (keyId != key.id) fail(ErrorKind.LOCK_CHANGED, "This isn't the current key. Save the key file again.")
+        // Otherwise the administrator saved the old key.
+        requireFile()
         database.write {
             InstanceKeyTable.update({ InstanceKeyTable.publicKey eq key.toByteArray() }) { it[isSaved] = true }
         }
@@ -197,23 +249,48 @@ internal class OwnKeys private constructor(
             now: Instant,
         ): OwnKeys {
             val version = database.write { saveEndpoint(endpoint, now) }
+            val (current, next) = read(database, file) ?: return create(database, domain, endpoint, version, file)
+            return OwnKeys(database, domain, endpoint, version, file, current, next)
+        }
+
+        /** Returns the current key and the next one, or `null` when the database has no key. */
+        private suspend fun read(database: ServiceDatabase, file: KeyFile): Pair<InstanceKey, InstanceKey?>? {
             val stored = database.query {
-                InstanceKeyTable.selectAll().associate { it[InstanceKeyTable.state] to it[InstanceKeyTable.publicKey].toKey() }
+                InstanceKeyTable.selectAll().orderBy(InstanceKeyTable.position, SortOrder.DESC)
+                    .map { it[InstanceKeyTable.state] to it[InstanceKeyTable.publicKey].toKey() }
             }
-            val publicKey = stored[OwnKeyState.CURRENT] ?: return create(database, domain, endpoint, version, file)
+            if (stored.isEmpty()) return null
+            val marked = stored.find { it.first == OwnKeyState.CURRENT }?.second
+            // Older versions could finish a rotation two times. Then no key is the current one, and the file has the newest old key.
+            val publicKey = marked ?: stored.first { it.first == OwnKeyState.OLD }.second
             // The service stopped after the change in the database and before the change of the file.
-            val current = file.read(publicKey) ?: file.readNext(publicKey)?.also { file.promoteNext() }
+            val current = file.read(publicKey) ?: file.readNext(publicKey)?.also { file.promoteOrLog() }
                 ?: throw InstanceKeyException(
                     "The file ${file.path} doesn't have the instance key ${publicKey.id}. The friends on other instances know this " +
                         "key. Restore the file from the backup, or check FEDERATION_KEY_FILE.",
                 )
-            val next = stored[OwnKeyState.NEXT]?.let { nextKey ->
+            if (marked == null) {
+                database.write {
+                    InstanceKeyTable.update({ InstanceKeyTable.publicKey eq publicKey.toByteArray() }) { it[state] = OwnKeyState.CURRENT }
+                }
+                log.warn("The database had no current key. The service uses the newest key that signed.")
+            }
+            val next = stored.find { it.first == OwnKeyState.NEXT }?.second?.let { nextKey ->
                 file.readNext(nextKey) ?: throw InstanceKeyException(
                     "A rotation waits, and the file ${file.path}.next doesn't have the next key ${nextKey.id}. Other instances can " +
                         "know this key already. Restore the file from the backup.",
                 )
             }
-            return OwnKeys(database, domain, endpoint, version, file, current, next)
+            return current to next
+        }
+
+        /** The file for the next key keeps the current key until the move works, so a failure stops nothing. */
+        private fun KeyFile.promoteOrLog(): Boolean = try {
+            promoteNext()
+            true
+        } catch (e: InstanceKeyException) {
+            log.error("The key file has an old key. The current key is only in the file with the end \".next\". Don't delete this file.", e)
+            false
         }
 
         private suspend fun create(

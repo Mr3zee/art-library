@@ -100,7 +100,7 @@ internal class InstanceSettingsServiceImpl(
         if (instance.state().mode == FederationMode.OFF) {
             fail(ErrorKind.WRONG_STATE, "The rotation didn't start. In the mode \"off\", this instance has no public document. Change the mode first.")
         }
-        contact.startRotation()
+        contact.startRotation(message.keyId)
         instance.state()
     }.let { StartKeyRotationResponse { settings = it } }
 

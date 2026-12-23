@@ -78,11 +78,11 @@ internal class DnsCaaRecords(private val server: String = "dns:") : CaaRecords {
                 val length = record.getOrNull(1)?.toInt()?.and(0xFF) ?: return@mapNotNull null
                 if (record.size < 2 + length) return@mapNotNull null
                 val tag = record.decodeToString(2, 2 + length).lowercase()
-                record.decodeToString(2 + length, record.size).takeIf { tag == "issue" || tag == "issuewild" }
+                (tag to record.decodeToString(2 + length, record.size)).takeIf { tag == "issue" || tag == "issuewild" }
             }
-            // The value `;` allows nobody.
-            val issuers = values.filter { it.substringBefore(';').isNotBlank() }
-            val hasAccounts = values.isNotEmpty() && issuers.all { value ->
+            // The value `;` allows nobody. Without an authority in `issue`, the next certificate of the host fails, or everyone can make one.
+            val issuers = values.filter { (_, value) -> value.substringBefore(';').isNotBlank() }
+            val hasAccounts = issuers.any { (tag, _) -> tag == "issue" } && issuers.all { (_, value) ->
                 value.split(';').drop(1).any { it.trim().startsWith("accounturi=") }
             }
             return if (hasAccounts) CaaState.WITH_ACCOUNT else CaaState.WITHOUT_ACCOUNT

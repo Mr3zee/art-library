@@ -30,6 +30,8 @@ import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.RemoveBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveFriendRequest
 import io.github.mr3zee.artlibrary.friends.v1.SendRequestRequest
+import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
+import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationResponse
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
@@ -111,6 +113,9 @@ class TestFederation internal constructor(
     val friends = client.withService<FriendsService>()
     val visits = client.withService<VisitService>()
     val settings = client.withService<InstanceSettingsService>()
+
+    suspend fun startRotation(): StartKeyRotationResponse =
+        contact.keys.current.publicKey.id.let { id -> settings.startKeyRotation(StartKeyRotationRequest { keyId = id }) }
 
     fun person(name: String) = Person(this, library.add(name))
 

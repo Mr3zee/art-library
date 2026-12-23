@@ -27,8 +27,13 @@ interface FederationAdminApi {
     /** Off pauses the friendships of the account with other instances. */
     suspend fun setAccountEnabled(accountId: String, enabled: Boolean): List<AccountFederation>
 
-    /** Makes a new key. A second call during a rotation only checks the document of the domain. Needs a domain. */
-    suspend fun rotateKey(): FederationSettings
+    /**
+     * Makes a new key. A second call during a rotation only checks the document of the domain. Needs a domain, and fails with
+     * [ApiErrorCode.CONFLICT] in the mode [FederationMode.OFF].
+     *
+     * @param keyId `InstanceKey.id`. Fails with [ApiErrorCode.CONFLICT] for another one, for example when another call already made a new key.
+     */
+    suspend fun rotateKey(keyId: String): FederationSettings
 
     /**
      * Finishes a rotation that waits, without a check of the document. When other instances can't load the document with the new key, all

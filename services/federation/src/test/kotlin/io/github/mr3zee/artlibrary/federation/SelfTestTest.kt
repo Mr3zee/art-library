@@ -1,16 +1,31 @@
 package io.github.mr3zee.artlibrary.federation
 
+import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
+import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.federation.EndpointResolver
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.federation.Network
 import io.github.mr3zee.artlibrary.common.federation.OwnCalls
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
+import io.github.mr3zee.artlibrary.common.federation.TestAddresses
+import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.common.grpcServer
+import io.github.mr3zee.artlibrary.federation.instance.Check
+import io.github.mr3zee.artlibrary.federation.instance.CheckResult
+import io.github.mr3zee.artlibrary.federation.instance.FederationMode
+import io.github.mr3zee.artlibrary.federation.instance.Outcome
 import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
+import io.github.mr3zee.artlibrary.federation.instance.Reason
+import io.github.mr3zee.artlibrary.federation.instance.SelfTest
+import io.github.mr3zee.artlibrary.federation.remote.Destination
 import io.github.mr3zee.artlibrary.federation.remote.PublicNetwork
-import io.github.mr3zee.artlibrary.friends.v1.FederationMode
+import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesRequest
+import io.github.mr3zee.artlibrary.federation.v1.InstanceService
+import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.FederationMode as ProtoFederationMode
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
 import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestRequest
 import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestResponse
@@ -30,17 +45,31 @@ import io.github.mr3zee.artlibrary.friends.v1.SelfTestReason
 import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
+import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.opentelemetry.api.OpenTelemetry
+import java.net.InetAddress
+import java.net.ServerSocket
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withTimeout
+import kotlinx.rpc.RpcServer
 import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.registerService
+import kotlinx.rpc.withService
+import org.junit.jupiter.api.Tag
 
 private typealias Report = Map<SelfTestCheck, Pair<SelfTestOutcome, SelfTestReason?>>
 
@@ -50,7 +79,7 @@ private fun notChecked(reason: SelfTestReason) = SelfTestOutcome.NOT_CHECKED to 
 
 /** The self-test through a reverse proxy with TLS. `OwnEndpointProbesTest` has the cases of one connection. */
 class SelfTestTest {
-    private val internet = TlsInstances(listOf("a.example"))
+    private val instances = TlsInstances(listOf("a.example"))
 
     private suspend fun TestFederation.selfTest(): RunSelfTestResponse = settings.runSelfTest(RunSelfTestRequest {})
 
@@ -71,7 +100,7 @@ class SelfTestTest {
         protocol: String = "h2",
         configure: (FederationConfig) -> FederationConfig = { it },
         block: suspend CoroutineScope.(TlsInstances.Instance) -> Unit,
-    ) = internet.Instance("a.example", protocol = protocol, configure = configure).use { runBlocking { block(it) } }
+    ) = instances.Instance("a.example", protocol = protocol, configure = configure).use { runBlocking { block(it) } }
 
     @Test
     fun checksACorrectInstance() = test { instance ->
@@ -106,6 +135,95 @@ class SelfTestTest {
             SOURCE_ADDRESS to notChecked(SelfTestReason.WRONG_SERVICE),
         )
         assertEquals(expected, instance.service.selfTest().toMap())
+    }
+
+    /** A path rule can open one service alone. */
+    @Test
+    fun findsEachPublicInternalService() = test { instance ->
+        val servers = mapOf<String, RpcServer.() -> Unit>(
+            "library" to { registerService<AccountService> { instance.service.library.accountService } },
+            "catalog" to { registerService<CatalogService> { instance.service.catalog } },
+        )
+        for ((name, services) in servers) {
+            val server = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) { services { services() } }.start()
+            try {
+                instance.site.otherPort = server.port
+                val expected = failed(SelfTestReason.INTERNAL_INTERFACE_PUBLIC)
+                assertEquals(expected, instance.service.selfTest().toMap()[INTERNAL_PORT_CLOSED], name)
+            } finally {
+                server.shutdownNow()
+            }
+        }
+    }
+
+    /** Without the address of the proxy in the configuration, one stranger can use up the limit of all callers. The report must still say why. */
+    @Test
+    fun findsAWrongProxyDuringManyBadRequests() = test { instance ->
+        val client = grpcClient("$LOOPBACK:${instance.service.server.externalPort}", OpenTelemetry.noop())
+        suspend fun badRequest(code: GrpcStatusCode) =
+            assertStatus(code) { client.withService<InstanceService>().getCapabilities(GetCapabilitiesRequest {}) }
+        try {
+            repeat(60) { badRequest(GrpcStatusCode.UNAUTHENTICATED) }
+            badRequest(GrpcStatusCode.RESOURCE_EXHAUSTED)
+            assertEquals(good, instance.service.selfTest().toMap())
+            // The self-test gives nobody a new place.
+            badRequest(GrpcStatusCode.RESOURCE_EXHAUSTED)
+        } finally {
+            client.shutdownNow()
+        }
+    }
+
+    /** All three calls have the address of the proxy. */
+    @Test
+    fun findsOneSourceOfAllInstances() = test { instance ->
+        val to = Destination(domain("a.example"), listOf(instance.endpoint), instance.service.key)
+        suspend fun call(name: String) {
+            val key = InstanceKey.generate()
+            instance.service.contact.peers.strangers.update(documentOf(name, key), Clock.System.now())
+            instances.calls(RequestSigner(domain(name)) { key }).getCapabilities(to)
+        }
+        call("b.example")
+        call("c.example")
+        assertEquals(good, instance.service.selfTest().toMap())
+        call("d.example")
+        assertEquals(good + (SOURCE_ADDRESS to failed(SelfTestReason.SHARED_SOURCE)), instance.service.selfTest().toMap())
+    }
+
+    /** DNS never answers about a CAA record. The other results stay. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun endsAfter23Seconds() = federationTest(domain = "a.example") {
+        val app = this
+        runTest {
+            val probes = TestAddresses(emptySet(), emptyList()).createProbes(
+                domain("a.example"), 443, domain("a.example"), 443, OpenTelemetry.noop(), RequestSigner(domain("a.example")) { app.contact.keys.current },
+                OwnCalls(), beforeCaa = { awaitCancellation() },
+            )
+            val report = SelfTest(app.contact.keys, probes, app.clock, mode = { FederationMode.OPEN }, skewDays = { emptyList() }).run()
+            assertEquals(23_000, testScheduler.currentTime)
+            assertEquals(CheckResult(Outcome.NOT_CHECKED, Reason.TIMEOUT), report[Check.CAA_RECORD])
+            assertEquals(CheckResult(Outcome.OK), report[Check.CLOCK])
+        }
+    }
+
+    /** The server behind the proxy accepts each connection and never answers. The gateway waits 30 seconds for the report. */
+    @Test
+    @Tag("slow")
+    fun endsInTimeWithASlowPeer() = test { instance ->
+        ServerSocket(0, 50, InetAddress.getByName(LOOPBACK)).use { silent ->
+            instance.site.otherPort = silent.localPort
+            instances.internet.beforeCaa = { awaitCancellation() }
+            val start = TimeSource.Monotonic.markNow()
+            val report = withTimeout(40.seconds) { instance.service.selfTest() }.toMap()
+            val time = start.elapsedNow()
+            assertTrue(time in 22.seconds..25.seconds, "$time")
+            val timeout = notChecked(SelfTestReason.TIMEOUT)
+            val expected = good + mapOf(
+                SIGNED_CALL to timeout, SOURCE_ADDRESS to timeout, CAA_RECORD to timeout,
+                INTERNAL_PORT_CLOSED to notChecked(SelfTestReason.NO_CONNECTION),
+            )
+            assertEquals(expected, report)
+        }
     }
 
     @Test
@@ -163,7 +281,7 @@ class SelfTestTest {
 
     @Test
     fun hasNoDocumentInTheModeOff() = test { instance ->
-        instance.service.settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OFF })
+        instance.service.settings.setFederationMode(SetFederationModeRequest { mode = ProtoFederationMode.OFF })
         assertEquals(good + (DOCUMENT to notChecked(SelfTestReason.MODE_OFF)), instance.service.selfTest().toMap())
     }
 

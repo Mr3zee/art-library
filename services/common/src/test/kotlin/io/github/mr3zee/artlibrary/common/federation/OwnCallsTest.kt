@@ -8,6 +8,7 @@ import java.net.InetSocketAddress
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
 /** The own domain has only one way through the guard: the announced call of the self-test. */
@@ -82,6 +83,25 @@ class OwnCallsTest {
         val answer = AnswerSummary(0, "", 1, "hash")
         assertEquals(true, AnswerBinding(RECEIVER, RECEIVER, OwnCalls.PATH, NONCE).isSigned(receiverKey.publicKey, answer, accepted.sign(answer)))
         assertRejected(guard, call(), "a copy")
+    }
+
+    /** All callers share one address, and a stranger used up the limit. */
+    @Test
+    fun onlyTheAnnouncedCallPassesTheLimitOfTheSource() {
+        val guard = guard(trusted = emptyList())
+        fun start(call: IncomingCall) = guard.start(call.headers, call.address)
+        repeat(FederationGuard.FAILURES_OF_SOURCE) { assertNull(start(call())) }
+        assertNotNull(start(call()))
+
+        val announced = ownCalls.announce(NONCE)
+        for (other in listOf(call(nonce = "BAECAwQFBgcICQoLDA0ODw=="), IncomingCall(OwnCalls.PATH, Metadata(), message, peer))) {
+            assertEquals(Status.Code.RESOURCE_EXHAUSTED, assertNotNull(start(other)).status.code)
+        }
+        assertNull(start(call()))
+        assertIs<GuardDecision.Accept>(guard.check(call()))
+        assertEquals(SourceState.PROXY_NOT_TRUSTED, announced.source)
+        // A copy counts, and the self-test gave no place back that it didn't take.
+        assertNotNull(start(call()))
     }
 
     @Test

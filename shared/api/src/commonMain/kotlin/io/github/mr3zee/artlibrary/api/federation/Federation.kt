@@ -143,6 +143,13 @@ data class AccountFederation(
 @Serializable
 data class SetAccountFederationRequest(val enabled: Boolean)
 
+/** The body of `POST /api/v1/admin/federation/key/rotation`. */
+@Serializable
+data class StartKeyRotationRequest(
+    /** [InstanceKey.id]. So a second click makes no second key. */
+    val keyId: String,
+)
+
 /**
  * The body of `POST /api/v1/admin/federation/key/rotation/finish`.
  *
@@ -174,7 +181,10 @@ data class SelfTestReport(
 data class SelfTestResult(
     val check: SelfTestCheck = SelfTestCheck.UNKNOWN,
     val outcome: SelfTestOutcome = SelfTestOutcome.UNKNOWN,
-    /** `null` for [SelfTestOutcome.OK] and [SelfTestOutcome.PRIVATE_ADDRESS]. */
+    /**
+     * `null` for [SelfTestOutcome.OK] and [SelfTestOutcome.PRIVATE_ADDRESS]. For another outcome, `null` is a value that a newer gateway
+     * added. Then show a general text.
+     */
     val reason: SelfTestReason? = null,
 )
 
@@ -188,6 +198,8 @@ enum class SelfTestCheck {
     CERTIFICATE,
     HTTP2,
     SIGNED_CALL,
+
+    /** OK is only about the host and the port of the endpoint, and not about other ports or the host of the document. */
     INTERNAL_PORT_CLOSED,
     SOURCE_ADDRESS,
     CLOCK,
@@ -212,7 +224,7 @@ enum class SelfTestOutcome {
 
 @Serializable
 enum class SelfTestReason {
-    /** A value that a newer server added. Show a general text. */
+    /** A value of a newer `federation` that the gateway doesn't know. Show a general text. */
     UNKNOWN,
 
     /** DNS has no address for the host, or it didn't answer. */
@@ -284,13 +296,13 @@ enum class SelfTestReason {
     /** `FEDERATION_SOURCE_LIMITS` is `off`. */
     SOURCE_LIMITS_OFF,
 
-    /** Another instance answered that the clocks differ by more than 5 minutes. */
+    /** Another instance answered that the clocks differ by more than 5 minutes. The clock of the other instance can be the wrong one. */
     CLOCK_SKEW,
 
     /** A host has no CAA record. */
     NO_CAA_RECORD,
 
-    /** The CAA record of a host names no ACME account. */
+    /** The CAA record of a host names no ACME account, or it allows no authority. */
     CAA_WITHOUT_ACCOUNT,
 
     /** The API of the web app answers on the public address. */

@@ -133,6 +133,9 @@ class OwnEndpointProbesTest {
         assertEquals(CaaState.WITH_ACCOUNT, state(record("issue", account)))
         assertEquals(CaaState.WITH_ACCOUNT, state(record("issue", account), record("issuewild", ";"), record("iodef", "mailto:x")))
         assertEquals(CaaState.WITHOUT_ACCOUNT, state(record("issue", "letsencrypt.org")))
+        // The value `;` allows nobody, so the next certificate fails.
+        assertEquals(CaaState.WITHOUT_ACCOUNT, state(record("issue", ";")))
+        assertEquals(CaaState.WITHOUT_ACCOUNT, state(record("issue", ";"), record("issuewild", account)))
         // Each allowed authority can make a certificate.
         assertEquals(CaaState.WITHOUT_ACCOUNT, state(record("issue", account), record("ISSUE", "other.example")))
         assertEquals(CaaState.WITHOUT_ACCOUNT, state(record("iodef", "mailto:x")))

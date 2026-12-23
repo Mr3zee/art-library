@@ -131,7 +131,11 @@ class TestAddresses(hosts: Set<String>, private val authorities: List<X509Certif
         HttpsDocumentLoader(resolver, authorities, port(domain), 5.seconds).use { it.load(domain) }
     }
 
-    /** The connections of the self-test. DNS has no CAA record. */
+    /**
+     * The connections of the self-test. DNS has no CAA record.
+     *
+     * @param beforeCaa runs before each answer about a CAA record
+     */
     fun createProbes(
         domain: FederationDomain,
         documentPort: Int,
@@ -140,5 +144,9 @@ class TestAddresses(hosts: Set<String>, private val authorities: List<X509Certif
         telemetry: OpenTelemetry,
         signer: RequestSigner,
         ownCalls: OwnCalls,
-    ) = OwnEndpointProbes(domain, documentPort, host, port, resolver, authorities, telemetry, signer, ownCalls) { CaaState.NO_RECORD }
+        beforeCaa: suspend () -> Unit = {},
+    ) = OwnEndpointProbes(domain, documentPort, host, port, resolver, authorities, telemetry, signer, ownCalls) {
+        beforeCaa()
+        CaaState.NO_RECORD
+    }
 }
