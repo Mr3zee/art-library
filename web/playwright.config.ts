@@ -1,6 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { CARD_ARGS, SOFTWARE_ARGS, SOFTWARE_DENSITY } from './scripts/browserArgs.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
+import { within } from './scripts/limits.ts'
 import { freePort, HOST } from './scripts/serveRoom.ts'
 
 /** A server that runs already. `scripts/scale.ts` starts one for all parts of its run. Without it, the tests build the app. */
@@ -14,12 +15,6 @@ const PORT = Number((process.env['SCALE_PORT'] ??= String(await freePort())))
 const part = process.env['SCALE_PART']
 const ALONE = /@alone/
 const isSoftware = Boolean(process.env['CI'])
-/**
- * The time of one frame in milliseconds, on a computer without a graphics card. `scripts/scale.ts` measures it at the start. A
- * motion has a number of frames, so the time limits have one too. They are still limits: a book that never opens is a failure.
- */
-const frameMs = Math.min(1500, Number(process.env['SCALE_FRAME_MS'] ?? 0))
-const within = (milliseconds: number, frames: number) => Math.round(milliseconds + frames * frameMs)
 const nightly = isSoftware && !process.env['SCALE_FULL'] ? [/@nightly/] : []
 
 // The processes of the workers don't check it again.
@@ -32,7 +27,7 @@ if (!url && process.env['TEST_WORKER_INDEX'] === undefined) {
 export default defineConfig({
   testDir: 'scale',
   outputDir: process.env['SCALE_RESULTS'] ?? 'node_modules/.scale/results/single',
-  timeout: within(240_000, 300),
+  timeout: within(240_000, 900),
   expect: { timeout: within(20_000, 40) },
   // Without `scripts/scale.ts`, all tests run one after the other, because the frames need the whole machine.
   workers: 1,

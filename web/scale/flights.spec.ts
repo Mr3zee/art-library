@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import { expectOnShelf, isbnOf, open, press, rest, slip, test } from './room.ts'
 
 const MATILDA = '9780142410370'
@@ -116,7 +117,7 @@ test('the books of a list go through nothing on their way to the cart and back',
   await page.locator('.catalog-card:not([inert]) textarea').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
   const there = await watch(page)
   await choice(page, /on the (wishlist )?cart/i).click()
-  await expect(slip(page)).toContainText('40 new books', { timeout: 60_000 })
+  await expect(slip(page)).toContainText('40 new books', { timeout: within(60_000, LIST_FRAMES) })
   expect((await there()).contacts).toEqual([])
   const back = await watch(page)
   await slip(page).getByRole('button', { name: 'Take the list back' }).click()

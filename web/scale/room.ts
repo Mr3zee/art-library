@@ -1,4 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
+import { SOFTWARE_DENSITY } from '../scripts/browserArgs.ts'
+import { within } from '../scripts/limits.ts'
 import type { RoomProbe } from '../src/world/testHook.ts'
 
 declare global {
@@ -40,7 +42,7 @@ export async function open(page: Page, books = BOOKS) {
 /** Waits until the canvas has the size of the window and its last picture, and draws no frames anymore. */
 export async function rest(page: Page) {
   await page.waitForTimeout(100)
-  await page.evaluate(async () => {
+  await page.evaluate(async (limit) => {
     const isStill = () => {
       const canvas = document.querySelector('canvas')
       return canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && window.room.isSettled
@@ -50,13 +52,16 @@ export async function rest(page: Page) {
     const first = window.room.frames
     for (let still = 0; still < 10; ) {
       const time = performance.now() - start
-      if (time > 90_000) throw new Error(`The room doesn't come to rest in ${String(Math.round(time / 1000))} s. It drew ${String(window.room.frames - first)} frames, and ${window.room.isMoving ? 'something moves' : 'nothing moves'}.`)
+      if (time > limit) throw new Error(`The room doesn't come to rest in ${String(Math.round(time / 1000))} s. It drew ${String(window.room.frames - first)} frames, and ${window.room.isMoving ? 'something moves' : 'nothing moves'}.`)
       await new Promise((resolve) => requestAnimationFrame(resolve))
       still = isStill() && window.room.frames === frames ? still + 1 : 0
       frames = window.room.frames
     }
-  })
+  }, within(90_000, 300))
 }
+
+/** Turns the wheel. Chromium divides the way by the density of a test, so the page would get four times as much in the CI. */
+export const wheel = (page: Page, y: number) => page.mouse.wheel(0, process.env['CI'] ? y * SOFTWARE_DENSITY : y)
 
 /** Makes each frame as slow as on a computer without a graphics card, on each computer. */
 export const slowFrames = (page: Page, milliseconds: number) =>

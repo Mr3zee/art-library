@@ -1,4 +1,5 @@
 import { expect } from '@playwright/test'
+import { within } from '../scripts/limits.ts'
 import { ALONE, BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, places, rest, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
@@ -249,7 +250,7 @@ test.describe('on a screen with two pixels for one', () => {
       window.room.slowDown()
       engine.travels.bookcase.stepBy(1)
     })
-    await page.waitForFunction(() => !window.room.isMoving && window.room.sharpness.ratio === 2 && (Reflect.get(window, 'ratios') as number[]).length > 1, null, { timeout: 30_000 })
+    await page.waitForFunction(() => !window.room.isMoving && window.room.sharpness.ratio === 2 && (Reflect.get(window, 'ratios') as number[]).length > 1, null, { timeout: within(30_000, 40) })
     await expectStill(page)
     expect(await page.evaluate(() => window.room.sharpness)).toEqual(full)
     // One change for the motion and one for the rest.

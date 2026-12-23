@@ -1,4 +1,4 @@
-import { IS_FULL, objectOf, open, rest, test } from './room.ts'
+import { IS_FULL, objectOf, open, rest, test, wheel } from './room.ts'
 
 /**
  * A stress test of the book motions: random actions of the user, with the collision check on. It prints each contact
@@ -20,7 +20,7 @@ for (const books of [2000, 0]) for (const seed of [1, 2, 3]) test(`soak ${String
       else if (k < 0.65) { const c = await objectOf(page, 'crate'); trail.push('give'); await go({ x: c.x, y: c.y - 60 }) }
       else if (k < 0.75) { trail.push('crate'); const c = await objectOf(page, 'crate'); await page.mouse.click(c.x, c.y) }
       else if (k < 0.88) { trail.push('open'); await page.mouse.click(from.x, from.y); await page.waitForTimeout(r() * 1500); await page.keyboard.press('Escape'); await page.waitForTimeout(r() * 700) }
-      else if (k < 0.94) { trail.push('wheel'); await page.mouse.move(from.x, from.y); await page.mouse.wheel(0, r() < 0.5 ? 240 : -240) }
+      else if (k < 0.94) { trail.push('wheel'); await page.mouse.move(from.x, from.y); await wheel(page, r() < 0.5 ? 240 : -240) }
       else { trail.push('tidy'); const d = await objectOf(page, 'duster'); await page.mouse.click(d.x, d.y); await page.mouse.click(from.x, from.y); await page.waitForTimeout(500); const t = await page.evaluate((n) => window.room.object(n), `tag-${String(Math.floor(r() * 5))}`); if (t) await page.mouse.click(t.x, t.y); else await page.keyboard.press('Escape') }
       await page.waitForTimeout(r() * 900)
     }

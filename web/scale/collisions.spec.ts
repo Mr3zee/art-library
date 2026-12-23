@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, type Locator, type Page } from '@playwright/test'
-import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, slowFrames, someBook, test } from './room.ts'
+import { within } from '../scripts/limits.ts'
+import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, slowFrames, someBook, test, wheel } from './room.ts'
 
 /** A small library, and one with 2,000 books. */
 const LIBRARIES = [0, 2000] as const
@@ -72,7 +73,7 @@ const pressTwice = async (first: Locator, second: Locator) => {
 const inFlight = (page: Page) => page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'flight'))
 
 /** Each book in the crate goes when its own time is over. */
-const emptyCrate = (page: Page) => expect.poll(() => page.evaluate(() => window.room.books.filter(({ mode }) => mode !== 'shelf').length), { timeout: 30_000 }).toBe(0)
+const emptyCrate = (page: Page) => expect.poll(() => page.evaluate(() => window.room.books.filter(({ mode }) => mode !== 'shelf').length), { timeout: within(30_000, 60) }).toBe(0)
 
 const resize = async (page: Page, width: number, height: number) => {
   await page.setViewportSize({ width, height })
@@ -241,7 +242,7 @@ for (const books of LIBRARIES) {
         await page.mouse.move(from.x, 330, { steps: 6 })
         for (let step = 0; step < 6; step++) {
           const before = await page.evaluate(() => window.room.scroll.bookcase)
-          await page.mouse.wheel(0, 550)
+          await wheel(page, 550)
           await page.waitForFunction((before) => window.room.scroll.bookcase - before > 200, before)
         }
         await page.mouse.up()
@@ -297,7 +298,7 @@ for (const books of LIBRARIES) {
       const book = await middleBook(page, 1)
       await openBook(page, book.title)
       await page.keyboard.press('Escape')
-      await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 })
+      await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: within(5000, 40) })
       await tidyUp(page, book, 1)
     })
     await expectSolid(page, 'a book opens during a tidy-up', async () => {

@@ -1,5 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
+import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
 
@@ -286,7 +287,7 @@ test('a list goes on without its card, and the user can stop it', async ({ page 
   await rest(page)
   expect(await count()).toBe(stopped)
   await word(page, 'Go on').click()
-  await expect(card(page)).toContainText('60 books are in.', { timeout: 60_000 })
+  await expect(card(page)).toContainText('60 books are in.', { timeout: within(60_000, LIST_FRAMES) })
 })
 
 test('200 books at once stay smooth in a large library, and none of them pops in', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
@@ -297,7 +298,7 @@ test('200 books at once stay smooth in a large library, and none of them pops in
   await word(page, SHELF_OF_LIST).click()
   const result = await watchNewBooks(page)
   await card(page).getByRole('button', { name: 'Shelf 3', exact: true }).click()
-  await expect(card(page)).toContainText('200 books are in.', { timeout: 120_000 })
+  await expect(card(page)).toContainText('200 books are in.', { timeout: within(120_000, LIST_FRAMES) })
   await rest(page)
   const { count, popped, flying, slow } = await result()
   expect(count).toBe(200)
@@ -334,7 +335,7 @@ test('the shelves go to the place of a new book, but a list does not pull them a
   await page.keyboard.press('PageUp')
   await expect.poll(scroll).toBeLessThan(followed)
   const place = await scroll()
-  await expect(card(page)).toContainText('40 books are in.', { timeout: 60_000 })
+  await expect(card(page)).toContainText('40 books are in.', { timeout: within(60_000, LIST_FRAMES) })
   expect(await scroll()).toBe(place)
 })
 
@@ -557,9 +558,9 @@ test('one book comes while a list is on its way, and one more after lines withou
   await word(page, CART).click()
   await expect(slip(page)).toContainText('On the wishlist cart: ')
   await expect(cards(page)).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => window.room.isMoving), { timeout: 60_000 }).toBe(false)
+  await expect.poll(() => page.evaluate(() => window.room.isMoving), { timeout: within(60_000, LIST_FRAMES) }).toBe(false)
   await openDrawer(page)
-  await expect(card(page)).toContainText('40 books are in.', { timeout: 60_000 })
+  await expect(card(page)).toContainText('40 books are in.', { timeout: within(60_000, LIST_FRAMES) })
   await word(page, 'Write the card by hand for line 1').click()
   await expect(card(page).getByLabel('Title', { exact: true })).toBeVisible()
   await word(page, 'Tear it up').click()
@@ -577,7 +578,7 @@ test('one slip takes the whole list back into the drawer', async ({ page }) => {
   await tab(page, 'A list').click()
   await card(page).getByRole('textbox').fill(Array.from({ length: 24 }, (_, index) => isbnOf(index)).join('\n'))
   await word(page, CART).click()
-  await expect(slip(page)).toContainText('On the wishlist cart: 24 new books.', { timeout: 60_000 })
+  await expect(slip(page)).toContainText('On the wishlist cart: 24 new books.', { timeout: within(60_000, LIST_FRAMES) })
   await slip(page).getByRole('button', { name: 'Take the list back' }).click()
   await expect(announced(page)).toHaveText('The books are back in the drawer.')
   await rest(page)

@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { ALONE, expectReady, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
+import { ALONE, expectReady, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch, wheel } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -165,7 +165,7 @@ test('the lever and all other inputs stop on whole shelves', { tag: NIGHTLY }, a
   await rest(page)
   expect(await shelf()).toBe(2)
   await page.mouse.move(300, 300)
-  for (let count = 0; count < 9; count++) await page.mouse.wheel(0, 77)
+  for (let count = 0; count < 9; count++) await wheel(page, 77)
   await rest(page)
   expect(await shelf()).toBeGreaterThan(2)
   expect((await shelf()) % 1).toBe(0)
@@ -261,7 +261,7 @@ test('after a travel, the book under the resting pointer is the one that is out'
   await page.mouse.move(book.x, book.y)
   await rest(page)
   expect(await hovered()).toEqual({ out: book.itemId, under: book.itemId })
-  await page.mouse.wheel(0, 120)
+  await wheel(page, 120)
   await page.waitForFunction(() => window.room.scroll.bookcase > 0)
   await rest(page)
   const { out, under } = await hovered()
@@ -325,7 +325,7 @@ test('the book of the keyboard stays in the view, and a page step moves the focu
 
   await page.keyboard.press('Space')
   await page.mouse.move(300, 300)
-  await page.mouse.wheel(0, 600)
+  await wheel(page, 600)
   await page.keyboard.press('PageDown')
   await rest(page)
   expect(await shelfOf(page)).toBe(2)
