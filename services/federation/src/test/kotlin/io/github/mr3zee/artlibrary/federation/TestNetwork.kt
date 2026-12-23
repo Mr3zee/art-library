@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesResponse
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.runBlocking
@@ -31,7 +32,14 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 internal fun domain(text: String): FederationDomain = checkNotNull(FederationDomain.parse(text)) { text }
 
 /** What the network does with one call. */
-internal enum class Fate { ARRIVES, REQUEST_LOST, ANSWER_LOST }
+internal enum class Fate {
+    ARRIVES,
+    REQUEST_LOST,
+    ANSWER_LOST,
+
+    /** The caller gives up, and the request arrives later. */
+    LATE,
+}
 
 /** @property request the message, or `null` for `GetCapabilities` */
 internal class SentCall(val from: String, val to: String, val request: Any?)
@@ -56,6 +64,23 @@ internal class TestNetwork {
 
     /** Runs after the handler of the receiver and before the caller gets the answer. */
     var beforeAnswer: suspend (SentCall) -> Unit = {}
+
+    private val late = mutableListOf<suspend () -> Unit>()
+
+    /** The requests that are still on their way arrive in any order. A signature is valid for 5 minutes, so they can't be older. */
+    suspend fun deliverLateRequests(random: Random) {
+        val requests = late.toList().shuffled(random)
+        late.clear()
+        for (request in requests) {
+            try {
+                request()
+            } catch (_: CallFailure) {
+                // Nobody waits for the answer.
+            }
+        }
+    }
+
+    fun dropLateRequests() = late.clear()
 
     fun of(own: String): InstanceNetwork = object : InstanceNetwork {
         override fun createLoader() = DocumentLoader { load(own, it.toString()) }
@@ -89,7 +114,8 @@ internal class TestNetwork {
         private suspend fun <T> call(to: Destination, request: Any?, handle: suspend (TestFederation, Caller) -> T): T {
             val sent = SentCall(own, to.domain.toString(), request).also { calls += it }
             val fate = fate(sent)
-            if (fate == Fate.REQUEST_LOST) throw unsigned(GrpcStatusCode.UNAVAILABLE)
+            if (fate == Fate.LATE) late += { receive(own, to, handle) }
+            if (fate == Fate.REQUEST_LOST || fate == Fate.LATE) throw unsigned(GrpcStatusCode.UNAVAILABLE)
             val answer = runCatching { receive(own, to, handle) }
             beforeAnswer(sent)
             if (fate == Fate.ANSWER_LOST) throw unsigned(GrpcStatusCode.UNAVAILABLE)

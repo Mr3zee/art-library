@@ -67,12 +67,15 @@ internal object Outbox {
         }
     }
 
-    /** Runs also for an empty set, so that each received request does the same work (P-046). */
+    /** The statement is the same for each number of IDs, also for none. So each received request does the same work (P-046). */
     fun removeRequestsAndConfirms(recordIds: Collection<Uuid>, friendshipIds: Set<Uuid>) {
         OutboxTable.deleteWhere {
-            (recordId inList recordIds + Uuid.NIL) and (friendshipId inList friendshipIds + Uuid.NIL) and (kind neq OutboxKind.END)
+            (recordId inList recordIds.padded()) and (friendshipId inList friendshipIds.padded()) and (kind neq OutboxKind.END)
         }
     }
+
+    /** One address has at most two records with two IDs each. */
+    private fun Collection<Uuid>.padded(): List<Uuid> = this + List(4 - size) { Uuid.NIL }
 
     fun domains(): List<String> =
         OutboxTable.select(OutboxTable.friendDomain).withDistinct().map { it[OutboxTable.friendDomain] }

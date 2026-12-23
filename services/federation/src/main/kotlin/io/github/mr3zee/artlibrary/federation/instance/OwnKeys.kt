@@ -9,8 +9,10 @@ import io.github.mr3zee.artlibrary.common.federation.KeyRotation
 import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.InstanceKeyTable
 import io.github.mr3zee.artlibrary.federation.fail
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.io.bytestring.ByteString
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -155,4 +157,16 @@ internal class OwnKeys private constructor(
     }
 }
 
-internal fun ByteArray.toKey(): InstancePublicKey = checkNotNull(InstancePublicKey.parse(this)) { "The database has a key that isn't valid" }
+/**
+ * The keys that the database had. The check of a key takes about 1 ms. Without this cache, a record with a key makes an answer slower than
+ * no record, and the time tells that a user exists (P-046). A message has the key of its signature here before the service reads a record.
+ */
+private val checkedKeys = ConcurrentHashMap<ByteString, InstancePublicKey>()
+private const val MAX_CHECKED_KEYS = 20_000
+
+internal fun ByteArray.toKey(): InstancePublicKey {
+    if (checkedKeys.size >= MAX_CHECKED_KEYS) checkedKeys.clear()
+    return checkedKeys.computeIfAbsent(ByteString(this)) {
+        checkNotNull(InstancePublicKey.parse(this)) { "The database has a key that isn't valid" }
+    }
+}

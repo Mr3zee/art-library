@@ -164,7 +164,11 @@ class FakeLibrary {
 
     fun add(userName: String) = FakeOwner(Uuid.random().toString(), userName).also { owners[userName] = it }
 
-    private fun owner(accountId: String) = owners.values.find { it.id == accountId } ?: notFound("This account doesn't exist.")
+    fun owner(userName: String): FakeOwner = owners.getValue(userName)
+
+    fun userName(accountId: String): String = ownerOf(accountId).userName
+
+    private fun ownerOf(accountId: String) = owners.values.find { it.id == accountId } ?: notFound("This account doesn't exist.")
 
     /** The next message is number 1. */
     fun restartCounts() {
@@ -194,7 +198,7 @@ class FakeLibrary {
     val sharingService = object : SharingService by unused() {
         override suspend fun getSharedLibrary(message: GetSharedLibraryRequest): GetSharedLibraryResponse {
             libraryReads.incrementAndGet()
-            val owner = owner(message.accountId)
+            val owner = ownerOf(message.accountId)
             return aroundRead {
                 if (owner.extraShelves >= 500) throw GrpcStatusCode.RESOURCE_EXHAUSTED.asException("Too many shelves")
                 owner.shared()
@@ -210,7 +214,7 @@ class FakeLibrary {
 
         override suspend fun getSharingCounter(message: GetSharingCounterRequest): GetSharingCounterResponse {
             beforeCounter(counterCalls.incrementAndGet())
-            return GetSharingCounterResponse { sharingCounter = owner(message.accountId).counter }
+            return GetSharingCounterResponse { sharingCounter = ownerOf(message.accountId).counter }
         }
     }
 
