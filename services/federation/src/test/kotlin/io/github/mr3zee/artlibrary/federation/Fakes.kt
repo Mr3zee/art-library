@@ -93,6 +93,9 @@ class FakeOwner(val id: String, val userName: String) {
     /** An administrator turned the account off. */
     @Volatile
     var isOff = false
+
+    /** The reads of friends while the account was off. */
+    var refusedReads = 0
     var displayName = userName.uppercase()
         private set
     var books = listOf<FakeBook>()
@@ -275,7 +278,12 @@ class FakeLibrary {
 
     /** For the calls of SharingService. */
     private fun visibleOwner(accountId: String) =
-        ownerOf(accountId).also { if (it.isOff) throw GrpcStatusCode.FAILED_PRECONDITION.asException("This account is off.") }
+        ownerOf(accountId).also {
+            if (it.isOff) {
+                it.refusedReads++
+                throw GrpcStatusCode.FAILED_PRECONDITION.asException("This account is off.")
+            }
+        }
 
     private fun ownerOf(accountId: String) = owners.values.find { it.id == accountId } ?: notFound("This account doesn't exist.")
 

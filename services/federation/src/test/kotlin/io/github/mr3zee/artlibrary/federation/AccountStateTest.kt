@@ -88,7 +88,9 @@ class AccountStateTest {
         befriend()
         assertNull(ann.visitFriend())
         kim.owner.isOff = true
+        // The check of the friendship finds the state before the first read of the library.
         assertEquals(RoomClosedReason.PAUSED, ann.visitFriend())
+        assertEquals(0, kim.owner.refusedReads)
         assertEquals(FriendCondition.PAUSED, ann.condition())
         // The administrator can do it during the read too.
         kim.owner.isOff = false
