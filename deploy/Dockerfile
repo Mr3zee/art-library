@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=/root/.gradle \
 
 FROM node:26-slim AS web
 WORKDIR /src/web
-COPY web/package.json web/pnpm-lock.yaml ./
+COPY web/package.json web/pnpm-lock.yaml web/pnpm-workspace.yaml ./
 RUN npm install --global "$(node --print 'require("./package.json").packageManager')"
 COPY --from=client /src/shared/client/build/dist/js/productionLibrary ../shared/client/build/dist/js/productionLibrary
 RUN --mount=type=cache,target=/pnpm-store \

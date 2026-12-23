@@ -8,7 +8,7 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "kotlin": "../gradlew -p .. :shared:client:jsBrowserProductionLibraryDistribution && pnpm install && rm -rf node_modules/.vite",
+    "kotlin": "../gradlew -p .. :shared:client:jsBrowserProductionLibraryDistribution && pnpm install && node scripts/forgetViteCache.ts",
     "dev": "vite",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b",
