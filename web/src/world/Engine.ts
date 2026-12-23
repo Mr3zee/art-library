@@ -91,7 +91,6 @@ export class Engine {
   private focusedItem: string | null = null
   private landing: string | null = null
   private isGapMarked = false
-  private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
   private waitingId: string | null = null
@@ -161,6 +160,7 @@ export class Engine {
       }
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
+    this.objects.duster.frontOf = () => this.field.front
     for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
       body.group.name = name
       body.onMove = changed
@@ -378,15 +378,11 @@ export class Engine {
     this.travels.bookcase.setLimit(room.row, this.plan.rows - room.visibleRows)
     this.travels.cart.setLimit(room.row, this.cart.boards - this.cart.rows)
     for (const lever of [this.objects.lever, this.objects.cartLever]) lever.print(this.density)
-    const tidyUp = view.lastTidyUp
-    const isTidy = tidyUp !== null && tidyUp !== undefined && tidyUp.number !== this.tidyUps
-    this.tidyUps = tidyUp?.number ?? 0
     this.field.arrange(
       {
         boards,
         openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
         heldId: view.heldItemId ?? null,
-        tidyRow: isTidy ? tidyUp.shelfId : null,
         dustedAt: this.objects.duster.passesAt,
       },
       this.density,

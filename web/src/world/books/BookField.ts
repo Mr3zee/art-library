@@ -21,10 +21,8 @@ export interface Arrangement {
   openings: Record<Area, Opening>
   /** The book in the hand of the user. */
   heldId: string | null
-  /** The shelf that the duster sorted, when this change is a tidy-up. */
-  tidyRow: string | null
-  /** When the duster is past a place of the shelf that it sorts, in seconds. */
-  dustedAt: (x: number) => number
+  /** When the duster is past a place, in seconds. It is 0 for a place that the duster doesn't touch. */
+  dustedAt: (x: number, y: number) => number
 }
 
 const RADIANS = Math.PI / 180
@@ -34,6 +32,8 @@ const MAX_WAIT = 2.5
 const GIVEN_MS = 8000
 /** A single book has one of these lanes, unless many books change their places at the same time. */
 export const MOST_LANES = 3
+/** The front of the crate with its tag is behind this depth. */
+export const BEFORE_CRATE_MM = 86
 /** More than the width of the room. */
 const FAR_MM = 10_000
 
@@ -118,8 +118,8 @@ export class BookField {
   }
 
   /** Puts the books on the boards. A book with a new place goes there from its old one. */
-  arrange({ boards, openings, heldId, tidyRow, dustedAt }: Arrangement, density: number) {
-    this.dustedAt = tidyRow === null ? () => 0 : dustedAt
+  arrange({ boards, openings, heldId, dustedAt }: Arrangement, density: number) {
+    this.dustedAt = dustedAt
     const isFirst = !this.hasBooks
     const before = this.boards.set(boards, openings)
     this.hasBooks ||= this.boards.size > 0
@@ -221,7 +221,10 @@ export class BookField {
       return 'stay'
     }
     // A book in front of the shelf gets a new way together with the other ones.
-    if (actor.mode === 'flight') return isSamePlace(old, place) ? 'stay' : 'fly'
+    if (actor.mode === 'flight') {
+      if (isSamePlace(old, place)) return 'stay'
+      return actor.isAtCrate ? 'drop' : 'fly'
+    }
     return old.area === place.area && old.board === place.board ? 'slide' : 'fly'
   }
 
@@ -273,7 +276,9 @@ export class BookField {
       if (hidden) Object.assign(actor.pose, from)
     }
     if (riders.length === 0) return
-    const plan = planShuffle(riders.map(({ mover }) => mover), (mover) => this.dustedAt(mover.from.x + mover.thickness))
+    // Between the bookcase and the cart, the books pass in front of the crate.
+    const isAcross = riders.some(({ mover: { from, to } }) => this.isInCart(from.x) !== this.isInCart(to.x))
+    const plan = planShuffle(riders.map(({ mover }) => mover), (mover) => this.dustedAt(mover.from.x + mover.thickness, mover.from.y), isAcross ? BEFORE_CRATE_MM : FRONT_MM)
     const shuffle: RunningShuffle = { ...plan, time: 0, waited: 0, order: ++this.order, isAsleep: false }
     this.shuffle = shuffle
     this.tipOutAgain()
@@ -293,6 +298,15 @@ export class BookField {
       held.setLane(plan.lanes)
       this.wake(held)
     }
+  }
+
+  private isInCart(x: number): boolean {
+    return x > (this.boards.sides.cart[0]?.left ?? 0) - 1
+  }
+
+  /** The depth in front of all books that are on their way, or 0. */
+  get front(): number {
+    return Math.max(0, ...[...this.actors.values()].filter((actor) => actor.mode !== 'shelf' && !actor.isBehindLanes && actor.mode !== 'crate' && actor.pose.z > actor.rest + OUT_MM).map(({ pose }) => pose.z + 30))
   }
 
   /** The number of the board at a height. */
@@ -920,7 +934,7 @@ export class BookField {
       pose: actor.pose,
       mode: actor.mode,
       phase: actor.phase,
-      isSinking: actor.isSinking,
+      isSinking: actor.isAtCrate,
       isAway: actor.isAway,
       isOut: actor.place.book.itemId === this.hoveredId || actor.hasFocus,
       hasRibbon: actor.ribbonIndex >= 0,

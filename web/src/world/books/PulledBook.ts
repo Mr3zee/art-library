@@ -21,7 +21,7 @@ import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import type { Rect } from '../papers/rect.ts'
 import { drawnWidth } from './Actor.ts'
-import type { BookField } from './BookField.ts'
+import { BEFORE_CRATE_MM, type BookField } from './BookField.ts'
 import { HEAD_STIFFNESS, ribbonPlace } from './BookInstances.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
 import { BOARD_MM, createCase, createPages, createRibbon, createTail, OVERHANG_MM } from './caseGeometry.ts'
@@ -354,7 +354,7 @@ export class PulledBook {
     const { position, rotation } = this.group
     const size = mix(1, scale, turn)
     // The book grows while it turns, and its back must not go into the shelf again.
-    const clear = FRONT_MM + size * book.widthMm * Math.cos((Math.PI / 2) * turn)
+    const clear = mix(FRONT_MM, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + size * book.widthMm * Math.cos((Math.PI / 2) * turn)
     const front = pose.z + out * (FRONT_MM + own - pose.z)
     position.set(
       mix(pose.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),

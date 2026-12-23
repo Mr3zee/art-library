@@ -294,9 +294,8 @@ export class Actor {
   /** Sends the book from the hand or from the crate to its place. A new flight starts where the book is now. */
   drop(floor: number) {
     const goal = this.goalAt(floor)
-    const wasGiven = this.isGiven
     this.start('drop', [
-      ...(wasGiven ? [{ name: 'lift', seconds: 0.26, gate: 'start' } as const] : []),
+      ...(this.isAtCrate ? [{ name: 'lift', seconds: 0.26, gate: 'start' } as const] : []),
       ...this.toLane(),
       { name: 'front', seconds: this.secondsTo(goal.x, goal.y) },
       { name: 'in', seconds: IN_SECONDS + 0.06, gate: 'gap' },
@@ -376,9 +375,16 @@ export class Actor {
     return this.flight?.legs[0]?.name === 'in' && this.flight.from !== null
   }
 
+  /** The book goes down into the crate, is in it, or comes out. */
+  get isAtCrate(): boolean {
+    const leg = this.flight?.legs[0]
+    if (leg?.name === 'back') return this.flight?.from !== null
+    return this.mode === 'crate' || leg?.name === 'fall' || leg?.name === 'sink' || leg?.name === 'lift'
+  }
+
   /** The book left the lanes: it is over the crate or in it, or it is almost in its gap. */
   get isBehindLanes(): boolean {
-    return (this.isGiven || this.isGoingIn) && this.pose.z < FRONT_MM + LANE_MM
+    return (this.isAtCrate || this.isGoingIn) && this.pose.z < FRONT_MM + LANE_MM
   }
 
   /** Where the way of the book ends: the left end of its foot, seen from the front. */

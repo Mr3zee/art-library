@@ -175,7 +175,7 @@ export class CrateObject implements Body {
       x = findPlace(staying)
     }
     const pose = Object.assign(createPose(), {
-      x: (x ?? left) + thickness * (1 - Math.cos(LEAN)),
+      x: (x ?? right - thickness) + thickness * (1 - Math.cos(LEAN)),
       y: this.room.floor + CRATE_BOTTOM_MM + 0.2 - thickness * Math.sin(LEAN),
       z: BACK + DEPTH - BOARD - (isWide ? 1 : POST + 1),
       lean: LEAN,

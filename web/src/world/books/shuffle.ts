@@ -54,8 +54,9 @@ const RIPPLE = 0.16
  * At the start and at the end, no book is in front of another one, so the ways in and out are always free.
  *
  * @param delayOf when a book can come out, in seconds
+ * @param nearest the back of the books in the first lane
  */
-export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) => number = () => 0): Shuffle {
+export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) => number = () => 0, nearest = FRONT_MM): Shuffle {
   const lanes = colorLanes(movers)
   const count = Math.max(0, ...lanes) + 1
   const depth = Math.max(0, ...movers.map(({ width }) => width)) + BETWEEN_MM
@@ -64,7 +65,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
   const rounds = Math.ceil(count / size)
   const [out, across] = SECONDS[Math.min(rounds, SECONDS.length) - 1] ?? SECONDS[0]
   const start = Math.max(0, ...movers.map(delayOf))
-  const zOf = (lane: number, { width }: Mover) => FRONT_MM + lane * depth + width
+  const zOf = (lane: number, { width }: Mover) => nearest + lane * depth + width
   const lefts = movers.map(({ to }) => to.x)
   const [low, high] = [Math.min(...lefts), Math.max(...lefts)]
   const end = start + rounds * (out + across)
@@ -81,7 +82,7 @@ export function planShuffle(movers: readonly Mover[], delayOf: (mover: Mover) =>
       inAt: end + (RIPPLE * (mover.to.x - low)) / Math.max(1, high - low),
     }
   })
-  return { tracks, lanes: rounds > 1 ? size + 1 : size, out, across }
+  return { tracks, lanes: (rounds > 1 ? size + 1 : size) + (nearest > FRONT_MM ? 1 : 0), out, across }
 }
 
 /** Writes where a book is before it goes in. @returns `true` when it waits in front of its gap */
