@@ -64,7 +64,7 @@ Every function of the app is an object in the room (P-006, P-021):
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
 | Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. The slip can take the move back. |
 | New shelf | Spare label holders on the wall | Take one and type the name. |
-| Give a book away | Wooden crate on the floor | Drop the book into the crate. It stands there until the slip is gone. |
+| Give a book away | Wooden crate on the floor | Drop the book into the crate. Each book stands there for 8 seconds, side by side with the other ones. The slip takes the last one back. |
 | Take something back | Paper slip | The slip comes after each removal and each move of a shelf. Its line of ink dries up in 8 seconds. |
 | Put a book back | The room around the open book | Click the room beside the book, for example the empty place on the shelf, or press Escape. The book closes and returns to its place (P-081). For the keyboard and a screen reader, the book has an invisible "Put back" button, and its focus mark goes around the book. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
