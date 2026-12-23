@@ -320,6 +320,11 @@ class RestoreTest {
         val useless = directory.resolve("backup-3")
         assertContains(server.command("backup-keys", useless.toString()).second, "useless")
         assertFalse(useless.exists())
+
+        // The file has a valid key, but it isn't the one of the database.
+        val history = History()
+        assertContains(restore(history.after.with(history.before.files)).command("backup-keys", useless.toString()).second, "useless")
+        assertFalse(useless.exists())
     }
 
     /** After a rotation without a writable directory, only the second file has the current key. The backup has it under the normal name. */

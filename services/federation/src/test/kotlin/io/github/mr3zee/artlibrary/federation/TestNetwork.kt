@@ -124,8 +124,14 @@ internal class TestNetwork {
         documents[domain]?.let { return it() }
         val instance = instances[domain]
         if (instance == null || domain in offline) return DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION)
-        val document = InstanceDocument.parse(instance.contact.keys.publicDocument().encodeToByteArray(), domain(domain))
-        return DocumentLoad.Loaded(checkNotNull(document))
+        // The web server of the instance answers with an error. An exception here would be an error of the caller.
+        val text = try {
+            instance.contact.keys.publicDocument()
+        } catch (_: IllegalArgumentException) {
+            null
+        }
+        val document = text?.let { InstanceDocument.parse(it.encodeToByteArray(), domain(domain)) }
+        return document?.let(DocumentLoad::Loaded) ?: DocumentLoad.Failed(DocumentLoad.Problem.CONTENT)
     }
 
     private inner class Calls(private val own: String) : InstanceCalls {
