@@ -120,6 +120,7 @@ export class PointerControl {
     }
     return () => {
       // The room goes away, for example when the graphics card stops. No book stays in the hand.
+      this.hasHover = false
       this.cancel()
       engine.onShift = engine.onStill = () => undefined
       for (const [name, listener] of own) element.removeEventListener(name, listener as EventListener)
@@ -415,6 +416,10 @@ export class PointerControl {
     cancelAnimationFrame(this.frame)
     this.frame = 0
     this.setCursor('')
+    if (!this.hasHover || press?.state === 'dragging') return
+    // The pointer is still over an object, so it gets its cursor back.
+    this.hoveredKey = ''
+    this.frame = requestAnimationFrame(this.update)
   }
 
   private readonly onMenu = (event: Event) => {

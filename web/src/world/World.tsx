@@ -183,8 +183,9 @@ export default function World() {
   }
   useKeys((key) => {
     if (key === 'Escape') return escape()
-    if (shown || pointer?.isDragging) return false
-    if (isHeld) {
+    if (shown) return false
+    // The pointer carries its book itself. The page keys then move the boards under it.
+    if (isHeld && !pointer?.isDragging) {
       carries[key]?.()
       return key in carries
     }

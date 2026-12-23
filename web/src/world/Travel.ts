@@ -17,6 +17,8 @@ const FINGER_MS = 80
 const GLIDE = 0.22
 /** A flick with this speed, in shelves for one second, passes at least one shelf. */
 const FLICK_SPEED = 0.9
+/** The fastest flick, in shelves for one second. */
+const MAX_FLICK_SPEED = 14
 
 /**
  * The shelves travel through the case like a lift. This is the only owner of their position: the lever, the wheel, the
@@ -188,7 +190,8 @@ export class Travel {
   /** The finger lets the shelves go. They glide on with their speed and come to rest on a whole shelf. */
   release() {
     if (!this.finger) return
-    const speed = this.fingerSpeed(performance.now())
+    const fastest = MAX_FLICK_SPEED * this.row
+    const speed = Math.max(-fastest, Math.min(fastest, this.fingerSpeed(performance.now())))
     const share = this.spring.value / this.row
     let shelf = Math.round(share + (speed / this.row) * GLIDE)
     if (Math.abs(speed) > FLICK_SPEED * this.row) shelf = speed > 0 ? Math.max(shelf, Math.floor(share) + 1) : Math.min(shelf, Math.ceil(share) - 1)
