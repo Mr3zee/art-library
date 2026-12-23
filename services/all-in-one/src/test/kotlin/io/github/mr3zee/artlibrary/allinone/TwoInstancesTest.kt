@@ -21,6 +21,7 @@ import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
 import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
 import io.github.mr3zee.artlibrary.client.suite.assertError
+import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.federation.TestInternet
@@ -30,6 +31,7 @@ import java.awt.Color
 import java.nio.file.Files
 import javax.imageio.ImageIO
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
@@ -47,7 +49,7 @@ import kotlinx.coroutines.withTimeout
 class TwoInstancesTest {
     private val internet = TestInternet(listOf("a.example", "b.example"))
 
-    private inner class Instance(domain: String) : AutoCloseable {
+    private inner class Instance(domain: String, telemetry: OpenTelemetry) : AutoCloseable {
         private val site = internet.Site(domain, { stack.port }, { stack.externalPort })
         val stack: RealStack = RealStack(
             configureFederation = { config ->
@@ -56,7 +58,8 @@ class TwoInstancesTest {
                     keyFile = Files.createTempDirectory("federation-key").resolve("instance.key"),
                 )
             },
-            startsFederation = { internet.startFederation(it, OpenTelemetry.noop()) },
+            startsFederation = { internet.startFederation(it, telemetry) },
+            telemetry = telemetry,
         )
 
         override fun close() {
@@ -69,8 +72,11 @@ class TwoInstancesTest {
         withTimeout(40.seconds) { while (!isDone(friends.getFriends())) delay(100.milliseconds) }
 
     /** Kim is on another instance than Ann, and they are friends. */
-    private fun test(block: suspend (own: RealStack, other: RealStack, ann: GatewayClient, kim: GatewayClient) -> Unit) = Instance("a.example").use { a ->
-        Instance("b.example").use { b ->
+    private fun test(
+        telemetry: OpenTelemetry = OpenTelemetry.noop(),
+        block: suspend (own: RealStack, other: RealStack, ann: GatewayClient, kim: GatewayClient) -> Unit,
+    ) = Instance("a.example", telemetry).use { a ->
+        Instance("b.example", telemetry).use { b ->
             runBlocking {
                 val ann = a.stack.client().also { it.register("ann") }
                 val kim = b.stack.client().also { it.register("kim") }
@@ -84,6 +90,34 @@ class TwoInstancesTest {
 
     @Test
     fun visitsAFriendOnAnotherInstance() = test { own, _, ann, kim -> visit(own, ann, kim) }
+
+    /** Both instances write their telemetry into one recorder. */
+    @Test
+    fun privateNotesNeverLeaveTheInstance() = TelemetryRecorder("all-in-one").use { recorder ->
+        test(recorder.telemetry) { own, other, ann, kim ->
+            val library = PrivateLibrary(kim).also { it.fill() }
+            val friend = ann.friends.getFriends().friends.single().id
+            RawBrowser(own).use { browser ->
+                browser.signIn("ann")
+                val before = browser.friendAnswers(friend, library)
+                val next = assertNotNull(nextPage(browser.visitPage(friend, null)))
+                library.setNotes(PRIVATE_MARKER)
+                val second = browser.visitPage(friend, next)
+                assertEquals(200, second.statusCode(), second.text)
+                val after = browser.friendAnswers(friend, library)
+                assertEquals(before.size, after.size)
+                for ((index, answer) in before.withIndex()) assertEquals(answer, after[index], "$index")
+                assertFalse(after.any { PRIVATE_MARKER in "$it" })
+            }
+            ann.copyText(friend, "Shown")
+            assertNull(ann.library.getLibrary().items.single().privateNotes)
+            assertFalse(own.storedData().values.flatten().any { PRIVATE_MARKER in it })
+            assertEquals(library.items.size, other.storedData().values.flatten().count { PRIVATE_MARKER in it })
+        }
+        assertEquals("", recorder.leaks(mapOf("private notes" to PRIVATE_MARKER)).joinToString("\n"))
+        assertContains(recorder.exported("traces"), "SetPrivateNotes")
+        assertContains(recorder.exported("traces"), "ReadSharedLibrary")
+    }
 
     /** The size of a library never stops a visit. One process has all services of both instances here. */
     @Test

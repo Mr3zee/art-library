@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
@@ -340,6 +341,22 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(none, visit())
     }
 
+    /** A friend gets the same answer with private notes and without them, also for a hidden book and for a book on the cart. */
+    @Test
+    fun privateNotesLeaveNoTrace() = test {
+        val books = listOf(add("A", review = "Good"), add("B", isOnCart = true), add("C"))
+        hide(books[2])
+        val before = visit()
+        val settings = person("ann") { sharing.getSharing() }
+        for (text in listOf("Canarynotes", "Canarynotes 2", null)) {
+            person("ann") { for (book in books) library.setPrivateNotes(book, PrivateNotesRequest(text)) }
+            assertEquals(text, person("ann") { library.getLibrary() }.items.map { it.privateNotes }.distinct().single())
+            assertEquals(before, visit())
+            assertEquals(VisitResponse(before.version), visit(before.version))
+            assertEquals(settings, person("ann") { sharing.getSharing() })
+        }
+    }
+
     @Test
     fun countsTheReviewOfAnOpinion() = test {
         val book = add("A", review = "Good")
@@ -406,15 +423,20 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(1, person("bob") { library.getLibrary() }.items.size)
     }
 
-    /** The opinion is the one of the friend, and a book on the wishlist can't have one. */
+    /** The opinion and the private notes are the ones of the friend. */
     @Test
-    fun aCopyNeverHasAnOpinion() = test {
+    fun aCopyNeverHasAnOpinionOrPrivateNotes() = test {
         val manual = add("Family recipes")
         val public = person("ann") {
             val edition = books.lookup(PUBLIC_ISBN)
             library.addItem(edition.id, ItemTarget(ItemPlace.OnShelf(library.getLibrary().shelves.first().id), 0)).itemId
         }
-        person("ann") { for (item in listOf(manual, public)) library.setOpinion(item, OpinionRequest(17, "Slow")) }
+        person("ann") {
+            for (item in listOf(manual, public)) {
+                library.setOpinion(item, OpinionRequest(17, "Slow"))
+                library.setPrivateNotes(item, PrivateNotesRequest("Mine"))
+            }
+        }
         val visited = room().items
         assertEquals(2, visited.count { it.opinion == VisitedOpinion(17, "Slow") })
         for (book in visited) {
@@ -423,7 +445,7 @@ abstract class VisitApiSuite : FriendsSuite() {
         }
         val own = person("bob") { library.getLibrary() }
         assertEquals(2, own.cart.size)
-        assertTrue(own.items.all { it.opinion == null && it.reads.isEmpty() })
+        assertTrue(own.items.all { it.opinion == null && it.privateNotes == null && it.reads.isEmpty() })
     }
 
     @Test

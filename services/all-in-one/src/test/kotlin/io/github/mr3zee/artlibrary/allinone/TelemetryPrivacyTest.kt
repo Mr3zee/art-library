@@ -122,7 +122,7 @@ class TelemetryPrivacyTest {
         secrets += "author" to "Canaryauthor"
         secrets += "shelf name" to "Canaryshelf"
         secrets += "status name" to "Canarystatus"
-        ann.send("POST", "/api/v1/books/manual", """{"title":"Canarytitle","authors":["Canaryauthor"]}""").also(::mark)
+        val manual = ann.send("POST", "/api/v1/books/manual", """{"title":"Canarytitle","authors":["Canaryauthor"]}""").also(::mark).text("id")
         val shelf = ann.send("GET", "/api/v1/library").also(::mark).text("shelves", "0", "id")
         ann.send("POST", "/api/v1/library/shelves", """{"name":"Canaryshelf","index":1}""").also(::mark)
         ann.send("POST", "/api/v1/library/statuses", """{"name":"Canarystatus","color":"#102030"}""").also(::mark)
@@ -134,6 +134,14 @@ class TelemetryPrivacyTest {
         ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","ratingQuarters":28,"review":"Canaryreview"}""").also(::mark)
         secrets += "review of an opinion" to "Canaryopinion"
         ann.send("PUT", "/api/v1/library/items/$item/opinion", """{"ratingQuarters":28,"review":"Canaryopinion"}""").also(::mark)
+        secrets += "private notes" to PRIVATE_MARKER
+        val wish = ann.send(
+            "POST", "/api/v1/library/items",
+            """{"editionId":"$manual","target":{"place":{"type":"CART"},"index":0}}""",
+        ).also(::mark).text("itemId")
+        for (id in listOf(item, wish)) ann.send("PUT", "/api/v1/library/items/$id/private-notes", """{"text":"$PRIVATE_MARKER"}""")
+        ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":"$PRIVATE_MARKER ${"a".repeat(10_000)}"}""", expected = 400..400)
+        ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":"$PRIVATE_MARKER""", expected = 400..400)
         ann.send("GET", "/api/v1/library").also(::mark)
 
         val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")
@@ -191,6 +199,11 @@ class TelemetryPrivacyTest {
         ann.send("PUT", "/api/v1/auth/profile", """{"displayName":"Canary Kimberly"}""", expected = 500..500)
         stack.changeLibrary("DROP INDEX one_display_name")
 
+        // The database puts the row into its error.
+        stack.changeLibrary("ALTER TABLE private_notes ADD CONSTRAINT no_canary CHECK (text NOT LIKE '%failed%')")
+        val path = requests.first { (method, path) -> method == "DELETE" && "/library/items/" in path }.second
+        ann.send("PUT", "$path/private-notes", """{"text":"$PRIVATE_MARKER failed"}""", expected = 500..500)
+
         stack.web.down("https://openlibrary.org/*")
         stack.web.down("https://www.googleapis.com/*")
         ann.send("GET", "/api/v1/books/lookup?isbn=9780306406157", expected = 503..503)
@@ -240,6 +253,7 @@ class TelemetryPrivacyTest {
         for (log in listOf(console, recorder.exported("logs"))) {
             assertContains(log, "The call artlibrary.library.v1.AccountService/UpdateProfile failed")
             assertContains(log, "PSQLException: SQL state 23505, constraint one_display_name")
+            assertContains(log, "PSQLException: SQL state 23514, constraint no_canary")
             assertContains(log, "GET /api/v1/(session)/covers/{key} failed: 503 Service Unavailable")
             assertContains(log, Regex("The database jdbc:postgresql://[\\w.:]+/\\w+ isn't available"))
             assertContains(log, "Open Library isn't available: java.io.IOException")

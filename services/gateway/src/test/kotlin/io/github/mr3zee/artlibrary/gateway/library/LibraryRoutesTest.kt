@@ -70,6 +70,8 @@ import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.Shelf
@@ -163,6 +165,7 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
     override suspend fun setStatus(message: SetStatusRequest) = record(message).let { SetStatusResponse { change = it } }
     override suspend fun setFormat(message: SetFormatRequest) = record(message).let { SetFormatResponse { change = it } }
     override suspend fun setOpinion(message: SetOpinionRequest) = record(message).let { SetOpinionResponse { change = it } }
+    override suspend fun setPrivateNotes(message: SetPrivateNotesRequest) = record(message).let { SetPrivateNotesResponse { change = it } }
     override suspend fun updateRead(message: UpdateReadRequest) = record(message).let { UpdateReadResponse { change = it } }
     override suspend fun deleteRead(message: DeleteReadRequest) = record(message).let { DeleteReadResponse { change = it } }
     override suspend fun renameShelf(message: RenameShelfRequest) = record(message).let { RenameShelfResponse { change = it } }
@@ -327,6 +330,25 @@ class LibraryRoutesTest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
                 opinion = Opinion {}
+            },
+            emptyMap(),
+        ),
+        Change(
+            "PUT /items/i/private-notes",
+            """{"text":" Lent.\n"}""",
+            SetPrivateNotesRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                privateNotes = "Lent."
+            },
+            mapOf(notFound),
+        ),
+        Change(
+            "PUT /items/i/private-notes",
+            """{"text":null}""",
+            SetPrivateNotesRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
             },
             emptyMap(),
         ),
@@ -525,6 +547,9 @@ class LibraryRoutesTest {
             "PUT /items/i/opinion" to """{"ratingQuarters":41}""",
             "PUT /items/i/opinion" to """{"ratingQuarters":8.75}""",
             "PUT /items/i/opinion" to """{"review":"${"a".repeat(10_001)}"}""",
+            "PUT /items/i/private-notes" to "{}",
+            "PUT /items/i/private-notes" to """{"text":"${"a".repeat(10_001)}"}""",
+            "PUT /items/i/private-notes" to """{"text":"a\u0000"}""",
             "POST /items/i/reads" to """{"date":"2015-13"}""",
             "POST /items/i/reads" to """{"date":""}""",
             "POST /items/i/reads" to """{"date":"2015","ratingQuarters":3}""",

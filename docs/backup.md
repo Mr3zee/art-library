@@ -6,7 +6,7 @@ An instance has three parts. A backup needs all of them, from the same moment:
 
 | Part | Place | Without it |
 |---|---|---|
-| The databases `catalog`, `library`, and `federation` | The volume `postgres-data` | The accounts, the books, and the friendships are lost. |
+| The databases `catalog`, `library`, and `federation` | The volume `postgres-data` | The accounts, the books with their reviews and private notes, and the friendships are lost. |
 | The cover files | The volume `catalog-covers` | The books have no covers. |
 | The instance key: `instance.key`, and also `instance.key.next` while a rotation waits | The volume `federation-key` | Each friend on another instance must confirm a new key. |
 
@@ -15,7 +15,7 @@ An instance without `FEDERATION_DOMAIN` has no key.
 The backup doesn't have your settings: `deploy/.env` and your changes of `deploy/compose.yaml`. Save them too. Without the same
 `FEDERATION_DOMAIN`, a restored `federation` doesn't start.
 
-**Keep a backup secret.** Everybody with the key files can act as your instance. The databases have the hashes of the passwords.
+**Keep a backup secret.** Everybody with the key files can act as your instance. The databases have the hashes of the passwords and the private notes of all accounts as readable text.
 
 ## Make a backup
 

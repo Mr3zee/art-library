@@ -78,12 +78,13 @@ class JsonFormatTest {
             format = BookFormat.EBOOK,
             reads = listOf(BookRead("r", "2015-03"), BookRead("s")),
             opinion = Opinion(35),
+            privateNotes = "Lent",
             addedAt = Instant.parse("2026-12-22T10:00:00Z"),
         )
         assertJson(
             """{"revision":7,"items":[{"id":"i","editionId":"e",""" +
                 """"place":{"type":"CART"},"format":"EBOOK","reads":[{"id":"r","date":"2015-03"},{"id":"s"}],""" +
-                """"addedAt":"2026-12-22T10:00:00Z","opinion":{"ratingQuarters":35}}],""" +
+                """"addedAt":"2026-12-22T10:00:00Z","opinion":{"ratingQuarters":35},"privateNotes":"Lent"}],""" +
                 """"editions":[{"id":"e","title":"T","source":"MANUAL","sourceKey":"e"}]}""",
             LibraryChange(
                 revision = 7,
