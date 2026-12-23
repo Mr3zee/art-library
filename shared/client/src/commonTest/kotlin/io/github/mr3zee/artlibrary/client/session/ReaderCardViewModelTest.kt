@@ -130,6 +130,7 @@ class ReaderCardViewModelTest {
             desk.signIn()
             assertEquals(kind, desk.form?.problem?.kind)
             assertEquals(PASSWORD, desk.form?.texts?.get(ReaderField.PASSWORD))
+            if (kind == ProblemKind.TOO_MANY_REQUESTS) assertEquals(Messages.TOO_MANY_ATTEMPTS, desk.form?.problem?.text)
         }
         desk.model.dismissProblem()
         assertNull(desk.form?.problem)

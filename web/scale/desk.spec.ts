@@ -304,6 +304,28 @@ test('the session ends while a book is open: the book goes back first, and the s
   await openLibrary(page)
 })
 
+test('quick hands never push one part of the desk through another one', async ({ page }) => {
+  await open(page, 0)
+  await watchParts(page)
+  const click = (selector: string, text = '') => page.locator(selector, { hasText: text }).first().dispatchEvent('click')
+  await click('[data-object="desk-card"]')
+  await click('.reader-card button', 'Another name')
+  await expect(line(page, 'Your name')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(150)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await click('[data-object="desk-drawer"]')
+  await click('[data-object="desk-bell"]')
+  await page.waitForTimeout(900)
+  await click('[data-object="desk-bell"]')
+  await page.waitForTimeout(120)
+  await page.keyboard.press('Escape')
+  await rest(page)
+  expect((await findCrossings(page)).problems).toEqual([])
+  await expectStill(page)
+})
+
 test('the drawer has the bell and the slide, and the next visit remembers them', async ({ page }) => {
   await open(page, 0)
   await watchParts(page)

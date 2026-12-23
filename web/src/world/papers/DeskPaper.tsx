@@ -39,7 +39,7 @@ export function DeskPaper({ engine, name, className, size, unit, isInert, childr
       const hidden = [place.hiddenTop, place.hiddenBottom].map((part) => Math.min(size.height, part) * unit)
       current.style.clipPath = hidden[0] === 0 && hidden[1] === 0 ? 'none' : `inset(${(hidden[0] ?? 0).toFixed(1)}px -2px ${(hidden[1] ?? 0).toFixed(1)}px -2px)`
       current.dataset['low'] = String((hidden[1] ?? 0) > height * 0.65)
-      current.style.visibility = (hidden[0] ?? 0) + (hidden[1] ?? 0) >= height - 0.5 ? 'hidden' : 'visible'
+      current.dataset['gone'] = String((hidden[0] ?? 0) + (hidden[1] ?? 0) >= height - 0.5)
     })
   }, [engine, name, unit, width, height, size.height])
   return (

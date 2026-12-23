@@ -58,7 +58,7 @@ export function ReaderCard({ engine, plan, card, model, desk, announce }: Reader
   }, [isKnown])
 
   const isActive = isCardUp && !desk.isDrawerOpen && !isWaiting
-  if (!isKnown) return null
+  if (!isKnown || (!engine && !isCardUp)) return null
   return (
     <DeskPaper engine={engine} name="card" className="reader-card" size={DESK.card} unit={plan.unit} isInert={!isActive}>
       <div key={side} className="card-side">

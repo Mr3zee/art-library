@@ -21,11 +21,19 @@
   outline-offset: 0.1em;
 }
 
-/* Without the 3D scene, the card is a sheet at the upper edge. */
+.drawer-list[data-plain='true'] {
+  z-index: 2;
+}
+
+/* Without the 3D scene, the papers lie on the lower edge of the window, over the list. */
 .desk-paper[data-plain='true'] {
-  position: relative;
+  position: fixed;
   z-index: 1;
-  margin: 1em auto;
+  top: auto;
+  right: 1em;
+  bottom: 1em;
+  left: auto;
+  max-width: calc(100vw - 2em);
   outline: 1px solid var(--color-ink-pencil);
 }
 
@@ -113,8 +121,10 @@
   color: var(--color-ink-print);
 }
 
-/* These words are in the desk with their part of the card. */
-.reader-card[data-low='true'] header ~ * {
+/* These words are in the desk with their part of the card. A card that comes up is active before its words are visible,
+   because a hidden field can't take the focus. */
+.desk-paper[inert][data-gone='true'],
+.reader-card[inert][data-low='true'] header ~ * {
   visibility: hidden;
 }
 
