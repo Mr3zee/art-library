@@ -154,9 +154,17 @@
 
 .page-line {
   position: relative;
+  display: flex;
+  flex-wrap: wrap;
+}
+
+.page-line .page-rating {
+  margin-inline-start: auto;
 }
 
 .page-line p {
+  flex: 0 0 100%;
+  min-width: 0;
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
@@ -353,7 +361,6 @@
 }
 
 .page-rating {
-  float: right;
   display: flex;
   align-items: center;
   height: var(--line);

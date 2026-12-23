@@ -22,6 +22,8 @@ export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: nu
 
 function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
   const style = getComputedStyle(element)
+  // A text for screen readers isn't on the paper.
+  if (element.classList.contains('visually-hidden')) return
   const opacity = Number(style.opacity)
   if (style.display === 'none' || opacity === 0 || (style.visibility === 'hidden' && element.dataset['ink'] === undefined)) return
   if (element instanceof HTMLTextAreaElement) {

@@ -11,8 +11,8 @@ import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObj
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
-/** The crate stands in front of the wall between the bookcase and the cart. */
-const BACK = -46
+/** The crate stands between the bookcase and the cart. Its front is behind the veil of an open book, so it gets dark too. */
+const BACK = -108
 const DEPTH = 184
 const BOARD = 5
 const POST = 9

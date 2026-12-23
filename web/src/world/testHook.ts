@@ -1,4 +1,4 @@
-import { Scene, Vector3 } from 'three'
+import { Box3, Scene, Vector3 } from 'three'
 import { tokens } from '../design/design.ts'
 import type { Area } from './books/Actor.ts'
 import { placeLines } from './books/paintSpine.ts'
@@ -202,6 +202,23 @@ function createProbe(engine: Engine) {
       if (!place) return null
       const { x, y } = toScreen(place.x, place.y, place.z)
       return { fold: x, top: y }
+    },
+    /** The papers in front of the reader: the place of the 3D parts and of the text on them. */
+    get papers() {
+      return engine.papers.all.map((paper) => {
+        const box = new Box3()
+        // The soft shadow is larger than its paper.
+        paper.group.traverse((object) => {
+          if (object.castShadow) box.expandByObject(object)
+        })
+        const { min, max } = box
+        const { left, right, top, bottom } = paper.element.getBoundingClientRect()
+        return { name: paper.element.className, sheet: boxOf(min.x, min.y, (min.z + max.z) / 2, max.x - min.x, max.y - min.y), text: { left, right, top, bottom } }
+      })
+    },
+    /** The book in the crate, or `null`. */
+    get given() {
+      return engine.field.given?.title ?? null
     },
     /** The middle of an object on the screen. */
     object(name: string) {

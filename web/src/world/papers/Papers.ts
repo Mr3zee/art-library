@@ -74,8 +74,9 @@ export class Papers {
     for (const paper of this.papers) paper.place()
   }
 
-  get isMoving(): boolean {
-    return [...this.papers].some((paper) => !paper.isAtRest)
+  /** For the tests. */
+  get all(): Paper[] {
+    return [...this.papers]
   }
 
   dispose() {
@@ -97,8 +98,8 @@ export class Paper {
     this.place()
   }
 
-  get isAtRest(): boolean {
-    return this.way.isAtRest
+  get element(): HTMLElement {
+    return this.spec.element
   }
 
   open() {

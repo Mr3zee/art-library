@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Paper, PaperSpec, ScreenPose } from './Papers.ts'
@@ -72,8 +72,13 @@ function Layer({ engine, className, isOpen, rect, unit, z, home, build, onGone, 
     else latest.current.onGone?.()
   }, [engine, isOpen, build])
   return (
-    <div ref={element} className={`paper ${className}`} data-layer data-plain={!engine} inert={!isOpen} style={{ ...style, left, top, width, height }}>
+    <div ref={element} className={`paper ${className}`} data-layer data-plain={!engine} inert={!isOpen} style={{ ...style, left, top, width, height }} onMouseDown={keepFocus}>
       {children}
     </div>
   )
+}
+
+/** A press on a word doesn't take the focus from the field. Safari gives it to nothing, and the field would close. */
+function keepFocus(event: MouseEvent) {
+  if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
 }

@@ -83,8 +83,13 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   }
   const closeCard = () => {
     setIsChoosing(false)
-    ribbon.current?.focus({ preventScroll: true })
   }
+  // The book is active again only after the render that closes the card.
+  const wasChoosing = useRef(false)
+  useEffect(() => {
+    if (wasChoosing.current && !isChoosing) ribbon.current?.focus({ preventScroll: true })
+    wasChoosing.current = isChoosing
+  }, [isChoosing])
   useImperativeHandle(ref, () => ({
     dismiss: (isKey) => {
       if (isChoosing) {

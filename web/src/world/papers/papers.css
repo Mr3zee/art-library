@@ -296,7 +296,8 @@
   align-self: stretch;
 }
 
-.label-tag p {
+.label-tag p,
+.label-tag span {
   margin: 0;
   color: var(--color-ink-pencil);
   font-family: var(--font-handwriting);

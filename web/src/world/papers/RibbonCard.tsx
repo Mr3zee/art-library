@@ -21,6 +21,9 @@ const FOOT = 13
 const ROW = 14.5
 const STRIP = 19
 const GAP = 6
+/** Two columns have less space for the names. */
+const SHORT_STRIP = 11
+const SHORT_GAP = 4
 const ROLL = 17
 /** The rolls start below the field for the name. */
 const ROLLS_TOP = 48
@@ -72,13 +75,15 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
   const shown = cut ? builtIn : statuses
   const cells = layOutStrips(shown.length, cut ? { ...area, top: ROLLS_TOP, height: height - ROLLS_TOP - FOOT } : area, ROW)
   const rolls = layOutRolls(COLORS.length, { left: EDGE, top: ROLLS_TOP, width: width - 2 * EDGE, height: height - ROLLS_TOP - FOOT - 2 }, ROLL)
+  const isNarrow = (cells[0]?.width ?? 0) < area.width
+  const strip = isNarrow ? SHORT_STRIP : STRIP
   const hasRolls = isWriting && !cut
   const color = view.statusDraft?.color
 
   useLayoutEffect(() => {
     const toCard = ({ left, top, height: tall }: Cell) => ({ x: left - width / 2, y: height / 2 - top - tall / 2 })
     draw.current = (current) => {
-      current.setStrips(hasRolls ? [] : shown.map((option, index) => ({ ...toCard(cells[index] ?? area), length: STRIP, color: colorOf(option) })))
+      current.setStrips(hasRolls ? [] : shown.map((option, index) => ({ ...toCard(cells[index] ?? area), length: strip, color: colorOf(option) })))
       current.setRolls(
       hasRolls
         ? COLORS.map((each, index) => {
@@ -181,7 +186,7 @@ export function RibbonCard({ engine, isOpen, view, model, rect, unit, onClose, o
                 className="ribbon-pick"
                 aria-pressed={cut ? undefined : option.isSelected}
                 title={option.name}
-                style={{ paddingLeft: (STRIP + GAP) * unit }}
+                style={{ paddingLeft: (strip + (isNarrow ? SHORT_GAP : GAP)) * unit }}
                 onClick={() => {
                   pick(option)
                 }}

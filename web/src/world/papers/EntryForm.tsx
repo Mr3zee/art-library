@@ -4,6 +4,9 @@ import { playSound } from '../../sound/player.ts'
 
 const RATINGS = Array.from({ length: 10 }, (_, index) => index + 1)
 
+/** The width of a letter of the handwriting in parts of its height. The field is never narrower than its text. */
+const WIDE_LETTER = 0.5
+
 /** The printed numbers of a line with the ring of the stamp. */
 export function Numbers({ rating }: { rating: number }) {
   return (
@@ -28,6 +31,8 @@ interface EntryFormProps {
 /** A line that the user writes: real fields without a frame, and the caret is the pen. */
 export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
   const id = useId()
+  // A date that already has these words needs no note.
+  const isUnderstood = entry.understoodDate?.toLowerCase() === entry.date.trim().toLowerCase()
   const save = () => {
     playSound('pen')
     model.saveEntry()
@@ -53,6 +58,7 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
           spellCheck={false}
           enterKeyHint="done"
           value={entry.date}
+          style={{ minWidth: `min(100%, ${String(entry.date.length * WIDE_LETTER)}em)` }}
           onChange={(event) => {
             model.typeDate(event.target.value)
           }}
@@ -61,7 +67,7 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
           }}
         />
         <span id={`${id}-date`} className="entry-hint" data-problem={!!entry.dateProblem} aria-live="polite">
-          {entry.dateProblem ?? (entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, or a year')}
+          {entry.dateProblem ?? (isUnderstood ? '' : entry.understoodDate ? `= ${entry.understoodDate}` : entry.date ? '' : 'a day, a month, or a year')}
         </span>
       </div>
       <Stamps rating={entry.rating ?? null} model={model} onStamp={onStamp} />
