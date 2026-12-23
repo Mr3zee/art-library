@@ -43,7 +43,8 @@ RUN useradd --system --no-create-home app \
     && install --directory --owner=app /data/covers
 USER app
 # The rest of the memory of the container is for the classes, the threads, and the network buffers.
-ENV JAVA_OPTS="-XX:MaxRAMPercentage=60"
+# After a lack of memory, a new process is better than one with missing threads. The Compose file starts it again.
+ENV JAVA_OPTS="-XX:MaxRAMPercentage=60 -XX:+ExitOnOutOfMemoryError"
 
 # The health checks of catalog, library, and federation call the gRPC health service with this tool.
 FROM runtime AS grpc-runtime

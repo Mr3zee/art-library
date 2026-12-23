@@ -903,6 +903,8 @@ each log line of a request has the trace ID.
 Rules for new code:
 
 - Put no ID, name, title, ISBN, search text, or address into a message of the level `INFO` or higher. Write it with `DEBUG`.
+- `LogStatementsTest` has a list of the arguments that a log statement can have. Add a new one only when none of its values is personal.
+- Give `telemetry.withoutPropagation()` to a client or a server that connects to the outside.
 - Don't log `e.message`. Give the exception to the logger, or use `e.logText()`.
 - Add a new label of a metric to the list. Its values are a fixed list in the code.
 

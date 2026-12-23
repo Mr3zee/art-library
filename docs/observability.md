@@ -34,7 +34,7 @@ Checked in the code of this branch on 2026-12-23.
 | Redaction | Lists of the attributes that can leave a service, for traces, metrics, and logs. See [What leaves a service](#what-leaves-a-service). |
 | Logs | Text or JSON on the console with the trace ID, level `INFO`. The same events go to the export. See [Logs](#logs). |
 | Health | `/api/v1/health` and `/api/v1/ready` in the gateway, and the gRPC health service in the others |
-| Privacy | The federation transport hides the host of a friend and sends no trace ID (T-089). `TelemetryPrivacyTest` in `services/all-in-one` sends marked values through all services. `library`, `catalog`, and the gateway have their own tests. |
+| Privacy | A trace starts in the gateway and ends in the own services: the gateway ignores the trace headers of a browser, and the book sources and other instances get none. The federation transport hides the host of a friend (T-089). `TelemetryPrivacyTest` in `services/all-in-one` sends marked values through all services. `library`, `catalog`, and the gateway have their own tests. |
 | Limits for logs | At most 10 equal warnings or errors in 1 minute. `LimitedLog` has the same limit for forged requests. The Compose file limits the files. |
 | Limits for memory | Each container in the Compose file has one |
 | Compose profile `observability` | `grafana/otel-lgtm` for the development, without a volume and without dashboards |
@@ -105,19 +105,22 @@ new version of a library can't add one. All exporters get the data after this st
 - A new label of a metric needs an entry in the list. Without it, the label disappears without an error.
 - The services have no spans for the database. A span of a database library has no statement, because its library isn't in the
   list.
-- The own state of a trace (`tracestate`) isn't exported, because a browser can send any text in it.
+- The gateway ignores `traceparent`, `tracestate`, and `baggage` of a browser, so each request has its own trace ID. The catalog sends
+  none of them to the book sources. `withoutPropagation()` does both.
+- The state of a trace (`tracestate`) isn't exported.
 
 Text in the log:
 
 | Text | Rule |
 |---|---|
-| Message of an own logger | Stays, without UUIDs, cover keys, and ISBNs. The code puts no personal data into it. |
+| Message of an own logger | Stays, without UUIDs, cover keys, ISBNs, tokens in base64url, and e-mail addresses. The code puts no personal data into it. `LogStatementsTest` has the list of the arguments that a statement can have. |
 | Message of Flyway, HikariCP, and OpenTelemetry | The same |
 | Message of another library | A fixed text. Exposed, for example, logs the statement with its values. |
 | Request in the gateway | The method and the route template, for example `GET /api/v1/(session)/covers/{key}` |
 | Exception | The class of it and of its causes. The message only for a class with `SafeMessage`, a timeout, a lack of memory, and the connection pool. |
 | Exception of gRPC | The class and the status |
 | Exception of the database | The class, the SQL state, and the name of the constraint. The message only for a problem with the connection, the sign-in, or the resources of the server. |
+| URL of a database | The hosts and the name of the database, without the user and the parameters, because they can have a password |
 | Uncaught exception, `java.util.logging` | The same way as all other events |
 
 ## Signals
@@ -212,6 +215,8 @@ The names start with `artlibrary.`, as the existing metric does. A counter count
   and OpenTelemetry from `INFO`.
 - `LOG_LEVEL=DEBUG` also turns off the redaction on the console. Use it for a short time only. The export has no `DEBUG` events
   and stays redacted.
+- The personal data doesn't disappear when the level goes back. Docker keeps the lines in the log files of the container, up to
+  30 MB. To delete them, create the container again. Another log driver can send the lines to another system, which keeps them.
 
 The fields of an event:
 
@@ -230,13 +235,20 @@ The limits:
 
 | Limit | Value |
 |---|---|
-| Equal warnings or errors of one logger | 10 in 1 minute. The last one says that more can follow, and the first one after the minute has the number of the others. |
+| Equal warnings or errors | 10 in 1 minute. After the minute, one line has the number of the others. Entries are equal when they have the same level, logger, message, place in the code, and causes with their SQL states. |
+| Messages of one library that the log hides | 64 different ones, with the limit above for each |
 | Message | 2,000 characters in one line |
 | Stack trace | 5 causes with 30 lines each, and 16,000 characters |
 | Files of one container | 3 files of 10 MB |
 
 Postgres logs no details of an error and no statement of an error, because both can have the values of a row
 (`log_error_verbosity=terse` and `log_min_error_statement=panic` in the Compose file). A log of slow statements isn't set.
+
+- An external Postgres doesn't have these settings, so its log has values such as user names. Its administrator must set both, for
+  example with `ALTER SYSTEM SET log_error_verbosity = 'terse'`, `ALTER SYSTEM SET log_min_error_statement = 'panic'`, and
+  `SELECT pg_reload_conf()`.
+- After a failed migration, the log of the service has only the SQL state and the constraint. The text of the error is in the log
+  of Postgres.
 
 ### Redaction
 

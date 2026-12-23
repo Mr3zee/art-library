@@ -43,6 +43,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: catalog
+    restart: on-failure
     mem_limit: ${CATALOG_MEMORY:-768m}
     logging: *logging
     environment:
@@ -67,6 +68,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: library
+    restart: on-failure
     mem_limit: ${LIBRARY_MEMORY:-640m}
     logging: *logging
     environment:
@@ -89,6 +91,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: federation
+    restart: on-failure
     mem_limit: ${FEDERATION_MEMORY:-768m}
     logging: *logging
     environment:
@@ -111,6 +114,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: gateway
+    restart: on-failure
     mem_limit: ${GATEWAY_MEMORY:-640m}
     logging: *logging
     environment:
@@ -142,6 +146,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile
       target: all-in-one
+    restart: on-failure
     mem_limit: ${ALL_IN_ONE_MEMORY:-1536m}
     logging: *logging
     environment:
