@@ -296,7 +296,8 @@ export class PulledBook {
       if (this.isCoverMoving && this.cover.value > 0.992) this.setReading(true)
     } else {
       // It waits in front of its gap until the books beside it made room.
-      if (this.cover.value < 0.1 && !this.isEntering) {
+      if (this.isEntering) this.way.aim(0)
+      else if (this.cover.value < 0.1) {
         this.way.aim(0)
         if (this.way.value < OUT_WAY + 0.02) {
           this.isEntering = prefersReducedMotion() || this.field.isPulledFree(book.itemId, true)

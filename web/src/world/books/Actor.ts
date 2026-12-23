@@ -87,7 +87,7 @@ const FALL_MM = 4
 /** In millimeters for one second. */
 const GIVE_WAY_SPEED = 1800
 /** A book that waits longer goes on, so no mistake can stop it forever. */
-const MAX_WAIT = 2.5
+const MAX_WAIT = 10
 /** The depth of a lane for a single book. A book in the hand swings, so it needs more than its own width. */
 export const LANE_MM = tokens['size.board-depth'] + 2
 /** A head that swings back could touch a book in the lane behind. */

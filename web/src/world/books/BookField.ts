@@ -26,8 +26,8 @@ export interface Arrangement {
 }
 
 const RADIANS = Math.PI / 180
-/** A group of books waits for an earlier book only this long, in seconds. */
-const MAX_WAIT = 2.5
+/** A group of books waits for an earlier book only this long, in seconds, so no mistake can stop it forever. */
+const MAX_WAIT = 10
 /** Each book in the crate stays for this time, like the slip that gives it back. */
 const GIVEN_MS = 8000
 /** A single book has one of these lanes, unless many books change their places at the same time. */
