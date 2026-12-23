@@ -69,7 +69,7 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: `vite build --outDir node_modules/.scale/app --emptyOutDir && vite preview --outDir node_modules/.scale/app --port ${String(PORT)} --strictPort`,
+          command: `node_modules/.bin/vite build --outDir node_modules/.scale/app --emptyOutDir && node_modules/.bin/vite preview --outDir node_modules/.scale/app --port ${String(PORT)} --strictPort`,
           env: { VITE_GATEWAY: 'demo' },
           port: PORT,
           reuseExistingServer: false,
