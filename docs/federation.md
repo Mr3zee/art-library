@@ -1527,7 +1527,7 @@ These notes come from the review of this design and from the trial of the transp
 
 ### F1: the transport
 
-Build 191 of kotlinx-rpc carries the complete design. No fallback is necessary. The code is in the package
+Build 191 of kotlinx-rpc carries the transport of the design. No fallback is necessary. The code is in the package
 `common.federation` of `services/common`, and its tests are the proof. It uses the grpc-java builder that kotlinx-rpc
 gets from the provider of T-033.
 
@@ -1546,29 +1546,115 @@ gets from the provider of T-033.
 | Slow reader | The handler waits when the windows of the connection are full. | `stopsTheHandlerForASlowReader` |
 | Limits | The server has its own limits. The internal servers in the same process keep 64 MiB. | `limitsTheSizeOfRequests`, `limitsTheSizeOfHeaders`, `keepsTheLimitOfInternalServers`, `limitsTheCallsOfAConnection` |
 | Services of the port | The server accepts only services of `artlibrary.federation.v1` and has no health service. | `servesOnlyTheContract` |
-| Traces | Another instance doesn't get the trace IDs, and can't set them. | `sendsNoTraceToOtherInstances` |
+| Traces | Another instance doesn't get the trace IDs, and can't set them. | `sendsNoTraceToOtherInstances`, `givesTheTelemetryNothingFromAStranger` |
 
 Known limits:
 
 - The proxy in the tests is a program of grpc-java. F13 tests Caddy, nginx, and Traefik.
-- The client doesn't measure the time between two messages. The limit of the complete call applies. F2 adds the limit of 10
-  seconds.
-- The two memory limits for all answers together are in F2 and F10. The limits in F1 are for one call.
+- The client counts the bytes of the messages. The objects that the code makes from them need memory too. F10 counts it.
 
-### F2: cryptography
+### F2: signatures, limits, and safe connections
 
-- The keys, the signature base, and the texts of both signatures exist in `services/common`. The tests have the vector B.2.6
-  of RFC 9421 and own vectors from OpenSSL, and compute each one a second time with Bouncy Castle.
+The code is in the package `common.federation` of `services/common`. The public types are the interface for the
+`federation` service. All other types are internal.
+
+What the service calls, in this order:
+
+| Step | Package | Call |
+|---|---|---|
+| 1. Read the domain and the key | F8 | `FederationDomain.parse`, `InstanceKey.load`. A `SigningKey` can also use another store. |
+| 2. Know the other instances | F8 | Implement `Peers`: the keys, the friendships, and the rules of the administrator, all from memory. `InMemoryPeers` is for tests. |
+| 3. Load documents | F8 | One `HttpsDocumentLoader`. One worker takes the domains from `DocumentLoadQueue.next`. |
+| 4. Compare the keys | F8 | `InstanceDocument.compareWith(pinned, older)` gives one of the cases in [Pinning a key](#pinning-a-key). |
+| 5. Check the friendship of a request | F4, F8 | Implement `CallAuthorization` with the order in [Authorization](#authorization). It runs before each handler and can use the database. |
+| 6. Start the port 8484 | F8 | `federationServer` with a `FederationServerConfiguration` |
+| 7. Answer a call | F8, F10 | A handler gets the caller with `VerifiedCaller.current()`. It throws only `FederationException` for an error of the contract. |
+| 8. Call another instance | F8, F10 | `EndpointResolver.resolve`, `FederationClients.create`, then `RequestSigner.call` |
+
+```kotlin
+val peers = StoredPeers(database) // F8
+val loads = DocumentLoadQueue(peers)
+val server = federationServer(
+    host, port, telemetry,
+    FederationServerConfiguration(
+        domain, key = { keys.current }, peers, loads,
+        authorization = { caller, request ->
+            if (request is ReadSharedLibraryRequest) {
+                val friendship = friendships.find(request.friendshipId, caller.domain, request.readerUserName)
+                    ?: throw FederationException(FederationError.NOT_FRIENDS)
+                if (friendship.key != caller.key) throw FederationException(FederationError.FRIENDSHIP_PAUSED)
+            }
+        },
+        trustedProxies, sourceLimits,
+    ),
+) { registerService<SharedLibraryService> { sharedLibrary } }
+
+val signer = RequestSigner(domain) { keys.current }
+val clients = FederationClients(telemetry, extraAuthorities)
+for (endpoint in resolver.resolve(document.endpoints.first().host, document.endpoints.first().port)) {
+    val client = clients.create(endpoint)
+    try {
+        val answer = signer.call(friend.domain, friendship.key) {
+            client.withService<FriendshipService>().confirmFriendship(request)
+        }
+    } catch (e: FederationCallException) {
+        // Only an error with `isSigned` can change a record.
+    }
+}
+```
+
+The real authorization also checks the state before the key.
+
+| Topic | How it works | Test |
+|---|---|---|
+| Checks of a request | `RequestVerifier` does all checks in one function. No other code can accept a request. | `FederationGuardTest`, and `rejectsEachChangedByteOfARequest` with changed HTTP/2 frames |
+| General answer | One status without text and trailers for each failure before a valid signature, also for an exception | `givesOneGeneralAnswer`, `hidesAFailureOfTheKeyStore`, `hidesAFailureOfTheGuard` |
+| Equal time | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: 10,000 calls on an idle and 10,000 on a full server. It finds a difference of about 7 microseconds. |
+| Second use | A request works one time. An old answer doesn't match a new request. | `acceptsEachRequestOnlyOneTime`, `rejectsASecondUseOfARequest`, `rejectsAnOldAnswer` |
+| Nonces | 100,000 in total, half of them only for domains with a friendship, and 10,000 for each domain. The service keeps a nonce for 10 minutes and 10 seconds, because the clock of the caller can be 5 minutes ahead. | `boundsTheNonceStore` |
+| Limit for a source | Each call counts as a failure until its signature is valid. So calls without an end count too. | `limitsTheFailuresOfASource`, `countsCallsThatNeverEndAsFailures` |
+| Incomplete requests | 5 seconds, and 256 places for all callers. A new call ends the oldest incomplete one. | `endsIncompleteRequestsAfterAShortTime`, `endsTheOldestIncompleteRequestForANewOne` |
+| Places after a valid signature | 128 calls, half of them only for domains with a friendship. 32 calls and 4 library streams for each domain. | `reservesPlacesForFriends` |
+| Threads | The checks have their own 2 to 8 threads. The handlers of kotlinx-rpc run on the threads of `Dispatchers.Default`. | |
+| Errors of a handler | Only `FederationException` passes. Each other error, also the status of an internal service, becomes `INTERNAL` or `UNAVAILABLE` without a text. | `hidesInternalErrors` |
+| Failure of the own signature | The call ends with `INTERNAL` without a signature. | `closesTheCallWhenTheSignatureFails` |
+| Telemetry | No label has a path, a domain, or a host that another side selected. Unknown calls have one name. | `givesTheTelemetryNothingFromAStranger` |
+| Limits of an answer | 256 MiB for all held answers, and 10 seconds between two messages | `limitsTheMemoryOfAllAnswers`, `endsAnAnswerWithALongPause` |
+| Addresses | One forbidden address rejects the name. The client gets only checked addresses. | `EndpointResolverTest`: the first and the last address of each range |
+| Document | A strict parser: no second value for a name, no bytes that aren't UTF-8, only canonical keys. The loader uses HTTP/1.1. | `InstanceDocumentTest`, `DocumentLoaderTest` |
+
+Rules for the keys and the signatures:
+
+- The tests have the vector B.2.6 of RFC 9421 and own vectors from OpenSSL, and compute each one a second time with Bouncy
+  Castle.
 - The code names the provider `SunEC`, so another library can't replace it.
 - JDK 21 accepts a public key at the identity point with `S = 0` for each message. It rejects `S + L`. So
   `InstancePublicKey.parse` accepts only the canonical form of a point in the group of prime order. This rejects the
   eight keys of small order, and also keys with a part of small order.
-- F2 adds the policy: the clock, the nonces, the general answer, the rules, and the limits. It implements `CallGuard` and
-  `CallSigner`.
-- Reject a request with two signature headers, and a caller with the own domain except in the self-test.
+- `KeyRotation` signs the text of a rotation. Each line has a line feed at the end, also the last one.
 - Don't use the HTTP header `date`. A proxy can set it. The time is in the trailer `art-library-time`.
-- The nonce store has a limit for all callers and one for each domain.
 - Compare hashes and proofs in constant time.
+
+Decisions about cases that the design leaves open:
+
+- A second use of a request gets `UNAUTHENTICATED` with a signature and without a reason, because the contract has no reason
+  for it. The caller must handle it as a failure that changes nothing.
+- A list that ends with an older key is old data, also when the pinned key signed it. An instance never goes back to a
+  replaced key.
+- All IPv6 addresses outside `2000::/3` and the range `3fff::/20` for documentation are forbidden too.
+- A rate limit counts in a window that starts with the first call. Two windows next to each other can have twice the limit in
+  a short time.
+
+What remains for F8:
+
+- `Peers` with a database: the pinned keys, the older keys, and the new key of a recheck. `Peers` answers from memory. Load
+  the data before the port opens.
+- The time of the caches, the recheck after 1, 3, and 6 hours, and the rotation.
+- The own public addresses for `EndpointResolver`. When they aren't known, the check of the own address does nothing.
+- A new `EndpointResolver.resolve` after a failed connection. A client always connects to the same address.
+- The limits for friend requests and for the reads of one friendship. The registrable domain needs the Public Suffix List.
+- The request with the own domain for the self-test (F11). The guard rejects each such request.
+- `MemoryBudget` also fits the prepared answers of F10.
 
 ### F4: the search through all states
 
