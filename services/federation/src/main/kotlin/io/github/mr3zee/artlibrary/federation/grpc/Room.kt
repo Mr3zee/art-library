@@ -5,6 +5,10 @@ package io.github.mr3zee.artlibrary.federation.grpc
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.presence
+import io.github.mr3zee.artlibrary.federation.grpc.Room
+import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
+import io.github.mr3zee.artlibrary.federation.grpc.split
+import io.github.mr3zee.artlibrary.federation.grpc.toShared
 import io.github.mr3zee.artlibrary.federation.remote.shownName
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
@@ -15,12 +19,14 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedEdition
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionKey
 import io.github.mr3zee.artlibrary.federation.v1.SharedEditionSource
 import io.github.mr3zee.artlibrary.federation.v1.SharedItem
+import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryResponse
@@ -41,11 +47,17 @@ private const val MAX_SHELVES = 500
 private const val MAX_ITEMS = 20_000
 private const val MAX_STATUSES = 100
 private const val MAX_READS = 1_000
-internal const val MAX_ROOM_BYTES = 64L * 1024 * 1024
+
+/** The limit of the contract without some space: a room for another instance can have more messages, see [split]. */
+internal const val MAX_ROOM_BYTES = 64L * 1024 * 1024 - 32 * 1024
 private const val MAX_BATCH_BYTES = 1024 * 1024
 
 /** More than the tag and the length of an item in a batch, or of a batch in a message. */
 private const val FRAME_BYTES = 8
+
+/** More than a message with `more_reads` needs next to the reads: the frames and an ID of 36 characters. */
+private const val READS_FRAME_BYTES = 128
+internal const val VERSION_BYTES = 16
 
 /** The measured memory of the objects of one item and of one read, without their texts. */
 private const val ITEM_OBJECT_BYTES = 2L * 1024
@@ -80,16 +92,8 @@ internal fun buildRoom(
     ) return null
 
     val ids = shown.mapTo(HashSet()) { it.id }
-    val version = VersionHash()
-    version.add(shared.version.toByteArray())
-    val items = shown.map { item ->
-        val edition = editions.getValue(item.editionId).toShared()
-        version.add(editionMarshaller.toBytes(edition))
-        item.toShared(edition)
-    }
-    missingEditions.sorted().forEach { version.add(it.encodeToByteArray()) }
-
-    val header = SharedLibraryHeader {
+    val items = shown.map { it.toShared(editions.getValue(it.editionId).toShared()) }
+    fun header(version: ByteString) = SharedLibraryHeader {
         ownerDisplayName = shownName(library.ownerDisplayName, ownerName)
         shelves = library.shelves.map { shelf ->
             SharedShelf {
@@ -107,13 +111,16 @@ internal fun buildRoom(
             }
         }
         itemCount = items.size
-        this.version = version.finish()
+        this.version = version
     }
+    // The hash has exactly the data that the friend gets. So an item without an edition changes nothing.
+    val version = VersionHash()
+    version.add(headerMarshaller.toBytes(header(ByteString())))
 
     val batches = mutableListOf<SharedLibraryBatch>()
     val current = mutableListOf<SharedItem>()
     var batchBytes = FRAME_BYTES
-    var roomBytes = headerMarshaller.toBytes(header).size.toLong() + FRAME_BYTES
+    var roomBytes = headerMarshaller.toBytes(header(version = ByteString(ByteArray(VERSION_BYTES)))).size.toLong() + FRAME_BYTES
     fun finishBatch() {
         val batch = current.toList()
         batches += SharedLibraryBatch { this.items = batch }
@@ -122,7 +129,9 @@ internal fun buildRoom(
         batchBytes = FRAME_BYTES
     }
     for (item in items) {
-        val bytes = itemMarshaller.toBytes(item).size + FRAME_BYTES
+        val encoded = itemMarshaller.toBytes(item)
+        version.add(encoded)
+        val bytes = encoded.size + FRAME_BYTES
         if (current.isNotEmpty() && batchBytes + bytes > MAX_BATCH_BYTES) finishBatch()
         current += item
         batchBytes += bytes
@@ -130,7 +139,47 @@ internal fun buildRoom(
     }
     if (current.isNotEmpty()) finishBatch()
     val objectBytes = items.size * ITEM_OBJECT_BYTES + items.sumOf { it.reads.size } * READ_OBJECT_BYTES
-    return Room(header, batches, memoryBytes = roomBytes + objectBytes)
+    return Room(header(version.finish()), batches, memoryBytes = roomBytes + objectBytes)
+}
+
+/**
+ * Returns batches that fit into one message between two instances. Only a batch with one large item needs more than one: the reads that don't fit
+ * follow in `more_reads`.
+ */
+internal fun SharedLibraryBatch.split(): List<SharedLibraryBatch> {
+    val large = items.singleOrNull()?.takeIf { itemMarshaller.toBytes(it).size + 2 * FRAME_BYTES > MAX_BATCH_BYTES } ?: return listOf(this)
+    val parts = mutableListOf<List<SharedRead>>()
+    val current = mutableListOf<SharedRead>()
+    fun baseBytes() = if (parts.isEmpty()) itemMarshaller.toBytes(large.withReads(emptyList())).size + 2 * FRAME_BYTES else READS_FRAME_BYTES
+    var bytes = baseBytes()
+    for (read in large.reads) {
+        val readBytes = readMarshaller.toBytes(read).size + FRAME_BYTES
+        if (current.isNotEmpty() && bytes + readBytes > MAX_BATCH_BYTES) {
+            parts += current.toList()
+            current.clear()
+            bytes = baseBytes()
+        }
+        current += read
+        bytes += readBytes
+    }
+    parts += current.toList()
+    return listOf(SharedLibraryBatch { items = listOf(large.withReads(parts.first())) }) + parts.drop(1).map { reads ->
+        SharedLibraryBatch {
+            moreReads = listOf(SharedItemReads {
+                itemId = large.id
+                this.reads = reads
+            })
+        }
+    }
+}
+
+private fun SharedItem.withReads(reads: List<SharedRead>) = SharedItem {
+    val item = this@withReads
+    id = item.id
+    edition = item.edition
+    if (item.presence.hasStatus) status = item.status
+    if (item.presence.hasFormat) format = item.format
+    this.reads = reads
 }
 
 /** The first 16 bytes of a SHA-256 hash over parts. The length of each part is in the hash too. */
@@ -142,12 +191,12 @@ private class VersionHash {
         digest.update(part)
     }
 
-    fun finish() = ByteString(digest.digest(), 0, 16)
+    fun finish() = ByteString(digest.digest(), 0, VERSION_BYTES)
 }
 
 private val headerMarshaller = grpcMarshallerOf<SharedLibraryHeader>()
 private val itemMarshaller = grpcMarshallerOf<SharedItem>()
-private val editionMarshaller = grpcMarshallerOf<SharedEdition>()
+private val readMarshaller = grpcMarshallerOf<SharedRead>()
 
 private fun <T : Any> GrpcMarshaller<T>.toBytes(value: T): ByteArray = encode(value).readByteArray()
 

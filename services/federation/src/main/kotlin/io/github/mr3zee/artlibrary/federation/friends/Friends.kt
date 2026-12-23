@@ -353,8 +353,8 @@ internal class Friends(
     }
 
     /** Writes only a new name. So a visit leaves no trace in the database (P-049). */
-    suspend fun updateDisplayName(friend: VisitedFriend, name: String) {
-        if (name != friend.displayName) database.write { FriendStore.updateDisplayName(friend.recordId, name) }
+    suspend fun updateDisplayName(recordId: Uuid, stored: String, name: String) {
+        if (name != stored) database.write { FriendStore.updateDisplayName(recordId, name) }
     }
 
     /** Each batch is one transaction. */

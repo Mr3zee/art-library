@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.common.GrpcService
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.StartupException
@@ -8,6 +9,8 @@ import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoadScheduler
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
+import io.github.mr3zee.artlibrary.common.federation.FederationError
+import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.FederationServerConfiguration
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
 import io.github.mr3zee.artlibrary.common.federation.federationServer
@@ -18,7 +21,10 @@ import io.github.mr3zee.artlibrary.federation.friends.OtherInstances
 import io.github.mr3zee.artlibrary.federation.grpc.FriendsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.InstanceSettingsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryAccounts
-import io.github.mr3zee.artlibrary.federation.grpc.VisitLimits
+import io.github.mr3zee.artlibrary.federation.grpc.MAX_VISITS_PER_ACCOUNT
+import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
+import io.github.mr3zee.artlibrary.federation.grpc.Places
+import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
 import io.github.mr3zee.artlibrary.federation.grpc.VisitServiceImpl
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.instance.KeyFile
@@ -32,13 +38,18 @@ import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.federation.remote.InstanceServiceImpl
 import io.github.mr3zee.artlibrary.federation.remote.PublicNetwork
 import io.github.mr3zee.artlibrary.federation.remote.ReceivedMessages
+import io.github.mr3zee.artlibrary.federation.remote.SharedLibraryServiceImpl
 import io.github.mr3zee.artlibrary.federation.v1.FriendshipService
 import io.github.mr3zee.artlibrary.federation.v1.InstanceService
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
+import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
+import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
+import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import java.io.IOException
 import kotlin.random.Random
@@ -46,7 +57,10 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
 import kotlinx.rpc.grpc.server.GrpcServer
 import kotlinx.rpc.registerService
 import kotlinx.rpc.withService
@@ -102,18 +116,20 @@ internal fun startFederation(
             val instance = runBlocking { Instance.open(database, config.domain, config.firstMode) }
             val accounts = LibraryAccounts(library.withService<AccountService>())
             val peers = KnownPeers(database, instance, clock)
+            // One object for all calls, because it limits the reads of all visits together.
+            val libraries = OwnLibraries(library.withService<SharingService>(), catalog.withService<CatalogService>())
             contact = config.domain?.let { 
-                InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, clock, network, options)
+                InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, libraries, clock, network, options)
             }
             friends = Friends(
                 database, accounts, instance,
                 OtherInstances(peers, contact?.keys, onNewMessage = { contact?.onNewMessage?.send() }),
                 clock,
             )
-            // One object for all calls, because it limits the reads of all visits together.
             val visits = VisitServiceImpl(
-                friends, library.withService<SharingService>(), catalog.withService<CatalogService>(),
-                VisitLimits(config.visitMemoryMib, config.visitMaxWait),
+                friends, libraries,
+                Places(MAX_VISITS_PER_ACCOUNT, config.visitMaxWait, ::tooManyVisits),
+                VisitMemory(config.visitMemoryMib, maxWait = config.visitMaxWait, onBusy = ::tooManyVisits),
             )
             registerService<FriendsService> { FriendsServiceImpl(friends, instance.domain) }
             registerService<VisitService> { visits }
@@ -134,6 +150,8 @@ internal fun startFederation(
     }
 }
 
+private fun tooManyVisits(): Nothing = throw GrpcStatusCode.UNAVAILABLE.asException("Too many visits run at the moment.")
+
 private fun domainOf(text: String): FederationDomain =
     FederationDomain.parse(text) ?: throw StartupException("FEDERATION_DOMAIN isn't valid: \"$text\".")
 
@@ -146,6 +164,8 @@ internal class InstanceContact private constructor(
     accounts: AccountDirectory,
     instance: Instance,
     database: ServiceDatabase,
+    libraries: OwnLibraries,
+    config: FederationConfig,
     clock: Clock,
     options: FederationOptions,
 ) {
@@ -154,6 +174,10 @@ internal class InstanceContact private constructor(
     private val loads = DocumentLoadScheduler(peers, network::createLoader) { domain, load -> peers.update(domain, load) }
     val messages = ReceivedMessages(database, accounts, instance, peers, clock, onReceived::send, onNewMessage::send)
     val capabilities = InstanceServiceImpl(database, clock)
+    val sharedLibraries = SharedLibraryServiceImpl(
+        messages, libraries,
+        VisitMemory(SENT_MEMORY_MIB, SENT_MEMORY_MIB_OF_OWNER, config.visitMaxWait) { throw FederationException(FederationError.RATE_LIMITED) },
+    )
     val delivery = Delivery(
         database, accounts, instance, peers, network.createCalls(RequestSigner(domain) { keys.current }), clock,
         options.random, load = if (options.hasLoadLimit) loads::loadForUser else network.createLoader()::load,
@@ -172,6 +196,7 @@ internal class InstanceContact private constructor(
         ) {
             registerService<InstanceService> { capabilities }
             registerService<FriendshipService> { FriendshipServiceImpl(messages) }
+            registerService<SharedLibraryService> { sharedLibraries }
         }
         try {
             server.start()
@@ -238,6 +263,9 @@ internal class InstanceContact private constructor(
     private val documentAddress get() = "https://$domain/.well-known/art-library"
 
     companion object {
+        /** The memory for the libraries that this instance sends, and the part for the instances of one registrable domain. */
+        private const val SENT_MEMORY_MIB = 256
+        private const val SENT_MEMORY_MIB_OF_OWNER = 128
         private val log = LoggerFactory.getLogger(InstanceContact::class.java)
 
         /** Fills the copy of the keys in memory, so the port can open after it. */
@@ -248,6 +276,7 @@ internal class InstanceContact private constructor(
             accounts: AccountDirectory,
             instance: Instance,
             peers: KnownPeers,
+            libraries: OwnLibraries,
             clock: Clock,
             network: InstanceNetwork,
             options: FederationOptions,
@@ -256,7 +285,7 @@ internal class InstanceContact private constructor(
             val keys = OwnKeys.open(database, domain, endpoint, KeyFile(config.keyFile), clock.now())
             peers.open()
             network.refreshOwnAddresses()
-            InstanceContact(domain, keys, peers, network, accounts, instance, database, clock, options)
+            InstanceContact(domain, keys, peers, network, accounts, instance, database, libraries, config, clock, options)
         }
     }
 }
