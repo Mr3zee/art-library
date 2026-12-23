@@ -20,3 +20,6 @@ export function pageText({ cards, first }: ResultPage): string | null {
   if (pages <= 1) return null
   return first + PER_PAGE < cards.length ? `More cards (${String(first / PER_PAGE + 1)} of ${String(pages)})` : 'Back to the first cards'
 }
+
+export const isSameSearch = (before: Cards, now: Cards): boolean =>
+  before.length === now.length && before.every((card, index) => card.title === now[index]?.title && card.isbn13 === now[index].isbn13)

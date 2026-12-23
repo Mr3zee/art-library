@@ -7,6 +7,7 @@ import { placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
 import type { Engine } from './Engine.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
+import { findCrossings } from './testSolids.ts'
 
 /** A rectangle on the screen in CSS pixels. */
 export interface ScreenBox {
@@ -128,6 +129,10 @@ function createProbe(engine: Engine) {
         }
       })
       return problems
+    },
+    /** The solid things that moving books are inside of now. @param drawer the drawer that the books come from */
+    findCrossings(itemIds: readonly string[], drawer: number): string[] {
+      return findCrossings(engine, new Set(itemIds), drawer)
     },
     /** The number of the board of each book in the library, for a comparison after a motion. */
     get boards(): Map<string, number> {

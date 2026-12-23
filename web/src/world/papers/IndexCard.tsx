@@ -30,18 +30,21 @@ export function IndexCard({ engine, drawer, place, isOut, face, view, z, onEscap
   const { width, height } = rect
   const thread = Math.round((drawerX - rect.left - width / 2) / UNIT)
   const sheet = useRef<CardSheet | null>(null)
+  const latestThread = useRef(thread)
   const build = useCallback(
     (materials: Materials) => {
       const made = new CardSheet(materials, { width: width / UNIT, height: height / UNIT, tilt })
+      made.setThread(latestThread.current)
       sheet.current = made
       return made.parts
     },
     [width, height, tilt],
   )
   useEffect(() => {
+    latestThread.current = thread
     sheet.current?.setThread(thread)
     engine?.changeShadows()
-  }, [engine, build, thread, isOut])
+  }, [engine, thread])
 
   const [shown, setShown] = useState({ face, isOut, view })
   // A card that comes out shows the right side at once. It keeps its text while it turns over, and on its way back.

@@ -112,7 +112,10 @@ export class Load {
     pose.tip = 0
     pose.lean = 0
     pose.x = mix(drawer.x - (this.turned[0] * size) / 2, goal.x - offset, across) + Math.cos(yaw) * offset * scale
-    pose.y = mix(mix(start, over, smooth(0, risen, share)), goal.y + FALL_MM * (1 - smooth(0.93, 1, share)), across)
+    // The shelves can still be on their way to the board. A book doesn't go down into the drawer again for a low one.
+    const level = goal.y + FALL_MM * (1 - smooth(0.93, 1, share))
+    const front = mix(Math.max(level, over), level, smooth(arrived, turned, share))
+    pose.y = mix(mix(start, over, smooth(0, risen, share)), front, across)
     const clear = mix(mix(drawer.back, LANE_MM, forward), TURN_MM, turn)
     pose.z = mix(clear + depth * scale, goal.z, slide) - Math.sin(yaw) * offset * scale
   }

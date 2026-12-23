@@ -127,7 +127,7 @@ export function FoundSide({ catalog, letters, hand, onShowBook }: SideProps & { 
         {facts && !problem && <p dir="auto">{facts}</p>}
       </div>
       <div className="card-choice">
-        <p className="card-note" data-problem={!!problem} aria-live="polite">
+        <p className="card-note" data-problem={!!problem} data-lines={owned || problem ? 2 : 1} aria-live="polite">
           {owned?.text ?? problem?.text ?? 'Where does it go?'}
         </p>
         {owned ? (

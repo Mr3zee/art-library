@@ -22,14 +22,11 @@ interface ResultCardsProps {
   place: CardPlace
   drawer: number
   page: ResultPage
-  onPage: (page: ResultPage) => void
 }
 
 /** The cards of the found books. They stand behind the first card, and each one is a little higher than the one in front of it. */
-export function ResultCards({ engine, isOpen, view, model, place, drawer, page, onPage }: ResultCardsProps) {
+export function ResultCards({ engine, isOpen, view, model, place, drawer, page }: ResultCardsProps) {
   const cards = useKept(isOpen ? view.cards : null) ?? NO_CARDS
-  // A new search starts with its first card. The place of an owned book can change without a search.
-  if (page.cards !== cards) onPage({ cards, first: isSameSearch(page.cards, cards) ? page.first : 0 })
   const count = Math.min(PER_PAGE, cards.length)
   const { rect: card, tilt } = place
   const width = card.width - 6
@@ -62,8 +59,6 @@ export function ResultCards({ engine, isOpen, view, model, place, drawer, page, 
     </PaperLayer>
   )
 }
-
-const isSameSearch = (before: Cards, now: Cards) => before.length === now.length && before.every((card, index) => card.title === now[index]?.title && card.isbn13 === now[index].isbn13)
 
 /** The first card is behind the other ones. */
 const builder = (count: number, width: number, tilt: number) => (materials: Materials): PaperParts => {

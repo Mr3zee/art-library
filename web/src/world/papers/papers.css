@@ -707,21 +707,9 @@
   color: var(--color-ink-pencil);
 }
 
-.card-choice .card-note {
-  height: var(--line);
-  -webkit-line-clamp: 1;
-  line-clamp: 1;
-}
-
 /* A reason has two lines, and the facts lose theirs. */
-.card-facts:has(+ .card-choice [data-problem='true']) {
+.card-facts:has(+ .card-choice [data-lines='2']) {
   height: calc(var(--line) * 3);
-}
-
-.card-choice .card-note[data-problem='true'] {
-  height: calc(var(--line) * 2);
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
 }
 
 .card-shelves {
@@ -789,6 +777,10 @@
   font-size: calc(var(--size-card-line) * 0.727);
   line-height: 1.1;
   text-align: center;
+}
+
+.catalog-picture input {
+  display: none;
 }
 
 .catalog-picture[data-state='READY'] {

@@ -13,7 +13,7 @@ import { IndexCard } from './IndexCard.tsx'
 import { ListWork, NewList } from './ListSide.tsx'
 import { PaperLayer } from './PaperLayer.tsx'
 import { ResultCards } from './ResultCards.tsx'
-import { stripsOf } from './resultPages.ts'
+import { isSameSearch, stripsOf } from './resultPages.ts'
 import { standIn, UNIT } from './standIn.ts'
 
 /** The pile of cards on the list, in CSS pixels from the upper right corner of the card. */
@@ -42,10 +42,12 @@ export function CatalogCard({ engine, catalog, view, model, shelves, place, onSh
   const { inHand, list } = view
   const hasResults = isOut('find') && !inHand && view.cards.length > 0
   const [page, setPage] = useState({ cards: view.cards, first: 0 })
+  // A new search starts with its first card. The place of an owned book can change without a search.
+  if (page.cards !== view.cards) setPage({ cards: view.cards, first: isSameSearch(page.cards, view.cards) ? page.first : 0 })
   return (
     <>
       <GuideCards {...common} engine={engine} isOpen={isCardOut} place={place} hasBook={!!inHand} rise={hasResults ? stripsOf(view.cards) : 0} />
-      <ResultCards engine={engine} isOpen={hasResults} view={view} model={model} place={place} drawer={drawer} page={page} onPage={setPage} />
+      <ResultCards engine={engine} isOpen={hasResults} view={view} model={model} place={place} drawer={drawer} page={page} />
       <IndexCard {...card} view={view} isOut={isOut('find')} face={!inHand ? 'new' : isTurned ? 'shelves' : `found ${inHand.book.itemId}`} z={DEPTH.find}>
         {(shown, face) =>
           !shown.inHand || face === 'new' ? (
