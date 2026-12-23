@@ -8,13 +8,15 @@
     "node": ">=22.12"
   },
   "scripts": {
-    "kotlin": "../gradlew -p .. :shared:client:jsBrowserProductionLibraryDistribution && pnpm install && node scripts/forgetViteCache.ts",
-    "dev": "vite",
+    "kotlin": "../gradlew -p .. :shared:client:jsBrowserProductionLibraryDistribution && pnpm install && node scripts/forgetViteCache.ts && node scripts/kotlinPackage.ts record",
+    "dev": "node scripts/kotlinPackage.ts check && vite",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b",
     "test": "node --test \"src/**/*.test.ts\"",
-    "test:scale": "playwright test",
-    "test:scale:full": "SCALE_FULL=1 playwright test",
+    "test:quick": "node scripts/scale.ts quick",
+    "test:scale": "node scripts/scale.ts all",
+    "test:scale:full": "SCALE_FULL=1 node scripts/scale.ts all",
+    "test:repeat": "node scripts/scale.ts repeat",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
