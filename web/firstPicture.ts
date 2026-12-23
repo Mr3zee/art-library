@@ -121,9 +121,9 @@ function shutterStyles(tokens: Tokens): string {
       .first-leaks { inset: 0; background: repeating-linear-gradient(to top, #ffce8a 0, #ffdca6 1.4px, #ff9f45b0 2.4px, #ff9a3c4d 5px, #ff9a3c1f 11px, #0000 19px, #0000 29px, #ff9a3c40 32px, #ffb35c ${String(slat)}px); mask: radial-gradient(70% 80% at 60% 42%, #000, #0006 45%, #0000 100%); opacity: 0.3; transition: opacity 1.4s ease-out; animation: first-leak 3s ease-in-out infinite alternate; }
       @keyframes first-leak { from { filter: opacity(0.55); } to { filter: opacity(1); } }
       [data-phase='room'] .first-leaks { opacity: 1; }
-      .first-plate { position: absolute; left: 50%; top: 47%; width: 250px; height: 74px; translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
-      .first-rail { inset: auto 0 0; height: 58px; background: linear-gradient(#050201 0, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 90%, #050201), ${wood} 30% 0 / ${tile}; box-shadow: 0 -3px 6px #000a; }
-      .first-pull { position: absolute; left: 50%; top: 14px; width: 132px; height: 34px; translate: -50% 0; filter: drop-shadow(0 4px 3px #000a); }
+      .first-plate { position: absolute; left: 50%; top: 47%; width: max(250px, 15cqw); aspect-ratio: 250 / 74; translate: -50% -50%; filter: drop-shadow(0 3px 3px #000b); }
+      .first-rail { inset: auto 0 0; height: max(58px, 3.4cqw); background: linear-gradient(#050201 0, #ffe2b566 2px, #ffdca820 6px, ${dark}22 40%, ${dark}a6 90%, #050201), ${wood} 30% 0 / ${tile}; box-shadow: 0 -3px 6px #000a; }
+      .first-pull { position: absolute; left: 50%; top: 24%; width: max(132px, 7.7cqw); aspect-ratio: 132 / 34; translate: -50% 0; filter: drop-shadow(0 4px 3px #000a); }
       :is([data-phase='lit'], [data-phase='desk'], [data-phase='dark']) .first-shutter { animation: first-lift 0.95s forwards; }
       @keyframes first-lift { 0% { transform: none; animation-timing-function: ease-out; } 9% { transform: translateY(5px); animation-timing-function: cubic-bezier(0.5, 0, 0.35, 1); } 100% { transform: translateY(calc(-100% - 80px)); } }
       .first-shutter { transition: opacity 0.4s; }

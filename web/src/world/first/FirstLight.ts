@@ -84,6 +84,7 @@ export class FirstLight {
     const z = start.z + (end.z - start.z) * share
     const flicker = isStill ? 0 : 0.07 * Math.sin(time * 9.1) + 0.05 * Math.sin(time * 15.7 + 1) + 0.04 * Math.sin(time * 4.3 + 2)
     const burning = this.match ? 1 - (outAt === null ? 0 : Math.min(1, (time - outAt) / BLOW_OUT)) : 0
+    engine.objects.desk.setDark(0.96 * smooth(this.dark))
     engine.objects.lamp.setFire({ x, y, z, level: (1 + flicker) * burning, dark: smooth(this.dark) })
     if (!this.match || outAt !== null || !rig.framing) return
     const place = engine.project(x, y, z)
@@ -94,6 +95,7 @@ export class FirstLight {
   dispose() {
     this.engine.motor.stop(this.step)
     this.engine.objects.lamp.setFire(null)
+    this.engine.objects.desk.setDark(0)
   }
 }
 
