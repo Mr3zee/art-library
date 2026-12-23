@@ -1,14 +1,15 @@
 import type { RowView } from 'art-library-client'
-import { DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, type BufferGeometry, type Material } from 'three'
+import { DynamicDrawUsage, Group, InstancedBufferAttribute, InstancedMesh, Matrix4, PlaneGeometry, SphereGeometry, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Section } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { addFrame, addKnob, addScrew } from './furniture.ts'
+import { addFrame, addKnob, addScrew, at } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet, type PaperText } from './TextSheet.ts'
+import { turned } from './turned.ts'
 
 const MAX_LABELS = 512
 const MAX_DOORS = 256
@@ -246,7 +247,9 @@ export function buildHolder(): BufferGeometry {
   addFrame(brass, -width / 2 + HOLDER_SIDE - 1, -height / 2, 0, width - 2 * HOLDER_SIDE + 2, height, 1.6)
   for (const side of [-1, 1]) {
     const x = side * (width / 2 - HOLDER_SIDE / 2)
-    brass.block({ x: x - HOLDER_SIDE / 2, y: -height / 2 + 1.4, z: 0, width: HOLDER_SIDE, height: height - 2.8, depth: 1.5, bevel: 0.6, grain: 'x', seed: 3 })
+    // The inner corners of the tab are behind the frame.
+    const tab = HOLDER_SIDE + 0.4
+    brass.plate({ x: side === 1 ? width / 2 - tab : -width / 2, y: -height / 2 + 1.4, z: 0, width: tab, height: height - 2.8, depth: 1.5, bevel: 0.6, round: 3, crown: 0.26, corners: 2 })
     addScrew(brass, x, 0, 1.4, 2, side * 0.6)
   }
   return brass.build()
@@ -399,9 +402,11 @@ function buildLeaf(room: Room, rows: number) {
   addKnob(brass, width - frame / 2, height * 0.5, z + 11, 4.8)
   // The hinges.
   for (const share of [0.12, 0.88]) {
+    // Three knuckles on one pin, with a round head at each end.
     for (const [y, h] of [[-9, 6], [-2.6, 5.2], [3, 6]] as const) {
-      brass.block({ x: -1.8, y: height * share + y, z: z + 7, width: 4, height: h, depth: 4.4, bevel: 1.9, grain: 'y', seed: 4 })
+      brass.add(turned([[1.7, 0], [2.1, 0.5], [2.1, h - 0.5], [1.7, h]], 12, 1), at(0.2, height * share + y, z + 9.2))
     }
+    for (const y of [-10, 9.8]) brass.add(new SphereGeometry(1.5, 10, 5), at(0.2, height * share + y, z + 9.2))
   }
   return { wood: wood.build(), brass: brass.build() }
 }
