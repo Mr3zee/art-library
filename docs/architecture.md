@@ -457,10 +457,10 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `ReadFriendCover`: `UNAVAILABLE`, also when `federation` itself isn't available | 503 `FRIEND_OFFLINE` |
 | `ReadFriendCover`: `ABORTED` or another failure after the header | The gateway breaks the answer, so the browser keeps no incomplete image. |
 
-The logs, the traces, and the metrics of the gateway have no ID of a friend or of an item of a friend (P-049). In each
-request under `/friends/`, the path is `/api/v1/friends/...` there, and the query is empty, because the version of a room
-shows whose room it is. This applies to the log level `INFO` and higher. `FriendPrivacyTest` checks all routes. Ktor logs
-the complete path of a failure after the start of an answer, so the gateway logs such a failure itself.
+The logs, the traces, and the metrics of the gateway have no ID of a friend or of an item of a friend (P-049). They have
+the route template, for example `/api/v1/(session)/friends/{friendId}/library`, and no query, because the version of a room
+shows whose room it is. All other routes have the same rule, see [Observability](#observability). `FriendPrivacyTest` checks all
+routes. Ktor logs the complete path of a failure after the start of an answer, so the gateway logs such a failure itself.
 
 ### Federation settings
 
@@ -891,8 +891,24 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 
 Each service exports traces, metrics, and logs with OpenTelemetry (T-020). The export is off until
 `OTEL_EXPORTER_OTLP_ENDPOINT` has a value. A trace continues from the gateway into the services, and
-each log line of a request has the trace ID. The Grafana stack for the cloud and the administrator
-dashboard are planned.
+each log line of a request has the trace ID.
+
+| Part of `services/common` | Work |
+|---|---|
+| `TelemetryRedaction.kt` | The lists of the attributes that can leave a service. All other values stay in the process. |
+| `ServiceLog.kt` | The only log appender. It hides personal data, limits the length and the repetitions, and writes to the console and to the export. |
+| `ErrorText.kt` | The text of an exception without personal data. An exception with a safe message implements `SafeMessage`. |
+| `TelemetryRecorder` in the test fixtures | Records the export and the console for a test |
+
+Rules for new code:
+
+- Put no ID, name, title, ISBN, search text, or address into a message of the level `INFO` or higher. Write it with `DEBUG`.
+- `LogStatementsTest` has a list of the arguments that a log statement can have. Add a new one only when none of its values is personal.
+- Give `telemetry.withoutPropagation()` to a client or a server that connects to the outside.
+- Don't log `e.message`. Give the exception to the logger, or use `e.logText()`.
+- Add a new label of a metric to the list. Its values are a fixed list in the code.
+
+[Observability](observability.md#what-leaves-a-service) has the lists. The dashboards and the administrator view are planned.
 
 ## Mobile
 

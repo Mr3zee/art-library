@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.catalog.core.Answer
 import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
+import io.github.mr3zee.artlibrary.common.SafeMessage
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import java.io.IOException
 import kotlin.time.Duration
@@ -39,8 +40,8 @@ internal interface BookSource {
     suspend fun search(words: String, limit: Int): List<Candidate>
 }
 
-/** The source answered, but not with the expected data. */
-internal open class SourceException(message: String, cause: Throwable? = null) : IOException(message, cause)
+/** The source answered, but not with the expected data. The log shows the message, so it has no ISBN and no address. */
+internal open class SourceException(message: String, cause: Throwable? = null) : IOException(message, cause), SafeMessage
 
 /** Another try gives the same result: the content is too large, or the address isn't allowed. */
 internal class SourceRejectedException(message: String, cause: Throwable? = null) : SourceException(message, cause)

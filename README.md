@@ -137,9 +137,34 @@ The services read environment variables:
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
+| `LOG_FORMAT`: `text`, or `json` with one object for each line | `text` | All services |
+| `LOG_LEVEL`: `DEBUG`, `INFO`, `WARN`, or `ERROR`. With `DEBUG`, the console shows personal data such as titles and user names. Docker keeps these lines after the level goes back, and another log driver can send them to another system. | `INFO` | All services |
 
 The Gradle `run` tasks and the Compose file set the passwords of the development database. All other
-[`OTEL_*` variables](https://opentelemetry.io/docs/languages/java/configuration/) work too.
+[`OTEL_*` variables](https://opentelemetry.io/docs/languages/java/configuration/) work too, but the export has only the
+[attributes of a fixed list](docs/observability.md#what-leaves-a-service).
+
+With an own Postgres in place of the one in the Compose file, set `log_error_verbosity=terse` and
+`log_min_error_statement=panic` there. Otherwise its log has values of rows, for example user names. When a migration fails, the
+log of the service has the SQL state, and the log of Postgres has the text of the error.
+
+The Compose file limits the memory of each container. The sum of the default services is 3.3 GB, for a server with 4 GB:
+
+| Variable of Compose | Default |
+|---|---|
+| `POSTGRES_MEMORY` | `512m` |
+| `CATALOG_MEMORY` | `768m` |
+| `LIBRARY_MEMORY` | `640m` |
+| `FEDERATION_MEMORY` | `768m` |
+| `GATEWAY_MEMORY` | `640m` |
+| `ALL_IN_ONE_MEMORY`, in place of the four services | `1536m` |
+| `OBSERVABILITY_MEMORY`, only with the profile | `1536m` |
+
+To raise a limit, set the variable in `deploy/.env` and run `docker compose up -d` again. Each JVM uses 60% of its limit as the
+heap. A JVM without
+free memory stops, and Docker starts the container again. Raise the limit when a container stops with the exit code 137 or 3. With a higher
+`FEDERATION_VISIT_MEMORY_MIB`, raise `FEDERATION_MEMORY` by twice the difference. Docker keeps 3 log files of 10 MB for each
+container.
 
 The book data comes from Open Library and Google Books:
 

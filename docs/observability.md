@@ -3,7 +3,8 @@
 This document is the plan for telemetry, dashboards, alerts, and the administrator view. It covers the
 [hosted instance](cloud.md) and self-hosted instances.
 
-- The first table shows what exists. All other sections are a plan.
+- [What exists](#what-exists), [What leaves a service](#what-leaves-a-service), and [Logs](#logs) describe the code. All other sections are
+  a plan.
 - The decisions for the stakeholder are in [Questions for the hosted instance](cloud-questions.md).
 - The IDs in parentheses point to the [decision log](DECISIONS.md) and to [Technical debt](tech-debt.md).
 
@@ -30,23 +31,20 @@ Checked in the code of this branch on 2026-12-23.
 | OpenTelemetry SDK | `startTelemetry` in `services/common`. The export is off until `OTEL_EXPORTER_OTLP_ENDPOINT` has a value. All `OTEL_*` variables work. |
 | Traces | HTTP server, gRPC client and server, HTTP client of the catalog. No spans for the database. |
 | Metrics | The duration of HTTP requests, gRPC calls, and requests to the sources, from the libraries. One own metric: `artlibrary.federation.rejected_requests` with the label `step`. |
-| Logs | Text on the console with the trace ID, level `INFO`. The same events go to the export. |
+| Redaction | Lists of the attributes that can leave a service, for traces, metrics, and logs. See [What leaves a service](#what-leaves-a-service). |
+| Logs | Text or JSON on the console with the trace ID, level `INFO`. The same events go to the export. See [Logs](#logs). |
 | Health | `/api/v1/health` and `/api/v1/ready` in the gateway, and the gRPC health service in the others |
-| Privacy | The gateway removes the path and the query of each request under `/friends/`. The federation transport hides the host of a friend and sends no trace ID (T-089). `FriendPrivacyTest` checks the routes. |
-| Limits for logs | `LimitedLog` writes at most 10 lines in 1 minute for forged requests. |
+| Privacy | A trace starts in the gateway and ends in the own services: the gateway ignores the trace headers of a browser, and the book sources and other instances get none. The federation transport hides the host of a friend (T-089). `TelemetryPrivacyTest` in `services/all-in-one` sends marked values through all services. `library`, `catalog`, and the gateway have their own tests. |
+| Limits for logs | At most 10 equal warnings or errors in 1 minute. `LimitedLog` has the same limit for forged requests. The Compose file limits the files. |
+| Limits for memory | Each container in the Compose file has one |
 | Compose profile `observability` | `grafana/otel-lgtm` for the development, without a volume and without dashboards |
 
 ### What is missing
 
 | Gap | Effect | Package |
 |---|---|---|
-| Traces have the text of a book search and the ISBN of a lookup. The gateway clears `url.query` only under `/friends/`, and the HTTP client of the catalog records the complete address. | The trace shows what a user looks for | O1 |
-| Traces have the IDs of items, shelves, and reads in `url.path` | The same | O1 |
-| The error of a database can have a value of a row, for example a user name in "Key (user_name)=(…) already exists" | A user name in the log | O1 |
 | No metrics for the JVM, the connection pool, limits, queues, or the sources | An alert can't name the cause | O2 |
 | No version in the telemetry and in the API | Nobody sees which release runs | O2 |
-| Docker keeps the logs without a size limit, because the Compose file sets none | A full disk | O3 |
-| No log format for machines | Loki needs rules for the text | O3 |
 | No check for the port 8484 | The gateway can be ready while other instances get errors | O2 |
 | `federation` isn't part of `/ready`, by design | An alert needs its own check | O2 |
 | No dashboard, no alert, no runbook | | O5, OC2 to OC4 |
@@ -57,7 +55,8 @@ Checked in the code of this branch on 2026-12-23.
 ### Forbidden labels
 
 A label multiplies the number of time series, and everybody with access to the metrics can read it. These values are never a
-label of a metric, and never a field of a trace. The last column names the exceptions for logs.
+label of a metric, and never a field of a trace. The last column names the exceptions for logs. With `LOG_LEVEL=DEBUG`, the
+console shows all values, but the export doesn't.
 
 | Value | Reason | In a log line |
 |---|---|---|
@@ -65,14 +64,14 @@ label of a metric, and never a field of a trace. The last column names the excep
 | Friendship ID, letter ID, pair of accounts | It shows who knows whom (P-052). | No |
 | Domain, host, `:authority`, or IP address of another instance | It shows contacts, and a stranger can create any number of them. A time with a domain shows a visit (P-049). | The domain, only for an error, a friendship message, or a rejected signature, as in [Logs and metrics](federation.md#logs-and-metrics) |
 | Key ID of another instance | It is the same as the domain. | No |
-| Item, edition, read, or shelf ID, cover key | It shows what a user has. | Only the edition or the cover key, for an error of the catalog without an account |
-| ISBN, title, author, search text | The same | Only the ISBN, for an error of a source without an account |
+| Item, edition, read, or shelf ID, cover key | It shows what a user has. | No |
+| ISBN, title, author, search text | The same | No |
 | Version of a room | All visitors get the same value, so it shows whose room it is. | No |
 | Address of a browser, user agent | It identifies a person. | No |
 | Session token, invite code, password, nonce, signature, API key, cookie | It is a secret. | No |
 | Trace ID | It has no limit for the number of values. | Yes |
 | Complete URL or path | It has IDs. Use the route template. | No |
-| Message of an exception | It can have each of these values. | Yes, after the redaction |
+| Message of an exception | It can have each of these values. | Only of the types in [What leaves a service](#what-leaves-a-service) |
 
 ### What a number still shows
 
@@ -82,6 +81,47 @@ label of a metric, and never a field of a trace. The last column names the excep
 - The hosted instance shows the calls of federation only as totals for all accounts and all instances.
 - The count of friendships by state is a total. The dashboard hides it while the instance has less than 10 accounts.
 - No metric counts the visits, the friends, or the books of one account. No panel has a "top users" list.
+
+## What leaves a service
+
+`TelemetryRedaction.kt` in `services/common` has a list for each signal. A value that isn't in a list stays in the process, so a
+new version of a library can't add one. All exporters get the data after this step.
+
+| Signal | What stays |
+|---|---|
+| Span of the HTTP server and of the HTTP client | `http.request.method`, `http.route`, `http.response.status_code`, `error.type`, `source` |
+| Span of a gRPC server or client | `rpc.system`, `rpc.service`, `rpc.method`, `rpc.grpc.status_code`, `error.type`, and the stable names `rpc.system.name` and `rpc.response.status_code` |
+| Span of another library | No attribute. The name is the name of the library. |
+| Name of a span | The method and the route template, or the service and the method. The service makes it from the attributes above. |
+| Event of a span | Only `exception`, with `exception.type` |
+| Status of a span | The code without the description |
+| Label of a metric | The attributes of HTTP and gRPC above, and `step` |
+| Example of a metric (exemplar) | None. It has all attributes, also those that aren't labels. |
+| Log record | The message, the level, `logger`, `exception.type`, and `exception.stacktrace` |
+| Log record of another source | `exception.type`, no text |
+| Resource | `service.name`, `service.version`, `service.instance.id`, `deployment.environment.name`, `telemetry.sdk.*` |
+
+- `source` is `open_library`, `google_books`, `covers`, or `other`.
+- A new label of a metric needs an entry in the list. Without it, the label disappears without an error.
+- The services have no spans for the database. A span of a database library has no statement, because its library isn't in the
+  list.
+- The gateway ignores `traceparent`, `tracestate`, and `baggage` of a browser, so each request has its own trace ID. The catalog sends
+  none of them to the book sources. `withoutPropagation()` does both.
+- The state of a trace (`tracestate`) isn't exported.
+
+Text in the log:
+
+| Text | Rule |
+|---|---|
+| Message of an own logger | Stays, without UUIDs, cover keys, ISBNs, tokens in base64url, and e-mail addresses. The code puts no personal data into it. `LogStatementsTest` has the list of the arguments that a statement can have. |
+| Message of Flyway, HikariCP, and OpenTelemetry | The same |
+| Message of another library | A fixed text. Exposed, for example, logs the statement with its values. |
+| Request in the gateway | The method and the route template, for example `GET /api/v1/(session)/covers/{key}` |
+| Exception | The class of it and of its causes. The message only for a class with `SafeMessage`, a timeout, a lack of memory, and the connection pool. |
+| Exception of gRPC | The class and the status |
+| Exception of the database | The class, the SQL state, and the name of the constraint. The message only for a problem with the connection, the sign-in, or the resources of the server. |
+| URL of a database | The hosts and the name of the database, without the user and the parameters, because they can have a password |
+| Uncaught exception, `java.util.logging` | The same way as all other events |
 
 ## Signals
 
@@ -94,7 +134,7 @@ label of a metric, and never a field of a trace. The last column names the excep
 | `service.instance.id` | A random ID for each start |
 | `deployment.environment.name` | `production` or `staging`. Not set for self-hosters. |
 
-The host name and the command line of the process stay out of the export.
+The host name and the command line of the process stay out of the export. The services set no version yet (O2).
 
 ### Metrics from libraries
 
@@ -107,7 +147,7 @@ The host name and the command line of the process stay out of the export.
 | JVM | Memory, garbage collection, threads, processor | Memory pool, type of collection |
 | Connection pool | Used, idle, and waiting connections, time to get one | Pool, state |
 
-A view in `services/common` keeps only these labels, so a new version of a library can't add another one. The durations have the
+A view in `services/common` keeps only the labels of [What leaves a service](#what-leaves-a-service). The durations get the
 limits 0.05, 0.25, 1, 2.5, 10, and 30 seconds.
 
 ### Own metrics
@@ -169,29 +209,64 @@ The names start with `artlibrary.`, as the existing metric does. A counter count
 
 - A successful request writes no line. The metrics count it.
 - An action of an administrator has the action and the role, not the account that it changes.
-- `LOG_FORMAT=json` writes one JSON object for each event: time, level, service, version, logger, message, trace ID, exception.
-  The default stays text, because a self-hoster reads it on the console.
-- The Compose file limits each log to 3 files of 10 MB.
-- The logs of Postgres have no values of parameters and no statements, except for statements above 1 second without their
-  values.
+- `LOG_FORMAT=json` writes one JSON object for each event. The default is text, because a self-hoster reads it on the console.
+  A machine such as Loki needs no rules for JSON.
+- `LOG_LEVEL` sets the level of the own code: `DEBUG`, `INFO`, `WARN`, or `ERROR`. Libraries log from `WARN`, and Flyway, HikariCP,
+  and OpenTelemetry from `INFO`.
+- `LOG_LEVEL=DEBUG` also turns off the redaction on the console. Use it for a short time only. The export has no `DEBUG` events
+  and stays redacted.
+- The personal data doesn't disappear when the level goes back. Docker keeps the lines in the log files of the container, up to
+  30 MB. To delete them, create the container again. Another log driver can send the lines to another system, which keeps them.
+
+The fields of an event:
+
+| Field | In the text | Always |
+|---|---|---|
+| `time` | Local time | Yes. In JSON it is UTC. |
+| `level` | Yes | Yes |
+| `service` | Yes | Yes |
+| `logger` | Without the package | Yes |
+| `message` | Yes | Yes |
+| `trace_id`, `span_id` | Yes | Only in a request |
+| `error_class` | The first line of the stack trace | Only with an exception |
+| `stack_trace` | Yes | Only with an exception |
+
+The limits:
+
+| Limit | Value |
+|---|---|
+| Equal warnings or errors | 10 in 1 minute. After the minute, one line has the number of the others. Entries are equal when they have the same level, logger, message, place in the code, and causes with their SQL states. |
+| Messages of one library that the log hides | 64 different ones, with the limit above for each |
+| Message | 2,000 characters in one line |
+| Stack trace | 5 causes with 30 lines each, and 16,000 characters |
+| Files of one container | 3 files of 10 MB |
+
+Postgres logs no details of an error and no statement of an error, because both can have the values of a row
+(`log_error_verbosity=terse` and `log_min_error_statement=panic` in the Compose file). A log of slow statements isn't set.
+
+- An external Postgres doesn't have these settings, so its log has values such as user names. Its administrator must set both, for
+  example with `ALTER SYSTEM SET log_error_verbosity = 'terse'`, `ALTER SYSTEM SET log_min_error_statement = 'panic'`, and
+  `SELECT pg_reload_conf()`.
+- After a failed migration, the log of the service has only the SQL state and the constraint. The text of the error is in the log
+  of Postgres.
 
 ### Redaction
 
 Two layers do the same work. The first one is in the services, so it protects the self-hosters and the console too. The second
 one is in the Collector, for a library that changes its behavior.
 
-| Data | In the service (O1) | In the Collector (OC1) |
+| Data | In the service (done) | In the Collector (OC1) |
 |---|---|---|
-| Paths | Only the route template in traces and in logs. The rule for `/friends/` stays for unknown routes. | Delete `url.path`, `url.query`, and `url.full` |
+| Paths | Only the route template in traces and in logs. An unknown route has none. | Delete `url.path`, `url.query`, and `url.full` |
 | Search text and ISBN | No query in the span of the HTTP client | The same |
-| Tokens, cookies, codes | No header and no body in telemetry. The classes with secrets have no value in `toString()`. | Replace text of 32 or more characters of base64url or hexadecimal, except for the trace ID and the span ID. This also removes UUIDs and cover keys. |
+| Tokens, cookies, codes | No header and no body in telemetry | Replace text of 32 or more characters of base64url or hexadecimal, except for the trace ID and the span ID. This also removes UUIDs and cover keys. |
 | E-mail addresses and `user@instance` | No address in a log message | Replace the pattern `name@domain` |
 | IP addresses | Not in messages. The limits hold them only in memory. | Delete `client.address`, `network.peer.address`, and `server.address`. Replace addresses in messages. |
 | Domains of instances | Only in the three cases of the forbidden list | No rule. A pattern would also remove the book sources. |
-| Values in database errors | The driver setting `logServerErrorDetail=false` | Replace `Key (…)=(…)` |
+| Values in database errors | The SQL state and the constraint in place of the message. The driver keeps the details for `LOG_LEVEL=DEBUG`. | Replace `Key (…)=(…)` |
 
-A test sends requests with marked values through each route and searches the exported telemetry for them. `FriendPrivacyTest`
-is the model for it.
+`TelemetryRecorder` in the test fixtures of `services/common` records the exported bytes and the console. The tests search them for
+marked values. `FriendPrivacyTest` calls each route of the gateway.
 
 ### Retention
 
@@ -493,14 +568,14 @@ Sizes: S changes one part, M changes one service with its contract or all servic
 
 | ID | Work package | Size | Depends on |
 |---|---|---|---|
-| O1 | Redaction in the services: route templates, no query, database errors, and the test with marked values | M | |
+| O1 | Done. Redaction in the services: route templates, no query, database errors, and the test with marked values | M | |
 | O2 | Metrics: version, JVM, pools, own metrics, the view for labels, the check of port 8484, the test of the labels | M | O1. The federation metrics need F8 and F10. |
-| O3 | Logs: `LOG_FORMAT=json`, size limits in the Compose file | S | |
+| O3 | Done. Logs: `LOG_FORMAT=json`, limits for the log, and size and memory limits in the Compose file | S | |
 | O4 | Administrator status: `GET /admin/status`, registration mode in the database, list and revoke of invites, view models | L | F11 |
 | O5 | Dashboards and runbooks as files | M | O2 |
 | O6 | Compose profile `monitoring`, measured memory, guide | S | O2, O5 |
 
-O1 comes first. Before it, don't set an endpoint outside the own network.
+O2 adds its labels to the list in [What leaves a service](#what-leaves-a-service).
 
 The web part of O4 is world objects in the drawer. It belongs to the package of the web app that builds F11.
 
@@ -515,7 +590,7 @@ The web part of O4 is world objects in the drawer. It belongs to the package of 
 
 ### Order
 
-1. O1 and O3 now. They are useful without a hosted instance.
+1. O1 and O3 are done.
 2. O2 after F8, together with the metrics of federation.
 3. O4 with F11.
 4. O5 and O6 with the guides of F13.

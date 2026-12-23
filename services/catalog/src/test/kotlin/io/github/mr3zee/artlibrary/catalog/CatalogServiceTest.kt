@@ -26,6 +26,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.TelemetryRecorder
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.ktor.client.engine.mock.respond
@@ -46,6 +47,7 @@ import kotlinx.rpc.grpc.statusCode
 import kotlinx.rpc.withService
 import org.junit.jupiter.api.io.TempDir
 import java.awt.Color
+import java.nio.file.Files
 import java.nio.file.Path
 import java.security.MessageDigest
 import java.sql.DriverManager
@@ -60,6 +62,7 @@ import kotlin.io.path.walk
 import kotlin.io.path.writeBytes
 import kotlin.random.Random
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -84,9 +87,9 @@ class CatalogServiceTest {
         timeLimit: Duration = 8.seconds,
         web: FakeWeb = this.web,
         coverDir: Path = this.coverDir,
+        telemetry: OpenTelemetry = OpenTelemetry.noop(),
         block: suspend (CatalogService) -> Unit,
     ) {
-        val telemetry = OpenTelemetry.noop()
         val config = CatalogConfig(GrpcServiceConfig(LOOPBACK, 0, database), coverDir, "TestAgent", googleKey)
         startCatalog(config, telemetry, web.engine, timeLimit, noLimit).use { server ->
             val client = grpcClient("$LOOPBACK:${server.port}", telemetry)
@@ -233,6 +236,39 @@ class CatalogServiceTest {
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.lookup(FOX_ISBN) }
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.search("fox") }
             assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.import(EditionSource.OPEN_LIBRARY, "OL1M") }
+        }
+    }
+
+    @Test
+    fun telemetryHasNoIsbnNoSearchTextAndNoCover() {
+        val words = "canarywords"
+        web.addFox()
+        web.text(FOX_COVER, "This isn't an image")
+        TelemetryRecorder("catalog").use { recorder ->
+            lateinit var edition: String
+            lateinit var cover: String
+            withCatalog(telemetry = recorder.telemetry) { catalog ->
+                edition = catalog.lookup(FOX_ISBN).id
+                cover = catalog.upload(png).key
+                Files.delete(coverDir.toFile().walk().first { it.isFile && it.name.startsWith(cover) }.toPath())
+                assertFails(GrpcStatusCode.NOT_FOUND) { catalog.read(cover) }
+                web.down("$OPEN_LIBRARY/*")
+                web.down("$GOOGLE_BOOKS*")
+                assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.lookup(STORY_ISBN) }
+                assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.search(words) }
+            }
+            val secrets = mapOf(
+                "ISBN" to FOX_ISBN, "second ISBN" to STORY_ISBN, "search text" to words, "edition" to edition, "cover" to cover,
+                "address of the cover" to "15152634", "key of Open Library" to "OL7353617M",
+            )
+            assertEquals("", recorder.leaks(secrets).joinToString("\n"))
+            val log = recorder.exported("logs")
+            assertContains(log, "Open Library isn't available: java.io.IOException")
+            assertContains(log, "A downloaded cover isn't valid")
+            assertContains(log, "The database has a cover that the cover directory doesn't have")
+            for (signal in listOf("traces", "metrics")) for (source in listOf("open_library", "google_books", "covers")) {
+                assertContains(recorder.exported(signal), source)
+            }
         }
     }
 

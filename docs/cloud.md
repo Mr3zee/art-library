@@ -288,8 +288,8 @@ notice.
 
 The values are a first guess. Measure them in staging.
 
-**Each JVM needs a memory limit.** The images set `MaxRAMPercentage=75`. Without a limit for the container, each of the four
-processes can take 75% of the server. The Compose file of the repository has no limits.
+**Each JVM needs a memory limit.** The images set `MaxRAMPercentage=60`, because a JVM needs about 200 MB outside the
+heap. The Compose file of the repository has limits for a server with 4 GB. The table above replaces them.
 
 ## Data
 

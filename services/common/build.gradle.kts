@@ -21,9 +21,8 @@ dependencies {
     implementation(libs.opentelemetry.autoconfigure)
     implementation(libs.opentelemetry.exporter.otlp)
     implementation(libs.opentelemetry.grpc)
-    implementation(libs.opentelemetry.logback.appender)
-    runtimeOnly(libs.opentelemetry.logback.mdc)
-    runtimeOnly(libs.postgresql)
+    implementation(libs.postgresql)
+    implementation(libs.slf4j.jul)
     implementation(libs.logback.classic)
 
     constraints {
@@ -33,10 +32,10 @@ dependencies {
     }
 
     testFixturesApi(libs.testcontainers.postgresql)
+    testFixturesImplementation(libs.opentelemetry.autoconfigure)
 
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.bouncycastle.provider)
-    testImplementation(libs.opentelemetry.logback.mdc)
     testImplementation(libs.opentelemetry.sdk.testing)
 }
 
@@ -44,4 +43,10 @@ tasks.test {
     val contract = rootProject.layout.projectDirectory.dir("proto/src/main/proto/artlibrary/federation/v1")
     inputs.dir(contract).withPropertyName("federationContract").withPathSensitivity(PathSensitivity.RELATIVE)
     systemProperty("federation.contract", contract.asFile.path)
+
+    // `LogStatementsTest` reads the code of all services.
+    val services = rootProject.layout.projectDirectory.dir("services")
+    inputs.files(fileTree(services) { include("*/src/main/**/*.kt") })
+        .withPropertyName("servicesSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("services.sources", services.asFile.path)
 }
