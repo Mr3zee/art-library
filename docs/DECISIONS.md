@@ -110,6 +110,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-099 | 2026-12-24 | The library view shows no desk. A small bell on the bookcase calls the front desk with the reader's card and the drawer. | Question |
 | P-100 | 2026-12-24 | The settings in the desk drawer have their names on the objects: the three motion settings are engraved at the notches of the brass slide, and the bell has a felt cap for silence. The version is on a small printed card in the drawer. | Question |
 | P-101 | 2026-12-24 | After a session ends by itself, the reader's card shows the user name. A sign-out by the user clears it. | Question |
+| P-102 | 2026-12-24 | Before the room is ready, the window shows a wooden tambour shutter with a brass plate. A sign of progress on the shutter shows how far the load is. When the room is ready, the shutter rolls up. This holds for the first load of the page. A later load in the room keeps the lamp as its sign (P-035, P-041). | Demo |
 
 ## Technical decisions
 
