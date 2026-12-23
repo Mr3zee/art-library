@@ -14,12 +14,16 @@ internal object InviteCodes {
     private const val ALPHABET = "abcdefghijklmnopqrstuvwxyz234567"
     private const val LENGTH = 26
     private const val KEY_BYTES = 32
+    private const val HINT_LENGTH = 4
     private const val HMAC = "HmacSHA256"
 
     private val random = SecureRandom()
 
     /** 130 random bits. */
     fun create(): String = String(CharArray(LENGTH) { ALPHABET[random.nextInt(ALPHABET.length)] })
+
+    /** The end of the code, so that its maker can tell two links apart. The rest of the code has 110 random bits. */
+    fun hint(code: String): String = code.takeLast(HINT_LENGTH)
 
     /**
      * Proves to the maker of a code that the sender of a request has it. The proof is valid only for one request, and it doesn't

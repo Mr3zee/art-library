@@ -26,8 +26,11 @@ import "google/protobuf/timestamp.proto";
 //
 // The rule for a sent request (P-046): the sender learns nothing when a request has no success. For an unknown user, an
 // unknown or unreachable instance, a block, a decline, a full list of requests, and a wrong or old invite code, these
-// facts are equal: the answer, its time, and each later answer until the request expires. The answer has no field for a
-// reason. The service logs none.
+// facts are equal: the answer, its time, and each later answer until the request expires. The service logs no reason.
+//
+// One reason is visible (P-058): the key in an invite link isn't in the document of the instance. The sender's instance finds it
+// with the link and two loads of the public document, before it sends anything about the request. So the state INVITE_NOT_VALID tells nothing about the
+// recipient. All other reasons still look like SENT.
 //
 // "Messages and states" in docs/federation.md has the states of a friendship. An account sees them like this:
 // - SENT: a SentRequest.
@@ -36,7 +39,7 @@ import "google/protobuf/timestamp.proto";
 //   another instance, it sends a new request.
 // - CONFIRMING: a Friend with the condition WAITING.
 // - ACTIVE: a Friend.
-// - ENDED: nothing.
+// - ENDED: nothing. Only an own request with an invalid invite link stays visible, as a SentRequest with INVITE_NOT_VALID.
 service FriendsService {
   // Returns everything about the friends of the account.
   //
@@ -85,9 +88,13 @@ service FriendsService {
   //   account calls AcceptLetter. After a decline, the user waits for the next letter.
   // - RESOURCE_EXHAUSTED: the account sent 20 requests in the last 24 hours, or it has 500 friends and sent requests. An
   //   accepted request isn't a sent one.
+  //
+  // With an invite link, the call accepts a waiting request of another instance only when the instance has the key of the link. Otherwise
+  // it sends a new request, and the letter stays.
   rpc SendRequest(SendRequestRequest) returns (SendRequestResponse);
 
-  // Cancels a sent request. The other user doesn't see it any more.
+  // Cancels a sent request. The other user doesn't see it any more. A request with the state INVITE_NOT_VALID only disappears from
+  // the list, because it never went to the other instance.
   //
   // Errors:
   // - NOT_FOUND: the account has no sent request with this ID.
@@ -138,6 +145,14 @@ service FriendsService {
   // - RESOURCE_EXHAUSTED: the account has 20 open invites.
   rpc CreateInvite(CreateInviteRequest) returns (CreateInviteResponse);
 
+  // Revokes an open invite. A request with its code that the service handles after this call is a normal request, as with an unknown
+  // code. This is also true for a request that arrived before the call and waits. The sender learns nothing about it (P-046).
+  //
+  // Errors:
+  // - NOT_FOUND: the account has no invite with this ID. An expired and a revoked invite are unknown.
+  // - FAILED_PRECONDITION: somebody used the invite before this call. The friendship stays. RemoveFriend ends it.
+  rpc RevokeInvite(RevokeInviteRequest) returns (RevokeInviteResponse);
+
   // Blocks an address, or a domain with all names under it. A block of a domain never matches an account of this instance.
   //
   // All records and letters that match end. A sent request and a friendship end for the other user too. The sender of a
@@ -174,6 +189,8 @@ message Friends {
   repeated SentRequest sent_requests = 4;
   repeated Letter letters = 5;
   repeated Block blocks = 6;
+  // The invites that aren't expired. A revoked one isn't in the list.
+  repeated Invite invites = 7;
 }
 
 message Friend {
@@ -212,7 +229,7 @@ message NewLock {
   string offered_key_id = 2;
 }
 
-// It has no display name, no condition, and no reason, because the sender knows nothing about the recipient.
+// It has no display name and no condition, because the sender knows nothing about the recipient.
 message SentRequest {
   // UUID.
   string id = 1;
@@ -222,8 +239,39 @@ message SentRequest {
   google.protobuf.Timestamp expires_at = 4;
   // The key of the other instance changed without proof after the request. The service sets it only because of the
   // document of the domain, for all requests to this domain, and never because of a message about this request. So it
-  // tells nothing about the recipient.
+  // tells nothing about the recipient. Absent with the state INVITE_NOT_VALID.
   optional NewLock new_lock = 5;
+  SentRequestState state = 6;
+}
+
+enum SentRequestState {
+  SENT_REQUEST_STATE_UNSPECIFIED = 0;
+  // No answer. It is the same for an unknown user, an unknown instance, a block, a decline, a full list, and a wrong, used, expired, or
+  // revoked invite code.
+  SENT_REQUEST_STATE_SENT = 1;
+  // The key in the invite link isn't in the key list of the instance: two documents after the request, with at least 1 hour between them,
+  // don't have it. Until then, the state is SENT. The service never tried to send the request, and it doesn't count as a sent request.
+  // The user needs a new link. The next SendRequest to the address replaces the entry.
+  SENT_REQUEST_STATE_INVITE_NOT_VALID = 2;
+}
+
+// An invite link of the account. The service has no code of it, so nobody can see the link again.
+message Invite {
+  // UUID.
+  string id = 1;
+  google.protobuf.Timestamp created_at = 2;
+  // 7 days after `created_at`. The invite then disappears.
+  google.protobuf.Timestamp expires_at = 3;
+  // The last 4 characters of the code. They are also the end of the link. Absent for an invite from an older release.
+  optional string hint = 4;
+  InviteState state = 5;
+}
+
+enum InviteState {
+  INVITE_STATE_UNSPECIFIED = 0;
+  INVITE_STATE_OPEN = 1;
+  // Somebody used it and is a friend now. RevokeInvite doesn't change that.
+  INVITE_STATE_USED = 2;
 }
 
 message Letter {
@@ -282,8 +330,9 @@ message InviteTicket {
   // Secret. 26 characters, base32 in lowercase. A wrong, used, or expired code is not an error: the call sends a normal
   // request.
   string code = 1;
-  // The key ID of the instance in the link. The service sends the request only when the document of the other instance has
-  // this key. Otherwise the request stays "sent". Absent when the maker is on this instance and it has no key.
+  // The key ID of the instance in the link. The first try to send the request waits until the document of the other instance has
+  // this key. After two documents without it, the request gets the state INVITE_NOT_VALID. When the document can't be loaded, the request
+  // stays SENT. Until the document has the key, a request from this address is a letter and no agreement. The service ignores the value for a maker on this instance. Absent when the maker is on this instance and it has no key.
   optional string key_id = 2;
 }
 
@@ -352,6 +401,17 @@ message CreateInviteResponse {
   InviteTicket ticket = 2;
   // 7 days after the call.
   google.protobuf.Timestamp expires_at = 3;
+  // `Invite.id`.
+  string invite_id = 4;
+}
+
+message RevokeInviteRequest {
+  string account_id = 1;
+  string invite_id = 2;
+}
+
+message RevokeInviteResponse {
+  Friends friends = 1;
 }
 
 message AddBlockRequest {

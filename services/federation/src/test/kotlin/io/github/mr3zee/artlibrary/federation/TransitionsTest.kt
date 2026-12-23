@@ -14,12 +14,14 @@ import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.CONFIRMING
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.DECLINED
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.RECEIVED
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState.SENT
+import io.github.mr3zee.artlibrary.federation.friends.makePlaceForRequest
 import io.github.mr3zee.artlibrary.federation.friends.nobody
 import io.github.mr3zee.artlibrary.federation.friends.ReadResult
 import io.github.mr3zee.artlibrary.federation.friends.ReceivedRequest
 import io.github.mr3zee.artlibrary.federation.friends.Recipient
 import io.github.mr3zee.artlibrary.federation.friends.Records
 import io.github.mr3zee.artlibrary.federation.friends.accept
+import io.github.mr3zee.artlibrary.federation.friends.endForInvalidInvite
 import io.github.mr3zee.artlibrary.federation.friends.receive
 import io.github.mr3zee.artlibrary.federation.friends.receiveConfirm
 import io.github.mr3zee.artlibrary.federation.friends.receiveConfirmAnswer
@@ -62,7 +64,8 @@ class TransitionsTest {
         friends: Int = 0,
         requests: Int = 0,
         ofOwner: Int = 0,
-    ): ReceivedRequest = Recipient(account, Records(main, waiting), isBlocking, isSeen, hasInvite, friends, requests, ofOwner)
+        hasUnconfirmedLink: Boolean = false,
+    ): ReceivedRequest = Recipient(account, Records(main, waiting), isBlocking, isSeen, hasInvite, hasUnconfirmedLink, friends, requests, ofOwner)
         .receive(FriendRequest(new, kim, "New Kim", senderId = null, signedBy, now))
 
     private fun Records.receiveConfirm(id: Uuid, other: Uuid? = null, signedBy: InstancePublicKey = key) =
@@ -73,6 +76,27 @@ class TransitionsTest {
         assertNull(agreed)
         assertTrue(!usesInvite)
         return rows.single()
+    }
+
+    // The invite link of an own request isn't valid (P-058).
+
+    @Test
+    fun invalidInviteEndsOnlyTheRequestThatHasIt() {
+        val sent = record(SENT)
+        val waiting = record(RECEIVED, id = new, isWaiting = true)
+        val rows = Records(sent, waiting).endForInvalidInvite(old, now)
+        assertEquals(listOf(FriendshipState.ENDED to true, RECEIVED to false), rows.map { it.state to it.hasInvalidInvite })
+        // For a message, the ended request is no record.
+        val after = Records(sent).let { it.after(it.endForInvalidInvite(old, now)) }
+        assertEquals(Records(null), after)
+        assertEquals(RECEIVED, receive(after.main).single().state)
+        assertEquals(ConfirmResult.NotFound, after.receiveConfirm(old))
+
+        assertEquals(emptyList(), Records(sent).endForInvalidInvite(new, now))
+        for (state in listOf(RECEIVED, DECLINED, CONFIRMING, ACTIVE)) {
+            assertEquals(emptyList(), Records(record(state)).endForInvalidInvite(old, now), "$state")
+        }
+        assertEquals(emptyList(), Records(null).endForInvalidInvite(old, now))
     }
 
     // RequestFriendship.
@@ -114,6 +138,35 @@ class TransitionsTest {
             assertEquals(listOf(CONFIRMING, new, old, sent.id), listOf(agreed.state, agreed.friendshipId, agreed.supersededId, agreed.id))
             assertEquals(hasInvite, result.usesInvite)
         }
+    }
+
+    /** The own request has an invite link, and the document doesn't have its key. */
+    @Test
+    fun requestFromAnotherInstanceThanTheOneOfTheLink() {
+        val sent = record(SENT)
+        for (hasInvite in listOf(false, true)) {
+            val letter = receive(sent, hasInvite = hasInvite, hasUnconfirmedLink = true).single()
+            assertEquals(Triple(RECEIVED, new, true), Triple(letter.state, letter.friendshipId, letter.isWaiting))
+            assertNotEquals(sent.id, letter.id)
+        }
+        // The next request uses the same letter, and a declined one stays quiet.
+        for (state in listOf(RECEIVED, DECLINED)) {
+            val waiting = record(state, superseded, isWaiting = true)
+            assertEquals(Triple(waiting.id, new, state), receive(sent, waiting, hasUnconfirmedLink = true).single().let { Triple(it.id, it.friendshipId, it.state) })
+        }
+    }
+
+    @Test
+    fun newRequestNextToALetter() {
+        fun places(main: Friendship?, waiting: Friendship? = null) = Records(main, waiting).let { it.after(it.makePlaceForRequest(now)).main?.id }
+        val letter = record(RECEIVED)
+        val waiting = record(RECEIVED, new, isWaiting = true)
+        assertTrue(Records(letter).makePlaceForRequest(now).single().isWaiting)
+        assertEquals(letter.id, places(letter))
+        assertEquals(waiting.id, places(letter, waiting))
+        assertEquals(letter.id, places(letter, waiting.copy(state = DECLINED)))
+        for (state in listOf(SENT, DECLINED)) assertEquals(null, places(record(state)), "$state")
+        assertEquals(emptyList(), Records(null).makePlaceForRequest(now))
     }
 
     @Test

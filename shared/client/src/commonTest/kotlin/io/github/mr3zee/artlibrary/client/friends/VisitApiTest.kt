@@ -32,6 +32,7 @@ class VisitApiTest {
 
         override suspend fun firstPage(friendId: String, knownVersion: String?) = answer("first $knownVersion")
         override suspend fun nextPage(friendId: String, page: String) = answer("next $page")
+        override suspend fun copyCover(friendId: String, itemId: String) = error("No cover.")
     }
 
     private fun item(id: String, status: StatusRef? = null, reads: Int = 0) =
@@ -110,6 +111,7 @@ class VisitApiTest {
             page(VisitedRoom("Kim", listOf(VisitedShelf("s", "Shelf", itemCount)), itemCount = itemCount))
 
         override suspend fun nextPage(friendId: String, page: String) = page(room = null)
+        override suspend fun copyCover(friendId: String, itemId: String) = error("No cover.")
     }
 
     private suspend fun assertTooLarge(api: VisitApi) =
