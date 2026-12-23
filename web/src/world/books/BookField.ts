@@ -292,13 +292,14 @@ export class BookField {
    * - A book from a drawer comes up only when nothing passes there, and nothing new starts until it has its lane.
    * - The doors, the labels, the duster, and the index cards move only when no book is on its way, or they are in front of
    *   all lanes. A card that waits in its drawer isn't in the way of a book.
+   * - Doors open for a new shelf only after each book left its drawer, also when the new books themselves come later.
    * - A travel of the boards ends always. A book that must be in the view gets its travel first, and then it starts.
    */
-  canArrange({ boards, heldId }: Pick<Arrangement, 'boards' | 'heldId'>): boolean {
+  canArrange({ boards, heldId, opensDoors }: Pick<Arrangement, 'boards' | 'heldId'> & { opensDoors: boolean }): boolean {
     const active = [...this.actors.values()].filter((actor) => actor.mode === 'hand' || actor.mode === 'flight')
     if (!this.hasBooks) return true
     const { coming, landings, gifts, isMoving, isGroup, hasArrivals, hasReturn, hasLost, hasRemoval } = this.changesTo(boards, heldId)
-    if (!isMoving) return true
+    if (!isMoving && !opensDoors) return true
     if (!this.isCardAway()) return false
     if (this.pulled || this.awayId !== null || active.some((actor) => actor.isBehind || actor.isAtDrawer)) return false
     if (hasLost) return false

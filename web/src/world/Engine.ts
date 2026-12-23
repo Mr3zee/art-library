@@ -621,7 +621,7 @@ export class Engine {
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
     for (const place of this.field.stopsOf({ boards, heldId })) this.revealBoard(place)
     this.field.easeHand()
-    if (!this.field.canArrange({ boards, heldId })) return false
+    if (!this.field.canArrange({ boards, heldId, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
     if (isBack) this.field.sendBack(back.itemIds, back.drawer)
     this.plan = plan
     this.cart = planCart(view.cart.boards, room, tokens)

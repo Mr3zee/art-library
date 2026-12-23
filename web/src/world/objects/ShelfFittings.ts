@@ -338,8 +338,13 @@ export class CabinetDoors implements Body {
     this.group.add(...this.wood, ...this.brass)
   }
 
-  /** @param ends the first free board of each bay @param rows the number of the boards of the highest bay */
-  arrange(ends: readonly number[], rows: number) {
+  /** A pair of closed doors is in front of boards that get books now. The parameters are the same as for `arrange`. */
+  mustOpen(ends: readonly number[], rows: number): boolean {
+    const wanted = this.plan(ends, rows)
+    return this.hasPlan && [...this.cabinets].some(([key, { isLeaving }]) => !isLeaving && !wanted.has(key))
+  }
+
+  private plan(ends: readonly number[], rows: number) {
     const wanted = new Map<string, Omit<Cabinet, 'open' | 'isLeaving' | 'isWaiting'>>()
     for (const [bay, end] of ends.entries()) {
       for (let board = rows; board > end; board -= 2) {
@@ -348,6 +353,12 @@ export class CabinetDoors implements Body {
         wanted.set([bay, rows - board, height].join(), { bay, board: board - height, rows: height })
       }
     }
+    return wanted
+  }
+
+  /** @param ends the first free board of each bay @param rows the number of the boards of the highest bay */
+  arrange(ends: readonly number[], rows: number) {
+    const wanted = this.plan(ends, rows)
     for (const [key, cabinet] of this.cabinets) {
       const next = wanted.get(key)
       if (next) Object.assign(cabinet, next)
