@@ -167,8 +167,9 @@ The own library has the notes in `Item`, so the room needs no second call.
 | The filter runs in the instance of the owner | A test sets a marker text as the notes of each item. It reads all friend calls with all 16 combinations of the switches and looks for the marker in the raw bytes. |
 | Logs and traces | The marker is also in `TelemetryPrivacyTest`. |
 
-- `SetPrivateNotes` returns a `LibraryChange`, so the sharing counter increases (T-092). The version stays the same, so a
-  running visit continues. The counter never leaves the instance.
+- `SetPrivateNotes` returns a `LibraryChange` with a new revision for the devices of the owner. The sharing counter and the version stay the same, so
+  a running visit continues without a comparison. With a new counter, a friend who repeats an old page token reaches the limit of the comparisons,
+  and so finds out that the owner saved a note.
 - The copy of a book to the wishlist of a friend (P-060) takes the edition only.
 - A private book of a source gets `hidden = true` in the call that creates it. A second call would leave a moment in which
   friends see the book.
@@ -429,7 +430,8 @@ The step L2b checks the ring in screenshots with 1 and 2 device pixels for each 
 - A book without a read and without an opinion has two pencil lines: "Write a line" and "Not finished? Write why". When
   the status is dropped or postponed, the second one is above the first one.
 - The form is the form of a read without the date field: the same stamp, the same pad, and the same review.
-- "Cross out" removes the opinion with the same stroke as a read, and the undo slip brings it back for 8 seconds (P-064).
+- "Cross out" removes the opinion with the same stroke as a read, and the undo slip brings it back for 8 seconds (P-064). For an undo while a form
+  is open, see `UndoStore` in [architecture.md](architecture.md).
 - The sticker is the same as for a read.
 - When the user adds a read later, its line comes above the opinion. The sticker comes off, and the sticker with the
   rating of the read goes on.

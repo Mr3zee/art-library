@@ -222,6 +222,10 @@ function createProbe(engine: Engine) {
       const { x, y } = toScreen(place.x, place.y, place.z)
       return { fold: x, top: y }
     },
+    /** The memory has a picture of the text of a page. It can have a private note. */
+    get hasPagePicture() {
+      return engine.pulled.hasInk
+    },
     /**
      * Draws the frame with and without the ribbon of the open book, and compares the pixels along the middle of the ribbon.
      *

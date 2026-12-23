@@ -821,7 +821,7 @@ Rules for the modules:
 | `BookcaseViewModel` | Bookcase, cart, feather duster | The layout, the book in the hand, tidy-up |
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
-| `UndoViewModel` | Slip of paper after a removal | The last removal, and the removal of a book |
+| `UndoViewModel` | Slip of paper after a removal | The last removal or replaced text, and the removal of a book |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
 | `SettingsViewModel` | Desk drawer, lamp cord | The settings of the device |
@@ -832,7 +832,11 @@ Rules for the modules:
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
 - `UndoStore` shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
   rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
-  because the positions in that change don't count the removed object.
+  because the positions in that change don't count the removed object. A new text that replaces an older one is different: the server gets it at
+  once, and the undo sends the old text. The next change of the library ends this undo.
+- An undo can bring a text back while a form of the open book is open: a read, the line "Not finished", or the private note. It closes a form in
+  which the user wrote nothing. A form with text stays open. When a save replaces a text that its form never showed, the slip offers an undo, and
+  the undo also puts the new text into its form again.
 - After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
   again by itself. When the user tries again, it first looks for the result of the last try.
 - `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
@@ -864,7 +868,7 @@ Rules for the modules:
   [What a friend can read](federation.md#what-a-friend-can-read).
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
-  the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
+  the library, of the switches, and of the display name, but not with a change of the private notes. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,
   100 own statuses, and 1,000 reads for one item. Above a limit, `GetSharedOutline` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
 - The tables have no column for the art form. It comes with the second art form.

@@ -360,16 +360,18 @@ class SharingServiceTest {
         assertTrue(marker in sharing.setHidden(items[0]).items.single().privateNotes)
     }
 
-    /** `federation` reads the items in parts. After a change of the counter, it compares the version and goes on when it is the same. */
+    /** `federation` sees no change at all, so a friend can't find one by the limit or the time of the comparisons. Only the owner gets a new revision. */
     @Test
-    fun runningVisitContinuesAfterAChangeOfPrivateNotes() = test {
+    fun privateNotesKeepTheCounter() = test {
         val items = List(3) { add(review = "Review $it") }
         val before = sharing.outline()
         val rest = sharing.items(items[0])
-        for ((step, text) in listOf("First", "Second", null).withIndex()) {
-            calls.setPrivateNotes(items[1], text)
+        for (text in listOf("First", "First", "Second", null, null)) {
+            val revision = calls.get().revision
+            assertEquals(revision + 1, calls.setPrivateNotes(items[1], text).revision)
             val now = sharing.outline()
-            assertEquals(before.sharingCounter + step + 1, now.sharingCounter)
+            assertEquals(before.sharingCounter, now.sharingCounter)
+            assertEquals(before.sharingCounter, sharing.counter())
             assertEquals(before.version, now.version)
             assertEquals(before.outline, now.outline)
             val part = sharing.items(items[0])
@@ -424,7 +426,7 @@ class SharingServiceTest {
     }
 
     @Test
-    fun counterIncreasesWithEachChange() = test {
+    fun counterIncreasesWithEachChangeOfTheSharedPart() = test {
         var counter = sharing.counter()
         assertEquals(0, counter)
         suspend fun <T> raises(name: String, change: suspend () -> T): T = change().also {
@@ -439,7 +441,6 @@ class SharingServiceTest {
             "reorderShelf" to { calls.reorderShelf(second, listOf(item)) },
             "setStatus" to { calls.setStatus(item, custom(status)) },
             "setFormat" to { calls.setFormat(item, null) },
-            "setPrivateNotes" to { calls.setPrivateNotes(item, "Text") },
             "updateRead" to { calls.updateRead(read, content("2021")) },
             "deleteRead" to { calls.deleteRead(read) },
             "renameShelf" to { calls.renameShelf(shelf, "First") },

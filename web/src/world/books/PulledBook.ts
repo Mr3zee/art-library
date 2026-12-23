@@ -236,6 +236,18 @@ export class PulledBook {
     if (this.materials.ink.uInkShare.value > 0) this.motor.redraw()
   }
 
+  /** The picture can have a private note, so it goes away with the book. */
+  private forgetInk() {
+    this.ink?.dispose()
+    this.ink = null
+    this.materials.ink.uInk.value = null
+  }
+
+  /** The memory has a picture of the text of a page. */
+  get hasInk(): boolean {
+    return this.ink !== null
+  }
+
   /** The page with the real text, or `null` when it goes away. */
   setLayer(layer: HTMLElement | null) {
     this.layer = layer
@@ -311,6 +323,7 @@ export class PulledBook {
       }
       if (this.way.target === 0 && this.way.value < 0.004 && this.cover.value < 0.004) {
         this.end()
+        this.forgetInk()
         this.onReturned(book.itemId)
         return false
       }
@@ -577,7 +590,7 @@ export class PulledBook {
     this.motor.stop(this.step)
     this.motor.stop(this.awaitCover)
     this.clear()
-    this.ink?.dispose()
+    this.forgetInk()
   }
 }
 

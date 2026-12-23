@@ -1310,7 +1310,7 @@ What stays visible:
 - With the dates, the ratings, or the reviews off, a hidden value looks the same as a missing one.
 
 `library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
-name, also when a friend can't see the change. `federation` reads the state of the friendship and this counter
+name, also when a friend can't see the change. The private notes are the only exception: see below. `federation` reads the state of the friendship and this counter
 (`GetSharingCounter`) before a page leaves and before its signature. After a change of the counter, it filters the library again and compares the
 `version` of the visible data:
 
@@ -1323,6 +1323,10 @@ is only in the encrypted token.
 The counter must not increase only for the switches and the hidden books (T-092). Otherwise the owner adds a visible book,
 and the visit ends only when the owner also changes a hidden book. The end then shows that something hidden changed. A
 visit would also continue after the owner removed a book or deleted a read.
+
+A change of the private notes doesn't increase the counter (T-104). No friend can ever see a private note, so the counter has no use for it. A new
+value costs a comparison, and a friend can notice the comparisons by their limit and their time. So the owner saves, changes, or deletes a note
+without any effect that a friend can find: no other byte, version, size, limit, or comparison.
 
 These tests are a condition for the release:
 

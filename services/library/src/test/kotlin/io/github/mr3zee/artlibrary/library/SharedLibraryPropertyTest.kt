@@ -157,8 +157,12 @@ class SharedLibraryPropertyTest {
                 assertEquals(expected, after.library, message)
                 assertEquals(before.library == after.library, before.version == after.version, message)
                 assertEquals(after.library, seen.getOrPut(after.version) { after.library }, message)
-                // The switches are the only change here that keeps the revision.
-                val changes = library.revision - revision + if (action == "switch") 1 else 0
+                // The switches are the only change here that keeps the revision, and the private notes the only one that keeps the counter.
+                val changes = when (action) {
+                    "switch" -> 1
+                    "private notes" -> 0
+                    else -> library.revision - revision
+                }
                 assertEquals(before.sharingCounter + changes, after.sharingCounter, message)
                 revision = library.revision
                 counts.merge(action to (before.version == after.version), 1, Int::plus)
