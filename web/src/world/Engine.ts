@@ -230,7 +230,7 @@ export class Engine {
     this.field.isDusterAway = (depth) => duster.isAway(depth)
     doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening) && this.papers.makeWay()
     labels.canMove = () => !doors.isInWay && !this.field.isRowCrossed && this.pulled.awayId === null && this.papers.makeWay()
-    this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth, isGroup))
+    this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth + SWING_MM, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning
     this.field.areLabelsStill = () => !labels.isCrossing
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
@@ -273,6 +273,7 @@ export class Engine {
       this.detours.set(area, { back, at: travel.shelf })
       return false
     }
+    this.field.isHeld = (area) => this.travels[area].isWaiting
     this.field.isPaused = () => this.next.length > 0 || this.wanted !== null || !(this.absence.isAtRest || this.isLeaving)
     this.buildFurniture()
     this.focusLine = this.add(new PlaneGeometry(1, 1), materials.focus, false)
@@ -532,7 +533,7 @@ export class Engine {
 
   /** The shelves of the last reader are on their way out, or they wait for it. */
   private get isGoing(): boolean {
-    return this.isStale && this.absence.target > 0 && !(this.absence.isAtRest && this.absence.value === 1 && this.field.inCrate.length === 0)
+    return this.isStale && this.absence.target > 0 && !(this.absence.isAtRest && this.absence.value === 1 && !this.field.hasGiven)
   }
 
   private setReturnWaiting(isWaiting: boolean) {
@@ -550,7 +551,7 @@ export class Engine {
     const isGone = !isMoving && this.absence.value === 1
     if (!isGone) return isMoving
     // The next library can have the book that goes down in the crate now.
-    if (this.isStale && this.field.inCrate.length > 0) return true
+    if (this.isStale && this.field.hasGiven) return true
     this.forgetReader()
     if (!this.isReturnWaiting) return false
     this.setReturnWaiting(false)
@@ -1048,6 +1049,8 @@ const HURRY = 2
 const HURRY_SECONDS = 0.08
 /** The duster on its hook takes this much space to each side. */
 const HOOK_MM = 40
+/** A book swings a little over its lane when it stops there. The duster is this much further in front. */
+const SWING_MM = 8
 /** A card so near to a book, in CSS pixels, leaves no space for its head. */
 const NEAR_CARD = 12
 

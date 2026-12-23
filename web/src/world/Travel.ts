@@ -88,7 +88,7 @@ export class Travel {
 
   /** The user wants other shelves, but they are held. */
   get isWaiting(): boolean {
-    return !this.isStopped && !this.finger && this.spring.velocity === 0 && this.isHeld()
+    return !this.isStopped && !this.finger && this.spring.velocity === 0 && !(this.spring.isAtRest && this.pull === 0) && this.isHeld()
   }
 
   /** From -1 for a fast way up to 1 for a fast way down. The lever shows it. */

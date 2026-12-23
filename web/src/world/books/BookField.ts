@@ -148,6 +148,8 @@ export class BookField {
   onHidden: (place: Place) => boolean = () => true
   /** The next change of the library or the reader waits for the books on their way, so no new book comes out of the drawer. */
   isPaused: () => boolean = () => false
+  /** The user wants other boards, but these ones stay for the books that go to them. */
+  isHeld: (area: Area) => boolean = () => false
   /** A book landed in the crate. */
   onGiven: (weight: number) => void = () => undefined
   /** How far the pulled book is out of its gap, from 0 to 1. */
@@ -270,8 +272,9 @@ export class BookField {
       this.launch(actor)
     })
     if (heldId !== null && heldId !== held) this.lift(heldId)
-    // The new books are beside each other, so they share a lane. It is behind the hand, which can stay where it is.
-    const lane = arriving[0] ? this.nextLane(arriving[0], this.held) : 1
+    // The new books are beside each other, so they share a lane. It is behind the hand, which can stay where it is. A hand
+    // that takes its book now comes out of the row behind them.
+    const lane = arriving[0] ? this.nextLane(arriving[0], heldId === held ? this.held : null) : 1
     for (const actor of arriving) {
       actor.setLane(lane)
       actor.arrive(this.floorOf(actor.place), 0, true)
@@ -309,6 +312,8 @@ export class BookField {
     // A book that leaves can be in a gap that another one needs, so the other ones land first.
     if (hasRemoval && active.some((actor) => actor.mode === 'flight' && !actor.isLeaving && !actor.isEmerging)) return false
     if (landings.some((place) => !this.isStill(place.area) || !this.boards.isInView(place))) return false
+    // The boards travel to the place of a new book, and they would wait for a book that lands now.
+    if (landings.some(({ area }) => active.some((actor) => actor.isEmerging && actor.place.area === area && !this.boards.isInView(actor.place)))) return false
     if (isGroup && active.some((actor) => (actor.mode === 'hand' ? !actor.isInLane : actor.isRiding || !actor.isAtCrate))) return false
     // The hand gives way to a group, new books wait in a lane, and a book from the crate is near the hook. The duster is in front of them.
     if (hasArrivals) {
@@ -493,6 +498,11 @@ export class BookField {
   /** New books wait in a drawer. */
   get hasQueue(): boolean {
     return this.queue.size > 0
+  }
+
+  /** A book is in the crate or on its way into it. */
+  get hasGiven(): boolean {
+    return [...this.actors.values()].some(({ isGiven }) => isGiven)
   }
 
   /** A book goes into the crate with the next change. */
@@ -1065,7 +1075,7 @@ export class BookField {
   /** The way of a flying book is free. */
   private readonly isOpen = (actor: Actor, gate: Gate): boolean => {
     if (gate === 'column') return actor.isAtDrawer ? this.leaveDrawer(actor) : this.leaveRow(actor)
-    if (gate === 'still') return this.isStill(actor.place.area) && this.isOpen(actor, 'way') && (this.isShownWhole(actor) || this.onHidden(actor.place))
+    if (gate === 'still') return (this.isStill(actor.place.area) || this.isHeld(actor.place.area)) && this.isOpen(actor, 'way') && (this.isShownWhole(actor) || this.onHidden(actor.place))
     if (gate === 'drawer') return this.isDrawerOpen(actor)
     if (gate === 'way') {
       // A book of a lane further in front is on its way through this lane already, so it can't wait for this one.
