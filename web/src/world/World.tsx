@@ -104,7 +104,7 @@ export default function World() {
   if (catalog.isOpen && (isOut || desk.view !== 'library')) catalog.close()
   const page = useRef<PageHandle>(null)
   const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
-  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, announce)
+  const slip = useSlip({ catalog, undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, isOut, desk.view !== 'library', announce)
   useBookNews(openBook.view, announce)
   /** @param isKey the Escape key closes one thing after the other */
   const closeBook = (isKey = false) => {
@@ -428,7 +428,7 @@ export default function World() {
       />
       <UndoSlip
         engine={hasScene ? engine : null}
-        // At the desk, the slip waits below the window. Its time goes on, and a slip that never rested has a limit for its way.
+        // At the desk, the slip waits below the window. Its time goes on.
         note={isAtDesk || isOut ? null : slip.note}
         rect={slipRect(screen.width, screen.height, slipPlace)}
         onUndo={slip.undo}

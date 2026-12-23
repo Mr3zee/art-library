@@ -20,8 +20,9 @@ interface Sources {
  * What the slip of paper says now. A problem comes before a removal, and the removal is there again after it.
  *
  * @param isOut nobody is signed in, so the keys do nothing
+ * @param isAtDesk the slip waits below the window
  */
-export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookModel, labels, catalog }: Sources, isOut: boolean, announce: (text: string) => void) {
+export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookModel, labels, catalog }: Sources, isOut: boolean, isAtDesk: boolean, announce: (text: string) => void) {
   // The label itself shows the problem of its text.
   const shelfProblem = shelves.draft ? null : shelves.problem
   const problem = undo.problem ?? book.problem ?? shelfProblem ?? null
@@ -58,11 +59,12 @@ export function useSlip({ undo, undoModel, shelves, shelvesModel, book, bookMode
     },
   })
   const { key, kind, text } = note ?? {}
-  // A new text on a slip that lies there already can be pressed at once.
+  // A new text on a slip that lies there already can be pressed at once. The time also goes on when the user leaves the slip
+  // for the desk.
   const [isStill, setIsStill] = useState(false)
   useEffect(() => {
-    if (key !== undefined && isStill) latest.rested()
-  }, [key, isStill, latest])
+    if (key !== undefined && (isStill || isAtDesk)) latest.rested()
+  }, [key, isStill, isAtDesk, latest])
   useEffect(() => {
     if (text !== undefined) latest.announce(kind !== 'problem' ? `${text} Press Control Z to take it back.` : text)
   }, [key, kind, text, latest])

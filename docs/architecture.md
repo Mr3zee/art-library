@@ -1100,7 +1100,8 @@ Papers in front of the reader:
 - The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
   computer, the way of the slip takes some seconds. `Paper` reports the rest, and `useSlip.ts` passes it to the owner of the
   time: `UndoStore` for a removal, and `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
-  lies there already has its own 8 seconds.
+  lies there already has its own 8 seconds. When the user goes to the desk, the time starts too, because the slip waits
+  below the window then.
 - A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
   hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.
