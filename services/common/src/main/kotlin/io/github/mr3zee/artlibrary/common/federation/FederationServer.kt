@@ -38,6 +38,8 @@ import java.util.concurrent.atomic.AtomicInteger
  * @property trustedProxies `FEDERATION_TRUSTED_PROXIES`
  * @property sourceLimits `FEDERATION_SOURCE_LIMITS`. With `false`, no limit depends on the source address. Only the
  *   administrator decides it: one attacker as the only caller looks the same as a tunnel that hides all addresses.
+ * @property ownCalls the self-test uses the same object
+ * @property isOpen while it is false, each call gets UNAVAILABLE. Each call asks again, so a change needs no restart.
  */
 class FederationServerConfiguration(
     val domain: FederationDomain,
@@ -47,6 +49,8 @@ class FederationServerConfiguration(
     val authorization: CallAuthorization,
     val trustedProxies: List<Network>,
     val sourceLimits: Boolean,
+    val ownCalls: OwnCalls = OwnCalls(),
+    val isOpen: () -> Boolean = { true },
 )
 
 /**
@@ -73,6 +77,8 @@ fun federationServer(
         sourceLimits = configuration.sourceLimits,
         telemetry = telemetry,
         clock = FederationClock.System,
+        ownCalls = configuration.ownCalls,
+        isOpen = configuration.isOpen,
     ),
     configuration.authorization,
     services = services,

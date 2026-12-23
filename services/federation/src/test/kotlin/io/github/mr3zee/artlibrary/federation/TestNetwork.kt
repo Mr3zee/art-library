@@ -9,7 +9,10 @@ import io.github.mr3zee.artlibrary.common.federation.FederationReason
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.federation.KeyRotation
+import io.github.mr3zee.artlibrary.common.federation.OwnCalls
+import io.github.mr3zee.artlibrary.common.federation.TestAddresses
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
+import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.remote.Caller
 import io.github.mr3zee.artlibrary.federation.remote.Destination
@@ -26,6 +29,7 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.opentelemetry.api.OpenTelemetry
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 import kotlin.random.Random
@@ -106,6 +110,11 @@ internal class TestNetwork {
         override fun createLoader() = DocumentLoader { load(own, it.toString()) }
         override suspend fun loadOwnDocument(domain: FederationDomain) =
             if (own in withoutWayToItself) DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) else load(own, domain.toString())
+        override fun createProbes(domain: FederationDomain, endpoint: PublicEndpoint, signer: RequestSigner, ownCalls: OwnCalls) =
+            // DNS has no address for any host.
+            TestAddresses(emptySet(), emptyList())
+                .createProbes(domain, 443, endpoint.host, endpoint.port, OpenTelemetry.noop(), signer, ownCalls)
+
         override fun createCalls(signer: RequestSigner, connections: InstanceConnections) = Calls(own)
         override suspend fun refreshOwnAddresses() = true
     }

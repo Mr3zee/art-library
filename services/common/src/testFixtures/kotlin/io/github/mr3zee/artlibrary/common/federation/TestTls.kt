@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.common.federation
 
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.opentelemetry.api.OpenTelemetry
 import java.io.IOException
 import java.net.InetAddress
 import java.net.InetSocketAddress
@@ -15,27 +16,41 @@ import javax.net.ssl.SSLServerSocket
 import kotlin.concurrent.thread
 import kotlin.time.Duration.Companion.seconds
 
-/** A certificate for [hosts] that no authority signed. A client trusts it only as an extra authority. */
-class TestTlsCertificate(vararg hosts: String) {
+/**
+ * A certificate for [hosts] that no known authority signed. A client trusts [certificate] only as an extra authority.
+ *
+ * @param start for example `-10d` for a certificate that ended 8 days ago. Then [certificate] is an own authority that signed it, because
+ *   the JDK doesn't check the time of an authority.
+ */
+class TestTlsCertificate(vararg hosts: String, start: String? = null) {
     internal val context: SSLContext
     val certificate: X509Certificate
 
     init {
         val directory = Files.createTempDirectory("federation-tls")
         val file = directory.resolve("key.p12")
-        val command = listOf(
-            "${System.getProperty("java.home")}/bin/keytool", "-genkeypair", "-alias", "test", "-keyalg", "EC", "-groupname", "secp256r1",
-            "-dname", "CN=test", "-ext", "san=${hosts.joinToString(",") { "dns:$it" }}", "-validity", "2", "-storetype", "PKCS12",
-            "-storepass", PASSWORD, "-keystore", file.toString(),
-        )
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText()
-        check(process.waitFor() == 0) { output }
+        fun makeKey(alias: String, vararg options: String) {
+            val command = listOf(
+                "${System.getProperty("java.home")}/bin/keytool", "-genkeypair", "-alias", alias, "-keyalg", "EC", "-groupname", "secp256r1",
+                "-dname", "CN=$alias", "-validity", "2", "-storetype", "PKCS12", "-storepass", PASSWORD, "-keystore", file.toString(),
+            ) + options
+            val process = ProcessBuilder(command).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().readText()
+            check(process.waitFor() == 0) { output }
+        }
+        val names = "san=${hosts.joinToString(",") { "dns:$it" }}"
+        if (start == null) {
+            makeKey("test", "-ext", names)
+        } else {
+            makeKey("authority", "-ext", "bc:c")
+            makeKey("test", "-ext", names, "-startdate", start, "-signer", "authority")
+        }
         val store = KeyStore.getInstance("PKCS12")
         Files.newInputStream(file).use { store.load(it, PASSWORD.toCharArray()) }
         Files.delete(file)
         Files.delete(directory)
-        certificate = store.getCertificate("test") as X509Certificate
+        certificate = store.getCertificate(if (start == null) "test" else "authority") as X509Certificate
+        if (start != null) store.deleteEntry("authority")
         val keys = KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, PASSWORD.toCharArray()) }
         context = SSLContext.getInstance("TLS").apply { init(keys.keyManagers, null, null) }
     }
@@ -114,5 +129,24 @@ class TestAddresses(hosts: Set<String>, private val authorities: List<X509Certif
     /** @param port the port of the document in place of 443 */
     fun createLoader(port: (FederationDomain) -> Int) = DocumentLoader { domain ->
         HttpsDocumentLoader(resolver, authorities, port(domain), 5.seconds).use { it.load(domain) }
+    }
+
+    /**
+     * The connections of the self-test. DNS has no CAA record.
+     *
+     * @param beforeCaa runs before each answer about a CAA record
+     */
+    fun createProbes(
+        domain: FederationDomain,
+        documentPort: Int,
+        host: FederationDomain,
+        port: Int,
+        telemetry: OpenTelemetry,
+        signer: RequestSigner,
+        ownCalls: OwnCalls,
+        beforeCaa: suspend () -> Unit = {},
+    ) = OwnEndpointProbes(domain, documentPort, host, port, resolver, authorities, telemetry, signer, ownCalls) {
+        beforeCaa()
+        CaaState.NO_RECORD
     }
 }

@@ -1075,6 +1075,8 @@ The administrator starts the self-test in the settings drawer. Each check has a 
 | A CAA record with an ACME account exists for the document host and for the endpoint host | A warning only. It matters for way 2 and for a static host. |
 | The web app isn't on the public address, or the administrator opted in | A path rule that opens too much |
 
+[F11](#f11-administrator-routes-and-self-test) has the results and the reasons of each check.
+
 The calls go to the public address. Many home routers don't connect their own public address from inside. Then the test
 says "Not checked from outside" and never "OK". It shows a command for a computer in another network. The project has
 no service that checks from outside.
@@ -1860,7 +1862,7 @@ Checklist for F8, with the test for each item:
   `INSTANCE_NOT_ALLOWED` never does. The outbox tries again. `onlySignedAnswersChangeRecords`,
   `blockOfAnInstancePausesInBothDirections`
 - [x] A trusted proxy is the address of the proxy, not a complete container network. Show a warning when all callers have one
-  address. `warnsWhenAllInstancesHaveOneSource`. The warning is in the log. F11 shows it in the self-test.
+  address. `warnsWhenAllInstancesHaveOneSource`. The warning is in the log. The self-test shows it as `SHARED_SOURCE`.
 - [x] Resolve the endpoint again after a failed connection. A client always connects to the same address. Each call of
   `SignedInstanceCalls` resolves the name.
 
@@ -1874,9 +1876,11 @@ Checklist for F10:
 
 Checklist for F11:
 
-- [ ] The self-test has its own resolver from `EndpointResolver.forSelfTest`, and its own way for a request with the own domain. It
+- [x] The self-test has its own resolver from `EndpointResolver.forSelfTest`, and its own way for a request with the own domain. It
   never weakens `RequestVerifier`, which rejects each such request.
-- [ ] It checks the trailers, the source address, and a request with headers above the limit through the real proxy.
+- [x] It checks the trailers and the source address through the real proxy.
+- [ ] It checks a request with headers above the limit through the real proxy. The self-test can't see from inside if the proxy ends the
+  streams of others, see D-063. The checklist for F13 has the test.
 
 Checklist for F13:
 
@@ -1903,7 +1907,7 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
 |---|---|
 | `FriendsService` for two users of one instance, and for other instances | Complete |
 | `VisitService` | Complete. For a friend on another instance, see [F10](#f10-visits-between-instances). |
-| `InstanceSettingsService` | Complete except for `RunSelfTest`: `FAILED_PRECONDITION` without a domain, `UNIMPLEMENTED` with one, until F11 |
+| `InstanceSettingsService` | Complete. For the self-test, see [F11](#f11-administrator-routes-and-self-test). |
 
 - `Transitions.kt` is the only code that changes a state. It has the complete table [Messages and states](#messages-and-states).
 - The search in `ExplorationTest` uses two users of one instance with the real service. For two instances, see
@@ -2097,6 +2101,100 @@ Changes of `artlibrary.federation.v1` after the first version of F10. No release
 | `SharedPageStart` | New: `version`, `unchanged`, `library` only in the first page, `first_item`, `next_page_token` |
 | `SharedLibraryHeader` | No `version` and no `unchanged` |
 | `SharedShelf`, `SharedCart` | `item_count` in place of the IDs of the items |
+
+### F11: administrator routes and self-test
+
+This part has the services and the client. The web app doesn't use them yet.
+
+| Part | Code |
+|---|---|
+| Routes and the check of the role | `gateway/admin`, and `withAdministrator` in `gateway/auth/Session.kt` |
+| The order of the checks, the results, and the limits | `instance/SelfTest.kt` in `services/federation` |
+| The connections of the self-test | `OwnEndpointProbes.kt` and `CaaRecords.kt` in `services/common` |
+| The way for the signed call to the own domain | `OwnCalls.kt` in `services/common` |
+| One change at a time, also after a cancellation | `ChangeLock.kt` in `services/federation` |
+| The closed port before the first account | `grpc/FirstAccount.kt` in `services/federation` |
+| The client | `HttpFederationAdminApi.kt` in `shared/client` |
+
+The routes are in [HTTP API](architecture.md#federation-settings).
+
+Rules of this implementation:
+
+- **The target is fixed.** No request has a field for a host. The self-test uses the domain and the endpoint of the configuration, with the
+  addresses that `EndpointResolver.forSelfTest` checked.
+- **A private address needs `FEDERATION_ALLOW_PRIVATE_ADDRESSES`.** Without it, the checks of the network don't connect, and their result is
+  `PRIVATE_ADDRESS`. A local address and a metadata service are never allowed.
+- **The limits:** one self-test at a time, 5 in 10 minutes for the instance, and 23 seconds for all checks. A check without a result at the
+  end is `NOT_CHECKED`.
+- **No text comes from the network.** A result has a check, an outcome, and a reason from a closed list.
+- **No connection isn't a failure.** The router can be the reason, so the result is `NOT_CHECKED` and never `OK`.
+- **The own call:** `RequestVerifier` still rejects each request with the own domain. The self-test announces the nonce of its next request.
+  `OwnCalls` accepts one request with this nonce, for `GetCapabilities` only, with the signature of the current key and a correct time.
+  Without a self-test, no nonce is announced.
+- **The own call needs no place in the limit of its source.** With a proxy that isn't trusted, all callers share this limit, and one stranger
+  can use it up. The self-test must find this problem at this time too. Only a request with the announced nonce passes, one time.
+- **A canceled call leaves no half change.** The gateway cancels a call after 10 seconds. A change of the key, the mode, or the lists that
+  started runs to its end: the database, the memory, and the file. `ChangeLock` does it, also for the copy of the known instances.
+- **A failed change is loaded again.** The connection can break during the commit, so the service doesn't know the result. The next use of the
+  keys or of the settings loads the state from the database, and a job does it after at most 1 minute.
+- **The settings and the check of each call have one state.** Each load of the settings also becomes the copy that the check uses.
+- **A rotation starts from the key that the administrator saw.** The request has the ID of the current key. Another ID gives `ABORTED`.
+- **The key file:** when the service can't replace it after a rotation, the current key stays in the file with the end `.next`. The log has an
+  error. The service works and starts with this file. It refuses the next rotation and the confirmation of the backup until the move works.
+- **The port 8484 is closed before the first account.** Each call of the contract gets `UNAVAILABLE` without a signature, before all other
+  checks. The service asks `library` at its start and then every 2 seconds, until the first account exists. A call of an own user
+  ends the wait too. So the port opens without a restart. When `library` isn't available at the start, the port stays closed until it is.
+- **The log** has one line when the administrator sets the mode, starts a rotation, or finishes one without a check of the document. The
+  line has the mode or the ID of the new key, and no account. `AdministratorLogTest`
+
+| Check | `OK` | Other results |
+|---|---|---|
+| `DNS` | The domain and the endpoint have public addresses | `FAILED`: `NO_ADDRESS`, `FORBIDDEN_ADDRESS`, `TOO_MANY_ADDRESSES` |
+| `DOCUMENT` | It loads with HTTPS and has the own domain, the current key, the own endpoint, and a valid signature of the endpoint. During a rotation, the next key is fine too. | `FAILED`: `HTTP_STATUS`, `DOCUMENT_NOT_VALID`, `OTHER_KEY`, `OTHER_ENDPOINT`, `ENDPOINT_NOT_SIGNED`, `CERTIFICATE_EXPIRED`, `CERTIFICATE_NOT_VALID`, `TLS_FAILED`. `NOT_CHECKED`: `MODE_OFF` |
+| `CERTIFICATE` | It is valid for the host of the endpoint | `FAILED`: `CERTIFICATE_EXPIRED`, `CERTIFICATE_NOT_VALID`, `TLS_FAILED` |
+| `HTTP2` | The endpoint selects `h2` | `FAILED`: `NO_HTTP2` |
+| `SIGNED_CALL` | `GetCapabilities` returns with a valid signature in the trailers | `FAILED`: `WRONG_SERVICE`, `REQUEST_REJECTED`, `ANSWER_NOT_SIGNED` |
+| `INTERNAL_PORT_CLOSED` | No internal service answers on the host and the port of the endpoint. The self-test calls `GetInstanceDocument` of `federation`, `GetInstanceInfo` of `library`, `GetEditions` of `catalog`, and the gRPC health check. It checks no other port and not the host of the document (D-068). | `FAILED`: `INTERNAL_INTERFACE_PUBLIC` |
+| `SOURCE_ADDRESS` | The proxy is trusted and names its client | `FAILED`: `PROXY_NOT_TRUSTED`, `CLIENT_NOT_NAMED`, `SHARED_SOURCE`. `WARNING`: `SOURCE_LIMITS_OFF` |
+| `CLOCK` | No known instance answered with `CLOCK_SKEW` today or yesterday. The service stores only the day. | `FAILED`: `CLOCK_SKEW`. The clock of the other instance can be the wrong one, because its answer has no signature. |
+| `CAA_RECORD` | The closest record of both hosts names an ACME account for each allowed authority | `WARNING`: `NO_CAA_RECORD`, `CAA_WITHOUT_ACCOUNT`. The second one is also the result when the record allows no authority. |
+| `WEB_APP_PRIVATE` | `/api/v1/instance` isn't on the public address | `WARNING`: `WEB_APP_PUBLIC`. The service doesn't know if it is an opt-in. |
+
+Each check of the network can also be `NOT_CHECKED` with `NO_CONNECTION`, `TIMEOUT`, or `DNS_NOT_OK`, or with the reason of the check that it
+needs.
+
+| Case | Test |
+|---|---|
+| Only an administrator, for each route and each body | `FederationAdminRoutesTest` |
+| No session, and a request of another site, for each route | `BrowserProtectionTest` |
+| The contract with the real services | `RealFederationAdminApiTest` in `services/all-in-one` |
+| The results, the limits, and the fixed target | `SelfTestTest` |
+| Forbidden addresses, certificates, CAA records | `OwnEndpointProbesTest` |
+| The own call: nonce, key, call, time, one use | `OwnCallsTest` |
+| The refusals of a rotation, two starts at the same time, a key file that can't change | `InstanceKeyTest` |
+| A cancellation before each step of a change, a failed change, and a restart after it | `CanceledCallTest` |
+| The port before and after the first account | `FirstAccountTest` |
+
+| For | Note |
+|---|---|
+| Web part of F11 | Show `NOT_CHECKED` and `PRIVATE_ADDRESS` never as a success. Use the reason and not the text of an error. Ask before `finishKeyRotation`: when other instances can't load the new document, all contact stops until they can. |
+| Web part of F11 | Show the mode next to the report. In the mode `OFF`, `SIGNED_CALL` can be `OK`, and the calls of other instances are still rejected. |
+| Web part of F11 | `StartKeyRotation` and the self-test take some seconds. A rotation can end with `CONFLICT`, and the text of the error has the reason for the administrator. |
+| F12 | The settings have no new state in the database. A backup needs nothing more. |
+| F13 | The proxy for port 8484 must set `X-Forwarded-For`, and `FEDERATION_TRUSTED_PROXIES` must have its address. Otherwise `SOURCE_ADDRESS` fails. |
+| F13 | An opt-in for the public web app needs a setting that `federation` can read. Then `WEB_APP_PRIVATE` can be `OK` with it (D-064). |
+| F13 | The container needs a DNS server that answers CAA questions. Otherwise `CAA_RECORD` is `NOT_CHECKED`. |
+
+Security review 2 (F14) looks at these parts of F11:
+
+| Part | Question |
+|---|---|
+| `withAdministrator` | Is each route inside it? `federation` trusts the gateway. |
+| `OwnCalls`, `FederationGuard.start`, `FederationGuard.acceptOwn` | Can another request than the one of the self-test get through while it runs? Does the time of an answer show that a self-test runs? |
+| `OwnEndpointProbes` | The self-test sends one request without a signature to `/api/v1/instance` of each host and four to internal services. Can a wrong DNS record of the own domain use them against a third party? The limit is 5 self-tests in 10 minutes. |
+| `HttpsDocumentLoader.loadBytes` | It has a path as a parameter. Only the self-test calls it. |
+| `CaaRecords` | The JDK reads the answer of the DNS server. The result is one of four values. |
+| `FederationSettings.proxy` | A client in the own network can cause a false `NOT_TRUSTED` for one hour. |
 
 ### F6: the gateway and the HTTP client
 

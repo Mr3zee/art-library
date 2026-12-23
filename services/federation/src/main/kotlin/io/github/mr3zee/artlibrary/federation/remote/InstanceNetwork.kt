@@ -7,8 +7,11 @@ import io.github.mr3zee.artlibrary.common.federation.FederationClients
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.HttpsDocumentLoader
 import io.github.mr3zee.artlibrary.common.federation.OwnAddresses
+import io.github.mr3zee.artlibrary.common.federation.OwnCalls
+import io.github.mr3zee.artlibrary.common.federation.OwnEndpointProbes
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
 import io.github.mr3zee.artlibrary.federation.FederationConfig
+import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import io.opentelemetry.api.OpenTelemetry
 
 /** The contact with the network. A test replaces it. */
@@ -19,6 +22,9 @@ internal interface InstanceNetwork {
     /** Loads the published document of the own domain. */
     suspend fun loadOwnDocument(domain: FederationDomain): DocumentLoad
 
+    /** The connections of the self-test to the own domain and the own [endpoint]. */
+    fun createProbes(domain: FederationDomain, endpoint: PublicEndpoint, signer: RequestSigner, ownCalls: OwnCalls): OwnEndpointProbes
+
     /** @param connections for the visits. The caller closes them. */
     fun createCalls(signer: RequestSigner, connections: InstanceConnections): InstanceCalls
 
@@ -26,11 +32,15 @@ internal interface InstanceNetwork {
     suspend fun refreshOwnAddresses(): Boolean
 }
 
-/** @param ownHosts the own domain and the host of the own endpoint */
+/**
+ * @param ownHosts the own domain and the host of the own endpoint
+ * @param resolverForSelfTest gets `FEDERATION_ALLOW_PRIVATE_ADDRESSES`. Only a test replaces it.
+ */
 internal class PublicNetwork(
     private val config: FederationConfig,
     private val ownHosts: Set<FederationDomain>,
     private val telemetry: OpenTelemetry,
+    private val resolverForSelfTest: (Boolean) -> EndpointResolver = EndpointResolver::forSelfTest,
 ) : InstanceNetwork {
     @Volatile
     private var ownAddresses: OwnAddresses = OwnAddresses.NotKnown
@@ -48,6 +58,15 @@ internal class PublicNetwork(
         require(domain in ownHosts)
         return HttpsDocumentLoader(EndpointResolver.forSelfTest(allowPrivateAddresses = true), config.extraAuthorities)
             .use { it.load(domain) }
+    }
+
+    /** Other than [loadOwnDocument], a private address needs `FEDERATION_ALLOW_PRIVATE_ADDRESSES`: the test says nothing about the outside. */
+    override fun createProbes(domain: FederationDomain, endpoint: PublicEndpoint, signer: RequestSigner, ownCalls: OwnCalls): OwnEndpointProbes {
+        require(domain in ownHosts && endpoint.host in ownHosts)
+        return OwnEndpointProbes(
+            domain, endpoint.host, endpoint.port, resolverForSelfTest(config.allowsPrivateAddresses), config.extraAuthorities, telemetry,
+            signer, ownCalls,
+        )
     }
 
     override fun createCalls(signer: RequestSigner, connections: InstanceConnections) =

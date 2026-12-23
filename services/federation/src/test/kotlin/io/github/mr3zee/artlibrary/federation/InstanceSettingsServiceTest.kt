@@ -64,11 +64,6 @@ class InstanceSettingsServiceTest {
     }
 
     @Test
-    fun selfTestIsNotImplemented() = federationTest(domain = "a.example") {
-        assertStatus(GrpcStatusCode.UNIMPLEMENTED) { settings.runSelfTest(RunSelfTestRequest {}) }
-    }
-
-    @Test
     fun modeAndListsDecideAboutContact() = federationTest(domain = "a.example") {
         assertEquals("a.example" to FederationMode.OPEN, get().let { it.domain to it.mode })
         val ann = person("ann")

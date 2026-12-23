@@ -27,12 +27,28 @@ interface FederationAdminApi {
     /** Off pauses the friendships of the account with other instances. */
     suspend fun setAccountEnabled(accountId: String, enabled: Boolean): List<AccountFederation>
 
-    /** Makes a new key. A second call during a rotation only checks the document of the domain. Needs a domain. */
-    suspend fun rotateKey(): FederationSettings
+    /**
+     * Makes a new key. A second call during a rotation only checks the document of the domain. Needs a domain, and fails with
+     * [ApiErrorCode.CONFLICT] in the mode [FederationMode.OFF].
+     *
+     * @param keyId `InstanceKey.id`. Fails with [ApiErrorCode.CONFLICT] for another one, for example when another call already made a new key.
+     */
+    suspend fun rotateKey(keyId: String): FederationSettings
+
+    /**
+     * Finishes a rotation that waits, without a check of the document. When other instances can't load the document with the new key, all
+     * contact with them stops until they can.
+     *
+     * @param keyId `InstanceKey.nextKeyId`. Fails with [ApiErrorCode.CONFLICT] for another one, or when no rotation waits.
+     */
+    suspend fun finishKeyRotation(keyId: String): FederationSettings
 
     /** @param keyId the key that the administrator saved. Fails with [ApiErrorCode.CONFLICT] for another one. */
     suspend fun confirmKeyBackup(keyId: String): FederationSettings
 
-    /** Takes up to 30 seconds. Needs a domain. */
+    /**
+     * Takes up to 30 seconds. Needs a domain. Fails with [ApiErrorCode.TOO_MANY_REQUESTS] while another self-test runs, and after 5
+     * self-tests in 10 minutes.
+     */
     suspend fun runSelfTest(): SelfTestReport
 }

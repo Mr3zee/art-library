@@ -17,26 +17,36 @@ import kotlinx.coroutines.withTimeout
 
 /** Two real services with TLS, signatures, the document of each domain, and the jobs of the service. Only the addresses are special. */
 internal class TlsInstances(domains: List<String> = listOf("a.example", "b.example")) {
-    private val internet = TestInternet(domains)
+    val internet = TestInternet(domains)
 
     /** The gateway of the instance has the document, and port 8484 is behind a reverse proxy. */
-    inner class Instance(val domain: String, telemetry: OpenTelemetry = OpenTelemetry.noop()) : AutoCloseable {
+    inner class Instance(
+        val domain: String,
+        telemetry: OpenTelemetry = OpenTelemetry.noop(),
+        protocol: String = "h2",
+        library: FakeLibrary = FakeLibrary(),
+        configure: (FederationConfig) -> FederationConfig = { it },
+    ) : AutoCloseable {
         private val app: TestFederation
+
+        /** In place of the document. */
+        @Volatile
+        var otherDocument: String? = null
         private val web = HttpServer.create(InetSocketAddress(LOOPBACK, 0), 0).apply {
             createContext("/.well-known/art-library") { exchange ->
-                val text = runBlocking { app.settings.getInstanceDocument(GetInstanceDocumentRequest {}).document }
+                val text = otherDocument ?: runBlocking { app.settings.getInstanceDocument(GetInstanceDocumentRequest {}).document }
                 exchange.sendResponseHeaders(200, text.length.toLong())
                 exchange.responseBody.use { it.write(text.encodeToByteArray()) }
             }
             start()
         }
-        val site = internet.Site(domain, { web.address.port }, { checkNotNull(app.server.externalPort) })
+        val site = internet.Site(domain, { web.address.port }, { checkNotNull(app.server.externalPort) }, protocol)
         val endpoint get() = site.endpoint
         val service get() = app
 
         init {
-            app = TestFederation(domain, clock = null, telemetry = telemetry, realNetwork = internet.network(telemetry), hasJobs = true) {
-                it.copy(publicEndpoint = site.endpoint)
+            app = TestFederation(domain, clock = null, telemetry = telemetry, realNetwork = internet.network(telemetry), hasJobs = true, library = library) {
+                configure(it.copy(publicEndpoint = site.endpoint))
             }
         }
 

@@ -34,9 +34,16 @@ class RequestSigner internal constructor(
      *   this instance trusts for [destination]
      * @throws FederationCallException when the call fails
      */
-    suspend fun <T> call(destination: FederationDomain, expectedKey: InstancePublicKey, block: suspend () -> T): T {
+    suspend fun <T> call(destination: FederationDomain, expectedKey: InstancePublicKey, block: suspend () -> T): T =
+        call({ held -> signerFor(destination, expectedKey, held) }, block)
+
+    /** One call of this instance itself, for the self-test. [onNonce] runs before the request leaves. */
+    internal suspend fun <T> callOwn(onNonce: (String) -> Unit, block: suspend () -> T): T =
+        call({ held -> signerFor(ownDomain, key().publicKey, held, onNonce) }, block)
+
+    private suspend fun <T> call(signerOf: (HeldAnswer) -> CallSigner, block: suspend () -> T): T {
         val held = HeldAnswer()
-        val signer = OneCallSigner(signerFor(destination, expectedKey, held))
+        val signer = OneCallSigner(signerOf(held))
         try {
             return withContext(signer.asContextElement()) { block() }
         } catch (e: GrpcStatusException) {
@@ -49,9 +56,15 @@ class RequestSigner internal constructor(
         }
     }
 
-    internal fun signerFor(destination: FederationDomain, expectedKey: InstancePublicKey, held: HeldAnswer? = null) = CallSigner { path, message ->
+    internal fun signerFor(
+        destination: FederationDomain,
+        expectedKey: InstancePublicKey,
+        held: HeldAnswer? = null,
+        onNonce: (String) -> Unit = {},
+    ) = CallSigner { path, message ->
         val currentKey = key()
         val nonce = Base64.getEncoder().encodeToString(ByteArray(NONCE_BYTES).also(random::nextBytes))
+        onNonce(nonce)
         val parameters = SignatureParameters(clock.now().epochSecond, nonce, ownDomain, currentKey.publicKey.id)
         val request = RequestSignature.create(currentKey, path, message, destination, parameters)
         val binding = AnswerBinding(ownDomain, destination, path, nonce)

@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.common.federation.Peers
+import io.github.mr3zee.artlibrary.federation.ChangeLock
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockDomain
@@ -16,8 +17,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
 
 /** What the administrator sees about another instance. It has no user, no number, and no time of a contact (P-049, P-052). */
@@ -47,8 +46,7 @@ internal class KnownPeers(
     private val stored = ConcurrentHashMap<FederationDomain, Copy>()
     val strangers = StrangerKeys()
 
-    /** One change of the keys at a time. */
-    private val changes = Mutex()
+    private val changes = ChangeLock()
 
     override fun key(domain: FederationDomain, keyId: String): InstancePublicKey? =
         clock.now().let { now -> (stored[domain]?.keysAt(now) ?: strangers.find(domain, now))?.find(keyId) }

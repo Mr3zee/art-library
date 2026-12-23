@@ -7,7 +7,15 @@ import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.remote.Destination
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
 import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleRequest
+import io.github.mr3zee.artlibrary.friends.v1.FederationMode
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
+import io.github.mr3zee.artlibrary.friends.v1.RuleList
+import io.github.mr3zee.artlibrary.friends.v1.RunSelfTestRequest
+import io.github.mr3zee.artlibrary.friends.v1.SelfTestCheck
+import io.github.mr3zee.artlibrary.friends.v1.SelfTestOutcome
+import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
+import io.github.mr3zee.artlibrary.friends.v1.SetFederationModeRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import kotlin.test.Test
 import kotlin.test.assertContains
@@ -85,6 +93,13 @@ class TelemetryPrivacyTest {
         app.library.beforeCounter = { error("canary failure") }
         assertEquals(RoomClosedReason.OFFLINE, friend.visit(otherFriendId).closed())
         app.library.beforeCounter = {}
+
+        // The actions of the administrator, and the self-test.
+        secrets["rule"] = "canary-rule.example"
+        app.settings.addInstanceRule(AddInstanceRuleRequest { list = RuleList.BLOCK; pattern = "canary-rule.example" })
+        app.settings.setAccountFederation(SetAccountFederationRequest { accountId = me.owner.id; enabled = true })
+        app.settings.setFederationMode(SetFederationModeRequest { mode = FederationMode.OPEN })
+        assertEquals(SelfTestOutcome.OK, app.settings.runSelfTest(RunSelfTestRequest {}).results.single { it.check == SelfTestCheck.SIGNED_CALL }.outcome)
 
         // PostgreSQL puts the values of the row into its error.
         app.execute("ALTER TABLE friendship ADD CONSTRAINT no_canary CHECK (friend_user_name <> 'canary-stranger')")

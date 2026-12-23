@@ -90,11 +90,24 @@ class HttpsDocumentLoader internal constructor(
     override suspend fun load(domain: FederationDomain): DocumentLoad =
         withTimeoutOrNull(time) { loadWithoutLimit(domain) } ?: DocumentLoad.Failed(DocumentLoad.Problem.TIMEOUT)
 
-    private suspend fun loadWithoutLimit(domain: FederationDomain): DocumentLoad {
+    private suspend fun loadWithoutLimit(domain: FederationDomain): DocumentLoad =
+        // The check of many keys needs some milliseconds, so it doesn't run on the threads of the connections.
+        when (val answer = getFirst(domain, "/.well-known/art-library")) {
+            is Answer.Problem -> DocumentLoad.Failed(answer.problem)
+            is Answer.Content -> withContext(Dispatchers.Default) { InstanceDocument.parse(answer.bytes, domain) }
+                ?.let(DocumentLoad::Loaded) ?: DocumentLoad.Failed(DocumentLoad.Problem.CONTENT)
+        }
+
+    /** Reads another small file of the own host with the same limits, for the self-test. */
+    internal suspend fun loadBytes(host: FederationDomain, path: String): Answer =
+        withTimeoutOrNull(time) { getFirst(host, path) } ?: Answer.Problem(DocumentLoad.Problem.TIMEOUT)
+
+    /** Returns the answer of the first address with a connection. */
+    private suspend fun getFirst(domain: FederationDomain, path: String): Answer {
         val addresses = try {
             endpoints.resolve(domain, port)
         } catch (e: EndpointException) {
-            return DocumentLoad.Failed(
+            return Answer.Problem(
                 when (e.problem) {
                     EndpointException.Problem.NO_ADDRESS -> DocumentLoad.Problem.NO_ADDRESS
                     EndpointException.Problem.TOO_MANY_ADDRESSES -> DocumentLoad.Problem.TOO_MANY_ADDRESSES
@@ -104,23 +117,17 @@ class HttpsDocumentLoader internal constructor(
             )
         }
         for (endpoint in addresses) {
-            val answer = try {
-                get(endpoint)
+            return try {
+                get(endpoint, path)
             } catch (_: IOException) {
                 continue
             }
-            // The check of many keys needs some milliseconds, so it doesn't run on the threads of the connections.
-            return when (answer) {
-                is Answer.Problem -> DocumentLoad.Failed(answer.problem)
-                is Answer.Content -> withContext(Dispatchers.Default) { InstanceDocument.parse(answer.bytes, domain) }
-                    ?.let(DocumentLoad::Loaded) ?: DocumentLoad.Failed(DocumentLoad.Problem.CONTENT)
-            }
         }
-        return DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION)
+        return Answer.Problem(DocumentLoad.Problem.CONNECTION)
     }
 
     /** @throws IOException when the next address can still work */
-    private suspend fun get(endpoint: FederationEndpoint): Answer {
+    private suspend fun get(endpoint: FederationEndpoint, path: String): Answer {
         val result = CompletableDeferred<Answer>()
         val connection = Bootstrap().group(threads).channel(NioSocketChannel::class.java)
             .option(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
@@ -134,7 +141,7 @@ class HttpsDocumentLoader internal constructor(
                             io.grpc.netty.shaded.io.netty.handler.ssl.SslHandler(engine),
                             HttpClientCodec(MAX_LINE, MAX_HEADERS, MAX_CHUNK),
                             HttpObjectAggregator(InstanceDocument.MAX_BYTES),
-                            Exchange(endpoint, result),
+                            Exchange(endpoint, path, result),
                         )
                     }
                 },
@@ -153,20 +160,23 @@ class HttpsDocumentLoader internal constructor(
         threads.shutdownGracefully(0, 1, TimeUnit.SECONDS)
     }
 
-    private sealed interface Answer {
+    internal sealed interface Answer {
         class Content(val bytes: ByteArray) : Answer
         class Problem(val problem: DocumentLoad.Problem) : Answer
     }
 
-    private class Exchange(private val endpoint: FederationEndpoint, private val result: CompletableDeferred<Answer>) :
-        SimpleChannelInboundHandler<FullHttpResponse>() {
+    private class Exchange(
+        private val endpoint: FederationEndpoint,
+        private val path: String,
+        private val result: CompletableDeferred<Answer>,
+    ) : SimpleChannelInboundHandler<FullHttpResponse>() {
         private var isConnected = false
 
         /** The request leaves only after the check of the certificate. */
         override fun userEventTriggered(context: ChannelHandlerContext, event: Any) {
             if (event is SslHandshakeCompletionEvent && event.isSuccess) {
                 isConnected = true
-                val request = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, "/.well-known/art-library")
+                val request = DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, path)
                 val host = if (endpoint.port == HTTPS_PORT) endpoint.host else "${endpoint.host}:${endpoint.port}"
                 request.headers().set(HttpHeaderNames.HOST, host)
                     .set(HttpHeaderNames.CONNECTION, HttpHeaderValues.CLOSE)

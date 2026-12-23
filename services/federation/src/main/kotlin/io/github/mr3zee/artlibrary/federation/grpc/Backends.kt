@@ -48,7 +48,8 @@ internal suspend fun <T : Any> findInBackend(timeLimit: Duration = CALL_TIME_LIM
     if (e.status.statusCode == GrpcStatusCode.NOT_FOUND) null else throw e
 }
 
-internal class LibraryAccounts(private val accounts: AccountService) : AccountDirectory {
+/** @param onFound runs for each account that exists */
+internal class LibraryAccounts(private val accounts: AccountService, private val onFound: () -> Unit) : AccountDirectory {
     override suspend fun byId(id: Uuid) = find(FindAccountRequest { key = FindAccountRequest.Key.AccountId(id.toString()) })
 
     override suspend fun byUserName(userName: String) =
@@ -56,6 +57,7 @@ internal class LibraryAccounts(private val accounts: AccountService) : AccountDi
 
     private suspend fun find(request: FindAccountRequest): LocalAccount? {
         val account = findInBackend { accounts.findAccount(request) }?.account ?: return null
+        onFound()
         return LocalAccount(Uuid.parse(account.id), account.userName, shownName(account.displayName, account.userName))
     }
 }

@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.domain.DomainPattern
 import io.github.mr3zee.artlibrary.domain.Validation
 import io.github.mr3zee.artlibrary.federation.AccountRuleTable
+import io.github.mr3zee.artlibrary.federation.ChangeLock
 import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.InstanceTable
 import io.github.mr3zee.artlibrary.federation.PeerRuleTable
@@ -14,8 +15,6 @@ import io.github.mr3zee.artlibrary.federation.notFound
 import io.github.mr3zee.artlibrary.federation.orInvalid
 import io.github.mr3zee.artlibrary.federation.parseId
 import kotlin.uuid.Uuid
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
@@ -24,6 +23,7 @@ import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import org.slf4j.LoggerFactory
 
 enum class FederationMode { OFF, OPEN, ALLOWLIST }
 
@@ -62,22 +62,40 @@ internal class Instance private constructor(
     @Volatile
     private var copy = state
 
-    /** One change at a time, so the copy never goes back to an older state. */
-    private val changes = Mutex()
+    /** The copy never goes back to an older state. */
+    private val changes = ChangeLock()
+
+    /** A change failed. The database can have it, for example when the connection broke during the commit. */
+    @Volatile
+    private var isUnclear = false
 
     /** Answers from memory. */
     fun allows(other: String): Boolean = copy.allows(other)
 
     private suspend fun change(block: JdbcTransaction.() -> InstanceState): InstanceState =
-        changes.withLock { database.write(block).also { copy = it } }
+        changes.withLock {
+            isUnclear = true
+            database.write(block).also(::use)
+        }
 
-    suspend fun state(): InstanceState = database.query { readState() }
+    /** It also becomes the copy, so the calls of other instances always follow the state that the administrator sees. */
+    suspend fun state(): InstanceState = changes.withLock { database.query { readState() }.also(::use) }
+
+    private fun use(state: InstanceState) {
+        copy = state
+        isUnclear = false
+    }
+
+    /** Loads the state again after a change with an unclear end. */
+    suspend fun repair() {
+        if (isUnclear) state()
+    }
 
     suspend fun setMode(mode: FederationMode): InstanceState = change {
         if (mode != FederationMode.OFF) requireDomain()
         InstanceTable.update { it[InstanceTable.mode] = mode }
         readState()
-    }
+    }.also { log.info("The administrator set the federation mode of this instance to {}.", mode) }
 
     suspend fun addRule(list: RuleList, patternText: String): InstanceState {
         val pattern = DomainPattern.parse(patternText).orInvalid()
@@ -141,6 +159,7 @@ internal class Instance private constructor(
 
     companion object {
         private const val MAX_RULES = 10_000
+        private val log = LoggerFactory.getLogger(Instance::class.java)
 
         /** @throws StartupException when the database has another domain */
         suspend fun open(database: ServiceDatabase, domain: String?, firstMode: FederationMode): Instance = database.write {

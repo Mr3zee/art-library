@@ -19,6 +19,7 @@ dependencies {
     testImplementation(testFixtures(projects.services.common))
     testImplementation(projects.services.library)
     testImplementation(libs.flyway.core)
+    testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.logback.classic)
     testImplementation(libs.opentelemetry.sdk.testing)
 }

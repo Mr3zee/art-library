@@ -24,8 +24,8 @@ class BrowserProtectionTest {
     @Test
     fun findsAllRoutes() {
         // The number of rows in the HTTP tables of `docs/architecture.md`, the document of the instance, and the two health
-        // routes. The routes of the administrator for the federation don't exist yet.
-        assertEquals(54, routes.size, routes.joinToString("\n"))
+        // routes.
+        assertEquals(64, routes.size, routes.joinToString("\n"))
         assertEquals(emptySet(), open - routes.toSet())
     }
 

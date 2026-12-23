@@ -537,8 +537,8 @@ routes. Ktor logs the complete path of a failure after the start of an answer, s
 
 ### Federation settings
 
-All these routes need the session of an administrator. Another account gets 403 `FORBIDDEN`. The types are in
-`api.federation`. The routes exist in the contract only, until F11.
+All these routes need the session of an administrator. Another account gets 403 `FORBIDDEN` with the same text for each route and
+each body. The types are in `api.federation`.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
@@ -548,11 +548,16 @@ All these routes need the session of an administrator. Another account gets 403 
 | `DELETE /admin/federation/rules/{ruleId}` | | `FederationSettings` | 404 `NOT_FOUND` |
 | `GET /admin/federation/accounts` | | `AccountFederationList` | |
 | `PUT /admin/federation/accounts/{accountId}` | `SetAccountFederationRequest` | `AccountFederationList` | 404 `NOT_FOUND` |
-| `POST /admin/federation/key/rotation` | | `FederationSettings` | 409 `CONFLICT` (no domain, the mode `OFF`, or the published document doesn't have the current key) |
-| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
-| `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` |
+| `POST /admin/federation/key/rotation` | `StartKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, the mode `OFF`, `keyId` isn't the current key, the published document doesn't have the current key, or the key file doesn't have it) |
+| `POST /admin/federation/key/rotation/finish` | `FinishKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, no rotation waits, or another key) |
+| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, another key, or the key file doesn't have the current key) |
+| `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` (another one runs, or 5 started in 10 minutes) |
 
-The self-test needs its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`.
+- `StartKeyRotationRequest.keyId` is the current key that the administrator sees. So a second click makes no second key.
+- The self-test has its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`. It has no
+  parameter for a target.
+- `FederationSettings.proxy` comes from the gateway: what it saw in the last hour about the reverse proxy in front of the web app.
+- `federation` doesn't know the roles. Only `withAdministrator` in the gateway checks them.
 
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 

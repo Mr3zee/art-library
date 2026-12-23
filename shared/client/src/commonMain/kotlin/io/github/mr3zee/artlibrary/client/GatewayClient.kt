@@ -32,7 +32,7 @@ class GatewayClient(baseUrl: String, engine: HttpClientEngine? = null) : Gateway
     override val friends: FriendsApi = HttpFriendsApi(http)
     override val visits: VisitApi = HttpVisitApi(http)
     override val sharing: SharingApi = HttpSharingApi(http)
-    override val federation: FederationAdminApi = HttpFederationAdminApi
+    override val federation: FederationAdminApi = HttpFederationAdminApi(http)
 
     override fun close() {
         http.close()
