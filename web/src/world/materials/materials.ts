@@ -70,12 +70,15 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
   const all = {
     wood: wood(),
     shelfWood: { bookcase: wood(shelves.bookcase), cart: wood(shelves.cart) },
+    /** The desk is near to the reader, so its relief is softer. */
+    deskWood: Object.assign(wood(), { normalScale: new Vector2(0.45, 0.45) }),
     brass: brass(),
     darkBrass: createSolidMaterial({ color: tokens['color.brass.dark'], metalness: tokens['material.tarnish.metalness'], roughness: tokens['material.tarnish.roughness'] }),
     shelfBrass: brass(shelves.bookcase),
     label: paper(shelves.bookcase),
     tag: paper(),
     drawerLabel: paper(),
+    deskLabel: paper(),
     counter: paper(),
     cartCounter: paper(),
     sign: paper(),

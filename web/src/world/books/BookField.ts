@@ -162,6 +162,16 @@ export class BookField {
     this.mount()
   }
 
+  /** All books are out of the view, and they belong to a reader who left. */
+  forget() {
+    for (const actor of [...this.actors.values()]) this.remove(actor)
+    this.boards.set({ bookcase: [], cart: [] }, this.boards.openings)
+    this.hasBooks = false
+    this.heldId = this.awayId = this.hoveredId = this.focusedId = null
+    this.giving = null
+    this.mount()
+  }
+
   /** Gives a book its new place. Returns `true` when the book must leave its board for it. */
   private follow(actor: Actor, place: Place, wasHeld: boolean, hasOtherShelves: boolean): boolean {
     const old = actor.place

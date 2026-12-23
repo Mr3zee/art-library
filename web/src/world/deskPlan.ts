@@ -13,7 +13,7 @@ export const DESK = {
   /** The part of a raised card that stays in the slot. */
   inSlot: 4,
   /** The front board of the drawer, and how far the drawer comes out. */
-  drawer: { width: 330, top: -14, bottom: -53, travel: 162, back: 30 },
+  drawer: { width: 330, top: -12.8, bottom: -53, travel: 162, back: 30 },
   /** The printed card that stands at the back of the drawer. */
   list: { x: 1, width: 306, height: 31, z: 40, bottom: -48.4 },
 } as const

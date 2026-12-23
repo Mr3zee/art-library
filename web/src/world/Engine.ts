@@ -11,6 +11,7 @@ import { PulledBook } from './books/PulledBook.ts'
 import { SpineAtlas } from './books/SpineAtlas.ts'
 import { forgetWidths } from './books/spineLayout.ts'
 import { CameraRig } from './CameraRig.ts'
+import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
 import type { Framing } from './framing.ts'
 import { createMaterials } from './materials/materials.ts'
 import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
@@ -21,7 +22,7 @@ import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
-import { Motor } from './springs.ts'
+import { Motor, Spring } from './springs.ts'
 import { Travel } from './Travel.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
@@ -73,6 +74,14 @@ export class Engine {
   readonly travels: Record<Area, Travel>
   private readonly root = new Group()
   private readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
+  /** Empty boards above the first shelf. They are in the view while nobody is signed in. */
+  private readonly spares: Mesh[] = []
+  /** 0: the shelves of the reader are in the case. 1: they are above it, and the case has empty boards. */
+  private readonly absence = new Spring(0, 0.0006, { duration: tokens['motion.shelf'].duration * 1.8, bounce: 0 })
+  /** The books on the shelves belong to a reader who left. */
+  private isStale = false
+  private deskPlan: DeskPlan | null = null
+  private deskView: DeskView = 'library'
   private readonly focusLine: Mesh
   private readonly veil: Mesh
   private readonly geometries = new Set<BufferGeometry>()
@@ -129,6 +138,7 @@ export class Engine {
     this.field.onChange = changed
     this.pulled.onChange = changed
     this.rig.onMove = () => {
+      this.placeDesk()
       this.pulled.place()
       this.papers.place()
       this.stamp.place()
@@ -159,6 +169,7 @@ export class Engine {
       }
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
+    this.objects.desk.project = (x, y, z) => this.project(x, y, z)
     for (const body of this.bodies) {
       body.onMove = changed
       ;(body.area ? this.contents[body.area] : this.root).add(body.group)
@@ -211,10 +222,22 @@ export class Engine {
     this.add(cart.wood, materials.wood)
     this.add(cart.brass, materials.brass)
     this.add(cart.rubber, materials.rubber)
+    this.addSpares('bookcase', buildBoards(room, room.visibleRows, tokens).wood, room.visibleRows)
+    this.addSpares('cart', buildCartBoards(room, this.cart.rows, tokens).wood, this.cart.rows)
     const shades = buildFootShades(room, tokens)
     for (const [geometry, material] of [[shades.flat, materials.shade], [shades.round, materials.footShade]] as const) {
       this.add(geometry, material, false).receiveShadow = false
     }
+  }
+
+  /** @param boards the geometry of the boards from the top of the first shelf down */
+  private addSpares(area: Area, boards: BufferGeometry, rows: number) {
+    const spare = this.add(boards, this.materials.shelfWood[area], true, this.contents[area])
+    spare.customDepthMaterial = this.materials.shelfShadow[area]
+    // The board between the spare ones and the first shelf is there two times. The one of the shelf is in front.
+    spare.position.set(0, rows * this.room.row - 0.3, -0.4)
+    spare.visible = false
+    this.spares.push(spare)
   }
 
   /** The boards depend only on their number. */
@@ -296,6 +319,7 @@ export class Engine {
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
+    this.objects.desk.setVeiled(this.veil.visible)
     this.pulled.showText(this.renderer.getPixelRatio())
   }
 
@@ -327,7 +351,67 @@ export class Engine {
 
   /** The window has a new size. Only the camera changes. */
   frame(framing: Framing) {
+    this.deskPlan = planDesk(framing)
+    this.objects.desk.setPlan(this.deskPlan)
     this.rig.frame(framing)
+    this.look(this.deskView, true)
+  }
+
+  /** Looks at the library, at the desk, or into its drawer. */
+  look(view: DeskView, isInstant = this.frames < SHOWN_FRAMES) {
+    const isSame = view === this.deskView
+    this.deskView = view
+    if (!this.deskPlan || (isSame && !isInstant)) return
+    const { above, shift } = this.deskPlan
+    this.rig.look(view === 'library' ? null : this.room.width / 2, above[view] - above.library, view === 'drawer' ? shift : 0, isInstant)
+  }
+
+  /** The desk belongs to the place of the reader, so it is always at the same distance from the camera. */
+  private placeDesk() {
+    if (!this.deskPlan) return
+    const { y, distance } = this.rig.view
+    this.objects.desk.place(y - this.deskPlan.above.library, distance - this.deskPlan.distance)
+    this.placeFocusLine()
+  }
+
+  /**
+   * Nobody is signed in: the shelves travel up and out of the case with their books. For the next reader, they come back
+   * with other books.
+   */
+  setAway(isAway: boolean) {
+    if (this.absence.target > 0 === isAway) return
+    if (isAway) {
+      this.isStale = true
+      // A book in the hand goes to its place first.
+      if (this.view?.heldItemId) this.arrange(Object.create(this.view, { heldItemId: { value: null } }) as BookcaseView)
+      // A case without shelves gets the empty boards from below.
+      if (!this.view) this.absence.jump(2)
+    }
+    this.absence.aim(Number(isAway))
+    if (this.frames < SHOWN_FRAMES) this.absence.jump(this.absence.target)
+    this.motor.start(this.stepAway)
+  }
+
+  private readonly stepAway = (seconds: number): boolean => {
+    const isMoving = this.absence.step(seconds)
+    for (const spare of this.spares) spare.visible = this.absence.value > 0
+    for (const area of AREAS) this.applyScroll(area)
+    if (!isMoving && this.absence.value === 1) this.forgetReader()
+    return isMoving
+  }
+
+  private forgetReader() {
+    if (!this.isStale) return
+    this.isStale = false
+    this.view = null
+    this.plan = { sections: [], ends: [], rows: 0 }
+    this.field.forget()
+    for (const travel of Object.values(this.travels)) travel.jumpTo(0)
+  }
+
+  /** For the tests. */
+  get isAway(): boolean {
+    return this.absence.value > 0
   }
 
   /** Draws a frame now. A canvas with a new size is empty until then. */
@@ -349,6 +433,7 @@ export class Engine {
   }
 
   arrange(view: BookcaseView) {
+    if (view.isLoaded && this.absence.target > 0) this.forgetReader()
     this.view = view
     if (this.density === 0) return
     const { room } = this
@@ -401,9 +486,12 @@ export class Engine {
   }
 
   private applyScroll(area: Area) {
-    const { position, stop } = this.travels[area]
+    const { position: own, stop } = this.travels[area]
+    const away = this.absence.value
+    const position = own * (1 - Math.min(1, away)) - away * this.room.row * (area === 'cart' ? this.cart.rows : this.room.visibleRows)
     this.contents[area].position.y = (area === 'cart' ? this.cart.top : this.room.opening.top) + position
-    this.field.scroll(area, position, stop)
+    // The texts of the books are ready before the shelves come back.
+    this.field.scroll(area, position, this.absence.target === 0 ? stop : null)
     this.keepInFront()
     this.papers.place()
     this.placeFocusLine()

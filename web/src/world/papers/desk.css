@@ -1,0 +1,271 @@
+/* The papers of the front desk. `--u` is one millimeter of the paper. The script moves them with the 3D scene. */
+.desk-paper {
+  top: 0;
+  left: 0;
+  transform-origin: 50% 50%;
+  /* The light of the desk is on these papers also with the lamp off. */
+  will-change: auto;
+}
+
+.desk-paper[inert] {
+  pointer-events: none;
+}
+
+.desk-paper button,
+.desk-paper a {
+  white-space: nowrap;
+}
+
+.desk-paper a:focus-visible {
+  outline: 0.14em solid var(--color-ink-pen);
+  outline-offset: 0.1em;
+}
+
+/* Without the 3D scene, the card is a sheet at the upper edge. */
+.desk-paper[data-plain='true'] {
+  position: relative;
+  z-index: 1;
+  margin: 1em auto;
+  outline: 1px solid var(--color-ink-pencil);
+}
+
+.card-side,
+.card-side > * {
+  height: 100%;
+  margin: 0;
+}
+
+.card-side {
+  animation: card-ink var(--motion-fade) ease-out;
+}
+
+@keyframes card-ink {
+  from {
+    opacity: 0;
+  }
+}
+
+.card-side > * {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 0 calc(var(--u) * 7);
+  /* The printed lines of the card: the first one is 16 mm below the red one. */
+  background: repeating-linear-gradient(to bottom, transparent 0 calc(var(--u) * 15.5), var(--color-paper-rule) calc(var(--u) * 15.5) calc(var(--u) * 16)) 0 calc(var(--u) * 23) / 100% calc(var(--u) * 80) no-repeat;
+  font-size: calc(var(--u) * 7.2);
+}
+
+/* The part above the red line stays visible when the card is in the desk. */
+.reader-card header {
+  display: flex;
+  flex: none;
+  gap: calc(var(--u) * 6);
+  align-items: flex-end;
+  height: calc(var(--u) * 23);
+  margin: 0 calc(var(--u) * -7);
+  padding: 0 calc(var(--u) * 7) calc(var(--u) * 1.6);
+  box-sizing: border-box;
+  border-bottom: calc(var(--u) * 0.7) solid var(--color-paper-margin);
+}
+
+.reader-card header .card-line {
+  flex: 1;
+}
+
+.reader-card h2 {
+  flex: none;
+  margin: 0;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--u) * 8);
+  font-weight: 400;
+  line-height: 1.05;
+  text-align: end;
+}
+
+.reader-card h2 small {
+  display: block;
+  max-width: calc(var(--u) * 70);
+  overflow: hidden;
+  color: var(--color-ink-faded);
+  font-family: var(--font-print);
+  font-size: calc(var(--u) * 7.2);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.card-lines {
+  flex: none;
+}
+
+.card-line {
+  display: flex;
+  gap: calc(var(--u) * 4);
+  align-items: baseline;
+  min-width: 0;
+  height: calc(var(--u) * 16);
+  margin: 0;
+  line-height: calc(var(--u) * 17.5);
+  white-space: nowrap;
+}
+
+.card-line > span {
+  flex: none;
+  color: var(--color-ink-faded);
+}
+
+.card-line[data-problem='true'] > span {
+  color: var(--color-ink-stamp);
+  text-decoration: underline wavy;
+  text-decoration-thickness: from-font;
+  text-underline-offset: 0.25em;
+}
+
+.card-line input,
+.card-line b {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--u) * 12);
+  font-weight: 500;
+  text-overflow: ellipsis;
+}
+
+.card-line input {
+  height: calc(var(--u) * 15);
+  padding: 0;
+  border: none;
+  border-radius: 0;
+  outline-offset: 0;
+  background: none;
+  line-height: calc(var(--u) * 15);
+  caret-color: var(--color-ink-pen);
+}
+
+.paper .card-line input:focus-visible {
+  outline: none;
+  box-shadow: 0 calc(var(--u) * 0.9) 0 var(--color-ink-pen);
+}
+
+/* The browser paints a filled field in its own color. The paper stays visible. */
+.card-line input:autofill {
+  background-clip: text;
+  -webkit-text-fill-color: var(--color-ink-pen);
+}
+
+.card-line b.card-code {
+  flex: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--u) * 9);
+  font-weight: 400;
+  user-select: all;
+}
+
+.card-line .card-stamp {
+  flex: none;
+  padding: 0 calc(var(--u) * 3);
+  border: calc(var(--u) * 0.9) solid var(--color-ink-stamp);
+  border-radius: calc(var(--u) * 1.5);
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--u) * 7.2);
+  font-style: normal;
+  line-height: 1.5;
+  transform: rotate(-3deg);
+}
+
+.card-words {
+  justify-content: space-between;
+}
+
+.card-note {
+  flex: 1;
+  min-height: 0;
+  margin: 0;
+  overflow: hidden;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--u) * 10);
+  line-height: calc(var(--u) * 16);
+}
+
+.card-note[data-problem='true'] {
+  color: var(--color-ink-stamp);
+}
+
+.reader-card footer {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  height: calc(var(--u) * 16);
+  margin-bottom: calc(var(--u) * 5);
+  font-size: calc(var(--u) * 7.8);
+}
+
+.reader-card footer .paper-word:last-child {
+  margin-inline-start: auto;
+}
+
+.card-small {
+  color: var(--color-ink-faded);
+  font-size: calc(var(--u) * 7.2);
+}
+
+.drawer-list {
+  display: grid;
+  grid-template-columns: 32% 40% 28%;
+  box-sizing: border-box;
+  padding: calc(var(--u) * 2.5) calc(var(--u) * 6);
+  font-size: calc(var(--u) * 6.4);
+}
+
+.drawer-list section {
+  min-width: 0;
+}
+
+.drawer-list h3 {
+  margin: 0;
+  color: var(--color-ink-print);
+  font-family: var(--font-typewriter);
+  font-size: calc(var(--u) * 7);
+  font-weight: 400;
+  line-height: calc(var(--u) * 11);
+  white-space: nowrap;
+}
+
+.drawer-list button {
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-print);
+  font-size: inherit;
+  line-height: calc(var(--u) * 12);
+  cursor: pointer;
+}
+
+.drawer-list div {
+  display: flex;
+  gap: calc(var(--u) * 6);
+}
+
+.drawer-list button[data-chosen='true'],
+.drawer-list section:first-child button {
+  color: var(--color-ink-pen);
+}
+
+.drawer-list button[data-chosen='true'] {
+  text-decoration: underline;
+  text-decoration-thickness: 0.12em;
+  text-underline-offset: 0.25em;
+}
+
+.drawer-list .paper-word {
+  padding: 0;
+  font-size: calc(var(--u) * 6.8);
+  line-height: calc(var(--u) * 12);
+}

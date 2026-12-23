@@ -2,7 +2,8 @@ import { createBookcaseViewModel, createSettingsViewModel, createShelvesViewMode
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
-import { setSoundOn, startAudio } from '../sound/player.ts'
+import { chooseReducedMotion } from '../design/reducedMotion.ts'
+import { playSound, setSoundOn, startAudio } from '../sound/player.ts'
 import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
@@ -12,11 +13,15 @@ import { hasWebGl } from './hasWebGl.ts'
 import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
 import { crateFront } from './objects/CrateObject.ts'
+import { planDesk } from './deskPlan.ts'
+import { isDeskItem } from './objects/DeskObject.ts'
 import { hangDuster, putDuster } from './objects/DusterObject.ts'
 import { describeItems, updateBodies } from './objects/index.ts'
 import type { GivenBook, RoomState } from './objects/RoomObject.ts'
 import { Page, type PageHandle } from './Page.tsx'
+import { DrawerList } from './papers/DrawerList.tsx'
 import { LabelEditor } from './papers/LabelEditor.tsx'
+import { ReaderCard } from './papers/ReaderCard.tsx'
 import { placeOnWindow, slipRect } from './papers/slipRect.ts'
 import { UndoSlip } from './papers/UndoSlip.tsx'
 import { useSlip } from './useSlip.ts'
@@ -25,6 +30,7 @@ import { createRoom } from './room.ts'
 import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
 import { useBookNews } from './useBookNews.ts'
+import { useDesk } from './useDesk.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
 import { useLabels } from './useLabels.ts'
@@ -32,6 +38,7 @@ import { useNightPicture } from './useNightPicture.ts'
 import { useNotices } from './useNotices.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
+import { useSession } from './useSession.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
 import './world.css'
 
@@ -53,6 +60,21 @@ export default function World() {
   const [undo, undoModel] = useViewModel(createUndo)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
+  const { card, cardModel, desk } = useDesk({
+    onHome: (item) => {
+      // The mirror is active again after the next render.
+      requestAnimationFrame(() => {
+        focus.focusItem(item)
+      })
+    },
+    toggleSound: () => {
+      settingsModel.toggleSound()
+      if (!settings.isSoundOn) void setSoundOn(true).then(() => {
+        playSound('bell')
+      })
+    },
+  })
+  const { isOut } = desk
   const [canDraw] = useState(hasWebGl)
   const [isLost, setIsLost] = useState(false)
   const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
@@ -97,6 +119,16 @@ export default function World() {
   useLayoutEffect(() => {
     if (isReady) engine?.arrange(view)
   }, [engine, isReady, view])
+  // The shelves leave after the open book is back on them.
+  const isBookOut = shown !== null
+  useLayoutEffect(() => {
+    if (isOut && !isBookOut) engine?.setAway(true)
+    else if (!isOut && isReady) engine?.setAway(false)
+  }, [engine, isOut, isBookOut, isReady])
+  useLayoutEffect(() => {
+    engine?.look(desk.view)
+  }, [engine, desk.view])
+  useSession({ card, cardModel, failure: view.failure ?? null, announce, onSignedIn: focus.focusRoom })
   const { onReturned, onLanded, onLabelClosed } = useLatest({
     onLabelClosed: (item: string) => {
       // The item of a new shelf comes with the next render.
@@ -126,6 +158,7 @@ export default function World() {
   }, [engine, onReturned, onLanded, setIsReading])
 
   useEffect(startAudio, [])
+  useLayoutEffect(() => chooseReducedMotion({ REDUCED: true, FULL: false }[settings.motion] ?? null), [settings.motion])
   useEffect(() => {
     void setSoundOn(settings.isSoundOn)
   }, [settings.isSoundOn])
@@ -138,9 +171,10 @@ export default function World() {
   }, [engine])
   const [given, setGiven] = useState<GivenBook | null>(null)
   const state: RoomState = {
-    engine, view, model, settings, settingsModel, shelves, labelActions, undo, undoModel, given: undo.slip?.removed === 'BOOK' ? given : null, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+    engine, view, model, settings, settingsModel, shelves, labelActions, undo, undoModel, given: undo.slip?.removed === 'BOOK' ? given : null, desk, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
-  const items = describeItems(state)
+  const isAtDesk = desk.view !== 'library'
+  const items = describeItems(state).filter((item) => !isAtDesk || isDeskItem(item.name))
   useLayoutEffect(() => {
     engine?.setItems(items)
   })
@@ -160,7 +194,8 @@ export default function World() {
   const { isDusterInHand } = view
   const isHeld = !!view.heldItemId
   const isBusy = shown !== null || isDusterInHand || isHeld
-  const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld }, {
+  const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld, isAtDesk }, {
+    leaveDesk: desk.leave,
     open: openBook.open,
     closeBook,
     pickUp: (itemId) => {
@@ -190,7 +225,10 @@ export default function World() {
   }, [engine, pointer, view])
 
   const escape = (): boolean => {
-    if (shelves.draft && !shown) shelvesModel.cancelLabel()
+    if (isAtDesk) {
+      if (!desk.isDrawerOpen && card.form && !isOut) cardModel.closeForm()
+      else desk.leave()
+    } else if (shelves.draft && !shown) shelvesModel.cancelLabel()
     else if (shown) closeBook(true)
     else if (isHeld) {
       pointer?.cancel()
@@ -220,7 +258,7 @@ export default function World() {
   }
   useKeys((key) => {
     if (key === 'Escape') return escape()
-    if (shown) return false
+    if (shown || isAtDesk) return false
     // The pointer carries its book itself. The page keys then move the boards under it.
     if (isHeld && !pointer?.isDragging) {
       carries[key]?.()
@@ -239,6 +277,7 @@ export default function World() {
     crate: hasScene ? placeOnWindow(framing, front.box, front.z) : null,
     canPan: framing.stops.length > 1,
   }
+  const deskPlan = planDesk(framing)
   const spread = shown && hasScene ? spreadOf(shown, screen.width, screen.height) : null
   if (spread && shown) slipPlace.bookRight = spread.x + pagesOf(shown).width * spread.scale
   return (
@@ -263,6 +302,8 @@ export default function World() {
         tabStops={focus.tabStops}
         isInert={shown !== null}
         isVisible={!hasScene}
+        isAtDesk={isAtDesk}
+        isClosed={isOut}
         awayId={shown?.itemId ?? null}
         onOpen={(itemId) => {
           if (!isBusy) openBook.open(itemId)
@@ -281,6 +322,8 @@ export default function World() {
           engine?.focusItem(name)
         }}
       />
+      <ReaderCard engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
+      <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
       {shownView && shown && (
         <Page
           key={shown.itemId}

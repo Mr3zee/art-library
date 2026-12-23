@@ -22,6 +22,9 @@ export interface PointerActions {
   isReading: () => boolean
   isDusterInHand: () => boolean
   isHeld: () => boolean
+  /** The reader looks at the front desk. The room behind it doesn't react. */
+  isAtDesk: () => boolean
+  leaveDesk: () => void
   open: (itemId: string) => void
   closeBook: () => void
   pickUp: (itemId: string) => void
@@ -139,6 +142,11 @@ export class PointerControl {
     return this.engine.pick(x / this.width, y / this.height)
   }
 
+  private pickHere(): Target | null {
+    const target = this.pick(this.x, this.y)
+    return this.actions.isAtDesk() && target?.kind === 'book' ? null : target
+  }
+
   /** The point of the room at the depth `z` under the pointer. */
   private pointAt(z: number): GrabPoint {
     return this.engine.pointAt(this.x / this.width, this.y / this.height, z)
@@ -171,7 +179,7 @@ export class PointerControl {
       this.setCursor('pointer')
       return
     }
-    const target = this.actions.isHeld() ? null : this.pick(this.x, this.y)
+    const target = this.actions.isHeld() ? null : this.pickHere()
     const key = target ? (target.kind === 'book' ? target.place.book.itemId : target.item.name) : ''
     if (key === this.hoveredKey) return
     this.hoveredKey = key
@@ -218,7 +226,11 @@ export class PointerControl {
       this.actions.closeBook()
       return
     }
-    const target = this.pick(this.x, this.y)
+    const target = this.pickHere()
+    if (this.actions.isAtDesk() && !target) {
+      this.actions.leaveDesk()
+      return
+    }
     if (this.actions.isDusterInHand()) {
       if (target?.kind === 'item' && isForDuster(target.item)) target.item.use()
       else this.actions.putDuster(this.pointAt(0))
@@ -291,7 +303,7 @@ export class PointerControl {
       this.scrollWithFinger(press)
       return
     }
-    if (Math.hypot(this.x - press.startX, this.y - press.startY) <= DRAG_PX) return
+    if (Math.hypot(this.x - press.startX, this.y - press.startY) <= DRAG_PX || this.actions.isAtDesk()) return
     clearTimeout(press.timer)
     if (press.isTouch) {
       const isSideways = this.engine.rig.canPan && Math.abs(this.x - press.startX) > Math.abs(this.y - press.startY)
@@ -480,7 +492,7 @@ export class PointerControl {
     if (event.ctrlKey) return
     event.preventDefault()
     // A book in the hand of the keyboard stays in the view, so the boards wait until it has a place.
-    if (this.actions.isReading() || (this.actions.isHeld() && !this.isDragging)) return
+    if (this.actions.isReading() || this.actions.isAtDesk() || (this.actions.isHeld() && !this.isDragging)) return
     const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE ? LINE_PX : event.deltaMode === WheelEvent.DOM_DELTA_PAGE ? this.height * 0.8 : 1
     const [x, y] = event.shiftKey && event.deltaX === 0 ? [event.deltaY, 0] : [event.deltaX, event.deltaY]
     if (this.engine.rig.canPan && Math.abs(x) > Math.abs(y)) this.engine.rig.panBy((x * unit) / this.scale)

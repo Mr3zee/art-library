@@ -6,6 +6,7 @@ import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import type { Motor } from '../springs.ts'
 import type { Travel } from '../Travel.ts'
+import type { DeskControls } from '../useDesk.ts'
 import type { CartPlan } from './furniture.ts'
 
 /** The place where an item reacts to the pointer, in millimeters of the room. The focus draws a line of light around it. */
@@ -64,6 +65,7 @@ export interface RoomState {
   undoModel: UndoViewModel
   /** The book in the crate, while the user can take it back. */
   given: GivenBook | null
+  desk: DeskControls
   /** The library and the fonts are there. */
   isReady: boolean
   /** The book that had the focus last. */
