@@ -713,14 +713,15 @@ export class BookField {
     this.wake(actor)
   }
 
-  /** The back of the head comes up when a book tips, and it would go into a higher book that leans over it. */
+  /** The back of the head comes up when a book tips. It would go into the book that it leans on, or into a higher one that leans over it. */
   private limitTip(actor: Actor) {
     actor.tipLimit = Infinity
     for (const step of [1, -1]) {
       const other = this.neighborOf(actor, step)
-      const lean = other?.mode === 'shelf' ? other.lean.target * step : 0
-      if (!other || lean <= 0 || other.place.book.heightMm * Math.cos(lean) < actor.place.book.heightMm) continue
-      actor.tipLimit = Math.asin(Math.min(1, TIP_SLACK_MM / (actor.width * Math.tan(lean))))
+      if (other?.mode !== 'shelf') continue
+      const isOver = other.place.book.heightMm * Math.cos(other.lean.target) >= actor.place.book.heightMm
+      const lean = Math.max(-actor.lean.target * step, isOver ? other.lean.target * step : 0)
+      if (lean > 0) actor.tipLimit = Math.min(actor.tipLimit, Math.asin(Math.min(1, TIP_SLACK_MM / (actor.width * Math.tan(lean)))))
     }
   }
 
