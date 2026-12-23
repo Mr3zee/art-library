@@ -176,9 +176,9 @@ is_running || { echo 'The stopped backup did not start the services again.' >&2;
 compose up --detach --wait --wait-timeout 180 --no-build "$service"
 sign_in
 get --request POST "$api/friends/invites" > /dev/null
-# The routes make no link for the own account, and the instance has only one.
+# An open password link for each account. The restore must delete them.
 compose exec -T postgres psql --quiet --username postgres --dbname library --set ON_ERROR_STOP=1 --command \
-  "INSERT INTO password_link SELECT id, sha256('code'), now() + interval '1 day' FROM account"
+  "INSERT INTO password_link SELECT id, sha256(id::text::bytea), now() + interval '1 day' FROM account"
 expect_status 0 backup "$directory/backup"
 expect_text 'The backup is complete'
 [ -s "$directory/backup/keys/instance.key" ] || { echo 'The backup has no key.' >&2; exit 1; }
