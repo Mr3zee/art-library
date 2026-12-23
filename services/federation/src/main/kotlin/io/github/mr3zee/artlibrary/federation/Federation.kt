@@ -192,6 +192,9 @@ internal class InstanceContact private constructor(
     private var server: GrpcServer? = null
     val port: Int? get() = server?.port
 
+    /** The next visit connects again. */
+    fun closeConnections() = connections.closeAll()
+
     /** Opens the port for other instances. It has only the services of `artlibrary.federation.v1`. */
     fun start(config: FederationConfig, telemetry: OpenTelemetry): AutoCloseable {
         val server = federationServer(

@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import java.net.InetSocketAddress
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
@@ -43,7 +44,16 @@ internal class TlsInstances(private val domains: List<String> = listOf("a.exampl
             start()
         }
         private val documents = TestTlsProxy(certificates.getValue(domain), "http/1.1") { web.address.port }
-        private val calls = TestTlsProxy(certificates.getValue(domain), "h2") { checkNotNull(app.server.externalPort) }
+        /** The number of connections of other instances. */
+        val connections = AtomicInteger()
+
+        /** The port of a server that answers in place of the service. */
+        @Volatile
+        var otherPort: Int? = null
+        private val calls = TestTlsProxy(certificates.getValue(domain), "h2") {
+            connections.incrementAndGet()
+            otherPort ?: checkNotNull(app.server.externalPort)
+        }
         val documentPort get() = documents.port
         val endpoint = PublicEndpoint(domain("books.$domain"), calls.port)
         val service get() = app

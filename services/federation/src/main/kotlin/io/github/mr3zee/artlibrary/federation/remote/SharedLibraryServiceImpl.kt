@@ -88,6 +88,9 @@ internal class SharedLibraryServiceImpl(
     private val memory: VisitMemory,
     private val limits: ReadLimits = ReadLimits(),
 ) : SharedLibraryService {
+    /** The memory of all rooms that are on their way. */
+    val heldMemoryMib: Int get() = memory.usedMib
+
     override fun readSharedLibrary(message: ReadSharedLibraryRequest): Flow<ReadSharedLibraryResponse> =
         readLibrary(VerifiedCaller.current().toCaller(), message)
 

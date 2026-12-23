@@ -1,0 +1,224 @@
+package io.github.mr3zee.artlibrary.federation
+
+import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoadScheduler
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoader
+import io.github.mr3zee.artlibrary.common.federation.FederationServerConfiguration
+import io.github.mr3zee.artlibrary.common.federation.Frame
+import io.github.mr3zee.artlibrary.common.federation.FrameProxy
+import io.github.mr3zee.artlibrary.common.federation.federationServer
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
+import io.github.mr3zee.artlibrary.federation.v1.SharedItemReads
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
+import io.github.mr3zee.artlibrary.federation.v1.SharedRead
+import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.FriendCondition as ProtoFriendCondition
+import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
+import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.opentelemetry.api.OpenTelemetry
+import java.io.IOException
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.io.bytestring.ByteString
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.registerService
+import org.junit.jupiter.api.Tag
+
+/** Visits between two real services over TLS with real signatures. */
+class TlsVisitTest {
+    private val instances = TlsInstances()
+
+    private class Visit(val a: TlsInstances.Instance, val b: TlsInstances.Instance, val ann: Person, val kim: Person, val friendId: String) {
+        suspend fun visit(version: ByteString? = null) = ann.visit(friendId, version)
+        suspend fun cover(item: String) = ann.cover(friendId, item)
+        fun rows() = a.service.select("SELECT to_jsonb(t) FROM friendship t") { it.getString(1) }
+    }
+
+    private fun test(block: suspend Visit.() -> Unit) = instances.Instance("a.example").use { a ->
+        instances.Instance("b.example").use { b ->
+            runBlocking {
+                val ann = a.service.person("ann")
+                val kim = b.service.person("kim")
+                b.service.catalog.image = testImage()
+                val ticket = kim.createInvite().ticket
+                ann.send("kim@b.example", ticket.code, ticket.keyId)
+                for (person in listOf(ann, kim)) person.waitFor { it.friends.singleOrNull()?.condition == ProtoFriendCondition.OPEN }
+                Visit(a, b, ann, kim, ann.friendId("kim")).block()
+            }
+        }
+    }
+
+    /** A text that the compression can't make small. */
+    private fun largeBook(seed: Int) = Random(seed).let { random ->
+        FakeBook(reviews = List(60) { String(CharArray(10_000) { random.nextInt(0x4E00, 0x9000).toChar() }) })
+    }
+
+    @Test
+    fun visitsAFriendOverTheNetwork() = test {
+        val book = FakeBook(rating = 4)
+        kim.owner.setBooks { listOf(book, largeBook(1), largeBook(2), FakeBook(isHidden = true)) }
+        val room = visit()
+        assertEquals(3, room.items().size)
+        assertTrue(visit(room.header().version).header().unchanged)
+        // The covers and the visits use one connection.
+        val before = b.connections.get()
+        coroutineScope { List(20) { async { cover(book.id) } }.awaitAll() }.forEach { assertTrue(it.size > 1) }
+        assertTrue(b.connections.get() - before <= 1, "${b.connections.get() - before}")
+
+        // After a restart of the way to the other instance, the next visit connects again.
+        kim.block("ann@a.example")
+        ann.waitFor { it.friends.isEmpty() }
+        assertEquals(RoomClosedReason.NOT_FRIENDS, visit().closed())
+    }
+
+    /** Somebody with a false certificate, or the reverse proxy, changes the answer. */
+    @Test
+    fun aChangedAnswerShowsNothingAndChangesNothing() = test {
+        kim.owner.setBooks { listOf(largeBook(1), largeBook(2)) }
+        val book = kim.owner.books.first().id
+        val rows = rows()
+        val changes = mapOf<String, (Frame) -> List<Frame>>(
+            "changed byte" to { frame -> listOf(frame.with(payload = frame.payload.copyOf().also { it[it.size / 2]++ })) },
+            "removed frame" to { emptyList() },
+            "frame two times" to { frame -> listOf(frame, frame) },
+            "cut connection" to { throw IOException("The test ends the connection.") },
+        )
+        for ((name, change) in changes) {
+            val changed = AtomicInteger()
+            val proxy = FrameProxy(checkNotNull(b.service.server.externalPort), changeAnswer = { frame ->
+                // The empty frames and the small ones of the start arrive without a change.
+                if (frame.type != Frame.DATA || frame.payload.size < 1_000) listOf(frame)
+                else change(frame).also { changed.incrementAndGet() }
+            })
+            proxy.use {
+                b.otherPort = it.port
+                a.service.contact.closeConnections()
+                assertEquals(RoomClosedReason.OFFLINE, visit().single().let { part -> listOf(part).closed() }, name)
+                assertStatus(GrpcStatusCode.UNAVAILABLE) { cover(book) }
+                assertTrue(changed.get() > 0 || name == "cut connection", name)
+            }
+        }
+        b.otherPort = null
+        a.service.contact.closeConnections()
+        assertEquals(rows, rows())
+        assertEquals(2, visit().items().size)
+    }
+
+    /** A server with the key of Kim's instance that sends what it wants. */
+    private suspend fun Visit.withHostileOwner(library: suspend FlowCollector<ReadSharedLibraryResponse>.() -> Unit, action: suspend () -> Unit) {
+        val hostile = object : SharedLibraryService by unused() {
+            override fun readSharedLibrary(message: ReadSharedLibraryRequest) = flow { library() }
+        }
+        val contact = b.service.contact
+        val loads = DocumentLoadScheduler(contact.peers, { DocumentLoader { DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) } }) { _, _ -> }
+        val server = federationServer(
+            LOOPBACK, 0, OpenTelemetry.noop(),
+            FederationServerConfiguration(domain("b.example"), { contact.keys.current }, contact.peers, loads, { _, _ -> }, emptyList(), sourceLimits = false),
+        ) { registerService<SharedLibraryService> { hostile } }.start()
+        try {
+            b.otherPort = server.port
+            a.service.contact.closeConnections()
+            action()
+        } finally {
+            b.otherPort = null
+            server.shutdownNow()
+            loads.close()
+        }
+    }
+
+    /** An empty read has 2 bytes. The messages are valid and signed, and the parser would need some gigabytes for them. */
+    @Test
+    fun manySmallObjectsDoNotFillTheMemory() = test {
+        val reads = List(500_000) { SharedRead {} }
+        var sent = 0
+        val library: suspend FlowCollector<ReadSharedLibraryResponse>.() -> Unit = {
+            repeat(60) {
+                emit(ReadSharedLibraryResponse {
+                    part = ReadSharedLibraryResponse.Part.Batch(SharedLibraryBatch {
+                        moreReads = listOf(SharedItemReads { itemId = "1"; this.reads = reads })
+                    })
+                })
+                sent++
+            }
+        }
+        withHostileOwner(library) {
+            assertEquals(RoomClosedReason.OFFLINE, visit().closed())
+        }
+        assertTrue(sent < 60, "$sent")
+        assertNull(visit().closed())
+    }
+
+    /** One message each second: no pause is long, so only the time for the complete answer ends it. The other friends don't wait. */
+    @Test
+    @Tag("slow")
+    fun aSlowOwnerStopsOnlyItsOwnVisit() = test {
+        val carl = a.service.person("carl")
+        befriend(ann, carl)
+        carl.owner.setBooks { listOf(FakeBook()) }
+        val library: suspend FlowCollector<ReadSharedLibraryResponse>.() -> Unit = {
+            while (true) {
+                emit(ReadSharedLibraryResponse {})
+                delay(1.seconds)
+            }
+        }
+        withHostileOwner(library) {
+            coroutineScope {
+                val start = TimeSource.Monotonic.markNow()
+                val slow = async { visit().closed() to start.elapsedNow() }
+                delay(5.seconds)
+                val carlsId = ann.friendId("carl")
+                repeat(5) { assertEquals(1, ann.visit(carlsId).items().size) }
+                assertTrue(start.elapsedNow() < 15.seconds)
+                val (reason, time) = slow.await()
+                assertEquals(RoomClosedReason.OFFLINE, reason)
+                assertTrue(time < 32.seconds, "$time")
+            }
+        }
+    }
+
+    /** The peer reads nothing after the first bytes and doesn't end the call. Its places are free again after the time limit. */
+    @Test
+    @Tag("slow")
+    fun aPeerThatDoesNotReadLosesItsPlace() = test {
+        kim.owner.setBooks { List(6) { largeBook(it) } }
+        val proxy = FrameProxy(
+            checkNotNull(b.service.server.externalPort),
+            // No window update and no reset reaches the owner.
+            changeRequest = { if (it.type == WINDOW_UPDATE || it.type == RESET) emptyList() else listOf(it) },
+        )
+        proxy.use {
+            b.otherPort = it.port
+            a.service.contact.closeConnections()
+            assertEquals(RoomClosedReason.OFFLINE, visit().closed())
+            assertTrue(b.service.contact.sharedLibraries.heldMemoryMib > 0)
+            withTimeout(40.seconds) { while (b.service.contact.sharedLibraries.heldMemoryMib > 0) delay(200.milliseconds) }
+        }
+        b.otherPort = null
+        a.service.contact.closeConnections()
+        assertEquals(6, visit().items().size)
+    }
+
+    private companion object {
+        const val RESET = 3
+        const val WINDOW_UPDATE = 8
+    }
+}

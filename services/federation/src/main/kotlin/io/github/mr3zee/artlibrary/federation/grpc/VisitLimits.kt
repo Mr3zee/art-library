@@ -76,6 +76,8 @@ internal class MemoryUnits(val total: Int) {
     }
 
     fun giveBack() = free.release()
+
+    val used: Int get() = total - free.availablePermits
 }
 
 /**
@@ -92,6 +94,7 @@ internal class VisitMemory(
     private val onBusy: () -> Nothing,
 ) {
     private val all = MemoryUnits(totalMib)
+    val usedMib: Int get() = all.used
     private val shares = Pools { MemoryUnits(shareMib.coerceAtMost(totalMib)) }
 
     /** Reserves [startBytes] until the end of [use]. */

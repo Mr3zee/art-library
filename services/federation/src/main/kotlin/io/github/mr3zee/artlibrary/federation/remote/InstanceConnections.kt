@@ -75,6 +75,11 @@ internal class InstanceConnections(private val nanoTime: () -> Long = System::na
     @Synchronized
     override fun close() {
         isClosed = true
+        closeAll()
+    }
+
+    @Synchronized
+    fun closeAll() {
         kept.values.forEach { it.client.shutdownNow() }
         kept.clear()
     }
