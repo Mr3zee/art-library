@@ -172,9 +172,18 @@ jobs:
           path: '**/build/reports/tests/'
 
   # The tests that measure real time. Here, nothing else uses the processors at the same time, and a failure doesn't hide the
-  # results of the job `build`.
+  # results of the job `build`. `EqualWorkTest` in `federation` takes about 23 minutes, because it waits for the fixed time in each
+  # measurement. So it has its own runner.
   timing:
     needs: dependencies
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - part: federation
+            tasks: ':services:federation:timingTest'
+          - part: other
+            tasks: 'timingTest -x :services:federation:timingTest'
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
@@ -202,13 +211,13 @@ jobs:
 
       # One worker: the test tasks run one after the other.
       - name: Run the timing tests
-        run: ./gradlew timingTest --continue --max-workers=1 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+        run: ./gradlew ${{ matrix.tasks }} --continue --max-workers=1 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
 
       - name: Upload test reports
         if: ${{ !cancelled() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: timing-test-reports
+          name: timing-test-reports-${{ matrix.part }}
           path: '**/build/reports/tests/timingTest/'
 
   images:

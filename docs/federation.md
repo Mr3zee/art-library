@@ -2101,7 +2101,7 @@ declined.
 | Task | Tests |
 |---|---|
 | `:services:federation:test` | All tests except the next two rows, also `SecrecyExplorationTest`. A part of `build`. |
-| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. On a busy machine, run it alone. In CI, the job `timing` runs it. |
+| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. It takes about 23 minutes. On a busy machine, run it alone. In CI, the job `timing` has one runner for it and one for the timing tests of the other modules. |
 | `:services:federation:slowTest` | `RemoteExplorationTest`, `ExplorationTest`, and the tests of `TlsVisitTest` that wait for a time limit. Not a part of `build`. CI runs it on `main`. |
 
 `RemoteExplorationTest` starts with the seed 1. For other walks, set the variable `WALK_SEED` and run the test with `--rerun`.
