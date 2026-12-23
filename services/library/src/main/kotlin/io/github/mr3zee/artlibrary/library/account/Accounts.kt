@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.library.SessionTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
 import io.github.mr3zee.artlibrary.library.fail
+import io.github.mr3zee.artlibrary.library.findAccount
 import io.github.mr3zee.artlibrary.library.lockAccount
 import io.github.mr3zee.artlibrary.library.notFound
 import io.github.mr3zee.artlibrary.library.nowInMicros
@@ -139,6 +140,24 @@ class Accounts(
         return invite
     }
 
+    suspend fun find(key: AccountKey): Account = database.query {
+        val account = when (key) {
+            is AccountKey.Id -> findAccount(key.id)
+            is AccountKey.UserName -> validateUserName(key.userName).valueOrNull()
+                ?.let { name -> AccountTable.selectAll().where { AccountTable.userName eq name }.singleOrNull() }
+        }
+        account?.toAccount() ?: accountNotFound()
+    }
+
+    /** Returns all accounts for the administrator [accountId]. The first account is first. */
+    suspend fun list(accountId: String): List<Account> = database.query {
+        val account = findAccount(accountId) ?: accountNotFound()
+        if (account[AccountTable.role] != AccountRole.ADMINISTRATOR) {
+            fail(ErrorKind.FORBIDDEN, "Only an administrator can see the accounts.")
+        }
+        AccountTable.selectAll().orderBy(AccountTable.createdAt).orderBy(AccountTable.id).map { it.toAccount() }
+    }
+
     suspend fun authenticate(userName: String, password: String): SignedIn {
         signInLimiter.acquire(userName)
         val name = validateUserName(userName).valueOrNull()
@@ -235,9 +254,12 @@ class Accounts(
     suspend fun updateProfile(accountId: String, displayName: String): Account {
         val name = validateDisplayName(displayName).orInvalid()
         return database.write {
-            val account = lockAccount(parseId(accountId)).toAccount().copy(displayName = name)
-            AccountTable.update({ AccountTable.id eq account.id }) { it[AccountTable.displayName] = name }
-            account
+            val account = lockAccount(parseId(accountId))
+            AccountTable.update({ AccountTable.id eq account[AccountTable.id] }) {
+                it[AccountTable.displayName] = name
+                it[sharingCounter] = account[sharingCounter] + 1
+            }
+            account.toAccount().copy(displayName = name)
         }
     }
 
@@ -312,9 +334,6 @@ class Accounts(
         const val REGISTRATION_LOCK = 1
 
         fun hasAccounts(): Boolean = !AccountTable.selectAll().limit(1).empty()
-
-        fun findAccount(id: String): ResultRow? =
-            parseId(id)?.let { AccountTable.selectAll().where { AccountTable.id eq it }.singleOrNull() }
 
         fun ResultRow.toAccount() = Account(
             id = this[AccountTable.id],

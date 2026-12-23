@@ -1,6 +1,5 @@
 syntax = "proto3";
 
-// DRAFT for milestone 2. The build doesn't compile this file. See docs/federation.md.
 package artlibrary.federation.v1;
 
 option java_package = "io.github.mr3zee.artlibrary.federation.v1";
@@ -12,11 +11,17 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 //   with the domain of the caller. The ID of another instance is an unknown ID.
 // - An account has at most one live record for one address. The table "Messages and states" in docs/federation.md
 //   has the new state and the answer for each state and each message.
+// - A message matches a record by the domain of the caller, both users, and the ID. A message with a wrong user is
+//   handled like one with an unknown ID.
 // - Each call is idempotent. The sender repeats a call until it gets a signed OK or a signed final error. See
 //   "Retries and delivery" in docs/federation.md.
 // - A message for an existing record counts only when its signature has the key that is stored for this friendship. With
-//   another key of the same domain, it changes nothing in every state. ConfirmFriendship and EndFriendship then
-//   return FAILED_PRECONDITION with the reason `FRIENDSHIP_PAUSED`. It isn't final: the sender keeps the message.
+//   another key of the same domain, it changes nothing in every state. The answer to ConfirmFriendship and
+//   EndFriendship then depends on the record:
+//   - `SENT` or `ACTIVE`: FAILED_PRECONDITION with the reason `FRIENDSHIP_PAUSED`. It isn't final: the sender keeps the
+//     message. So a friend who lost a key can still accept a request after the confirmation of the new key.
+//   - `RECEIVED`, `DECLINED`, or `CONFIRMING`: the same answer as without a record. Otherwise an instance could send a
+//     request, change its own key, and learn from the answer that the user exists.
 // - The sender keeps one order for all messages of one of its users to one address.
 // - Only two things end a friendship: EndFriendship with a valid signature, and a signed NOT_FOUND as the answer to
 //   ConfirmFriendship. No other error ends one.
@@ -34,6 +39,7 @@ service FriendshipService {
   // - The user declined an earlier request of this sender, and it isn't expired.
   // - The receiver has a request with this `friendship_id`. It ignores the second one.
   // - The invite proof is wrong or expired. The receiver handles the request as one without a proof.
+  // - The two users are friends already. The recipient gets a letter, and the friendship stays.
   // - The recipient has a live record for the sender with another key. The request never counts as an agreement then.
   //
   // When the recipient has a waiting request to the sender, both users agreed. The receiver accepts this request and
@@ -76,7 +82,8 @@ message RequestFriendshipRequest {
   string recipient_user_name = 4;
   // 32 bytes. Proves that the sender has an invite code of the recipient, without sending the code. See "Invite
   // links" in docs/federation.md. With a valid proof, the receiver accepts the request at once. The proof is valid
-  // only for this sender, this recipient, and this `friendship_id`.
+  // only for this sender, this recipient, and this `friendship_id`. The sender sets it only when the receiver has the
+  // feature `friend-invites`.
   optional bytes invite_proof = 5;
 }
 
@@ -85,7 +92,8 @@ message RequestFriendshipResponse {}
 message ConfirmFriendshipRequest {
   // The accepted request. 16 bytes.
   bytes friendship_id = 1;
-  // The user of the calling instance who accepted.
+  // The user of the calling instance who accepted. The same rules as for `sender_user_name` in
+  // RequestFriendshipRequest. They apply to each user name in this package.
   string accepter_user_name = 2;
   // 1 to 60 characters.
   string accepter_display_name = 3;
@@ -104,6 +112,10 @@ message ConfirmFriendshipResponse {
 message EndFriendshipRequest {
   // The current or the superseded ID. 16 bytes.
   bytes friendship_id = 1;
+  // The user of the calling instance who ended the friendship or canceled the request.
+  string sender_user_name = 2;
+  // The user of the receiver.
+  string recipient_user_name = 3;
 }
 
 message EndFriendshipResponse {}

@@ -39,10 +39,10 @@ The design is [Friends and federation](federation.md).
 
 | ID | Work package | Depends on | Status |
 |---|---|---|---|
-| F1 | Contracts in `proto`, and a trial of the transport with kotlinx-rpc | | In progress |
-| F2 | Signing of requests and answers, limits, safe TLS client | F1 | Planned |
-| F3 | `library`: `FindAccount`, sharing switches, hidden books, filter | F1 | Planned |
-| F4 | Friendships on one instance, state table, invites | F1, F3 | Planned |
+| F1 | Contracts in `proto`, and a trial of the transport with kotlinx-rpc | | Done |
+| F2 | Signing of requests and answers, limits, safe TLS client | F1 | In progress |
+| F3 | `library`: `FindAccount`, sharing switches, hidden books, filter | F1 | Done |
+| F4 | Friendships on one instance, state table, invites | F1, F3 | In progress |
 | F5 | Web: door, address book, invites, blocks, switches | F1, WP5d | Planned |
 | F6 | Gateway and HTTP client, visits on one instance | F4 | Planned |
 | F7 | Web: visit, copy to the wishlist | F5 | Planned |

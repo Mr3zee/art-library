@@ -1,10 +1,18 @@
 # Friends and federation
 
-This document is the design of milestone 2. The stakeholder approved it (P-055), and it isn't implemented. The IDs in
-parentheses point to the [decision log](DECISIONS.md). The product decisions for this design are P-009, P-010, P-012,
-and P-042 to P-055.
+This document is the design of milestone 2. The stakeholder approved it (P-055). The contracts, the in-memory client, and the
+signed transport in `services/common` exist, and no service uses them yet. The IDs in parentheses point to the
+[decision log](DECISIONS.md). The product decisions for this design are P-009, P-010, P-012, and P-042 to P-055.
 
-The draft contract is in [drafts/federation/v1](drafts/federation/v1).
+| Contract | Between |
+|---|---|
+| [artlibrary.federation.v1](../proto/src/main/proto/artlibrary/federation/v1) | Two instances |
+| [artlibrary.friends.v1](../proto/src/main/proto/artlibrary/friends/v1) | The gateway and the `federation` service of one instance |
+| [SharingService](../proto/src/main/proto/artlibrary/library/v1/sharing.proto) in `artlibrary.library.v1` | The gateway or `federation`, and the `library` service |
+| [HTTP API](architecture.md#friends-and-visits) | The browser and the gateway |
+
+The internal package has another name than "federation" on purpose. The reverse proxy selects the calls of other instances by
+the path `/artlibrary.federation.v1.`, so a path rule for them can never match an internal call.
 
 ## Overview
 
@@ -233,11 +241,21 @@ replaces it with an unproven key.
 | `CONFIRMING` | `RECEIVED` with the new ID: the sender canceled the accepted request. With a valid invite proof: `CONFIRMING`. | Only when both requests crossed: `ACTIVE` with the smaller ID, OK. Otherwise `NOT_FOUND`. | `ENDED`, OK | `ACTIVE`, and the answer |
 | `ACTIVE` | The friendship stays. A letter says "asks again, this can be another person". See below. | OK with the active ID | `ENDED`, OK | The answer |
 | `ACTIVE`, paused by a rule for the account | The same as for `ACTIVE` | OK with the active ID | `ENDED`, OK | `FRIENDSHIP_PAUSED` |
-| Any live record, and the signature has another key than the record | No new state. The user gets a letter "this address has a new lock". | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change |
+| `SENT`, and the signature has another key than the record | No new state. The user gets a letter "this address has a new lock". | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `NOT_FRIENDS` |
+| `ACTIVE`, and the signature has another key than the record | The same as in the row above | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change | `FRIENDSHIP_PAUSED`, no change |
+| `RECEIVED`, `DECLINED`, or `CONFIRMING`, and the signature has another key than the record | The same as in the row above | `NOT_FOUND`, no change | OK, no change | `NOT_FRIENDS`, no change |
 
-- The last row applies first, in every state. A request with another key never counts as an agreement, also not when the
+- The three rows about another key apply first. A request with another key never counts as an agreement, also not when the
   user has a sent request to this address, and also not with a valid invite proof. When the user accepts the letter, the
   user confirms the new key: the old record ends, and the new ID becomes `CONFIRMING` with the new key.
+- In the states `RECEIVED`, `DECLINED`, and `CONFIRMING`, a message with another key gets the same answer as "None"
+  (T-091). Otherwise an instance could send a request to a guessed name, change its own key, and learn from
+  `FRIENDSHIP_PAUSED` that the user exists. P-046 forbids that. `CONFIRMING` belongs to this group, because the other
+  instance doesn't know yet that the user accepted.
+- In the state `SENT`, the own user sent the request, so `FRIENDSHIP_PAUSED` shows nothing new. A final `NOT_FOUND` would
+  lose the request of a friend who lost a key and then accepts.
+- For a read, the check of the state comes before the check of the key. So only an `ACTIVE` record answers with
+  `FRIENDSHIP_PAUSED`.
 - A message with the ID that the record already has changes nothing.
 - A message with an ID that doesn't match, or with a wrong user, gets the same answer as "None".
 - The service ignores a new request when the user blocks the address or its domain, also with an invite proof.
@@ -297,7 +315,8 @@ and expires after 30 days.
 
 ### Blocks of the user
 
-A user blocks an address or a complete domain with all names under it. A hostile instance can create any number of
+A user blocks an address or a complete domain with all names under it. A block of a domain never matches a user of the own
+instance. A hostile instance can create any number of
 user names, so a block of one address isn't enough against it. The user names a domain in the address book, or selects
 it in a letter.
 
@@ -316,6 +335,21 @@ https://b.example/invite#to=kim@b.example&key=<key ID of b.example>&code=<26 cha
 | Before the request is sent, the app shows the complete address with A-labels and the text "This person will see your library", with the switches. | The friendship starts at once. A look-alike domain must be visible first. |
 | The maker gets a letter with the address of the person who used the link. | A forwarded link can reach another person. |
 | A valid code needs no free place in the list of waiting requests. | A full list must not stop a wanted friend. |
+
+An instance without a domain has invite links too, for friends on the same instance. Such a link starts with the address in
+`GATEWAY_PUBLIC_URL`. It has only the user name in `to`, and no `key`. `InviteLink` in `shared/domain` writes and
+reads both forms:
+
+- It rejects a link when the domain at the start isn't the domain in `to`.
+- It rejects a link without a domain when the own address has one. Such a link comes from another instance. The same
+  name here can be another person, who would get the request.
+- When both have no domain, it keeps the address at the start of the link. The app compares it with its own address and
+  shows a difference before the user sends the request.
+
+When the maker already has 500 friends and sent requests, a valid code makes a normal request, and the code stays open. The
+sender sees "sent" and no error, so the sender doesn't learn the reason (P-046).
+
+When the user already has a request from the maker, the use of the link accepts this request, and the code stays open.
 
 The request doesn't have the code. It has a proof:
 
@@ -452,8 +486,8 @@ The recheck protects against a short attack on DNS or on the web host:
 1. The instance loads the document again after 1, 3, and 6 hours. In this time, it uses only the pinned key.
 2. When each load has the same new key, all friendships with the domain pause, and the users see the question (P-053).
 3. From now on, the instance also checks signatures with the new key. It accepts `GetCapabilities` and new friend
-   requests. The letter shows "This address has a new lock". For an existing record, the new key changes nothing:
-   `ConfirmFriendship`, `EndFriendship`, and a read get `FRIENDSHIP_PAUSED`, in every state of the record.
+   requests. The letter shows "This address has a new lock". For an existing record, the new key changes nothing. The
+   answer depends on the state of the record, see [Messages and states](#messages-and-states).
 4. When a user confirms the new key for a friend, only this friendship uses the new key.
 5. When the pinned key returns before that, the pauses end.
 6. When no live record of the domain has the old key any more, the new key becomes the pinned key.
@@ -521,7 +555,8 @@ There is no separate revocation. A rotation is the revocation:
 - A thief can sign a rotation, but can't publish it without the domain.
 
 For a domain that uses a static document, the administrator uploads the new document before step 3. The settings drawer
-shows the text of the document and waits for it.
+shows the text of the document and waits for it. The service loads the own published document every minute and continues
+when it has the new key. So the two kinds of hosting need no setting.
 
 ### Rules of the administrator
 
@@ -531,7 +566,10 @@ shows the text of the document and waits for it.
 | `open` (default when a domain is set) | All instances except the blocked ones |
 | `allowlist` | Only the listed instances |
 
+- `FEDERATION_MODE` sets the mode at the first start only. Then the mode is in the database, and the administrator changes
+  it in the settings drawer. Without a domain, the mode is always `off`.
 - An entry is a domain, or a domain with all names under it (`*.example`).
+- The block list wins over the allowlist, in each mode.
 - The administrator can turn off federation for one account (P-052). Then the friendships of this account with other
   instances pause, new requests are dropped with the usual answer, and the user can't send a request to another
   instance. Friends on the own instance still work.
@@ -565,7 +603,7 @@ shows the text of the document and waits for it.
 | Proof of the caller | The signature of the request |
 | Proof of the receiver | The TLS certificate of the endpoint, and the signature of the answer |
 | gRPC-Web | No. It exists for browsers, and only servers use this interface. |
-| Compression | Off for requests, because the digest covers the exact bytes. Gzip for the messages of `ReadSharedLibrary`, when the caller accepts it. Off for covers, because a JPEG doesn't get smaller. The size limits apply after the decompression. |
+| Compression | Off for requests, because the digest covers the exact bytes. The receiver rejects a compressed request with `UNIMPLEMENTED` before any check. Gzip for the messages of `ReadSharedLibrary`, when the caller accepts it. Off for covers, because a JPEG doesn't get smaller. The size limits apply after the decompression. |
 
 The service has two ports:
 
@@ -650,7 +688,8 @@ What the caller learns:
 
 | Failure in | Answer |
 |---|---|
-| 1 | `RESOURCE_EXHAUSTED` from the transport |
+| 1, message | `RESOURCE_EXHAUSTED` from the transport |
+| 1, headers | An error of the HTTP/2 connection. The gRPC status isn't fixed: a client of grpc-java stops the call itself with `INTERNAL`. |
 | 2, destination | `UNAUTHENTICATED` with `WRONG_DESTINATION` |
 | 3 | `UNAUTHENTICATED` with `CLOCK_SKEW`, and the time of the receiver in the trailer `art-library-time` |
 | 2 (all others) and 4 | One `UNAUTHENTICATED` without a reason |
@@ -708,6 +747,8 @@ Rules for the caller:
 - An answer without a valid signature counts as `UNAVAILABLE`. It changes no record. An unknown key ID starts a load
   of the document, and the caller tries again.
 - `UNAUTHENTICATED` and the errors of a proxy have no signature. They never change a record.
+- `UNIMPLEMENTED` has a signature for each path in the package `artlibrary.federation.v1`. So the caller can tell an older
+  release from a failure. A path outside the package gets it without a signature.
 - The trailer `art-library-retry-after` and the text of a gRPC status aren't signed. The caller waits at most 1 hour because
   of the trailer. It never shows the text to a user or an administrator. It shows its own text for the status and the
   reason.
@@ -726,7 +767,7 @@ How others do it:
 | [Mastodon][mastodon-security] | An old draft of HTTP signatures, now RFC 9421. A signed date is valid for 12 hours. | Servers must still support the old draft next to the RFC. So this project starts with the final RFC and one profile. |
 | ActivityPub in general | The receiver fetches the key and the actor during the call | One post makes [thousands of servers fetch one address][mastodon-stampede]. Here a queue with limits loads keys, one visit causes one read, and nothing is sent to all peers. |
 
-[Notes for implementation](#notes-for-implementation) has the known facts about the raw bytes in kotlinx-rpc.
+[Notes for implementation](#notes-for-implementation) says how kotlinx-rpc carries these rules.
 
 ### Authorization
 
@@ -734,7 +775,8 @@ The receiver decides each read with these data, in this order:
 
 1. The domain, from the signature.
 2. The friendship with this ID and this domain, and the reader as the friend in the record. Otherwise `NOT_FRIENDS`.
-3. The state: `ACTIVE`, or `CONFIRMING`, which becomes `ACTIVE` with this read. All other states: `NOT_FRIENDS`.
+3. The state: `ACTIVE`, or `CONFIRMING` with the key of this friendship, which becomes `ACTIVE` with this read. All
+   others: `NOT_FRIENDS`. The state comes before the key, so another key shows nothing about a record that isn't active.
 4. No pause, and the key of the signature is the key of this friendship. Otherwise `FRIENDSHIP_PAUSED`.
 5. The switches of the owner.
 
@@ -748,8 +790,8 @@ and is responsible for the user name.
 | Headers of a request | 8 KiB |
 | Message of a request | 64 KiB |
 | Message of a response | 1 MiB |
-| Shared library, complete stream | 64 MiB |
-| Cover | 8 MiB |
+| Shared library, complete stream | 64 MiB, and 4,096 messages |
+| Cover | 8 MiB, and 1,024 messages |
 | Calls at the same time in one connection | 32 |
 | Calls from one instance | 600 in 1 minute |
 | Library reads with a complete answer, for one friendship | 30 in 10 minutes |
@@ -759,7 +801,9 @@ and is responsible for the user name.
 | Friend requests from one registrable domain | 60 in 1 hour |
 | Friend requests from one user, checked by the own instance | 20 in 1 day |
 | Waiting requests for one user | 100 in total, and 10 from one registrable domain. A request with a valid invite proof doesn't count. |
-| Friends of one user | 500 |
+| Friends and sent requests of one user, together | 500 |
+| Open invite links of one user | 20 |
+| Blocks of one user | 1,000 |
 | Loads of documents, unknown domains | 30 in 1 minute, and 5 for one source address |
 | Loads of documents, reserved | 30 more in 1 minute, only for known domains and for domains that an own user wants to contact |
 | Failed signatures from one source address | 60 in 1 minute. Then the answer is `RATE_LIMITED`, before the service reads `keyid`. |
@@ -778,6 +822,8 @@ and is responsible for the user name.
 - With this setting, the total limit for failed signatures remains. A flood can delay the first contact of new
   instances. Friends with a known key keep working, as long as the server has the power for the checks.
 - The number of connections of one client is a limit of the reverse proxy. The service sees only the proxy.
+- The number of messages has a limit, because the caller holds the complete answer. Otherwise 8 MiB of image can be 8
+  million messages of one byte, and each one needs memory.
 - The 64 MiB limit of `services/common` stays for the internal interface only.
 - The limits of the messages are a part of v1, see [Rules for the contract](#rules-for-the-contract). The other limits
   can change with a release.
@@ -1045,7 +1091,8 @@ The rules P-042, P-043, and P-044 apply before the data leaves the instance of t
 3. It removes the ratings, the dates, the reviews, and the cart when their switch is off.
 4. It keeps only the custom statuses that a visible item has.
 5. It returns the type `SharedLibrary`. This type has no field for "hidden", a stored position, or a revision. So
-   `federation` can't send these data by mistake.
+   `federation` can't send these data by mistake. The answer also has a hash of the `SharedLibrary`. `federation` adds
+   the editions and makes the `version` for the friend from this hash and the editions.
 
 **Positions.** The answer has no position numbers. A shelf is a list of visible items, and the index in the list is the
 position. The owner has books at the positions 0, 1, 2, 3, and the book at 1 is hidden: the visitor gets three
@@ -1060,7 +1107,8 @@ owner has isn't in the answer.
 | Revision | Not in the answer. `version` is a hash of the visible data, so a change of a hidden book doesn't change it. |
 | Custom status that only a hidden item has | Not in the answer |
 | Edition or cover of a hidden item | The edition is only inside a visible item. The cover returns the same `NOT_FOUND` as an unknown item. |
-| Error for a library that is too large | The limit counts only the visible data. |
+| Error for a library that is too large | The limit counts only the visible data. It applies to a friend on the same instance too. |
+| Item with an edition that the catalog doesn't have | Absent everywhere, as a hidden item. The service logs an error. |
 | Order of the items in the batches | The order of the visible lists, not the order in the database |
 | Time when an item was added | Not in the answer |
 
@@ -1070,15 +1118,21 @@ What stays visible:
 - With the dates off, the order of the reads and their number stay visible.
 - With the ratings or the reviews off, a missing value looks the same as a read without one.
 
-`library` has a counter for each account that increases with each change of a switch or a hidden book. `federation`
-reads the state of the friendship and this counter before each message. After a change of the counter, it filters the
-library again and compares the `version` of the visible data:
+`library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
+name, also when a friend can't see the change. `federation` reads the state of the friendship and this counter
+(`GetSharingCounter`) before each message. After a change of the counter, it filters the library again and compares the
+`version` of the visible data:
 
 - The `version` is the same: the stream continues.
-- The `version` is different: the stream ends with `ABORTED`, and the caller reads again.
+- The `version` is different: the stream ends with `ABORTED`, and the caller reads again. For a friend on the same instance,
+  the stream to the gateway ends with `closed` and the reason `CHANGED`, and the gateway reads again.
 
 So `ABORTED` never shows a change that the friend can't see, for example a new book that the owner hid at once. The counter
 isn't in an answer.
+
+The counter must not increase only for the switches and the hidden books (T-092). Otherwise the owner adds a visible book,
+and the stream ends only when the owner also changes a hidden book. The end then shows that something hidden changed. A
+stream would also continue after the owner removed a book or deleted a read.
 
 These tests are a condition for the release:
 
@@ -1129,7 +1183,12 @@ visit. So the copy uses only the existing routes of the own instance, and the co
 | No key (a manual edition), and an ISBN | `GET /books/lookup`. The result counts only when its title is equal without case and punctuation. Otherwise the text copy. |
 | Nothing that a public source knows | The text copy: `POST /books/manual` with the typed text, then the cart |
 
+- `WishlistCopy` in `shared/client` has these steps.
+- The text copy omits each optional value that the own rules reject, for example a number of pages above the own limit or an
+  ISBN with a wrong check digit. The visitor can't correct a value of a friend.
 - The app compares the titles because a hostile library can show one book and have the key of another one.
+- The catalog gives the same error for a source that is down and for a source that the instance doesn't have. So a book with
+  only a Google Books key ends with "Try again later" on an instance without an API key.
 - The own catalog gets the edition and the cover from the public source, not from the friend.
 - The item is new. The status, the format, the reads, and the reviews of the friend aren't in the copy.
 - The visitor's instance makes no call to the owner's instance for the copy. So the owner's instance stores nothing
@@ -1177,10 +1236,11 @@ The end of a friendship has this exact meaning:
 1. The user removes the friend, and the own instance commits the change. This is the moment of the end.
 2. Each call of the friend that starts after this moment gets `NOT_FRIENDS`. The own instance doesn't need the other
    instance for this.
-3. A running stream ends before its next message. A message has at most 1 MiB.
+3. A running stream ends before its next message. A message has at most 1 MiB. Between two instances it ends with
+   `NOT_FOUND`, and inside one instance with `closed` and `NOT_FRIENDS`. The reason is the same for a removal and a block.
 4. A room that is open on the screen of the friend stays visible until the app asks again. The app asks at least every
    5 minutes and when the window gets the focus. The request has the version of the room that the app has, so an
-   unchanged room costs one small message.
+   unchanged room costs one small message. `VisitRefresh` in `shared/client` has the times.
 5. The room closes when the answer is `NOT_FRIENDS` or `FRIENDSHIP_PAUSED`. It also closes when the app can't get a
    valid answer: after a failure it asks again after 30 seconds, and after the second failure the visitor returns
    home. So a room is never open for more than 6 minutes without a confirmation, also when one instance is offline.
@@ -1232,8 +1292,17 @@ largest valid answer of v1 to the current reader.
 | Part of a stream | Nothing. The message counts for the signature. |
 | Reason | The meaning of the gRPC status |
 
-- CI compares the contract with the last release: `buf breaking` with the category `WIRE_JSON`. The
-  [documentation][buf-breaking] recommends this level as the minimum.
+**The check of the contract:**
+
+- Before the first release with federation, a test in `proto` is enough. It compares all calls, fields, types, and numbers
+  with the table in `proto/src/test/resources/federation/v1.txt`. No other instance depends on the contract yet. A change of
+  an existing line needs an entry in the decision log. A new line doesn't need one.
+- The first release adds `buf breaking` with the category `WIRE_JSON` to CI. It compares the contract with the descriptor
+  of the last release. The [documentation][buf-breaking] recommends this level as the minimum. F13 makes the descriptor a part
+  of the release.
+- The table stays after that, because it finds a changed line without the files of a release.
+- `artlibrary.friends.v1`, `artlibrary.library.v1`, and `artlibrary.catalog.v1` have no such check. Their callers are in the same
+  release. The rule "only add" still applies, because the services of a cluster don't restart at the same moment.
 - CI also runs the last two published images against the current build in both directions.
 - The document, the signature profile, and the text of the response signature are part of the contract. The names
   `version: 1` and `artlibrary-federation-v1` change only with an incompatible change.
@@ -1310,7 +1379,7 @@ Out of scope:
 | Variable | Default | Used by |
 |---|---|---|
 | `FEDERATION_DOMAIN` | None, federation is off | federation, gateway |
-| `FEDERATION_MODE`: `off`, `open`, or `allowlist` | `open` when a domain is set | federation |
+| `FEDERATION_MODE`: `off`, `open`, or `allowlist` | `open` when a domain is set. Only for the first start. | federation |
 | `FEDERATION_PUBLIC_ENDPOINT` | `<FEDERATION_DOMAIN>:443` | federation |
 | `FEDERATION_KEY_FILE` | `./data/federation/instance.key` | federation |
 | `FEDERATION_TRUSTED_PROXIES` | None. A list of networks. | federation |
@@ -1322,17 +1391,18 @@ Out of scope:
 | `FEDERATION_DB_URL`, `FEDERATION_DB_USER`, `FEDERATION_DB_PASSWORD` | As for the other services | federation |
 | `FEDERATION_ADDRESS` | `127.0.0.1:8483` | gateway |
 
-The block list and the allowlist are in the database. The administrator changes them in the settings drawer without a
-restart.
+The mode, the block list, and the allowlist are in the database. The administrator changes them in the settings drawer
+without a restart.
 
 ### What the administrator sees
 
 - The own address, the key ID, and a copy button for the document.
 - The [self-test](#self-test) with its results.
-- For each known instance: the domain, "reachable" or "not reachable", the last error with its day, and the state of
-  the key. The list has no user names, no number of friendships (P-052), and no time of a contact. At home, the owner
-  is often the administrator. A time of the last contact would show when a friend visited, and P-049 forbids this.
-- "Reachable" comes only from calls of the own instance, never from a visit of a friend.
+- For each known instance: the domain, "reachable" or "not reachable", the last error with its day, and the state of the key.
+  A known instance is a domain with an active or paused friendship of some account. The list has no user names, no number
+  of friendships (P-052), and no time of a contact. At home, the owner is often the administrator. A time of the last
+  contact would show when a friend visited, and P-049 forbids this.
+- "Reachable" comes only from calls of the own instance that no visit caused. Otherwise a change shows the time of a visit.
 - The accounts, each with a switch for federation.
 - The block list, the allowlist, and the rotation of the key.
 
@@ -1401,10 +1471,10 @@ identity.
 | Part | Change |
 |---|---|
 | `federation` (new) | All of this document. Database `federation`. |
-| `library` | A counter for changes of the sharing. `AccountService.FindAccount` by user name, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedLibrary`, `GetSharedItem`, `GetSharingSettings`, `UpdateSharingSettings`. `LibraryService.SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
+| `library` | A counter for the changes of everything that a friend can see or that is hidden. `AccountService.FindAccount` by user name or ID, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedLibrary`, `GetSharedItem`, `GetSharingCounter`, `GetSharingSettings`, `UpdateSharingSettings`, and `SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
 | `catalog` | None. `GetEditions` and `ReadCover` are enough. |
-| `gateway` | The routes below, the document, and the administrator routes. `federation` isn't part of its readiness. |
-| `services/common` | The signer and the verifier for requests and answers. Limits for each server in place of one constant. TLS for clients, with the check of the address. |
+| `gateway` | The [routes](architecture.md#friends-and-visits), the document, and the administrator routes. `federation` isn't part of its readiness. |
+| `services/common` | The server and the client for other instances, with signatures, limits, and TLS. The policy of the verifier, and the check of the address. |
 | `services/all-in-one` | It starts four services. |
 | `shared/api`, `shared/client` | The types for friends and the visited library, view models for friends and for a visit |
 | `web` | The room of a friend, the object for friends, the switches |
@@ -1414,7 +1484,7 @@ Tables in the `federation` database:
 
 | Table | Holds |
 |---|---|
-| `instance` | The own domain, the public key, the list of own keys, and the time of the confirmed backup |
+| `instance` | The own domain, the mode, the public key, the list of own keys, and the time of the confirmed backup |
 | `peer` | Domain, registrable domain, pinned list of keys, unproven key with the times of the recheck, endpoints, features, reachable or not, last error |
 | `peer_rule` | Domain pattern, block or allow |
 | `account_rule` | Accounts with federation turned off |
@@ -1428,27 +1498,7 @@ The registrable domain counts the waiting requests of one sender.
 
 Two friends on one instance have two rows in `friendship`, one for each account. One transaction changes both.
 
-Routes of the gateway. All need a session:
-
-| Method and path | Use |
-|---|---|
-| `GET /friends` | Friends, sent and received requests |
-| `POST /friends/requests` | Send a request to an address, or use an invite link |
-| `POST /friends/requests/{id}/accept`, `POST /friends/requests/{id}/decline` | Answer a request |
-| `DELETE /friends/{id}` | Cancel a request or remove a friend |
-| `POST /friends/invites` | Make an invite link |
-| `GET /friends/blocks`, `POST /friends/blocks`, `DELETE /friends/blocks/{id}` | Block list of the user: addresses and domains |
-| `GET /friends/{id}/library` | Visit |
-| `GET /friends/{id}/items/{itemId}/cover` | Cover during a visit |
-| `GET /library/sharing`, `PUT /library/sharing` | The switches |
-| `PUT /library/items/{itemId}/hidden` | Hide one book |
-| `/admin/federation/**` | Administrator only |
-
-- The friend ID in these routes is a local ID. The browser doesn't get the `friendship_id`.
-- New error codes: `NOT_FRIENDS` (404), `FRIEND_PAUSED` (409), `FRIEND_OFFLINE` (503), `FRIEND_INCOMPATIBLE` (409),
-  `INVALID_ADDRESS` (400).
-
-The copy to the own wishlist has no new route.
+The routes of the gateway are in [HTTP API](architecture.md#friends-and-visits). The copy to the own wishlist has no new route.
 
 ### The door and the visit
 
@@ -1474,7 +1524,10 @@ The objects are the door with the mail slot and the address book (P-048):
 - The card catalog, the duster, the stamp, and the drag to a shelf are absent in the room of a friend.
 - When a friend's instance doesn't confirm the friendship during a visit, the camera returns home. After a signed end,
   the card is gone from the address book. After `NOT_FRIENDS`, the card stays with the mark "not available".
-- A new lock is a letter from the door: "The library of this friend has a new lock", with the two key IDs.
+- A new lock is a letter from the door: "The library of this friend has a new lock", with the two key IDs. The API has no letter
+  for it: the app draws one for each friend and each sent request with a `newLock`. The confirmation has the key ID that the
+  user saw, so the user never confirms a key that arrived later.
+- A declined request has no object. To change the mind, the user writes the address on an empty card.
 - The switches for ratings, dates, reviews, and wishlist are in the desk drawer. The switch for a hidden book is on the
   open book.
 
@@ -1485,17 +1538,17 @@ so they differ from the maintenance rounds `M1` and `M2`.
 
 | ID | Work package | Depends on | Test |
 |---|---|---|---|
-| F1 | Contracts: the three files of `artlibrary.federation.v1` in `proto` with the frozen limits, the internal `.proto` files, the gateway types, the client interfaces with an in-memory implementation, `buf breaking` in CI. It starts with the transport trial, see [Notes for implementation](#notes-for-implementation). | | The trial, and the contract suites on the in-memory implementation |
+| F1 | Contracts: the three files of `artlibrary.federation.v1` in `proto` with the frozen limits and a test against a table, the internal package `artlibrary.friends.v1`, the additions to `artlibrary.library.v1`, the gateway types, the client interfaces with an in-memory implementation and simulated other instances. It starts with the transport trial, see [Notes for implementation](#notes-for-implementation). | | The trial, and the suites `FriendsApiSuite`, `VisitApiSuite`, and `FederationAdminApiSuite` on the in-memory implementation |
 | F2 | `services/common`: signer and verifier for requests and answers, nonces, limits, TLS client with safe connections | F1 | RFC vectors, changed calls, second use, the equality test for the general answer |
 | F3 | `library`: `FindAccount`, `ListAccounts`, the switches, hidden books, the filter, the sharing counter | F1 | The byte comparison in [Hidden data](#hidden-data) |
-| F4 | `federation`: friendships on one instance, the complete state table, blocks, invite links | F1, F3 | Each cell of [Messages and states](#messages-and-states). A search through all states: two users, two requests each, lost and late answers, removals, blocks, declines, and expiry. See the note for F4. |
+| F4 | `federation`: friendships on one instance, the complete state table, blocks, invite links, and `VisitService` with the library and the covers of a friend on the same instance | F1, F3 | Each cell of [Messages and states](#messages-and-states). A search through all states: two users, two requests each, lost and late answers, removals, blocks, declines, and expiry. See the note for F4. An own test that the time of the answer to a request is equal for each reason (P-046). |
 | F5 | Web: the door, the mail slot, the address book, invite links, blocks, the sharing switches with the first notice, on the in-memory client | F1 | A demo for the stakeholder |
-| F6 | `gateway` and the HTTP client: friends, sharing, visit and covers on one instance | F4 | The contract suites on the real services |
+| F6 | The routes of the `gateway` and the HTTP client: friends, sharing, visit and covers | F4 | The contract suites on the real services |
 | F7 | Web: the visit through the door, the read-only room, the copy to the own wishlist, the closing room | F5 | A demo with 2,000 books |
 | F8 | `federation`: document, key file, pins, recheck, rotation, administrator rules, inbox, outbox, remote friendships | F2, F4 | Two services in one process, lost, repeated, and unsigned messages |
 | F9 | **Security review 1** by a separate agent: the verifier of F2 and the state machine of F8, with the fixes | F8 | The report has no open blocker |
 | F10 | `federation`: shared library and covers of another instance, structure checks, fallbacks, memory limits. The document in the gateway. | F6, F9 | 3,000 books, hostile answers, an end and a hidden book during a stream |
-| F11 | Administrator: the routes, the self-test, and the web part in the desk drawer: modes, lists, account switches, rotation, new lock | F5, F8 | The contract suites, a demo |
+| F11 | Administrator: the routes, the self-test, and the web part in the desk drawer: modes, lists, account switches, rotation, new lock | F5, F8 | The contract suites, a demo. Each administrator route rejects another account and a request without a session: `federation` can't check the role. |
 | F12 | Key backup and restore, `new-identity` and `accept-key`, the upgrade of an existing instance, the letter for existing users | F5, F8 | A restore of each part alone, an upgrade from the last release of milestone 1 |
 | F13 | Deployment: Compose file for two instances, Caddy file with two public paths, all-in-one image, metrics, draft of the guides | F10, F11, F12 | A smoke test in CI with two instances |
 | F14 | **Security review 2** by a separate agent: F10 (signed streams, the check of a read, hidden data), F11 (administrator routes), F12 (`new-identity`, `accept-key`), and the deployment of F13 as a stranger sees it, with the fixes | F13 | The report has no open blocker |
@@ -1518,30 +1571,48 @@ What can run in parallel:
 
 ## Notes for implementation
 
-These notes come from the review of this design. Facts about the byte code are from an inspection of build 191 of
-kotlinx-rpc and not from a prototype.
+These notes come from the review of this design and from the trial of the transport in F1.
 
-### F1: what the trial must prove
+### F1: the transport
 
-| Topic | Known | To prove |
+Build 191 of kotlinx-rpc carries the complete design. No fallback is necessary. The code is in the package
+`common.federation` of `services/common`, and its tests are the proof. It uses the grpc-java builder that kotlinx-rpc
+gets from the provider of T-033.
+
+| Topic | How it works | Test |
 |---|---|---|
-| Bytes at the server | An interceptor on the builder sees parsed messages. kotlinx-rpc gives a normal `ServerServiceDefinition` to `ServerBuilder.addService`. The provider of T-033 can return a forwarding builder that wraps it with `ServerInterceptors.useInputStreamMessages`. | The verifier sees the unchanged bytes. |
-| Bytes at the client | | The interceptor serializes one time, delays `start()` until the message exists, signs, and sends the same bytes. |
-| TLS | The public builder has only `trustManager` and `keyManager`. The provider owns the `NettyChannelBuilder`. | A connection to a checked IP address with the host name as the authority. The certificate check and SNI use this name. |
-| Answers | | The interceptor sees each message of an answer, and adds the signature to the trailers, also for an error. The client reads the trailers before it gives the result to the code. |
-| Calls | | A rejection before the handler runs, reasons in trailers, a deadline at the server, a cancellation during a stream, and backpressure |
+| Bytes at the server | The builder wraps each service with a marshaller for byte arrays (`ServerInterceptors.useMarshalledMessages`). `CallGuard` gets the complete request before a handler starts. | `FederationServerTest`: a request that no serializer makes arrives unchanged |
+| Rejection | The guard ends the call with a status and trailers. The handler doesn't run, also for a stream. | `rejectsBeforeTheHandlerRuns`, `rejectsChangedRequests`, `rejectsWrongNumberOfMessages` |
+| Bytes at the client | An interceptor delays `start()` until the message exists, serializes it one time, signs, and sends these bytes. | `sendsTheBytesThatItSigned`, with a serializer that makes other bytes each time |
+| Signature of each call | The signer is an element of the coroutine context. So one connection serves friendships with different keys. A call without a signer fails before it is sent. | `usesTheSignerOfEachCall`, `needsASigner` |
+| Signed answers | The server hashes each message and adds the signature to the trailers, also for an error of a handler, a message that isn't valid, and a time limit. The client holds the answer until the check. | `rejectsChangedAnswers`: a cut connection, no trailers, and a changed, moved, removed, or added message |
+| Trailers in the code of the caller | A signed error is a `GrpcStatusException` with `trailers`. An answer without a valid signature is `UNAVAILABLE`, and its cause `UnverifiedAnswerException` has the status and the trailers that arrived. | `givesSignedErrorsWithTheirTrailers`, `givesUnsignedErrorsAsUnverified` |
+| TLS | The client connects to the checked IP address. `overrideAuthority` sets the name for SNI, for the certificate, and for `:authority`. It asks no DNS and uses no proxy of the system properties. | `FederationTlsTest`, with a name that never resolves |
+| HTTP/2 only, no redirects | The client ends the connection without ALPN `h2`. A redirect is an answer without a signature. | `needsHttp2`, `followsNoRedirect` |
+| Time limits | The server ends the call and cancels the handler, also when the caller never completes the request. | `endsCallsAtTheTimeLimitOfTheServer` |
+| Cancellation | It reaches the handler of the other instance, also through a proxy. | `cancelsTheHandlerOfTheOtherInstance` |
+| Slow reader | The handler waits when the windows of the connection are full. | `stopsTheHandlerForASlowReader` |
+| Limits | The server has its own limits. The internal servers in the same process keep 64 MiB. | `limitsTheSizeOfRequests`, `limitsTheSizeOfHeaders`, `keepsTheLimitOfInternalServers`, `limitsTheCallsOfAConnection` |
+| Services of the port | The server accepts only services of `artlibrary.federation.v1` and has no health service. | `servesOnlyTheContract` |
+| Traces | Another instance doesn't get the trace IDs. The server doesn't use the trace IDs of a request. | `sendsNoTraceToOtherInstances` |
 
-Fallbacks, in this order:
+Known limits:
 
-1. Plain grpc-java with byte marshallers, only for port 8484 and the calls to other instances. The contract on the
-   wire stays the same.
-2. A signed envelope message. It changes the contract, so this decision must come before F1 ends.
+- The proxy in the tests is a program of grpc-java. F13 tests Caddy, nginx, and Traefik.
+- The client doesn't measure the time between two messages. The limit of the complete call applies. F2 adds the limit of 10
+  seconds.
+- The two memory limits for all answers together are in F2 and F10. The limits in F1 are for one call.
 
 ### F2: cryptography
 
-- The signer and the verifier use the JDK. The tests use the vector B.2.6 of RFC 9421.
-- In a test, JDK 21 accepted a public key at the identity point with `S = 0` for three different messages. It rejected
-  `S + L`. So reject keys of small order and keys in a non-canonical form when a document is loaded.
+- The keys, the signature base, and the texts of both signatures exist in `services/common`. The tests have the vector B.2.6
+  of RFC 9421 and own vectors from OpenSSL, and compute each one a second time with Bouncy Castle.
+- The code names the provider `SunEC`, so another library can't replace it.
+- JDK 21 accepts a public key at the identity point with `S = 0` for each message. It rejects `S + L`. So
+  `InstancePublicKey.parse` accepts only the canonical form of a point in the group of prime order. This rejects the
+  eight keys of small order, and also keys with a part of small order.
+- F2 adds the policy: the clock, the nonces, the general answer, the rules, and the limits. It implements `CallGuard` and
+  `CallSigner`.
 - Reject a request with two signature headers, and a caller with the own domain except in the self-test.
 - Don't use the HTTP header `date`. A proxy can set it. The time is in the trailer `art-library-time`.
 - The nonce store has a limit for all callers and one for each domain.
@@ -1569,72 +1640,36 @@ activation by a read.
   1 MiB. The test with the largest valid answer checks it.
 - The service can't count the connections of a client behind a proxy. The Caddy file has this limit.
 
+### The suites of F1
+
+The suites in `shared/client-testing` are the specification for F3, F4, F6, and F11. The in-memory gateway passes them.
+
+| Suite | Rules | Runs on the real services in |
+|---|---|---|
+| `FriendsApiSuite` | The states on one instance, P-046, blocks, invite links | F6 |
+| `VisitApiSuite` | The visit, hidden books, the switches, the version, the copy to the wishlist | F6 |
+| `FederationAdminApiSuite` | The modes, the lists, the account switch, the backup of the key, the self-test | F11 |
+
+- The suites use one client and change the account with a sign-in. The first two need an instance without a domain.
+- They can't measure the time of an answer. F4 needs its own test for the rule that the time is equal too (P-046).
+- `SimulatedInstancesTest` in `shared/client` has the cases with another instance: the pause, "not available", and the new lock.
+  F8 and F10 test the same cases with two real services.
+- The HTTP client for friends throws a `GatewayException` in each function until F6.
+
 ### Other packages
 
 | Package | Note |
 |---|---|
+| F6 | The gateway makes the link from the answer of `CreateInvite` with `InviteLink.toText`, and the addresses of a cover from the friend ID and the item ID. |
 | F6 | The browser gets no hash of a friend's cover, also for two friends on one instance. `GET /covers/{key}` would skip the check of the friendship and has a cache time of one year. |
+| F6 | A test checks that a visit answer never has `/covers/{key}` of the own catalog. The in-memory gateway has no routes, so the suites can't check it. |
+| F6 | `senderNeverLearnsWhyNothingHappens` creates 100 accounts, and each one hashes a password. |
+| F8 | A new request to a domain with a new lock must show the lock too. The in-memory gateway uses the newest key for it. |
 | F7 | Compare the titles also after an import with a source key. |
-| F8 | Port 8484 has only the services of `artlibrary.federation.v1`. `GrpcService.start` adds the health service, so it needs an option. |
+| F8 | Port 8484 uses `federationServer` and not `GrpcService.start`, which adds the health service. |
 | F8 | `software_version` is only for instances with an active friendship. |
 | F11 | The self-test has its own result for split DNS. |
 | F12 | A restored database can bring back an ended friendship. The guide says it. |
-
-## Proposed changes in other documents
-
-This work changes no other document. The coordinator can add these rows and sections.
-
-New rows in the decision log:
-
-| Decision | Reason |
-|---|---|
-| Friends on one instance and on two instances use the `federation` service. | One set of rules for all friendships. |
-| `federation` has separate ports for the gateway and for other instances. This row adds to T-039. | A wrong proxy rule must not open the internal interface. |
-| An instance publishes `/.well-known/art-library`. Peers pin the key, and accept a new key only with a signature of the old key or a confirmation of the user. | The domain or the key alone isn't a safe proof. |
-| Requests have a signature with a fixed profile of RFC 9421. Answers have a signature over the nonce of the request and all messages. This row adds to T-017. | A standard with test vectors. It works behind a reverse proxy. A false certificate can't change data or end a friendship. |
-| Each failure before a valid signature gets the same answer. A document is never loaded inside a call. | A stranger must not learn which instances know each other. |
-| Only a signed `EndFriendship` or a signed `NOT_FOUND` to `ConfirmFriendship` ends a friendship. The signature must have the key that is stored for this friendship. | A lost message, a pause, or a forged answer must not delete a friendship. |
-| The limits of v1 are in the contract and separate from `shared/domain`. | A higher limit in one release must not break older instances. |
-| The document and the federation calls are the only public paths by default. The web app is an opt-in. | A self-hoster can have friends without a public sign-in page. |
-| `federation` doesn't start when the key file is missing or different. | A lost volume must not make a new identity. |
-| The cloud cluster runs k3s on Hetzner with the same service images as a self-hosted instance. The project has no relay. A self-hoster exposes the instance directly or uses a tunnel on a rented server. This row replaces T-019. | P-050, P-054. One code path for cloud and self-hosted. WireGuard and frp already solve the case of a home behind NAT. |
-| A copy to the own wishlist uses the public source or the typed text, never the cover of a manual edition. | A private photo must not stay with a friend after the end of the friendship. |
-| The reader's instance stores no data of a friend's library. This row adds to T-018. | The end of a friendship takes effect at once. |
-| A cover of a friend always comes from the instance of the owner, through the instance of the reader. The contract has no hash of a cover. | The friend's instance doesn't see the browser, and can't find out which books the reader's instance has. |
-| The owner's `library` service removes hidden data. The answer has no positions, no revision, and no number of hidden items. | P-044. Hidden data never leaves the owner's instance. |
-| Two releases that are at most 12 months apart are compatible. | The written form of a stable communication layer. |
-
-Sections in the other documents:
-
-| Document | Change |
-|---|---|
-| `architecture.md` | "Federation (milestone 2)" and the table in "Deployment": the text is below. "Services", "Time limits", "HTTP API", "Modules", and "Data" change with the work packages. |
-| `product.md` | "Friends", and the door, the mail slot, and the address book in "World objects" |
-| `roadmap.md` | A table with the work packages F1 to F16. The content of milestone 2 becomes "Friends, federation between instances". |
-| `tech-debt.md` | D-014 is due in F13. |
-
-The new text of "Federation (milestone 2)" in `architecture.md`:
-
-> [Friends and federation](federation.md) has the design.
->
-> - An instance has its own domain and an Ed25519 key (P-051, T-017). It signs each request to another instance.
-> - The `federation` service owns the key and the friendships. It is the only service that other instances call.
-> - Each instance stores its side of a friendship.
-> - When a user visits a friend, the instance of the user calls the instance of the friend (T-018). The instance of
->   the friend checks the friendship, removes the hidden data, and returns the library. The reader's instance doesn't
->   store it.
-> - The contract is the protobuf package `artlibrary.federation.v1`. A change to a published version must be backward
->   compatible. A change that isn't backward compatible gets a new package version.
-> - Other instances must reach the instance on port 443, directly or through a tunnel of the self-hoster. The project
->   has no relay (P-054).
-
-The new table in "Deployment":
-
-| Target | Form | Status |
-|---|---|---|
-| Local | Docker Compose: Postgres and the services (T-022) | Milestone 1 |
-| Self-hosted | One all-in-one image and Postgres (T-007). For federation also an own domain and a reverse proxy, reached directly or through a tunnel on a rented server (P-054). | Planned |
-| Cloud | k3s on Hetzner, the same images | Planned |
 
 ## References
 

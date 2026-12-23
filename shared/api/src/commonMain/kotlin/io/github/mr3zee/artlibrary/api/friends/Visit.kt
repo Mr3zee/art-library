@@ -1,0 +1,94 @@
+package io.github.mr3zee.artlibrary.api.friends
+
+import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.Shelf
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import kotlinx.serialization.Serializable
+
+/** The response of `GET /api/v1/friends/{friendId}/library`. */
+@Serializable
+data class VisitResponse(
+    /** An opaque text. Send it with the next request for the same room. */
+    val version: String,
+    /** `null`: the room is the same as in the version of the request. */
+    val library: VisitedLibrary? = null,
+)
+
+/**
+ * The room of a friend, as the friend shows it. It has no revision and no change, so a client can only read it.
+ *
+ * The type has no field for hidden data. A hidden book is absent, and nothing shows that it exists. The IDs are valid
+ * only for this friend.
+ */
+@Serializable
+data class VisitedLibrary(
+    val ownerDisplayName: String,
+    /** In the order of the bookcase. */
+    val shelves: List<Shelf>,
+    /** The IDs of the wishlist items. `null`: the friend doesn't show the wishlist. */
+    val cart: List<String>? = null,
+    /** Each item is on one shelf or on the cart. */
+    val items: List<VisitedItem>,
+    /** Only the statuses that an item has. */
+    val customStatuses: List<CustomStatus> = emptyList(),
+)
+
+@Serializable
+data class VisitedItem(
+    val id: String,
+    val edition: VisitedEdition,
+    /** `null` on the cart. On a shelf, `null` is a status that the own instance doesn't know: show no ribbon. */
+    val status: StatusRef? = null,
+    val format: BookFormat? = null,
+    /** Newest first, also when the dates are hidden. */
+    val reads: List<VisitedRead> = emptyList(),
+)
+
+/** An absent value isn't set, or the friend hides it. The client can't tell which. */
+@Serializable
+data class VisitedRead(val date: String? = null, val rating: Int? = null, val review: String? = null)
+
+/** The edition of a friend. It has no ID, because it isn't in the catalog of the own instance. */
+@Serializable
+data class VisitedEdition(
+    val title: String,
+    val subtitle: String? = null,
+    val authors: List<String> = emptyList(),
+    val publisher: String? = null,
+    /** `2015`, `2015-03`, or `2015-03-14`. */
+    val publishDate: String? = null,
+    val pageCount: Int? = null,
+    val language: String? = null,
+    val heightMm: Int? = null,
+    val widthMm: Int? = null,
+    val thicknessMm: Int? = null,
+    /** 13 digits without separators. */
+    val isbn13: String? = null,
+    val cover: VisitedCover? = null,
+    /** The edition at a public source. `null` for a manual edition. */
+    val sourceKey: VisitedSourceKey? = null,
+)
+
+/** @property source [BookSource.OPEN_LIBRARY] or [BookSource.GOOGLE_BOOKS] */
+@Serializable
+data class VisitedSourceKey(val source: BookSource = BookSource.UNKNOWN, val key: String)
+
+/**
+ * The addresses are paths on the origin of the own gateway. They work only while the friendship is active. The type has
+ * no key of the image.
+ */
+@Serializable
+data class VisitedCover(
+    /** The size of the largest image in pixels. */
+    val width: Int,
+    val height: Int,
+    /** 1 to 5 colors as `#rrggbb`, most dominant first. The room draws the spine from them without the image. */
+    val dominantColors: List<String>,
+    /** At most 256 pixels. */
+    val smallUrl: String,
+    /** At most 768 pixels. */
+    val mediumUrl: String,
+    val largeUrl: String,
+)

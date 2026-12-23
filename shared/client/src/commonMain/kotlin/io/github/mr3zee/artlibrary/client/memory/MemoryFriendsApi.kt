@@ -1,0 +1,217 @@
+package io.github.mr3zee.artlibrary.client.memory
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.BookEdition
+import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.FriendCondition
+import io.github.mr3zee.artlibrary.api.friends.FriendInvite
+import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.SharingSettings
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.friends.VisitedCover
+import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
+import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedRead
+import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
+import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LibraryChange
+import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.friends.FriendsApi
+import io.github.mr3zee.artlibrary.client.friends.SharingApi
+import io.github.mr3zee.artlibrary.client.friends.VisitApi
+
+internal class MemoryFriendsApi(
+    private val state: MemoryState,
+    private val friends: MemoryFriends,
+    private val call: MemoryCalls,
+) : FriendsApi {
+    private suspend fun change(action: MemoryFriends.(accountId: String) -> Unit): Friends = call {
+        val accountId = state.session().account.id
+        friends.action(accountId)
+        friends.view(accountId)
+    }
+
+    override suspend fun getFriends(): Friends = change {}
+
+    override suspend fun sendRequest(address: String, invite: InviteTicket?): Friends = change {
+        sendRequest(it, address, invite)
+    }
+
+    override suspend fun cancelRequest(requestId: String): Friends = change { cancelRequest(it, requestId) }
+
+    override suspend fun acceptLetter(letterId: String, confirmedKeyId: String?): Friends = change {
+        acceptLetter(it, letterId, confirmedKeyId)
+    }
+
+    override suspend fun declineLetter(letterId: String): Friends = change { declineLetter(it, letterId) }
+
+    override suspend fun removeFriend(friendId: String): Friends = change { removeFriend(it, friendId) }
+
+    override suspend fun confirmNewLock(id: String, confirmedKeyId: String): Friends = change {
+        confirmNewLock(it, id, confirmedKeyId)
+    }
+
+    override suspend fun createInvite(): FriendInvite = call { friends.createInvite(state.session().account.id) }
+
+    override suspend fun addBlock(target: BlockTarget): Friends = change { addBlock(it, target) }
+
+    override suspend fun removeBlock(blockId: String): Friends = change { removeBlock(it, blockId) }
+}
+
+internal class MemoryVisitApi(
+    private val state: MemoryState,
+    private val friends: MemoryFriends,
+    private val call: MemoryCalls,
+) : VisitApi {
+    override suspend fun visit(friendId: String, knownVersion: String?): VisitResponse = call {
+        val accountId = state.session().account.id
+        friends.update()
+        val record = friends.records.find { it.accountId == accountId && it.id == friendId }
+            ?.takeIf { it.state == FriendshipState.ACTIVE } ?: notFriends()
+        val library = if (record.address.domain == null) {
+            state.visibleLibrary(state.accounts.getValue(record.address.userName), friends).also { it.checkLimits() }
+        } else {
+            readRemote(record)
+        }
+        record.displayName = library.ownerDisplayName
+        val version = library.version()
+        VisitResponse(version, library.takeIf { version != knownVersion })
+    }
+
+    private fun readRemote(record: FriendRecord): VisitedLibrary {
+        // This instance asks the other one when only the last answer closed the door.
+        val condition = friends.condition(record)
+        val isClosedHere = condition == FriendCondition.NEW_LOCK ||
+            condition == FriendCondition.PAUSED && !record.isPausedByPeer ||
+            !friends.isAllowed(record.accountId, checkNotNull(record.address.domain))
+        if (isClosedHere) paused()
+        return when (val answer = friends.instances.read(record)) {
+            is SimulatedInstances.Answer.Room -> {
+                record.isNotAvailable = false
+                record.isPausedByPeer = false
+                answer.library.copy(ownerDisplayName = answer.displayName)
+            }
+
+            SimulatedInstances.Answer.NotFriends -> {
+                record.isNotAvailable = true
+                record.isPausedByPeer = false
+                notFriends()
+            }
+
+            SimulatedInstances.Answer.Paused -> {
+                record.isPausedByPeer = true
+                paused()
+            }
+
+            SimulatedInstances.Answer.Offline -> offline()
+            SimulatedInstances.Answer.Incompatible -> conflict(
+                ApiErrorCode.FRIEND_INCOMPATIBLE,
+                "This library speaks an older language. Its administrator must update it.",
+            )
+        }
+    }
+
+    private fun notFriends(): Nothing = fail(404, ApiErrorCode.NOT_FRIENDS, "This door doesn't open.")
+
+    private fun paused(): Nothing = conflict(ApiErrorCode.FRIEND_PAUSED, "This library isn't open at the moment.")
+
+    private fun offline(): Nothing = fail(503, ApiErrorCode.FRIEND_OFFLINE, "Nobody answers the door. Try again later.")
+}
+
+/** The limits of `artlibrary.federation.v1`. They count only the visible data, also for a friend on this instance. */
+private fun VisitedLibrary.checkLimits() {
+    if (shelves.size > 500 || items.size > 20_000 || customStatuses.size > 100 || items.any { it.reads.size > 1_000 }) {
+        conflict(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, "This library is too large for a visit.")
+    }
+}
+
+/** Depends on all data that the visitor sees, and on nothing else. */
+private fun VisitedLibrary.version(): String = toString().let { "${it.hashCode()}-${it.reversed().hashCode()}-${it.length}" }
+
+internal class MemorySharingApi(
+    private val state: MemoryState,
+    private val friends: MemoryFriends,
+    private val call: MemoryCalls,
+) : SharingApi {
+    override suspend fun getSharing(): SharingSettings = call { settings(state.session()) }
+
+    override suspend fun setSwitches(switches: SharingSwitches): SharingSettings = call {
+        val session = state.session()
+        friends.switches[session.account.id] = switches
+        settings(session)
+    }
+
+    override suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange = call {
+        val session = state.session()
+        val item = session.library.items.find { it.id == itemId } ?: notFound("This book isn't in your library.")
+        session.apply(LibraryChange(revision = 0, items = listOf(item.copy(hidden = hidden))))
+    }
+
+    private fun settings(account: MemoryAccount) = SharingSettings(
+        switches = friends.switches[account.account.id] ?: SharingSwitches.DEFAULT,
+        reviewed = account.account.id in friends.switches,
+        reviewCount = account.library.items.filter { !it.hidden }.sumOf { item -> item.reads.count { it.review != null } },
+    )
+}
+
+/** Returns the library of [owner] as each friend sees it. "Hidden data" in `docs/federation.md` has the rules. */
+private fun MemoryState.visibleLibrary(owner: MemoryAccount, friends: MemoryFriends): VisitedLibrary {
+    val switches = friends.switches[owner.account.id] ?: SharingSwitches.DEFAULT
+    return owner.library.visible(owner.account.displayName, switches) { editions[it]?.edition }
+}
+
+/** An item without an edition in the catalog is absent everywhere, as a hidden item. */
+internal fun Library.visible(
+    ownerName: String,
+    switches: SharingSwitches,
+    edition: (id: String) -> BookEdition?,
+): VisitedLibrary {
+    val visibleItems = items.filter { !it.hidden }.mapNotNull { item ->
+        edition(item.editionId)?.let { item.id to item.toVisited(it, switches) }
+    }.toMap()
+    val visibleShelves = shelves.map { shelf -> shelf.copy(itemIds = shelf.itemIds.filter(visibleItems::containsKey)) }
+    val visibleCart = if (switches.showWishlist) cart.filter(visibleItems::containsKey) else null
+    // The order of the visible lists. The order of the stored items can show that the owner moved a hidden book.
+    val shown = (visibleShelves.flatMap { it.itemIds } + visibleCart.orEmpty()).map(visibleItems::getValue)
+    val usedStatuses = shown.mapNotNull { (it.status as? StatusRef.Custom)?.statusId }.toSet()
+    return VisitedLibrary(ownerName, visibleShelves, visibleCart, shown, customStatuses.filter { it.id in usedStatuses })
+}
+
+private fun LibraryItem.toVisited(edition: BookEdition, switches: SharingSwitches) = VisitedItem(
+    id = id,
+    edition = edition.toVisited(),
+    status = status,
+    format = format,
+    reads = reads.map { read ->
+        VisitedRead(
+            date = read.date.takeIf { switches.showDates },
+            rating = read.rating.takeIf { switches.showRatings },
+            review = read.review.takeIf { switches.showReviews },
+        )
+    },
+)
+
+internal fun BookEdition.toVisited() = VisitedEdition(
+    title = title,
+    subtitle = subtitle,
+    authors = authors,
+    publisher = publisher,
+    publishDate = publishDate,
+    pageCount = pageCount,
+    language = language,
+    heightMm = heightMm,
+    widthMm = widthMm,
+    thicknessMm = thicknessMm,
+    isbn13 = isbn13,
+    cover = cover?.toVisited(),
+    sourceKey = if (source == BookSource.MANUAL) null else VisitedSourceKey(source, sourceKey),
+)
+
+/** There is no server, so the addresses are the ones of the image. The gateway has a route for each friend. */
+private fun BookCover.toVisited() = VisitedCover(width, height, dominantColors, smallUrl, mediumUrl, largeUrl = coverUrl)

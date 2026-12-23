@@ -22,11 +22,13 @@ import io.github.mr3zee.artlibrary.library.ReadTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
 import io.github.mr3zee.artlibrary.library.fail
+import io.github.mr3zee.artlibrary.library.findAccount
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.lockAccount
 import io.github.mr3zee.artlibrary.library.nowInMicros
 import io.github.mr3zee.artlibrary.library.orInvalid
 import io.github.mr3zee.artlibrary.library.parseId
+import io.github.mr3zee.artlibrary.library.snapshot
 import kotlin.time.Clock
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.anyFrom
@@ -34,7 +36,6 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
-import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 
 /**
@@ -44,12 +45,8 @@ import org.jetbrains.exposed.v1.jdbc.update
  * state, in this order.
  */
 class Libraries(private val database: ServiceDatabase, private val clock: Clock) {
-    suspend fun get(accountId: String): Library = database.query {
-        // All queries see the data of the same moment, so the revision matches the data.
-        exec("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
-        val account = parseId(accountId)
-            ?.let { id -> AccountTable.selectAll().where { AccountTable.id eq id }.singleOrNull() }
-            ?: accountNotFound()
+    suspend fun get(accountId: String): Library = database.snapshot {
+        val account = findAccount(accountId) ?: accountNotFound()
         AccountLibrary(this, account[AccountTable.id]).load(account[AccountTable.revision])
     }
 
@@ -63,7 +60,16 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
             val place = place(target.place)
             if (hasEdition(edition)) fail(ErrorKind.ALREADY_EXISTS, "You have this book already.")
             val status = initialStatus(place)
-            val item = Item(itemId, edition, place, status, format = null, reads = emptyList(), clock.nowInMicros())
+            val item = Item(
+                id = itemId,
+                editionId = edition,
+                place = place,
+                status = status,
+                format = null,
+                reads = emptyList(),
+                addedAt = clock.nowInMicros(),
+                hidden = false,
+            )
             val order = itemIds(place).inserted(itemId, target.index)
             insertItem(item, order.indexOf(itemId))
             setItemOrder(order)
@@ -114,6 +120,12 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
         val item = item(itemId)
         updateItem(item.id) { it[ItemTable.format] = format }
         changeOf(items = listOf(item.copy(format = format)))
+    }
+
+    suspend fun setHidden(accountId: String, itemId: String, hidden: Boolean): LibraryChange = change(accountId) {
+        val item = item(itemId)
+        updateItem(item.id) { it[ItemTable.hidden] = hidden }
+        changeOf(items = listOf(item.copy(hidden = hidden)))
     }
 
     // Reads.
@@ -260,14 +272,17 @@ class Libraries(private val database: ServiceDatabase, private val clock: Clock)
             changeOf(items = items(itemIds)).copy(customStatuses = customStatuses())
         }
 
-    /** Runs one change of an account, and increases the revision by 1 when [block] doesn't throw. */
+    /** Runs one change of an account. Increases the revision and the sharing counter by 1 when [block] doesn't throw. */
     private suspend fun change(accountId: String, block: AccountLibrary.() -> LibraryChange): LibraryChange =
         database.write {
             val account = lockAccount(parseId(accountId))
             val id = account[AccountTable.id]
             val revision = account[AccountTable.revision] + 1
             val change = AccountLibrary(this, id).block()
-            AccountTable.update({ AccountTable.id eq id }) { it[AccountTable.revision] = revision }
+            AccountTable.update({ AccountTable.id eq id }) {
+                it[AccountTable.revision] = revision
+                it[sharingCounter] = account[sharingCounter] + 1
+            }
             change.copy(revision = revision)
         }
 }

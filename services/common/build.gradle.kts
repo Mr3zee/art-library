@@ -32,5 +32,12 @@ dependencies {
     testFixturesApi(libs.testcontainers.postgresql)
 
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.bouncycastle.provider)
     testImplementation(libs.opentelemetry.logback.mdc)
+}
+
+tasks.test {
+    val contract = rootProject.layout.projectDirectory.dir("proto/src/main/proto/artlibrary/federation/v1")
+    inputs.dir(contract).withPropertyName("federationContract").withPathSensitivity(PathSensitivity.RELATIVE)
+    systemProperty("federation.contract", contract.asFile.path)
 }

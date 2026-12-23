@@ -1,0 +1,46 @@
+package io.github.mr3zee.artlibrary.library
+
+import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.library.collection.Libraries
+import io.github.mr3zee.artlibrary.library.sharing.Sharing
+import io.github.mr3zee.artlibrary.library.sharing.SharingSettings
+import io.github.mr3zee.artlibrary.library.sharing.SharingSwitches
+import java.sql.DriverManager
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.time.Clock
+import kotlin.uuid.Uuid
+import kotlinx.coroutines.runBlocking
+import org.flywaydb.core.Flyway
+
+class SharingMigrationTest {
+    @Test
+    fun existingLibraryGetsTheDefaults() = runBlocking {
+        val config = TestPostgres.createDatabase()
+        Flyway.configure().dataSource(config.jdbcUrl, config.user, config.password)
+            .locations("classpath:db/library").target("2").load().migrate()
+        val account = Uuid.random()
+        val item = Uuid.random()
+        val sql = """
+            INSERT INTO account VALUES ('$account', 'ann', 'Ann', 'x', 'ADMINISTRATOR', 7, now());
+            INSERT INTO shelf VALUES ('${Uuid.random()}', '$account', 'S', 0);
+            INSERT INTO item VALUES ('$item', '$account', '${Uuid.random()}', NULL, 0, NULL, NULL, NULL, now());
+        """.trimIndent()
+        DriverManager.getConnection(config.jdbcUrl, config.user, config.password).use { connection ->
+            connection.createStatement().use { it.execute(sql) }
+        }
+
+        ServiceDatabase.open("library", config).use { database ->
+            val sharing = Sharing(database)
+            val switches = SharingSwitches(showRatings = true, showDates = true, showReviews = true, showWishlist = true)
+            assertEquals(SharingSettings(switches, isReviewed = false, reviewCount = 0), sharing.settings("$account"))
+            val snapshot = sharing.sharedLibrary("$account")
+            assertEquals(0, snapshot.sharingCounter)
+            assertEquals(listOf(item), snapshot.library.cart?.map { it.id })
+            val library = Libraries(database, Clock.System).get("$account")
+            assertEquals(7, library.revision)
+            assertEquals(listOf(false), library.items.map { it.hidden })
+        }
+    }
+}
