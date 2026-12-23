@@ -774,7 +774,7 @@ and is responsible for the user name.
 | Waiting requests for one user | 100 in total, and 10 from one registrable domain. A request with a valid invite proof doesn't count. |
 | Friends of one user | 500 |
 | Loads of documents because of failed signatures | 30 in 1 minute, and 5 for one source. Each failed signature counts, also when no load is necessary. |
-| Loads of documents, more for known domains | 30 in 1 minute, only when the limit above is reached |
+| Loads of documents for known domains, when the limit above is reached | 1 in 5 minutes for each domain. The friends have no common limit. |
 | Loads of documents for own users | 30 in 1 minute |
 | Failed signatures from one source address | 60 in 1 minute, and 300 for one IPv6 network with 48 bits. Then the answer is `RATE_LIMITED`, before the service reads `keyid`. |
 | Failed signatures in total | 600 in 1 minute. Then a failed signature starts no load. The checks and the answer stay the same. |
@@ -784,7 +784,8 @@ and is responsible for the user name.
   dynamic DNS service count separately. The release contains a copy.
 - **The loads show nothing about other domains.** A stranger can watch the loads of an own domain on an own web server.
   So a failed signature uses the limits before the service looks at the key, the friendships, and the block list. Each load
-  starts at once and next to the others, because a queue shows a load by the delay of the next one. Strangers, friends,
+  starts at once and next to the others, because a queue shows a load by the delay of the next one. A common limit for
+  known domains would show the friends of other users to an account with many own friend domains. Strangers, friends,
   and own users have separate connections and separate threads for DNS.
 - Without a friendship, one registrable domain has at most 200 nonces and 8 calls at the same time. So one owner can't
   take the places of all new contacts.
@@ -1672,7 +1673,6 @@ Other facts:
   License 2.0, and the list has the Mozilla Public License 2.0. An update of Guava updates the list. For a suffix that isn't
   in the list, the last label is the suffix.
 - The log has at most 10 entries in 1 minute for the errors that a stranger can cause.
-- A friend can still see some loads: with an own domain that has a friendship, it can watch the limit for known domains.
 
 Checklist for F8:
 

@@ -1,8 +1,8 @@
 package io.github.mr3zee.artlibrary.common.federation
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -28,10 +28,13 @@ fun interface DocumentLoads {
  * A stranger can watch the loads of an own domain. So neither the limits nor the time of a load may depend on what this
  * instance knows about another domain:
  *
- * - Each failed signature uses the limits of the source and of all strangers, also when no load is necessary.
+ * - Each failed signature uses the limits of the source and of all callers, also when no load is necessary.
+ * - A domain with a friendship also has a load above these limits. This depends only on the domain itself. The friends have
+ *   no common limit, because the owner of many such domains could see which other domains use it. One load in 5 minutes for
+ *   each domain, and the limit for all failed signatures, bound the number of these loads.
  * - Each load starts at once and next to the others. The limits bound their number, so there is no queue that shows a load by
  *   a delay.
- * - Strangers, friends, and own users each have their own limits, connections, and threads for DNS.
+ * - Strangers, friends, and own users each have their own connections and threads for DNS.
  *
  * @param createLoader makes one loader for each of the three groups
  * @param onLoad gets the result of a load that a failed signature caused. It decides about the key.
@@ -40,36 +43,35 @@ class DocumentLoadScheduler internal constructor(
     private val peers: Peers,
     clock: FederationClock,
     createLoader: () -> DocumentLoader,
+    dispatcher: CoroutineDispatcher = Dispatchers.Default,
     private val onLoad: suspend (FederationDomain, DocumentLoad) -> Unit,
 ) : DocumentLoads, AutoCloseable {
     constructor(
         peers: Peers,
         createLoader: () -> DocumentLoader,
         onLoad: suspend (FederationDomain, DocumentLoad) -> Unit,
-    ) : this(peers, FederationClock.System, createLoader, onLoad)
+    ) : this(peers, FederationClock.System, createLoader, onLoad = onLoad)
 
     private val strangers = createLoader()
     private val friends = createLoader()
     private val ownUsers = createLoader()
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
     private val log = LimitedLog(LoggerFactory.getLogger(DocumentLoadScheduler::class.java), clock)
 
     private val loadsOfSource = RateLimiter<String>(LOADS_OF_SOURCE, 1.minutes, clock)
-    private val loadsOfStrangers = RateLimiter<Unit>(LOADS_OF_GROUP, 1.minutes, clock)
-    private val loadsOfFriends = RateLimiter<Unit>(LOADS_OF_GROUP, 1.minutes, clock)
-    private val loadsOfUsers = RateLimiter<Unit>(LOADS_OF_GROUP, 1.minutes, clock)
+    private val loadsInTotal = RateLimiter<Unit>(LOADS_IN_TOTAL, 1.minutes, clock)
+    private val loadsOfUsers = RateLimiter<Unit>(LOADS_OF_USERS, 1.minutes, clock)
     private val loadsOfDomain = RateLimiter<FederationDomain>(1, 5.minutes, clock)
 
     override fun signatureFailed(domain: FederationDomain, source: String?, isKeyMissing: Boolean) {
         // This comes before each look at the domain.
         val isWithinLimits = (source == null || loadsOfSource.tryAcquire(source) == null) &&
-            loadsOfStrangers.tryAcquire(Unit) == null
+            loadsInTotal.tryAcquire(Unit) == null
         if (!isKeyMissing || !peers.isAllowed(domain)) return
         val isKnown = peers.isKnown(domain)
         if (!isWithinLimits && !isKnown || loadsOfDomain.tryAcquire(domain) != null) return
-        if (!isWithinLimits && loadsOfFriends.tryAcquire(Unit) != null) return loadsOfDomain.giveBack(domain)
         val loader = if (isKnown) friends else strangers
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        scope.launch {
             try {
                 onLoad(domain, loader.load(domain))
             } catch (e: CancellationException) {
@@ -94,6 +96,7 @@ class DocumentLoadScheduler internal constructor(
 
     private companion object {
         const val LOADS_OF_SOURCE = 5
-        const val LOADS_OF_GROUP = 30
+        const val LOADS_IN_TOTAL = 30
+        const val LOADS_OF_USERS = 30
     }
 }

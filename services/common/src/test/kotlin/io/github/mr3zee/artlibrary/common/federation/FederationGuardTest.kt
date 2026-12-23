@@ -333,6 +333,32 @@ class FederationGuardTest {
         }
     }
 
+    /** Forged requests fill their part of the log. The error of the key store still has a place. */
+    @Test
+    fun keepsAPlaceInTheLogForErrors() {
+        var isBroken = false
+        val peers = object : Peers {
+            override fun key(domain: FederationDomain, keyId: String): InstancePublicKey? =
+                if (isBroken) error("no database") else null
+            override fun isKnown(domain: FederationDomain) = false
+            override fun isAllowed(domain: FederationDomain) = true
+        }
+        val logger = org.slf4j.LoggerFactory.getLogger(FederationGuard::class.java) as ch.qos.logback.classic.Logger
+        val entries = ch.qos.logback.core.read.ListAppender<ch.qos.logback.classic.spi.ILoggingEvent>().apply { start() }
+        logger.addAppender(entries)
+        try {
+            with(Fixture(peers = peers)) {
+                repeat(20) { check(request(unknown)) }
+                isBroken = true
+                check(request(unknown))
+            }
+        } finally {
+            logger.detachAppender(entries)
+        }
+        assertEquals(11, entries.list.size)
+        assertTrue("aren't available" in entries.list.last().formattedMessage)
+    }
+
     @Test
     fun reservesPlacesForFriends() {
         val capacity = CallCapacity(total = 6, strangers = 2, perDomain = 3, librariesOfDomain = 1)

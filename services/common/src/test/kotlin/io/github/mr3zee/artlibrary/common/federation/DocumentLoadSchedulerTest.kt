@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.common.federation
 
 import io.grpc.Metadata
 import io.opentelemetry.api.OpenTelemetry
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.runBlocking
 import java.net.InetSocketAddress
@@ -38,6 +39,8 @@ class DocumentLoadSchedulerTest {
                     DocumentLoad.Failed(DocumentLoad.Problem.STATUS)
                 }
             },
+            // Without another thread, a load starts before `signatureFailed` returns.
+            dispatcher = Dispatchers.Unconfined,
             onLoad = { domain, _ -> results += domain },
         )
     }
@@ -69,7 +72,24 @@ class DocumentLoadSchedulerTest {
         }
     }
 
-    private fun isCanaryLoaded(state: String, sourceLimits: Boolean, fillers: Int): Boolean {
+    private fun isCanaryLoaded(state: String, sourceLimits: Boolean, fillers: Int): Boolean =
+        isLoaded(canary, state, emptySet(), sourceLimits) { send ->
+            repeat(fillers) { send(domain("n$it.evil.example"), null) }
+            send(victim, victimKey.publicKey.id.takeIf { state != "friend, other key" })
+        }
+
+    /**
+     * Tells if the document of [watched] is loaded after the requests before it.
+     *
+     * @param before sends forged requests with a claimed domain and key ID. Without an ID, it is the one of the attacker.
+     */
+    private fun isLoaded(
+        watched: FederationDomain,
+        state: String,
+        friendsOfTheAttacker: Set<FederationDomain>,
+        sourceLimits: Boolean = false,
+        before: (send: (FederationDomain, String?) -> Unit) -> Unit,
+    ): Boolean {
         val clock = TestClock()
         val peers = InMemoryPeers()
         if (state.startsWith("friend")) {
@@ -77,6 +97,7 @@ class DocumentLoadSchedulerTest {
             peers.setKnown(victim, true)
         }
         peers.setAllowed(victim, state != "blocked")
+        for (friend in friendsOfTheAttacker) peers.setKnown(friend, true)
         loads.forEach { it.clear() }
         scheduler(peers, clock, hangs = true).use { scheduler ->
             val guard = FederationGuard(
@@ -84,23 +105,22 @@ class DocumentLoadSchedulerTest {
                 sourceLimits, OpenTelemetry.noop(), clock,
             )
 
-            fun send(from: FederationDomain, keyId: String = evilKey.publicKey.id) {
-                val call = request(clock, from, keyId)
+            fun send(from: FederationDomain, keyId: String?) {
+                val call = request(clock, from, keyId ?: evilKey.publicKey.id)
                 assertNull(guard.start(call.headers, call.address))
                 (guard.check(call) as GuardDecision.Reject).afterAnswer()
             }
             if (state == "loaded before") {
-                send(victim)
+                send(victim, null)
                 clock.advance(1.minutes)
             }
             if (state == "own user") {
                 repeat(29) { runBlocking { scheduler.loadForUser(canary) } }
                 loads.forEach { it.clear() }
             }
-            repeat(fillers) { send(domain("n$it.evil.example")) }
-            send(victim, if (state == "friend, other key") evilKey.publicKey.id else victimKey.publicKey.id)
-            send(canary)
-            return canary in loads[0]
+            before(::send)
+            send(watched, null)
+            return loads.any { watched in it }
         }
     }
 
@@ -116,16 +136,28 @@ class DocumentLoadSchedulerTest {
             assertNull(scheduler.loadForUser(domain("own.example")))
         }
         assertEquals(30, loads[2].size)
-        // The friends have a limit too, but other friends don't lose their next try.
-        val others = List(30) { domain("f$it.example") }
-        for (other in others) {
-            peers.setKnown(other, true)
-            scheduler.signatureFailed(other, "x", true)
+        // The friends have no common limit.
+        for (index in 1..50) {
+            peers.setKnown(domain("f$index.example"), true)
+            repeat(2) { scheduler.signatureFailed(domain("f$index.example"), "x", true) }
         }
-        assertEquals(30, loads[1].size)
-        clock.advance(1.minutes)
-        scheduler.signatureFailed(others.last(), "x", true)
-        assertEquals(others.last(), loads[1].last())
+        assertEquals(51, loads[1].size)
+    }
+
+    /**
+     * An attacker has an account on this instance and friendships with 40 own domains. It uses up the limits, names own
+     * domains and the victim, and then the last own domain.
+     */
+    @Test
+    fun hidesTheFriendsOfOtherUsersFromAnOwnerOfManyFriends() {
+        val own = List(40) { domain("f$it.evil.example") }
+        for (state in listOf("unknown", "friend, right key", "friend, other key", "blocked")) for (named in 0..39) {
+            isLoaded(own.last(), state, own.toSet()) { send ->
+                repeat(30) { send(domain("n$it.evil.example"), null) }
+                own.take(named).forEach { send(it, null) }
+                send(victim, victimKey.publicKey.id.takeIf { state != "friend, other key" })
+            }.also { assertEquals(true, it, "$state, $named own domains") }
+        }
     }
 
     @Test

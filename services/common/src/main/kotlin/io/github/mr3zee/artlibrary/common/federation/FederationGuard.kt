@@ -35,6 +35,8 @@ internal class FederationGuard(
     private val failuresOfSite = RateLimiter<String>(FAILURES_OF_SITE, 1.minutes, clock)
     private val allFailures = RateLimiter<Unit>(FAILURES_IN_TOTAL, 1.minutes, clock)
     private val callsOfDomain = RateLimiter<FederationDomain>(CALLS_OF_DOMAIN, 1.minutes, clock)
+    // Forged requests write many entries. They must not hide the errors.
+    private val errors = LimitedLog(LoggerFactory.getLogger(FederationGuard::class.java), clock)
     private val log = LimitedLog(LoggerFactory.getLogger(FederationGuard::class.java), clock)
     private val rejected = telemetry.getMeter("io.github.mr3zee.artlibrary.federation")
         .counterBuilder("artlibrary.federation.rejected_requests")
@@ -107,7 +109,7 @@ internal class FederationGuard(
     /** Runs after the answer, so its time shows nothing to the caller. [loads] hides if the key is missing. */
     private fun afterFailure(verification: Verification.Unproven, source: Source?) {
         val domain = verification.claimed ?: return
-        verification.failure?.let { e -> log.write { error("The keys of other instances aren't available", e) } }
+        verification.failure?.let { e -> errors.write { error("The keys of other instances aren't available", e) } }
         val isBelowTotal = allFailures.tryAcquire(Unit) == null
         // The domain passed the check of its form, so it can't change the structure of the log.
         log.write { warn("A request in the name of {} has no valid signature", domain) }
