@@ -1,0 +1,279 @@
+syntax = "proto3";
+
+package artlibrary.friends.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.friends.v1";
+
+// The rules and the key of this instance, for the administrator.
+//
+// Rules for all calls:
+// - The service doesn't know the roles of the accounts. The gateway calls these RPCs only for an administrator, except
+//   GetInstanceDocument.
+// - No answer has a friendship, a user of another instance, a number of friendships, or the time of a contact (P-049,
+//   P-052).
+// - Each call that changes something returns the new InstanceSettings, except SetAccountFederation.
+service InstanceSettingsService {
+  // Returns the document for `/.well-known/art-library`. Needs no account.
+  //
+  // Errors:
+  // - NOT_FOUND: the instance has no domain, or the mode is OFF. The gateway returns 404. It also returns 404 while the
+  //   instance has no account.
+  rpc GetInstanceDocument(GetInstanceDocumentRequest) returns (GetInstanceDocumentResponse);
+
+  // Errors: none.
+  rpc GetInstanceSettings(GetInstanceSettingsRequest) returns (GetInstanceSettingsResponse);
+
+  // Sets the contact with other instances. A change pauses or continues friendships and never ends one.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the mode is unspecified.
+  // - FAILED_PRECONDITION: the mode isn't OFF, and the instance has no domain.
+  rpc SetFederationMode(SetFederationModeRequest) returns (SetFederationModeResponse);
+
+  // Adds an entry to the block list or to the allowlist. The same entry again changes nothing.
+  //
+  // The block list wins over the allowlist, in each mode. The allowlist has an effect only in the mode ALLOWLIST.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the list is unspecified, the pattern isn't valid, or it matches the own domain.
+  // - RESOURCE_EXHAUSTED: the two lists have 10,000 entries.
+  rpc AddInstanceRule(AddInstanceRuleRequest) returns (AddInstanceRuleResponse);
+
+  // Errors:
+  // - NOT_FOUND: no entry has the ID.
+  rpc RemoveInstanceRule(RemoveInstanceRuleRequest) returns (RemoveInstanceRuleResponse);
+
+  // Returns the accounts with federation turned off. The gateway gets the names from `AccountService.ListAccounts`.
+  //
+  // Errors: none.
+  rpc ListAccountRules(ListAccountRulesRequest) returns (ListAccountRulesResponse);
+
+  // Turns federation on or off for one account. Off pauses its friendships with other instances. Friends on this instance
+  // still work.
+  //
+  // Errors:
+  // - NOT_FOUND: `library` has no account with the ID.
+  rpc SetAccountFederation(SetAccountFederationRequest) returns (SetAccountFederationResponse);
+
+  // Makes a new instance key, signed by the old one. `document` then has the new key.
+  //
+  // The service loads the published document of the own domain, and again every minute. When the document has the new key,
+  // the service signs with it and deletes the old key. Until then, `rotation_waits` is true. For a static document, the
+  // administrator uploads `document`. A call during this time makes no other key and checks the document at once.
+  //
+  // Errors:
+  // - FAILED_PRECONDITION: the instance has no domain.
+  rpc StartKeyRotation(StartKeyRotationRequest) returns (StartKeyRotationResponse);
+
+  // Records that the administrator saved the key file.
+  //
+  // Errors:
+  // - FAILED_PRECONDITION: the instance has no domain.
+  // - ABORTED: `key_id` isn't the ID of the current key, for example after a rotation.
+  rpc ConfirmKeyBackup(ConfirmKeyBackupRequest) returns (ConfirmKeyBackupResponse);
+
+  // Checks if other instances can reach this one. "Self-test" in docs/federation.md has the checks. The call ends after at
+  // most 25 seconds. A check that didn't finish is NOT_CHECKED.
+  //
+  // Errors:
+  // - FAILED_PRECONDITION: the instance has no domain.
+  // - RESOURCE_EXHAUSTED: another self-test runs.
+  rpc RunSelfTest(RunSelfTestRequest) returns (RunSelfTestResponse);
+}
+
+message InstanceSettings {
+  // Absent: the configuration has no domain. The mode is then OFF.
+  optional string domain = 1;
+  FederationMode mode = 2;
+  // Absent without a domain.
+  optional InstanceKey key = 3;
+  // In the order of the creation.
+  repeated InstanceRule rules = 4;
+  // The domains for which some account has an active friendship, also a paused one, in alphabetical order. A domain with only
+  // requests or accepted requests that wait isn't in the list.
+  repeated KnownInstance known_instances = 5;
+}
+
+enum FederationMode {
+  FEDERATION_MODE_UNSPECIFIED = 0;
+  FEDERATION_MODE_OFF = 1;
+  FEDERATION_MODE_OPEN = 2;
+  FEDERATION_MODE_ALLOWLIST = 3;
+}
+
+message InstanceKey {
+  // 26 characters.
+  string id = 1;
+  // The administrator confirmed the backup of this key.
+  bool backup_confirmed = 2;
+  // A rotation waits for the published document. `id` is the old key.
+  bool rotation_waits = 3;
+  // The JSON text for `/.well-known/art-library`. Present also in the mode OFF.
+  string document = 4;
+}
+
+message InstanceRule {
+  // UUID.
+  string id = 1;
+  RuleList list = 2;
+  // A domain, or `*.` and a name for this name and all names under it. Lowercase ASCII.
+  string pattern = 3;
+}
+
+enum RuleList {
+  RULE_LIST_UNSPECIFIED = 0;
+  RULE_LIST_BLOCK = 1;
+  RULE_LIST_ALLOW = 2;
+}
+
+message KnownInstance {
+  string domain = 1;
+  // From the last call of this instance, never from a call of the other one. A call because of a visit doesn't
+  // change it. Otherwise the change shows the visit.
+  InstanceReachability reachability = 2;
+  // The last error of such a call. Absent: none in the last 30 days.
+  optional InstanceError last_error = 3;
+  // The other instance has a new key without proof.
+  bool new_lock = 4;
+}
+
+enum InstanceReachability {
+  INSTANCE_REACHABILITY_UNSPECIFIED = 0;
+  // No call yet.
+  INSTANCE_REACHABILITY_UNKNOWN = 1;
+  INSTANCE_REACHABILITY_REACHABLE = 2;
+  INSTANCE_REACHABILITY_NOT_REACHABLE = 3;
+}
+
+message InstanceError {
+  InstanceErrorKind kind = 1;
+  // `2026-12-23`, in UTC. No time.
+  string day = 2;
+}
+
+// Unknown: the app shows a general text.
+enum InstanceErrorKind {
+  INSTANCE_ERROR_KIND_UNSPECIFIED = 0;
+  // DNS, connection, or TLS.
+  INSTANCE_ERROR_KIND_NO_CONNECTION = 1;
+  // No valid document at the domain.
+  INSTANCE_ERROR_KIND_NO_DOCUMENT = 2;
+  // An answer without a valid signature.
+  INSTANCE_ERROR_KIND_NO_VALID_SIGNATURE = 3;
+  // The clocks of the two instances differ by more than 5 minutes.
+  INSTANCE_ERROR_KIND_CLOCK_SKEW = 4;
+  // The other administrator doesn't allow this instance.
+  INSTANCE_ERROR_KIND_NOT_ALLOWED = 5;
+  // No common version of the contract.
+  INSTANCE_ERROR_KIND_INCOMPATIBLE = 6;
+}
+
+message GetInstanceDocumentRequest {}
+
+message GetInstanceDocumentResponse {
+  // JSON. The gateway sends these bytes without a change.
+  string document = 1;
+}
+
+message GetInstanceSettingsRequest {}
+
+message GetInstanceSettingsResponse {
+  InstanceSettings settings = 1;
+}
+
+message SetFederationModeRequest {
+  FederationMode mode = 1;
+}
+
+message SetFederationModeResponse {
+  InstanceSettings settings = 1;
+}
+
+message AddInstanceRuleRequest {
+  RuleList list = 1;
+  // The rules of `InstanceRule.pattern`.
+  string pattern = 2;
+}
+
+message AddInstanceRuleResponse {
+  InstanceSettings settings = 1;
+}
+
+message RemoveInstanceRuleRequest {
+  string rule_id = 1;
+}
+
+message RemoveInstanceRuleResponse {
+  InstanceSettings settings = 1;
+}
+
+message ListAccountRulesRequest {}
+
+message ListAccountRulesResponse {
+  repeated string disabled_account_ids = 1;
+}
+
+message SetAccountFederationRequest {
+  // The account that the rule is for, not the administrator.
+  string account_id = 1;
+  bool enabled = 2;
+}
+
+message SetAccountFederationResponse {}
+
+message StartKeyRotationRequest {}
+
+message StartKeyRotationResponse {
+  InstanceSettings settings = 1;
+}
+
+message ConfirmKeyBackupRequest {
+  // The key that the administrator saved.
+  string key_id = 1;
+}
+
+message ConfirmKeyBackupResponse {
+  InstanceSettings settings = 1;
+}
+
+message RunSelfTestRequest {}
+
+message RunSelfTestResponse {
+  // One result for each check, in the order of SelfTestCheck.
+  repeated SelfTestResult results = 1;
+  // A command for a computer in another network, for the checks that can't run from inside.
+  string outside_command = 2;
+}
+
+message SelfTestResult {
+  SelfTestCheck check = 1;
+  SelfTestOutcome outcome = 2;
+  // A technical detail in English, for example the address in DNS. The app shows its own text for the check and the
+  // outcome, and this text next to it.
+  optional string detail = 3;
+}
+
+enum SelfTestCheck {
+  SELF_TEST_CHECK_UNSPECIFIED = 0;
+  SELF_TEST_CHECK_DNS = 1;
+  SELF_TEST_CHECK_DOCUMENT = 2;
+  SELF_TEST_CHECK_CERTIFICATE = 3;
+  SELF_TEST_CHECK_HTTP2 = 4;
+  SELF_TEST_CHECK_SIGNED_CALL = 5;
+  SELF_TEST_CHECK_INTERNAL_PORT_CLOSED = 6;
+  SELF_TEST_CHECK_SOURCE_ADDRESS = 7;
+  SELF_TEST_CHECK_CLOCK = 8;
+  SELF_TEST_CHECK_CAA_RECORD = 9;
+  SELF_TEST_CHECK_WEB_APP_PRIVATE = 10;
+}
+
+enum SelfTestOutcome {
+  SELF_TEST_OUTCOME_UNSPECIFIED = 0;
+  SELF_TEST_OUTCOME_OK = 1;
+  SELF_TEST_OUTCOME_WARNING = 2;
+  SELF_TEST_OUTCOME_FAILED = 3;
+  // The router doesn't connect the own public address from inside, or the check didn't finish. It never means OK.
+  SELF_TEST_OUTCOME_NOT_CHECKED = 4;
+  // The own network answers with a private address (split DNS). The check says nothing about the outside.
+  SELF_TEST_OUTCOME_PRIVATE_ADDRESS = 5;
+}

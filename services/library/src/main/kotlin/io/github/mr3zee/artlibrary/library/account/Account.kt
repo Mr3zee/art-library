@@ -10,6 +10,12 @@ enum class RegistrationMode { OPEN, INVITE, CLOSED }
 
 data class Account(val id: Uuid, val userName: String, val displayName: String, val role: AccountRole)
 
+/** The key of a search. The values aren't checked. */
+sealed interface AccountKey {
+    data class Id(val id: String) : AccountKey
+    data class UserName(val userName: String) : AccountKey
+}
+
 data class InstanceInfo(val name: String, val registrationMode: RegistrationMode, val hasAccounts: Boolean)
 
 /** A new session. The [token] is a secret, and the database has only its hash. */

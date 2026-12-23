@@ -4,7 +4,7 @@ A personal digital library for books, movies and series, music, and video games.
 shelves and every control is an object in the room. You host your own instance, and instances
 connect to each other, and friends visit each other's libraries.
 
-Status: early development. Milestone 1 (books on one local instance) is in progress. The three
+Status: early development. Milestone 1 (books on one local instance) is in progress. The four
 services and the shelf scene work together, but the scene has no sign-in yet.
 
 ## Documentation
@@ -12,8 +12,11 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 - [Product](docs/product.md): what a user can do.
 - [Architecture](docs/architecture.md): services, modules, data, federation.
 - [Roadmap](docs/roadmap.md): milestones and work packages.
+- [Friends and federation](docs/federation.md): the design of milestone 2.
+- [Import and sync](docs/import-sync.md): a design proposal for imports from other book services.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
 - [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
+- [Questions for the stakeholder](docs/questions.md): open product questions and the defaults in use.
 
 ## Run
 
@@ -43,7 +46,17 @@ To change the ports, the passwords, and the other settings, copy [`deploy/.env.e
 | Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
 | Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
 | Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
-| Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the account `smoke`. |
+| Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the accounts `smoke` and `smoke-friend`. |
+
+Postgres creates the databases only for a new data volume. When the volume has no database for `federation`, create it:
+
+```sh
+docker compose -f deploy/compose.yaml up --detach --wait postgres
+docker compose -f deploy/compose.yaml exec postgres psql --username postgres \
+  --command "CREATE ROLE federation LOGIN PASSWORD 'federation'" \
+  --command "CREATE DATABASE federation OWNER federation" \
+  --command "REVOKE CONNECT ON DATABASE federation FROM PUBLIC"
+```
 
 ## Development
 
@@ -54,9 +67,10 @@ You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Do
 | Build and test all Kotlin modules | `./gradlew build` |
 | Start Postgres | `docker compose -f deploy/compose.yaml up -d --wait postgres` |
 | Run all services in one process | `./gradlew :services:all-in-one:run` |
-| Run one service | `./gradlew :services:catalog:run` (or `library`, `gateway`) |
+| Run one service | `./gradlew :services:catalog:run` (or `library`, `federation`, `gateway`) |
 | Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
 | Run only the end-to-end tests of the services | `./gradlew :services:all-in-one:test` |
+| Run the slow end-to-end tests, which `build` leaves out | `./gradlew :services:all-in-one:slowTest` |
 
 Check a running gateway:
 
@@ -93,22 +107,30 @@ The services read environment variables:
 |---|---|---|
 | `GATEWAY_HTTP_HOST` | `127.0.0.1` | gateway, all-in-one |
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
-| `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. | gateway, all-in-one |
+| `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. The invite links for friends start with it. | gateway, all-in-one |
 | `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
-| `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway |
-| `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway |
-| `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST` | `127.0.0.1` | catalog, library |
+| `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway, federation |
+| `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation |
+| `FEDERATION_ADDRESS`. Without this service, the own library works, and the friends don't. | `127.0.0.1:8483` | gateway |
+| `CATALOG_GRPC_HOST`, `LIBRARY_GRPC_HOST`, `FEDERATION_GRPC_HOST` | `127.0.0.1` | catalog, library, federation |
 | `CATALOG_GRPC_PORT` | `8481` | catalog |
 | `LIBRARY_GRPC_PORT` | `8482` | library |
+| `FEDERATION_GRPC_PORT` | `8483` | federation |
 | `CATALOG_DB_URL` | `jdbc:postgresql://localhost:15432/catalog` | catalog, all-in-one |
 | `LIBRARY_DB_URL` | `jdbc:postgresql://localhost:15432/library` | library, all-in-one |
+| `FEDERATION_DB_URL` | `jdbc:postgresql://localhost:15432/federation` | federation, all-in-one |
 | `CATALOG_DB_USER` | `catalog` | catalog, all-in-one |
 | `LIBRARY_DB_USER` | `library` | library, all-in-one |
+| `FEDERATION_DB_USER` | `federation` | federation, all-in-one |
 | `CATALOG_DB_PASSWORD` | None, required | catalog, all-in-one |
 | `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
+| `FEDERATION_DB_PASSWORD` | None, required | federation, all-in-one |
+| `FEDERATION_DOMAIN`: the domain of this instance. Don't set it: contact with other instances isn't ready, and the database keeps the first value. | None, federation is off | federation, all-in-one |
+| `FEDERATION_MODE`: `open`, `allowlist`, or `off`. Only for the first start with a domain. | `open` | federation, all-in-one |
 | `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
+| `FEDERATION_VISIT_MEMORY_MIB`: the memory for all visits together, 64 or more | `256` | federation, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |

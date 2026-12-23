@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# One image per service. Select it with --target: catalog, library, gateway, or all-in-one.
+# One image per service. Select it with --target: catalog, library, federation, gateway, or all-in-one.
 # The services listen on 127.0.0.1 by default, so each image sets the address for its public ports.
 
 FROM eclipse-temurin:21-jdk AS build
@@ -17,6 +17,7 @@ RUN --mount=type=cache,target=/root/.gradle \
     ./gradlew --no-daemon --console=plain \
       :services:catalog:installDist \
       :services:library:installDist \
+      :services:federation:installDist \
       :services:gateway:installDist \
       :services:all-in-one:installDist
 
@@ -43,7 +44,7 @@ RUN useradd --system --no-create-home app \
 USER app
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
 
-# The health checks of catalog and library call the gRPC health service with this tool.
+# The health checks of catalog, library, and federation call the gRPC health service with this tool.
 FROM runtime AS grpc-runtime
 COPY --from=ghcr.io/grpc-ecosystem/grpc-health-probe:v0.4.65 /ko-app/grpc-health-probe /usr/local/bin/
 
@@ -59,6 +60,12 @@ ENV LIBRARY_GRPC_HOST=0.0.0.0
 COPY --from=build /src/services/library/build/install/library /app
 EXPOSE 8482
 ENTRYPOINT ["/app/bin/library"]
+
+FROM grpc-runtime AS federation
+ENV FEDERATION_GRPC_HOST=0.0.0.0
+COPY --from=build /src/services/federation/build/install/federation /app
+EXPOSE 8483
+ENTRYPOINT ["/app/bin/federation"]
 
 FROM runtime AS gateway
 ENV GATEWAY_HTTP_HOST=0.0.0.0

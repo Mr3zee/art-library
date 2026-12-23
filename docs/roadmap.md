@@ -5,11 +5,12 @@
 | Milestone | Content | Status |
 |---|---|---|
 | 1 | Books, solo library on one local instance | In progress |
-| 2 | Friends, federation between instances, relay | Design in progress |
+| 2 | Friends and federation between instances | In progress |
 | 3 | Design editor, design sharing | Planned |
 | 4 | Movies and series | Planned |
 | 5 | Video games | Planned |
 | 6 | Music, sync import from streaming services | Planned |
+| Import | Import and sync with other book services. See [Import and sync](import-sync.md) | Design proposed, questions open |
 | Later | Cloud cluster on Hetzner, observability stack, administrator dashboard, mobile apps | Planned |
 
 ## Milestone 1 work packages
@@ -31,6 +32,29 @@
 | WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b-2, WP6a | Planned |
 
 Each work package ends with a review by a separate agent and a green CI run.
+
+## Milestone 2 work packages
+
+The design is [Friends and federation](federation.md).
+
+| ID | Work package | Depends on | Status |
+|---|---|---|---|
+| F1 | Contracts in `proto`, and a trial of the transport with kotlinx-rpc | | Done |
+| F2 | Signing of requests and answers, limits, safe TLS client | F1 | Done |
+| F3 | `library`: `FindAccount`, sharing switches, hidden books, filter | F1 | Done |
+| F4 | Friendships on one instance, state table, invites | F1, F3 | Done |
+| F5 | Web: door, address book, invites, blocks, switches | F1, WP5d | Planned |
+| F6 | Gateway and HTTP client, visits on one instance | F4 | Done |
+| F7 | Web: visit, copy to the wishlist | F5 | Planned |
+| F8 | Remote friendships, keys, recheck, rotation | F2, F4 | In progress |
+| F9 | Security review 1: verifier and state machine | F8 | Planned |
+| F10 | Library and covers from another instance | F6, F9 | Planned |
+| F11 | Administrator routes, web UI, self-test | F5, F8 | Planned |
+| F12 | Key backup and restore, upgrade of existing instances | F5, F8 | Planned |
+| F13 | Deployment, two public paths, draft guides | F10, F11, F12 | Planned |
+| F14 | Security review 2: exposed deployment, and F10 to F12 | F13 | Planned |
+| F15 | Internet trial, final guides | F14 | Planned |
+| F16 | End-to-end and compatibility tests | F7, F13 | Planned |
 
 ## Maintenance rounds
 

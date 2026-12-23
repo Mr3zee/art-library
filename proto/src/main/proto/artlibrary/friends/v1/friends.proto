@@ -1,0 +1,370 @@
+syntax = "proto3";
+
+package artlibrary.friends.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.friends.v1";
+
+import "google/protobuf/timestamp.proto";
+
+// The friends of one account: the address book and the letters under the mail slot.
+//
+// The `federation` service has all services of this package on its internal port. Only the gateway calls them. The
+// name of the package has no "federation", because the reverse proxy sends the path `/artlibrary.federation.v1.` from the
+// internet to the other port. So no path rule for other instances can match an internal call.
+//
+// Rules for all calls:
+// - Each request has the `account_id` of the account that makes the call. The service trusts it. An account without
+//   friends has empty lists.
+// - An entity of another account is NOT_FOUND, with the same description as an unknown ID. An ID is a UUID. A text that
+//   isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
+// - The service checks the values first, then the IDs, then the state.
+// - Each call that changes something returns the new Friends of the account. A call that returns one of its listed
+//   errors changed nothing. After INTERNAL, UNAVAILABLE, DEADLINE_EXCEEDED, or a lost connection, the result is unknown.
+// - A call never waits for another instance. The messages go through the outbox.
+// - Two friends on one instance use the same calls. One transaction changes the records of both users, and the state
+//   CONFIRMING doesn't occur.
+//
+// The rule for a sent request (P-046): the sender learns nothing when a request has no success. For an unknown user, an
+// unknown or unreachable instance, a block, a decline, a full list of requests, and a wrong or old invite code, these
+// facts are equal: the answer, its time, and each later answer until the request expires. The answer has no field for a
+// reason. The service logs none.
+//
+// "Messages and states" in docs/federation.md has the states of a friendship. An account sees them like this:
+// - SENT: a SentRequest.
+// - RECEIVED: a Letter.
+// - DECLINED: nothing. SendRequest to the address accepts the request later.
+// - CONFIRMING: a Friend with the condition WAITING.
+// - ACTIVE: a Friend.
+// - ENDED: nothing.
+service FriendsService {
+  // Returns everything about the friends of the account.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID. All other calls of this service have this error too.
+  rpc GetFriends(GetFriendsRequest) returns (GetFriendsResponse);
+
+  // Sends a friend request, with or without an invite code.
+  //
+  // The result depends on the records of the account itself:
+  // - None: a new SentRequest, which expires after 30 days.
+  // - A sent request, and the call has no invite: nothing changes. The old expiry stays. The rules of the administrator
+  //   apply first, so this case can also be PERMISSION_DENIED.
+  // - A sent request, and the call has an invite: a new request replaces it, with a new ID and a new expiry.
+  // - A received request that waits, or that the account declined: the call accepts it. The invite isn't used. When
+  //   the other user canceled a declined request, the call sends a new one.
+  // - A request that both users want, and that isn't confirmed yet: nothing changes.
+  //
+  // When the other user is on this instance, a valid invite makes a friendship in this call, and also a request
+  // when that user has a sent request to this account. The maker of the invite gets a letter.
+  //
+  // One exception: the maker already has 500 friends and sent requests. Then the call sends a normal request, the invite
+  // stays open, and the sender sees a SentRequest and no error. The maker gets a FRIEND_REQUEST letter.
+  //
+  // When several facts apply, the first one in this list decides:
+  // 1. A value that isn't valid: INVALID_ARGUMENT.
+  // 2. The two users are friends: ALREADY_EXISTS. An accepted request that waits for the other instance: nothing changes.
+  // 3. An own block: FAILED_PRECONDITION.
+  // 4. The rules of the administrator: PERMISSION_DENIED.
+  // 5. A request that the call would accept: ABORTED for a new lock, then RESOURCE_EXHAUSTED for 500 friends, then the
+  //    acceptance.
+  // 6. A sent request, and no invite: nothing changes.
+  // 7. The limits: RESOURCE_EXHAUSTED.
+  // Each fact comes from the data and the rules of the own side. The service looks for the recipient only after all of
+  // them, so neither an error nor the order tells anything about the recipient (P-046).
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the address isn't valid or is the address of the account, or the invite is malformed.
+  // - PERMISSION_DENIED: the address is on another instance, and the administrator doesn't allow the contact: the mode
+  //   is OFF, the instance is blocked or not on the allowlist, or federation is off for the account.
+  // - ALREADY_EXISTS: the two users are friends, also when the friendship is paused or not available.
+  // - FAILED_PRECONDITION: the account blocks the address or its domain.
+  // - ABORTED: the call would accept a request, and the address has a new lock. The user must see the lock first: the
+  //   account calls AcceptLetter. After a decline, the user waits for the next letter.
+  // - RESOURCE_EXHAUSTED: the account sent 20 requests in the last 24 hours, or it has 500 friends and sent requests. An
+  //   accepted request isn't a sent one.
+  rpc SendRequest(SendRequestRequest) returns (SendRequestResponse);
+
+  // Cancels a sent request. The other user doesn't see it any more.
+  //
+  // Errors:
+  // - NOT_FOUND: the account has no sent request with this ID.
+  // - ALREADY_EXISTS: the other user accepted the request before this call. The two users are friends.
+  rpc CancelRequest(CancelRequestRequest) returns (CancelRequestResponse);
+
+  // Accepts the friend request in a letter. The letter disappears, and the other user becomes a Friend.
+  //
+  // For the kind ASKS_AGAIN, the old friendship ends, and a new one starts. The ID of the old friend is then unknown.
+  //
+  // Errors:
+  // - NOT_FOUND: the account has no letter with this ID. The sender can have canceled the request.
+  // - FAILED_PRECONDITION: the letter isn't a friend request.
+  // - ABORTED: `confirmed_key_id` isn't the `offered_key_id` of the letter, or it is absent and the letter has a new lock.
+  // - PERMISSION_DENIED: as for SendRequest.
+  // - RESOURCE_EXHAUSTED: the account has 500 friends and sent requests.
+  rpc AcceptLetter(AcceptLetterRequest) returns (AcceptLetterResponse);
+
+  // Puts a letter away. For a friend request, the account declines. The sender doesn't learn it, and the next requests
+  // of the sender make no letter until the declined request expires. For ASKS_AGAIN, the friendship stays.
+  //
+  // Errors:
+  // - NOT_FOUND: the account has no letter with this ID.
+  rpc DeclineLetter(DeclineLetterRequest) returns (DeclineLetterResponse);
+
+  // Ends a friendship. It works in every condition of the friend. The access ends with this call. The other user sees
+  // no reason.
+  //
+  // Errors:
+  // - NOT_FOUND: the account has no friend with this ID. The ID of a sent request also gets this error.
+  rpc RemoveFriend(RemoveFriendRequest) returns (RemoveFriendResponse);
+
+  // Continues one friendship or one sent request with the new key of the other instance (P-053). It has no effect on the
+  // other friends with this instance, or on other accounts. To not continue, the account calls RemoveFriend or
+  // CancelRequest.
+  //
+  // The request has the key ID that the user saw. So the user never confirms a key that arrived later.
+  //
+  // Errors:
+  // - NOT_FOUND: the account has no friend and no sent request with this ID.
+  // - ABORTED: the entry has no new lock, or its `offered_key_id` is another one. When the friendship already uses this
+  //   key, the call is not an error.
+  rpc ConfirmNewLock(ConfirmNewLockRequest) returns (ConfirmNewLockResponse);
+
+  // Creates an invite for one friendship. It is valid for 7 days.
+  //
+  // Errors:
+  // - RESOURCE_EXHAUSTED: the account has 20 open invites.
+  rpc CreateInvite(CreateInviteRequest) returns (CreateInviteResponse);
+
+  // Blocks an address, or a domain with all names under it. A block of a domain never matches an account of this instance.
+  //
+  // All records and letters that match end. A sent request and a friendship end for the other user too. The sender of a
+  // waiting request learns nothing. The answer is the same when no user has the address. A second block of the same
+  // target changes nothing.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the target is missing or not valid, is the address of the account, or is the own domain.
+  // - RESOURCE_EXHAUSTED: the account has 1,000 blocks.
+  rpc AddBlock(AddBlockRequest) returns (AddBlockResponse);
+
+  // Deletes a block. No friendship and no request returns.
+  //
+  // Errors:
+  // - NOT_FOUND: the account has no block with this ID.
+  rpc RemoveBlock(RemoveBlockRequest) returns (RemoveBlockResponse);
+}
+
+message Address {
+  // 3 to 30 characters: `a` to `z`, digits, `_`, `-`.
+  string user_name = 1;
+  // A DNS name in lowercase ASCII, with at least one dot. The service rejects all other forms and never repairs one.
+  // In a request, an absent domain and the own domain both mean this instance. In an answer, it is absent only when
+  // the user is on this instance and the instance has no domain.
+  optional string domain = 2;
+}
+
+// The complete state for one account. Each list has the oldest entry first.
+message Friends {
+  Address own_address = 1;
+  // False: the mode is OFF, or federation is off for the account. Friends on this instance still work.
+  bool other_instances_allowed = 2;
+  repeated Friend friends = 3;
+  repeated SentRequest sent_requests = 4;
+  repeated Letter letters = 5;
+  repeated Block blocks = 6;
+}
+
+message Friend {
+  // UUID. A local ID, not the `friendship_id` between the instances. After an acceptance, the ID of the SentRequest or
+  // of the Letter stays as the ID of the Friend. When the account has both for one address, the ID of the SentRequest
+  // stays. So CancelRequest can find a request that the other user accepted. After an end, a new request has a new ID.
+  string id = 1;
+  Address address = 2;
+  // 1 to 60 characters. The name at the start of the friendship. Each visit updates it. Show it next to the address and
+  // never in place of the address.
+  string display_name = 3;
+  FriendCondition condition = 4;
+  // Present only with the condition NEW_LOCK.
+  optional NewLock new_lock = 5;
+}
+
+// When more than one value applies, the first one in this list wins.
+enum FriendCondition {
+  FRIEND_CONDITION_UNSPECIFIED = 0;
+  // The key of the other instance changed without proof. No visit is possible until ConfirmNewLock.
+  FRIEND_CONDITION_NEW_LOCK = 1;
+  // An administrator paused the contact, on this or on the other instance. It can continue later.
+  FRIEND_CONDITION_PAUSED = 2;
+  // The account accepted, and the other instance doesn't know it yet. It ends after 30 days without an answer.
+  FRIEND_CONDITION_WAITING = 3;
+  // The other instance answered the last visit with NOT_FRIENDS. The user can remove the friend. A later visit with
+  // success deletes the mark.
+  FRIEND_CONDITION_NOT_AVAILABLE = 4;
+  FRIEND_CONDITION_OPEN = 5;
+}
+
+message NewLock {
+  // The key ID that the friendship has now. 26 characters.
+  string known_key_id = 1;
+  // The key ID that the other instance has now. The value for the confirmation.
+  string offered_key_id = 2;
+}
+
+// It has no display name, no condition, and no reason, because the sender knows nothing about the recipient.
+message SentRequest {
+  // UUID.
+  string id = 1;
+  Address address = 2;
+  google.protobuf.Timestamp sent_at = 3;
+  // 30 days after `sent_at`. The request then disappears.
+  google.protobuf.Timestamp expires_at = 4;
+  // The key of the other instance changed without proof after the request. The service sets it only because of the
+  // document of the domain, for all requests to this domain, and never because of a message about this request. So it
+  // tells nothing about the recipient.
+  optional NewLock new_lock = 5;
+}
+
+message Letter {
+  // UUID.
+  string id = 1;
+  LetterKind kind = 2;
+  // The sender of the request, or the user of the invite.
+  Address address = 3;
+  // 1 to 60 characters. The same rules as for `Friend.display_name`.
+  string display_name = 4;
+  google.protobuf.Timestamp received_at = 5;
+  // Present when the account knows this address with another key. Only for FRIEND_REQUEST and ASKS_AGAIN.
+  optional NewLock new_lock = 6;
+}
+
+enum LetterKind {
+  LETTER_KIND_UNSPECIFIED = 0;
+  LETTER_KIND_FRIEND_REQUEST = 1;
+  // A friend sends a request again. The other instance lost the record, or the name belongs to another person now.
+  // Only for a friend on another instance.
+  LETTER_KIND_ASKS_AGAIN = 2;
+  // A person used an invite of the account. The two users are friends already. The letter stays until DeclineLetter.
+  LETTER_KIND_INVITE_USED = 3;
+}
+
+message Block {
+  // UUID.
+  string id = 1;
+  BlockTarget target = 2;
+}
+
+message BlockTarget {
+  oneof kind {
+    Address address = 1;
+    // The same rules as for `Address.domain`.
+    string domain = 2;
+  }
+}
+
+message GetFriendsRequest {
+  string account_id = 1;
+}
+
+message GetFriendsResponse {
+  Friends friends = 1;
+}
+
+message SendRequestRequest {
+  string account_id = 1;
+  Address to = 2;
+  optional InviteTicket invite = 3;
+}
+
+// The secret part of an invite link.
+message InviteTicket {
+  // Secret. 26 characters, base32 in lowercase. A wrong, used, or expired code is not an error: the call sends a normal
+  // request.
+  string code = 1;
+  // The key ID of the instance in the link. The service sends the request only when the document of the other instance has
+  // this key. Otherwise the request stays "sent". Absent when the maker is on this instance and it has no key.
+  optional string key_id = 2;
+}
+
+message SendRequestResponse {
+  Friends friends = 1;
+}
+
+message CancelRequestRequest {
+  string account_id = 1;
+  string request_id = 2;
+}
+
+message CancelRequestResponse {
+  Friends friends = 1;
+}
+
+message AcceptLetterRequest {
+  string account_id = 1;
+  string letter_id = 2;
+  // Required when the letter has a new lock: the `offered_key_id` that the user saw.
+  optional string confirmed_key_id = 3;
+}
+
+message AcceptLetterResponse {
+  Friends friends = 1;
+}
+
+message DeclineLetterRequest {
+  string account_id = 1;
+  string letter_id = 2;
+}
+
+message DeclineLetterResponse {
+  Friends friends = 1;
+}
+
+message RemoveFriendRequest {
+  string account_id = 1;
+  string friend_id = 2;
+}
+
+message RemoveFriendResponse {
+  Friends friends = 1;
+}
+
+message ConfirmNewLockRequest {
+  string account_id = 1;
+  // The ID of a Friend or of a SentRequest.
+  string id = 2;
+  // The `offered_key_id` that the user saw.
+  string confirmed_key_id = 3;
+}
+
+message ConfirmNewLockResponse {
+  Friends friends = 1;
+}
+
+message CreateInviteRequest {
+  string account_id = 1;
+}
+
+message CreateInviteResponse {
+  // The gateway makes the link from these values. "Invite links" in docs/federation.md has the format.
+  Address maker = 1;
+  // `key_id` is present when the instance has a key.
+  InviteTicket ticket = 2;
+  // 7 days after the call.
+  google.protobuf.Timestamp expires_at = 3;
+}
+
+message AddBlockRequest {
+  string account_id = 1;
+  BlockTarget target = 2;
+}
+
+message AddBlockResponse {
+  Friends friends = 1;
+}
+
+message RemoveBlockRequest {
+  string account_id = 1;
+  string block_id = 2;
+}
+
+message RemoveBlockResponse {
+  Friends friends = 1;
+}

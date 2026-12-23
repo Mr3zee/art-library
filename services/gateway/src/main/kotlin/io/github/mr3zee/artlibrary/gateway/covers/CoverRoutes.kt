@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.books.toApi
 import io.github.mr3zee.artlibrary.gateway.checkContentType
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
+import io.github.mr3zee.artlibrary.gateway.failBrokenAnswer
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.grpcStream
 import io.github.mr3zee.artlibrary.gateway.isBodyIncomplete
@@ -35,6 +36,7 @@ import io.ktor.server.routing.post
 import io.ktor.server.routing.route
 import io.ktor.server.util.getOrFail
 import io.ktor.utils.io.writeFully
+import kotlinx.coroutines.CancellationException
 import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
 
@@ -66,8 +68,8 @@ internal fun Route.coverRoutes(catalog: CatalogService) {
             call.respond(HttpStatusCode.Created, response.cover.toApi())
         }
         get("/{key}") {
-            val sizeName = call.request.queryParameters["size"] ?: "large"
-            val size = SIZES[sizeName] ?: badRequest("The size of a cover is small, medium, or large.")
+            val sizeName = call.coverSizeName()
+            val size = SIZES.getValue(sizeName)
             val key = call.parameters.getOrFail("key")
             if (!KEY.matches(key)) {
                 throw ApiException(
@@ -87,6 +89,10 @@ internal fun Route.coverRoutes(catalog: CatalogService) {
         }
     }
 }
+
+/** Returns `small`, `medium`, or `large`. */
+internal fun ApplicationCall.coverSizeName(): String = (request.queryParameters["size"] ?: "large")
+    .also { if (it !in SIZES) badRequest("The size of a cover is small, medium, or large.") }
 
 private fun ApplicationCall.hasCopyOf(tag: String): Boolean =
     request.headers.getAll(HttpHeaders.IfNoneMatch).orEmpty()
@@ -115,18 +121,42 @@ private suspend fun ApplicationCall.respondCover(catalog: CatalogService, key: S
         } else {
             addCacheHeaders(tag)
         }
-        respondBytesWriter(type, contentLength = header.totalBytes) {
-            var sent = 0L
-            while (true) {
-                val message = next() ?: break
-                val chunk = (message.part as? ReadCoverResponse.Part.Chunk)?.value
+        respondImage(type, header.totalBytes, name = key) {
+            next()?.let { message ->
+                (message.part as? ReadCoverResponse.Part.Chunk)?.value
                     ?: error("The cover $key has a message without a chunk.")
-                sent += chunk.size
-                check(sent <= header.totalBytes) { "The cover $key is larger than ${header.totalBytes} bytes." }
-                writeFully(chunk.toByteArray())
-                flush()
             }
-            check(sent == header.totalBytes) { "The cover $key has $sent of ${header.totalBytes} bytes." }
         }
+    }
+}
+
+/**
+ * Sends the image while it arrives. An error in the middle breaks the connection, so that the browser doesn't store an
+ * incomplete image.
+ *
+ * @param name names the cover in an error
+ * @param nextChunk returns `null` after the last chunk
+ */
+internal suspend fun ApplicationCall.respondImage(
+    type: ContentType,
+    totalBytes: Long,
+    name: String,
+    nextChunk: suspend () -> ByteString?,
+) = respondBytesWriter(type, contentLength = totalBytes) {
+    try {
+        var sent = 0L
+        while (true) {
+            val chunk = nextChunk() ?: break
+            sent += chunk.size
+            check(sent <= totalBytes) { "The cover $name is larger than $totalBytes bytes." }
+            writeFully(chunk.toByteArray())
+            flush()
+        }
+        check(sent == totalBytes) { "The cover $name has $sent of $totalBytes bytes." }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        // The end of the connection cancels the call, so the log needs the reason before that.
+        failBrokenAnswer(e)
     }
 }

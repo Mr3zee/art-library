@@ -6,12 +6,21 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.federation.RuleList
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
+import io.github.mr3zee.artlibrary.client.friends.FriendsApi
+import io.github.mr3zee.artlibrary.client.friends.SharingApi
+import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -37,6 +46,10 @@ internal class WatchedGateway(
     override val auth: AuthApi = WatchedAuth(api.auth)
     override val library: LibraryApi = WatchedLibrary(api.library)
     override val books: BooksApi = WatchedBooks(api.books)
+    override val friends: FriendsApi = WatchedFriends(api.friends)
+    override val visits: VisitApi = WatchedVisits(api.visits)
+    override val sharing: SharingApi = WatchedSharing(api.sharing)
+    override val federation: FederationAdminApi = WatchedFederation(api.federation)
 
     private suspend inline fun <T> watch(call: () -> T): T {
         val before = session()
@@ -108,5 +121,51 @@ internal class WatchedGateway(
 
         override suspend fun deleteCustomStatus(statusId: String, replacement: BuiltInStatus) =
             watch { api.deleteCustomStatus(statusId, replacement) }
+    }
+
+    private inner class WatchedFriends(private val api: FriendsApi) : FriendsApi {
+        override suspend fun getFriends() = watch {
+            verify()
+            api.getFriends()
+        }
+        override suspend fun sendRequest(address: String, invite: InviteTicket?) = watchVerified { api.sendRequest(address, invite) }
+        override suspend fun cancelRequest(requestId: String) = watch { api.cancelRequest(requestId) }
+        override suspend fun acceptLetter(letterId: String, confirmedKeyId: String?) =
+            watch { api.acceptLetter(letterId, confirmedKeyId) }
+
+        override suspend fun declineLetter(letterId: String) = watch { api.declineLetter(letterId) }
+        override suspend fun removeFriend(friendId: String) = watch { api.removeFriend(friendId) }
+        override suspend fun confirmNewLock(id: String, confirmedKeyId: String) = watch { api.confirmNewLock(id, confirmedKeyId) }
+        override suspend fun createInvite() = watchVerified { api.createInvite() }
+        override suspend fun addBlock(target: BlockTarget) = watchVerified { api.addBlock(target) }
+        override suspend fun removeBlock(blockId: String) = watch { api.removeBlock(blockId) }
+    }
+
+    private inner class WatchedVisits(private val api: VisitApi) : VisitApi {
+        override suspend fun visit(friendId: String, knownVersion: String?) = watch { api.visit(friendId, knownVersion) }
+    }
+
+    private inner class WatchedSharing(private val api: SharingApi) : SharingApi {
+        override suspend fun getSharing() = watch {
+            verify()
+            api.getSharing()
+        }
+        override suspend fun setSwitches(switches: SharingSwitches) = watchVerified { api.setSwitches(switches) }
+        override suspend fun setHidden(itemId: String, hidden: Boolean) = watch { api.setHidden(itemId, hidden) }
+    }
+
+    /** The settings belong to the instance, and the gateway checks the role of the account. */
+    private inner class WatchedFederation(private val api: FederationAdminApi) : FederationAdminApi {
+        override suspend fun getSettings() = watch { api.getSettings() }
+        override suspend fun setMode(mode: FederationMode) = watch { api.setMode(mode) }
+        override suspend fun addRule(list: RuleList, pattern: String) = watch { api.addRule(list, pattern) }
+        override suspend fun removeRule(ruleId: String) = watch { api.removeRule(ruleId) }
+        override suspend fun getAccounts() = watch { api.getAccounts() }
+        override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) =
+            watch { api.setAccountEnabled(accountId, enabled) }
+
+        override suspend fun rotateKey() = watch { api.rotateKey() }
+        override suspend fun confirmKeyBackup(keyId: String) = watch { api.confirmKeyBackup(keyId) }
+        override suspend fun runSelfTest() = watch { api.runSelfTest() }
     }
 }

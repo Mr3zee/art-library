@@ -16,6 +16,7 @@ import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import java.sql.DriverManager
@@ -53,6 +54,7 @@ class TestServer(
     val client = grpcClient("$LOOPBACK:${server.port}", OpenTelemetry.noop())
     val accounts = client.withService<AccountService>()
     val library = client.withService<LibraryService>()
+    val sharing = client.withService<SharingService>()
 
     suspend fun register(name: String, code: String? = null, password: String = PASSWORD): RegisterResponse =
         accounts.register(RegisterRequest {

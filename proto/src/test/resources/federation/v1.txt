@@ -1,0 +1,131 @@
+rpc FriendshipService/RequestFriendship(RequestFriendshipRequest) returns (RequestFriendshipResponse)
+rpc FriendshipService/ConfirmFriendship(ConfirmFriendshipRequest) returns (ConfirmFriendshipResponse)
+rpc FriendshipService/EndFriendship(EndFriendshipRequest) returns (EndFriendshipResponse)
+message RequestFriendshipRequest
+  1 bytes friendship_id
+  2 string sender_user_name
+  3 string sender_display_name
+  4 string recipient_user_name
+  5 optional bytes invite_proof
+message RequestFriendshipResponse
+message ConfirmFriendshipRequest
+  1 bytes friendship_id
+  2 string accepter_user_name
+  3 string accepter_display_name
+  4 string requester_user_name
+  5 optional bytes superseded_friendship_id
+message ConfirmFriendshipResponse
+  1 bytes friendship_id
+message EndFriendshipRequest
+  1 bytes friendship_id
+  2 string sender_user_name
+  3 string recipient_user_name
+message EndFriendshipResponse
+rpc InstanceService/GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse)
+message GetCapabilitiesRequest
+message GetCapabilitiesResponse
+  1 repeated string features
+  2 optional string software_version
+  3 google.protobuf.Timestamp server_time
+rpc SharedLibraryService/ReadSharedLibrary(ReadSharedLibraryRequest) returns (stream ReadSharedLibraryResponse)
+rpc SharedLibraryService/ReadSharedCover(ReadSharedCoverRequest) returns (stream ReadSharedCoverResponse)
+message ReadSharedLibraryRequest
+  1 bytes friendship_id
+  2 string reader_user_name
+  3 optional bytes known_version
+  4 repeated string features
+message ReadSharedLibraryResponse
+  1 oneof part SharedLibraryHeader header
+  2 oneof part SharedLibraryBatch batch
+message SharedLibraryHeader
+  1 string owner_display_name
+  2 repeated SharedShelf shelves
+  3 optional SharedCart cart
+  4 repeated SharedCustomStatus custom_statuses
+  5 int32 item_count
+  6 bytes version
+  7 bool unchanged
+message SharedShelf
+  1 string id
+  2 string name
+  3 repeated string item_ids
+message SharedCart
+  1 repeated string item_ids
+message SharedCustomStatus
+  1 string id
+  2 string name
+  3 string color
+message SharedLibraryBatch
+  1 repeated SharedItem items
+  2 repeated SharedItemReads more_reads
+message SharedItemReads
+  1 string item_id
+  2 repeated SharedRead reads
+message SharedItem
+  1 string id
+  2 SharedEdition edition
+  3 optional SharedStatus status
+  4 optional SharedBookFormat format
+  5 repeated SharedRead reads
+message SharedStatus
+  1 oneof kind SharedBuiltInStatus built_in
+  2 oneof kind string custom_status_id
+message SharedRead
+  1 optional string date
+  2 optional int32 rating
+  3 optional string review
+message SharedEdition
+  1 optional SharedEditionKey source_key
+  2 string title
+  3 optional string subtitle
+  4 repeated string authors
+  5 optional string publisher
+  6 optional string publish_date
+  7 optional string isbn13
+  8 optional int32 page_count
+  9 optional int32 height_mm
+  10 optional int32 width_mm
+  11 optional int32 thickness_mm
+  12 optional string language
+  13 optional SharedCover cover
+message SharedEditionKey
+  1 SharedEditionSource source
+  2 string key
+message SharedCover
+  1 int32 width
+  2 int32 height
+  3 repeated string dominant_colors
+message ReadSharedCoverRequest
+  1 bytes friendship_id
+  2 string reader_user_name
+  3 string item_id
+  4 optional SharedCoverSize size
+message ReadSharedCoverResponse
+  1 oneof part SharedCoverHeader header
+  2 oneof part bytes chunk
+message SharedCoverHeader
+  1 int64 total_bytes
+  2 int32 width
+  3 int32 height
+  4 bool fallback
+enum SharedBuiltInStatus
+  0 SHARED_BUILT_IN_STATUS_UNSPECIFIED
+  1 SHARED_BUILT_IN_STATUS_UNREAD
+  2 SHARED_BUILT_IN_STATUS_READING
+  3 SHARED_BUILT_IN_STATUS_READ
+  4 SHARED_BUILT_IN_STATUS_POSTPONED
+  5 SHARED_BUILT_IN_STATUS_DROPPED
+enum SharedBookFormat
+  0 SHARED_BOOK_FORMAT_UNSPECIFIED
+  1 SHARED_BOOK_FORMAT_PAPER
+  2 SHARED_BOOK_FORMAT_EBOOK
+  3 SHARED_BOOK_FORMAT_AUDIOBOOK
+enum SharedEditionSource
+  0 SHARED_EDITION_SOURCE_UNSPECIFIED
+  1 SHARED_EDITION_SOURCE_OPEN_LIBRARY
+  2 SHARED_EDITION_SOURCE_GOOGLE_BOOKS
+enum SharedCoverSize
+  0 SHARED_COVER_SIZE_UNSPECIFIED
+  1 SHARED_COVER_SIZE_SMALL
+  2 SHARED_COVER_SIZE_MEDIUM
+  3 SHARED_COVER_SIZE_LARGE

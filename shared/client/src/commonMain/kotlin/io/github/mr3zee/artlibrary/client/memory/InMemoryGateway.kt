@@ -4,6 +4,10 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
+import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
+import io.github.mr3zee.artlibrary.client.friends.FriendsApi
+import io.github.mr3zee.artlibrary.client.friends.SharingApi
+import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
@@ -24,6 +28,7 @@ import kotlin.time.Duration
  *
  * @param seed the data at the start
  * @param signedIn signs in the account of [MemorySeed.DEMO]. [MemorySeed.EMPTY] ignores it.
+ * @param domain the domain of the instance, or `null` when only friends on this instance are possible
  * @param delay the duration of each call
  * @param generatedBooks more than 0 gives the account of [MemorySeed.DEMO] this number of generated books on
  * its shelves in place of the 40 books, and more books on the cart. For tests of the visuals.
@@ -32,16 +37,25 @@ class InMemoryGateway(
     seed: MemorySeed = MemorySeed.DEMO,
     signedIn: Boolean = true,
     registrationMode: RegistrationMode = RegistrationMode.OPEN,
+    domain: String? = null,
     delay: Duration = Duration.ZERO,
     clock: Clock = Clock.System,
     generatedBooks: Int = 0,
 ) : GatewayApi {
-    private val state = MemoryState(registrationMode, clock)
+    internal val state = MemoryState(registrationMode, clock)
+    internal val memoryFriends = MemoryFriends(state, domain)
     private val calls = MemoryCalls(delay)
 
     override val auth: AuthApi = MemoryAuthApi(state, calls)
     override val library: LibraryApi = MemoryLibraryApi(state, calls)
     override val books: BooksApi = MemoryBooksApi(state, calls)
+    override val friends: FriendsApi = MemoryFriendsApi(state, memoryFriends, calls)
+    override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls)
+    override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
+    override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls)
+
+    /** What happens on the other instances. */
+    val otherInstances: SimulatedInstances get() = memoryFriends.instances
 
     init {
         if (seed == MemorySeed.DEMO) {

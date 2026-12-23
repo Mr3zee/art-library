@@ -1,0 +1,78 @@
+syntax = "proto3";
+
+package artlibrary.federation.v1;
+
+option java_package = "io.github.mr3zee.artlibrary.federation.v1";
+
+import "google/protobuf/timestamp.proto";
+
+// Facts about an instance that other instances need.
+//
+// Rules for all calls between instances, in all services of this package:
+// - The caller is an instance, not a user. It signs each request with its instance key. See "Request signing"
+//   in docs/federation.md. The domain of the caller comes only from the signature.
+// - A request never has the domain of the caller. A field with a user of the calling instance has only the
+//   user name, so an instance can't speak for the users of another instance.
+// - The receiver signs each answer to a request with a valid signature, also an error. See "Response signing" in
+//   docs/federation.md. An answer without a valid signature changes nothing at the caller.
+// - A request has one message of at most 64 KiB (65,536 bytes) without compression, and at most 8 KiB (8,192 bytes) of
+//   headers. A message of an answer has at most 1 MiB (1,048,576 bytes), after the decompression.
+// - An `optional` field without a value means "not set".
+// - Times are for display and for expiry only. No rule depends on the clock of the other instance, except the
+//   check of the signature.
+//
+// The limits in the comments of this package are the limits of v1. They are frozen, and they don't follow the limits
+// in `shared/domain`. A length is a number of Unicode code points. A sender with a higher own limit cuts the value,
+// unless the feature for the higher limit is in the list of the other side.
+//
+// Rules for a value that the receiver doesn't know or that breaks a limit:
+// - Unknown fields: ignored.
+// - Unknown enum value, or a `oneof` without a known arm: the comment of the type has the fallback.
+// - Request: INVALID_ARGUMENT for a broken limit.
+// - Answer: the comment of ReadSharedLibraryResponse has the rules.
+//
+// The text of a gRPC status isn't signed. The caller never shows it.
+//
+// Errors that every call can return. The trailer `art-library-reason` has the reason. An unknown reason means only the
+// gRPC status:
+// - UNAUTHENTICATED without a reason: every failure before a valid signature. It is the same for a wrong
+//   signature, an unknown key, a changed key, and a blocked domain without a valid signature. The caller sends the
+//   call again with a new signature after 5, 15, and 60 seconds, because the receiver can load the keys of the
+//   caller in this time.
+// - UNAUTHENTICATED with a reason, only for checks that need no data about the caller:
+//   - `CLOCK_SKEW`: the trailer `art-library-time` has the Unix time of the receiver.
+//   - `WRONG_DESTINATION`
+// - PERMISSION_DENIED, `INSTANCE_NOT_ALLOWED`: the signature is valid, and the administrator of the receiver
+//   doesn't allow the calling instance.
+// - RESOURCE_EXHAUSTED, `RATE_LIMITED`: the trailer `art-library-retry-after` has the seconds to wait. It isn't signed,
+//   so the caller waits at most 1 hour because of it.
+// - RESOURCE_EXHAUSTED without a reason and without a signature: the message of the request is too large. For headers that
+//   are too large, the transport ends the call, and its status isn't fixed.
+// - INVALID_ARGUMENT: a value is missing, malformed, or longer than its limit.
+// - UNAVAILABLE: a dependency of the receiver isn't available. The caller can send the call again.
+// - UNIMPLEMENTED: the receiver has an older release without this call. The answer has a signature.
+// - All others, for example INTERNAL, CANCELLED, or DEADLINE_EXCEEDED: the receiver failed or stopped. The caller handles
+//   them like UNAVAILABLE.
+service InstanceService {
+  // Returns the features of the receiver. The caller keeps the answer for at most 24 hours.
+  //
+  // It is also the health check between instances, and the first call after a key rotation: the new key in the
+  // signature makes the receiver load the keys of the caller again.
+  //
+  // Errors: only the common errors.
+  rpc GetCapabilities(GetCapabilitiesRequest) returns (GetCapabilitiesResponse);
+}
+
+message GetCapabilitiesRequest {}
+
+message GetCapabilitiesResponse {
+  // Optional behavior that the receiver supports, for example `friend-invites`. The names are in
+  // docs/federation.md. The list has no feature that every v1 instance must have. At most 100 names of at most 50
+  // characters. The caller ignores unknown names.
+  repeated string features = 1;
+  // The release of the software, for the administrator only. No code decides with it. At most 50 characters.
+  // Present only when the two instances have an active friendship.
+  optional string software_version = 2;
+  // The clock of the receiver, to find a clock that is wrong.
+  google.protobuf.Timestamp server_time = 3;
+}

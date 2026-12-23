@@ -26,7 +26,7 @@ internal val unreadable = GatewayException("The answer isn't readable.", status 
 internal fun apiError(status: Int, code: ApiErrorCode) = GatewayException(code.name, status, ApiError(code, code.name))
 
 /** Records the calls to [api] by the name of the function. A test can stop and break them. */
-internal class FaultyGateway(private val api: GatewayApi) : GatewayApi {
+internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
     val calls = mutableListOf<String>()
     private val rejected = mutableMapOf<String, GatewayException>()
     private val lost = mutableMapOf<String, GatewayException>()

@@ -27,6 +27,7 @@ import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.install
 import io.ktor.server.plugins.bodylimit.RequestBodyLimit
+import io.ktor.server.response.header
 import io.ktor.server.response.respond
 import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
@@ -81,7 +82,11 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
             cookie.read(call)?.let { token ->
                 grpcCall { accounts.endSession(EndSessionRequest { sessionToken = token }) }
             }
-            if (cookie.isIn(call)) cookie.delete(call)
+            if (cookie.isIn(call)) {
+                cookie.delete(call)
+                // The next user of this browser must not find the covers of the friends.
+                call.response.header("Clear-Site-Data", "\"cache\"")
+            }
             call.respond(HttpStatusCode.NoContent)
         }
         withSession(accounts, cookie) { accountRoutes(accounts, cookie) }

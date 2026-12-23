@@ -14,3 +14,4 @@ SQL
 
 create_database catalog "$CATALOG_DB_PASSWORD"
 create_database library "$LIBRARY_DB_PASSWORD"
+create_database federation "$FEDERATION_DB_PASSWORD"

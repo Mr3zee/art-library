@@ -1,0 +1,254 @@
+package io.github.mr3zee.artlibrary.client.memory
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.federation.RuleList
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.Friend
+import io.github.mr3zee.artlibrary.api.friends.FriendCondition
+import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.LetterKind
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
+import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
+import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
+import io.github.mr3zee.artlibrary.client.suite.assertError
+import io.github.mr3zee.artlibrary.domain.InviteLink
+import io.github.mr3zee.artlibrary.domain.valueOrNull
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+
+class MemoryFriendsApiTest : FriendsApiSuite() {
+    override fun newGateway(mode: RegistrationMode) =
+        InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock)
+
+    override fun run(test: suspend () -> Unit) = runTest { test() }
+}
+
+class MemoryVisitApiTest : VisitApiSuite() {
+    override fun newGateway(mode: RegistrationMode) =
+        InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock)
+
+    override fun run(test: suspend () -> Unit) = runTest { test() }
+}
+
+class MemoryFederationAdminApiTest : FederationAdminApiSuite() {
+    override fun newGateway(mode: RegistrationMode) =
+        InMemoryGateway(MemorySeed.EMPTY, registrationMode = mode, clock = clock)
+
+    override fun newFederatedGateway() = InMemoryGateway(MemorySeed.EMPTY, clock = clock, domain = "a.example")
+    override fun run(test: suspend () -> Unit) = runTest { test() }
+}
+
+class SimulatedInstancesTest {
+    private val gateway = InMemoryGateway(domain = "a.example")
+    private val others = gateway.otherInstances
+    private val kim = "kim@b.example"
+    private val me = InMemoryGateway.DEMO_USER_NAME
+
+    private suspend fun friend(): Friend = gateway.friends.getFriends().friends.single()
+
+    private suspend fun befriendKim(): String {
+        others.addUser(kim, "Kim")
+        gateway.friends.sendRequest(kim)
+        others.acceptRequest(kim, me)
+        return friend().id
+    }
+
+    @Test
+    fun visitsFriendOnOtherInstance() = runTest {
+        val id = befriendKim()
+        assertEquals("Kim" to FriendCondition.OPEN, friend().displayName to friend().condition)
+        val visit = gateway.visits.visit(id)
+        assertEquals("Kim", visit.library?.ownerDisplayName)
+        assertEquals(null, gateway.visits.visit(id, visit.version).library)
+        others.end(kim, me)
+        assertEquals(emptyList(), gateway.friends.getFriends().friends)
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { gateway.visits.visit(id) }
+    }
+
+    @Test
+    fun marksFriendAsNotAvailable() = runTest {
+        val id = befriendKim()
+        others.forget(kim, me)
+        assertEquals(FriendCondition.OPEN, friend().condition)
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { gateway.visits.visit(id) }
+        assertEquals(FriendCondition.NOT_AVAILABLE, friend().condition)
+
+        // The other instance lost the record, so the user there asks again.
+        others.sendRequest(kim, me)
+        val letter = gateway.friends.getFriends().letters.single()
+        assertEquals(LetterKind.ASKS_AGAIN, letter.kind)
+        val new = gateway.friends.acceptLetter(letter.id).friends.single()
+        assertNotEquals(id, new.id)
+        assertEquals(FriendCondition.OPEN, new.condition)
+        gateway.visits.visit(new.id)
+    }
+
+    @Test
+    fun pausesAndContinues() = runTest {
+        val id = befriendKim()
+        others.setPaused("b.example", true)
+        assertError(409, ApiErrorCode.FRIEND_PAUSED) { gateway.visits.visit(id) }
+        assertEquals(FriendCondition.PAUSED, friend().condition)
+        others.setPaused("b.example", false)
+        gateway.visits.visit(id)
+        assertEquals(FriendCondition.OPEN, friend().condition)
+
+        val rule = gateway.federation.addRule(RuleList.BLOCK, "b.example").rules.single()
+        assertEquals(FriendCondition.PAUSED, friend().condition)
+        assertError(409, ApiErrorCode.FRIEND_PAUSED) { gateway.visits.visit(id) }
+        gateway.federation.removeRule(rule.id)
+        gateway.federation.setMode(FederationMode.OFF)
+        assertError(409, ApiErrorCode.FRIEND_PAUSED) { gateway.visits.visit(id) }
+        gateway.federation.setMode(FederationMode.OPEN)
+        gateway.visits.visit(id)
+    }
+
+    @Test
+    fun reportsOfflineAndIncompatible() = runTest {
+        val id = befriendKim()
+        others.setOnline("b.example", false)
+        assertError(503, ApiErrorCode.FRIEND_OFFLINE) { gateway.visits.visit(id) }
+        assertEquals(FriendCondition.OPEN, friend().condition)
+        others.setOnline("b.example", true)
+        others.setCompatible("b.example", false)
+        assertError(409, ApiErrorCode.FRIEND_INCOMPATIBLE) { gateway.visits.visit(id) }
+    }
+
+    @Test
+    fun acceptanceWaitsForOfflineInstance() = runTest {
+        others.addUser(kim, "Kim")
+        others.sendRequest(kim, me)
+        others.setOnline("b.example", false)
+        val letter = gateway.friends.getFriends().letters.single()
+        val friend = gateway.friends.acceptLetter(letter.id).friends.single()
+        assertEquals(FriendCondition.WAITING, friend.condition)
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { gateway.visits.visit(friend.id) }
+        others.setOnline("b.example", true)
+        assertEquals(FriendCondition.OPEN, friend().condition)
+    }
+
+    /** P-053. */
+    @Test
+    fun newLockNeedsConfirmation() = runTest {
+        val id = befriendKim()
+        others.changeLock("b.example")
+        val lock = assertNotNull(friend().newLock)
+        assertEquals(FriendCondition.NEW_LOCK, friend().condition)
+        assertError(409, ApiErrorCode.FRIEND_PAUSED) { gateway.visits.visit(id) }
+        assertError(409, ApiErrorCode.LOCK_CHANGED) { gateway.friends.confirmNewLock(id, lock.knownKeyId) }
+
+        // The key changed again after the user saw it.
+        others.changeLock("b.example")
+        assertError(409, ApiErrorCode.LOCK_CHANGED) { gateway.friends.confirmNewLock(id, lock.offeredKeyId) }
+        val latest = assertNotNull(friend().newLock).offeredKeyId
+        assertEquals(FriendCondition.OPEN, gateway.friends.confirmNewLock(id, latest).friends.single().condition)
+        gateway.friends.confirmNewLock(id, latest)
+        gateway.visits.visit(id)
+
+        others.changeLock("b.example")
+        assertEquals(FriendCondition.NEW_LOCK, friend().condition)
+    }
+
+    @Test
+    fun requestWithNewLockIsNoAgreement() = runTest {
+        others.addUser(kim, "Kim")
+        gateway.friends.sendRequest(kim)
+        others.changeLock("b.example")
+        others.sendRequest(kim, me)
+        val state = gateway.friends.getFriends()
+        assertEquals(0, state.friends.size)
+        assertNotNull(state.sentRequests.single().newLock)
+        val letter = state.letters.single()
+        assertError(409, ApiErrorCode.LOCK_CHANGED) { gateway.friends.acceptLetter(letter.id) }
+        val accepted = gateway.friends.acceptLetter(letter.id, letter.newLock?.offeredKeyId)
+        assertEquals(listOf(FriendCondition.OPEN), accepted.friends.map { it.condition })
+        assertEquals(0, accepted.letters.size + accepted.sentRequests.size)
+    }
+
+    /** The order of the checks in the comment of `SendRequest`. */
+    @Test
+    fun ownRecordsComeBeforeTheRulesOfTheAdministrator() = runTest {
+        befriendKim()
+        gateway.friends.sendRequest("ada@b.example")
+        gateway.friends.addBlock(BlockTarget.Address("eve@b.example"))
+        gateway.federation.setMode(FederationMode.OFF)
+        assertError(409, ApiErrorCode.ALREADY_FRIENDS) { gateway.friends.sendRequest(kim) }
+        assertError(409, ApiErrorCode.ADDRESS_BLOCKED) { gateway.friends.sendRequest("eve@b.example") }
+        assertError(403, ApiErrorCode.FEDERATION_NOT_ALLOWED) { gateway.friends.sendRequest("ada@b.example") }
+    }
+
+    @Test
+    fun acceptedRequestKeepsItsId() = runTest {
+        others.addUser(kim, "Kim")
+        val request = gateway.friends.sendRequest(kim).sentRequests.single().id
+        others.sendRequest(kim, me, gateway.friends.createInvite().link)
+        assertEquals(request, friend().id)
+        assertError(409, ApiErrorCode.ALREADY_FRIENDS) { gateway.friends.cancelRequest(request) }
+    }
+
+    /** P-052: a request isn't a friendship, so the administrator doesn't see its domain. */
+    @Test
+    fun administratorSeesOnlyDomainsOfFriends() = runTest {
+        others.addUser("lee@c.example", "Lee")
+        others.sendRequest("lee@c.example", me)
+        gateway.friends.sendRequest("ada@d.example")
+        befriendKim()
+        assertEquals(listOf("b.example"), gateway.federation.getSettings().knownInstances.map { it.domain })
+    }
+
+    @Test
+    fun invitesWorkInBothDirections() = runTest {
+        others.addUser(kim, "Kim")
+        val link = assertNotNull(InviteLink.parse(others.createInvite(kim), ownDomain = "a.example").valueOrNull())
+        val ticket = InviteTicket(link.code, link.keyId)
+        assertEquals(1, gateway.friends.sendRequest(link.address.toString(), ticket).friends.size)
+        gateway.friends.removeFriend(friend().id)
+        // The code works one time.
+        assertEquals(1, gateway.friends.sendRequest(kim, ticket).sentRequests.size)
+        gateway.friends.cancelRequest(gateway.friends.getFriends().sentRequests.single().id)
+
+        others.sendRequest(kim, me, gateway.friends.createInvite().link)
+        val state = gateway.friends.getFriends()
+        assertEquals(listOf(kim), state.friends.map { it.address })
+        assertEquals(listOf(LetterKind.INVITE_USED), state.letters.map { it.kind })
+    }
+
+    @Test
+    fun blockOfDomainCoversAllNames() = runTest {
+        befriendKim()
+        others.addUser("lee@sub.b.example", "Lee")
+        others.sendRequest("lee@sub.b.example", me)
+        val state = gateway.friends.addBlock(BlockTarget.Domain("b.example"))
+        assertEquals(0, state.friends.size + state.letters.size)
+        others.sendRequest("lee@sub.b.example", me)
+        assertEquals(0, gateway.friends.getFriends().letters.size)
+    }
+
+    @Test
+    fun demoHasEachCase() = runTest {
+        gateway.addDemoFriends()
+        val state = gateway.friends.getFriends()
+        assertEquals(
+            listOf("mila@a.example", "kim@b.example", "lee@offline.example", "noor@newlock.example", "sam@gone.example"),
+            state.friends.map { it.address },
+        )
+        assertEquals(listOf("ada@b.example"), state.sentRequests.map { it.address })
+        assertEquals(listOf("oskar@a.example"), state.letters.map { it.address })
+        val room = assertNotNull(gateway.visits.visit(state.friends.first().id).library)
+        assertEquals(7, room.items.size)
+        // A missing edition is absent everywhere, also from the shelf.
+        val mila = gateway.state.accounts.getValue("mila").library
+        val missing = mila.items.first().editionId
+        val visible = mila.visible("Mila", SharingSwitches.DEFAULT) { id -> gateway.state.editions[id]?.edition?.takeIf { id != missing } }
+        assertEquals(6, visible.items.size)
+        assertEquals(visible.items.map { it.id }, visible.shelves.flatMap { it.itemIds } + visible.cart.orEmpty())
+        // The own library is the same with and without friends.
+        assertEquals(InMemoryGateway().library.getLibrary(), gateway.library.getLibrary())
+    }
+}

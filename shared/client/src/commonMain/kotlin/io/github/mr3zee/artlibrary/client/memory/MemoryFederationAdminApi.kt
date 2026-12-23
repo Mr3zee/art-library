@@ -1,0 +1,119 @@
+package io.github.mr3zee.artlibrary.client.memory
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.AccountRole
+import io.github.mr3zee.artlibrary.api.federation.AccountFederation
+import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.federation.FederationSettings
+import io.github.mr3zee.artlibrary.api.federation.InstanceKey
+import io.github.mr3zee.artlibrary.api.federation.InstanceRule
+import io.github.mr3zee.artlibrary.api.federation.KnownInstance
+import io.github.mr3zee.artlibrary.api.federation.Reachability
+import io.github.mr3zee.artlibrary.api.federation.RuleList
+import io.github.mr3zee.artlibrary.api.federation.SelfTestCheck
+import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
+import io.github.mr3zee.artlibrary.api.federation.SelfTestReport
+import io.github.mr3zee.artlibrary.api.federation.SelfTestResult
+import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
+import io.github.mr3zee.artlibrary.domain.DomainPattern
+
+/** A rotation finishes at once, because the gateway serves its own document. The self-test has fixed results. */
+internal class MemoryFederationAdminApi(
+    private val state: MemoryState,
+    private val friends: MemoryFriends,
+    private val call: MemoryCalls,
+) : FederationAdminApi {
+    private var savedKeyId: String? = null
+
+    private suspend fun <T> administrator(action: () -> T): T = call {
+        if (state.session().account.role != AccountRole.ADMINISTRATOR) {
+            fail(403, ApiErrorCode.FORBIDDEN, "Only an administrator can change the contact with other instances.")
+        }
+        friends.update()
+        action()
+    }
+
+    override suspend fun getSettings(): FederationSettings = administrator { settings() }
+
+    override suspend fun setMode(mode: FederationMode): FederationSettings = administrator {
+        if (mode == FederationMode.UNKNOWN) badRequest("The mode is unknown.")
+        if (mode != FederationMode.OFF) domain()
+        friends.mode = mode
+        settings()
+    }
+
+    override suspend fun addRule(list: RuleList, pattern: String): FederationSettings = administrator {
+        if (list == RuleList.UNKNOWN) badRequest("The list is unknown.")
+        val clean = DomainPattern.parse(pattern).orBadRequest()
+        if (friends.ownDomain?.let(clean::matches) == true) badRequest("The entry has the domain of this instance.")
+        if (friends.rules.none { it.list == list && it.pattern == clean.toString() }) {
+            friends.rules += InstanceRule(state.nextId("rule"), list, clean.toString())
+        }
+        settings()
+    }
+
+    override suspend fun removeRule(ruleId: String): FederationSettings = administrator {
+        if (!friends.rules.removeAll { it.id == ruleId }) notFound("This entry doesn't exist.")
+        settings()
+    }
+
+    override suspend fun getAccounts(): List<AccountFederation> = administrator { accounts() }
+
+    override suspend fun setAccountEnabled(accountId: String, enabled: Boolean): List<AccountFederation> = administrator {
+        if (state.accounts.values.none { it.account.id == accountId }) notFound("This account doesn't exist.")
+        if (enabled) friends.disabledAccounts -= accountId else friends.disabledAccounts += accountId
+        accounts()
+    }
+
+    override suspend fun rotateKey(): FederationSettings = administrator {
+        domain()
+        friends.ownKeyNumber++
+        settings()
+    }
+
+    override suspend fun confirmKeyBackup(keyId: String): FederationSettings = administrator {
+        domain()
+        if (keyId != friends.ownKeyId) conflict(ApiErrorCode.CONFLICT, "The key changed. Save the new key.")
+        savedKeyId = keyId
+        settings()
+    }
+
+    override suspend fun runSelfTest(): SelfTestReport = administrator {
+        val domain = domain()
+        SelfTestReport(
+            results = SelfTestCheck.entries.filter { it != SelfTestCheck.UNKNOWN }.map { check ->
+                when (check) {
+                    SelfTestCheck.CAA_RECORD ->
+                        SelfTestResult(check, SelfTestOutcome.WARNING, "$domain has no CAA record with an ACME account.")
+
+                    SelfTestCheck.SOURCE_ADDRESS -> SelfTestResult(check, SelfTestOutcome.NOT_CHECKED)
+                    else -> SelfTestResult(check, SelfTestOutcome.OK)
+                }
+            },
+            outsideCommand = "curl https://$domain/.well-known/art-library",
+        )
+    }
+
+    private fun domain(): String =
+        friends.ownDomain ?: conflict(ApiErrorCode.CONFLICT, "This instance has no domain. Set FEDERATION_DOMAIN first.")
+
+    private fun settings(): FederationSettings {
+        val key = friends.ownKeyId?.let { id ->
+            val document = """{"version":1,"domain":"${friends.ownDomain}","keys":[{"public_key":"demo"}]}"""
+            InstanceKey(id, backupConfirmed = id == savedKeyId, document = document)
+        }
+        val active = friends.records.filter { it.state == FriendshipState.ACTIVE }
+        val known = active.mapNotNull { it.address.domain }.distinct().sorted().map { domain ->
+            KnownInstance(
+                domain = domain,
+                reachability = if (friends.instances.isOnline(domain)) Reachability.REACHABLE else Reachability.NOT_REACHABLE,
+                newLock = active.any { it.address.domain == domain && it.keyId != friends.instances.keyId(domain) },
+            )
+        }
+        return FederationSettings(friends.ownDomain, friends.mode, key, friends.rules.toList(), known)
+    }
+
+    private fun accounts(): List<AccountFederation> = state.accounts.values.map { it.account }.map {
+        AccountFederation(it.id, it.userName, it.displayName, enabled = it.id !in friends.disabledAccounts)
+    }
+}

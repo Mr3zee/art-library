@@ -49,4 +49,26 @@ enum class ApiErrorCode {
     /** The shelf is the only shelf, or it has items and the request has no other shelf for them. */
     SHELF_NOT_DELETABLE,
     CUSTOM_STATUS_LIMIT,
+
+    /** The address of a friend isn't valid, or it is the own address. The code never tells if a user exists. */
+    INVALID_ADDRESS,
+    /** The two users are friends. */
+    ALREADY_FRIENDS,
+    /** The account blocks the address or its domain. */
+    ADDRESS_BLOCKED,
+    /** An administrator of the own instance doesn't allow the contact with the other instance. */
+    FEDERATION_NOT_ALLOWED,
+    /** The key ID in the confirmation isn't the one that the other instance has now. Load the friends again. */
+    LOCK_CHANGED,
+
+    /** The visit isn't possible: no active friendship. The same for an unknown friend and an ended friendship. */
+    NOT_FRIENDS,
+    /** The friendship continues later, or after the confirmation of a new lock. */
+    FRIEND_PAUSED,
+    /** The instance of the friend gave no valid answer. */
+    FRIEND_OFFLINE,
+    /** The instance of the friend needs an update, or the own one. */
+    FRIEND_INCOMPATIBLE,
+    /** The library of the friend is too large for a visit. A retry doesn't help. */
+    FRIEND_LIBRARY_TOO_LARGE,
 }

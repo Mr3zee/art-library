@@ -10,6 +10,10 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
                           └────gRPC──▶ catalog ──▶ Postgres (catalog)
                                           │
                                           └──HTTPS──▶ Open Library, Google Books
+
+federation ──gRPC──▶ library, catalog
+     │
+     └──▶ Postgres (federation)
 ```
 
 | Service | Owns | Interface |
@@ -17,10 +21,20 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
 | `gateway` | The session cookie, static files of the web app | HTTP and JSON for the browser (T-008) |
 | `library` | Accounts, sessions, items, reads, statuses, shelves, positions | gRPC (T-001) |
 | `catalog` | Editions, works, cover files, lookup providers | gRPC (T-001) |
+| `federation` | Friendships, blocks, invite links, the rules for other instances | gRPC (T-001) |
 
-Milestone 2 adds a `federation` service. It is the only service that other instances call (T-017).
+`federation` is the only service that other instances will call (T-017). It has two ports (T-087). Port 8484 doesn't exist until
+F8:
 
-The all-in-one launcher starts the three services in one process (T-007).
+| Port | Contract | Callers |
+|---|---|---|
+| 8483 | `artlibrary.friends.v1` | The gateway |
+| 8484 | `artlibrary.federation.v1` | Other instances, with a signature |
+
+The gateway calls `federation`. `federation` calls `library` for the accounts and the visible library, and `catalog` for the
+editions and the covers. `library` and `catalog` never call `federation`.
+
+The all-in-one launcher starts the four services in one process (T-007).
 
 A service listens only on `127.0.0.1` by default. The Docker images set `0.0.0.0` for their public
 ports.
@@ -100,7 +114,8 @@ Rules for the download of a cover from a source (T-069):
 ### Message size
 
 A gRPC client and a gRPC server accept a message of at most 64 MiB (`services/common`). The library of an
-account is one message. The default of grpc-java is 4 MiB.
+account is one message. The default of grpc-java is 4 MiB. The interface for other instances has its own, smaller
+[limits](federation.md#limits).
 
 ### Time limits
 
@@ -109,15 +124,39 @@ account is one message. The default of grpc-java is 4 MiB.
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
 | All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
+| Browser to gateway, for a visit and for the self-test | 35 seconds |
+| Gateway to `federation`, for a visit | 32 seconds |
+| Gateway to `federation`, for a cover of a friend | 17 seconds |
+| Gateway to `federation`, for the self-test | 30 seconds |
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
+| Gateway, until the browser read a complete library, the own one or one of a friend | 30 seconds after the last call to a service |
 | Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
 
 When a request has no time left, the gateway starts no more calls and returns 504. So the gateway starts no
-change after the browser stopped waiting. For the download of a cover, the limit of 10 seconds applies to each
-message of the stream.
+change after the browser stopped waiting. These calls return a stream:
+
+| Stream | The limit applies to |
+|---|---|
+| Own cover | Each message: 10 seconds |
+| Cover of a friend | The first message: 17 seconds after the start of the request. Each other message: 17 seconds. |
+| Library of a friend | The complete stream, with the second read after a change: 32 seconds after the start of the request |
+
+### Memory for libraries
+
+The gateway holds the JSON of a complete library until the browser read it. These limits apply to `GET /library`, and
+separately to the libraries of friends:
+
+| Limit | Value | Then |
+|---|---|---|
+| Answers of one account at the same time | 4 | The next one waits for at most 5 seconds, then 503 `SERVICE_UNAVAILABLE` |
+| Memory of all answers | A quarter of the heap, from 64 MiB to 1 GiB | The same |
+| Time for the browser to read the answer | 30 seconds | The gateway closes the connection |
+
+An answer reserves 16 MiB before its size is known. A larger answer waits for the rest of its memory. An answer that is
+larger than the limit gets all the memory.
 
 When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
 service is back can still fail, and the next calls work.
@@ -147,10 +186,10 @@ the `ApiErrorCode`, for example `EDITION_NOT_FOUND` for `NOT_FOUND`.
 
 ### Health
 
-| Check | HTTP (`gateway`) | gRPC service name (`catalog`, `library`) | Meaning |
+| Check | HTTP (`gateway`) | gRPC service name (`catalog`, `library`, `federation`) | Meaning |
 |---|---|---|---|
 | Liveness | `/api/v1/health` | Empty | The process runs |
-| Readiness | `/api/v1/ready` | `readiness` | A service reaches its database. The gateway reaches all services, and they are ready. |
+| Readiness | `/api/v1/ready` | `readiness` | A service reaches its database. The gateway reaches `catalog` and `library`, and they are ready. |
 
 ## HTTP API
 
@@ -175,6 +214,9 @@ The browser and the mobile apps call the gateway under `/api/v1`. The request an
   extends the session (T-040).
 - Logout ends the session and deletes the cookie when the request has the cookie. When the library service
   isn't available, logout returns 503 or 504 and keeps the cookie, so that the user can try again.
+- A logout with success and with the cookie also sends `Clear-Site-Data: "cache"`. So the covers of the friends don't stay
+  in a browser that several persons use. The browser loads the files of the web app again. A browser obeys the header only
+  for `https` and for `localhost`.
 - A response with the code `UNAUTHENTICATED` also deletes the cookie, but only when the
   request had the cookie. A request from another site doesn't have the cookie because of
   `SameSite=Strict`, and it must not sign the user out.
@@ -293,6 +335,95 @@ All these routes need a session.
 - A fallback has the header `Cache-Control: private, max-age=60` and no `ETag`, so the browser soon asks for the smaller
   image again.
 
+### Friends and visits
+
+All these routes need a session. The types are in `api.friends`. [Friends and federation](federation.md) has the rules.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /friends` | | `Friends` | |
+| `POST /friends/requests` | `SendFriendRequest` | `Friends` | 400 `INVALID_ADDRESS`, 403 `FEDERATION_NOT_ALLOWED`, 409 `ALREADY_FRIENDS`, 409 `ADDRESS_BLOCKED`, 409 `LOCK_CHANGED`, 429 `TOO_MANY_REQUESTS` |
+| `DELETE /friends/requests/{requestId}` | | `Friends` | 404 `NOT_FOUND`, 409 `ALREADY_FRIENDS` |
+| `POST /friends/letters/{letterId}/accept` | `AcceptLetterRequest` | `Friends` | 403 `FEDERATION_NOT_ALLOWED`, 404 `NOT_FOUND`, 409 `CONFLICT` (not a request), 409 `LOCK_CHANGED`, 429 `TOO_MANY_REQUESTS` |
+| `POST /friends/letters/{letterId}/decline` | | `Friends` | 404 `NOT_FOUND` |
+| `DELETE /friends/{friendId}` | | `Friends` | 404 `NOT_FOUND` |
+| `PUT /friends/{id}/lock` | `ConfirmLockRequest` | `Friends` | 404 `NOT_FOUND`, 409 `LOCK_CHANGED` |
+| `POST /friends/invites` | | 201 `FriendInvite` | 429 `TOO_MANY_REQUESTS` |
+| `POST /friends/blocks` | `AddBlockRequest` | `Friends` | 400 `INVALID_ADDRESS`, 429 `TOO_MANY_REQUESTS` |
+| `DELETE /friends/blocks/{blockId}` | | `Friends` | 404 `NOT_FOUND` |
+| `GET /friends/{friendId}/library` | Query: `version`, optional | `VisitResponse` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
+| `GET /friends/{friendId}/items/{itemId}/cover` | Query: `size`, as for `GET /covers/{key}` | The bytes of the image | 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 503 `FRIEND_OFFLINE` |
+| `GET /library/sharing` | | `SharingSettings` | |
+| `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
+| `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND` |
+
+- Each change of the friends returns the complete new `Friends`, so a client needs no rule to apply a change.
+- **P-046:** `POST /friends/requests` returns no error for an unknown user, an instance that doesn't answer, a block by the
+  other user, a full list of requests, or a wrong invite code. The answer and its time are the same as for a delivered
+  request. `SentRequest` has no field for a reason. Each error comes from the data or the rules of the own side.
+- `{id}` in `PUT /friends/{id}/lock` is the ID of a friend or of a sent request.
+- The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
+- `VisitResponse.library` is absent when `version` is the current one. A `version` that the gateway can't read is an unknown
+  version, not an error. `GET /friends/{friendId}/library` returns
+  `Cache-Control: no-store`.
+- For a visit, the gateway holds the answer of `federation` until the stream ends with OK. `closed` can come after the header.
+  Then the gateway discards everything before it.
+- When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
+- A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
+- An item without an edition in the catalog is absent from a visit. The own library shows a placeholder for it.
+- An accepted request keeps its ID: the ID of a sent request or of a letter becomes the ID of the friend.
+- `NOT_FRIENDS` is the same for an unknown ID, an ended friendship, and a friend whose instance doesn't know the friendship.
+- The cover returns `Cache-Control: private, max-age=900`, or `max-age=60` for a fallback, `X-Content-Type-Options: nosniff`,
+  and no `ETag`. An `ETag` with the key would be a hash of the image. `VisitedCover` has the path of this route for each size.
+- `LibraryItem` has `hidden` for the owner. `VisitedItem` has no such field.
+
+| gRPC answer of `federation` | HTTP |
+|---|---|
+| `closed` with `NOT_FRIENDS` | 404 `NOT_FRIENDS` |
+| `closed` with `PAUSED` | 409 `FRIEND_PAUSED` |
+| `closed` with `INCOMPATIBLE` | 409 `FRIEND_INCOMPATIBLE` |
+| `closed` with `TOO_LARGE` | 409 `FRIEND_LIBRARY_TOO_LARGE` |
+| `closed` with `OFFLINE` or an unknown reason | 503 `FRIEND_OFFLINE` |
+| `closed` with `CHANGED` | One more call. After a second one, or when the time ends during the second call: 503 `FRIEND_OFFLINE`. |
+| The status `UNAVAILABLE` for the library | 503 `SERVICE_UNAVAILABLE` |
+| `SendRequest`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS`. The gateway checks the form of the invite before the call: 400 `BAD_REQUEST`. |
+| `AddBlock`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS` |
+| `SendRequest`: `FAILED_PRECONDITION` | 409 `ADDRESS_BLOCKED` |
+| `SendRequest`, `CancelRequest`: `ALREADY_EXISTS` | 409 `ALREADY_FRIENDS` |
+| `SendRequest`, `AcceptLetter`: `PERMISSION_DENIED` | 403 `FEDERATION_NOT_ALLOWED` |
+| `SendRequest`, `AcceptLetter`, `ConfirmNewLock`: `ABORTED` | 409 `LOCK_CHANGED` |
+| `ReadFriendCover`: `FAILED_PRECONDITION` | 409 `FRIEND_PAUSED` |
+| `ReadFriendCover`: `UNAVAILABLE`, also when `federation` itself isn't available | 503 `FRIEND_OFFLINE` |
+| `ReadFriendCover`: `ABORTED` or another failure after the header | The gateway breaks the answer, so the browser keeps no incomplete image. |
+
+The logs, the traces, and the metrics of the gateway have no ID of a friend or of an item of a friend (P-049). In each
+request under `/friends/`, the path is `/api/v1/friends/...` there, and the query is empty, because the version of a room
+shows whose room it is. This applies to the log level `INFO` and higher. `FriendPrivacyTest` checks all routes. Ktor logs
+the complete path of a failure after the start of an answer, so the gateway logs such a failure itself.
+
+### Federation settings
+
+All these routes need the session of an administrator. Another account gets 403 `FORBIDDEN`. The types are in
+`api.federation`. The routes exist in the contract only, until F11.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /admin/federation` | | `FederationSettings` | |
+| `PUT /admin/federation/mode` | `SetFederationModeRequest` | `FederationSettings` | 409 `CONFLICT` (no domain) |
+| `POST /admin/federation/rules` | `AddInstanceRuleRequest` | `FederationSettings` | 429 `TOO_MANY_REQUESTS` |
+| `DELETE /admin/federation/rules/{ruleId}` | | `FederationSettings` | 404 `NOT_FOUND` |
+| `GET /admin/federation/accounts` | | `AccountFederationList` | |
+| `PUT /admin/federation/accounts/{accountId}` | `SetAccountFederationRequest` | `AccountFederationList` | 404 `NOT_FOUND` |
+| `POST /admin/federation/key/rotation` | | `FederationSettings` | 409 `CONFLICT` (no domain) |
+| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
+| `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` |
+
+No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
+
+`GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON. When
+federation is off or the instance has no account, it returns 404 without the reason. When `federation` isn't available, it
+returns 503.
+
 ### Health routes
 
 `GET /health` and `GET /ready` need no session. [Health](#health) describes them.
@@ -396,15 +527,22 @@ Each work package changes only its own paths:
 | WP3 | `services/library/**` |
 | WP4 | `services/gateway/**`, `shared/api/**` (a change needs the approval of the coordinator). In `shared/client`: `Http*Api.kt`, `GatewayHttp`, `GatewayClient`. |
 | WP5 | `web/**`. In `shared/client`: the view models, the `js` source set, and `client/memory/**`. In `shared/domain`: `BookLook`, `ShelfSort`. |
-| Coordinator | All other paths, for example `proto/**`, `services/common/**`, `build-logic/**`, `settings.gradle.kts`, `.github/**`, `docs/DECISIONS.md`, and the status lines in the docs |
+| F2 | `common/federation/**` in `services/common` |
+| F3 | `services/library/**` |
+| F4 | `services/federation/**`, with `VisitService` for a friend on the same instance. The start of the `federation` service in `services/all-in-one`. Its lines in `settings.gradle.kts` and `deploy/**`. |
+| F5, F7 | `web/**`. In `shared/client`: the view models, the `js` source set, `client/memory/**`, `WishlistCopy`, and `VisitRefresh`. |
+| F6 | `services/gateway/**`, with the fake `MemoryServices.kt` in its tests: only the routes for friends, sharing, and visits. In `shared/client`: `HttpFriendsApi.kt` and `GatewayClient.kt`. In `services/all-in-one`: only `RealSuites.kt`. F6 reads the start of the services there and doesn't change it. |
+| F11 | The routes `/admin/federation/**` in `services/gateway`. In `shared/client`: `HttpFederationAdminApi.kt`. |
+| Coordinator | All other paths, for example `proto/**`, `shared/domain/**`, `shared/client-testing/**`, `services/common/**`, `build-logic/**`, `settings.gradle.kts`, `.github/**`, `docs/DECISIONS.md`, and the status lines in the docs |
 
-- The interfaces in `AuthApi.kt`, `LibraryApi.kt`, and `BooksApi.kt` belong to the coordinator.
-- WP5 changes the behavior of `client/memory/**` only with the approval of the coordinator, because its
-  tests are the rules for WP2 and WP3.
+- The interfaces in `AuthApi.kt`, `LibraryApi.kt`, `BooksApi.kt`, `FriendsApi.kt`, `VisitApi.kt`, `SharingApi.kt`, and
+  `FederationAdminApi.kt` belong to the coordinator.
+- WP5, F5, and F7 change the behavior of `client/memory/**` only with the approval of the coordinator, because its
+  tests are the rules for WP2, WP3, F3, and F4.
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.
-- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the three real services
+- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the four real services
   with fake book sources. The CI check of the images runs `deploy/smoke-test.sh`.
 
 ## Modules
@@ -415,11 +553,12 @@ Each work package changes only its own paths:
 | `shared/api` | Kotlin Multiplatform (JVM, JS) | Request and response types of the gateway HTTP API |
 | `shared/client` | Kotlin Multiplatform (JVM, JS) | The client API (`GatewayApi`) with an HTTP and an in-memory implementation, the library store, the layout of the bookcase, and the view models (T-065). Exported to TypeScript (T-004) |
 | `shared/client-testing` | Kotlin Multiplatform (JVM, JS) | The test suites that each implementation of the client API must pass. Only tests depend on it. |
-| `proto` | Protobuf | The `.proto` contracts of all services (T-002) |
-| `services/common` | Kotlin JVM | Code that all services share: configuration, database, gRPC server and client, health, telemetry (T-025) |
+| `proto` | Protobuf | The `.proto` contracts of all services (T-002), and the contract between instances (`artlibrary.federation.v1`). The internal contract of the `federation` service is `artlibrary.friends.v1`. |
+| `services/common` | Kotlin JVM | Code that all services share: configuration, database, gRPC server and client, health, telemetry (T-025), and the signed transport between instances (T-081) |
 | `services/gateway` | Kotlin JVM, Ktor | The `gateway` service |
 | `services/library` | Kotlin JVM | The `library` service |
 | `services/catalog` | Kotlin JVM | The `catalog` service |
+| `services/federation` | Kotlin JVM | The `federation` service |
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
 | `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |
@@ -439,7 +578,7 @@ Rules for the modules:
 - TypeScript gets a view model through a subclass of `JsViewModel` in the `js` source set. The subclass
   has the actions and converts the state to an exported class. A React component calls
   `useViewModel(createXViewModel)`, which returns the state and the view model.
-- Each feature (`auth`, `library`, `books`) has its own package in `shared/api`,
+- Each feature (`auth`, `library`, `books`, `friends`, `federation`) has its own package in `shared/api`,
   `shared/client`, and `services/gateway`.
 - `shared/*` has no JavaScript-only dependency in the common source set (T-021).
 - `shared/api` uses the enums of `shared/domain`, so the names of their values are part of the HTTP API.
@@ -450,6 +589,11 @@ Rules for the modules:
   change twice (T-063).
 - The migrations of a service are in `db/<service>` in its resources.
 - `shared/*` and the domain code of a service don't import kotlinx-rpc (T-024).
+- A test in `proto` compares `artlibrary.federation.v1` with a table of all calls, fields, and numbers. A new line in the
+  table is a compatible change. Don't change or remove a line.
+- `artlibrary.friends.v1` uses message types of `artlibrary.federation.v1` for the room of a friend, so a friend on the own
+  instance and on another one have the same answer. `artlibrary.federation.v1` never uses a type of another package of the
+  project.
 
 ### View models
 
@@ -479,17 +623,21 @@ Rules for the modules:
 
 | Table | Holds |
 |---|---|
-| `account` | User name, display name, password hash, role, revision of the library, time of creation |
+| `account` | User name, display name, password hash, role, revision of the library, time of creation, the four sharing switches, mark that the owner saved the switches, sharing counter |
 | `session` | Session token hash, account, expiry |
 | `invite` | Invite code hash, expiry. A registration deletes the invite that it uses. |
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
-| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation |
+| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
 | `read` | Item, date, rating, review, order of creation |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status.
 - An account has at most one item for each edition.
+- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
+  the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
+- `library` checks the limits of the contract between instances for the visible library: 500 shelves, 20,000 items, 1,000
+  reads for one item, and 64 MiB. Above a limit, `GetSharedLibrary` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
 - The tables have no column for the art form. It comes with the second art form.
 
 `catalog` database:
@@ -501,6 +649,25 @@ Rules for the modules:
 | `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
 | `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
+
+`federation` database:
+
+| Table | Holds |
+|---|---|
+| `instance` | One row: the own domain and the mode for other instances |
+| `peer_rule` | The block list and the allowlist of the administrator |
+| `account_rule` | The accounts with federation turned off |
+| `friendship` | The record of one account for one address: ID for the account, ID of the friendship, address and account ID of the friend, display name, state, own request or not, canceled or not, times |
+| `letter` | The letters that aren't a friend request: a used invite |
+| `user_block` | Account, user name and domain. A block without a user name is for the complete domain. |
+| `friend_invite` | The hash of the code with the address of its maker, account, expiry |
+
+- Two friends on this instance have two rows in `friendship` with the same friendship ID. One transaction changes both.
+- An account has at most one row for one address that isn't `ENDED`.
+- A row stays for 30 days after its end. A request without effect also makes such a row for the recipient, and for a
+  name without an account, so each request does the same work (P-046).
+- A change takes one advisory lock for each user name of this instance that it changes, in a fixed order.
+- A row counts as ended when its expiry is over. A job stores the end and deletes old rows each hour.
 
 ## Designs
 
@@ -615,23 +782,26 @@ Test hook:
 
 ## Federation (milestone 2)
 
-- An instance has a domain and an Ed25519 key (T-017). An instance signs each request to another
-  instance.
-- A friendship is a request from one user and an accept from the other user. Each instance stores
-  its side.
-- When a user opens the library of a friend, the instance of the user calls the instance of the
-  friend (T-018). The instance of the friend checks the friendship, then returns the library.
-- The contract is the protobuf package `artlibrary.federation.v1`. A change to a published version
-  must be backward compatible. A change that isn't backward compatible gets a new package version.
-- An instance without a public address connects out to the relay in the cloud cluster (T-019).
+[Friends and federation](federation.md) has the design.
+
+- An instance has its own domain and an Ed25519 key (P-051, T-017). It signs each request to another instance.
+- The `federation` service owns the key and the friendships. It is the only service that other instances call.
+- Each instance stores its side of a friendship.
+- When a user visits a friend, the instance of the user calls the instance of the friend (T-018). The instance of
+  the friend checks the friendship, removes the hidden data, and returns the library. The reader's instance doesn't
+  store it.
+- The contract is the protobuf package `artlibrary.federation.v1`. A change to a published version must be backward
+  compatible. A change that isn't backward compatible gets a new package version.
+- Other instances must reach the instance on port 443, directly or through a tunnel of the self-hoster. The project
+  has no relay (P-054).
 
 ## Deployment
 
 | Target | Form | Status |
 |---|---|---|
 | Local | Docker Compose: Postgres and the services (T-022) | Milestone 1 |
-| Self-hosted | One all-in-one image and Postgres (T-007) | Planned |
-| Cloud | k3s on Hetzner, the same images, the relay (T-019) | Planned |
+| Self-hosted | One all-in-one image and Postgres (T-007). For federation also an own domain and a reverse proxy, reached directly or through a tunnel on a rented server (P-054). | Planned |
+| Cloud | k3s on Hetzner, the same images | Planned |
 
 A public instance needs a reverse proxy in front of the gateway. The proxy must have:
 
@@ -645,7 +815,7 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 - The images `gateway` and `all-in-one` have the built web app in `/web`. The build of the web app uses the gateway on
   the origin of the page.
 - The Compose file publishes the gateway, and Postgres for the development. Both listen only on `127.0.0.1` of the host.
-  The catalog and the library have no published port.
+  The other services have no published port.
 
 ## Observability
 

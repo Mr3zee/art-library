@@ -6,11 +6,15 @@ import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.common.LOOPBACK
+import io.github.mr3zee.artlibrary.friends.v1.FriendsService
+import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
+import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -25,7 +29,11 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.http.encodeURLParameter
+import io.ktor.server.routing.HttpMethodRouteSelector
 import io.ktor.server.routing.Route
+import io.ktor.server.routing.RoutingNode
+import io.ktor.server.routing.getAllRoutes
+import io.ktor.server.routing.path
 import io.ktor.server.routing.routing
 import io.ktor.server.testing.ApplicationTestBuilder
 import io.ktor.server.testing.testApplication
@@ -84,14 +92,37 @@ internal fun testGateway(
     health: Map<String, Health> = emptyMap(),
     config: GatewayConfig = testConfig,
     limits: TimeLimits = TimeLimits(),
+    sharing: SharingService = unused(),
+    friends: FriendsService = unused(),
+    visits: VisitService = unused(),
+    instanceSettings: InstanceSettingsService = unused(),
+    telemetry: OpenTelemetry = OpenTelemetry.noop(),
     extraRoutes: Route.() -> Unit = {},
     test: suspend ApplicationTestBuilder.() -> Unit,
 ) = testApplication {
     application {
-        gatewayModule(Backends(catalog, library, accounts, health), config, OpenTelemetry.noop(), limits)
+        val backends = Backends(catalog, library, accounts, sharing, friends, visits, instanceSettings, health)
+        gatewayModule(backends, config, telemetry, limits)
         routing { extraRoutes() }
     }
     test()
+}
+
+/** Returns each route of the gateway as `METHOD path`. [parameter] is the value of each path parameter. */
+internal fun gatewayRoutes(parameter: String): List<String> {
+    lateinit var nodes: List<RoutingNode>
+    val backends = Backends(unused(), unused(), unused(), unused(), unused(), unused(), unused(), health = emptyMap())
+    testApplication {
+        application {
+            gatewayModule(backends, testConfig, OpenTelemetry.noop())
+            nodes = routing {}.getAllRoutes()
+        }
+        startApplication()
+    }
+    return nodes.map { node ->
+        val method = generateSequence(node) { it.parent }.firstNotNullOf { it.selector as? HttpMethodRouteSelector }.method
+        "${method.value} ${node.path.replace(Regex("\\{[^}]*}"), parameter)}"
+    }
 }
 
 /** Adds the cookie of the session [TOKEN]. */

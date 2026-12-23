@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.library.grpc
 
+import io.github.mr3zee.artlibrary.library.account.AccountKey
 import io.github.mr3zee.artlibrary.library.account.Accounts
+import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
@@ -10,8 +12,12 @@ import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteResponse
 import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.EndSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
+import io.github.mr3zee.artlibrary.library.v1.FindAccountResponse
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
+import io.github.mr3zee.artlibrary.library.v1.ListAccountsRequest
+import io.github.mr3zee.artlibrary.library.v1.ListAccountsResponse
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
@@ -83,5 +89,20 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
             newPassword = message.newPassword,
         )
         ChangePasswordResponse {}
+    }
+
+    override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse = answer {
+        val key = when (val key = message.key) {
+            is FindAccountRequest.Key.UserName -> AccountKey.UserName(key.value)
+            is FindAccountRequest.Key.AccountId -> AccountKey.Id(key.value)
+            null -> invalid("The request has no key.")
+        }
+        val found = accounts.find(key)
+        FindAccountResponse { account = found.toProto() }
+    }
+
+    override suspend fun listAccounts(message: ListAccountsRequest): ListAccountsResponse = answer {
+        val all = accounts.list(message.accountId)
+        ListAccountsResponse { this.accounts = all.map { it.toProto() } }
     }
 }

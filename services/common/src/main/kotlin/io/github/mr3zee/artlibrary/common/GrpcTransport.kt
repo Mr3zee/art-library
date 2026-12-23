@@ -40,14 +40,41 @@ fun grpcClient(
     address: String,
     telemetry: OpenTelemetry,
     configure: GrpcClientConfiguration.() -> Unit = {},
-): GrpcClient = ClientTransport.with(telemetry) {
+): GrpcClient = ClientTransport.with(ChannelOptions(telemetry)) {
     GrpcClient(address) {
         credentials = plaintext()
         configure()
     }
 }
 
-internal class ServerOptions(val host: String, val telemetry: OpenTelemetry)
+/** Creates the builder that kotlinx-rpc configures. */
+internal fun interface ServerFactory {
+    fun create(port: Int, credentials: ServerCredentials): ServerBuilder<*>
+}
+
+/** Creates the builder that kotlinx-rpc configures. */
+internal fun interface ChannelFactory {
+    fun create(target: String, credentials: ChannelCredentials): ManagedChannelBuilder<*>
+}
+
+/** The options of a server for the internal network. */
+internal class ServerOptions(private val host: String, private val telemetry: OpenTelemetry) : ServerFactory {
+    // The default of grpc-java listens on all network interfaces.
+    override fun create(port: Int, credentials: ServerCredentials): ServerBuilder<*> =
+        NettyServerBuilder.forAddress(InetSocketAddress(host, port), credentials)
+            .maxInboundMessageSize(MAX_MESSAGE_BYTES)
+            .intercept(GrpcTelemetry.create(telemetry).createServerInterceptor())
+}
+
+private class ChannelOptions(private val telemetry: OpenTelemetry) : ChannelFactory {
+    override fun create(target: String, credentials: ChannelCredentials): ManagedChannelBuilder<*> {
+        val builder = NettyChannelBuilder.forTarget(target, credentials)
+            .maxInboundMessageSize(MAX_MESSAGE_BYTES)
+            .withOption(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
+            .intercept(GrpcTelemetry.create(telemetry).createClientInterceptor())
+        return ReconnectingChannelBuilder(builder)
+    }
+}
 
 private const val HIGHEST_PRIORITY = 10
 
@@ -80,13 +107,13 @@ private class PendingOptions<O : Any> {
 }
 
 internal object ServerTransport : ServerProvider() {
-    private val pending = PendingOptions<ServerOptions>()
+    private val pending = PendingOptions<ServerFactory>()
 
     init {
         ServerRegistry.getDefaultRegistry().register(this)
     }
 
-    fun <T> with(options: ServerOptions, block: () -> T): T = pending.with(options, block)
+    fun <T> with(options: ServerFactory, block: () -> T): T = pending.with(options, block)
 
     override fun isAvailable() = true
     override fun priority() = HIGHEST_PRIORITY
@@ -97,42 +124,33 @@ internal object ServerTransport : ServerProvider() {
         NewServerBuilderResult.serverBuilder(builder(port, credentials))
 
     private fun builder(port: Int, credentials: ServerCredentials): ServerBuilder<*> {
-        // The default of grpc-java listens on all network interfaces.
-        val options = checkNotNull(pending.get()) { "Create the server with grpcServer(), which sets the bind address." }
-        return NettyServerBuilder.forAddress(InetSocketAddress(options.host, port), credentials)
-            .maxInboundMessageSize(MAX_MESSAGE_BYTES)
-            .intercept(GrpcTelemetry.create(options.telemetry).createServerInterceptor())
+        val factory = checkNotNull(pending.get()) { "Create the server with grpcServer(), which sets the bind address." }
+        return factory.create(port, credentials)
     }
 }
 
-private object ClientTransport : ManagedChannelProvider() {
-    private val pending = PendingOptions<OpenTelemetry>()
+internal object ClientTransport : ManagedChannelProvider() {
+    private val pending = PendingOptions<ChannelFactory>()
 
     init {
         ManagedChannelRegistry.getDefaultRegistry().register(this)
     }
 
-    fun <T> with(telemetry: OpenTelemetry, block: () -> T): T = pending.with(telemetry, block)
+    fun <T> with(options: ChannelFactory, block: () -> T): T = pending.with(options, block)
 
     override fun isAvailable() = true
     override fun priority() = HIGHEST_PRIORITY
     override fun getSupportedSocketAddressTypes(): Collection<Class<out SocketAddress>> =
         listOf(InetSocketAddress::class.java)
 
+    // kotlinx-rpc uses these two functions only without credentials. Then no factory is there.
     override fun builderForAddress(name: String, port: Int): ManagedChannelBuilder<*> =
-        instrumented(NettyChannelBuilder.forAddress(name, port))
+        NettyChannelBuilder.forAddress(name, port)
 
-    override fun builderForTarget(target: String): ManagedChannelBuilder<*> =
-        instrumented(NettyChannelBuilder.forTarget(target))
+    override fun builderForTarget(target: String): ManagedChannelBuilder<*> = NettyChannelBuilder.forTarget(target)
 
     override fun newChannelBuilder(target: String, credentials: ChannelCredentials): NewChannelBuilderResult =
-        NewChannelBuilderResult.channelBuilder(instrumented(NettyChannelBuilder.forTarget(target, credentials)))
-
-    private fun instrumented(builder: NettyChannelBuilder): ManagedChannelBuilder<*> {
-        val telemetry = pending.get() ?: return builder
-        builder.maxInboundMessageSize(MAX_MESSAGE_BYTES)
-        builder.withOption(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
-        builder.intercept(GrpcTelemetry.create(telemetry).createClientInterceptor())
-        return ReconnectingChannelBuilder(builder)
-    }
+        NewChannelBuilderResult.channelBuilder(
+            pending.get()?.create(target, credentials) ?: NettyChannelBuilder.forTarget(target, credentials),
+        )
 }

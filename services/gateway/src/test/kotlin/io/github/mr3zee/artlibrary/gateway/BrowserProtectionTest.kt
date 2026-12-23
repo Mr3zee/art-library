@@ -7,13 +7,6 @@ import io.ktor.client.request.request
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
-import io.ktor.server.routing.HttpMethodRouteSelector
-import io.ktor.server.routing.RoutingNode
-import io.ktor.server.routing.getAllRoutes
-import io.ktor.server.routing.path
-import io.ktor.server.routing.routing
-import io.ktor.server.testing.testApplication
-import io.opentelemetry.api.OpenTelemetry
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -21,30 +14,18 @@ import kotlin.test.assertNull
 class BrowserProtectionTest {
     /** The routes that work without a session. A new route needs a session, unless this list has it. */
     private val open = setOf(
-        "GET /api/v1/health", "GET /api/v1/ready", "GET /api/v1/instance",
+        "GET /api/v1/health", "GET /api/v1/ready", "GET /api/v1/instance", "GET /.well-known/art-library",
         "POST /api/v1/auth/register", "POST /api/v1/auth/login", "POST /api/v1/auth/logout",
     )
 
-    /** Each route of the gateway as `METHOD path`. A path parameter has the value `x`. */
-    private val routes: List<String> by lazy {
-        lateinit var nodes: List<RoutingNode>
-        testApplication {
-            application {
-                gatewayModule(Backends(unused(), unused(), unused(), emptyMap()), testConfig, OpenTelemetry.noop())
-                nodes = routing {}.getAllRoutes()
-            }
-            startApplication()
-        }
-        nodes.map { node ->
-            val method = generateSequence(node) { it.parent }.firstNotNullOf { it.selector as? HttpMethodRouteSelector }.method
-            "${method.value} ${node.path.replace(Regex("\\{[^}]*}"), "x")}"
-        }
-    }
+    /** A path parameter has the value `x`. */
+    private val routes: List<String> by lazy { gatewayRoutes("x") }
 
     @Test
     fun findsAllRoutes() {
-        // The number of rows in the HTTP tables of `docs/architecture.md`, and the two health routes.
-        assertEquals(34, routes.size, routes.joinToString("\n"))
+        // The number of rows in the HTTP tables of `docs/architecture.md`, the document of the instance, and the two health
+        // routes. The routes of the administrator for the federation don't exist yet.
+        assertEquals(50, routes.size, routes.joinToString("\n"))
         assertEquals(emptySet(), open - routes.toSet())
     }
 

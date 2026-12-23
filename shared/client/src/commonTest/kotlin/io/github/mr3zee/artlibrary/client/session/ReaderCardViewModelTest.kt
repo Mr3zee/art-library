@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.FaultyGateway
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
@@ -27,6 +28,7 @@ import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
@@ -733,5 +735,18 @@ class ReaderCardViewModelTest {
         answer.complete(Unit)
         assertEquals(SessionPhase.SignedOut(), model.state.value.phase)
         assertNull(session.library.state.value.library)
+    }
+
+    @Test
+    fun aCallAboutFriendsFindsTheEndOfTheSession() = runTest {
+        val calls = listOf<suspend GatewayApi.() -> Unit>(
+            { friends.getFriends() }, { visits.visit("x") }, { sharing.getSharing() }, { federation.getSettings() },
+        )
+        for (call in calls) {
+            val desk = Desk(this, InMemoryGateway()).start()
+            desk.server.auth.logout()
+            assertFailsWith<GatewayException> { desk.session.api.call() }
+            assertEquals(USER, assertIs<SessionPhase.SignedOut>(desk.state.phase).expired?.userName)
+        }
     }
 }

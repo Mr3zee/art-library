@@ -86,6 +86,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             it.setStatus(item.status)
             it[format] = item.format
             it[addedAt] = item.addedAt.toSql()
+            it[hidden] = item.hidden
         }
     }
 
@@ -196,6 +197,7 @@ private fun ResultRow.toItem(reads: List<Read>) = Item(
     format = this[ItemTable.format],
     reads = reads,
     addedAt = this[ItemTable.addedAt].toKotlin(),
+    hidden = this[ItemTable.hidden],
 )
 
 private fun ResultRow.toRead() = Read(
