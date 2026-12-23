@@ -393,7 +393,9 @@ class EqualWorkTest {
         ally.acceptFrom("eve")
         person(CONTROL)
         execute("ANALYZE")
-        slowDown(accounts.keys + CONTROL)
+        // Only the control: this test looks for work that grows with the rows. Here, PostgreSQL scans the table for each recipient, so the
+        // work is near EQUAL_TIME on a slow machine.
+        slowDown(listOf(CONTROL))
         val random = Random(46)
         val times = (accounts.keys + CONTROL).associateWith { mutableListOf<Duration>() }
         repeat(WARM_UP + ROUNDS) { round ->
