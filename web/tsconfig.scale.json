@@ -7,5 +7,5 @@
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": true
   },
-  "include": ["playwright.config.ts", "scale"]
+  "include": ["playwright.config.ts", "scale", "headless"]
 }

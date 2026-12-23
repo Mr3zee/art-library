@@ -43,7 +43,7 @@ const define = (name: string, value: unknown) => { Object.defineProperty(globalT
 const events = { addEventListener: () => undefined, removeEventListener: () => undefined }
 define('document', anything({ createElement: element, createElementNS: element, hidden: false, fonts: anything({ load: () => Promise.resolve([]), ready: Promise.resolve() }), ...events }))
 define('window', globalThis)
-define('Element', class {})
+define('Element', class { readonly isFake = true })
 define('WheelEvent', { DOM_DELTA_PIXEL: 0, DOM_DELTA_LINE: 1, DOM_DELTA_PAGE: 2 })
 Object.assign(globalThis, { innerWidth: 1150, innerHeight: 650, devicePixelRatio: 1, ...events, matchMedia: () => ({ matches: false, ...events }) })
 define('Image', class { set src(_: string) { /* No picture loads. */ } })

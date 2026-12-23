@@ -1,0 +1,92 @@
+import { createRandom, describe, playRound, type Player } from '../scale/stress.ts'
+import { createHeadlessRoom, type HeadlessRoom } from './HeadlessRoom.ts'
+
+const [WIDTH, HEIGHT] = [1150, 650]
+/** The books at the edge of the window are hard to press. */
+const EDGE = 6
+
+function createPlayer(room: HeadlessRoom): Player {
+  const { engine } = room
+  let at = { x: 0, y: 0 }
+  let isDown = false
+  return {
+    book: (share) => {
+      const points = engine.field.visible
+        .filter(({ mode, isAway }) => mode === 'shelf' && !isAway)
+        .map(({ place: { book }, pose }) => ({ ...room.screen(pose.x + book.thicknessMm / 2, pose.y + book.heightMm / 2, 0), half: book.heightMm / 2 }))
+        .filter(({ x, y, half }) => x > EDGE && x < WIDTH - EDGE && y - half > 0 && y + half < HEIGHT)
+      return Promise.resolve(points[Math.floor(share * points.length)] ?? null)
+    },
+    object: (name) => {
+      const box = engine.itemOf(name)?.hotspot()?.box
+      return Promise.resolve(box ? room.screen((box.min.x + box.max.x) / 2, (box.min.y + box.max.y) / 2, box.max.z) : null)
+    },
+    move: async (to) => {
+      at = to
+      room.send('pointermove', at.x, at.y, { buttons: isDown ? 1 : 0 })
+      await room.run(0.02)
+    },
+    press: async () => {
+      isDown = true
+      room.send('pointerdown', at.x, at.y)
+      await room.run(0.03)
+    },
+    release: async () => {
+      isDown = false
+      room.send('pointerup', at.x, at.y)
+      await room.run(0.02)
+    },
+    wheel: async (pixels) => {
+      room.send('wheel', at.x, at.y, { deltaX: 0, deltaY: pixels, deltaMode: 0, shiftKey: false })
+      await room.run(0.02)
+    },
+    escape: async () => {
+      room.escape()
+      await room.run(0.05)
+    },
+    failNextChange: () => {
+      room.failNextChange()
+      return Promise.resolve()
+    },
+    wait: (seconds) => room.run(seconds),
+  }
+}
+
+export interface StressOptions {
+  books: number
+  seed: number
+  rounds: number
+  haste?: number
+}
+
+/**
+ * Plays rounds of random actions in a room without a browser. The same options give the same result on each machine.
+ *
+ * @returns a line for each contact and for a room that never comes to rest, and the longest time to the rest in seconds
+ */
+export async function playRounds({ books, seed, rounds, haste }: StressOptions): Promise<{ problems: string[]; longest: number }> {
+  const room = await createHeadlessRoom(books)
+  const player = createPlayer(room)
+  const random = createRandom(seed)
+  const problems: string[] = []
+  let longest = 0
+  await room.rest()
+  for (let round = 0; round < rounds; round++) {
+    const check = room.watch()
+    const trail = await playRound(player, random, haste)
+    await player.escape()
+    const seconds = await room.rest()
+    problems.push(...describe(books, seed, round, trail, check.stop().collisions))
+    longest = Math.max(longest, seconds)
+    if (seconds === Infinity) {
+      const waiting = waitingBooks(room)
+      problems.push(`library ${String(books)}, seed ${String(seed)}, round ${String(round)}: the room never comes to rest (${waiting}); ${trail.join(', ')}`)
+      break
+    }
+  }
+  await room.close()
+  return { problems, longest }
+}
+
+const waitingBooks = ({ engine: { field } }: HeadlessRoom) =>
+  field.visible.filter(({ mode }) => mode !== 'shelf').map(({ place, phase }) => `${place.book.title.slice(0, 20)}: ${phase}`).join('; ')
