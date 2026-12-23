@@ -37,7 +37,7 @@ internal fun Route.healthRoutes(backends: Backends) {
         if (unavailable.isNotEmpty()) {
             val message = "These services aren't ready: ${unavailable.joinToString()}."
             // An ApiException logs its stack trace, and an orchestrator calls this route every few seconds.
-            log.warn(message)
+            log.warn("These services aren't ready: {}.", unavailable.joinToString())
             call.respond(HttpStatusCode.ServiceUnavailable, ApiError(ApiErrorCode.SERVICE_UNAVAILABLE, message))
             return@get
         }

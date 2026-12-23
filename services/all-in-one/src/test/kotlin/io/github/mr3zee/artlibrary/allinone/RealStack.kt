@@ -37,6 +37,7 @@ class RealStack(
     private val clock: TestClock = TestClock(),
     private val postgres: PostgresServer = TestPostgres,
     private val telemetry: OpenTelemetry = OpenTelemetry.noop(),
+    private val urlParameters: String = "",
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
 ) : AutoCloseable {
     private val coverDir = Files.createTempDirectory("art-library-covers")
@@ -68,7 +69,7 @@ class RealStack(
         start()
     }
 
-    private fun grpc(database: DatabaseConfig) = GrpcServiceConfig(LOOPBACK, port = 0, database)
+    private fun grpc(database: DatabaseConfig) = GrpcServiceConfig(LOOPBACK, port = 0, database.copy(jdbcUrl = database.jdbcUrl + urlParameters))
 
     fun start() {
         app = AllInOne.start(

@@ -18,6 +18,9 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.temporal.ChronoUnit.MILLIS
+import java.util.concurrent.Executors
+import java.util.concurrent.ScheduledExecutorService
+import java.util.concurrent.TimeUnit.SECONDS
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.TimeMark
 import kotlin.time.TimeSource
@@ -28,6 +31,9 @@ private const val OWN_LOGGERS = "io.github.mr3zee.artlibrary"
 private val SAFE_LIBRARIES = listOf("org.flywaydb.", "com.zaxxer.hikari.", "io.opentelemetry.")
 
 private const val HIDDEN = "A library reports a problem. Its message can have personal data, so only LOG_LEVEL=DEBUG shows it."
+
+/** The number of different entries of one library with a hidden message. */
+private const val HIDDEN_KEYS = 64
 
 private const val MAX_MESSAGE_CHARS = 2_000
 private const val MAX_STACK_CHARS = 16_000
@@ -67,47 +73,111 @@ internal fun configureLog(service: String, environment: Environment, telemetry: 
  * the length, and limits the repetitions.
  */
 class ServiceLog : UnsynchronizedAppenderBase<ILoggingEvent>() {
-    private val limit = RepetitionLimit()
+    private var timer: ScheduledExecutorService? = null
+
+    override fun start() {
+        // Without the timer, the summary of the last repetitions would wait for the next equal entry.
+        timer = Executors.newSingleThreadScheduledExecutor { task -> Thread(task, "log-summary").apply { isDaemon = true } }
+            .apply { scheduleWithFixedDelay({ writeSummaries(all = false) }, 5, 5, SECONDS) }
+        super.start()
+    }
+
+    override fun stop() {
+        timer?.shutdownNow()
+        super.stop()
+    }
 
     override fun append(event: ILoggingEvent) {
-        val settings = settings
         val error = (event.throwableProxy as? ThrowableProxy)?.throwable
         val message = safeMessage(event)
-        val key = "${event.loggerName} $message ${error?.javaClass?.name}"
-        val note = if (event.level.isGreaterOrEqual(Level.WARN)) limit.check(key) ?: return else ""
-        val line = LogLine(event, message.oneLine() + note, error?.javaClass?.name, error?.safeStackTrace()?.take(MAX_STACK_CHARS))
-        if (event.level.isGreaterOrEqual(Level.INFO)) line.export(settings.telemetry)
-        val shown = if (!settings.isComplete) line
-        else LogLine(event, event.formattedMessage + note, line.errorClass, error?.stackTraceToString()?.trimEnd())
-        val text = when (settings.format) {
-            LogFormat.TEXT -> shown.toText(settings.service)
-            LogFormat.JSON -> shown.toJson(settings.service)
+        val line = LogLine(
+            event.instant, event.level, event.loggerName, message.oneLine(), error?.javaClass?.name,
+            error?.safeStackTrace()?.take(MAX_STACK_CHARS), Span.current().spanContext,
+        )
+        if (event.level.isGreaterOrEqual(Level.WARN)) {
+            val isAllowed = limit.tryAcquire(repetitionKey(event, message, error), line)
+            writeSummaries(all = false)
+            if (!isAllowed) return
         }
-        // One call for the complete entry, so that the entries of two threads don't mix.
-        System.out.write("$text\n".toByteArray())
-        System.out.flush()
+        val complete = if (!settings.isComplete) line
+        else line.copy(message = event.formattedMessage, stackTrace = error?.stackTraceToString()?.trimEnd())
+        write(line, complete)
     }
 
     internal companion object {
         @Volatile
         var settings = LogSettings("art-library", LogFormat.TEXT, isComplete = false, OpenTelemetry.noop())
+
+        private val limit = RepetitionLimit<LogLine>()
+
+        /** @param all also the summaries of entries whose minute isn't over, for the end of the process */
+        fun writeSummaries(all: Boolean) {
+            for ((line, count) in limit.takeSkipped(all)) {
+                val summary = line.copy(
+                    time = Instant.now(), message = "$count more entries like this were suppressed: ${line.message}",
+                    stackTrace = null, span = SpanContext.getInvalid(),
+                )
+                write(summary, summary)
+            }
+        }
+
+        private fun write(exported: LogLine, shown: LogLine) {
+            val settings = settings
+            if (exported.level.isGreaterOrEqual(Level.INFO)) exported.export(settings.telemetry)
+            val text = when (settings.format) {
+                LogFormat.TEXT -> shown.toText(settings.service)
+                LogFormat.JSON -> shown.toJson(settings.service)
+            }
+            // One call for the complete entry, so that the entries of two threads don't mix.
+            System.out.write("$text\n".toByteArray())
+            System.out.flush()
+        }
     }
+}
+
+/** The times and counts in a message of the connection pool. They must not make each entry a new one. */
+private val changingNumbers = Regex("\\d+ms|=\\d+")
+
+/** Two entries with the same key are repetitions. Another cause, SQL state, or place in the code is another entry. */
+private fun repetitionKey(event: ILoggingEvent, message: String, error: Throwable?): String {
+    // Some libraries put a path into the template, so the number of different keys needs a limit.
+    val hidden = if (message == HIDDEN) Math.floorMod(event.message.hashCode(), HIDDEN_KEYS) else ""
+    val text = listOf(event.level, event.loggerName, hidden, error?.stackTrace?.firstOrNull(), error?.logText(), message)
+    return text.joinToString(" ").take(MAX_MESSAGE_CHARS).replace(changingNumbers, "")
 }
 
 private fun safeMessage(event: ILoggingEvent): String {
     val name = event.loggerName
     val isSafe = name.startsWith("$OWN_LOGGERS.") || SAFE_LIBRARIES.any(name::startsWith)
-    return if (isSafe) event.formattedMessage.orEmpty().withoutIds() else HIDDEN
+    return if (isSafe) {
+        // The patterns are slow for a very long text. The rest is long enough that a cut secret isn't in the final message.
+        event.formattedMessage.orEmpty().take(2 * MAX_MESSAGE_CHARS).withoutIds()
+    } else HIDDEN
 }
 
-/** The own messages have no IDs. This finds a mistake in them. */
-private val ids = Regex(
+/**
+ * The own messages have no personal data, and `LogStatementsTest` checks their arguments. This finds a mistake in them. The key ID
+ * of an instance has 26 lowercase characters and stays, because an administrator needs it.
+ */
+private val secrets = Regex(
     "[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}" + // an ID
-        "|(?<![0-9a-zA-Z])[0-9a-fA-F]{64}(?![0-9a-zA-Z])" + // the key of a cover
-        "|(?<![0-9])97[89](-?[0-9]){10}(?![0-9])", // an ISBN
+        "|(?<![0-9a-zA-Z])([0-9a-fA-F]{64}|[0-9a-fA-F]{32})(?![0-9a-zA-Z])" + // the key of a cover, or another hash
+        // Base64url of 16, 24, 32, or 64 bytes with a small letter, a capital letter, and a digit: a token, or a version.
+        "|(?<![\\w-])(?=[\\w-]*[a-z])(?=[\\w-]*[A-Z])(?=[\\w-]*[0-9])([\\w-]{86}|[\\w-]{43}|[\\w-]{32}|[\\w-]{22})(?![\\w-])" +
+        "|[\\w.+-]{1,64}@[\\w-]+(\\.[\\w-]+)+", // an e-mail address, or the address of a friend
 )
 
-private fun String.withoutIds(): String = replace(ids, "...")
+private val isbns = Regex("(?<![\\w-])(97[89][ -]?)?[0-9]([ -]?[0-9]){8}[ -]?[0-9Xx](?![\\w-])")
+
+private fun String.withoutIds(): String =
+    replace(secrets, "...").replace(isbns) { if (isIsbn(it.value.filter(Char::isLetterOrDigit))) "..." else it.value }
+
+/** Checks the last digit, because a time and a size are numbers too. */
+private fun isIsbn(text: String): Boolean {
+    val digits = text.map { if (it in "Xx") 10 else it.digitToInt() }
+    return if (digits.size == 13) digits.withIndex().sumOf { (i, digit) -> digit * (if (i % 2 == 0) 1 else 3) } % 10 == 0
+    else digits.withIndex().sumOf { (i, digit) -> digit * (10 - i) } % 11 == 0
+}
 
 /** A value with a line break can't start a new entry. */
 private fun String.oneLine(): String {
@@ -116,12 +186,15 @@ private fun String.oneLine(): String {
 }
 
 /** One entry of the log with all its fields. */
-private class LogLine(event: ILoggingEvent, val message: String, val errorClass: String?, val stackTrace: String?) {
-    val time: Instant = event.instant.truncatedTo(MILLIS)
-    val level: Level = event.level
-    val logger: String = event.loggerName
-    val span: SpanContext = Span.current().spanContext
-
+private data class LogLine(
+    val time: Instant,
+    val level: Level,
+    val logger: String,
+    val message: String,
+    val errorClass: String?,
+    val stackTrace: String?,
+    val span: SpanContext,
+) {
     fun toText(service: String): String = buildString {
         append(textTime.format(time)).append(' ').append(level.levelStr.padEnd(5)).append(" [").append(service).append("] ")
         append(logger.substringAfterLast('.'))
@@ -131,7 +204,7 @@ private class LogLine(event: ILoggingEvent, val message: String, val errorClass:
     }
 
     fun toJson(service: String): String = buildJsonObject {
-        put("time", time.toString())
+        put("time", time.truncatedTo(MILLIS).toString())
         put("level", level.levelStr)
         put("service", service)
         put("logger", logger)
@@ -166,31 +239,55 @@ private class LogLine(event: ILoggingEvent, val message: String, val errorClass:
 }
 
 /**
- * Lets the same warning or error through at most 10 times in 1 minute. A client can cause an error with each request, and the
- * lines must not fill the disk.
+ * Lets the same warning or error through at most 10 times in 1 minute, and counts the others. A client can cause an error with
+ * each request, and the lines must not fill the disk.
  */
-internal class RepetitionLimit(private val time: TimeSource = TimeSource.Monotonic) {
-    private class Window(val start: TimeMark, var count: Int, var skipped: Int)
-
-    private val windows = object : LinkedHashMap<String, Window>(16, 0.75f, true) {
-        override fun removeEldestEntry(eldest: Map.Entry<String, Window>) = size > MAX_KEYS
+internal class RepetitionLimit<E : Any>(private val time: TimeSource = TimeSource.Monotonic) {
+    private class Window<E>(val entry: E, val start: TimeMark) {
+        var count = 0
+        var skipped = 0
     }
 
-    /** Returns a note for the end of the line, or `null` when the line must not appear. */
+    /** The windows that ended with skipped entries. */
+    private val ended = mutableListOf<Window<E>>()
+
+    private val windows = object : LinkedHashMap<String, Window<E>>(16, 0.75f, true) {
+        override fun removeEldestEntry(eldest: Map.Entry<String, Window<E>>): Boolean {
+            if (size <= MAX_KEYS) return false
+            if (eldest.value.skipped > 0) ended += eldest.value
+            return true
+        }
+    }
+
+    /** Returns `false` when the entry must not appear. */
     @Synchronized
-    fun check(key: String): String? {
-        val old = windows[key]
-        val window = if (old != null && old.start.elapsedNow() < WINDOW) old else Window(time.markNow(), 0, 0).also { windows[key] = it }
+    fun tryAcquire(key: String, entry: E): Boolean {
+        val old = windows[key]?.takeUnless { endIfOver(key, it) }
+        val window = old ?: Window(entry, time.markNow()).also { windows[key] = it }
         if (window.count == MAX_LINES) {
             window.skipped++
-            return null
+            return false
         }
         window.count++
-        return when {
-            window.count == MAX_LINES -> " (The log leaves out more of these entries for 1 minute.)"
-            window !== old && old != null && old.skipped > 0 -> " (The log left out ${old.skipped} of these entries.)"
-            else -> ""
-        }
+        return true
+    }
+
+    /**
+     * Returns the first entry and the number of the skipped ones, one time for each minute that is over.
+     *
+     * @param all also for the minutes that aren't over
+     */
+    @Synchronized
+    fun takeSkipped(all: Boolean = false): List<Pair<E, Int>> {
+        for ((key, window) in windows.entries.map { it.key to it.value }) endIfOver(key, window, all)
+        return ended.map { it.entry to it.skipped }.also { ended.clear() }
+    }
+
+    private fun endIfOver(key: String, window: Window<E>, force: Boolean = false): Boolean {
+        if (!force && window.start.elapsedNow() < WINDOW) return false
+        windows -= key
+        if (window.skipped > 0) ended += window
+        return true
     }
 
     private companion object {

@@ -14,8 +14,6 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
@@ -86,10 +84,24 @@ class ServiceLogTest {
     }
 
     @Test
-    fun ownMessageLosesIds() {
-        val id = "3b1c1e5e-0000-4000-8000-00000000f41e"
-        val (console) = record { log.warn("{} {} {} {}", id, "ab".repeat(32), "9780140328721", "978-0-14-032872-1 of 1234567890123456") }
-        assertContains(console, "- ... ... ... ... of 1234567890123456")
+    fun ownMessageLosesSecrets() {
+        val secrets = listOf(
+            "3b1c1e5e-0000-4000-8000-00000000f41e", "ab".repeat(32), "0123456789abcdef".repeat(2), "9780140328721", "978-0-14-032872-1",
+            "978 0 14 032872 1", "0140328726", "0-14-032872-6", "0 14 032872 6", "080442957X", "ann.lee+x@mail.example.org",
+            "AAECAwQFBgcICQoLDA0ODw", "aB3_".repeat(10) + "x-Y",
+        )
+        val (console) = record { for (secret in secrets) log.info("before $secret after") }
+        assertEquals(List(secrets.size) { "before ... after" }, console.trim().lines().map { it.substringAfter(" - ") })
+    }
+
+    @Test
+    fun ownMessageKeepsNumbersAndNames() {
+        val texts = listOf(
+            "at 2026-12-23 04:16:13", "1234567890 bytes", "0.0.0.0:8480", "key abcdefghijklmnopqrstuvwxy2", "SQLTransientConnectionException",
+            "constraint one_display_name_per_account_and_shelf",
+        )
+        val (console) = record { texts.forEach(log::info) }
+        assertEquals(texts, console.trim().lines().map { it.substringAfter(" - ") })
     }
 
     @Test
@@ -120,29 +132,102 @@ class ServiceLogTest {
         assertTrue(console.length < 20_000, "${console.length}")
     }
 
+    /** Writes each entry 12 times, and returns the number of the lines with [text]. */
+    private fun countAfterRepetition(text: String, repeated: () -> Unit, other: () -> Unit): Int {
+        val (console, export) = record {
+            repeat(12) { repeated() }
+            other()
+        }
+        assertEquals(1, Regex(text).findAll(export).count())
+        return console.lines().count { text in it }
+    }
+
     @Test
     fun repeatedErrorIsLimited() {
         val (console) = record {
             repeat(100) { log.warn("Same") }
             repeat(100) { log.info("Info") }
-            log.warn("Other")
         }
-        val lines = console.lines()
-        assertEquals(10, lines.count { " - Same" in it })
-        assertEquals(100, lines.count { " - Info" in it })
-        assertEquals(1, lines.count { " - Other" in it })
+        assertEquals(10, console.lines().count { " - Same" in it })
+        assertEquals(100, console.lines().count { " - Info" in it })
     }
 
     @Test
-    fun limitCountsTheEntriesThatItLeavesOut() {
+    fun limitShowsAnotherSqlState() {
+        // One place in the code, so only the state is different.
+        fun fail(state: String) = log.error("The call failed", IllegalStateException(SQLException("text", state)))
+        val (console) = record { for (state in List(12) { "23505" } + "53100") fail(state) }
+        assertEquals(10, Regex("SQL state 23505").findAll(console).count())
+        assertContains(console, "SQL state 53100")
+    }
+
+    @Test
+    fun limitShowsAnotherLevelAndAnotherPlace() {
+        assertEquals(1, countAfterRepetition("ERROR", { log.warn("Level") }, { log.error("Level") }))
+        assertEquals(
+            1,
+            countAfterRepetition("secondPlace", { log.warn("Place", IllegalArgumentException()) }, { log.warn("Place", secondPlace()) }),
+        )
+    }
+
+    private fun secondPlace() = IllegalArgumentException()
+
+    @Test
+    fun limitShowsAnotherHiddenMessage() {
+        val library = LoggerFactory.getLogger("io.ktor.test")
+        val (console) = record {
+            repeat(12) { library.warn("one $SECRET") }
+            library.warn("two $SECRET")
+        }
+        assertEquals(11, Regex("A library reports a problem").findAll(console).count())
+    }
+
+    @Test
+    fun hiddenMessagesWithAPathHaveALimit() {
+        val library = LoggerFactory.getLogger("io.ktor.path")
+        val (console) = record { repeat(5_000) { library.warn("GET /items/$it") } }
+        val count = Regex("A library reports a problem").findAll(console).count()
+        assertTrue(count in 1..700, "$count")
+    }
+
+    @Test
+    fun changingTimesAreRepetitions() {
+        val (console) = record { repeat(50) { log.warn("No connection after 50${it}ms (active=$it)") } }
+        assertEquals(10, console.lines().count { "No connection" in it })
+    }
+
+    @Test
+    fun summaryHasTheNumberOfSuppressedEntries() {
+        val (console, export) = record {
+            repeat(25) { log.warn("Suppressed often", IllegalStateException(SECRET)) }
+            ServiceLog.writeSummaries(all = true)
+            ServiceLog.writeSummaries(all = true)
+        }
+        for (text in listOf(console, export)) {
+            assertEquals(1, Regex("15 more entries like this were suppressed: Suppressed often").findAll(text).count(), text)
+            assertFalse(SECRET in text, text)
+        }
+    }
+
+    @Test
+    fun limitReportsEachMinuteOnce() {
         val time = TestTimeSource()
-        val limit = RepetitionLimit(time)
-        repeat(9) { assertEquals("", limit.check("a")) }
-        assertContains(assertNotNull(limit.check("a")), "leaves out")
-        repeat(5) { assertNull(limit.check("a")) }
-        assertEquals("", limit.check("b"))
+        val limit = RepetitionLimit<String>(time)
+        repeat(10) { assertTrue(limit.tryAcquire("a", "entry")) }
+        repeat(5) { assertFalse(limit.tryAcquire("a", "entry")) }
+        assertTrue(limit.tryAcquire("b", "other"))
+        assertEquals(emptyList(), limit.takeSkipped())
         time += 61.seconds
-        assertContains(assertNotNull(limit.check("a")), "left out 5")
-        assertEquals("", limit.check("a"))
+        assertEquals(listOf("entry" to 5), limit.takeSkipped())
+        assertEquals(emptyList(), limit.takeSkipped())
+        assertTrue(limit.tryAcquire("a", "entry"))
+    }
+
+    @Test
+    fun forgottenEntryKeepsItsSummary() {
+        val limit = RepetitionLimit<String>(TestTimeSource())
+        repeat(11) { limit.tryAcquire("a", "entry") }
+        repeat(1_000) { limit.tryAcquire("$it", "other") }
+        assertEquals(listOf("entry" to 1), limit.takeSkipped())
     }
 }

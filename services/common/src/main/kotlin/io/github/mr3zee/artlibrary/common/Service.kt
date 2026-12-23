@@ -13,6 +13,7 @@ fun runService(name: String, start: (OpenTelemetry) -> AutoCloseable) {
     val started = mutableListOf<AutoCloseable>()
     try {
         val telemetry = startTelemetry(name, Environment()).also { started += it }
+        started += AutoCloseable { ServiceLog.writeSummaries(all = true) }
         started += start(telemetry)
     } catch (e: Exception) {
         if (e is StartupException) log.error("The service {} can't start: {}", name, e.message)

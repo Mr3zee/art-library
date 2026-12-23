@@ -24,13 +24,23 @@ private const val AGENT = "canaryagent/1.0"
 private const val SECRET = "canary password"
 private const val SEARCH = "canarysearch"
 private const val STATE = "canarystate"
+private const val BAGGAGE = "canarybaggage"
+private const val DATABASE_PASSWORD = "canarydbpassword"
+
+/** A trace ID that the browser selects. */
+private val TRACE = "ab".repeat(16)
 
 /** Sends marked values through all services and looks for them in the export and on the console. */
 class TelemetryPrivacyTest {
     private val http = HttpClient.newHttpClient()
 
     /** The marked values by name. */
-    private val secrets = linkedMapOf("user agent" to AGENT, "password" to SECRET, "search text" to SEARCH, "trace state" to STATE)
+    private val secrets = linkedMapOf(
+        "user agent" to AGENT, "password" to SECRET, "search text" to SEARCH, "trace state" to STATE,
+        "baggage" to BAGGAGE, "database password" to DATABASE_PASSWORD, "trace ID" to TRACE,
+        // The export has the bytes of the ID.
+        "bytes of the trace ID" to "\u00ab".repeat(16),
+    )
 
     private inner class Browser(private val url: String) {
         var cookie = ""
@@ -42,7 +52,8 @@ class TelemetryPrivacyTest {
                 else -> BodyPublishers.ofString("$body")
             }
             val request = HttpRequest.newBuilder(URI("$url$path")).method(method, publisher)
-                .header("User-Agent", AGENT).header("traceparent", "00-${"ab".repeat(16)}-${"cd".repeat(8)}-01").header("tracestate", "a=$STATE")
+                .header("User-Agent", AGENT).header("traceparent", "00-$TRACE-${"cd".repeat(8)}-01").header("baggage", "who=$BAGGAGE")
+               .header("tracestate", "a=$STATE")
                 .header("Cookie", cookie).header("Content-Type", type).build()
             val response = http.send(request, BodyHandlers.ofByteArray())
             response.header("Set-Cookie")?.let { cookie = it.substringBefore(';') }
@@ -100,8 +111,13 @@ class TelemetryPrivacyTest {
         secrets += "cover key" to key
         ann.send("GET", "/api/v1/covers/$key?size=small")
         secrets += "title" to "Canarytitle"
+        secrets += "author" to "Canaryauthor"
+        secrets += "shelf name" to "Canaryshelf"
+        secrets += "status name" to "Canarystatus"
         ann.send("POST", "/api/v1/books/manual", """{"title":"Canarytitle","authors":["Canaryauthor"]}""").also(::mark)
         val shelf = ann.send("GET", "/api/v1/library").also(::mark).text("shelves", "0", "id")
+        ann.send("POST", "/api/v1/library/shelves", """{"name":"Canaryshelf","index":1}""").also(::mark)
+        ann.send("POST", "/api/v1/library/statuses", """{"name":"Canarystatus","color":"#102030"}""").also(::mark)
         val item = ann.send(
             "POST", "/api/v1/library/items",
             """{"editionId":"$matilda","target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""",
@@ -131,7 +147,7 @@ class TelemetryPrivacyTest {
     }
 
     private fun record(test: (RealStack, TelemetryRecorder) -> Unit) = TelemetryRecorder("all-in-one").use { recorder ->
-        RealStack(telemetry = recorder.telemetry).use { test(it, recorder) }
+        RealStack(telemetry = recorder.telemetry, urlParameters = "?sslpassword=$DATABASE_PASSWORD").use { test(it, recorder) }
     }
 
     @Test
@@ -150,12 +166,29 @@ class TelemetryPrivacyTest {
         ann.send("GET", "/api/v1/books/lookup?isbn=9780306406157", expected = 503..503)
         ann.send("GET", "/api/v1/books/search?query=$SEARCH", expected = 503..503)
 
+        assertNothingOutside(stack)
+
+        // The probe of the library writes its URL.
+        stack.changeLibrary("DO \$\$ BEGIN EXECUTE format('ALTER DATABASE %I CONNECTION LIMIT 0', current_database()); END \$\$")
+        ann.send("GET", "/api/v1/ready", expected = 503..503)
+
         for (stop in listOf(stack::stopCatalog, stack::stopFederation, stack::stopLibrary)) {
             stop()
             for ((method, path) in requests) kim.send(method, path, expected = 200..599)
         }
         assertEquals("", recorder.leaks(secrets).joinToString("\n"))
         assertUseful(recorder)
+    }
+
+    /** The sources get the ISBN and the search text, because they need them, but nothing about the trace and the user. */
+    private fun assertNothingOutside(stack: RealStack) {
+        val requests = stack.web.requests
+        assertTrue(listOf("openlibrary.org", "www.googleapis.com").all { host -> requests.any { it.url.host == host } })
+        for (request in requests) {
+            val headers = request.headers.entries().associate { (name, values) -> name.lowercase() to values.joinToString() }
+            for (name in listOf("traceparent", "tracestate", "baggage", "cookie")) assertTrue(name !in headers, "${request.url}: $headers")
+            assertEquals(emptyList(), secrets.filterValues { secret -> headers.values.any { secret in it } }.keys.toList(), "$headers")
+        }
     }
 
     /** The telemetry must still show the route, the call, the source, the status, and the duration. */
@@ -178,6 +211,7 @@ class TelemetryPrivacyTest {
             assertContains(log, "The call artlibrary.library.v1.AccountService/UpdateProfile failed")
             assertContains(log, "PSQLException: SQL state 23505, constraint one_display_name")
             assertContains(log, "GET /api/v1/(session)/covers/{key} failed: 503 Service Unavailable")
+            assertContains(log, Regex("The database jdbc:postgresql://[\\w.:]+/\\w+ isn't available"))
             assertContains(log, "Open Library isn't available: java.io.IOException")
         }
         assertContains(console, Regex("""ERROR \[all-in-one] GrpcErrorInterceptor \[trace_id=[0-9a-f]{32} span_id=[0-9a-f]{16}] - """))

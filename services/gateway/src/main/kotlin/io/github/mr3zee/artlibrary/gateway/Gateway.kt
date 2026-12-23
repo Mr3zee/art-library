@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.common.withoutPropagation
 import io.github.mr3zee.artlibrary.gateway.auth.SessionCookie
 import io.github.mr3zee.artlibrary.gateway.auth.authRoutes
 import io.github.mr3zee.artlibrary.gateway.auth.withSession
@@ -93,7 +94,7 @@ internal fun Application.gatewayModule(
     timeLimits = limits
     limitRequestTime(limits)
     // The first plugin, so that the logs of the other plugins have the trace ID.
-    install(KtorServerTelemetry) { setOpenTelemetry(telemetry) }
+    install(KtorServerTelemetry) { setOpenTelemetry(telemetry.withoutPropagation()) }
     install(SecurityHeaders)
     installApiErrors(cookie)
     install(CrossSiteProtection)

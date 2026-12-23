@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.catalog.source
 
 import io.github.mr3zee.artlibrary.catalog.core.BackgroundWork
 import io.github.mr3zee.artlibrary.common.BOOK_SOURCE_ATTRIBUTE
+import io.github.mr3zee.artlibrary.common.withoutPropagation
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -47,7 +48,7 @@ internal class SourceHttp(
         install(UserAgent) { agent = userAgent }
         install(HttpTimeout) { connectTimeoutMillis = 3_000 }
         install(KtorClientTelemetry) {
-            setOpenTelemetry(telemetry)
+            setOpenTelemetry(telemetry.withoutPropagation())
             attributesExtractor { onStart { attributes.put(BOOK_SOURCE_ATTRIBUTE, sourceName(request.url.host)) } }
         }
     }

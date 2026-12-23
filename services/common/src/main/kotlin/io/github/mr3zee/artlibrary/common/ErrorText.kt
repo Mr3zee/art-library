@@ -1,6 +1,5 @@
 package io.github.mr3zee.artlibrary.common
 
-import com.zaxxer.hikari.pool.HikariPool.PoolInitializationException
 import io.grpc.StatusException
 import io.grpc.StatusRuntimeException
 import kotlinx.coroutines.TimeoutCancellationException
@@ -39,7 +38,7 @@ private fun Throwable.causes(): List<Throwable> = generateSequence(this) { it.ca
 
 private fun Throwable.safeText(): String {
     val detail = when (this) {
-        is SafeMessage, is TimeoutCancellationException, is OutOfMemoryError, is PoolInitializationException -> message
+        is SafeMessage, is TimeoutCancellationException, is OutOfMemoryError -> message
         is StatusRuntimeException -> status.code.name
         is StatusException -> status.code.name
         is SQLException -> sqlText()
