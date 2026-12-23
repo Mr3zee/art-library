@@ -351,7 +351,7 @@ export class Engine {
 
   /** The window has a new size. Only the camera changes. */
   frame(framing: Framing) {
-    this.deskPlan = planDesk(framing)
+    this.deskPlan = planDesk(framing, tokens)
     this.objects.desk.setPlan(this.deskPlan)
     this.rig.frame(framing)
     this.look(this.deskView, true)

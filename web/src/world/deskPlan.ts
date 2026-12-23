@@ -1,8 +1,5 @@
-import { tokens } from '../design/design.ts'
+import type { Tokens } from '../design/schema.ts'
 import type { Framing } from './framing.ts'
-
-/** The tangent of a half of the angle of the lens. */
-const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 
 /** The sizes of the front desk in millimeters. The origin is the card slot in the desk top. Y goes up, Z comes to the reader. */
 export const DESK = {
@@ -57,9 +54,9 @@ const DRAWER_MARGIN_PX = 4
 /** The edges of the bell of the drawer, which is the nearest thing at the side. */
 const BELL = { side: 142, z: 128 }
 
-export function planDesk({ width, height, scale, y }: Framing): DeskPlan {
+export function planDesk({ width, height, scale, y }: Framing, tokens: Tokens): DeskPlan {
   const half = height / 2
-  const focal = half / LENS
+  const focal = half / Math.tan((tokens['scene.lens'] * Math.PI) / 360)
   const card = Math.min(Math.max(CARD_PX, height * CARD_SHARE), width - 2 * MARGIN_PX)
   const unit = card / DESK.card.width
   const distance = focal / unit

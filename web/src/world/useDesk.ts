@@ -15,6 +15,8 @@ export interface DeskControls {
   /** The server reads the card. */
   isSending: boolean
   isDrawerOpen: boolean
+  /** An open book is in front of the desk, so the card goes down into it. */
+  isBookOut: boolean
   readerName: string
   raiseCard: () => void
   /** Goes one step back: from the drawer, and then from the card. */
@@ -27,7 +29,12 @@ export interface DeskControls {
 const create = () => createReaderCardViewModel(gateway)
 
 /** The front desk: the session, the card of the reader, and the drawer. */
-export function useDesk({ onHome, toggleSound }: { onHome: (item: string) => void; toggleSound: () => void }): {
+export function useDesk({ isBookOut, onHome, toggleSound }: {
+  /** An open book is in front of the desk. */
+  isBookOut: boolean
+  onHome: (item: string) => void
+  toggleSound: () => void
+}): {
   card: ReaderCardView
   cardModel: ReaderCardViewModel
   desk: DeskControls
@@ -55,7 +62,8 @@ export function useDesk({ onHome, toggleSound }: { onHome: (item: string) => voi
     }
   }, [cardModel])
 
-  const isCardUp = isOut || isRaised
+  // At the end of a session, the open book goes back to its board first.
+  const isCardUp = (isOut && !isBookOut) || isRaised
   const isSending = card.form?.isSending === true && isOut
   const actions = useLatest({
     raiseCard: () => {
@@ -82,6 +90,6 @@ export function useDesk({ onHome, toggleSound }: { onHome: (item: string) => voi
   return {
     card,
     cardModel,
-    desk: { view: isDrawerOpen ? 'drawer' : isCardUp ? 'desk' : 'library', isOut, isCardUp, isSending, isDrawerOpen, readerName: card.account?.displayName ?? 'the reader', ...actions },
+    desk: { view: isDrawerOpen ? 'drawer' : isCardUp ? 'desk' : 'library', isOut, isCardUp, isSending, isDrawerOpen, isBookOut, readerName: card.account?.displayName ?? 'the reader', ...actions },
   }
 }

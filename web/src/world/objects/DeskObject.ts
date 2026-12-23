@@ -64,12 +64,17 @@ export class DeskObject implements Body {
   private readonly cap = new Group()
   private readonly knob = new Group()
   private readonly light: PointLight
-  private readonly veils: Mesh[]
+  private readonly veil: Mesh
+  private readonly shade: Mesh
+  /** What the closed drawer hides. */
+  private readonly inside = new Group()
   private readonly labelMaterial: MeshStandardMaterial
   private label: Mesh | null = null
   private sheet: TextSheet | null = null
   private readonly motor: Motor
   private readonly lift = new Spring(0, 0.0006, tokens['motion.paper'])
+  /** 1: the whole card is in the slot, so it isn't in front of an open book. */
+  private readonly tuck = new Spring(0, 0.001, tokens['motion.paper'])
   private readonly turn = new Spring(0, 0.0008, { duration: tokens['motion.turn'] / 1000, bounce: 0 })
   private readonly slide = new Spring(0, 0.0006, { ...tokens['motion.travel'], duration: tokens['motion.turn'] / 1000, bounce: 0.04 })
   /** 0: the felt cap is beside the bell, and 1: it is on the bell. */
@@ -108,20 +113,17 @@ export class DeskObject implements Body {
 
     const body = new Mesh(roundedSheet(CARD), materials.indexCard)
     body.position.y = CARD.height / 2
-    const shade = new Mesh(new PlaneGeometry(CARD.width + 26, 44).rotateX(-Math.PI / 2).translate(0, 0.15, -12), materials.shade)
+    this.shade = new Mesh(new PlaneGeometry(CARD.width + 26, 44).rotateX(-Math.PI / 2).translate(0, 0.15, -12), materials.shade)
     this.card.add(body)
-    this.group.add(this.card, shade)
+    this.group.add(this.card, this.shade)
     this.buildDrawer(materials)
 
     this.light = new PointLight(tokens['color.light'], 0, LIGHT.reach, 2)
     this.light.position.set(LIGHT.x, LIGHT.y, LIGHT.z)
     this.group.add(this.light)
-    this.veils = [0, 1].map(() => {
-      const veil = new Mesh(new PlaneGeometry(1, 1), materials.veil)
-      veil.visible = false
-      this.group.add(veil)
-      return veil
-    })
+    this.veil = new Mesh(new PlaneGeometry(1, 1), materials.veil)
+    this.veil.visible = false
+    this.group.add(this.veil)
     this.apply()
   }
 
@@ -185,7 +187,8 @@ export class DeskObject implements Body {
 
     const list = new Mesh(roundedSheet(LIST), materials.indexCard)
     list.position.set(LIST.x, LIST.bottom + LIST.height / 2, LIST.z)
-    drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.brass), new Mesh(felt.build(), materials.padTin), new Mesh(dark.build(), materials.rubber), this.cap, this.knob, list)
+    this.inside.add(new Mesh(felt.build(), materials.padTin), new Mesh(dark.build(), materials.rubber), this.cap, this.knob, list)
+    drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.brass), this.inside)
     this.group.add(drawer)
   }
 
@@ -206,16 +209,12 @@ export class DeskObject implements Body {
 
   setPlan(plan: DeskPlan) {
     this.plan = plan
-    const { distance, tip, above } = plan
-    const [strip, line] = this.veils
-    // The dark air of an open book covers the visible part of the desk in the library view: its strip and the card.
-    const edge = above.library / (distance - DESK.back)
-    const top = (z: number) => above.library - edge * (distance - z)
-    strip?.position.set(0, top(DESK.front + 8) - 100, DESK.front + 8)
-    strip?.scale.set(2 * SIDE, 200, 1)
-    const low = top(2)
-    line?.position.set(0, (low + tip) / 2, 2)
-    line?.scale.set(CARD.width, Math.max(0.1, tip - low), 1)
+    const { distance, above } = plan
+    // The dark air of an open book covers the visible strip of the desk in the library view.
+    const z = DESK.front + 8
+    const top = above.library * (1 - (distance - z) / (distance - DESK.back))
+    this.veil.position.set(0, top - 100, z)
+    this.veil.scale.set(2 * SIDE, 200, 1)
     this.apply()
   }
 
@@ -224,6 +223,8 @@ export class DeskObject implements Body {
     this.group.position.y = y
     this.group.position.z = z
     this.group.updateMatrixWorld()
+    // In the library view, the drawer is below the window.
+    this.drawer.visible = this.project(this.group.position.x, y - TOP, z + DESK.front).y < window.innerHeight
     this.report()
   }
 
@@ -236,9 +237,15 @@ export class DeskObject implements Body {
     this.start()
   }
 
+  setTucked(isTucked: boolean) {
+    if (this.tuck.target === Number(isTucked)) return
+    this.tuck.aim(Number(isTucked))
+    this.start()
+  }
+
   /** The state at the start, before the room is visible. */
   jump() {
-    for (const spring of [this.lift, this.turn, this.slide, this.cover, this.notch, this.glow]) spring.jump(spring.target)
+    for (const spring of [this.lift, this.tuck, this.turn, this.slide, this.cover, this.notch, this.glow]) spring.jump(spring.target)
     this.start()
   }
 
@@ -292,7 +299,7 @@ export class DeskObject implements Body {
   }
 
   setVeiled(isVeiled: boolean) {
-    for (const veil of this.veils) veil.visible = isVeiled
+    this.veil.visible = isVeiled
   }
 
   private start() {
@@ -323,12 +330,12 @@ export class DeskObject implements Body {
 
   /** The springs that can move now. The other ones wait, because their part would go through another part. */
   private free(): Spring[] {
-    const { lift, turn, slide, cover, notch, glow } = this
+    const { lift, tuck, turn, slide, cover, notch, glow } = this
     const free = [notch, glow]
     const isTurning = turn.value > 0 && turn.value < 1
-    if (!isTurning) free.push(lift)
+    if (!isTurning) free.push(lift, tuck)
     // The card turns only when it can leave the slot.
-    if (isTurning || (turn.target === 1 && lift.target === 1 && lift.value > 0.99)) free.push(turn)
+    if (isTurning || (turn.target === 1 && lift.target === 1 && lift.value > 0.99 && tuck.value < 0.01)) free.push(turn)
     const isCapInAir = cover.value > 0.001 && cover.value < 0.999
     if (slide.target === 1 || !isCapInAir) free.push(slide)
     // The cap goes higher than the desk top, so it moves only in front of the desk.
@@ -341,10 +348,14 @@ export class DeskObject implements Body {
     const turn = this.turn.value
     // Up out of the slot, around, and down again.
     const out = smooth(0, 0.22, turn) * (1 - smooth(0.78, 1, turn))
-    const low = (this.plan?.tip ?? 40) - CARD.height
-    this.card.position.y = low + (-DESK.inSlot - low) * this.lift.value + out * TURN_LIFT
+    const tip = this.plan?.tip ?? 40
+    const low = tip - CARD.height
+    this.card.position.y = low + (-DESK.inSlot - low) * this.lift.value - (tip + 1) * this.tuck.value + out * TURN_LIFT
     this.card.rotation.y = this.angle
+    // In the library view, the edge of the desk hides it.
+    this.shade.visible = this.lift.value > 0
     this.drawer.position.z = this.slide.value * DRAWER.travel
+    this.inside.visible = this.slide.value > 0
     const cover = this.cover.value
     this.cap.position.x = CAP.x + (BELL.x - CAP.x) * smooth(0.2, 0.8, cover)
     this.cap.position.y = FELT + CAP.lift * smooth(0, 0.3, cover) * (1 - smooth(0.7, 1, cover)) + 1.8 * smooth(0.7, 1, cover)
@@ -435,7 +446,7 @@ export class DeskObject implements Body {
   }
 
   get isMoving(): boolean {
-    return [this.lift, this.turn, this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
+    return [this.lift, this.tuck, this.turn, this.slide, this.cover, this.notch].some((spring) => !spring.isAtRest)
   }
 
   /** For the tests: the boxes of the solid parts that move, in the space of the desk. */
@@ -504,9 +515,10 @@ export const desk = defineObject({
   create: (parts) => new DeskObject(parts),
   update: (body, { desk, settings, isReady }) => {
     body.setCard(desk.isCardUp ? (desk.isSending ? 'sending' : 'up') : 'down')
+    body.setTucked(desk.isBookOut)
     body.setDrawer(desk.isDrawerOpen)
     body.setSwitches(!settings.isSoundOn, notchOf(settings.motion))
-    body.setLight(desk.view !== 'library' ? 1 : settings.isLampOn && isReady ? 0.62 : 0.2)
+    body.setLight(desk.view !== 'library' ? 1 : settings.isLampOn && isReady ? 0.62 : 0.3)
   },
   describe: (body, { desk, settings, settingsModel, announce }): RoomItem[] => {
     const { view, isDrawerOpen, isOut, isCardUp } = desk

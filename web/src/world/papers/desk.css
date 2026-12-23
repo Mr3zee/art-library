@@ -87,7 +87,6 @@
   display: block;
   max-width: calc(var(--u) * 70);
   overflow: hidden;
-  color: var(--color-ink-faded);
   font-family: var(--font-print);
   font-size: calc(var(--u) * 7.2);
   text-overflow: ellipsis;
@@ -111,7 +110,12 @@
 
 .card-line > span {
   flex: none;
-  color: var(--color-ink-faded);
+  color: var(--color-ink-print);
+}
+
+/* These words are in the desk with their part of the card. */
+.reader-card[data-low='true'] header ~ * {
+  visibility: hidden;
 }
 
 .card-line[data-problem='true'] > span {

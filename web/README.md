@@ -17,13 +17,21 @@ To build the app with demo data, run `VITE_GATEWAY=demo pnpm build`.
 With demo data, the parameter `books` of the address creates a large library with difficult books, for example
 `http://localhost:5173/?books=2000`.
 
+Other parameters start the demo at the front desk:
+
+| Parameter | Shows |
+|---|---|
+| `?signedOut=1` | The front desk without a session. The hint on the card has the demo account. |
+| `?firstRun=1` | A new library without accounts |
+| `?signedOut=1&registration=INVITE` | A library that needs an invite code. `CLOSED` accepts no new readers. |
+
 ## Checks
 
 | Command | Checks |
 |---|---|
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
-| `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
+| `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. The environment variable `SCALE_PORT` changes the port, so two runs can work at the same time. |
 | `pnpm test:scale:full` | The same with all sizes of the window and each stop of the shelves. The CI doesn't run it. In a pull request, the CI runs only a part of `pnpm test:scale`: the tests without the tag `@nightly`, in Chromium. |
 | `pnpm test` | The default design, the bounds of the tokens, the contrast of the spines, and that the code has no visual values outside of the tokens |
 

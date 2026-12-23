@@ -899,7 +899,8 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
-| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, and the slip |
+| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, the slip, the reader card, and the printed card in the desk drawer |
+| `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
 | `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
 | `PointerControl.ts` | Turns the mouse and the finger into actions |
@@ -949,10 +950,31 @@ Papers in front of the reader:
 - A removed book is in the mode `crate` of its `Actor` until the slip ends. It isn't in the layout of the library then.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
+Front desk:
+
+- The desk belongs to the place of the reader, not to the room: it stays at the same distance from the camera in each
+  window. `planDesk` gives this distance, so the reader card always has a size for reading and typing.
+- The reader has three views: the library, the desk, and the open drawer. `CameraRig.look` moves the camera up or down
+  and shifts the lens. The camera never turns, so the DOM text fits on its paper without distortion. In a narrow window,
+  the reader leans back from the open drawer.
+- `World` mounts `ReaderCardViewModel` in `useDesk`. It asks for the session again each time that the page becomes visible.
+- `DeskPaper` puts DOM text on a paper that is a part of the desk. `DeskObject` reports the place, the turn, and the hidden
+  part of the paper in each frame. A new form is on the other side of the card, and the words change when the card shows
+  its edge.
+- `DeskObject.free` decides which parts can move now. The card doesn't turn before it is out of the slot, and the drawer
+  waits for the felt cap.
+- Without a session, `Engine.setAway` moves the shelves of the reader up and out of the furniture, and empty boards take
+  their place. Then the engine forgets the books. An open book goes back to its board first.
+- The choice of the motion in the drawer is stronger than the setting of the device. `design/reducedMotion.ts` has the
+  result, and the style sheets read it from `data-motion` of the root element.
+- The text of a password is only in its field and in the view model. The test hook and the mirror never have it.
+
 Test hook:
 
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
   pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail.
+- `window.desk` has the moving parts of the front desk. `failNextEntry` makes the next sign-in or registration fail, and
+  `endSession` ends the session.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
 
 ## Federation (milestone 2)

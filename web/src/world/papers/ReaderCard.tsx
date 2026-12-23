@@ -160,14 +160,21 @@ interface LineProps {
 function Line({ field, isNew, isSending, noteId, model }: LineProps) {
   const spec = FIELDS[field.field]
   const input = spec?.input ?? {}
+  const isSecret = input.type === 'password'
+  const element = useRef<HTMLInputElement>(null)
+  // React copies a `value` into the markup of the page. A password must be only in its field.
+  useLayoutEffect(() => {
+    if (isSecret && element.current && element.current.value !== field.text) element.current.value = field.text
+  }, [isSecret, field.text])
   return (
     <label className="card-line" data-problem={!!field.problem}>
       <span>{spec?.label ?? ''}</span>
       <input
+        ref={element}
         {...input}
-        {...(isNew && input.type === 'password' ? { autoComplete: 'new-password' } : {})}
+        {...(isNew && isSecret ? { autoComplete: 'new-password' } : {})}
         name={field.field}
-        value={field.text}
+        {...(isSecret ? {} : { value: field.text })}
         readOnly={isSending}
         aria-invalid={!!field.problem}
         aria-describedby={noteId}

@@ -60,7 +60,17 @@ export default function World() {
   const [undo, undoModel] = useViewModel(createUndo)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
+  const [canDraw] = useState(hasWebGl)
+  const [isLost, setIsLost] = useState(false)
+  const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
+  const { announcement, announce } = useAnnouncements(view)
+  const world = useRef<HTMLElement>(null)
+  const focus = useFocus(engine, view, world)
+  const openBook = useOpenBook(engine)
+  const shownView = openBook.shown
+  const shown = shownView?.book ?? null
   const { card, cardModel, desk } = useDesk({
+    isBookOut: shown !== null,
     onHome: (item) => {
       // The mirror is active again after the next render.
       requestAnimationFrame(() => {
@@ -75,15 +85,6 @@ export default function World() {
     },
   })
   const { isOut } = desk
-  const [canDraw] = useState(hasWebGl)
-  const [isLost, setIsLost] = useState(false)
-  const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
-  const { announcement, announce } = useAnnouncements(view)
-  const world = useRef<HTMLElement>(null)
-  const focus = useFocus(engine, view, world)
-  const openBook = useOpenBook(engine)
-  const shownView = openBook.shown
-  const shown = shownView?.book ?? null
   const page = useRef<PageHandle>(null)
   const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
   const slip = useSlip({ undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, announce)
@@ -138,6 +139,8 @@ export default function World() {
     },
     onReturned: (itemId: string) => {
       openBook.forget()
+      // The session ended, and the pen goes to the card.
+      if (isOut) return
       // The mirror is active again after the next render.
       requestAnimationFrame(() => {
         focus.focusBook(itemId)
@@ -277,7 +280,7 @@ export default function World() {
     crate: hasScene ? placeOnWindow(framing, front.box, front.z) : null,
     canPan: framing.stops.length > 1,
   }
-  const deskPlan = planDesk(framing)
+  const deskPlan = planDesk(framing, tokens)
   const spread = shown && hasScene ? spreadOf(shown, screen.width, screen.height) : null
   if (spread && shown) slipPlace.bookRight = spread.x + pagesOf(shown).width * spread.scale
   return (
