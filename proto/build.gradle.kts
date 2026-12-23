@@ -49,6 +49,24 @@ val describeContracts = tasks.register<Exec>("describeContracts") {
     }
 }
 
+val federationDescriptor = layout.buildDirectory.file("federation/descriptor.binpb")
+
+/** Compiles only the contract between instances into a descriptor for the image of `federation`. */
+val describeFederationContract = tasks.register<Exec>("describeFederationContract") {
+    val buf = configurations.named("bufExecutable")
+    inputs.files(buf).withPropertyName("buf").withNormalizer(ClasspathNormalizer::class)
+    inputs.dir(protoSources).withPropertyName("protoSources").withPathSensitivity(PathSensitivity.RELATIVE)
+    outputs.file(federationDescriptor)
+    val output = federationDescriptor.get().asFile
+    val sources = protoSources.asFile
+    workingDir = sources
+    doFirst {
+        val file = buf.get().singleFile
+        file.setExecutable(true)
+        commandLine(file.path, "build", sources.path, "--path", "$sources/artlibrary/federation", "-o", output.path)
+    }
+}
+
 // The image of `federation` has the descriptor. So a release has it, and the next one can compare its contract with it.
 val federationContract = configurations.consumable("federationContract")
 artifacts.add(federationContract.name, describeFederationContract.map { federationDescriptor.get() })
