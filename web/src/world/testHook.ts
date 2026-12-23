@@ -1,9 +1,10 @@
-import { Vector3 } from 'three'
+import { Scene, Vector3 } from 'three'
 import { tokens } from '../design/design.ts'
 import type { Area } from './books/Actor.ts'
 import { placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
 import type { Engine } from './Engine.ts'
+import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
 /** A rectangle on the screen in CSS pixels. */
 export interface ScreenBox {
@@ -32,8 +33,8 @@ export interface BookProbe extends ScreenBox {
   hasCover: boolean
   hasRibbon: boolean
   isAway: boolean
-  /** The matrix that the graphics card draws. */
-  matrix: number[]
+  /** A book under the pointer or with the focus is a little out of its row. */
+  isOut: boolean
 }
 
 /** The measured values of the scene, for the tests with demo data. */
@@ -96,39 +97,77 @@ function createProbe(engine: Engine) {
         ...boxOf(pose.x, pose.y, pose.z, place.book.thicknessMm, place.book.heightMm, pose.lean),
       }))
     },
-    /** The books at rest that are inside of a board, of a side, of the back, or of another book. In millimeters. */
+    /**
+     * The books on the boards that are inside of a board, of a side, of the back, or of another book. It measures the boxes
+     * that the graphics card draws, also of the book under the pointer.
+     */
     findCollisions(): string[] {
       const { room, cart, travels } = engine
-      const depth = tokens['size.board-depth']
       const problems: string[] = []
-      const standing = engine.field.visible.filter(({ mode, isAway, isOut }) => mode === 'shelf' && !isAway && !isOut).map(({ place, pose }) => {
+      const standing = engine.field.visible.filter(({ mode, isAway }) => mode === 'shelf' && !isAway).map(({ place, matrix, size, isOut }) => {
         const { book, area, board, x } = place
         const inner = area === 'cart' ? { left: room.cart.boardLeft, right: room.cart.boardLeft + room.cart.boardWidth } : room.bays.find(({ left, right }) => x >= left - 1 && x <= right)
         const top = area === 'cart' ? cart.top : room.opening.top
         const floor = top - (board + 1) * room.row + room.plank + travels[area].position
-        const [c, s] = [Math.cos(pose.lean), Math.sin(pose.lean)]
-        const corners = [[0, 0], [book.thicknessMm, 0], [book.thicknessMm, book.heightMm], [0, book.heightMm]].map(
-          ([a = 0, b = 0]) => [pose.x + a * c - b * s, pose.y + a * s + b * c] as const,
-        )
-        const width = Math.min(book.widthMm, depth - tokens['size.setback'] - 8)
-        return { id: `${area} ${String(board)} ${book.title.slice(0, 30)}`, area, board, inner, floor, corners, pose, width }
+        return { id: `${area} ${String(board)} ${book.title.slice(0, 30)}`, isOut, inner, floor, size, isTall: size[1] !== book.heightMm || size[0] !== book.thicknessMm, box: boxFrom(matrix, size) }
       })
-      for (const { id, inner, floor, corners, pose, width } of standing) {
-        const xs = corners.map(([x]) => x)
-        const ys = corners.map(([, y]) => y)
-        if (!inner || Math.min(...xs) < inner.left - CONTACT || Math.max(...xs) > inner.right + CONTACT) problems.push(`${id} is inside of a side.`)
-        if (Math.min(...ys) < floor - CONTACT) problems.push(`${id} is inside of its board.`)
-        if (Math.min(...ys) > floor + CONTACT) problems.push(`${id} floats.`)
-        if (Math.max(...ys) > floor + room.space) problems.push(`${id} is inside of the board above.`)
-        if (pose.z - width < -depth || pose.z > 0) problems.push(`${id} is inside of the back, or out of its shelf.`)
-        if (pose.tip !== 0 || pose.yaw !== 0) problems.push(`${id} isn't at rest.`)
+      for (const { id, isOut, inner, floor, isTall, box: { min, max } } of standing) {
+        if (isTall) problems.push(`${id} doesn't have its own size.`)
+        if (!inner || min.x < inner.left - CONTACT || max.x > inner.right + CONTACT) problems.push(`${id} is inside of a side.`)
+        if (min.y < floor - CONTACT) problems.push(`${id} is inside of its board.`)
+        if (min.y > floor + CONTACT) problems.push(`${id} floats.`)
+        if (max.y > floor + room.space) problems.push(`${id} is inside of the board above.`)
+        if (min.z < -tokens['size.board-depth']) problems.push(`${id} is inside of the back.`)
+        if (max.z > 0 && !isOut) problems.push(`${id} is out of its shelf.`)
       }
       standing.forEach((first, index) => {
         for (const second of standing.slice(index + 1)) {
-          if (first.area === second.area && first.board === second.board && overlap(first.corners, second.corners) > CONTACT) problems.push(`${first.id} is inside of ${second.id}.`)
+          if (depthOfOverlap(first.box, second.box) > CONTACT) problems.push(`${first.id} is inside of ${second.id}.`)
         }
       })
       return problems
+    },
+    /** The number of the board of each book in the library, for a comparison after a motion. */
+    get boards(): Map<string, number> {
+      return new Map(engine.field.places.map(({ book, board }) => [book.itemId, board]))
+    },
+    /**
+     * Draws the frame with and without the books that fly to or from a hidden board, and compares the pixels above and
+     * below the opening of the bookcase.
+     *
+     * @param before the boards before the motion
+     * @returns the number of the flying books of hidden boards, and the number of their pixels in front of the furniture
+     */
+    comparePixels(before: Map<string, number>): { books: number; pixels: number } {
+      const { renderer, room, travels, rig, field } = engine
+      const isHidden = (board: number | undefined) => {
+        const first = travels.bookcase.position / room.row
+        return board !== undefined && (board <= first - 1 || board >= first + room.visibleRows)
+      }
+      const ids = field.visible
+        .filter(({ mode, place }) => mode === 'flight' && place.area === 'bookcase' && (isHidden(place.board) || isHidden(before.get(place.book.itemId))))
+        .map(({ place }) => place.book.itemId)
+      const scene = field.group.parent?.parent
+      if (ids.length === 0 || !(scene instanceof Scene)) return { books: 0, pixels: 0 }
+      const { left, right, top, bottom } = boxOf(room.bookcase.left, room.opening.bottom, 0, room.bookcase.right - room.bookcase.left, room.opening.top - room.opening.bottom)
+      const context = renderer.getContext()
+      const ratio = renderer.getPixelRatio()
+      const height = context.drawingBufferHeight
+      const read = () => {
+        renderer.render(scene, rig.camera)
+        // The front edges of the boards are a little in front of the opening.
+        return [[height - (top - EDGE_PX) * ratio, height], [0, height - (bottom + EDGE_PX) * ratio]].map(([low = 0, high = 0]) => {
+          const [x, y, width, tall] = [left * ratio, low, (right - left) * ratio, high - low].map(Math.floor)
+          const pixels = new Uint8Array((width ?? 0) * (tall ?? 0) * BYTES)
+          context.readPixels(x ?? 0, y ?? 0, width ?? 0, tall ?? 0, context.RGBA, context.UNSIGNED_BYTE, pixels)
+          return pixels
+        })
+      }
+      field.hide(ids, true)
+      const without = read()
+      field.hide(ids, false)
+      const pixels = read().reduce((sum, band, index) => sum + band.filter((value, at) => Math.abs(value - (without[index]?.[at] ?? 0)) > VISIBLE).length, 0)
+      return { books: ids.length, pixels }
     },
     /** The texts that don't fit on their spines. */
     findWideTexts(): string[] {
@@ -189,33 +228,32 @@ function createProbe(engine: Engine) {
     get focus() {
       return engine.field.focused
     },
+    /** The book that is out of its row for the pointer, and the one that is really under a point of the window. */
+    get hovered() {
+      return engine.field.hovered
+    },
+    bookAt(x: number, y: number) {
+      const target = engine.pick(x / window.innerWidth, y / window.innerHeight)
+      return target?.kind === 'book' ? target.place.book.itemId : null
+    },
+    /** The board under a point of the window, from the top of the furniture. */
+    boardAt(x: number, y: number) {
+      const point = engine.pointAt(x / window.innerWidth, y / window.innerHeight, 0)
+      const { room, cart, travels } = engine
+      const area = point.x > (room.bookcase.right + room.cart.left) / 2 ? 'cart' : 'bookcase'
+      const top = area === 'cart' ? cart.top : room.opening.top
+      return Math.floor((top - point.y + travels[area].position) / room.row)
+    },
   }
 }
 
 /** Two things that touch have this distance at most, because the layout has whole numbers. */
 const CONTACT = 0.3
 
-type Corners = readonly (readonly [number, number])[]
-
-/** The depth of the overlap of two rectangles with any angle, or a negative number for the gap between them. */
-function overlap(first: Corners, second: Corners): number {
-  let least = Infinity
-  for (const shape of [first, second]) {
-    for (const index of [0, 1]) {
-      const [ax, ay] = shape[index] ?? [0, 0]
-      const [bx, by] = shape[index + 1] ?? [0, 0]
-      const length = Math.hypot(bx - ax, by - ay) || 1
-      const [nx, ny] = [-(by - ay) / length, (bx - ax) / length]
-      const range = (corners: Corners) => {
-        const values = corners.map(([x, y]) => x * nx + y * ny)
-        return [Math.min(...values), Math.max(...values)] as const
-      }
-      const [a, b] = [range(first), range(second)]
-      least = Math.min(least, Math.min(a[1], b[1]) - Math.max(a[0], b[0]))
-    }
-  }
-  return least
-}
+/** The shadows of the boards at the edge of the opening are softer than this. */
+const EDGE_PX = 3
+/** A difference of a color that an eye can see, from 0 to 255. */
+const VISIBLE = 12
 
 /** Half a millimeter isn't visible. */
 const TOLERANCE = 0.5

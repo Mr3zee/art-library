@@ -101,6 +101,7 @@ export class BookField {
         if (itemId === heldId) continue
         if (this.boards.isNearView(actor.place) && !isFirst) {
           actor.fly('leave')
+          actor.isCut = !this.boards.isInView(actor.place)
           this.wake(actor)
         } else this.remove(actor)
         continue
@@ -456,6 +457,10 @@ export class BookField {
     return this.placeOf(itemId)?.book
   }
 
+  get places(): Place[] {
+    return this.boards.all
+  }
+
   placeOf(itemId: string): Place | undefined {
     return this.boards.of(itemId)
   }
@@ -501,8 +506,13 @@ export class BookField {
       hasRibbon: actor.ribbonIndex >= 0,
       hasCover: this.covers.isReady(actor.place.book),
       hasText: this.atlas.find(actor.place.book)?.isPainted === true,
-      matrix: this.instances.matrixOf(actor),
+      ...this.instances.drawnOf(actor),
     }))
+  }
+
+  /** Draws some books or not, for the tests. */
+  hide(itemIds: readonly string[], isHidden: boolean) {
+    this.instances.hide(itemIds.flatMap((itemId) => this.actors.get(itemId) ?? []), isHidden)
   }
 
   dispose() {

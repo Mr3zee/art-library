@@ -32,6 +32,8 @@ const vertexPars = /* glsl */ `
   attribute vec3 bookSize;
   attribute vec4 traits;
   varying float vHeight;
+  varying float vDepth;
+  varying float vIsCut;
   varying float vArea;
   varying float vFocus;
   vec3 bookPoint() {
@@ -42,21 +44,33 @@ const vertexPars = /* glsl */ `
     );
   }`
 
-/** The part of a book outside of the opening of its furniture isn't visible. */
+/**
+ * The part of a book outside of the opening of its furniture isn't visible. A book that flies to a hidden board is in front
+ * of the furniture, so it is cut where the reader sees the edge of the opening.
+ */
 const clipPars = /* glsl */ `
   uniform vec4 uClip;
   varying float vHeight;
+  varying float vDepth;
+  varying float vIsCut;
   varying float vArea;
   varying float vFocus;
   void clipToFurniture() {
     vec2 range = vArea < 0.5 ? uClip.xy : vArea < 1.5 ? uClip.zw : vec2(-1e6, 1e6);
-    if (vHeight < range.x || vHeight > range.y) discard;
+    float height = vHeight;
+    #ifndef IS_SHADOW
+      if (vIsCut > 0.5 && vDepth > 0.0) height = cameraPosition.y + (vHeight - cameraPosition.y) * cameraPosition.z / (cameraPosition.z - vDepth);
+    #endif
+    if (height < range.x || height > range.y) discard;
   }`
 
 const worldHeight = /* glsl */ `
-  vHeight = (modelMatrix * instanceMatrix * vec4(transformed, 1.0)).y;
+  vec4 inRoom = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
+  vHeight = inRoom.y;
+  vDepth = inRoom.z;
   vArea = mod(traits.w, 4.0);
-  vFocus = step(3.5, traits.w);`
+  vFocus = step(3.5, mod(traits.w, 8.0));
+  vIsCut = step(7.5, traits.w);`
 
 function patchVertex(shader: WebGLProgramParametersWithUniforms, pars: string, start: string) {
   shader.vertexShader = shader.vertexShader
@@ -72,7 +86,7 @@ export function createBookShadow(uniforms: BookUniforms): MeshDepthMaterial {
     Object.assign(shader.uniforms, uniforms)
     patchVertex(shader, '', '')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', `#include <common>\n${clipPars}`)
+      .replace('#include <common>', `#include <common>\n#define IS_SHADOW\n${clipPars}`)
       .replace('#include <clipping_planes_fragment>', 'clipToFurniture();')
   }
   material.customProgramCacheKey = () => 'book-shadow'
@@ -92,7 +106,7 @@ const shelfOcclusion = /* glsl */ `
 /**
  * The material of a cover. The parts of each instance: `bookSize` in millimeters, `atlasRect` for the text of the
  * spine, and `traits` with the place in the texture, the wear, the foil, and the furniture (0 is the bookcase, 1 is
- * the cart, and 2 is free space; 4 more means that the book has the focus). `coverRect` is the
+ * the cart, and 2 is free space; 4 more means that the book has the focus, and 8 more that it flies to a hidden board). `coverRect` is the
  * picture on the front cover, and `shares` says how much of the cover and of the text is visible.
  *
  * The book in front of the reader has its own `cover`, but the same program, so opening a book compiles nothing.

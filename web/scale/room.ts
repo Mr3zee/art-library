@@ -1,0 +1,152 @@
+import { expect, type Page } from '@playwright/test'
+import type { RoomProbe } from '../src/world/testHook.ts'
+
+declare global {
+  interface Window {
+    room: RoomProbe
+  }
+}
+
+export { test } from './silent.ts'
+
+/** The pull requests check a part of the sizes and of the stops. `pnpm test:scale:full` checks all. */
+export const IS_FULL = Boolean(process.env['SCALE_FULL'])
+
+export const BOOKS = 2000
+export const CART_BOOKS = 150
+/** A part of a millimeter, and a pixel on the screen. */
+const TOLERANCE = 1
+
+const ALL_WINDOWS = [
+  [1150, 650], [1000, 600], [2560, 1100], [834, 1112], [1300, 700], [1440, 900], [1920, 1080], [390, 844],
+] as const
+export const WINDOWS = IS_FULL ? ALL_WINDOWS : ALL_WINDOWS.slice(0, 4)
+
+export async function open(page: Page, books = BOOKS) {
+  // The room must not need another server.
+  await page.route(/^https?:\/\/(?!localhost)/, (route) => route.abort())
+  await page.goto(books > 0 ? `/?books=${String(books)}` : '/')
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+}
+
+/** Waits until the canvas has the size of the window and draws no frames anymore, also on a slow machine. */
+export async function rest(page: Page) {
+  await page.waitForTimeout(100)
+  await page.evaluate(async () => {
+    const isStill = () => {
+      const canvas = document.querySelector('canvas')
+      return canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && !window.room.isMoving
+    }
+    const start = performance.now()
+    let frames = -1
+    for (let still = 0; still < 10; ) {
+      if (performance.now() - start > 90_000) throw new Error('The room never comes to rest.')
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+      still = isStill() && window.room.frames === frames ? still + 1 : 0
+      frames = window.room.frames
+    }
+  })
+}
+
+/** The books that overlap, that leave their board, or that have no text. */
+export function findProblems(page: Page) {
+  return page.evaluate((tolerance) => {
+    const { engine, books, openings } = window.room
+    const { row, plank, space } = engine.room
+    const problems: string[] = []
+    const boards = new Map<string, typeof books>()
+    for (const book of books) {
+      const bay = engine.room.bays.findIndex(({ left, right }) => book.x >= left - tolerance && book.x <= right + tolerance)
+      const key = [book.area, book.board, book.area === 'cart' ? 0 : bay].join()
+      boards.set(key, [...(boards.get(key) ?? []), book])
+      const area = book.area === 'cart' ? { left: engine.room.cart.boardLeft, right: engine.room.cart.boardLeft + engine.room.cart.boardWidth } : engine.room.bays[bay]
+      const id = `${book.itemId} ${book.title.slice(0, 30)}`
+      if (!area || book.x < area.left - tolerance || book.x + book.thickness > area.right + tolerance) problems.push(`${id} leaves its board.`)
+      const top = book.area === 'cart' ? engine.cart.top : engine.room.opening.top
+      const floor = top - (book.board + 1) * row + plank + window.room.scroll[book.area]
+      if (Math.abs(book.y - floor) > tolerance) problems.push(`${id} doesn't stand on its board.`)
+      if (book.height > space) problems.push(`${id} is higher than its board.`)
+      if (!book.hasText) problems.push(`${id} has no text.`)
+      const opening = openings[book.area]
+      const isVisible = book.bottom <= opening.bottom + 2 && book.top >= opening.top - 2
+      if (isVisible && (book.left < opening.left - 20 || book.right > opening.right + 20)) problems.push(`${id} leaves the furniture.`)
+    }
+    // The covers of two books next to each other don't share pixels, except for the perspective at their edges.
+    for (const row of boards.values()) {
+      row.sort((a, b) => a.left - b.left)
+      row.forEach((book, index) => {
+        const before = row[index - 1]
+        if (before && before.lean === 0 && book.lean === 0 && book.left < before.right - 2) problems.push(`${book.title.slice(0, 30)} covers ${before.title.slice(0, 30)}.`)
+      })
+    }
+    return [...problems, ...window.room.findCollisions(), ...window.room.findWideTexts().map((text) => `A text is too wide: ${text}`)].slice(0, 20)
+  }, TOLERANCE)
+}
+
+export const places = (page: Page) =>
+  page.evaluate(() => window.room.books.map(({ itemId, area, board, x }) => [itemId, area, board, Math.round(x * 100)].join()).sort())
+
+export const item = (page: Page, title: string) => page.locator('.mirror [data-item]', { hasText: title }).first()
+
+/** The middle of a book on the screen. */
+export async function pointOf(page: Page, title: string) {
+  const point = await page.evaluate((text) => {
+    const book = window.room.books.find((each) => each.title === text)
+    return book && { x: (book.left + book.right) / 2, y: (book.top + book.bottom) / 2 }
+  }, title)
+  if (!point) throw new Error(`${title} isn't in the view.`)
+  return point
+}
+
+export const rowOf = (page: Page, title: string) =>
+  page.evaluate((text) => {
+    const button = [...document.querySelectorAll('.mirror [data-item]')].find((each) => each.textContent.startsWith(text))
+    return button?.closest('section')?.getAttribute('aria-label') ?? null
+  }, title)
+
+/** Moves a book by hand: the browser sends the events of a mouse. */
+export async function lift(page: Page, book: { x: number; y: number }) {
+  await page.mouse.move(book.x, book.y)
+  await page.mouse.down()
+  await page.mouse.move(book.x + 12, book.y + 8, { steps: 4 })
+  await page.waitForFunction(() => window.room.books.some((each) => each.mode === 'hand'))
+}
+
+/** A finger on the canvas. */
+export const touch = (page: Page, type: 'pointerdown' | 'pointermove' | 'pointerup' | 'pointercancel', x: number, y: number) =>
+  page.evaluate(
+    ([type, x, y]) => {
+      const isUp = type === 'pointerup' || type === 'pointercancel'
+      const event = new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 77, pointerType: 'touch', isPrimary: true, clientX: x, clientY: y, button: type === 'pointermove' ? -1 : 0, buttons: isUp ? 0 : 1 })
+      document.querySelector('canvas')?.dispatchEvent(event)
+    },
+    [type, x, y] as const,
+  )
+
+/** A book of a fully visible board, thick enough for a pointer. */
+export async function someBook(page: Page, area: 'bookcase' | 'cart' = 'bookcase', offset = 0) {
+  const book = await page.evaluate(
+    ([area, offset]) => {
+      const { top, bottom } = window.room.openings[area]
+      const board = Math.ceil(window.room.scroll[area] / window.room.scroll.row) + offset
+      const found = window.room.books.find((each) => each.area === area && each.board === board && each.top > top - 4 && each.bottom < bottom + 4 && each.thickness > 14)
+      return found && { itemId: found.itemId, title: found.title, board, x: (found.left + found.right) / 2, y: (found.top + found.bottom) / 2 }
+    },
+    [area, offset] as const,
+  )
+  if (!book) throw new Error('There is no book.')
+  return book
+}
+
+/** The place of the shelves, in shelves. */
+export const shelfOf = (page: Page, area: 'bookcase' | 'cart' = 'bookcase') => page.evaluate((area) => window.room.scroll[area] / window.room.scroll.row, area)
+
+/** Nothing draws a frame while nothing moves. */
+export async function expectStill(page: Page) {
+  await rest(page)
+  const frames = await page.evaluate(() => window.room.frames)
+  await page.waitForTimeout(700)
+  expect(await page.evaluate(() => window.room.frames)).toBe(frames)
+}

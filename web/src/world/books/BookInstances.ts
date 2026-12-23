@@ -14,9 +14,10 @@ import type { SpineAtlas } from './SpineAtlas.ts'
 const CAPACITY = 1024
 /** The ribbon of a closed book bends from its upper end. */
 export const HEAD_STIFFNESS = 2
-/** The numbers of `traits.w` for the shader: 0 and 1 are the areas, 2 is free space, and 4 more is the focus. */
+/** The numbers of `traits.w` for the shader: 0 and 1 are the areas, and 2 is free space. The other two are added to it. */
 const FREE = 2
 const FOCUS = 4
+const CUT = 8
 
 /** One part of all books near the view: one draw call. */
 class Part {
@@ -132,8 +133,10 @@ export class BookInstances {
 
   writeTraits(actor: Actor) {
     const { book, area } = actor.place
-    // The furniture cuts only the books on its boards.
-    const number = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && (actor.isCut || actor.pose.z < 20)) ? AREAS.indexOf(area) : FREE
+    // The furniture cuts only the books on its boards, and the ones that come from a hidden board or go there.
+    const isCut = actor.mode === 'flight' && actor.isCut
+    const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
+    const number = isCut ? AREAS.indexOf(area) + CUT : isOnBoard ? AREAS.indexOf(area) : FREE
     const variation = book.variation / 10_000
     this.cases[actor.binding].traits.setXYZW(actor.index, variation, wearOf(book), isGilded(book) ? 1 : 0, number + (actor.hasFocus ? FOCUS : 0))
     this.pages.traits.setW(actor.pageIndex, number)
@@ -185,9 +188,24 @@ export class BookInstances {
     return hit(this.matricesOf(actor), actor.index * 16, ray, actor.place.book)
   }
 
-  /** The matrix of the cover that the graphics card draws, for the tests. */
-  matrixOf(actor: Actor): number[] {
-    return Array.from(this.matricesOf(actor).slice(actor.index * 16, actor.index * 16 + 16))
+  /** The matrix and the size of the cover that the graphics card draws, for the tests. */
+  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number] } {
+    const { sizes } = this.cases[actor.binding]
+    return {
+      matrix: Array.from(this.matricesOf(actor).slice(actor.index * 16, actor.index * 16 + 16)),
+      size: [sizes.getX(actor.index), sizes.getY(actor.index), sizes.getZ(actor.index)],
+    }
+  }
+
+  /** Draws the frames without some books, or with all of them again, for the tests. */
+  hide(actors: readonly Actor[], isHidden: boolean) {
+    for (const actor of actors) {
+      const { isAway } = actor
+      actor.isAway = isHidden || isAway
+      this.writeMatrices(actor)
+      actor.isAway = isAway
+    }
+    this.uploadMatrices()
   }
 
   private matricesOf(actor: Actor) {

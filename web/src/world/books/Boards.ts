@@ -67,6 +67,10 @@ export class Boards {
     return [Math.max(0, first), Math.ceil((position + top - bottom) / this.row - 0.001)]
   }
 
+  get all(): Place[] {
+    return [...this.places.values()]
+  }
+
   of(itemId: string): Place | undefined {
     return this.places.get(itemId)
   }
