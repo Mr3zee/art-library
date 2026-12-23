@@ -793,15 +793,22 @@ export class BookField {
   private takeLane(actor: Actor): boolean {
     const lanes = [...this.actors.values()].map((other) => {
       if (other === actor || other.isGivingWay || !(other.isClear || (other.hasLane && !(actor.hasLane && other.order > actor.order)))) return 0
-      if (other.isRiding) return Math.ceil((other.pose.z - FRONT_MM) / LANE_MM)
-      return isAlone(other) ? other.lane + 1 : 0
+      // A book that came with other ones waits for its gap at their depth, not in a lane for a single book.
+      const reached = other.isClear ? Math.ceil((other.pose.z - FRONT_MM) / LANE_MM) : 0
+      if (other.isRiding) return reached
+      return isAlone(other) ? Math.max(other.lane + 1, reached) : 0
     })
     const least = Math.max(1, this.shuffle?.lanes ?? 0)
     const lane = Math.max(least, ...lanes)
-    // The other books wait for a book that is half out of its row, so it can go one lane further.
-    if (lane > Math.max(least, actor.isComingOut ? MOST_LANES + 1 : MOST_LANES)) return false
+    // The other books also wait for a book that is half out of its row, so it can go one lane further.
+    if (lane > Math.max(least, actor.isComingOut ? MOST_LANES + 1 : MOST_LANES) && !this.isLaneStuck(actor)) return false
     if (actor.lane !== lane) actor.setLane(lane)
     return true
+  }
+
+  /** All books in the lanes wait for their gaps. A book that is still in its row can be the reason, so it must come out. */
+  private isLaneStuck(actor: Actor): boolean {
+    return !this.shuffle && [...this.actors.values()].every((other) => other === actor || !other.isClear || !isAlone(other) || other.isWaitingForGap)
   }
 
   /** The flights that waited for the user look at their way again. */
