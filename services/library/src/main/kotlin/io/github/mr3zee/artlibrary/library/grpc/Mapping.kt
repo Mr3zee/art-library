@@ -139,6 +139,7 @@ internal fun Item.toProto() = ProtoItem {
     item.format?.let { format = it.toProto() }
     reads = item.reads.map { it.toProto() }
     addedAt = item.addedAt.toProto()
+    hidden = item.hidden
 }
 
 private fun Place.toProto() = ProtoPlace {
@@ -148,7 +149,7 @@ private fun Place.toProto() = ProtoPlace {
     }
 }
 
-private fun ItemStatus.toProto() = ProtoItemStatus {
+internal fun ItemStatus.toProto() = ProtoItemStatus {
     kind = when (val status = this@toProto) {
         is ItemStatus.BuiltIn -> ProtoItemStatus.Kind.BuiltIn(status.status.toProto())
         is ItemStatus.Custom -> ProtoItemStatus.Kind.CustomStatusId(status.id)
@@ -163,7 +164,7 @@ private fun BuiltInStatus.toProto(): ProtoBuiltInStatus = when (this) {
     BuiltInStatus.DROPPED -> ProtoBuiltInStatus.DROPPED
 }
 
-private fun BookFormat.toProto(): ProtoBookFormat = when (this) {
+internal fun BookFormat.toProto(): ProtoBookFormat = when (this) {
     BookFormat.PAPER -> ProtoBookFormat.PAPER
     BookFormat.EBOOK -> ProtoBookFormat.EBOOK
     BookFormat.AUDIOBOOK -> ProtoBookFormat.AUDIOBOOK
@@ -188,13 +189,13 @@ internal fun Shelf.toProto() = ProtoShelf {
 internal fun List<Uuid>.toCart() = Cart { itemIds = this@toCart.toTexts() }
 
 internal fun List<CustomStatus>.toProto() = CustomStatuses {
-    statuses = this@toProto.map { status ->
-        ProtoCustomStatus {
-            id = status.id.toString()
-            name = status.name
-            color = status.color
-        }
-    }
+    statuses = this@toProto.map { it.toProto() }
+}
+
+internal fun CustomStatus.toProto() = ProtoCustomStatus {
+    id = this@toProto.id.toString()
+    name = this@toProto.name
+    color = this@toProto.color
 }
 
 internal fun Instant.toProto() = Timestamp {

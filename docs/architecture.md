@@ -567,17 +567,21 @@ Rules for the modules:
 
 | Table | Holds |
 |---|---|
-| `account` | User name, display name, password hash, role, revision of the library, time of creation |
+| `account` | User name, display name, password hash, role, revision of the library, time of creation, the four sharing switches, mark that the owner saved the switches, sharing counter |
 | `session` | Session token hash, account, expiry |
 | `invite` | Invite code hash, expiry. A registration deletes the invite that it uses. |
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
-| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation |
+| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
 | `read` | Item, date, rating, review, order of creation |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status.
 - An account has at most one item for each edition.
+- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
+  the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
+- `library` checks the limits of the contract between instances for the visible library: 500 shelves, 20,000 items, 1,000
+  reads for one item, and 64 MiB. Above a limit, `GetSharedLibrary` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
 - The tables have no column for the art form. It comes with the second art form.
 
 `catalog` database:

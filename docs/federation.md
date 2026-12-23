@@ -1118,9 +1118,10 @@ What stays visible:
 - With the dates off, the order of the reads and their number stay visible.
 - With the ratings or the reviews off, a missing value looks the same as a read without one.
 
-`library` has a counter for each account that increases with each change of a switch or a hidden book. `federation`
-reads the state of the friendship and this counter (`GetSharingCounter`) before each message. After a change of the counter, it filters the
-library again and compares the `version` of the visible data:
+`library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
+name, also when a friend can't see the change. `federation` reads the state of the friendship and this counter
+(`GetSharingCounter`) before each message. After a change of the counter, it filters the library again and compares the
+`version` of the visible data:
 
 - The `version` is the same: the stream continues.
 - The `version` is different: the stream ends with `ABORTED`, and the caller reads again. For a friend on the same instance,
@@ -1128,6 +1129,10 @@ library again and compares the `version` of the visible data:
 
 So `ABORTED` never shows a change that the friend can't see, for example a new book that the owner hid at once. The counter
 isn't in an answer.
+
+The counter must not increase only for the switches and the hidden books (T-092). Otherwise the owner adds a visible book,
+and the stream ends only when the owner also changes a hidden book. The end then shows that something hidden changed. A
+stream would also continue after the owner removed a book or deleted a read.
 
 These tests are a condition for the release:
 
@@ -1466,7 +1471,7 @@ identity.
 | Part | Change |
 |---|---|
 | `federation` (new) | All of this document. Database `federation`. |
-| `library` | A counter for changes of the sharing. `AccountService.FindAccount` by user name or ID, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedLibrary`, `GetSharedItem`, `GetSharingCounter`, `GetSharingSettings`, `UpdateSharingSettings`, and `SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. Until F3, the new calls return `UNIMPLEMENTED`. |
+| `library` | A counter for the changes of everything that a friend can see or that is hidden. `AccountService.FindAccount` by user name or ID, for `federation` only. `AccountService.ListAccounts` for the administrator. New `SharingService`: `GetSharedLibrary`, `GetSharedItem`, `GetSharingCounter`, `GetSharingSettings`, `UpdateSharingSettings`, and `SetItemHidden`, which returns a `LibraryChange`. `Item.hidden`. |
 | `catalog` | None. `GetEditions` and `ReadCover` are enough. |
 | `gateway` | The [routes](architecture.md#friends-and-visits), the document, and the administrator routes. `federation` isn't part of its readiness. |
 | `services/common` | The server and the client for other instances, with signatures, limits, and TLS. The policy of the verifier, and the check of the address. |
