@@ -26,6 +26,8 @@ export class CameraRig {
   private readonly motor: Motor
   private framing: Framing | null = null
   private timer: ReturnType<typeof setTimeout> | undefined
+  /** The place that a new size of the window keeps in the view, until the camera goes somewhere else. */
+  private kept: number | null = null
   private fingerSpeed = 0
   private fingerAt = 0
   onMove: () => void = () => undefined
@@ -62,7 +64,7 @@ export class CameraRig {
     this.framing = framing
     this.camera.aspect = framing.width / framing.height
     // The user stays at the same furniture.
-    const x = before && before.stops.length > 1 && framing.stops.length === before.stops.length
+    const x = this.kept !== null ? nearestStop(framing, this.kept) : before && before.stops.length > 1 && framing.stops.length === before.stops.length
       ? (framing.stops[before.stops.indexOf(nearestStop(before, this.x.target))] ?? this.x.target)
       : nearestStop(framing, isFirst ? 0 : this.x.target)
     const height = framing.height / framing.scale
@@ -80,6 +82,7 @@ export class CameraRig {
   }
 
   panBy(distance: number) {
+    this.kept = null
     if (!this.framing || !this.canPan) return
     const { stops } = this.framing
     this.x.aim(Math.max(stops[0] ?? 0, Math.min(stops.at(-1) ?? 0, this.x.target + distance)))
@@ -90,6 +93,7 @@ export class CameraRig {
 
   /** A finger moves the camera and holds it. */
   follow(distance: number) {
+    this.kept = null
     if (!this.framing || !this.canPan) return
     const { stops } = this.framing
     clearTimeout(this.timer)
@@ -111,6 +115,7 @@ export class CameraRig {
 
   /** Moves the camera when a place isn't in the view. */
   reveal(left: number, right: number) {
+    this.kept = null
     if (!this.framing || !this.canPan) return
     clearTimeout(this.timer)
     const half = this.framing.width / this.framing.scale / 2
@@ -121,6 +126,7 @@ export class CameraRig {
 
   /** Moves the camera to the stop of a place, also when the place is in the view already. */
   goTo(x: number) {
+    this.kept = x
     if (!this.framing || !this.canPan) return
     clearTimeout(this.timer)
     this.x.aim(nearestStop(this.framing, x))

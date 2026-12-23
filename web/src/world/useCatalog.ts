@@ -32,7 +32,7 @@ interface Sources {
 export type Catalog = ReturnType<typeof useCatalog>
 
 /** The letters that fit on the slip. The place is more important than the end of a long title. */
-const SLIP_LENGTH = 54
+const SLIP_LENGTH = 44
 function fitTitle(place: string, title: string): string {
   const length = Math.max(12, SLIP_LENGTH - place.length)
   return title.length <= length ? title : `${title.slice(0, length).trimEnd()}…`
