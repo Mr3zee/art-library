@@ -26,8 +26,8 @@ export interface PaperSpec {
   /** Where the paper comes from and where it goes back. The place can move. */
   home: () => ScreenPose
   parts: readonly Object3D[]
-  /** Called with the distance from the rest in CSS pixels, for a tool that stands on the paper. */
-  onPlace?: (x: number, y: number) => void
+  /** Called with the distance from the rest in CSS pixels and with the depth, for a tool that stands on the paper. */
+  onPlace?: (x: number, y: number, z: number) => void
   /** Called with the part of the way, from 0 at the home to 1 in front of the reader. */
   onWay?: (value: number) => void
   dispose: () => void
@@ -156,7 +156,7 @@ export class Paper {
     element.dataset['still'] = String(value === 1)
     element.style.setProperty('--way', value.toFixed(3))
     this.spec.onWay?.(value)
-    this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2)
+    this.spec.onPlace?.(x - rect.left - rect.width / 2, y - rect.top - rect.height / 2, depth)
   }
 
   dispose() {

@@ -748,6 +748,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
+| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, and the slip |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
 | `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
 | `PointerControl.ts` | Turns the mouse and the finger into actions |
@@ -777,6 +778,18 @@ DOM mirror (T-075):
 - The mirror and the pointer use the same items, so an object has the same name and action for both.
 - Without WebGL, the mirror is a visible list.
 - A text that the user reads or types is a DOM layer over the 3D page, for example the library card (`Page.tsx`).
+
+Papers in front of the reader:
+
+- `PaperLayer` connects a 3D paper with the DOM text on it. Both take their place from one rectangle of the window in CSS
+  pixels, and each frame of a motion moves both. A paper has a home, for example the place of a label on its shelf.
+- The DOM is always above the canvas. While the ribbon card or the stamp is over an open book, the pages show the picture
+  of their text, and the elements are transparent.
+- `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
+- `UndoSlip` shows each removal and each problem of the view models, at one place. The line of ink on it uses the start
+  time of the removal, so it is right after a new start of the graphics card too.
+- A removed book is in the mode `crate` of its `Actor` until the slip ends. It isn't in the layout of the library then.
+- Escape closes the innermost thing first: a form or a card, then the book.
 
 Test hook:
 

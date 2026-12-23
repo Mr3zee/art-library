@@ -69,6 +69,8 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   /** The ribbon card or the stamp is over the pages, so the 3D scene must have the text. */
   const [isCardThere, setIsCardThere] = useState(false)
   const [isStampBusy, setIsStampBusy] = useState(false)
+  const canChoose = isChoosing && (isReading || !hasScene)
+  if (canChoose && !isCardThere) setIsCardThere(true)
   const isCovered = hasScene && (isCardThere || isStampBusy)
   const [isHidden, setIsHidden] = useState(false)
   const { entry, statusDraft, shelfOnlyReason } = view
@@ -193,7 +195,6 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       return
     }
     engine?.pulled.pullRibbon()
-    setIsCardThere(true)
     setIsChoosing(true)
   }
   const pages = pagesOf(book)
@@ -208,7 +209,6 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     const unit = scale || PLAIN_SCALE
     return { left: x + left * unit, top: y + top * unit, width: width * unit, height: height * unit }
   }
-  const canChoose = isChoosing && (isReading || !hasScene)
   const ribbonLeft = 0.6
   return (
     <>

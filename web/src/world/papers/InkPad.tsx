@@ -8,6 +8,8 @@ import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import { PAD_MM, PAGE_Z } from './StampTool.ts'
 
+/** The pad comes and goes in front of the cover, which can turn at the same time. */
+const HOME_Z = 700
 const PAD = { width: 25, height: 17 }
 
 /** The ink pad with the stamp. It lies on the pocket of the card while the reader writes a line. */
@@ -23,8 +25,8 @@ export function InkPad({ engine, isOpen, pocket, unit }: { engine: Engine; isOpe
     const parts = createPad(materials)
     return {
       ...parts,
-      onPlace: (offsetX, offsetY) => {
-        engine.stamp.follow(offsetX, offsetY)
+      onPlace: (offsetX, offsetY, z) => {
+        engine.stamp.follow(offsetX, offsetY, z)
       },
     }
   })
@@ -36,7 +38,7 @@ export function InkPad({ engine, isOpen, pocket, unit }: { engine: Engine; isOpe
       rect={rect}
       unit={unit}
       z={PAGE_Z}
-      home={(): ScreenPose => ({ x: x - rect.width, y: window.innerHeight + 160, scale: 1, angle: -0.2, z: PAGE_Z })}
+      home={(): ScreenPose => ({ x: x - rect.width, y: window.innerHeight + 160, scale: 1, angle: -0.2, z: HOME_Z })}
       build={build}
       onGone={() => {
         engine.stamp.waitAt(null, unit)

@@ -94,6 +94,8 @@
   overflow: auto;
   list-style: none;
   scrollbar-width: none;
+  /* One more empty line, so the card can stop on a whole line. */
+  padding: 0 0 var(--line) !important;
   line-height: var(--line);
   background: repeating-linear-gradient(
     to bottom,

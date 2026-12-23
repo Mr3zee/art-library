@@ -30,10 +30,30 @@ export function LibraryCard({ book, view: { entry, shelfOnlyReason }, model, onS
   const open = entry && !entry.isSaving ? entry : null
   const openKey = open ? (open.readId ?? 'new') : null
   const lastKey = useRef(openKey)
+  const target = open ? '.entry' : '.page-free'
+  // The card comes out of its pocket until the form, or the free line, is visible. It stops on a whole line. The sizes
+  // change while the user writes, while a line opens, and with the window.
   useLayoutEffect(() => {
-    // The last lines and the free one are the important ones.
-    if (list.current) list.current.scrollTop = list.current.scrollHeight
-  }, [])
+    const { current } = list
+    const watched = current?.querySelector(target)
+    if (!current || !watched) return
+    const show = () => {
+      const line = parseFloat(getComputedStyle(current).lineHeight)
+      const top = current.getBoundingClientRect().top - current.scrollTop
+      const { top: start, bottom: end } = watched.getBoundingClientRect()
+      const least = end - top - current.clientHeight
+      const most = start - top
+      const wanted = Math.min(most, Math.max(least, current.scrollTop))
+      current.scrollTop = Math.max(0, Math.ceil(wanted / line - 0.02) * line)
+    }
+    show()
+    const observer = new ResizeObserver(show)
+    observer.observe(current)
+    observer.observe(watched)
+    return () => {
+      observer.disconnect()
+    }
+  }, [target, openKey, lines.length])
   useEffect(() => {
     const before = lastKey.current
     lastKey.current = openKey

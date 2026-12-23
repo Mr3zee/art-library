@@ -32,6 +32,8 @@ export class StampTool {
   /** The place where the stamp waits, or `null` when it comes from outside of the window. */
   private rest: { x: number; y: number } | null = null
   private unit = 1
+  /** The depth of the paper under the stamp. */
+  private ground = PAGE_Z
   private from: Pose = { x: 0, y: 0, height: 0, tilt: 1 }
   private target: { x: number; y: number } | null = null
   private now: Pose = { x: 0, y: 0, height: 0, tilt: 1 }
@@ -84,6 +86,7 @@ export class StampTool {
   waitAt(rest: { x: number; y: number } | null, unit: number) {
     this.rest = rest
     this.unit = unit
+    if (!rest) this.ground = PAGE_Z
     if (this.target) return
     if (rest) this.show('rating', { ...rest, height: PAD_MM, tilt: 0.62 })
     else this.group.visible = false
@@ -91,7 +94,8 @@ export class StampTool {
   }
 
   /** The place of the pad moves with its paper. */
-  follow(offsetX: number, offsetY: number) {
+  follow(offsetX: number, offsetY: number, z: number) {
+    this.ground = z
     if (this.target || !this.rest) return
     this.show('rating', { x: this.rest.x + offsetX, y: this.rest.y + offsetY, height: PAD_MM, tilt: 0.62 })
   }
@@ -166,8 +170,8 @@ export class StampTool {
     if (!this.group.visible) return
     const { x, y, height, tilt } = this.now
     // The height is in millimeters of the book, and the first call tells their size in the room.
-    placeOnScreen(this.group, this.stage, x, y, PAGE_Z, this.unit)
-    placeOnScreen(this.group, this.stage, x, y, PAGE_Z + height * this.group.scale.x, this.unit)
+    placeOnScreen(this.group, this.stage, x, y, this.ground, this.unit)
+    placeOnScreen(this.group, this.stage, x, y, this.ground + height * this.group.scale.x, this.unit)
     this.group.rotation.set(tilt * 0.95, tilt * 0.42, 0)
   }
 
