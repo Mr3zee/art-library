@@ -59,7 +59,7 @@
 }
 
 .page .page-card:focus-visible,
-.page .page-back:focus-visible {
+.page .page-back:focus {
   outline: calc(var(--mm) * 0.7) solid var(--color-focus);
   outline-offset: calc(var(--mm) * 0.8);
 }
@@ -547,7 +547,8 @@
   pointer-events: none;
 }
 
-.page .page-back:focus-visible {
+/* Only the keyboard reaches the button. Safari doesn't see that when a click opened the book. */
+.page .page-back:focus {
   outline-width: calc(var(--mm) * 1.3);
 }
 
