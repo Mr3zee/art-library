@@ -15,6 +15,8 @@ dependencies {
     implementation(libs.hikari)
     implementation(libs.bundles.flyway)
     implementation(libs.grpc.netty.shaded)
+    implementation(libs.guava)
+    implementation(libs.kotlinx.serialization.json)
     implementation(libs.opentelemetry.autoconfigure)
     implementation(libs.opentelemetry.exporter.otlp)
     implementation(libs.opentelemetry.grpc)
