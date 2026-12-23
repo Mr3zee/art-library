@@ -15,7 +15,7 @@ const HELP = `Runs the browser tests of the room. Each run builds the app and us
   pnpm test:repeat <spec> [-g <title>] [--times <n>] [--browser <name>] [--workers <n>]
       Repeats tests, 10 times by default, and prints how often each test passed.
 
-Other options go to Playwright, for example: -g <title>, --project=webkit.
+Other options go to Playwright, for example: -g <title>, --project=webkit, --shard=1/3.
 Variables: SCALE_PORT (a fixed port), SCALE_URL (a server that runs already), SCALE_WORKERS (the tests at the same time),
 SCALE_FULL=1 (all sizes of the window).`
 
@@ -84,18 +84,19 @@ if (mode === 'all' && !process.env['CI'] && !process.env['HEAVY_RUN'] && existsS
   process.exit(spawnSync('/bin/sh', again, { cwd: web, stdio: 'inherit' }).status ?? 1)
 }
 
-// A list first: a wrong name of a spec fails here, and a part without tests doesn't start a server.
-const list = playwright([...options, '--list', '--reporter=json'], {}, 'pipe')
-if (list.status !== 0) {
+/** The number of tests. With `--shard`, each part has its own share. */
+function countOf(part: string, needsTests: boolean) {
+  const list = playwright([...options, '--list', '--reporter=json', ...(needsTests ? [] : ['--pass-with-no-tests'])], { SCALE_PART: part }, 'pipe')
+  if (list.status === 0) return specsOf(JSON.parse(list.output) as Suite).length
   const { errors } = JSON.parse(list.output || '{"errors":[]}') as { errors: { message?: string }[] }
   for (const { message } of errors) console.error(message)
   process.exit(list.status)
 }
-const isAlone = ({ tags }: Spec) => tags.some((tag) => tag.replace('@', '') === 'alone')
-const found = specsOf(JSON.parse(list.output) as Suite)
+// A list first: a wrong name of a spec fails here, and a part without tests doesn't start.
+countOf('', true)
 const parts = [
-  { name: 'parallel', count: found.filter((spec) => !isAlone(spec)).length, workers },
-  { name: 'alone', count: found.filter(isAlone).length, workers: mode === 'repeat' ? workers : 1 },
+  { name: 'parallel', count: countOf('parallel', false), workers },
+  { name: 'alone', count: countOf('alone', false), workers: mode === 'repeat' ? workers : 1 },
 ].filter(({ count }) => count > 0)
 
 const start = performance.now()

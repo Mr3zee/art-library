@@ -161,6 +161,9 @@ export async function expectStill(page: Page) {
 
 export const announced = (page: Page) => page.locator('[aria-live]').first()
 export const slip = (page: Page) => page.locator('.slip')
+/** Waits until a new book stands at its place. The slip stays for 8 seconds only, so a test that needs it doesn't wait for the rest of the room. */
+export const expectOnShelf = (page: Page, title: string) =>
+  page.waitForFunction((title) => window.room.books.find((book) => book.title === title)?.mode === 'shelf', title)
 export const objectOf = async (page: Page, name: string) => {
   const place = await page.evaluate((name) => window.room.object(name), name)
   if (!place) throw new Error(`${name} isn't in the view.`)

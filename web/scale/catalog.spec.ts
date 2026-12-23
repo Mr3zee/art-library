@@ -1,7 +1,7 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
 import { findPaleWords, turnLampOff } from './contrast.ts'
-import { ALONE, announced, BOOKS, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -84,8 +84,7 @@ test('the slip puts a new book back into the drawer', async ({ page }) => {
   await openDrawer(page)
   await page.keyboard.type(MATILDA)
   await word(page, CART).click()
-  await expect(item(page, 'Matilda')).toBeAttached()
-  await rest(page)
+  await expectOnShelf(page, 'Matilda')
   await slip(page).getByRole('button', { name: 'Take it back' }).click()
   await expect(item(page, 'Matilda')).toHaveCount(0)
   await expect(announced(page)).toHaveText('The book is back in the drawer.')

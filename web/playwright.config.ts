@@ -1,5 +1,5 @@
 import { defineConfig } from '@playwright/test'
-import { CARD_ARGS, SOFTWARE_ARGS } from './scripts/browserArgs.ts'
+import { CARD_ARGS, SOFTWARE_ARGS, SOFTWARE_DENSITY } from './scripts/browserArgs.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
 import { freePort, HOST } from './scripts/serveRoom.ts'
 
@@ -57,7 +57,7 @@ export default defineConfig({
       // The machine of the CI has no graphics card, so it draws with the processor. A quarter of the pixels is enough there.
       use: {
         browserName: 'chromium',
-        deviceScaleFactor: isSoftware ? 0.5 : 1,
+        deviceScaleFactor: isSoftware ? SOFTWARE_DENSITY : 1,
         ...(isSoftware ? {} : { channel: 'chromium' }),
         launchOptions: { args: isSoftware ? SOFTWARE_ARGS : CARD_ARGS },
       },

@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, type Locator, type Page } from '@playwright/test'
-import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, someBook, test } from './room.ts'
+import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, someBook, test } from './room.ts'
 
 /** A small library, and one with 2,000 books. */
 const LIBRARIES = [0, 2000] as const
@@ -111,9 +111,6 @@ const tidyUp = async (page: Page, book: { x: number; y: number }, sort: number) 
   await press(page, `tag-${String(sort)}`)
 }
 
-// The check reads the poses and no pixels, so a computer without a graphics card draws only a few of them.
-if (process.env['CI']) test.use({ deviceScaleFactor: 0.25 })
-
 // Not `ALONE`: the check reads the pose of each drawn frame, so a slow machine gives fewer samples and no false contacts.
 for (const books of LIBRARIES) {
   const size = books === 0 ? 'a small library' : `${String(books)} books`
@@ -216,8 +213,9 @@ for (const books of LIBRARIES) {
       await expectSolid(page, `the slip beside the book ${at}`, async () => {
         await book.getByRole('button', { name: /^Change the line of/ }).first().click()
         await book.getByRole('button', { name: 'Cross out' }).click()
-        await rest(page)
-        await page.locator('.slip').getByRole('button', { name: 'Take it back' }).click()
+        // The slip stays for 8 seconds only.
+        await expect(slip(page)).toHaveAttribute('data-still', 'true')
+        await slip(page).getByRole('button', { name: 'Take it back' }).click()
       })
       await expectSolid(page, `the book closes with a form ${at}`, async () => {
         await book.getByRole('button', { name: 'Write a line' }).click()
