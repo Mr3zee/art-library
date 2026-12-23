@@ -174,6 +174,46 @@ abstract class BooksApiSuite : GatewaySuite() {
     }
 
     @Test
+    fun startsOneBatchForEachKey() = test {
+        val isbns = listOf("9780140328721", "9780306406157")
+        val batch = books.startBatch(isbns, key = "first")
+        assertEquals(batch.id, books.startBatch(isbns, key = "first").id)
+        // The server doesn't compare the lists.
+        assertEquals(batch.id, books.startBatch(isbns.take(1), key = "first").id)
+        val other = books.startBatch(isbns, key = "second")
+        finish(batch)
+        finish(other)
+        assertEquals(listOf(other.id, batch.id), books.listBatches().map { it.id })
+        val summary = books.listBatches().last()
+        assertEquals(BookBatchState.FINISHED, summary.state)
+        assertEquals(2 to 0, summary.resultCount to summary.pendingCount)
+        assertEquals(batch.id, books.startBatch(isbns, key = "first").id)
+
+        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        assertEquals(emptyList(), books.listBatches())
+        assertNotEquals(batch.id, books.startBatch(isbns, key = "first").id)
+        assertError(400, ApiErrorCode.BAD_REQUEST) { books.startBatch(isbns, key = "a b") }
+    }
+
+    @Test
+    fun batchReturnsOnlyChangesAfterCursor() = test {
+        val isbns = listOf("9780306406157", "9780140328721")
+        var batch = books.startBatch(isbns)
+        val results = batch.results.associateBy { it.isbn13 }.toMutableMap()
+        // The covers come after the editions.
+        while (!batch.coversSettled) {
+            delay(50.milliseconds)
+            batch = books.getBatch(batch.id, batch.cursor)
+            for (result in batch.results) results[result.isbn13] = result
+        }
+        assertEquals(BookBatchState.FINISHED, batch.state)
+        val complete = books.getBatch(batch.id)
+        assertEquals(complete.results, isbns.map { results[it] })
+        assertEquals(emptyList(), books.getBatch(batch.id, complete.cursor).results)
+        assertEquals(complete, books.getBatch(batch.id, cursor = "unknown"))
+    }
+
+    @Test
     fun rejectsWrongBatch() = test {
         assertError(400, ApiErrorCode.INVALID_ISBN) { books.startBatch(listOf("9780140328721", "123")) }
         assertError(400, ApiErrorCode.BAD_REQUEST) { books.startBatch(emptyList()) }

@@ -92,8 +92,9 @@ internal class WatchedGateway(
         override suspend fun uploadCover(content: ByteArray, contentType: String) =
             watch { api.uploadCover(content, contentType) }
 
-        override suspend fun startBatch(isbns: List<String>) = watchVerified { api.startBatch(isbns) }
-        override suspend fun getBatch(batchId: String) = watch { api.getBatch(batchId) }
+        override suspend fun startBatch(isbns: List<String>, key: String?) = watchVerified { api.startBatch(isbns, key) }
+        override suspend fun getBatch(batchId: String, cursor: String?) = watch { api.getBatch(batchId, cursor) }
+        override suspend fun listBatches() = watch { api.listBatches() }
         override suspend fun cancelBatch(batchId: String) = watch { api.cancelBatch(batchId) }
     }
 

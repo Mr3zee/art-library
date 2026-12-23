@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.catalog.storage
 
 import io.github.mr3zee.artlibrary.catalog.core.BatchResultState
+import org.jetbrains.exposed.v1.core.Sequence
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.java.javaUUID
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
@@ -64,6 +65,7 @@ internal object IsbnBatches : Table("isbn_batch") {
     val accountId = text("account_id")
     val createdAt = timestampWithTimeZone("created_at")
     val canceled = bool("canceled")
+    val clientKey = text("client_key").nullable()
 }
 
 internal object IsbnBatchItems : Table("isbn_batch_item") {
@@ -76,6 +78,10 @@ internal object IsbnBatchItems : Table("isbn_batch_item") {
     val splits = integer("splits")
     val unanswered = bool("unanswered")
     val editionId = javaUUID("edition_id").nullable()
+    val version = long("version").databaseGenerated()
+
+    /** Set [version] to its next value in each change that a client can see. */
+    val versions = Sequence("isbn_batch_item_version")
 }
 
 internal object CoverDownloads : Table("cover_download") {

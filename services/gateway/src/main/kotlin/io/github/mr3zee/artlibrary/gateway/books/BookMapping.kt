@@ -1,9 +1,11 @@
 package io.github.mr3zee.artlibrary.gateway.books
 
+import com.google.protobuf.kotlin.toInstant
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchResult
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookBatchState
+import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
@@ -17,6 +19,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatch
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResult
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchSummary
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.domain.ManualEdition
@@ -74,14 +77,27 @@ internal fun EditionCandidate.toApi() = BookCandidate(
 
 internal fun IsbnBatch.toApi() = BookBatch(
     id = id,
-    state = when (state) {
-        IsbnBatchState.RUNNING -> BookBatchState.RUNNING
-        IsbnBatchState.FINISHED -> BookBatchState.FINISHED
-        IsbnBatchState.CANCELED -> BookBatchState.CANCELED
-        IsbnBatchState.UNSPECIFIED, is IsbnBatchState.UNRECOGNIZED -> error("The catalog returned the state $state.")
-    },
+    state = state.toApi(),
     results = results.map { it.toApi() },
+    cursor = cursor,
+    coversSettled = coversSettled,
 )
+
+internal fun IsbnBatchSummary.toApi() = BookBatchSummary(
+    id = id,
+    state = state.toApi(),
+    startedAt = startedAt.toInstant(),
+    resultCount = resultCount,
+    pendingCount = pendingCount,
+    coversSettled = coversSettled,
+)
+
+private fun IsbnBatchState.toApi(): BookBatchState = when (this) {
+    IsbnBatchState.RUNNING -> BookBatchState.RUNNING
+    IsbnBatchState.FINISHED -> BookBatchState.FINISHED
+    IsbnBatchState.CANCELED -> BookBatchState.CANCELED
+    IsbnBatchState.UNSPECIFIED, is IsbnBatchState.UNRECOGNIZED -> error("The catalog returned the state $this.")
+}
 
 private fun IsbnBatchResult.toApi() = BookBatchResult(
     isbn13 = isbn13,

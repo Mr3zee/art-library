@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
@@ -111,9 +112,11 @@ internal class MemoryBooksApi(
         }
     }
 
-    override suspend fun startBatch(isbns: List<String>): BookBatch = call { batches.start(isbns) }
+    override suspend fun startBatch(isbns: List<String>, key: String?): BookBatch = call { batches.start(isbns, key) }
 
-    override suspend fun getBatch(batchId: String): BookBatch = call { batches.get(batchId) }
+    override suspend fun getBatch(batchId: String, cursor: String?): BookBatch = call { batches.get(batchId, cursor) }
+
+    override suspend fun listBatches(): List<BookBatchSummary> = call { batches.list() }
 
     override suspend fun cancelBatch(batchId: String): BookBatch = call { batches.cancel(batchId) }
 

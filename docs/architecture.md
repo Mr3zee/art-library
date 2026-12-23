@@ -96,6 +96,12 @@ single books. The state of the job is in the database of the catalog, so the job
   each ISBN. It tries the Books API again after 6 hours.
 - An edition that doesn't have the requested ISBN isn't a result.
 - The jobs take turns, so a small job doesn't wait for the end of a large one.
+- The client can choose a random key for a job. A second start with the same key returns the same job, as long as the catalog
+  has it. So a client that lost the answer sends the same request again. The catalog doesn't compare the lists of ISBNs.
+- Each result has a version that increases with each change of its state or of its cover. The cursor of a job is the highest
+  version. A request with the last cursor gets only the results that changed after it.
+- The covers of a job are settled when no result waits and no edition of the job is in the queue for covers. A cover whose
+  download failed doesn't count.
 - A failure of Open Library never makes the result `NOT_FOUND`. After the last attempt, the catalog asks Google Books. When
   that has no edition either, the result is `UNAVAILABLE`.
 - The conversion of a downloaded cover starts only when no other image waits for the converter.
@@ -363,13 +369,19 @@ All these routes need a session.
 | `POST /books/manual` | `ManualBookRequest` | 201 `BookResponse` | 409 `COVER_NOT_FOUND` |
 | `PUT /books/manual/{editionId}` | `ManualBookRequest` | `BookResponse` | 403 `FORBIDDEN`, 404 `EDITION_NOT_FOUND`, 409 `COVER_NOT_FOUND` |
 | `POST /books/batch` | `StartBookBatchRequest` | 201 `BookBatch` | 400 `INVALID_ISBN`, 429 `TOO_MANY_REQUESTS` |
-| `GET /books/batch/{batchId}` | | `BookBatch` | 404 `NOT_FOUND` |
+| `GET /books/batch` | | `BookBatchesResponse` | |
+| `GET /books/batch/{batchId}` | Query: `cursor`, optional | `BookBatch` | 404 `NOT_FOUND` |
 | `POST /books/batch/{batchId}/cancel` | | `BookBatch` | 404 `NOT_FOUND` |
 | `POST /covers` | The bytes of the image, with its content type | 201 `BookCover` | 400 `INVALID_COVER`, 429 `TOO_MANY_REQUESTS` |
 | `GET /covers/{key}` | Query: `size` (`small`, `medium`, or `large`, default `large`) | The bytes of the image | 404 `NOT_FOUND` |
 
 - `BookBatch` has the state of a [job](#batches-of-isbns) and one result for each different ISBN. While the state is
-  `RUNNING`, a client asks for the job every 2 seconds. An edition can get its cover after it is `FOUND`.
+  `RUNNING`, a client asks for the job every 2 seconds. An edition can get its cover after it is `FOUND`. No more covers
+  come when `coversSettled` is true.
+- With `cursor` from the last answer, `BookBatch` has only the results that changed. An unknown cursor gives all results.
+- `StartBookBatchRequest.key` is optional: 1 to 64 letters, digits, underscores, and hyphens. A second request with the same
+  key returns the same job with 201.
+- `BookBatchesResponse` has the jobs of the last 24 hours without their results, newest first.
 - For `POST /books/batch`, `TOO_MANY_REQUESTS` means that too many jobs run. One wrong ISBN rejects the complete list, and
   the message has the ISBN.
 - When the connection breaks during `POST /covers`, the gateway doesn't send the incomplete image to the catalog.
@@ -699,8 +711,8 @@ Rules for the modules:
 | `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
 | `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
-| `isbn_batch` | The jobs for many ISBNs: account, time of the start, canceled or not |
-| `isbn_batch_item` | Job, position, ISBN-13, state, edition, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
+| `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
+| `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
 | `cover_download` | The editions that wait for their cover in the background, failed attempts |
 
 `federation` database:

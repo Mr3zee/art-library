@@ -13,6 +13,8 @@ import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.messageFor
+import io.github.mr3zee.artlibrary.domain.optionalText
+import io.github.mr3zee.artlibrary.domain.validateBatchKey
 import io.github.mr3zee.artlibrary.domain.validateBatchSize
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
@@ -47,8 +49,10 @@ internal class IsbnBatchService(
 ) {
     private val queues = sources.mapIndexed { index, source -> SourceQueue(source, sources.getOrNull(index + 1)?.source) }
 
-    suspend fun start(accountId: String, texts: List<String>): IsbnBatch {
+    /** @param key the same key returns the same job */
+    suspend fun start(accountId: String, texts: List<String>, key: String? = null): IsbnBatch {
         checkAccount(accountId)
+        val clientKey = optionalText(key)?.let { validateBatchKey(it).orInvalid() }
         validateBatchSize(texts.size).orInvalid()
         val isbns = texts.map { text ->
             when (val result = Isbn13.parse(text)) {
@@ -58,18 +62,28 @@ internal class IsbnBatchService(
         }.distinct()
 
         val stored = editions.findAllByIsbn(isbns)
-        val id = batches.create(accountId, isbns, stored.ids(), sources.first().source, clock.now())
+        // Before the job, so that a job never looks complete while a cover is missing.
+        covers.add(stored.values)
+        val now = clock.now()
+        val id = batches.create(accountId, clientKey, isbns, stored.ids(), sources.first().source, now, expired = now - LIFETIME)
             ?: throw CatalogException(
                 Kind.BUSY, "Too many lists of ISBNs are in progress. Try again when one of them is ready.",
             )
-        covers.add(stored.values)
         queues.first().loop.wake()
         return get(id.toString(), accountId)
     }
 
-    suspend fun get(id: String, accountId: String): IsbnBatch {
+    /** @param cursor only the results that changed after it, or `null` for all results */
+    suspend fun get(id: String, accountId: String, cursor: String? = null): IsbnBatch {
         val uuid = parseUuid(id) ?: noBatch()
-        return batches.find(uuid, accountId, after = clock.now() - LIFETIME)?.withEditions(uuid) ?: noBatch()
+        val batch = batches.find(uuid, accountId, after = clock.now() - LIFETIME) ?: noBatch()
+        return batch.withEditions(uuid, knownVersion = cursor?.toLongOrNull() ?: 0)
+    }
+
+    /** Returns the newest job first. */
+    suspend fun list(accountId: String): List<BatchSummary> {
+        checkAccount(accountId)
+        return batches.list(accountId, after = clock.now() - LIFETIME)
     }
 
     suspend fun cancel(id: String, accountId: String): IsbnBatch {
@@ -80,10 +94,11 @@ internal class IsbnBatchService(
 
     private fun noBatch(): Nothing = notFound("This list of ISBNs doesn't exist any more.")
 
-    private suspend fun StoredBatch.withEditions(id: UUID): IsbnBatch {
-        val found = editions.findAll(items.mapNotNull { it.editionId }.distinct()).associateBy { it.id }
-        val results = items.map { BatchResult(it.isbn13, it.state, found[it.editionId?.toString()]) }
-        return IsbnBatch(id.toString(), isCanceled, results)
+    private suspend fun StoredBatch.withEditions(id: UUID, knownVersion: Long): IsbnBatch {
+        val changed = items.filter { it.version > knownVersion }
+        val found = editions.findAll(changed.mapNotNull { it.editionId }.distinct()).associateBy { it.id }
+        val results = changed.map { BatchResult(it.isbn13, it.state, found[it.editionId?.toString()]) }
+        return IsbnBatch(id.toString(), state, results, cursor = items.maxOf { it.version }.toString(), areCoversSettled)
     }
 
     /** Works on the queues until the coroutine ends. */

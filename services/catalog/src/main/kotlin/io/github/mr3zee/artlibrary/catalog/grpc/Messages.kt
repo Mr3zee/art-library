@@ -1,7 +1,10 @@
 package io.github.mr3zee.artlibrary.catalog.grpc
 
+import com.google.protobuf.kotlin.toTimestamp
 import io.github.mr3zee.artlibrary.catalog.core.BatchResult
 import io.github.mr3zee.artlibrary.catalog.core.BatchResultState
+import io.github.mr3zee.artlibrary.catalog.core.BatchState
+import io.github.mr3zee.artlibrary.catalog.core.BatchSummary
 import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.Cover
 import io.github.mr3zee.artlibrary.catalog.core.Edition
@@ -12,6 +15,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResult
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchSummary
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.domain.Isbn13
@@ -57,12 +61,25 @@ internal fun Cover.toProto() = ProtoCover {
 
 internal fun IsbnBatch.toProto() = ProtoBatch {
     id = this@toProto.id
-    state = when {
-        isCanceled -> IsbnBatchState.CANCELED
-        isRunning -> IsbnBatchState.RUNNING
-        else -> IsbnBatchState.FINISHED
-    }
+    state = this@toProto.state.toProto()
     results = this@toProto.results.map { it.toProto() }
+    cursor = this@toProto.cursor
+    coversSettled = areCoversSettled
+}
+
+internal fun BatchSummary.toProto() = IsbnBatchSummary {
+    id = this@toProto.id
+    state = this@toProto.state.toProto()
+    startedAt = this@toProto.startedAt.toTimestamp()
+    resultCount = this@toProto.resultCount
+    pendingCount = this@toProto.pendingCount
+    coversSettled = areCoversSettled
+}
+
+private fun BatchState.toProto(): IsbnBatchState = when (this) {
+    BatchState.RUNNING -> IsbnBatchState.RUNNING
+    BatchState.FINISHED -> IsbnBatchState.FINISHED
+    BatchState.CANCELED -> IsbnBatchState.CANCELED
 }
 
 private fun BatchResult.toProto() = IsbnBatchResult {

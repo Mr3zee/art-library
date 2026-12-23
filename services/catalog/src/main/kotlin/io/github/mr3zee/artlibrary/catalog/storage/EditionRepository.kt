@@ -11,6 +11,7 @@ import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.inList
+import org.jetbrains.exposed.v1.core.nextLongVal
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.insertIgnore
@@ -103,8 +104,14 @@ internal class EditionRepository(private val database: ServiceDatabase) {
         stored
     }
 
+    /** The clients of the jobs with this edition see a change. */
     suspend fun setCover(editionId: String, key: String) {
-        database.write { Editions.update({ Editions.id eq UUID.fromString(editionId) }) { it[coverKey] = key } }
+        val id = UUID.fromString(editionId)
+        database.write {
+            lockIsbnBatches()
+            Editions.update({ Editions.id eq id }) { it[coverKey] = key }
+            IsbnBatchItems.update({ IsbnBatchItems.editionId eq id }) { it[version] = versions.nextLongVal() }
+        }
     }
 
     suspend fun createManual(accountId: String, data: EditionData, cover: Cover?): Edition = database.write {

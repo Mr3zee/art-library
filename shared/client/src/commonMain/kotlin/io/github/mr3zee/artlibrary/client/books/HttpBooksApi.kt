@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
+import io.github.mr3zee.artlibrary.api.books.BookBatchesResponse
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
@@ -39,10 +41,13 @@ internal class HttpBooksApi(private val http: GatewayHttp) : BooksApi {
     override suspend fun uploadCover(content: ByteArray, contentType: String): BookCover =
         http.upload("covers", ByteArrayContent(content, parseContentType(contentType)))
 
-    override suspend fun startBatch(isbns: List<String>): BookBatch =
-        http.post("books/batch") { jsonBody(StartBookBatchRequest(isbns)) }
+    override suspend fun startBatch(isbns: List<String>, key: String?): BookBatch =
+        http.post("books/batch") { jsonBody(StartBookBatchRequest(isbns, key)) }
 
-    override suspend fun getBatch(batchId: String): BookBatch = http.get("books/batch/${pathPart(batchId)}")
+    override suspend fun getBatch(batchId: String, cursor: String?): BookBatch =
+        http.get("books/batch/${pathPart(batchId)}") { parameter("cursor", cursor) }
+
+    override suspend fun listBatches(): List<BookBatchSummary> = http.get<BookBatchesResponse>("books/batch").batches
 
     override suspend fun cancelBatch(batchId: String): BookBatch = http.post("books/batch/${pathPart(batchId)}/cancel")
 }
