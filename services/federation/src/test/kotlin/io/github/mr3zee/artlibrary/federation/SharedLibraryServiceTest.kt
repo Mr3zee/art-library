@@ -78,7 +78,8 @@ class SharedLibraryServiceTest {
 
     @Test
     fun anInvisibleChangeDoesNotEndTheStream() = test {
-        val lost = FakeBook()
+        // Its rating is a part of the library, so the version of `library` changes.
+        val lost = FakeBook(reviews = listOf("Text"))
         app.catalog.missing += lost.editionId
         owner.setBooks { List(4) { largeBook() } + lost }
         val expected = library()

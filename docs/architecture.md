@@ -502,6 +502,8 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 - For a visit, the gateway holds the answer of `federation` until the stream ends with OK. `closed` can come after the header.
   Then the gateway discards everything before it.
 - When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
+- A friend on another instance uses the same routes. `federation` makes the call, checks the answer, and stores nothing of it. The browser never
+  contacts the other instance.
 - A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
 - An item without an edition in the catalog is absent from a visit. The own library shows a placeholder for it.
 - An accepted request keeps its ID: the ID of a sent request or of a letter becomes the ID of the friend.

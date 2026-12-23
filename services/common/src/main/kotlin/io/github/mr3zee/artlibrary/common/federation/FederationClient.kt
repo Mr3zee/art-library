@@ -41,7 +41,7 @@ class FederationClients internal constructor(
     private val clock: FederationClock,
 ) {
     constructor(telemetry: OpenTelemetry, extraAuthorities: List<X509Certificate> = emptyList()) : this(
-        telemetry, extraAuthorities, FederationLimits::of, MemoryBudget(FederationLimits.HELD_ANSWER_BYTES, FederationLimits.HELD_ANSWER_BYTES_OF_OWNER), FederationClock.System,
+        telemetry, extraAuthorities, FederationLimits::of, heldAnswers(), FederationClock.System,
     )
 
     private val trust = trustManager(extraAuthorities)
@@ -58,6 +58,9 @@ class FederationClients internal constructor(
             GrpcClient("${endpoint.host}:${endpoint.port}") { credentials = tls {} }
         }
 }
+
+/** The memory for the answers that the clients of one process hold. */
+internal fun heldAnswers() = MemoryBudget(FederationLimits.HELD_ANSWER_BYTES, FederationLimits.HELD_ANSWER_BYTES_OF_OWNER)
 
 /** Trusts the certificate authorities of the JDK and [extraAuthorities]. */
 internal fun trustManager(extraAuthorities: List<X509Certificate>): X509TrustManager {

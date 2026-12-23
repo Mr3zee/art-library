@@ -45,6 +45,22 @@ class LibraryAnswerMemoryTest {
         for ((name, bytes) in broken) assertNull(memoryOfLibraryAnswer(bytes), name)
     }
 
+    /** Each subdomain can be an own instance, so the share is for the registrable domain. */
+    @Test
+    fun theAnswersOfOneOwnerUseOneShare() {
+        val signer = RequestSigner(domain("a.example")) { ownKey }
+        val owners = listOf("x.evil.example", "y.evil.example", "b.example").map { name ->
+            signer.signerFor(domain(name), ownKey.publicKey).sign("/path", ByteArray(0)).owner
+        }
+        assertEquals(listOf("evil.example", "evil.example", "b.example"), owners)
+        val memory = heldAnswers()
+        assertTrue(memory.tryReserve(FederationLimits.HELD_ANSWER_BYTES_OF_OWNER, "evil.example"))
+        assertFalse(memory.tryReserve(1, "evil.example"))
+        assertTrue(memory.tryReserve(FederationLimits.HELD_ANSWER_BYTES_OF_OWNER, "b.example"))
+    }
+
+    private val ownKey = InstanceKey.generate()
+
     @Test
     fun oneOwnerHasOnlyAShare() {
         val budget = MemoryBudget(10, share = 6)
