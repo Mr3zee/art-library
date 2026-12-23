@@ -284,6 +284,10 @@ function createProbe(engine: Engine) {
       const { min, max } = hotspot.box
       return { ...toScreen((min.x + max.x) / 2, (min.y + max.y) / 2, max.z), ...boxOf(min.x, min.y, max.z, max.x - min.x, max.y - min.y) }
     },
+    /** The label of a shelf is in the hand, for example after a long press. */
+    get isLabelInHand() {
+      return engine.objects.labels.isInHand
+    },
     /** The parts of the bookcase between the uprights. */
     get bays() {
       const { bays, opening } = engine.room

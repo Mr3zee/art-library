@@ -207,6 +207,7 @@ export class Engine {
     doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening)
     labels.canMove = () => !doors.isInWay
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth, isGroup))
+    this.field.areDoorsStill = () => !doors.isTurning
     this.field.isStill = (area) => !this.travels[area].isMoving
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {

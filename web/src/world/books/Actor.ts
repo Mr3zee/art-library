@@ -118,6 +118,8 @@ const FALL_MM = 4
 export const LANE_MM = tokens['size.board-depth'] + 2
 /** A spring brings a book this near to its lane very soon, and it takes long for the rest. */
 const NEAR_LANE_MM = 6
+/** A book in the hand can swing this far in front of its lane. */
+const SWING_MM = 40
 /** A book that leaves the library goes this much further to the front. */
 export const AWAY_MM = 160
 /** The hand can swing a book this much out of its lane. */
@@ -294,7 +296,7 @@ export class Actor {
 
   /** The lane of the book, or the one where it still is on its way back to a nearer one. */
   get usedLane(): number {
-    return Math.max(this.lane, Math.ceil((this.pose.z - this.width - FRONT_MM - NEAR_LANE_MM) / LANE_MM))
+    return Math.max(this.lane, Math.ceil((this.pose.z - this.width - FRONT_MM - SWING_MM) / LANE_MM))
   }
 
   /** The book is behind the depth of its lane, where the doors turn. */
@@ -597,6 +599,11 @@ export class Actor {
   /** The book is in the front of the shelf or on its way there, together with other books. */
   get isRiding(): boolean {
     return this.ride !== null
+  }
+
+  /** The book changes its place with a group, up to its landing. */
+  get isInGroup(): boolean {
+    return this.isRiding || this.flight?.kind === 'move'
   }
 
   /** A book from the hand, from the crate, or from a drawer that isn't on its board yet. */

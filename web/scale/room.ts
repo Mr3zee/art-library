@@ -40,7 +40,6 @@ export async function open(page: Page, books = BOOKS) {
 
 /** Waits until the canvas has the size of the window and draws no frames anymore, also on a slow machine. */
 export async function rest(page: Page) {
-  await page.waitForTimeout(100)
   await page.evaluate(async () => {
     const isStill = () => {
       const canvas = document.querySelector('canvas')

@@ -12,7 +12,7 @@
     "dev": "node scripts/kotlinPackage.ts check && vite",
     "lint": "eslint . --max-warnings 0",
     "typecheck": "tsc -b",
-    "test": "node --test \"src/**/*.test.ts\"",
+    "test": "node --test \"src/**/*.test.ts\" \"headless/**/*.test.ts\"",
     "test:quick": "node scripts/scale.ts quick",
     "test:scale": "node scripts/scale.ts all",
     "test:scale:full": "SCALE_FULL=1 node scripts/scale.ts all",

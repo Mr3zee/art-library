@@ -82,6 +82,8 @@ export class BookField {
   isStill: (area: Area) => boolean = () => true
   /** The other things in front of the shelves are out of the way of a book, or of a group, that goes up to this depth. */
   isWayFree: (depth: number, isGroup: boolean) => boolean = () => true
+  /** No door turns now. A door that must open waits for the books of a group, so they don't wait for it. */
+  areDoorsStill: () => boolean = () => true
   /** The duster is on its hook, or in front of books that go up to this depth. */
   isDusterAway: (depth: number) => boolean = () => true
   /** Called when a book moved, because its shadow moved too. */
@@ -994,13 +996,13 @@ export class BookField {
     }
     const region = this.regionOf(actor.pose, actor)
     for (const other of this.actors.values()) {
-      if (other === actor || (other.mode !== 'hand' && other.mode !== 'flight') || other.isBehindLanes || other.isInside) continue
+      if (other === actor || (other.mode !== 'hand' && other.mode !== 'flight') || other.isBehindLanes || other.isInside || (other.isBehind && !other.hasLane)) continue
       // Only a book in a lane nearer to the shelf is in the way.
       if (isAlone(other) && isAlone(actor) ? other.lane >= actor.lane : other.order >= actor.order) continue
       if (isMeeting(region, this.wayOf(other))) return false
     }
     if (gate === 'crate') return ![...this.actors.values()].some((other) => other !== actor && (other.isAtCrate || other.isLeavingCrate || (other.isGiven && other.lane < actor.lane)) && isBeside(other, actor))
-    if (!this.isWayFree(0, false) || (actor.isDropping && !this.isShownWhole(actor))) return false
+    if (!(actor.isInGroup ? this.areDoorsStill() : this.isWayFree(0, false)) || (actor.isDropping && !this.isShownWhole(actor))) return false
     const { book } = actor.place
     const own = { x: actor.place.x, lean: actor.place.placed.leanDegrees * RADIANS, thickness: book.thicknessMm, height: book.heightMm }
     const [left, right]: [RowBook[], RowBook[]] = [[], []]
@@ -1012,7 +1014,7 @@ export class BookField {
   private isDrawerOpen(actor: Actor): boolean {
     const { drawerRegion: region, drawer } = actor
     if (!region || !drawer) return true
-    if (this.isCovered(drawer) || !this.isOut(drawer) || !this.isWayFree(0, false)) return false
+    if (this.isCovered(drawer) || !this.isOut(drawer) || !this.areDoorsStill()) return false
     if (actor.isStored && actor.isClear && !this.isBehindHand(actor)) return false
     return ![...this.actors.values()].some((other) => {
       if (other === actor || other === this.held) return false

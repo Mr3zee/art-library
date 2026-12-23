@@ -77,7 +77,7 @@ export async function createHeadlessRoom(books: number) {
     const view = model.getSnapshot()
     const undo = undoModel.getSnapshot()
     state = {
-      engine, view, model, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: {} as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
+      engine, view, model, settings: settingsModel.getSnapshot(), settingsModel, shelves: shelvesModel.getSnapshot(), labelActions: { edit: none, move: none } as unknown as RoomState['labelActions'], catalog: { openDrawers: isDrawerInUse ? [DRAWER] : [], cardDrawer: null, toggle: none }, undo, undoModel,
       given: undo.slip?.removed === 'BOOK' ? given : null, isReady: true, announce: none, refresh: none, focusItem: none, lastFocusedId: () => null,
     }
     engine.arrange(view)

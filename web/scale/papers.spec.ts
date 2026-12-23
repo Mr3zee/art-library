@@ -79,7 +79,7 @@ for (const isOn of [true, false]) {
     await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
     await page.keyboard.press('Delete')
     await expect(slip(page)).toContainText('The book is removed.')
-    await page.waitForTimeout(700)
+    await expect(slip(page)).toHaveAttribute('data-still', 'true')
     pale.push(...(await findPaleWords(page, 'slip')))
     await slip(page).getByRole('button', { name: 'Remove it now' }).click()
     const book = await openBook(page, 'Foundation')
@@ -305,10 +305,7 @@ test('the keyboard moves a shelf to the first and to the last place, and the typ
   for (const [way, last] of [['earlier', 'Ideas'], ['later', 'Wishlist cart']] as const) {
     const word = page.getByRole('button', { name: `Move the shelf one place ${way}` })
     await word.focus()
-    for (let step = 0; step < 4; step++) {
-      await page.keyboard.press('Enter')
-      await page.waitForTimeout(250)
-    }
+    for (let step = 0; step < 4; step++) await page.keyboard.press('Enter')
     await expect(word).toBeFocused()
     await expect(word).toHaveAttribute('aria-disabled', 'true')
     await expect(field).toHaveValue('Half a na')
@@ -389,7 +386,7 @@ test('a finger on a label scrolls, and after a long press it moves the shelf wit
   await expect(page.locator('.label-editor')).toHaveCount(0)
 
   await finger('pointerdown', from.x, from.y)
-  await page.waitForTimeout(500)
+  await page.waitForFunction(() => window.room.isLabelInHand)
   await drag()
   expect(await order()).not.toEqual(before)
   await expect(slip(page)).toContainText('The shelf Classics has another place.')

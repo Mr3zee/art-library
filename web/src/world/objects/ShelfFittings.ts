@@ -178,6 +178,11 @@ export class ShelfLabels implements Body {
     return [...(isLifted ? [label.x, label.y] : []), label.z, label.in].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
   }
 
+  /** The hand has a label. */
+  get isInHand(): boolean {
+    return this.dragged !== null
+  }
+
   /** A label is on its way in front of the boards. */
   get isInWay(): boolean {
     return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
@@ -360,6 +365,11 @@ export class CabinetDoors implements Body {
   /** A door turns in front of the shelves, or it must open before a book goes in. */
   get isInWay(): boolean {
     return [...this.cabinets.values()].some(({ open, isLeaving, isWaiting }) => (isLeaving || !isWaiting) && !open.isAtRest)
+  }
+
+  /** A door turns now. One that waits for the books doesn't stop a book that doesn't go behind it. */
+  get isTurning(): boolean {
+    return [...this.cabinets.values()].some(({ open, isWaiting }) => !isWaiting && !open.isAtRest)
   }
 
   /** Lets the doors turn that wait. */
