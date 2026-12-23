@@ -82,6 +82,7 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 - P-038: nothing appears or disappears abruptly. A resize moves the camera with an animation.
 - P-081: no control floats outside a world object.
 - P-089: a solid thing never passes through another one, at rest and in motion. Use the collision checks of the test hook.
+- P-103: an animation always plays completely. With little time, the same motion plays faster. Don't skip it, cut it, or replace it by a fade, except for reduced motion.
 - A paper is a real paper object in the room, not a panel over it.
 - Before you build a new object, write a short design note: its form, its material, its place, and its motion.
 - Check your work in a real browser with a graphics card, Firefox first, at odd window sizes, with the lamp on and off.
