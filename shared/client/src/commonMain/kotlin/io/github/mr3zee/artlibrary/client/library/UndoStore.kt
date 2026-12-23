@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.toProblem
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -22,13 +23,14 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * @property slip the last removal while the user can undo it, or `null`
- * @property problem the reason why the last removal failed. The removed object is back, unless the library didn't load.
+ * @property slip the last removal or replacement while the user can undo it, or `null`
+ * @property problem the reason why the last removal or the last undo failed. A removed object is back, unless the library didn't load.
  */
 data class UndoState(val slip: UndoSlip? = null, val problem: Problem? = null)
 
 /**
- * @property number is different for each removal
+ * @property removed what the undo brings back
+ * @property number is different for each slip
  * @property window the time from [startedAt] to the end of the slip
  */
 data class UndoSlip(
@@ -49,6 +51,8 @@ enum class RemovedKind { READ, OPINION, NOTES, BOOK, SHELF, STATUS }
  * the user removes another object or changes the library, because the positions in a later change don't count the removed
  * object. When the page closes in the window, the object stays in the library.
  *
+ * A new text that replaces an older one is different: the server gets it at once, so it isn't lost when the page closes. See [offer].
+ *
  * It lives as long as the [LibraryStore], so a removal doesn't depend on the view model that started it.
  */
 class UndoStore(
@@ -61,7 +65,10 @@ class UndoStore(
     private val mutableState = MutableStateFlow(UndoState())
     val state: StateFlow<UndoState> = mutableState.asStateFlow()
 
-    private var last: LibraryStore.HeldChange? = null
+    /** @property isFinal true: the time to undo is over. False: the user undid the change. */
+    private class Undoable(val isFinal: CompletableDeferred<Boolean>, val undo: () -> Unit)
+
+    private var last: Undoable? = null
     private var reader = 0
     private var number = 0
 
@@ -75,35 +82,70 @@ class UndoStore(
         }
     }
 
-    /** @param isRemoved looks for the object after a failure. Another device can have removed it. */
+    /**
+     * @param isRemoved looks for the object after a failure. Another device can have removed it.
+     * @param onUndo runs after the undo brought the object back
+     */
     internal fun remove(
         kind: RemovedKind,
         text: String,
         preview: (Library) -> Library,
         isRemoved: (Library) -> Boolean,
+        onUndo: () -> Unit = {},
         send: suspend LibraryApi.(Library) -> LibraryChange,
     ) {
         finish()
         val change = library.hold(preview, send)
-        last = change
-        mutableState.value = UndoState(UndoSlip(kind, text, clock.now(), window, ++number))
+        val undoable = Undoable(change.isFinal) { if (library.undo(change)) onUndo() }
+        show(undoable, kind, text)
         val reader = reader
         scope.launch {
-            withTimeoutOrNull(window) { change.isFinal.await() }
-            // At the end of the window, the user can be faster than this code.
-            change.isFinal.complete(true)
-            val isFinal = change.isFinal.await()
-            if (last === change) {
-                last = null
-                mutableState.value = state.value.copy(slip = null)
-            }
-            if (!isFinal) return@launch
+            if (!isFinal(undoable)) return@launch
             val problem = library.sendHeld(change).toProblem() ?: return@launch
             val current = library.state.value.current
             if (reader != this@UndoStore.reader || current != null && isRemoved(current)) return@launch
             val shown = if (problem.kind == ProblemKind.SIGNED_OUT) Problem(ProblemKind.REJECTED, Messages.REMOVAL_LOST) else problem
             mutableState.value = state.value.copy(problem = shown)
         }
+    }
+
+    /**
+     * Offers an undo for a change that the server has already. The window also ends with the next change of the library, so an undo never
+     * replaces a newer text.
+     *
+     * @param undo sends the old value, and returns `null` when the library has it. After a failure, the user can try again.
+     */
+    internal fun offer(kind: RemovedKind, text: String, undo: suspend () -> Problem?) {
+        finish()
+        val isFinal = library.untilNextChange()
+        val undoable = Undoable(isFinal) { isFinal.complete(false) }
+        show(undoable, kind, text)
+        val reader = reader
+        scope.launch {
+            if (isFinal(undoable)) return@launch
+            val problem = undo() ?: return@launch
+            if (reader != this@UndoStore.reader) return@launch
+            if (problem.kind != ProblemKind.NOT_FOUND) offer(kind, text, undo)
+            mutableState.value = state.value.copy(problem = problem)
+        }
+    }
+
+    private fun show(undoable: Undoable, kind: RemovedKind, text: String) {
+        last = undoable
+        mutableState.value = UndoState(UndoSlip(kind, text, clock.now(), window, ++number))
+    }
+
+    /** Waits for the end of the window or for the decision of the user, and takes the slip away. */
+    private suspend fun isFinal(undoable: Undoable): Boolean {
+        withTimeoutOrNull(window) { undoable.isFinal.await() }
+        // At the end of the window, the user can be faster than this code.
+        undoable.isFinal.complete(true)
+        val isFinal = undoable.isFinal.await()
+        if (last === undoable) {
+            last = null
+            mutableState.value = state.value.copy(slip = null)
+        }
+        return isFinal
     }
 
     /**
@@ -143,12 +185,12 @@ class UndoStore(
         return last ?: throw checkNotNull(missing)
     }
 
-    /** Brings the last removed object back. */
+    /** Brings the last removed object or the last replaced text back. */
     fun undo() {
-        last?.let(library::undo)
+        last?.undo?.invoke()
     }
 
-    /** Ends the time to undo and sends the removal now. */
+    /** Ends the time to undo. A removal goes to the server now. */
     fun finish() {
         last?.isFinal?.complete(true)
     }

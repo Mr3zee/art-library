@@ -85,6 +85,10 @@ internal fun Library.withPrivateNotes(itemId: String, notes: String?): Library =
 internal fun ReadRequest.toOpinion(): Opinion? =
     if (ratingQuarters == null && review == null) null else Opinion(ratingQuarters, review)
 
+internal fun Opinion.toRequest() = ReadRequest(date = null, ratingQuarters, review)
+
+internal fun BookRead.toRequest() = ReadRequest(date, ratingQuarters, review)
+
 private fun ReadRequest.toRead(id: String) = BookRead(id, date, ratingQuarters, review)
 
 /**
