@@ -16,6 +16,9 @@ interface Load {
   isWithoutBooks: boolean
 }
 
+/** The papers have motions of the style sheet. */
+const hasMotion = () => document.getAnimations().some(({ effect }) => effect instanceof KeyframeEffect && effect.target?.closest('.world'))
+
 /** The room is still for this number of frames before the shutter opens. */
 const STILL_FRAMES = 3
 
@@ -64,7 +67,7 @@ export function useShutter({ engine, hasScene, isShown, hasFonts, isSessionKnown
     let frames = -1
     let still = 0
     const look = () => {
-      const isStill = !hasScene || (engine !== null && !engine.motor.isMoving && engine.frames === frames)
+      const isStill = !hasScene || (engine !== null && !engine.motor.isMoving && engine.frames === frames && !hasMotion())
       still = isStill ? still + 1 : 0
       frames = engine?.frames ?? -1
       if (still < STILL_FRAMES) request = requestAnimationFrame(look)

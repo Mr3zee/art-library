@@ -57,7 +57,7 @@ function watch() {
       }
       if (!log.camera && 'room' in window) {
         log.camera = window.room.engine.rig.camera.position.toArray()
-        log.runningAtLift = document.getAnimations().flatMap(({ effect }) => (effect instanceof KeyframeEffect && effect.target?.closest('#root') ? [effect.target.className] : []))
+        log.runningAtLift = document.getAnimations().flatMap(({ effect }) => (effect instanceof KeyframeEffect && effect.target?.closest('#root') ? [`${effect.target.localName} ${effect.target.className}`] : []))
       }
     }
     return motion
