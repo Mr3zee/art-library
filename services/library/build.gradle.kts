@@ -13,4 +13,5 @@ dependencies {
     implementation(libs.bouncycastle.provider)
 
     testImplementation(testFixtures(projects.services.common))
+    testImplementation(libs.flyway.core)
 }
