@@ -161,6 +161,15 @@ abstract class FriendsApiSuite : FriendsSuite() {
         assertFriends("ann", "bob")
     }
 
+    /** The ID of a letter stays as the ID of the friend, but it was never a sent request. */
+    @Test
+    fun cancelNeedsOwnRequest() = test {
+        befriend("ann", "bob")
+        val friend = friend("bob", "ann").id
+        assertError(404, ApiErrorCode.NOT_FOUND) { person("bob") { friends.cancelRequest(friend) } }
+        assertFriends("ann", "bob")
+    }
+
     @Test
     fun requestExpiresAfterThirtyDays() = test {
         send("ann", "bob")
@@ -495,6 +504,15 @@ abstract class FriendsApiSuite : FriendsSuite() {
         person("bob") { friends.createInvite() }
         clock.advance(7.days)
         person("ann") { friends.createInvite() }
+    }
+
+    @Test
+    fun acceptRejectsKeyWithoutNewLock() = test {
+        send("ann", "bob")
+        val letter = letter("bob").id
+        assertError(409, ApiErrorCode.LOCK_CHANGED) { person("bob") { friends.acceptLetter(letter, "a".repeat(26)) } }
+        person("bob") { friends.acceptLetter(letter) }
+        assertFriends("ann", "bob")
     }
 
     @Test

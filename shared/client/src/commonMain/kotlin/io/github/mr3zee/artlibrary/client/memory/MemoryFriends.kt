@@ -42,6 +42,8 @@ internal class FriendRecord(
     var expiresAt: Instant?,
     /** The key of the other instance for this friendship. `null` for a user of this instance. */
     var keyId: String?,
+    /** The account sent the request, so [id] is the ID of a sent request. */
+    val isOwnRequest: Boolean,
 ) {
     /** The sender canceled the declined request. */
     var isCanceled = false
@@ -235,7 +237,9 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
     fun cancelRequest(accountId: String, requestId: String) {
         update()
         val record = ownRecord(accountId, requestId) ?: notFound("This request doesn't exist.")
-        if (record.isFriend) conflict(ApiErrorCode.ALREADY_FRIENDS, "${record.address.complete()} accepted your request.")
+        if (record.isFriend && record.isOwnRequest) {
+            conflict(ApiErrorCode.ALREADY_FRIENDS, "${record.address.complete()} accepted your request.")
+        }
         if (record.state != FriendshipState.SENT) notFound("This request doesn't exist.")
         end(record)
     }
@@ -247,7 +251,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         val address = record?.address ?: letter?.address ?: notFound("This letter doesn't exist.")
         if (letter?.kind == LetterKind.INVITE_USED) conflict(ApiErrorCode.CONFLICT, "This letter isn't a request.")
         val lock = if (record != null) record.newLock() else record(accountId, address)?.newLock()
-        if (lock != null && lock.offeredKeyId != confirmedKeyId) lockChanged()
+        if (lock?.offeredKeyId != confirmedKeyId) lockChanged()
         checkContact(accountId, address)
 
         if (record != null) {
@@ -260,7 +264,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
             val id = if (old?.state == FriendshipState.SENT) old.id else letter.id
             letters.remove(letter)
             records.remove(old)
-            accept(newRecord(accountId, address, FriendshipState.RECEIVED, letter.displayName, id))
+            accept(newRecord(accountId, address, FriendshipState.RECEIVED, letter.displayName, id, id == old?.id))
         }
     }
 
@@ -401,6 +405,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         start: FriendshipState,
         displayName: String,
         id: String = state.nextId("friend"),
+        isOwnRequest: Boolean = start == FriendshipState.SENT,
     ): FriendRecord {
         val now = state.clock.now()
         return FriendRecord(
@@ -413,6 +418,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
             startedAt = now,
             expiresAt = now + FriendLimits.REQUEST_LIFETIME,
             keyId = address.domain?.let(instances::keyId),
+            isOwnRequest = isOwnRequest,
         ).also { records += it }
     }
 
