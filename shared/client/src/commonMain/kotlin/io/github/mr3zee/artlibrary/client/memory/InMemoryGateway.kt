@@ -28,16 +28,16 @@ import kotlin.time.Duration
  *
  * @param seed the data at the start
  * @param signedIn signs in the account of [MemorySeed.DEMO]. [MemorySeed.EMPTY] ignores it.
- * @param delay the duration of each call
  * @param domain the domain of the instance, or `null` when only friends on this instance are possible
+ * @param delay the duration of each call
  */
 class InMemoryGateway(
     seed: MemorySeed = MemorySeed.DEMO,
     signedIn: Boolean = true,
     registrationMode: RegistrationMode = RegistrationMode.OPEN,
+    domain: String? = null,
     delay: Duration = Duration.ZERO,
     clock: Clock = Clock.System,
-    domain: String? = null,
 ) : GatewayApi {
     internal val state = MemoryState(registrationMode, clock)
     internal val memoryFriends = MemoryFriends(state, domain)

@@ -22,8 +22,8 @@ interface FriendsApi {
      * A second request to the same address changes nothing. With an [invite], it replaces the first one.
      *
      * Fails with [ApiErrorCode.INVALID_ADDRESS], [ApiErrorCode.ALREADY_FRIENDS], [ApiErrorCode.ADDRESS_BLOCKED],
-     * [ApiErrorCode.FEDERATION_NOT_ALLOWED], [ApiErrorCode.LOCK_CHANGED], or [ApiErrorCode.TOO_MANY_REQUESTS]. All of them come only from the data and
-     * the rules of the own side.
+     * [ApiErrorCode.FEDERATION_NOT_ALLOWED], [ApiErrorCode.LOCK_CHANGED], or [ApiErrorCode.TOO_MANY_REQUESTS]. All of them
+     * come only from the data and the rules of the own side.
      *
      * @param invite the secret part of an [InviteLink]. Show the address of the link to the user first.
      */
