@@ -84,6 +84,8 @@ export class LampObject implements Body {
   private eye = 1
   /** The time until the cord moves the switch. */
   private untilClick = 0
+  private lightEvery = 1
+  private lightFrames = 0
   private isOn = false
   private hasNightInks = true
   private readonly warm = new Color()
@@ -184,6 +186,11 @@ export class LampObject implements Body {
     this.onMove()
   }
 
+  /** See `Quality.lightEvery`. */
+  setLightEvery(frames: number) {
+    this.lightEvery = frames
+  }
+
   /** The shadows are old. A light that nobody sees keeps its old picture until it is visible again. */
   changeShadows() {
     for (const each of [this.key, this.moon]) if (each.intensity > 0) each.shadow.needsUpdate = true
@@ -215,6 +222,7 @@ export class LampObject implements Body {
     const isWaiting = this.untilClick > 0
     this.untilClick = Math.max(0, this.untilClick - seconds)
     const isChanging = !isWaiting && this.changeLight(seconds)
+    this.lightFrames = isChanging ? this.lightFrames + 1 : 0
     this.apply()
     this.onMove()
     return isSwinging || isPulled || isWaiting || isChanging
@@ -283,7 +291,8 @@ export class LampObject implements Body {
     bulb.emissiveIntensity = glow * tokens['light.bulb']
     const strength = halo.uniforms['uStrength']
     if (strength) strength.value = glow * tokens['light.halo']
-    materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * tokens['light.environment']), tokens['light.night'] * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye))
+    // The last frame of a change always has the right light.
+    if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * tokens['light.environment']), tokens['light.night'] * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye))
 
     const hasNightInks = light < NIGHT_INKS
     if (this.hasNightInks === hasNightInks) return

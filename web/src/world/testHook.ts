@@ -8,6 +8,7 @@ import { layOutSpine } from './books/spineLayout.ts'
 import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import { createDeskProbe } from './deskHook.ts'
 import type { Engine } from './Engine.ts'
+import { progressSums } from './first/shutter.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
 
 /** A rectangle on the screen in CSS pixels. */
@@ -77,6 +78,8 @@ function createProbe(engine: Engine) {
       return report
     },
     engine,
+    /** Each sum of the progress of the first load, from 0 to 1. */
+    progressSums,
     /** The number of the frames since the start. */
     get frames() {
       return engine.frames

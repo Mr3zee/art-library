@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
-import { ALONE, announced, open, openBook, press, rest, test } from './room.ts'
+import { readWords } from './contrast.ts'
+import { ALONE, announced, item, labelOf, open, openBook, press, rest, slip, test } from './room.ts'
 
 type Spot = 'left bay' | 'right bay' | 'cart' | 'above the shade' | 'below the shade'
 type Light = Record<Spot, number>
@@ -96,6 +97,55 @@ const shadowsOf = (page: Page) =>
     })
   })
 
+interface Surface {
+  /** The mean brightness, as light from 0 to 1. */
+  light: number
+  /** The mean difference between the strongest and the weakest channel of the screen, from 0 to 1. */
+  color: number
+}
+
+/** The first label of a shelf, the wood and the wall above it, and the spines of its bay. */
+const readSurfaces = (page: Page): Promise<Record<'label' | 'wood' | 'wall' | 'spines', Surface>> =>
+  page.evaluate(() => {
+    const { engine, books, bays, labels } = window.room
+    const { renderer, room, rig } = engine
+    let top: import('three').Object3D = engine.field.group
+    while (top.parent) top = top.parent
+    renderer.render(top, rig.camera)
+    const context = renderer.getContext()
+    const ratio = renderer.getPixelRatio()
+    const linear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
+    const read = (boxes: { left: number; right: number; top: number; bottom: number }[]) => {
+      let [light, color, count] = [0, 0, 0]
+      for (const { left, right, top, bottom } of boxes) {
+        const [width, height] = [Math.floor((right - left) * ratio), Math.floor((bottom - top) * ratio)]
+        const pixels = new Uint8Array(width * height * 4)
+        context.readPixels(Math.floor(left * ratio), Math.floor(context.drawingBufferHeight - bottom * ratio), width, height, context.RGBA, context.UNSIGNED_BYTE, pixels)
+        for (let at = 0; at < pixels.length; at += 4) {
+          const [red = 0, green = 0, blue = 0] = [...pixels.subarray(at, at + 3)].map((value) => value / 255)
+          light += 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
+          color += Math.max(red, green, blue) - Math.min(red, green, blue)
+          count++
+        }
+      }
+      return { light: light / count, color: color / count }
+    }
+    const bay = bays[0]
+    const label = labels.find(({ top, bottom }) => top > (bay?.top ?? 0) && bottom < (bay?.bottom ?? 0))
+    if (!bay || !label) throw new Error('The first bay has no label.')
+    const middle = (label.left + label.right) / 2
+    const across = (y: number, z: number, high: number) => {
+      const place = engine.project(room.bookcase.left, y, z)
+      return { left: middle - 14, right: middle + 14, top: place.y - high, bottom: place.y + high }
+    }
+    return {
+      label: read([{ left: label.left + 3, right: label.right - 3, top: label.top + 2, bottom: label.bottom - 2 }]),
+      wood: read([across(room.bookcase.top - 9, 0, 2)]),
+      wall: read([across(room.bookcase.top + 60, -262, 6)]),
+      spines: read(books.filter(({ area, left, right, top, bottom }) => area === 'bookcase' && left > bay.left - 3 && right < bay.right + 3 && top > bay.top && bottom < bay.bottom + 2).map(({ left, right, top, bottom }) => ({ left: left + 1, right: right - 1, top: top + 4, bottom: bottom - 4 }))),
+    }
+  })
+
 const pull = async (page: Page) => {
   await press(page, 'lamp')
   await page.mouse.move(400, 12)
@@ -114,6 +164,63 @@ test('the lamp lights the things below it, and the night has another light', asy
   expect(off.cart).toBeLessThan(on.cart * 0.15)
   expect(off['left bay'], 'the window is at the left').toBeGreaterThan(off['right bay'] * 1.2)
   expect(off['left bay'], 'the eye keeps some detail').toBeGreaterThan(0.015)
+})
+
+test('at night, the papers and the spines sink into the dark room and lose their colors', async ({ page }) => {
+  await open(page)
+  const on = await readSurfaces(page)
+  await pull(page)
+  await rest(page)
+  const off = await readSurfaces(page)
+  expect(off.label.light, 'a paper is brighter than wood').toBeGreaterThan(off.wood.light * 1.3)
+  expect(off.label.light, 'a paper is not a lamp').toBeLessThan(off.wall.light * 3)
+  expect(off.label.light, 'a paper is never white').toBeLessThan(0.1)
+  expect(off.spines.light, 'the spines are not brighter than the room').toBeLessThan(off.wall.light * 2)
+  expect(off.spines.light).toBeLessThan(on.spines.light * 0.35)
+  expect(off.spines.color).toBeLessThan(on.spines.color * 0.4)
+  expect(off.spines.light, 'the spines are visible').toBeGreaterThan(off.wood.light)
+})
+
+test('at night, all papers in front of the reader have the same light, and their words are readable', async ({ page }, info) => {
+  await open(page, 0)
+  await pull(page)
+  await rest(page)
+  const papers: Record<string, { contrast: number; paper: number; word: string }> = {}
+  const look = async (name: string) => {
+    const words = await readWords(page)
+    expect(words.length, name).toBeGreaterThan(0)
+    const [palest] = words.sort((a, b) => a.contrast - b.contrast)
+    papers[name] = { contrast: palest?.contrast ?? 0, word: palest?.text ?? '', paper: words.map(({ paper }) => paper).sort((a, b) => a - b)[Math.floor(words.length / 2)] ?? 0 }
+  }
+  await press(page, await labelOf(page, 'Classics'))
+  await rest(page)
+  await look('label card')
+  await page.keyboard.press('Escape')
+  await openBook(page, 'Foundation')
+  await look('book and library card')
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog', { name: 'Foundation' })).toHaveCount(0)
+  await rest(page)
+  await press(page, 'drawer-2')
+  await expect(page.locator('.catalog-card:not([inert])')).toHaveAttribute('data-still', 'true')
+  await rest(page)
+  await look('card of the catalog')
+  await press(page, 'drawer-2')
+  await expect(page.locator('.catalog-card')).toHaveCount(0)
+  await rest(page)
+  await item(page, 'Neuromancer').focus()
+  await page.keyboard.press('Space')
+  await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
+  await page.keyboard.press('Delete')
+  await expect(slip(page)).toContainText('The book is removed.')
+  await rest(page)
+  await look('slip')
+  await info.attach('papers', { body: JSON.stringify(papers, null, 1), contentType: 'application/json' })
+  for (const [name, { contrast, paper }] of Object.entries(papers)) {
+    expect(contrast, name).toBeGreaterThanOrEqual(4.5)
+    expect(paper, name).toBeGreaterThan(0.17)
+    expect(paper, name).toBeLessThan(0.32)
+  }
 })
 
 test('each light has its own shadows, and they go away with it', async ({ page }) => {

@@ -21,18 +21,25 @@ const FAST_LOAD_MS = 300
  */
 export function createProgress(show: (share: number) => void) {
   const reached = new Set<Stage>()
+  const sums: number[] = []
+  const add = (share: number) => {
+    sums.push(share)
+    show(share)
+  }
   let isDone = false
   return {
+    /** All sums so far, for the tests. */
+    sums: sums as readonly number[],
     reach: (stage: Stage) => {
       if (isDone || reached.has(stage)) return
       reached.add(stage)
-      show([...reached].reduce((sum, each) => sum + STAGES[each], 0) / 100)
+      add([...reached].reduce((sum, each) => sum + STAGES[each], 0) / 100)
     },
     /** The room can open. A stage that didn't come isn't necessary, for example the books of a reader who isn't signed in. */
     finish: () => {
       if (isDone) return
       isDone = true
-      show(1)
+      add(1)
     },
   }
 }

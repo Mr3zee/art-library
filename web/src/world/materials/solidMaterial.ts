@@ -61,7 +61,7 @@ const clip = /* glsl */ `
 const discardOutside = 'if (vHeight < uRange.x || vHeight > uRange.y) discard;'
 
 /** The part of the real light on a page with the lamp off. It keeps the shadows, and the rest is `light.night-page`. */
-const LIT_AT_NIGHT = '0.3'
+const LIT_AT_NIGHT = '0.15'
 
 /**
  * The text comes after the light, with the colors of the screen, as the browser draws the layer over the canvas. So the
