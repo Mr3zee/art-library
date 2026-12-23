@@ -14,6 +14,9 @@ import kotlinx.coroutines.sync.withLock
 interface AttemptLimiter {
     /** Counts one attempt. Returns `null`, and counts nothing, when a limit is reached. */
     suspend fun start(userName: String, source: RequestSource): Attempt?
+
+    /** Gives [source] an own count for [userName]. Call it only when the user proved to be the owner of the account. */
+    suspend fun remember(userName: String, source: RequestSource)
 }
 
 /** An attempt without a call of one of the functions counts as a failure and as a success. */
@@ -46,7 +49,7 @@ data class SourceLimit(val address: AttemptLimit, val site: AttemptLimit) {
  * @property requests all attempts of a source, also the successful ones. Each one costs a hash.
  * @property successes `null` for no limit
  * @property remembersSources After a success, the source gets an own count for this user name. So the wrong passwords of a
- *   stranger don't block a user at the places of the last sign-ins.
+ *   stranger don't block a user at the usual places.
  */
 data class AttemptLimits(
     val userName: AttemptLimit = AttemptLimit(10, 15.minutes),
@@ -87,7 +90,7 @@ class InMemoryAttemptLimiter(
     private val successes = limits.successes?.let(::SourceCounts)
     private val sources = listOfNotNull(requests, failures, successes)
 
-    /** The addresses of the last sign-ins for each user name. In both maps, the oldest one is first. */
+    /** The last addresses of each user name. In both maps, the oldest one is first. */
     private val lastSources = LinkedHashMap<String, LinkedHashMap<String, TimeMark>>()
 
     /** The number of keys in all counts, and of remembered sources. */
@@ -112,7 +115,9 @@ class InMemoryAttemptLimiter(
         return mark.elapsedNow() < REMEMBERED_TIME
     }
 
-    private fun remember(userName: String, source: RequestSource) {
+    override suspend fun remember(userName: String, source: RequestSource) = mutex.withLock { addSource(userName, source) }
+
+    private fun addSource(userName: String, source: RequestSource) {
         // All requests without a source share this one, so it says nothing about the user.
         if (!limits.remembersSources || source == RequestSource.UNKNOWN) return
         val addresses = lastSources.remove(userName) ?: LinkedHashMap()
@@ -137,7 +142,7 @@ class InMemoryAttemptLimiter(
         override suspend fun succeeded() = end {
             names.removeAll(key)
             failures.remove(source, mark)
-            remember(userName, source)
+            addSource(userName, source)
         }
 
         override suspend fun failed() = end { successes?.remove(source, mark) }

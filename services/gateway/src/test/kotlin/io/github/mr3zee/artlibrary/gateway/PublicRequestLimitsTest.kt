@@ -2,7 +2,19 @@ package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.common.RequestSource
+import io.github.mr3zee.artlibrary.library.v1.AccountRole
+import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
+import io.github.mr3zee.artlibrary.library.v1.AuthenticateResponse
+import io.github.mr3zee.artlibrary.library.v1.EndSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.EndSessionResponse
+import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
+import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
+import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.ktor.client.HttpClient
+import io.ktor.client.request.get
+import io.ktor.client.request.post
 import io.ktor.client.request.request
+import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.async
@@ -95,6 +107,49 @@ class PublicRequestLimitsTest {
             limits.session("token $it")
         }
         assertEquals(30, limits.size)
+    }
+
+    /** A stranger at the same address uses up the limit all the time. */
+    @Test
+    fun strangerDoesNotStopTheSignOut() {
+        val ended = mutableListOf<String>()
+        val accounts = object : FakeSessions() {
+            override suspend fun authenticate(message: AuthenticateRequest) = AuthenticateResponse {
+                account = testAccount(AccountRole.MEMBER)
+                sessionToken = TOKEN
+            }
+
+            override suspend fun register(message: RegisterRequest) = RegisterResponse {
+                account = testAccount(AccountRole.MEMBER)
+                sessionToken = TOKEN
+            }
+
+            override suspend fun endSession(message: EndSessionRequest): EndSessionResponse {
+                ended += message.sessionToken
+                return EndSessionResponse {}
+            }
+        }
+        val starts = listOf<suspend HttpClient.() -> HttpResponse>(
+            { get("/api/v1/auth/me") { signedIn() } },
+            { post("/api/v1/auth/login") { json("""{"userName":"ann","password":"correct horse"}""") } },
+            { post("/api/v1/auth/register") { json("""{"userName":"ann","password":"correct horse","displayName":"Ann"}""") } },
+        )
+        for (start in starts) {
+            val limits = PublicRequestLimits(burst = 1, perSecond = 0)
+            ended.clear()
+            testGateway(accounts = accounts, publicRequests = limits) {
+                assertEquals(2, client.start().status.value / 100)
+                while (limits.tryAcquire(RequestSource.UNKNOWN)) continue
+                assertEquals(HttpStatusCode.OK, client.get("/api/v1/auth/me") { signedIn() }.status)
+                assertEquals(HttpStatusCode.NoContent, client.post("/api/v1/auth/logout") { signedIn() }.status)
+                assertEquals(listOf(TOKEN), ended)
+                // The session is over, so its token has no right any more.
+                assertEquals(HttpStatusCode.TooManyRequests, client.post("/api/v1/auth/logout") { signedIn() }.status)
+                assertEquals(HttpStatusCode.TooManyRequests, client.get("/api/v1/auth/me") { signedIn() }.status)
+                assertEquals(HttpStatusCode.TooManyRequests, client.post("/api/v1/auth/logout").status)
+                assertEquals(listOf(TOKEN), ended)
+            }
+        }
     }
 
     /** Each route without a session must have the limit. The health routes have none, so that a flood can't restart the gateway. */

@@ -52,35 +52,38 @@ internal class PublicRequestLimits(
      * It also works when another user of the same address reached the limit.
      */
     suspend fun <T> limitUnknownSession(source: RequestSource, token: String, resolve: suspend () -> T): T {
-        val key = Base64.encode(MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray()))
-        val isCounted = !isValid(key)
+        val isCounted = !isRemembered(token)
         if (isCounted && !tryAcquire(source)) throw tooManyRequests()
         val result = try {
             resolve()
         } catch (e: ApiException) {
             if (e.status == HttpStatusCode.Unauthorized) {
-                forget(key)
+                forget(token)
                 if (!isCounted) tryAcquire(source)
             } else if (isCounted) giveBack(source)
             throw e
         }
-        remember(key)
+        remember(token)
         if (isCounted) giveBack(source)
         return result
     }
 
     @Synchronized
-    private fun isValid(key: String) = validSessions[key] != null
+    fun isRemembered(token: String): Boolean = validSessions[hash(token)] != null
 
+    /** Call it only for a token that `library` just accepted or made. */
     @Synchronized
-    private fun remember(key: String) {
-        validSessions[key] = Unit
+    fun remember(token: String) {
+        validSessions[hash(token)] = Unit
     }
 
     @Synchronized
-    private fun forget(key: String) {
-        validSessions.remove(key)
+    fun forget(token: String) {
+        validSessions.remove(hash(token))
     }
+
+    private fun hash(token: String): String =
+        Base64.encode(MessageDigest.getInstance("SHA-256").digest(token.encodeToByteArray()))
 
     @Synchronized
     private fun giveBack(source: RequestSource) {

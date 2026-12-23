@@ -485,6 +485,40 @@ class AccountServiceTest {
     }
 
     @Test
+    fun registrationRemembersItsSource() = test(limits = AttemptLimits()) {
+        register("ann", from = "home")
+        repeat(10) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "stranger") } }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "hotel") }
+        signIn("ann", from = "home")
+    }
+
+    @Test
+    fun useOfSessionRemembersItsSource() = test(limits = AttemptLimits()) {
+        val token = register("ann", from = "home").sessionToken
+        suspend fun block() {
+            repeat(10) { assertStatus(GrpcStatusCode.UNAUTHENTICATED) { signIn("ann", "x", from = "stranger") } }
+            assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "stranger") }
+        }
+        clock.advance(29.days)
+        resolve(token, from = "home")
+        // The session gets no new end, so this use changes nothing.
+        resolve(token, from = "cafe")
+        clock.advance(29.days)
+        block()
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "cafe") }
+        signIn("ann", from = "home")
+        // A wrong token remembers nothing.
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve("wrong", from = "hotel") }
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "hotel") }
+
+        // Without a use, the source goes away together with the session.
+        clock.advance(30.days)
+        assertStatus(GrpcStatusCode.UNAUTHENTICATED) { resolve(token, from = "home") }
+        block()
+        assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { signIn("ann", from = "home") }
+    }
+
+    @Test
     fun brokenAttemptsDoNotCount() = test(limits = AttemptLimits(userName = AttemptLimit(3, 15.minutes))) {
         register("ann", from = "home")
         execute("ALTER TABLE session RENAME TO session_away")

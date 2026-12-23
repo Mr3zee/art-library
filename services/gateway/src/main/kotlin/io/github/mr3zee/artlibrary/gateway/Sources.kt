@@ -21,6 +21,9 @@ private class CallSource(val result: TrustedProxies.Result, val check: ProxyChec
 
 private val sourceKey = AttributeKey<CallSource>("RequestSource")
 
+/** The source of the request, for limits only. */
+internal val ApplicationCall.source: RequestSource get() = attributes[sourceKey].result.source
+
 /** The source of a request that has a password, for limits only. Reports a proxy that doesn't name its clients. */
 internal fun ApplicationCall.passwordSource(): RequestSource {
     val source = attributes[sourceKey]
@@ -33,6 +36,15 @@ internal fun ApplicationCall.limitPublicRequest() {
     val source = attributes[sourceKey]
     if (!source.limits.tryAcquire(source.result.source)) throw tooManyRequests()
 }
+
+/** [limitPublicRequest] for the sign-out. A stranger at the same address must not stop a user from ending the session [token]. */
+internal fun ApplicationCall.limitSignOut(token: String?) {
+    if (token == null || !attributes[sourceKey].limits.isRemembered(token)) limitPublicRequest()
+}
+
+internal fun ApplicationCall.rememberSession(token: String) = attributes[sourceKey].limits.remember(token)
+
+internal fun ApplicationCall.forgetSession(token: String) = attributes[sourceKey].limits.forget(token)
 
 /** Runs [resolve] for the session [token]. Counts an unknown token, because each one costs a transaction. */
 internal suspend fun <T> ApplicationCall.limitUnknownSession(token: String, resolve: suspend () -> T): T {
@@ -67,7 +79,7 @@ internal class ProxyCheck(private val proxies: TrustedProxies, time: TimeSource 
     fun reportUnknownProxy(peer: InetAddress) {
         if (peer in proxies || PRIVATE_NETWORKS.none { peer in it } || !unknownProxy.isDue()) return
         log.error(
-            "A request from a private address has the header X-Forwarded-For, but GATEWAY_TRUSTED_PROXIES doesn't have this " +
+            "Unknown proxy? A request from a private address has the header X-Forwarded-For, but GATEWAY_TRUSTED_PROXIES doesn't have this " +
                 "address. If it is your reverse proxy, add it. Until then, all users behind it share one limit, and one stranger " +
                 "can block the sign-in of all of them.",
         )
@@ -76,7 +88,7 @@ internal class ProxyCheck(private val proxies: TrustedProxies, time: TimeSource 
     fun reportMissingClient() {
         if (!missingClient.isDue()) return
         log.error(
-            "A proxy in GATEWAY_TRUSTED_PROXIES sent a request with a password, but no valid address of its client in " +
+            "Proxy without the address of its client: a proxy in GATEWAY_TRUSTED_PROXIES sent a request with a password, but no valid address of its client in " +
                 "X-Forwarded-For. Set this header in the proxy, with an address and without a port. Until then, all users behind " +
                 "it share one limit, and one stranger can block the sign-in of all of them.",
         )

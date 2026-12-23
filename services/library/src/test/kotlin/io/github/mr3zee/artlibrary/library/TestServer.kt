@@ -84,7 +84,10 @@ class TestServer(
             from?.let { source = testSource(it) }
         })
 
-    suspend fun resolve(token: String) = accounts.resolveSession(ResolveSessionRequest { sessionToken = token }).account
+    suspend fun resolve(token: String, from: String? = null) = accounts.resolveSession(ResolveSessionRequest {
+        sessionToken = token
+        from?.let { source = testSource(it) }
+    }).account
 
     fun execute(sql: String) {
         connect { it.createStatement().use { statement -> statement.execute(sql) } }

@@ -342,12 +342,13 @@ The gateway finds the source of each request, for the limits only:
   it on from a stranger.
 - A trusted network has at least the prefix `/8` for IPv4 and `/16` for IPv6. So a mistake can't trust all addresses.
 - The log has an error every 10 minutes while requests show a wrong setup: a private address that isn't trusted sends
-  `X-Forwarded-For`, or a trusted proxy sends a request with a password without a valid address.
+  `X-Forwarded-For` (`Unknown proxy?`), or a trusted proxy sends a request with a password without a valid address (`Proxy without
+  the address of its client`).
 - An IPv4 address counts as one source. An IPv6 address counts as its network with 64 bits, and the network with 48 bits has an
   own limit. The federation port uses the same rule. An IPv4 address inside IPv6 counts as
   IPv4, also with the prefix `64:ff9b::/96` of NAT64.
 - A source never appears in a log, a trace, or a metric, and no service writes it to a database. `library` keeps it in memory
-  for at most 1 day, and the sources of the last sign-ins of a user name for 30 days.
+  for at most 1 day, and the last sources of a user name for 30 days.
 
 ### Attempt limits
 
@@ -364,9 +365,14 @@ the password, and registration have separate counts.
 | All attempts of the instance | 600 in 1 minute | The same |
 
 - An IPv6 network with 48 bits has 5 times the limit of a source.
-- `library` remembers the last 5 sources with a successful sign-in for each user name, for 30 days. So wrong passwords of a
-  stranger don't lock a user out at these places. The other limits still apply. A restart deletes the list, and in a new place the
-  user has the limit for all sources.
+- `library` remembers the last 5 sources of each user name for 30 days after the last use: a registration, a sign-in, or the use of
+  a session. A use counts when `library` stores a new end of the session, so at most every 5 minutes. At a remembered source, wrong
+  passwords of a stranger don't lock the user out. The other limits still apply.
+- A source isn't remembered in these cases, and then the user has the limit for all sources:
+  - The place is new.
+  - The user didn't use the app at this place for 30 days. A session that ends by itself is always such a case, because it ends after
+    the same time.
+  - `library` restarted, and the user didn't use a session at this place since then.
 - A user with the same source as another one can find out that this source is remembered. Everybody else gets the same answers as
   without it.
 - A success isn't a failure of the source. But it doesn't delete the other failures, because a stranger can have an own account.
@@ -394,8 +400,8 @@ second. An IPv6 network with 48 bits has 5 times as many. The answer is the same
 
 - 300 requests are two pages with 150 covers whose session ended.
 - The gateway keeps the hashes of 10,000 tokens that were valid at their last use. They only skip the limit, and `library` still checks
-  each request. So a stranger at the same address doesn't stop a user who is signed in. After a restart, this needs one successful
-  request.
+  each request. So a stranger at the same address doesn't stop a user who is signed in, also not from signing out. A sign-in and a
+  registration add the hash, and a sign-out deletes it. After a restart of the gateway, this needs one successful request.
 
 ### Library
 

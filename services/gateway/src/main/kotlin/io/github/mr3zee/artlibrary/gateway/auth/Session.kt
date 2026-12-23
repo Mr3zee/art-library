@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.limitUnknownSession
+import io.github.mr3zee.artlibrary.gateway.source
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -88,7 +89,14 @@ private suspend fun ApplicationCall.resolveSession(accounts: AccountService, tok
         )
     }
     val response = limitUnknownSession(token) {
-        grpcCall { accounts.resolveSession(ResolveSessionRequest { sessionToken = token }) }
+        grpcCall {
+            accounts.resolveSession(
+                ResolveSessionRequest {
+                    sessionToken = token
+                    source = this@resolveSession.source.toProto()
+                },
+            )
+        }
     }
     return Session(token, response.account.toApi())
 }

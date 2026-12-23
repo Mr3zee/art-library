@@ -16,11 +16,14 @@ import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
 import io.github.mr3zee.artlibrary.domain.validatePassword
 import io.github.mr3zee.artlibrary.domain.validateUserName
+import io.github.mr3zee.artlibrary.gateway.forgetSession
 import io.github.mr3zee.artlibrary.gateway.grpcCall
 import io.github.mr3zee.artlibrary.gateway.limitPublicRequest
+import io.github.mr3zee.artlibrary.gateway.limitSignOut
 import io.github.mr3zee.artlibrary.gateway.orBadRequest
 import io.github.mr3zee.artlibrary.gateway.passwordSource
 import io.github.mr3zee.artlibrary.gateway.receiveJson
+import io.github.mr3zee.artlibrary.gateway.rememberSession
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateInviteRequest
@@ -67,6 +70,7 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
                 GrpcStatusCode.ALREADY_EXISTS to ApiErrorCode.USER_NAME_TAKEN,
             )
             val response = grpcCall(codes) { accounts.register(message) }
+            call.rememberSession(response.sessionToken)
             cookie.set(call, response.sessionToken)
             call.respond(HttpStatusCode.Created, response.account.toApi())
         }
@@ -83,13 +87,16 @@ internal fun Route.authRoutes(accounts: AccountService, cookie: SessionCookie) {
                     },
                 )
             }
+            call.rememberSession(response.sessionToken)
             cookie.set(call, response.sessionToken)
             call.respond(response.account.toApi())
         }
         post("/logout") {
-            call.limitPublicRequest()
-            cookie.read(call)?.let { token ->
+            val token = cookie.read(call)
+            call.limitSignOut(token)
+            if (token != null) {
                 grpcCall { accounts.endSession(EndSessionRequest { sessionToken = token }) }
+                call.forgetSession(token)
             }
             if (cookie.isIn(call)) {
                 cookie.delete(call)
@@ -155,7 +162,7 @@ private fun RegisterRequest.toProto(requestSource: RequestSource): ProtoRegister
     }
 }
 
-private fun RequestSource.toProto(): ProtoRequestSource {
+internal fun RequestSource.toProto(): ProtoRequestSource {
     val from = this
     return ProtoRequestSource {
         address = from.address

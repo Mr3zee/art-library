@@ -236,9 +236,10 @@ bits. Some providers put many customers into one such network, and these custome
 | Attack | What it needs | Answer |
 |---|---|---|
 | Block the sign-in and the registration of all users | For 1 minute: 20 IPv4 addresses, or 4 IPv6 networks with 48 bits. For a longer time: 300 addresses or 60 networks, because of the limit of failures in 15 minutes. One provider has thousands of such networks. | A block of the networks in the firewall, or a limit in the proxy. Existing sessions continue. |
-| Block the sign-in of one known user | 10 wrong passwords in 15 minutes, from any source | The user can still sign in from the places of the last 5 sign-ins. Existing sessions continue. After a restart and in a new place, the block works (D-054). |
+| Block the sign-in of one known user | 10 wrong passwords in 15 minutes, from any source | The user can still sign in from the last 5 places where the app was in use in the last 30 days. Existing sessions continue. The block works in a new place, after 30 days without a use, so also after a session ended by itself, and after a restart until the next use of a session (D-054). |
 | Create many accounts in the mode `open` | 20 accounts in 1 day for each address | The mode `invite` |
 | Many requests without a password | Many sources | 5 requests in 1 second for each source. A block in the firewall. |
+| Delay the load of the instance document by a friend's instance | Five IPv6 networks with 64 bits in the same network with 48 bits as this instance. They use up its limit of 25 requests in 1 second. | A block of the networks in the firewall. |
 
 Caddy uses the network of the host. With a published port of Docker, an IPv6 client can get the address of the bridge as
 its source, and then all these clients share one limit. With the complete Docker network in `GATEWAY_TRUSTED_PROXIES`, such a client

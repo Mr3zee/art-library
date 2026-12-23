@@ -80,6 +80,7 @@ class Accounts(
         val display = validateDisplayName(displayName).orInvalid()
         val codeHash = optionalText(inviteCode)?.let(Secrets::hash)
         return registrationLimiter.attempt(name, source) { createAccount(name, password, display, codeHash) }
+            .also { signInLimiter.remember(name, source) }
     }
 
     private suspend fun createAccount(name: String, password: String, displayName: String, codeHash: ByteArray?): SignedIn {
@@ -233,21 +234,28 @@ class Accounts(
     private fun wrongCredentials(): Nothing =
         fail(ErrorKind.UNAUTHENTICATED, "The user name or the password is wrong.")
 
-    suspend fun resolveSession(token: String): Account = database.write {
+    /** Remembers [source] when it stores a new end of the session, so at most every 5 minutes for each session. */
+    suspend fun resolveSession(token: String, source: RequestSource): Account {
+        val (account, isRenewed) = findSession(token)
+        if (isRenewed) signInLimiter.remember(account.userName, source)
+        return account
+    }
+
+    private suspend fun findSession(token: String): Pair<Account, Boolean> = database.write {
         val now = clock.now()
         val tokenHash = Secrets.hash(token)
         val session = SessionTable.selectAll()
             .where { (SessionTable.tokenHash eq tokenHash) and (SessionTable.expiresAt greater now.toSql()) }
             .singleOrNull() ?: noSession()
         val newExpiry = now + SESSION_LIFETIME
-        if (newExpiry - session[SessionTable.expiresAt].toKotlin() > SESSION_RENEWAL_STEP) {
+        val isRenewed = newExpiry - session[SessionTable.expiresAt].toKotlin() > SESSION_RENEWAL_STEP &&
             renewSession(tokenHash, newExpiry)
-        }
-        AccountTable.selectAll().where { AccountTable.id eq session[SessionTable.accountId] }.single().toAccount()
+        val account = AccountTable.selectAll().where { AccountTable.id eq session[SessionTable.accountId] }.single()
+        account.toAccount() to isRenewed
     }
 
     /** A page sends many requests at the same time. One of them renews the session, and the others don't wait. */
-    private fun renewSession(tokenHash: ByteArray, newExpiry: Instant) {
+    private fun renewSession(tokenHash: ByteArray, newExpiry: Instant): Boolean {
         val rowIsFree = !SessionTable.selectAll()
             .where {
                 (SessionTable.tokenHash eq tokenHash) and
@@ -255,8 +263,8 @@ class Accounts(
             }
             .forUpdate(ForUpdateOption.PostgreSQL.ForUpdate(ForUpdateOption.PostgreSQL.MODE.SKIP_LOCKED))
             .empty()
-        if (!rowIsFree) return
-        SessionTable.update({ SessionTable.tokenHash eq tokenHash }) { it[expiresAt] = newExpiry.toSql() }
+        if (rowIsFree) SessionTable.update({ SessionTable.tokenHash eq tokenHash }) { it[expiresAt] = newExpiry.toSql() }
+        return rowIsFree
     }
 
     suspend fun endSession(token: String) {

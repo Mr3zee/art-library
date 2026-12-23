@@ -179,7 +179,9 @@ container.
 
 The gateway limits sign-ins for each source address. Behind a reverse proxy, all requests come from the address of the proxy.
 So **set `GATEWAY_TRUSTED_PROXIES` when you use a proxy**. Without it, all users share one limit, and one stranger can block the
-sign-in of all of them with 2 wrong passwords in 1 minute. The log of the gateway then has an error every 10 minutes.
+sign-in of all of them with 2 wrong passwords in 1 minute. The log of the gateway then has the error
+`Unknown proxy?` every 10 minutes. Without a proxy, you can ignore this error: a client in your network sent the header
+`X-Forwarded-For`.
 
 | Setup | `GATEWAY_TRUSTED_PROXIES` |
 |---|---|

@@ -21,6 +21,8 @@ import io.github.mr3zee.artlibrary.library.v1.ChangePasswordResponse
 import io.github.mr3zee.artlibrary.library.v1.RegisterRequest
 import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.RequestSource
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.ResolveSessionResponse
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.http.encodeURLParameter
 import java.net.InetAddress
@@ -48,6 +50,11 @@ class SourcesTest {
 
         private fun add(source: RequestSource) {
             sources += source.address to source.site
+        }
+
+        override suspend fun resolveSession(message: ResolveSessionRequest): ResolveSessionResponse {
+            add(message.source)
+            return super.resolveSession(message)
         }
 
         override suspend fun register(message: RegisterRequest): RegisterResponse {
@@ -94,7 +101,8 @@ class SourcesTest {
                 }
             }
         }
-        assertEquals(3, accounts.sources.size)
+        // The change of the password also checks the session.
+        assertEquals(4, accounts.sources.size)
         return accounts.sources.toSet()
     }
 

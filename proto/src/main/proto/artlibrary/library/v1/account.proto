@@ -44,6 +44,9 @@ service AccountService {
 
   // Checks the password and starts a session.
   //
+  // The service remembers the last 5 sources of each user name for 30 days in memory: the sources of a registration, of a
+  // sign-in, and of the use of a session. Each remembered source has an own limit for this user name.
+  //
   // Errors:
   // - RESOURCE_EXHAUSTED: too many attempts, also for an unknown user name. The limits are for one user name, for one
   //   source, and for the instance. The description is the same for each limit.
@@ -54,7 +57,8 @@ service AccountService {
   // Returns the account of a session and extends the session to 30 days after this call.
   //
   // The service stores the new end only when it is more than 5 minutes after the stored end. So a session can
-  // end up to 5 minutes earlier than 30 days after its last use.
+  // end up to 5 minutes earlier than 30 days after its last use. When it stores the new end, it also remembers `source` for
+  // the user name, see Authenticate.
   //
   // Errors:
   // - UNAUTHENTICATED: no session has the token, or the session ended.
@@ -175,6 +179,7 @@ message AuthenticateResponse {
 
 message ResolveSessionRequest {
   string session_token = 1;
+  RequestSource source = 2;
 }
 
 message ResolveSessionResponse {

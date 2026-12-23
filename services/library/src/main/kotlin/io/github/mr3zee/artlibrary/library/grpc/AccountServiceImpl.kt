@@ -74,7 +74,10 @@ internal class AccountServiceImpl(private val accounts: Accounts) : AccountServi
     }
 
     override suspend fun resolveSession(message: ResolveSessionRequest): ResolveSessionResponse = answer {
-        val resolved = accounts.resolveSession(message.sessionToken)
+        val resolved = accounts.resolveSession(
+            token = message.sessionToken,
+            source = if (message.presence.hasSource) message.source.toSource() else RequestSource.UNKNOWN,
+        )
         ResolveSessionResponse { account = resolved.toProto() }
     }
 
