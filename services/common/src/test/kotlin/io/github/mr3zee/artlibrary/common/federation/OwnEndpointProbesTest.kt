@@ -31,8 +31,7 @@ class OwnEndpointProbesTest {
     @Test
     fun obeysTheRulesForAddresses() = runBlocking {
         fun state(isPrivateAllowed: Boolean, vararg addresses: String) = runBlocking {
-            val allowed = if (isPrivateAllowed) setOf(AddressKind.PRIVATE, AddressKind.SHARED) else emptySet()
-            probes(EndpointResolver(allowed, null) { addresses.map(InetAddress::getByName) }).address(OwnHost.DOCUMENT)
+            probes(EndpointResolver.forSelfTest(isPrivateAllowed) { addresses.map(InetAddress::getByName) }).address(OwnHost.DOCUMENT)
         }
         assertEquals(AddressState.PUBLIC, state(false, "8.8.8.8"))
         assertEquals(AddressState.NONE, state(false))

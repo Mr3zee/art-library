@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.DatabaseConfig
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
+import io.github.mr3zee.artlibrary.common.federation.EndpointResolver
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.federation.Network
@@ -146,11 +147,16 @@ class SelfTestTest {
     @Test
     fun hasOnlyTheTargetOfTheConfiguration() {
         val config = FederationConfig(GrpcServiceConfig("127.0.0.1", 0, DatabaseConfig("unused", "unused", "unused")), domain = "a.example")
-        val network = PublicNetwork(config, setOf(domain("a.example"), domain("books.a.example")), OpenTelemetry.noop())
-        fun create(own: String, host: String) = network.createProbes(
+        val hosts = setOf(domain("a.example"), domain("books.a.example"))
+        val allowsPrivate = mutableListOf<Boolean>()
+        fun create(own: String, host: String, isPrivate: Boolean = false) = PublicNetwork(
+            config.copy(allowsPrivateAddresses = isPrivate), hosts, OpenTelemetry.noop(),
+        ) { allowed -> EndpointResolver.forSelfTest(allowed).also { allowsPrivate += allowed } }.createProbes(
             domain(own), PublicEndpoint(domain(host), 443), RequestSigner(domain(own)) { InstanceKey.generate() }, OwnCalls(),
         )
         create("a.example", "books.a.example")
+        create("a.example", "a.example", isPrivate = true)
+        assertEquals(listOf(false, true), allowsPrivate)
         assertFailsWith<IllegalArgumentException> { create("b.example", "books.a.example") }
         assertFailsWith<IllegalArgumentException> { create("a.example", "b.example") }
     }

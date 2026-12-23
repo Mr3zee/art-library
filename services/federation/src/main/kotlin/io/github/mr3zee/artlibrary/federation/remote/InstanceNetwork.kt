@@ -32,11 +32,15 @@ internal interface InstanceNetwork {
     suspend fun refreshOwnAddresses(): Boolean
 }
 
-/** @param ownHosts the own domain and the host of the own endpoint */
+/**
+ * @param ownHosts the own domain and the host of the own endpoint
+ * @param resolverForSelfTest gets `FEDERATION_ALLOW_PRIVATE_ADDRESSES`. Only a test replaces it.
+ */
 internal class PublicNetwork(
     private val config: FederationConfig,
     private val ownHosts: Set<FederationDomain>,
     private val telemetry: OpenTelemetry,
+    private val resolverForSelfTest: (Boolean) -> EndpointResolver = EndpointResolver::forSelfTest,
 ) : InstanceNetwork {
     @Volatile
     private var ownAddresses: OwnAddresses = OwnAddresses.NotKnown
@@ -60,7 +64,8 @@ internal class PublicNetwork(
     override fun createProbes(domain: FederationDomain, endpoint: PublicEndpoint, signer: RequestSigner, ownCalls: OwnCalls): OwnEndpointProbes {
         require(domain in ownHosts && endpoint.host in ownHosts)
         return OwnEndpointProbes(
-            domain, endpoint.host, endpoint.port, config.allowsPrivateAddresses, config.extraAuthorities, telemetry, signer, ownCalls,
+            domain, endpoint.host, endpoint.port, resolverForSelfTest(config.allowsPrivateAddresses), config.extraAuthorities, telemetry,
+            signer, ownCalls,
         )
     }
 

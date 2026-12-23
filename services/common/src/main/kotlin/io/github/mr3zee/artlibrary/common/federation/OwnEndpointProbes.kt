@@ -83,20 +83,19 @@ class OwnEndpointProbes internal constructor(
     /**
      * @param domain the own domain from the configuration
      * @param host the host of the own endpoint from the configuration
-     * @param allowPrivateAddresses `FEDERATION_ALLOW_PRIVATE_ADDRESSES`
+     * @param resolver from [EndpointResolver.forSelfTest]
      */
     constructor(
         domain: FederationDomain,
         host: FederationDomain,
         port: Int,
-        allowPrivateAddresses: Boolean,
+        resolver: EndpointResolver,
         authorities: List<X509Certificate>,
         telemetry: OpenTelemetry,
         signer: RequestSigner,
         ownCalls: OwnCalls,
     ) : this(
-        domain, HTTPS_PORT, host, port, EndpointResolver.forSelfTest(allowPrivateAddresses), authorities, telemetry, signer, ownCalls,
-        DnsCaaRecords(),
+        domain, HTTPS_PORT, host, port, resolver, authorities, telemetry, signer, ownCalls, DnsCaaRecords(),
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(4))

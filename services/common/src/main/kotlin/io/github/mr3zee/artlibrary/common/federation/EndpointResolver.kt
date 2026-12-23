@@ -221,7 +221,10 @@ class EndpointResolver internal constructor(
 
         /** Only for the self-test, which calls the own address. No other code may use it, because it doesn't check this. */
         fun forSelfTest(allowPrivateAddresses: Boolean) =
-            EndpointResolver(allowedKinds(allowPrivateAddresses), ownAddresses = null, SystemResolver)
+            forSelfTest(allowPrivateAddresses, SystemResolver)
+
+        internal fun forSelfTest(allowPrivateAddresses: Boolean, resolver: HostResolver) =
+            EndpointResolver(allowedKinds(allowPrivateAddresses), ownAddresses = null, resolver)
 
         private fun allowedKinds(allowPrivateAddresses: Boolean): Set<AddressKind> =
             if (allowPrivateAddresses) PRIVATE_KINDS else emptySet()
