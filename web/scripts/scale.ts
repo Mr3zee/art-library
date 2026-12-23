@@ -72,7 +72,8 @@ const times = mode === 'repeat' ? takeCount('--times', 10) : 1
 const workers = takeCount('--workers', mode === 'repeat' ? 1 : Number(process.env['SCALE_WORKERS'] ?? defaultWorkers))
 const browser = take('--browser')
 const hasProject = rest.some((each) => each.startsWith('--project'))
-const options = [...rest]
+// Playwright looks for a filter in the whole path. The name of a worktree can have the same word, so a name becomes a path.
+const options = rest.map((each) => (existsSync(`${web}scale/${each}.spec.ts`) ? `/web/scale/${each}\\.spec\\.ts` : each))
 if (browser) options.push(`--project=${browser}`)
 else if (mode !== 'all' && !hasProject) options.push('--project=firefox')
 // Without a filter, the quick tier is the subset of the pull requests.

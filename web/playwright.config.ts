@@ -48,7 +48,8 @@ export default defineConfig({
   ...(part === 'alone' ? { grep: ALONE } : {}),
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
-  use: { baseURL: url ?? `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
+  // Without a limit, a click on a missing element waits until the time of the whole test ends.
+  use: { actionTimeout: isSoftware ? 120_000 : 30_000, baseURL: url ?? `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
   projects: [
     // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
     { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
