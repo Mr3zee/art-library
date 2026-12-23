@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.common.grpcServer
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
+import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
 import io.github.mr3zee.artlibrary.friends.v1.AcceptLetterRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.Address
@@ -60,20 +61,25 @@ import kotlin.time.Instant
  * The federation service with an empty database, fake services behind it, and a gRPC client for it.
  *
  * @param network the other instances. By default, none answers.
+ * @param clock `null` for the real time
+ * @param realNetwork replaces [network]
  * @param hasJobs without the jobs, the test calls [TestNetwork.settle]
  */
 class TestFederation internal constructor(
     domain: String? = null,
     mode: FederationMode = FederationMode.OPEN,
-    val clock: TestClock = TestClock(),
+    clock: TestClock? = TestClock(),
     val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     val database: DatabaseConfig = TestPostgres.createDatabase(),
     internal val network: TestNetwork = TestNetwork(),
     val keyFile: Path = createTempDirectory("federation-test").resolve("instance.key"),
     hasJobs: Boolean = domain == null,
     val library: FakeLibrary = FakeLibrary(),
+    realNetwork: InstanceNetwork? = null,
     configure: (FederationConfig) -> FederationConfig = { it },
 ) : AutoCloseable {
+    private val testClock = clock
+    val clock: TestClock get() = checkNotNull(testClock)
     val catalog = FakeCatalog()
     private val backends = grpcServer(LOOPBACK, 0, OpenTelemetry.noop()) {
         services {
@@ -91,8 +97,8 @@ class TestFederation internal constructor(
             ),
         ),
         telemetry,
-        clock,
-        network.of(domain.orEmpty()),
+        clock ?: Clock.System,
+        realNetwork ?: network.of(domain.orEmpty()),
         hasJobs,
         hasLoadLimit = false,
     ).also { if (domain != null) network.instances[domain] = this }
