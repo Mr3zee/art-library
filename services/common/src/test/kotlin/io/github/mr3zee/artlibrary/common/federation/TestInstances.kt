@@ -51,8 +51,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 
-const val CALLER = "a.example"
-const val RECEIVER = "b.example"
+internal fun domain(text: String): FederationDomain = checkNotNull(FederationDomain.parse(text)) { text }
+
+val CALLER = domain("a.example")
+val RECEIVER = domain("b.example")
 
 /** RFC 6761: this name never resolves. */
 const val ENDPOINT_HOST = "books.b.invalid"
@@ -65,7 +67,7 @@ const val COVER = "$FEDERATION_PACKAGE.SharedLibraryService/ReadSharedCover"
 internal val callerKey = InstanceKey.generate()
 internal val receiverKey = InstanceKey.generate()
 
-/** The smallest signer. F2 adds the clock and the random nonce. */
+/** The smallest signer, with a fixed time and nonce. */
 internal class TestSigner(private val expectedKey: InstancePublicKey = receiverKey.publicKey) : CallSigner {
     val signed: MutableList<ByteArray> = Collections.synchronizedList(mutableListOf())
 
@@ -82,7 +84,7 @@ internal fun signedHeaders(path: String, message: ByteArray): Metadata = Request
     callerKey, path, message, RECEIVER, SignatureParameters(1782212400, NONCE, CALLER, callerKey.publicKey.id),
 ).toMetadata()
 
-/** The smallest verifier. F2 adds the clock, the nonces, the rules, and the limits. */
+/** The smallest verifier, for tests of the transport. */
 internal class TestGuard(private val decide: (IncomingCall) -> GuardDecision? = { null }) : CallGuard {
     val calls: MutableList<IncomingCall> = Collections.synchronizedList(mutableListOf())
 
@@ -90,10 +92,10 @@ internal class TestGuard(private val decide: (IncomingCall) -> GuardDecision? = 
         calls += call
         decide(call)?.let { return it }
         val signature = RequestSignature.parse(call.headers) ?: return GuardDecision.Reject(Status.UNAUTHENTICATED)
-        val isValid = signature.destination == RECEIVER && signature.matches(call.message) &&
-            signature.isSignedBy(callerKey.publicKey, call.path)
+        val isValid = signature.destination == RECEIVER.toString() &&
+            signature.isSignedBy(callerKey.publicKey, call.path, call.message)
         if (!isValid) return GuardDecision.Reject(Status.UNAUTHENTICATED)
-        return GuardDecision.Accept(VerifiedCaller(CALLER, callerKey.publicKey), signer(call))
+        return GuardDecision.Accept(VerifiedCaller(CALLER, callerKey.publicKey), sign = signer(call))
     }
 
     fun signer(call: IncomingCall): (AnswerSummary) -> Metadata {
@@ -145,8 +147,15 @@ internal class TestInstance(
     val guard: TestGuard = TestGuard(),
     val services: TestServices = TestServices(),
     limits: (String) -> CallLimits = FederationLimits::of,
+    callGuard: CallGuard = guard,
+    authorization: CallAuthorization = CallAuthorization { _, _ -> },
+    unchecked: UncheckedLimits = FederationLimits.UNCHECKED,
+    clock: FederationClock = FederationClock.System,
+    telemetry: OpenTelemetry = OpenTelemetry.noop(),
 ) : AutoCloseable {
-    private val server: GrpcServer = federationServer(LOOPBACK, 0, OpenTelemetry.noop(), guard, limits) {
+    private val server: GrpcServer = federationServer(
+        LOOPBACK, 0, telemetry, callGuard, authorization, limits, unchecked, clock,
+    ) {
         registerService<InstanceService> { services.instance }
         registerService<SharedLibraryService> { services.shared }
     }.start()
@@ -309,13 +318,13 @@ internal fun testClient(
     port: Int,
     root: X509Certificate? = endpointCertificate.certificate,
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
+    memory: MemoryBudget = MemoryBudget(FederationLimits.HELD_ANSWER_BYTES),
+    clock: FederationClock = FederationClock.System,
     limits: (String) -> CallLimits = FederationLimits::of,
-): GrpcClient = federationClient(
-    FederationEndpoint(ENDPOINT_HOST, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), port),
-    telemetry,
-    root?.let(::listOf),
-    limits,
-)
+): GrpcClient = FederationClients(telemetry, listOfNotNull(root), limits, memory, clock).create(testEndpoint(port))
+
+internal fun testEndpoint(port: Int) =
+    FederationEndpoint(ENDPOINT_HOST, InetAddress.getByAddress(byteArrayOf(127, 0, 0, 1)), port)
 
 internal fun <T> withClient(client: GrpcClient, signer: CallSigner = TestSigner(), block: suspend (GrpcClient) -> T): T =
     try {

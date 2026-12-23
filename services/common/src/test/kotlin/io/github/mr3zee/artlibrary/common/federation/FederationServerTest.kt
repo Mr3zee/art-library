@@ -137,8 +137,7 @@ class FederationServerTest {
             capabilities = { throw IllegalStateException("secret") },
             library = flow {
                 emit(TestServices.message(1))
-                val trailers = Metadata().apply { put(FederationMetadata.REASON, "NOT_FRIENDS") }
-                throw Status.NOT_FOUND.asRuntimeException(trailers)
+                throw FederationException(FederationError.NOT_FRIENDS)
             },
         )
         TestInstance(services = services).use { instance ->
@@ -189,7 +188,7 @@ class FederationServerTest {
             assertEquals(emptyList(), instance.guard.calls)
         }
         assertFailsWith<IllegalArgumentException> {
-            federationServer(LOOPBACK, 0, OpenTelemetry.noop(), TestGuard()) { registerService<Health> { NoHealth } }
+            federationServer(LOOPBACK, 0, OpenTelemetry.noop(), TestGuard(), { _, _ -> }) { registerService<Health> { NoHealth } }
         }
     }
 
@@ -223,7 +222,7 @@ class FederationServerTest {
         fun httpStatus(header: Int): String? = Socket(LOOPBACK, instance.port).use { socket ->
             socket.soTimeout = 5_000
             val fields = listOf(
-                ":method" to "POST", ":scheme" to "http", ":path" to "/$CAPABILITIES", ":authority" to RECEIVER,
+                ":method" to "POST", ":scheme" to "http", ":path" to "/$CAPABILITIES", ":authority" to "b.example",
                 "content-type" to "application/grpc", "te" to "trailers", "x" to "a".repeat(header),
             )
             val block = fields.fold(ByteArray(0)) { all, (name, value) ->
@@ -373,7 +372,7 @@ class FederationServerTest {
             }
         })
         // Without compression, because the text compresses to almost nothing.
-        val limits = { method: String -> FederationLimits.of(method).copy(time = 1.minutes, compressed = false) }
+        val limits = { method: String -> FederationLimits.of(method).copy(time = 1.minutes, answerBytes = Long.MAX_VALUE, compressed = false) }
         TestInstance(services = services, limits = limits).use { instance ->
             withPlainChannel(instance.port) { channel ->
                 val call = channel.newCall(bytesMethod(LIBRARY), CallOptions.DEFAULT)

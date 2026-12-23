@@ -4,6 +4,7 @@ import io.grpc.CallOptions
 import io.grpc.Channel
 import io.grpc.ClientCall
 import io.grpc.ClientInterceptor
+import io.grpc.Deadline
 import io.grpc.Metadata
 import io.grpc.MethodDescriptor
 import io.grpc.Status
@@ -25,9 +26,14 @@ internal fun interface CallSigner {
 
 /**
  * @property headers the headers with the signature
+ * @property namesAnotherKey tells if the trailers have the ID of another key of the other instance
  * @property verify tells if the trailers have a valid signature of the answer
  */
-internal class SignedRequest(val headers: Metadata, val verify: (answer: AnswerSummary, trailers: Metadata) -> Boolean)
+internal class SignedRequest(
+    val headers: Metadata,
+    val namesAnotherKey: (trailers: Metadata) -> Boolean = { false },
+    val verify: (answer: AnswerSummary, trailers: Metadata) -> Boolean,
+)
 
 private val currentSigner = ThreadLocal<CallSigner?>()
 
@@ -39,15 +45,26 @@ internal fun CallSigner.asContextElement(): ThreadContextElement<CallSigner?> = 
  *
  * @property status the status that arrived, or the local reason. Its text isn't for a user.
  * @property trailers the trailers that arrived, for example with `art-library-reason`
+ * @property namesAnotherKey the answer has the ID of another key of the other instance
  */
-internal class UnverifiedAnswerException(val status: Status, val trailers: Metadata) :
+internal class UnverifiedAnswerException(
+    val status: Status,
+    val trailers: Metadata,
+    val namesAnotherKey: Boolean = false,
+) :
     Exception("The answer has no valid signature: ${status.code}")
 
 /**
  * Serializes the request one time, and signs and sends these bytes. It holds the complete answer until the check of the
  * signature, so no code sees a part of an answer that isn't valid.
+ *
+ * @param memory for all answers that the clients of this instance hold
  */
-internal class SignedCallInterceptor(private val limits: (method: String) -> CallLimits) : ClientInterceptor {
+internal class SignedCallInterceptor(
+    private val limits: (method: String) -> CallLimits,
+    private val memory: MemoryBudget,
+    private val clock: FederationClock,
+) : ClientInterceptor {
     override fun <Request, Response> interceptCall(
         method: MethodDescriptor<Request, Response>,
         options: CallOptions,
@@ -56,8 +73,9 @@ internal class SignedCallInterceptor(private val limits: (method: String) -> Cal
         val signer = checkNotNull(currentSigner.get()) { "The call ${method.fullMethodName} has no signer." }
         val limit = limits(method.fullMethodName)
         val onBytes = method.toBuilder(ByteArrayMarshaller, ByteArrayMarshaller).build()
-        val timed = options.withDeadlineAfter(limit.time.inWholeMilliseconds, TimeUnit.MILLISECONDS)
-        return SignedClientCall(method, next.newCall(onBytes, timed), signer, limit)
+        val own = Deadline.after(limit.time.inWholeMilliseconds, TimeUnit.MILLISECONDS)
+        val timed = options.withDeadline(options.deadline?.minimum(own) ?: own)
+        return SignedClientCall(method, next.newCall(onBytes, timed), signer, limit, memory, clock)
     }
 }
 
@@ -66,6 +84,8 @@ private class SignedClientCall<Request, Response>(
     private val call: ClientCall<ByteArray, ByteArray>,
     private val signer: CallSigner,
     private val limit: CallLimits,
+    private val memory: MemoryBudget,
+    private val clock: FederationClock,
 ) : ClientCall<Request, Response>() {
     /** Guards all state below and calls the listener. */
     private val sequential = SynchronizationContext { _, e ->
@@ -80,6 +100,9 @@ private class SignedClientCall<Request, Response>(
     private var demand = 0L
     private var verified: VerifiedAnswer? = null
     private var isEnded = false
+
+    /** The part of [memory] that this call holds. */
+    private var reserved = 0L
 
     private class VerifiedAnswer(val messages: ArrayDeque<ByteArray>, val status: Status, val trailers: Metadata)
 
@@ -113,13 +136,16 @@ private class SignedClientCall<Request, Response>(
     }
 
     override fun cancel(message: String?, cause: Throwable?) = sequential.execute {
-        if (isStarted) call.cancel(message, cause) else end(Status.CANCELLED.withDescription(message).withCause(cause), Metadata())
+        if (isStarted) call.cancel(message, cause)
+        // Before the start and after the end of the stream, the transport doesn't report the end.
+        if (!isStarted || verified != null) end(Status.CANCELLED.withDescription(message).withCause(cause), Metadata())
     }
 
     private fun deliver() {
         val answer = verified ?: return
         while (demand > 0 && !isEnded) {
             val message = answer.messages.removeFirstOrNull() ?: break
+            release(message.size.toLong())
             demand--
             val parsed = try {
                 method.parseResponse(message.inputStream())
@@ -132,12 +158,19 @@ private class SignedClientCall<Request, Response>(
         if (answer.messages.isEmpty()) end(answer.status, answer.trailers)
     }
 
-    private fun endUnverified(status: Status, trailers: Metadata) =
-        end(Status.UNAVAILABLE.withCause(UnverifiedAnswerException(status, trailers)), Metadata())
+    private fun endUnverified(status: Status, trailers: Metadata, namesAnotherKey: Boolean = false) = end(
+        Status.UNAVAILABLE.withCause(UnverifiedAnswerException(status, trailers, namesAnotherKey)), Metadata(),
+    )
+
+    private fun release(bytes: Long) {
+        reserved -= bytes
+        memory.release(bytes)
+    }
 
     private fun end(status: Status, trailers: Metadata) {
         if (isEnded) return
         isEnded = true
+        release(reserved)
         listener.onClose(status, trailers)
     }
 
@@ -145,35 +178,59 @@ private class SignedClientCall<Request, Response>(
         private val messages = ArrayDeque<ByteArray>()
         private val digest = AnswerDigest()
         private var size = 0L
-        private var isTooLarge = false
+        private var cancelTimer: () -> Unit = {}
 
-        override fun onMessage(message: ByteArray) {
-            if (isTooLarge) return
+        /** The local reason for the end. */
+        private var failure: Status? = null
+
+        private fun fail(status: Status) {
+            if (failure != null || verified != null || isEnded) return
+            failure = status
+            cancelTimer()
+            messages.clear()
+            release(reserved)
+            call.cancel("The answer breaks a limit: ${status.code}", null)
+        }
+
+        override fun onMessage(message: ByteArray) = sequential.execute {
+            if (failure != null) return@execute
+            cancelTimer()
             size += message.size
             if (size > limit.answerBytes || messages.size == limit.answerMessages) {
-                isTooLarge = true
-                messages.clear()
-                call.cancel("The answer is too large", null)
-                return
+                return@execute fail(Status.RESOURCE_EXHAUSTED)
             }
+            if (!memory.tryReserve(message.size.toLong())) return@execute fail(Status.RESOURCE_EXHAUSTED)
+            reserved += message.size
             digest.add(message)
             messages += message
+            limit.timeBetweenMessages?.let { time ->
+                cancelTimer = clock.schedule(time) { sequential.execute { fail(Status.DEADLINE_EXCEEDED) } }
+            }
             call.request(1)
         }
 
         override fun onClose(status: Status, trailers: Metadata) = sequential.execute {
+            cancelTimer()
+            val failure = failure
             when {
-                isTooLarge -> endUnverified(Status.RESOURCE_EXHAUSTED, Metadata())
+                isEnded -> Unit
+                failure != null -> endUnverified(failure, Metadata())
                 // The own code canceled the call.
                 status.cause is CancellationException -> end(status, Metadata())
-                !isVerified(status, trailers) -> endUnverified(status, trailers)
+                !isVerified(status, trailers) -> endUnverified(status, trailers, request.namesAnotherKey(trailers))
                 else -> {
                     // The signature doesn't cover the headers and the text of the status.
                     listener.onHeaders(Metadata())
-                    verified = VerifiedAnswer(messages, Status.fromCode(status.code), trailers)
+                    verified = VerifiedAnswer(messages, Status.fromCode(status.code), signedPart(trailers))
                     deliver()
                 }
             }
+        }
+
+        /** The time to wait has no signature, but it has a limit. */
+        private fun signedPart(trailers: Metadata) = Metadata().apply {
+            trailers.single(FederationMetadata.REASON)?.let { put(FederationMetadata.REASON, it) }
+            trailers.retryAfter()?.let { put(FederationMetadata.RETRY_AFTER, it.inWholeSeconds.toString()) }
         }
 
         private fun isVerified(status: Status, trailers: Metadata): Boolean =

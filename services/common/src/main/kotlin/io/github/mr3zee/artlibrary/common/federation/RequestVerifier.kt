@@ -1,0 +1,90 @@
+package io.github.mr3zee.artlibrary.common.federation
+
+import io.grpc.Metadata
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
+
+/** The checks of [RequestVerifier] in their order. The metric for rejected requests has these values. */
+internal enum class CheckStep { FORMAT, DESTINATION, OWN_DOMAIN, TIME, SIGNATURE, NONCE }
+
+internal sealed interface Verification {
+    /** The request has no valid signature. The answer has no signature. */
+    class Unproven(
+        val step: CheckStep,
+        /** The domain that the request claims, when only the signature was wrong. */
+        val claimed: FederationDomain? = null,
+        /** The key that the request names isn't stored. */
+        val isKeyMissing: Boolean = false,
+        /** The error of [Peers]. */
+        val failure: Exception? = null,
+    ) : Verification
+
+    /** The signature is valid. */
+    sealed interface Proven : Verification {
+        val caller: VerifiedCaller
+        val binding: AnswerBinding
+    }
+
+    /** All checks passed. */
+    class Valid(override val caller: VerifiedCaller, override val binding: AnswerBinding) : Proven
+
+    /** The nonce is not new, or the store for nonces [isFull]. */
+    class Unusable(
+        override val caller: VerifiedCaller,
+        override val binding: AnswerBinding,
+        val isFull: Boolean,
+    ) : Proven
+}
+
+/**
+ * Checks a request completely: the format, the destination, the time, the content, the signature, and the nonce. This is
+ * the only way to accept a request, so no code can forget one of the checks.
+ *
+ * The work is the same for a known and an unknown key. For an unknown one, it checks the signature with a key that nobody has.
+ */
+internal class RequestVerifier(
+    private val ownDomain: FederationDomain,
+    private val peers: Peers,
+    private val clock: FederationClock,
+    private val nonces: NonceStore = NonceStore(clock),
+) {
+    private val dummyKey = InstanceKey.generate().publicKey
+
+    /** @param path the path of the call, with `/` at the start */
+    fun verify(path: String, headers: Metadata, message: ByteArray): Verification {
+        val signature = RequestSignature.parse(headers) ?: return Verification.Unproven(CheckStep.FORMAT)
+        if (signature.destination != ownDomain.toString()) return Verification.Unproven(CheckStep.DESTINATION)
+        val parameters = signature.parameters
+        val domain = parameters.domain
+        if (domain == ownDomain) return Verification.Unproven(CheckStep.OWN_DOMAIN)
+        val skew = clock.now().toEpochMilli() - parameters.created * 1_000
+        if (skew !in -MAX_CLOCK_SKEW.inWholeMilliseconds..MAX_CLOCK_SKEW.inWholeMilliseconds) {
+            return Verification.Unproven(CheckStep.TIME)
+        }
+
+        var failure: Exception? = null
+        val key = try {
+            peers.key(domain, parameters.keyId)?.takeIf { it.id == parameters.keyId }
+        } catch (e: Exception) {
+            // With an answer at this place, a stranger sees which domains need the broken store.
+            failure = e
+            null
+        }
+        val isSigned = signature.isSignedBy(key ?: dummyKey, path, message)
+        if (key == null || !isSigned) {
+            return Verification.Unproven(CheckStep.SIGNATURE, domain, isKeyMissing = key == null, failure)
+        }
+
+        val caller = VerifiedCaller(domain, key)
+        val binding = AnswerBinding(domain, ownDomain, path, parameters.nonce)
+        return when (nonces.add(domain, parameters.nonce, peers.isKnown(domain))) {
+            NonceStore.Result.NEW -> Verification.Valid(caller, binding)
+            NonceStore.Result.REPEATED -> Verification.Unusable(caller, binding, isFull = false)
+            NonceStore.Result.FULL -> Verification.Unusable(caller, binding, isFull = true)
+        }
+    }
+
+    companion object {
+        val MAX_CLOCK_SKEW: Duration = 5.minutes
+    }
+}
