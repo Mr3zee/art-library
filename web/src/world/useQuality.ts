@@ -10,8 +10,9 @@ export function useQuality(engine: Engine | null): Quality {
   const [level, setLevel] = useState(0)
   useEffect(() => {
     if (!engine) return
-    const control = new QualityControl()
+    const control = new QualityControl(engine.materials.isSlow)
     const rest = new SharpRest(setLevel)
+    if (control.isCrawling) rest.frame(true, control.level)
     let quietUntil = 0
     engine.watchFrames({
       onTime: (milliseconds) => {

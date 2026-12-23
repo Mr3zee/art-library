@@ -69,6 +69,11 @@ export class QualityControl {
   private crawling = 0
   private crawlTime = 0
 
+  /** @param isSlow the computer needed a long time already for the pictures of the materials, so it starts with the last level */
+  constructor(isSlow = false) {
+    if (isSlow) this.drop()
+  }
+
   /** The computer has no graphics card, or it is too slow for this room. */
   get isCrawling(): boolean {
     return this.level > LOWEST

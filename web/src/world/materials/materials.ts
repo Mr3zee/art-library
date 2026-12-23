@@ -203,6 +203,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     createOwnCover,
     covers,
     environment,
+    /** The computer has no graphics card, or a very slow one. */
+    isSlow: baker.isSlow,
     ink,
     night,
     book,

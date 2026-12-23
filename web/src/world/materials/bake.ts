@@ -29,6 +29,14 @@ export interface Bake {
 }
 
 /**
+ * A graphics card draws a picture of `measure` in a few milliseconds, and a weak one in about 20. Without a graphics card,
+ * the processor needs about half a second.
+ */
+const SLOW_MS = 120
+/** The sides of the pictures without a graphics card. All pictures together need about 15 seconds there with the full size. */
+const SLOW_SCALE = 0.5
+
+/**
  * Draws the textures of the materials on the graphics card, one time. There are no image files. The sheets
  * have mipmaps, so a fine weave becomes smooth in a small view and has no moiré.
  */
@@ -38,6 +46,8 @@ export class Baker {
   private readonly quad = new Mesh(new PlaneGeometry(2, 2))
   private readonly targets: WebGLRenderTarget[] = []
   private readonly renderer: WebGLRenderer
+  /** The processor draws the pictures, or the graphics card is as slow. */
+  isSlow = false
 
   constructor(renderer: WebGLRenderer) {
     this.renderer = renderer
@@ -51,6 +61,25 @@ export class Baker {
     return { look, normal }
   }
 
+  /**
+   * Draws a surface as `draw` and measures the time, so the other pictures can be smaller on a slow computer. The first
+   * picture includes the compile of the shader, so only the second one counts.
+   */
+  measure(bake: Bake): { look: Texture; normal: Texture } {
+    const pixel = new Uint8Array(4)
+    const finish = (target: WebGLRenderTarget | undefined) => {
+      if (target) this.renderer.readRenderTargetPixels(target, 0, 0, 1, 1, pixel)
+      return performance.now()
+    }
+    let start = 0
+    const [look, normal] = this.render(bake, [false, true], (target, isLast) => {
+      if (isLast) this.isSlow = finish(target) - start > SLOW_MS
+      else start = finish(target)
+    })
+    if (!look || !normal) throw new Error('A surface has two pictures.')
+    return { look, normal }
+  }
+
   /** Draws only the look, for a surface without a normal map. */
   drawLook(bake: Omit<Bake, 'relief'>): Texture {
     const [look] = this.render({ ...bake, relief: { widthMm: 1, heightMm: 1, strength: 0 } }, [false])
@@ -58,8 +87,9 @@ export class Baker {
     return look
   }
 
-  private render({ width, height, source, uniforms = {}, relief }: Bake, reliefs: readonly boolean[]): Texture[] {
-    const size = [width, height] as const
+  private render({ width, height, source, uniforms = {}, relief }: Bake, reliefs: readonly boolean[], onDrawn?: (target: WebGLRenderTarget, isLast: boolean) => void): Texture[] {
+    const scale = this.isSlow ? SLOW_SCALE : 1
+    const size = [width * scale, height * scale] as const
     const material = new ShaderMaterial({
       glslVersion: GLSL3,
       blending: NoBlending,
@@ -94,7 +124,7 @@ export class Baker {
     })
     this.quad.material = material
     const before = this.renderer.getRenderTarget()
-    const pictures = reliefs.map((isRelief) => {
+    const pictures = reliefs.map((isRelief, index) => {
       const target = new WebGLRenderTarget(size[0], size[1], {
         wrapS: RepeatWrapping,
         wrapT: RepeatWrapping,
@@ -109,6 +139,7 @@ export class Baker {
       this.renderer.setRenderTarget(target)
       this.renderer.render(this.scene, this.camera)
       this.targets.push(target)
+      onDrawn?.(target, index === reliefs.length - 1)
       return target.texture
     })
     this.renderer.setRenderTarget(before)

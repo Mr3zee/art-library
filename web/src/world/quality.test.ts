@@ -131,6 +131,7 @@ void test('after another program slowed the computer down, the quality comes bac
 })
 
 void test('a computer that is smooth only with few pixels tries the others less and less', () => {
+  assert.ok(new QualityControl(true).isCrawling)
   const control = new QualityControl()
   let drops = 0
   let last = 0
