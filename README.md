@@ -111,6 +111,7 @@ The services read environment variables:
 | `GATEWAY_HTTP_HOST` | `127.0.0.1` | gateway, all-in-one |
 | `GATEWAY_HTTP_PORT` | `8480` | gateway, all-in-one |
 | `GATEWAY_PUBLIC_URL` | `http://localhost:8480`, the address that the browser uses. With `https`, the session cookie is `Secure`. The invite links for friends start with it. | gateway, all-in-one |
+| `GATEWAY_TRUSTED_PROXIES`: the addresses and networks of your reverse proxies, with commas between them, for example `127.0.0.1,::1`. See [Reverse proxy](#reverse-proxy). | None, the gateway trusts no proxy | gateway, all-in-one |
 | `GATEWAY_WEB_DIR` | None, only the API. The directory of the built web app, for example `web/dist`. | gateway, all-in-one |
 | `CATALOG_ADDRESS` | `127.0.0.1:8481` | gateway, federation |
 | `LIBRARY_ADDRESS` | `127.0.0.1:8482` | gateway, federation |
@@ -165,6 +166,46 @@ heap. A JVM without
 free memory stops, and Docker starts the container again. Raise the limit when a container stops with the exit code 137 or 3. With a higher
 `FEDERATION_VISIT_MEMORY_MIB`, raise `FEDERATION_MEMORY` by twice the difference. Docker keeps 3 log files of 10 MB for each
 container.
+
+#### Reverse proxy
+
+The gateway limits sign-ins for each source address. Behind a reverse proxy, all requests come from the address of the proxy.
+So **set `GATEWAY_TRUSTED_PROXIES` when you use a proxy**. Without it, all users share one limit, and one stranger can block the
+sign-in of all of them. The gateway then writes one warning to its log.
+
+| Setup | `GATEWAY_TRUSTED_PROXIES` |
+|---|---|
+| No proxy | Leave it empty |
+| Gateway and proxy on the same host, without Docker | `127.0.0.1,::1` |
+| Gateway in Compose, proxy on the host | The address of the Docker network on the host, for example `172.18.0.1` |
+| Gateway and proxy in the same Compose project | The network of the project, for example `172.18.0.0/16` |
+
+This command shows the network and the address of the host in it:
+
+```shell
+docker network inspect art-library_default --format '{{range .IPAM.Config}}{{.Subnet}} {{.Gateway}}{{end}}'
+```
+
+With Docker Desktop, the gateway can see another address of the host. Docker can select another network when you create the
+project again. To keep it, set a fixed `subnet` for the network in the Compose file.
+
+The gateway reads only the header `X-Forwarded-For`:
+
+- Caddy and Traefik send it by default.
+- nginx needs a line in the configuration:
+
+  ```nginx
+  location / {
+      proxy_pass http://127.0.0.1:8480;
+      proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  }
+  ```
+
+- For Caddy, `reverse_proxy 127.0.0.1:8480` is enough.
+- With two proxies in a row, add both addresses. Also set the proxy next to the gateway to trust the outer one. Otherwise Caddy
+  and Traefik replace the header.
+
+Never add a network from which users connect directly. A user there could write any address into the header.
 
 The book data comes from Open Library and Google Books:
 
