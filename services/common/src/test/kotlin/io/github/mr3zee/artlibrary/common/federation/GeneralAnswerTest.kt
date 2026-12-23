@@ -30,7 +30,7 @@ import kotlin.time.Duration.Companion.minutes
  * The power: the test finds each difference that is larger than the width of the interval plus 1% of a check. With a width
  * above [MAX_WIDTH], noise could hide a leak. The test then measures again and fails after three tries. So a green test
  * excludes a difference above about 33 microseconds on each machine. One check has 280 on a laptop. On a quiet laptop, the
- * width is about 5 microseconds. [findsAGuardThatSkipsTheCheck] proves on each run that the statistics find a missing check.
+ * width is 4 to 9 microseconds. [findsAGuardThatSkipsTheCheck] proves on each run that the statistics find a missing check.
  *
  * The clock of the guard moves with the calls. So the limits for failures don't end the loads in a part of the test.
  */
