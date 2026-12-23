@@ -526,7 +526,7 @@
 
 .catalog-more {
   position: absolute;
-  top: calc(100% + 0.2em);
+  top: calc(100% + 0.7em);
   left: 0.7em;
   font-size: var(--size-slip-note);
 }

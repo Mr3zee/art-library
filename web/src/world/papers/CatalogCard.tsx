@@ -104,13 +104,19 @@ function useCardFocus(root: RefObject<HTMLDivElement | null>, isOut: boolean, pa
     const isNew = !wasOut.current
     wasOut.current = isOut
     if (!isOut) return
-    // The layer is active after this render.
-    const frame = requestAnimationFrame(() => {
+    const focus = () => {
       const { activeElement } = document
       if (!isNew && activeElement !== document.body && !root.current?.contains(activeElement)) return
       const field = root.current?.querySelector<HTMLElement>('[data-first]')
       ;(field ?? root.current)?.focus({ preventScroll: true })
-    })
+    }
+    // A key that the user presses right after the turn of the card is for the new text.
+    if (!isNew) {
+      focus()
+      return
+    }
+    // The layer is active after this render.
+    const frame = requestAnimationFrame(focus)
     return () => {
       cancelAnimationFrame(frame)
     }
