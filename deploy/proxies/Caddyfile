@@ -15,11 +15,18 @@
 	}
 }
 
+# No service reads these headers. Without these lines, the text of a client arrives.
+(own_headers) {
+	header_up -X-Real-IP
+	header_up -Forwarded
+}
+
 (web_app) {
 	header Strict-Transport-Security max-age=31536000
 	# It names the services.
 	respond /api/v1/ready 404
 	reverse_proxy art-library-web:8480 {
+		import own_headers
 		transport http {
 			# Shorter than the 75 seconds of the gateway.
 			keepalive 60s
@@ -45,11 +52,15 @@
 	# An own certificate, for example. Without a file, Caddy writes a warning.
 	import /etc/caddy/site.d/*.caddy
 	handle /.well-known/art-library {
-		reverse_proxy art-library-web:8480
+		reverse_proxy art-library-web:8480 {
+			import own_headers
+		}
 	}
 	handle /artlibrary.federation.v1.* {
 		# HTTP/2 without TLS. The signature of an answer is in the trailers.
-		reverse_proxy h2c://art-library-federation:8484
+		reverse_proxy h2c://art-library-federation:8484 {
+			import own_headers
+		}
 	}
 	import others_{$WEB_APP_PUBLIC}
 }

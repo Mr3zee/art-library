@@ -940,7 +940,8 @@ and is responsible for the user name.
   shows a warning when all callers have one address.
 - With this setting, the total limit for failed signatures remains. A flood can delay the first contact of new
   instances. Friends with a known key keep working, as long as the server has the power for the checks.
-- The number of connections of one client is a limit of the reverse proxy. The service sees only the proxy.
+- No limit counts the connections of one client. The service sees only the proxy, and the proxy files of the project have no such limit. The limits for
+  each source address count calls. The firewall of the server can limit new connections, see [Proxies](proxies.md).
 - The number of messages has a limit, because the caller holds the complete answer. Otherwise 8 MiB of image can be 8
   million messages of one byte, and each one needs memory.
 - The 64 MiB limit of `services/common` stays for the internal interface only.
@@ -1567,12 +1568,12 @@ Out of scope:
 | `FEDERATION_MODE`: `off`, `open`, or `allowlist` | `off`. Only for the first start with a domain. | federation |
 | `FEDERATION_PUBLIC_ENDPOINT` | `<FEDERATION_DOMAIN>:443` | federation |
 | `FEDERATION_KEY_FILE` | `./data/federation/instance.key` | federation |
-| `FEDERATION_TRUSTED_PROXIES` | None. A list of networks. | federation |
+| `FEDERATION_TRUSTED_PROXIES` | None. A list of addresses and networks. The largest network has the prefix `/8` for IPv4 and `/16` for IPv6, as for the gateway. | federation |
 | `FEDERATION_SOURCE_LIMITS` | `on` | federation |
 | `FEDERATION_ALLOW_PRIVATE_ADDRESSES` | `false`. For tests and for a private network. | federation |
 | `WEB_APP_PUBLIC` | `false`. With `true`, the web app is on the public address on purpose. It only changes the result of the self-test. The files in `deploy/proxies` read it too. | federation |
 | `FEDERATION_CA_FILE` | None. One more certificate authority for tests and private networks. | federation |
-| `FEDERATION_GRPC_HOST`, `FEDERATION_GRPC_PORT` | `127.0.0.1`, `8483` | federation |
+| `FEDERATION_GRPC_HOST`, `FEDERATION_GRPC_PORT` | `127.0.0.1`, `8483`. `compose.server.yaml` sets a name that exists only in the default network, so the proxy can't reach the port. | federation |
 | `FEDERATION_EXTERNAL_HOST`, `FEDERATION_EXTERNAL_PORT` | `127.0.0.1`, `8484` | federation |
 | `FEDERATION_DB_URL`, `FEDERATION_DB_USER`, `FEDERATION_DB_PASSWORD` | As for the other services | federation |
 | `FEDERATION_ADDRESS` | `127.0.0.1:8483` | gateway |
@@ -1646,8 +1647,11 @@ has the implementation.
 
 - At the start, before the migration, the service takes an advisory lock of Postgres on its own connection. It waits at most 10 seconds for it. Then it
   stops with the message "Another process of `federation` already uses the database".
-- The lock ends with the connection. Every 30 seconds, the service checks it and takes it again. When another process has it then, the log has an
-  error, and both processes run until the administrator stops one (D-F13-1).
+- The lock ends with the connection. Every 10 seconds, the service checks it and takes it again. When the database doesn't answer, the service waits.
+- When another process has the lock then, this process writes an error and stops. Otherwise it could keep the mode `open` or an old block list after a
+  change through the other process, or sign with a replaced key. The container `federation` ends with the code 1. The restart rule starts it again,
+  and it waits for the lock. In `all-in-one`, only `federation` stops, as with a wrong key: port 8484 closes, the own library works, and the friends
+  come back after a restart of the container.
 - The commands `new-identity`, `accept-key`, and `cancel-rotation` take the same lock.
 
 ### Upgrade of an existing instance
@@ -2224,7 +2228,7 @@ Rules of this implementation:
 | `SOURCE_ADDRESS` | The proxy is trusted and names its client | `FAILED`: `PROXY_NOT_TRUSTED`, `CLIENT_NOT_NAMED`, `SHARED_SOURCE`. `WARNING`: `SOURCE_LIMITS_OFF` |
 | `CLOCK` | No known instance answered with `CLOCK_SKEW` today or yesterday. The service stores only the day. | `FAILED`: `CLOCK_SKEW`. The clock of the other instance can be the wrong one, because its answer has no signature. |
 | `CAA_RECORD` | The closest record of both hosts names an ACME account for each allowed authority | `WARNING`: `NO_CAA_RECORD`, `CAA_WITHOUT_ACCOUNT`. The second one is also the result when the record allows no authority. |
-| `WEB_APP_PRIVATE` | `/api/v1/instance` isn't on the public address | `WARNING`: `WEB_APP_PUBLIC`. With `WEB_APP_PUBLIC=true`, a public web app is `OK`. |
+| `WEB_APP_PRIVATE` | `/api/v1/instance` isn't on the public address: not on the port of the document, not on the one of the endpoint, and not on port 8443 of the host of the endpoint, where the files in `deploy` have the private web app | `WARNING`: `WEB_APP_PUBLIC`. With `WEB_APP_PUBLIC=true`, a public web app is `OK`. |
 
 Each check of the network can also be `NOT_CHECKED` with `NO_CONNECTION`, `TIMEOUT`, or `DNS_NOT_OK`, or with the reason of the check that it
 needs.
@@ -2486,7 +2490,8 @@ reaches the catalog.
 - A focus change and several tabs cause many reads. Answers with `unchanged` have their own limit.
 - `RESOURCE_EXHAUSTED` has two reasons: `LIBRARY_TOO_LARGE` and `RATE_LIMITED`.
 - The largest valid first message has 2,000 shelves and 100 statuses. The test with the largest valid answer checks it.
-- The service can't count the connections of a client behind a proxy. The Caddy file has this limit.
+- The service can't count the connections of a client behind a proxy, and no proxy file limits them (D-F13-8). The limits for each source address in
+  `federation` count the calls. The firewall of the server can limit the new connections.
 
 ### The suites of F1
 

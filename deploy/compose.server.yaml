@@ -17,15 +17,33 @@ x-trust: &trust
   FEDERATION_TRUSTED_PROXIES: ${PROXY_ADDRESS:-172.30.0.250}
   GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-https://${PUBLIC_HOST:-${FEDERATION_DOMAIN:-}}:8443}
 
+# A server has no default passwords. `check-passwords` refuses the empty ones.
+x-passwords: &passwords
+  POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+  CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-}
+  LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-}
+  FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-}
+
 services:
+  # It runs before Postgres, and ends with an error when a password is empty or a known one of development. Then nothing
+  # starts, and `docker compose logs check-passwords` has the reason.
+  check-passwords:
+    image: postgres:18-alpine
+    entrypoint: ["sh", "/check-passwords.sh"]
+    environment: *passwords
+    network_mode: none
+    volumes:
+      - ./postgres/check-passwords.sh:/check-passwords.sh:ro
+    # The image has a volume here, and this container needs none.
+    tmpfs: [/var/lib/postgresql]
+
   postgres:
     <<: *server
     ports: !reset []
-    environment:
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set it in deploy/.env}
-      CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:?Set it in deploy/.env}
-      LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:?Set it in deploy/.env}
-      FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:?Set it in deploy/.env}
+    environment: *passwords
+    depends_on:
+      check-passwords:
+        condition: service_completed_successfully
 
   catalog:
     <<: *server
@@ -33,17 +51,26 @@ services:
   library:
     <<: *server
 
+  # Port 8483 trusts each caller, so it listens only on the address in the default network. `federation-internal` is a name only there. The
+  # network of the proxy has only port 8484.
   federation:
     <<: *server
-    environment: *trust
+    environment:
+      <<: *trust
+      FEDERATION_GRPC_HOST: federation-internal
     networks:
       default:
+        aliases: [federation-internal]
       proxy:
         aliases: [art-library-federation]
+    healthcheck:
+      test: ["CMD", "grpc-health-probe", "-addr=federation-internal:8483", "-service=readiness"]
 
   gateway:
     <<: *server
-    environment: *trust
+    environment:
+      <<: *trust
+      FEDERATION_ADDRESS: federation-internal:8483
     networks:
       default:
       proxy:
@@ -99,6 +126,8 @@ networks:
     ipam:
       config:
         - subnet: ${PROXY_SUBNET:-172.30.0.0/24}
+          # Docker gives the other containers only these addresses, so none of them gets the trusted one while the proxy is down.
+          ip_range: ${PROXY_RANGE:-172.30.0.0/25}
   # Without IPv6 here, Docker hides the address of each IPv6 client, and all of them share one limit.
   public:
     enable_ipv6: ${PROXY_IPV6:-false}

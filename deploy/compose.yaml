@@ -23,6 +23,7 @@ services:
     logging: *logging
     # An error can have the values of a row in its details and its statement. A user name is such a value.
     command: ["postgres", "-c", "log_error_verbosity=terse", "-c", "log_min_error_statement=panic"]
+    # The default passwords here and in the services are for development only. compose.server.yaml refuses them.
     environment:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}

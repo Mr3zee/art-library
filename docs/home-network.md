@@ -17,7 +17,7 @@ need the tunnel.
 1. Give the computer a fixed address in your home network, for example `192.168.1.10`.
 2. Forward the TCP port 443 of the router to port 443 of this address. For the redirect from HTTP, forward port 80 too.
 3. **Never forward the ports 8443, 8480, and 15432.**
-4. Set `WEB_APP_ADDRESS=192.168.1.10`.
+4. Set `WEB_APP_ADDRESS=192.168.1.10`, never your public address.
 5. Let the DNS record of your domain follow your address. Many routers can do this ("dynamic DNS").
 
 **Your own domain from inside.** Many routers don't connect their own public address from inside. Then the self-test shows `NO_CONNECTION`, and
@@ -61,7 +61,8 @@ The rented server has the address `203.0.113.7`, and `10.8.0.1` in the tunnel. T
    }
    ```
 
-4. On the rented server, open only port 443 and the port of WireGuard.
+4. On the rented server, open only port 443 and the port of WireGuard. For SSH, use the address in the tunnel, or allow port 22 only from your own
+   address. **Test the new way with SSH before you close the port,** or you lose the access to the server.
 5. At home, change `deploy/proxies/Caddyfile` as in the next section.
 
 [frp](https://github.com/fatedier/frp) with a proxy of the type `tcp` is another way. Its option `transport.proxyProtocolVersion = "v2"` sends the
@@ -97,10 +98,11 @@ The address of your users can have a domain whose website runs on another server
 | `PUBLIC_HOST` | `books.example.org`, with a DNS record to your home or to the tunnel |
 | `FEDERATION_PUBLIC_ENDPOINT` | `books.example.org:443` |
 
-Publish the document of your instance at `https://example.org/.well-known/art-library`, without a redirect. This command prints it:
+Publish the document of your instance at `https://example.org/.well-known/art-library`, without a redirect. This command prints it, after the sign-in of
+[the self-test](run-an-instance.md#6-test-the-connection):
 
 ```sh
-curl --cookie cookies http://localhost:8480/api/v1/admin/federation | jq --raw-output .key.document
+curl --cookie "$cookies" http://localhost:8480/api/v1/admin/federation | jq --raw-output .key.document
 ```
 
 **Publish it again after each change of the key or of the endpoint.** The self-test finds an old copy.

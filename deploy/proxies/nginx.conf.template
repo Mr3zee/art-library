@@ -24,10 +24,28 @@ proxy_set_header Host $http_host;
 # It replaces the header of the client. With $proxy_add_x_forwarded_for, a client could select its address.
 proxy_set_header X-Forwarded-For $remote_addr;
 grpc_set_header X-Forwarded-For $remote_addr;
+# No service reads the next ones. Without these lines, the text of a client arrives.
+proxy_set_header X-Real-IP "";
+proxy_set_header Forwarded "";
+proxy_set_header X-Forwarded-Host "";
+proxy_set_header X-Forwarded-Proto "";
+grpc_set_header X-Real-IP "";
+grpc_set_header Forwarded "";
+grpc_set_header X-Forwarded-Host "";
+grpc_set_header X-Forwarded-Proto "";
 
 server {
     listen 80 default_server;
     return 301 https://$host$request_uri;
+}
+
+# Another host name. Without this server, nginx uses the next one for each name.
+server {
+    listen 443 ssl default_server;
+    listen 8443 ssl default_server;
+    ssl_reject_handshake on;
+    # The TLS name was correct, and the header `Host` has another one.
+    return 421;
 }
 
 # For the internet: the document, and the calls of other instances.

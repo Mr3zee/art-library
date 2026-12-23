@@ -48,8 +48,10 @@ export FEDERATION_DOMAIN='' FEDERATION_MODE='' FEDERATION_PUBLIC_ENDPOINT='' GAT
 domain=backup-test.invalid
 first_port=$(free_port) first_database_port=$(free_port) second_port=$(free_port) second_database_port=$(free_port)
 
+# The scripts use it too. deploy/two-instances-test.sh has a backup with the files for a server.
+export COMPOSE_FILE="$root/deploy/compose.yaml"
 compose() {
-  docker compose --file "$root/deploy/compose.yaml" "$@"
+  docker compose "$@"
 }
 # Selects the instance for all later commands.
 use_first() {

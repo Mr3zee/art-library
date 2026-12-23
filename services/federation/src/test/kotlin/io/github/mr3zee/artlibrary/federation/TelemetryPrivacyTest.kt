@@ -60,7 +60,9 @@ class TelemetryPrivacyTest {
                 "rejected_requests", "calls", "document.loads", "outbox.waiting", "outbox.age", "friendships", "paused", "nonces.used", "limited",
             )) assertContains(metrics, "artlibrary.federation.$name")
             for (label in listOf("step", "direction", "method", "status", "reason", "cause", "result", "state")) assertContains(metrics, label)
-            for (value in listOf("ReadSharedCover", "OUT", "UNAUTHENTICATED", "SIGNATURE", "SUCCESS", "NO_COVER", "SOURCE")) assertContains(metrics, value)
+            for (value in listOf("ReadSharedCover", "OUT", "UNAUTHENTICATED", "SIGNATURE", "SUCCESS", "NO_COVER")) assertContains(metrics, value)
+            // The name of the metric also has this text, so the label needs its complete form: the end of the key, the length, and the value.
+            assertTrue(Regex("limit\\x12.{1,3}SOURCE", RegexOption.DOT_MATCHES_ALL).containsMatchIn(metrics))
         }
     }
 

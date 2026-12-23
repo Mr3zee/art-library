@@ -24,7 +24,10 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 
 ## Run
 
-You need Docker. In the root of the repository, run:
+You need Docker. These commands are for a try on your own computer. For a server, follow [Run an instance](docs/run-an-instance.md): there, commands with
+`-f deploy/compose.yaml` are wrong, because they leave out the files for a server.
+
+In the root of the repository, run:
 
 ```sh
 docker compose -f deploy/compose.yaml up --build --detach --wait
@@ -37,9 +40,15 @@ First steps:
    has no page for it yet, so use the API:
 
    ```sh
-   curl --json '{"userName":"ann","password":"a long password","displayName":"Ann"}' \
-     http://localhost:8480/api/v1/auth/register
+   printf 'Password: ' && IFS= read -rs password
    ```
+
+   ```sh
+   printf '%s' "$password" | jq --raw-input --slurp '{userName: "ann", password: ., displayName: "Ann"}' |
+     curl --json @- http://localhost:8480/api/v1/auth/register
+   ```
+
+   The first command asks for the password, so run it alone. In this way, the password isn't in the history of the shell.
 3. All other accounts need an invite from the administrator, unless you change `REGISTRATION_MODE`.
 
 To change the ports, the passwords, and the other settings, copy [`deploy/.env.example`](deploy/.env.example) to

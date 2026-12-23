@@ -1,5 +1,5 @@
 // The steps of deploy/two-instances-test.sh. It runs outside the containers, so each request goes through a reverse proxy, except for the first accounts.
-// Usage: node check.mjs accounts|instances CA_FILE, and then four ports for a.test and four for b.test: gateway, 80, 443, 8443
+// Usage: node check.mjs accounts|instances|friends CA_FILE, and then four ports for a.test and four for b.test: gateway, 80, 443, 8443
 import assert from "node:assert/strict"
 import { randomInt } from "node:crypto"
 import { readFileSync } from "node:fs"
@@ -112,6 +112,11 @@ async function visit(instance, friendId) {
   return { items, pages }
 }
 
+/** The first call after a start or a new key can fail, because an instance loads the document of the other one after it. */
+const visitSoon = (instance, friendId) => waitFor(`visit from ${instance.host}`, () => visit(instance, friendId).catch((error) => {
+  if (!error.message.includes("FRIEND_OFFLINE")) throw error
+}))
+
 async function selfTest(instance, expected) {
   const { results } = await instance.api("POST", "/admin/federation/self-test")
   say(`  ${instance.host}: ${results.map((it) => `${it.check} ${it.outcome}${it.reason ? ` (${it.reason})` : ""}`).join(", ")}`)
@@ -165,6 +170,10 @@ async function checkProxy(instance, isWebAppPublic) {
   assert.ok([301, 302, 308].includes(redirect.status), `Port 80 has the status ${redirect.status}`)
   assert.match(redirect.headers.location, new RegExp(`^https://${instance.host}(:443)?/$`))
 
+  // The document only for the name of the instance. Traefik and nginx have an error, and Caddy has an empty answer.
+  const other = await instance.send(instance.open, "GET", "/.well-known/art-library", { headers: { host: "other.test" } })
+  assert.equal(other.body.includes(instance.host), false, `${instance.host}: another host name gets the document`)
+
   const session = openConnection(instance)
   for (const path of ["/artlibrary.friends.v1.InstanceSettingsService/GetInstanceSettings", "/grpc.health.v1.Health/Check"]) {
     const result = await call(session, instance, { path, body: EMPTY })
@@ -184,8 +193,8 @@ async function checkProxy(instance, isWebAppPublic) {
   assert.equal(large[0].grpc, RESOURCE_EXHAUSTED)
   // 502 comes from `federation`, or from a proxy that only follows its limit. The own limit of the proxy ends the connection or gives 431.
   assert.ok([undefined, 400, 431].includes(large[1].status), `${instance.host}: the proxy has no limit for headers`)
-  const other = await waiting
-  assert.equal(other.grpc, DEADLINE_EXCEEDED, `${instance.host}: the large headers ended the call of another caller: ${JSON.stringify(other)}`)
+  const waited = await waiting
+  assert.equal(waited.grpc, DEADLINE_EXCEEDED, `${instance.host}: the large headers ended the call of another caller: ${JSON.stringify(waited)}`)
   attacker.destroy()
 
   // The service counts the bad calls of one source. A client that could select its address would never reach the limit.
@@ -219,7 +228,8 @@ async function instances() {
     await instance.api("PUT", "/admin/federation/mode", { mode: "OPEN" })
     await selfTest(instance, {
       DNS: "OK", DOCUMENT: "OK", CERTIFICATE: "OK", HTTP2: "OK", SIGNED_CALL: "OK", INTERNAL_PORT_CLOSED: "OK", SOURCE_ADDRESS: "OK", CLOCK: "OK",
-      CAA_RECORD: "OK", WEB_APP_PRIVATE: "OK",
+      // In this test, port 8443 is on the public address of both instances, and only b.test has it on purpose.
+      CAA_RECORD: "OK", WEB_APP_PRIVATE: instance === a ? "WEB_APP_PUBLIC" : "OK",
     })
   }
 
@@ -263,10 +273,7 @@ async function instances() {
     const { key } = await b.api("GET", "/admin/federation")
     return key.id !== old && !key.rotationWaits
   })
-  // The first call with the new key can fail, because a.test loads the document after it.
-  const room = await waitFor("visit with the new key", () => visit(b, ann.id).catch((error) => {
-    if (!error.message.includes("FRIEND_OFFLINE")) throw error
-  }))
+  const room = await visitSoon(b, ann.id)
   assert.equal(room.items.length, 1)
   assert.equal((await visit(a, kim.id)).items.length, BOOKS)
   for (const [instance, other] of [[a, b], [b, a]]) {
@@ -287,4 +294,17 @@ async function instances() {
   assert.equal((await visit(a, kim.id)).items.length, BOOKS)
 }
 
-await { accounts, instances }[step]()
+/** After a restart or a restore, the friends visit each other again. */
+async function friends() {
+  for (const instance of both) {
+    await waitFor(`answer of the proxy of ${instance.host}`, async () => (await instance.send(instance.app, "GET", "/api/v1/instance").catch(() => null))?.status === 200)
+    await instance.api("POST", "/auth/login", { userName: instance.user, password: PASSWORD })
+  }
+  for (const [instance, count] of [[a, BOOKS], [b, 1]]) {
+    const [friend] = (await instance.api("GET", "/friends")).friends
+    assert.deepEqual([friend.condition, friend.newLock ?? null], ["OPEN", null])
+    assert.equal((await visitSoon(instance, friend.id)).items.length, count)
+  }
+}
+
+await { accounts, instances, friends }[step]()
