@@ -229,6 +229,9 @@ services:
       GATEWAY_TRUSTED_PROXIES: 172.30.0.250
   nginx:
     image: nginx:alpine
+    depends_on:
+      gateway:
+        condition: service_healthy
     ports: ["443:443"]
     volumes: ["./nginx.conf:/etc/nginx/conf.d/default.conf:ro"]
     networks:
