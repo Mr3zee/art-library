@@ -26,7 +26,7 @@ for (const books of [2000, 0]) for (const seed of [1, 2, 3]) test(`soak ${String
     }
     await page.keyboard.press('Escape'); await rest(page)
     const rep = await page.evaluate(() => window.room.stopCollisions())
-    for (const c of rep?.collisions.slice(0, 5) ?? []) console.log(`SOAK ${String(books)}/${String(seed)}/${String(round)} ${trail.join()} | ${c.first} | ${c.second}: ${c.depth.toFixed(1)} mm at ${c.at.toFixed(2)}, ${String(c.samples)} (${String(c.phases)}) ${c.place}`)
+    for (const c of rep?.collisions.slice(0, 5) ?? []) console.log(`SOAK ${String(books)}/${String(seed)}/${String(round)} ${trail.join()} | ${c.first} | ${c.second}: ${c.depth.toFixed(1)} mm at ${c.at.toFixed(2)}, ${String(c.samples)} (${c.phases}) ${String(c.place)}`)
   }
   console.log(`SOAK ${String(books)}/${String(seed)} done`)
 })
