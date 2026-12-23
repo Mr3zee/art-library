@@ -1,6 +1,7 @@
 plugins {
     id("artlibrary.service")
     id("artlibrary.timing-tests")
+    `java-test-fixtures`
 }
 
 application {
@@ -12,22 +13,29 @@ dependencies {
     implementation(projects.shared.domain)
     implementation(libs.exposed.java.time)
 
+    testFixturesApi(testFixtures(projects.services.common))
+    testFixturesApi(projects.services.common)
+
     testImplementation(testFixtures(projects.services.common))
+    testImplementation(projects.services.library)
+    testImplementation(libs.flyway.core)
     testImplementation(libs.logback.classic)
     testImplementation(libs.opentelemetry.sdk.testing)
 }
 
-// `build` leaves out the long random walks. CI runs `slowTest` for each commit on `main`.
+// `build` leaves out the long random walks and the tests that wait for a time limit. CI runs `slowTest` for each commit on `main`.
 tasks.test {
     useJUnitPlatform { excludeTags("slow") }
 }
 
 tasks.register<Test>("slowTest") {
-    description = "Runs the random walks of two services, which take some minutes."
+    description = "Runs the random walks of two services and the tests of the time limits, which take some minutes."
     group = LifecycleBasePlugin.VERIFICATION_GROUP
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform { includeTags("slow") }
+    // The heap of the default container: 60% of 768 MiB.
+    maxHeapSize = "460m"
     mustRunAfter(tasks.test)
 }
 

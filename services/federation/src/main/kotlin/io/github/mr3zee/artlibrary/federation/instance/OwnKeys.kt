@@ -9,8 +9,10 @@ import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.common.federation.KeyRotation
 import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.InstanceKeyTable
+import io.github.mr3zee.artlibrary.federation.InstanceTable
 import io.github.mr3zee.artlibrary.federation.fail
 import java.util.concurrent.ConcurrentHashMap
+import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -42,6 +44,7 @@ internal class OwnKeys private constructor(
     private val database: ServiceDatabase,
     private val domain: FederationDomain,
     private val endpoint: PublicEndpoint,
+    private val endpointsVersion: Long,
     private val file: KeyFile,
     current: InstanceKey,
     next: InstanceKey?,
@@ -91,7 +94,7 @@ internal class OwnKeys private constructor(
 
     private fun write(rows: List<ResultRow>, signer: InstanceKey, marker: String?): String {
         val list = rows.map { InstanceDocument.SignedKey(it[InstanceKeyTable.publicKey].toKey(), it[InstanceKeyTable.signature]) }
-        return InstanceDocument.write(domain, list, endpoint.host, endpoint.port, signer, marker)
+        return InstanceDocument.write(domain, list, endpoint.host, endpoint.port, endpointsVersion, signer, marker)
     }
 
     /** Loads the document that the other instances get, and finds out if it comes from this service or from a static web server. */
@@ -173,11 +176,18 @@ internal class OwnKeys private constructor(
          *
          * @throws InstanceKeyException when the file is missing or has another key. A new key would pause each friendship.
          */
-        suspend fun open(database: ServiceDatabase, domain: FederationDomain, endpoint: PublicEndpoint, file: KeyFile): OwnKeys {
+        suspend fun open(
+            database: ServiceDatabase,
+            domain: FederationDomain,
+            endpoint: PublicEndpoint,
+            file: KeyFile,
+            now: Instant,
+        ): OwnKeys {
+            val version = database.write { saveEndpoint(endpoint, now) }
             val stored = database.query {
                 InstanceKeyTable.selectAll().associate { it[InstanceKeyTable.state] to it[InstanceKeyTable.publicKey].toKey() }
             }
-            val publicKey = stored[OwnKeyState.CURRENT] ?: return create(database, domain, endpoint, file)
+            val publicKey = stored[OwnKeyState.CURRENT] ?: return create(database, domain, endpoint, version, file)
             // The service stopped after the change in the database and before the change of the file.
             val current = file.read(publicKey) ?: file.readNext(publicKey)?.also { file.promoteNext() }
                 ?: throw InstanceKeyException(
@@ -190,13 +200,14 @@ internal class OwnKeys private constructor(
                         "know this key already. Restore the file from the backup.",
                 )
             }
-            return OwnKeys(database, domain, endpoint, file, current, next)
+            return OwnKeys(database, domain, endpoint, version, file, current, next)
         }
 
         private suspend fun create(
             database: ServiceDatabase,
             domain: FederationDomain,
             endpoint: PublicEndpoint,
+            version: Long,
             file: KeyFile,
         ): OwnKeys {
             if (file.exists()) {
@@ -210,7 +221,24 @@ internal class OwnKeys private constructor(
             database.write { insert(key.publicKey, signature = null, OwnKeyState.CURRENT) }
             file.promoteNext()
             log.info("The instance {} has the new key {} in {}. Save this file.", domain, key.publicKey.id, file.path)
-            return OwnKeys(database, domain, endpoint, file, key, next = null)
+            return OwnKeys(database, domain, endpoint, version, file, key, next = null)
+        }
+
+        /**
+         * Returns the number of the endpoint. A new endpoint gets a higher one. The time in it helps after the restore of a backup: the other
+         * instances know a number that the backup doesn't have.
+         */
+        private fun saveEndpoint(endpoint: PublicEndpoint, now: Instant): Long {
+            val text = "${endpoint.host}:${endpoint.port}"
+            val row = InstanceTable.selectAll().single()
+            val stored = row[InstanceTable.endpointsVersion]
+            if (row[InstanceTable.endpoint] == text) return stored
+            val version = maxOf(stored + 1, now.epochSeconds)
+            InstanceTable.update {
+                it[InstanceTable.endpoint] = text
+                it[endpointsVersion] = version
+            }
+            return version
         }
 
         private fun insert(key: InstancePublicKey, signature: ByteArray?, state: OwnKeyState) {

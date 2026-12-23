@@ -320,7 +320,7 @@ class FederationServerTest {
             }
         })
         // Without compression, because the text compresses to almost nothing.
-        val limits = { method: String -> FederationLimits.of(method).copy(time = 1.minutes, answerBytes = Long.MAX_VALUE, compressed = false) }
+        val limits = { method: String -> FederationLimits.of(method).copy(time = 1.minutes, answerBytes = Long.MAX_VALUE, answerMessages = Int.MAX_VALUE, compressed = false) }
         TestInstance(services = services, limits = limits).use { instance ->
             withPlainChannel(instance.port) { channel ->
                 val call = channel.newCall(bytesMethod(LIBRARY), CallOptions.DEFAULT)

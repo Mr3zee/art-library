@@ -62,7 +62,7 @@ friends=$(request POST "$api/friends/requests" "$ticket")
 # An instance with a domain adds it to the address.
 expect "$(echo "$friends" | jq --raw-output '.friends[0].address | split("@")[0]')" smoke
 room=$(request GET "$api/friends/$(echo "$friends" | jq --raw-output '.friends[0].id')/library")
-expect "$(echo "$room" | jq --raw-output '.library.items[0].edition.title')" 'Smoke test'
+expect "$(echo "$room" | jq --raw-output '.items[0].edition.title')" 'Smoke test'
 
 page=$(request GET "$url/")
 script=$(echo "$page" | sed -n 's/.*<script[^>]* src="\([^"]*\)".*/\1/p')

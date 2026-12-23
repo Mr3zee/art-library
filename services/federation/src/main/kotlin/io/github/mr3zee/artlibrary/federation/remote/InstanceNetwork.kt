@@ -19,7 +19,8 @@ internal interface InstanceNetwork {
     /** Loads the published document of the own domain. */
     suspend fun loadOwnDocument(domain: FederationDomain): DocumentLoad
 
-    fun createCalls(signer: RequestSigner): InstanceCalls
+    /** @param connections for the visits. The caller closes them. */
+    fun createCalls(signer: RequestSigner, connections: InstanceConnections): InstanceCalls
 
     /** Looks for the own addresses again. Returns false when they aren't known. */
     suspend fun refreshOwnAddresses(): Boolean
@@ -49,8 +50,8 @@ internal class PublicNetwork(
             .use { it.load(domain) }
     }
 
-    override fun createCalls(signer: RequestSigner) =
-        SignedInstanceCalls(signer, resolver, FederationClients(telemetry, config.extraAuthorities))
+    override fun createCalls(signer: RequestSigner, connections: InstanceConnections) =
+        SignedInstanceCalls(signer, resolver, FederationClients(telemetry, config.extraAuthorities), connections)
 
     /** A lookup that fails keeps the last known addresses. */
     override suspend fun refreshOwnAddresses(): Boolean {

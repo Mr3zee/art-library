@@ -7,10 +7,11 @@ import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.federation.instance.InstanceKeyException
+import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import io.github.mr3zee.artlibrary.friends.v1.ConfirmKeyBackupRequest
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode
-import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationRequest
+import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.GetFriendsRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
@@ -23,9 +24,6 @@ import io.grpc.health.v1.Health
 import io.grpc.health.v1.HealthCheckRequest
 import io.grpc.health.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
-import kotlinx.coroutines.runBlocking
-import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.withService
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.PosixFilePermissions
@@ -40,6 +38,10 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.days
+import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.withService
 
 /** The key file, the document, and the rotation of the own key. */
 class InstanceKeyTest {
@@ -232,6 +234,25 @@ class InstanceKeyTest {
         keyFile.writeBytes(old)
         run { assertContentEquals(new, contact.keys.current.toPkcs8()) }
         assertContentEquals(new, keyFile.readBytes())
+    }
+
+    /** Another instance follows a changed endpoint only with a higher number. */
+    @Test
+    fun aNewEndpointGetsAHigherNumber() {
+        fun version(host: String, clock: TestClock): Long = TestFederation(
+            "a.example", database = database, keyFile = keyFile, network = network, clock = clock,
+            configure = { it.copy(publicEndpoint = PublicEndpoint(domain(host), 443)) },
+        ).use { runBlocking { checkNotNull(it.document().endpointsVersion) } }
+
+        val clock = TestClock()
+        val first = version("old.a.example", clock)
+        assertEquals(clock.now().epochSeconds, first)
+        clock.advance(1.days)
+        assertEquals(first, version("old.a.example", clock))
+        val second = version("new.a.example", clock)
+        assertEquals(clock.now().epochSeconds, second)
+        // Also when the clock goes back.
+        assertEquals(second + 1, version("old.a.example", TestClock()))
     }
 
     @Test

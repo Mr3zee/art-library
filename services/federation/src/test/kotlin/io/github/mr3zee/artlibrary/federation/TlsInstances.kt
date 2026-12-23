@@ -2,33 +2,22 @@ package io.github.mr3zee.artlibrary.federation
 
 import com.sun.net.httpserver.HttpServer
 import io.github.mr3zee.artlibrary.common.LOOPBACK
-import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
-import io.github.mr3zee.artlibrary.common.federation.FederationClients
-import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
-import io.github.mr3zee.artlibrary.common.federation.TestAddresses
-import io.github.mr3zee.artlibrary.common.federation.TestTlsCertificate
-import io.github.mr3zee.artlibrary.common.federation.TestTlsProxy
-import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
-import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
-import io.github.mr3zee.artlibrary.federation.remote.SignedInstanceCalls
+import io.github.mr3zee.artlibrary.federation.remote.InstanceConnections
 import io.github.mr3zee.artlibrary.friends.v1.Friends
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
 import java.net.InetSocketAddress
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 
 /** Two real services with TLS, signatures, the document of each domain, and the jobs of the service. Only the addresses are special. */
-internal class TlsInstances(private val domains: List<String> = listOf("a.example", "b.example")) {
-    private val certificates = domains.associateWith { TestTlsCertificate(it, "books.$it") }
-    private val addresses =
-        TestAddresses(domains.flatMap { listOf(it, "books.$it") }.toSet(), certificates.values.map { it.certificate })
-    private val instances = mutableMapOf<String, Instance>()
+internal class TlsInstances(domains: List<String> = listOf("a.example", "b.example")) {
+    private val internet = TestInternet(domains)
 
     /** The gateway of the instance has the document, and port 8484 is behind a reverse proxy. */
     inner class Instance(val domain: String, telemetry: OpenTelemetry = OpenTelemetry.noop()) : AutoCloseable {
@@ -41,36 +30,24 @@ internal class TlsInstances(private val domains: List<String> = listOf("a.exampl
             }
             start()
         }
-        private val documents = TestTlsProxy(certificates.getValue(domain), "http/1.1") { web.address.port }
-        private val calls = TestTlsProxy(certificates.getValue(domain), "h2") { checkNotNull(app.server.externalPort) }
-        val documentPort get() = documents.port
-        val endpoint = PublicEndpoint(domain("books.$domain"), calls.port)
+        val site = internet.Site(domain, { web.address.port }, { checkNotNull(app.server.externalPort) })
+        val endpoint get() = site.endpoint
         val service get() = app
 
         init {
-            app = TestFederation(domain, clock = null, telemetry = telemetry, realNetwork = Network(telemetry), hasJobs = true) { it.copy(publicEndpoint = endpoint) }
-            instances[domain] = this
+            app = TestFederation(domain, clock = null, telemetry = telemetry, realNetwork = internet.network(telemetry), hasJobs = true) {
+                it.copy(publicEndpoint = site.endpoint)
+            }
         }
 
         override fun close() {
             app.close()
-            calls.close()
-            documents.close()
+            site.close()
             web.stop(0)
         }
     }
 
-    private inner class Network(private val telemetry: OpenTelemetry) : InstanceNetwork {
-        private val loader = addresses.createLoader { instances.getValue(it.toString()).documentPort }
-        override fun createLoader() = loader
-        override suspend fun loadOwnDocument(domain: FederationDomain): DocumentLoad = loader.load(domain)
-        override fun createCalls(signer: RequestSigner) = calls(signer, telemetry)
-        override suspend fun refreshOwnAddresses() = true
-    }
-
-    fun calls(signer: RequestSigner, telemetry: OpenTelemetry = OpenTelemetry.noop()) = SignedInstanceCalls(
-        signer, addresses.resolver, FederationClients(telemetry, certificates.values.map { it.certificate }),
-    )
+    fun calls(signer: RequestSigner) = internet.calls(signer, OpenTelemetry.noop(), InstanceConnections())
 }
 
 /** The services use the real time. */

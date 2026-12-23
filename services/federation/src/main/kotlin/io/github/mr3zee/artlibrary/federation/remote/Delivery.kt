@@ -102,15 +102,18 @@ internal class Delivery(
 
     private suspend fun peer(domain: FederationDomain): Peer? = database.query { PeerStore.get(domain) }
 
-    private suspend fun loadDocument(domain: FederationDomain) {
-        load(domain)?.let { peers.update(domain, it) }
+    private suspend fun loadDocument(domain: FederationDomain, showsError: Boolean = true) {
+        load(domain)?.let { peers.update(domain, it, showsError) }
     }
 
     /** After a call without a signed answer: the instance can have another key or another endpoint. */
-    private suspend fun loadAfterFailure(domain: FederationDomain) {
+    suspend fun loadAfterFailure(domain: FederationDomain, showsError: Boolean = true) {
         val loadedAt = peer(domain)?.loadedAt
-        if (loadedAt == null || clock.nowInMicros() - loadedAt >= LEAST_LOAD_GAP) loadDocument(domain)
+        if (loadedAt == null || clock.nowInMicros() - loadedAt >= LEAST_LOAD_GAP) loadDocument(domain, showsError)
     }
+
+    /** The administrator sees no new error and no new day of an error, because they would show the day of a visit (P-049). */
+    suspend fun loadAfterVisit(domain: FederationDomain) = loadAfterFailure(domain, showsError = false)
 
     // The features.
 
@@ -121,7 +124,7 @@ internal class Delivery(
         return isDue && peers.isKnown(peer.domain) && peer.canCall(now)
     }
 
-    private fun Peer.canCall(now: Instant) = keys != null && !holdsMessages && (callAt == null || callAt <= now)
+    private fun Peer.canCall(now: Instant) = !holdsMessages && (callAt == null || callAt <= now)
 
     private suspend fun askForFeatures(domain: FederationDomain) {
         val peer = peer(domain) ?: return
@@ -273,7 +276,13 @@ internal class Delivery(
 
     private suspend fun succeed(peer: Peer, change: (Peer) -> Peer = { it }) {
         val wasOffline = peers.change(peer.domain) { stored ->
-            change(stored).copy(callFailures = 0, callAt = null, isReachable = true, lastError = null, lastErrorDay = null)
+            // The calls work with the old endpoints, but the document still needs the administrator.
+            val hasFalseEndpoints = stored.endpointChecks != null
+            change(stored).copy(
+                callFailures = 0, callAt = null, isReachable = true,
+                lastError = stored.lastError.takeIf { hasFalseEndpoints },
+                lastErrorDay = stored.lastErrorDay.takeIf { hasFalseEndpoints },
+            )
         }?.isOffline == true
         // The other messages waited only because of the failures of the instance.
         if (wasOffline) database.write { Outbox.retryAllNow(peer.domain.toString(), clock.nowInMicros()) }

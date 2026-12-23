@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.federation.grpc
 
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.friends.LocalAccount
+import io.github.mr3zee.artlibrary.federation.remote.shownName
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -55,6 +56,6 @@ internal class LibraryAccounts(private val accounts: AccountService) : AccountDi
 
     private suspend fun find(request: FindAccountRequest): LocalAccount? {
         val account = findInBackend { accounts.findAccount(request) }?.account ?: return null
-        return LocalAccount(Uuid.parse(account.id), account.userName, account.displayName)
+        return LocalAccount(Uuid.parse(account.id), account.userName, shownName(account.displayName, account.userName))
     }
 }

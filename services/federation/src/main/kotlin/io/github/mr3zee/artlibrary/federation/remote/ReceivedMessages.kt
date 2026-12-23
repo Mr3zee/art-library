@@ -51,7 +51,7 @@ import org.slf4j.LoggerFactory
 internal data class Caller(val domain: FederationDomain, val key: InstancePublicKey)
 
 /** A read that the friendship allows. */
-internal class AllowedRead(val ownerId: Uuid)
+internal class AllowedRead(val ownerId: Uuid, val ownerName: String)
 
 /**
  * The messages from other instances. The signature is valid, and the administrator allows the instance.
@@ -192,7 +192,7 @@ internal class ReceivedMessages(
         return when (received.result) {
             ReadResult.NotFriends -> notFriends()
             ReadResult.Paused -> throw FederationException(FederationError.FRIENDSHIP_PAUSED)
-            is ReadResult.Allowed -> AllowedRead(ownerId)
+            is ReadResult.Allowed -> AllowedRead(ownerId, owner.userName)
         }
     }
 

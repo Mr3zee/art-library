@@ -150,7 +150,7 @@ The services read environment variables:
 | `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
-| `FEDERATION_VISIT_MEMORY_MIB`: the memory for all visits together, 64 or more | `256` | federation, all-in-one |
+| `FEDERATION_VISIT_MEMORY_MIB`: the memory for the visits of all own users together, 16 or more. A visit loads a library in pages, so a large library needs no higher value. With a domain, the service also uses up to a quarter of its heap for the visits between instances. | `64` | federation, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |

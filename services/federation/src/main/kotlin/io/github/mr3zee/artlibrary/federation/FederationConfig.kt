@@ -26,7 +26,7 @@ import kotlin.time.Duration.Companion.seconds
  * @property domain the domain of this instance, or `null` for an instance without contact to other ones. The database
  *   keeps the first domain, and the service doesn't start with another one.
  * @property firstMode the mode for the first start with a domain. Later, the mode is in the database.
- * @property visitMemoryMib the memory in MiB for the answers of all visits together. One visit starts with 64 MiB.
+ * @property visitMemoryMib the memory in MiB for the pages of all visits together. One page starts with 8 MiB.
  * @property visitMaxWait the longest time that a visit waits for its memory. It has no environment variable.
  * @property publicEndpoint the address of the interface for other instances in the document. `null`: port 443 of [domain].
  * @property keyFile the file with the private key of the instance. The service creates it at the first start with a domain.
@@ -43,7 +43,7 @@ data class FederationConfig(
     val catalogAddress: String = "$LOOPBACK:8481",
     val domain: String? = null,
     val firstMode: FederationMode = FederationMode.OPEN,
-    val visitMemoryMib: Int = 256,
+    val visitMemoryMib: Int = 64,
     val visitMaxWait: Duration = 10.seconds,
     val publicEndpoint: PublicEndpoint? = null,
     val keyFile: Path = Path("./data/federation/instance.key"),
@@ -56,7 +56,7 @@ data class FederationConfig(
 ) {
     companion object {
         private const val HTTPS_PORT = 443
-        private val MEMORY_MIB = 64..65_536
+        private val MEMORY_MIB = 16..65_536
 
         fun fromEnvironment(environment: Environment = Environment()): FederationConfig {
             val default = FederationConfig(GrpcServiceConfig.fromEnvironment("federation", defaultPort = 8483, environment))
@@ -120,7 +120,7 @@ data class FederationConfig(
         }
 
         private fun parseMemory(text: String): Int = text.toIntOrNull()?.takeIf { it in MEMORY_MIB }
-            ?: throw StartupException("FEDERATION_VISIT_MEMORY_MIB must be a number from 64 to 65536, but it is \"$text\".")
+            ?: throw StartupException("FEDERATION_VISIT_MEMORY_MIB must be a number from 16 to 65536, but it is \"$text\".")
 
         private fun parseMode(text: String): FederationMode =
             FederationMode.entries.find { it.name.equals(text, ignoreCase = true) }

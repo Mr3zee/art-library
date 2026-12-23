@@ -88,14 +88,22 @@ internal class KnownPeers(
         }
     }
 
-    /** Uses the result of a loaded document. The database decides, also when many loads end at the same time. */
-    suspend fun update(domain: FederationDomain, load: DocumentLoad) = changes.withLock {
+    /**
+     * Uses the result of a loaded document. The database decides, also when many loads end at the same time.
+     *
+     * @param showsError `false`: an error of this load isn't stored. The next daily load finds it again.
+     */
+    suspend fun update(domain: FederationDomain, load: DocumentLoad, showsError: Boolean = true) = changes.withLock {
         val now = clock.nowInMicros()
         val isStored = database.write {
             lockDomain(domain.toString())
             val peer = PeerStore.get(domain) ?: return@write false
             val update = peer.withLoad(load, now)
-            PeerStore.save(update.peer)
+            val hasNewError = update.peer.lastError != null && update.peer.lastErrorDay != peer.lastErrorDay
+            PeerStore.save(
+                if (showsError || !hasNewError) update.peer
+                else update.peer.copy(lastError = peer.lastError, lastErrorDay = peer.lastErrorDay),
+            )
             val keys = update.peer.keys
             if (keys != null) {
                 if (peer.keys == null) PeerStore.setFirstKey(domain, keys.pin.key)
@@ -143,9 +151,9 @@ internal class KnownPeers(
      */
     private fun acceptUnusedOffer(peer: Peer, now: Instant) {
         val keys = peer.keys ?: return
-        val offered = keys.offered ?: return
+        if (keys.offered == null) return
         if (PeerStore.hasRecord(peer.domain, OWN_DECISION, now, keys.pin.key)) return
-        PeerStore.save(peer.copy(keys = PeerKeys(offered, candidate = keys.candidate)))
+        PeerStore.save(peer.acceptOffer())
     }
 
     private suspend fun refresh(domain: FederationDomain, now: Instant) {

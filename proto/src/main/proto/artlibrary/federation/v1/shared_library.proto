@@ -8,9 +8,9 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 //
 // The rules and errors at InstanceService apply. More rules for all calls:
 // - The receiver checks before the first message that the friendship is active, belongs to the calling
-//   instance, and has `reader_user_name` as the friend. Before each later message, it checks that the friendship is
-//   still active and that the visible data still has the same `version`. Otherwise the stream ends with NOT_FOUND or
-//   ABORTED. A change that the friend can't see never ends a stream.
+//   instance, and has `reader_user_name` as the friend. Before the end of a page and before each later message of a cover, it
+//   checks that the friendship is still active and that the friend can still see the data. Otherwise the stream ends with
+//   NOT_FOUND or ABORTED. A change that the friend can't see never ends a stream.
 // - The first valid read of the friend also confirms a friendship that waits for the OK to ConfirmFriendship.
 // - NOT_FOUND with the reason `NOT_FRIENDS` has the same description for an unknown ID, a waiting request, an ended
 //   friendship, and a wrong reader. It isn't final: the caller closes the room and marks the friend as "not
@@ -24,23 +24,33 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 // - The caller doesn't store an answer. See "Caching" in docs/federation.md.
 // - The instance of the owner removes everything that the owner hides before it creates the answer (P-042,
 //   P-043, P-044). For a hidden item, the answer is the same as when the item doesn't exist:
-//   - The lists have only visible items. The position of an item is its index in the list, so the visible items
-//     have the positions 0, 1, 2, and so on, without a gap.
-//   - No field has a stored position, a board, a number of hidden items, or the revision of the library.
+//   - The pages have only visible items, and the numbers of items count only visible items. The position of an item is its index
+//     in its list, so there is no gap.
+//   - No field has a stored position, a board, a number of hidden items, or the revision of the library. A `page_token` is
+//     encrypted, and two tokens for the same page are different.
 //   - A shelf with only hidden items is an empty shelf.
 //   - The cover of a hidden item is NOT_FOUND, with the same reason and description as an unknown item.
 service SharedLibraryService {
-  // Returns the room of the owner. The first message is `header`. All other messages are `batch`.
+  // Returns one page of the room of the owner. A library of any size comes in pages, so each answer is small:
+  // - The first message is `start`. All other messages are `batch`.
+  // - The stream of one page has at most 64 messages and at most 1 MiB (1,048,576 bytes), after the decompression.
+  // - A page has at most 500 items and at most 2,500 reads. It has at least one item or one read, except for an empty library.
+  // - A page that isn't the last one is as full as the next item allows. The caller can stop a visit with many small pages, and a
+  //   visit whose pages together have far more text than a real library.
+  // - A page is complete only when its stream ends with a signed OK. The caller discards any other stream.
+  // - The next page is another call with `page_token`. All checks of the first call run again in each call.
   //
-  // All messages are from the same moment. The stream has at most 4,096 messages and at most 64 MiB (67,108,864 bytes),
-  // after the decompression. The stream is complete only when it ends with a signed OK. The caller discards any other stream.
+  // All pages of one visit have the same `version`. When the visible data changes between two pages, the next call gets ABORTED,
+  // and the caller starts again with the first page. The receiver stores nothing about a visit.
   //
   // Errors:
-  // - NOT_FOUND, `NOT_FRIENDS`: see the rules at the service. It can also end a stream that started.
+  // - NOT_FOUND, `NOT_FRIENDS`: see the rules at the service. It is the same with each value of `page_token`. It can also
+  //   end a stream that started.
   // - FAILED_PRECONDITION, `FRIENDSHIP_PAUSED`: see the rules at the service.
-  // - ABORTED: the visible data changed before the answer was complete, or the receiver stops. The caller tries one
-  //   more time.
-  // - RESOURCE_EXHAUSTED, `LIBRARY_TOO_LARGE`: the visible library breaks a limit of v1. A retry doesn't help.
+  // - ABORTED: the visible data changed, the receiver doesn't know the `page_token` (any more), or the receiver stops. The caller
+  //   starts again with the first page. After three starts, it stops.
+  // - RESOURCE_EXHAUSTED, `LIBRARY_TOO_LARGE`: the visible library has more than 200,000 items, 2,000 shelves, 100 statuses, or
+  //   1,000 reads of one item. A retry doesn't help.
   // - RESOURCE_EXHAUSTED, `RATE_LIMITED`: see the common errors.
   rpc ReadSharedLibrary(ReadSharedLibraryRequest) returns (stream ReadSharedLibraryResponse);
 
@@ -64,50 +74,67 @@ message ReadSharedLibraryRequest {
   // The user of the calling instance who opens the library.
   string reader_user_name = 2;
   // The `version` of the answer that the caller still shows. When the visible data is the same, the answer has
-  // only a header with `unchanged`. 16 bytes.
+  // only a `start` with `unchanged`. 16 bytes. Ignored with a `page_token`.
   optional bytes known_version = 3;
   // The features of the caller, as in GetCapabilitiesResponse. The receiver uses a higher limit or a new form of
   // the answer only when its feature is in the list. The same limits as there.
   repeated string features = 4;
+  // `next_page_token` of the page before. Absent: the first page. At most 256 bytes.
+  optional bytes page_token = 5;
 }
 
-// The caller rejects the complete answer only for these errors in its structure:
+// The caller rejects a page only for these errors in its structure:
 // - A limit for the size or the number of messages, items, shelves, statuses, or reads is broken.
-// - The first message isn't `header`, or a second `header` follows.
-// - Two shelves, items, or statuses have the same ID, or an item is in two lists or two times in one list.
-// - An ID in a list has no item, an item is in no list, or a status ID or an item ID in `more_reads` is unknown.
-// - The number of items isn't `item_count`.
-// - `unchanged` is true, and the request has no `known_version`, the `version` is another one, or a batch follows.
+// - The first message isn't `start`, or a second `start` follows.
+// - The first page has no `library`, or a later page has one.
+// - The `version` of a later page is another one, or `first_item` isn't the number of items in the pages before.
+// - The numbers of items of the shelves and of the cart together aren't `item_count`.
+// - A page has more items than `item_count` allows, no item and no read, or no `next_page_token` before the last item.
+// - Two shelves, items, or statuses have the same ID, or an item ID in `more_reads` isn't the last item before it.
+// - `unchanged` is true, and the request has no `known_version`, the `version` is another one, or something else follows.
 //
 // For a wrong single value, the caller uses a fallback and keeps the rest:
 // - A text that is too long: cut at the limit. An empty title or name: a placeholder.
 // - An optional field with a wrong value, for example a date, a rating, a color, a size, or an ISBN: not set.
+// - A status ID that `custom_statuses` doesn't have: no status.
 // - A list that is too long inside one edition, for example the authors: cut at the limit.
 //
 // A message without a known `part` is ignored, but it counts for the signature.
 message ReadSharedLibraryResponse {
   oneof part {
-    SharedLibraryHeader header = 1;
+    SharedPageStart start = 1;
     SharedLibraryBatch batch = 2;
   }
 }
 
+message SharedPageStart {
+  // 16 bytes. A hash of the visible data of all pages. A change of a hidden book doesn't change it.
+  bytes version = 1;
+  // True: the data has the `known_version` of the request. All other fields except `version` are not set, and no
+  // batch follows.
+  bool unchanged = 2;
+  // Only in the first page.
+  optional SharedLibraryHeader library = 3;
+  // The number of items in the pages before this one.
+  int32 first_item = 4;
+  // For the next page. Absent: this is the last page. An opaque value of 1 to 256 bytes. It works only for this friendship, for
+  // this reader, and as long as the visible data has the same `version`. It gives no access.
+  optional bytes next_page_token = 5;
+}
+
+// The bookcase without its items. The items of all pages come in one order: the items of the first shelf from left to right,
+// then of the second shelf, and so on, and then of the cart. So the numbers of items tell where each item is.
 message SharedLibraryHeader {
   // 1 to 60 characters.
   string owner_display_name = 1;
-  // In the order of the bookcase. At most 500.
+  // In the order of the bookcase. At most 2,000.
   repeated SharedShelf shelves = 2;
   // Absent: the owner doesn't show the wishlist. An empty cart is present.
   optional SharedCart cart = 3;
   // Only the statuses that a visible item has. At most 100.
   repeated SharedCustomStatus custom_statuses = 4;
-  // The number of visible items: the sum of the items in all batches. At most 20,000.
+  // The number of visible items: the sum of the items in all pages. At most 200,000.
   int32 item_count = 5;
-  // 16 bytes. A hash of the visible data of this answer. A change of a hidden book doesn't change it.
-  bytes version = 6;
-  // True: the data has the `known_version` of the request. All other fields except `version` are not set, and no
-  // batch follows.
-  bool unchanged = 7;
 }
 
 // An ID in these messages is an opaque text of 1 to 36 characters: letters, digits, and `-`. It
@@ -117,13 +144,13 @@ message SharedShelf {
   string id = 1;
   // 1 to 60 characters.
   string name = 2;
-  // From left to right. Only visible items.
-  repeated string item_ids = 3;
+  // Only visible items.
+  int32 item_count = 3;
 }
 
 message SharedCart {
-  // In the order of the cart. Only visible items.
-  repeated string item_ids = 1;
+  // Only visible items.
+  int32 item_count = 1;
 }
 
 message SharedCustomStatus {
@@ -137,8 +164,8 @@ message SharedCustomStatus {
 message SharedLibraryBatch {
   // Each item has its edition. Two items never have the same edition.
   repeated SharedItem items = 1;
-  // More reads of items that this batch or an earlier batch has. The sender uses it when one item doesn't fit into
-  // one message. They follow the reads that the caller already has.
+  // More reads of the last item before this batch, also when it is in the page before. The sender uses it when one item doesn't
+  // fit into one message or one page. They follow the reads that the caller already has.
   repeated SharedItemReads more_reads = 2;
 }
 

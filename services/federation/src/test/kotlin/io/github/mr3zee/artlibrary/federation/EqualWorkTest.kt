@@ -6,10 +6,9 @@ import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.federation.friends.nobody
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
-import org.junit.jupiter.api.Tag
-import org.slf4j.LoggerFactory
 import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.random.Random
@@ -24,6 +23,10 @@ import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.DurationUnit
 import kotlin.time.measureTime
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.toList
+import kotlinx.io.bytestring.ByteString
+import org.junit.jupiter.api.Tag
+import org.slf4j.LoggerFactory
 
 /** P-046: the time of an answer tells nothing about the recipient, because the work is the same for each one. */
 class EqualWorkTest {
@@ -152,6 +155,16 @@ class EqualWorkTest {
             for ((name, statements) in requests) assertEquals(expected, statements, name)
         }
         assertSameForAll(names) { assertEquals(FederationError.NOT_FRIENDS, eve.read(ids.getValue(it))) }
+        assertSameForAll(names) { assertEquals("NOT_FRIENDS", eve.outcome(eve.library(ids.getValue(it)))) }
+        // A later page, with a wrong token and with a token of another friendship.
+        library.maxItemsOfPart = 1
+        val ally = person("ally").also { person -> person.owner.setBooks { List(2) { FakeBook() } } }
+        val allyId = eve.befriend(ally)
+        val start = eve.library(allyId).toList().first().part as ReadSharedLibraryResponse.Part.Start
+        for (token in listOf(ByteString(1), start.value.nextPageToken)) {
+            assertSameForAll(names) { assertEquals("NOT_FRIENDS", eve.outcome(eve.library(ids.getValue(it), token = token))) }
+        }
+        assertSameForAll(names) { assertEquals("NOT_FRIENDS", eve.outcome(eve.cover(ids.getValue(it), "item"))) }
         // The user accepted, and the other instance doesn't know it. An unknown ID and another key show nothing.
         val accepted = select("SELECT friendship_id, account_id FROM friendship WHERE state = 'RECEIVED' AND friend_user_name = 'eve'") {
             Uuid.parse(it.getString(1)) to it.getString(2)
@@ -200,6 +213,8 @@ class EqualWorkTest {
         assertNull(eve.request("ally", allowed))
         contact.messages.handleInbox()
         ally.acceptFrom("eve")
+        // The first pages and the later ones have the same check.
+        val wrongToken = ByteString(ByteArray(100))
         val (requests, reads, ends) = List(3) { (names + CONTROL).associateWith { mutableListOf<Duration>() } }
         repeat(WARM_UP + ROUNDS) { round ->
             // One owner can send 60 requests in 1 hour.
@@ -223,9 +238,10 @@ class EqualWorkTest {
                 if (it != CONTROL) assertNull(eve.request(it, ids.getValue(it), from = sender))
                 handle(it)
             }
+            val token = wrongToken.takeIf { round % 2 == 0 }
             measure(reads) {
                 if (it == CONTROL) assertNull(eve.read(allowed))
-                else assertEquals(FederationError.NOT_FRIENDS, eve.read(ids.getValue(it), from = sender))
+                else assertEquals("NOT_FRIENDS", eve.outcome(eve.library(ids.getValue(it), from = sender, token = token)))
             }
             measure(ends) {
                 if (it != CONTROL) assertNull(eve.end(it, ids.getValue(it), from = sender))

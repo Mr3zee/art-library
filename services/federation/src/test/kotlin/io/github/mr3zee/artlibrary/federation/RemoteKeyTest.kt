@@ -1,18 +1,18 @@
 package io.github.mr3zee.artlibrary.federation
 
-import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
+import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.friends.v1.FinishKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.FriendCondition
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
+import io.github.mr3zee.artlibrary.friends.v1.InstanceErrorKind
 import io.github.mr3zee.artlibrary.friends.v1.LetterKind
 import io.github.mr3zee.artlibrary.friends.v1.NewLock
 import io.github.mr3zee.artlibrary.friends.v1.StartKeyRotationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
-import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -23,6 +23,7 @@ import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
+import kotlinx.rpc.grpc.GrpcStatusCode
 
 /** Changes of the key of another instance, with two services. */
 class RemoteKeyTest {
@@ -475,25 +476,39 @@ class RemoteKeyTest {
 
     /** Somebody else controls the document for some time, and keeps the real key in it. */
     @Test
-    fun anEndpointWithoutASignatureGetsNoCall() = twoInstances {
+    fun aFalseEndpointStopsNoContact() = twoInstances {
         befriend()
-        fun endpoints() = a.select("SELECT endpoints FROM peer") { it.getString(1) }.single()
+        val destinations = mutableListOf<List<String>>()
+        network.fate = { call -> Fate.ARRIVES.also { if (call.from == "a.example") destinations += call.endpoints } }
         network.documents["b.example"] = loaded(documentOf("b.example", b.contact.keys.current, host = "attacker.example", isSigned = false))
         clock.advance(24.hours)
         settle()
-        assertEquals("b.example:443", endpoints())
-        network.calls.clear()
+        // The error stays for the administrator, also after a call with success.
+        repeat(2) {
+            val known = a.settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.knownInstances.single()
+            assertEquals(InstanceErrorKind.NO_DOCUMENT, known.lastError.kind)
+            clock.advance(1.hours)
+            settle()
+        }
         ann.removeFriend("kim")
-        settle()
-        assertEquals(emptyList(), network.calls.filter { it.from == "a.example" })
-        assertEquals(listOf("END"), a.outbox())
-
-        // The next load is the one of a recheck, and not the one of the next day.
-        network.documents.clear()
-        clock.advance(1.hours)
         settle()
         assertEquals(emptyList(), a.outbox())
         assertEquals(emptyList(), kim.view().friends)
+        assertTrue(destinations.size >= 2)
+        assertEquals(setOf(listOf("b.example:443")), destinations.toSet())
+    }
+
+    @Test
+    fun theFirstContactNeedsASignedEndpoint() = twoInstances {
+        network.documents["b.example"] = loaded(documentOf("b.example", b.contact.keys.current, isSigned = false))
+        ann.send("kim@b.example")
+        settle()
+        assertEquals(listOf("REQUEST"), a.outbox())
+        assertEquals(emptyList(), network.calls.filter { it.from == "a.example" })
+        network.documents.clear()
+        clock.advance(1.hours)
+        settle()
+        assertEquals(1, kim.view().letters.size)
     }
 
     @Test

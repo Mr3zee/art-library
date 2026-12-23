@@ -5,9 +5,10 @@ import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.common.federation.RequestSigner
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.remote.Destination
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.withTimeout
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
+import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
+import io.github.mr3zee.artlibrary.friends.v1.invoke
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
@@ -15,6 +16,10 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.rpc.grpc.GrpcStatusException
 
 /** The telemetry of a service with a friend on another instance. The export and the console must not show who the friend is. */
 class TelemetryPrivacyTest {
@@ -37,6 +42,9 @@ class TelemetryPrivacyTest {
             assertEquals("", domain.filter { "A request in the name of $friendDomain has no valid signature" !in it }.joinToString("\n"))
             assertEquals(setOf("logs", "console"), domain.map { it.substringBefore(':') }.toSet())
             assertContains(recorder.exported("traces"), "artlibrary.federation.v1.FriendshipService/ConfirmFriendship")
+            for (call in listOf("ReadSharedLibrary", "ReadSharedCover")) {
+                assertContains(recorder.exported("traces"), "artlibrary.federation.v1.SharedLibraryService/$call")
+            }
             assertContains(recorder.exported("metrics"), "artlibrary.federation.rejected_requests")
         }
     }
@@ -57,6 +65,26 @@ class TelemetryPrivacyTest {
             "own user" to "canary-me", "friend" to "canary-friend-name", "display name" to "Canary Display", "domain" to friendDomain,
             "invite code" to ticket.code, "friendship" to id.toString(), "friendship in hex" to id.toHexString(), "account" to me.owner.id,
         )
+
+        // Both directions of a visit: the friend reads this library, and the own user reads the one of the friend.
+        val book = FakeBook(reviews = listOf("canary review"))
+        me.owner.setBooks { listOf(book) }
+        friend.owner.setBooks { listOf(book) }
+        for (instance in listOf(own, other)) instance.service.catalog.image = testImage()
+        app.catalog.padding = "canary title"
+        val (ownFriendId, otherFriendId) = me.friendId("canary-friend-name") to friend.friendId("canary-me")
+        assertEquals(1, me.visit(ownFriendId).items().size)
+        assertEquals(1, friend.visit(otherFriendId).items().size)
+        assertTrue(me.cover(ownFriendId, book.id).size > 1 && friend.cover(otherFriendId, book.id).size > 1)
+        assertFailsWith<GrpcStatusException> { friend.cover(otherFriendId, "canary-item") }
+        secrets += mapOf(
+            "review" to "canary review", "title" to "canary title", "book" to book.id, "edition" to book.editionId, "item" to "canary-item",
+            "card" to ownFriendId,
+        )
+        // A failure of a dependency during a read of the friend.
+        app.library.beforeCounter = { error("canary failure") }
+        assertEquals(RoomClosedReason.OFFLINE, friend.visit(otherFriendId).closed())
+        app.library.beforeCounter = {}
 
         // PostgreSQL puts the values of the row into its error.
         app.execute("ALTER TABLE friendship ADD CONSTRAINT no_canary CHECK (friend_user_name <> 'canary-stranger')")
