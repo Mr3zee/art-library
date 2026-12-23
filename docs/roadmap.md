@@ -49,8 +49,8 @@ The design is [Friends and federation](federation.md).
 | F7 | Web: visit, copy to the wishlist | F5 | Planned |
 | F8 | Remote friendships, keys, recheck, rotation | F2, F4 | Done |
 | F9 | Security review 1: verifier and state machine | F8 | Done |
-| F10 | Library and covers from another instance | F6, F9 | In progress |
-| F11 | Administrator routes, web UI, self-test | F5, F8 | Planned |
+| F10 | Library and covers from another instance, in signed pages | F6, F9 | Done |
+| F11 | Administrator routes, web UI, self-test | F5, F8 | The routes and the self-test are done. The web UI waits for F5. |
 | F12 | Key backup and restore, upgrade of existing instances | F5, F8 | Planned |
 | F13 | Deployment, two public paths, draft guides | F10, F11, F12 | Planned |
 | F14 | Security review 2: exposed deployment, and F10 to F12 | F13 | Planned |
