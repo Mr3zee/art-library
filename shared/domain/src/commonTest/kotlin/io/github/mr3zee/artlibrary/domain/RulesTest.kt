@@ -50,6 +50,16 @@ class RulesTest {
     }
 
     @Test
+    fun checksPrivateNotes() {
+        assertValid("", validatePrivateNotes(null))
+        assertValid("", validatePrivateNotes(" \n"))
+        assertValid("a\n\tb", validatePrivateNotes(" a\n\tb\n"))
+        assertValid("a".repeat(10_000), validatePrivateNotes("a".repeat(10_000) + " "))
+        assertInvalid(ValidationError.TOO_LONG, validatePrivateNotes("a".repeat(10_001)))
+        assertInvalid(ValidationError.WRONG_CHARACTER, validatePrivateNotes("a\u0000b"))
+    }
+
+    @Test
     fun limitsIndexToTheEndOfTheList() {
         assertValid(0, validateIndex(0, size = 0))
         assertValid(2, validateIndex(2, size = 2))

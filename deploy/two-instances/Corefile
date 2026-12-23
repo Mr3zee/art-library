@@ -1,0 +1,18 @@
+# It has no forwarder, so no question reaches a real DNS server.
+. {
+    template IN A a.test {
+        answer "{{ .Name }} 5 IN A {$A_ADDRESS}"
+    }
+    template IN A b.test {
+        answer "{{ .Name }} 5 IN A {$B_ADDRESS}"
+    }
+    template IN CAA a.test b.test {
+        answer "{{ .Name }} 5 IN CAA 0 issue \"ca.test; accounturi=https://ca.test/account/1\""
+    }
+    template ANY ANY a.test b.test {
+        rcode NOERROR
+    }
+    template ANY ANY {
+        rcode NXDOMAIN
+    }
+}

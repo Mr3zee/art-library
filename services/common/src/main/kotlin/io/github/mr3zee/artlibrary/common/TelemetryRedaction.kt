@@ -43,7 +43,9 @@ private val SPAN_ATTRIBUTES = mapOf(
 /** The labels of all metrics. One list for all scopes, because a view can't select "each other scope". */
 private val METRIC_LABELS = HTTP_ATTRIBUTES + RPC_ATTRIBUTES +
     // The failed check of a request from another instance.
-    "step"
+    "step" +
+    // The other metrics of `federation`. Each value comes from an enum or from the contract, and none names an instance, a user, or a friend.
+    setOf("direction", "method", "status", "reason", "limit", "cause", "result", "state")
 
 private val EVENT_ATTRIBUTES = setOf("exception.type")
 

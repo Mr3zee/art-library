@@ -33,6 +33,8 @@ import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionResponse
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesResponse
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
@@ -93,6 +95,12 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
         val values = if (message.presence.hasOpinion) message.opinion.toCore() else OpinionValues(ratingQuarters = null, review = null)
         val changed = libraries.setOpinion(message.accountId, message.itemId, values)
         SetOpinionResponse { change = changed.toProto() }
+    }
+
+    override suspend fun setPrivateNotes(message: SetPrivateNotesRequest): SetPrivateNotesResponse = answer {
+        val text = if (message.presence.hasPrivateNotes) message.privateNotes else null
+        val changed = libraries.setPrivateNotes(message.accountId, message.itemId, text)
+        SetPrivateNotesResponse { change = changed.toProto() }
     }
 
     override suspend fun addRead(message: AddReadRequest): AddReadResponse = answer {

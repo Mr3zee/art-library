@@ -23,12 +23,10 @@ class JsSettingsViewModel internal constructor(private val model: SettingsViewMo
         model.toggleSound()
     }
 
+    /** When the user turns the lamp on, call `reload` of the bookcase. */
     fun setLampOn(isOn: Boolean) {
         model.setLampOn(isOn)
     }
-
-    /** Turns the lamp off or on. When the result is `true`, call `reload` of the bookcase. */
-    fun pullLampCord(): Boolean = model.pullLampCord()
 
     /** @param motion `SYSTEM`, `REDUCED`, or `FULL` */
     fun setMotion(motion: String) {

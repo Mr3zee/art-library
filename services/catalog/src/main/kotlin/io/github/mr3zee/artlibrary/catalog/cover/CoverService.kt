@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.catalog.cover
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException.Kind
 import io.github.mr3zee.artlibrary.catalog.core.Cover
+import io.github.mr3zee.artlibrary.catalog.core.checkAccount
 import io.github.mr3zee.artlibrary.catalog.core.invalid
 import io.github.mr3zee.artlibrary.catalog.core.notFound
 import io.github.mr3zee.artlibrary.catalog.storage.CoverFiles
@@ -25,13 +26,14 @@ internal class CoverService(
 ) {
     suspend fun find(key: String): Cover? = if (KEY.matches(key)) covers.find(key) else null
 
-    suspend fun upload(content: ByteArray, contentType: String): Cover {
+    suspend fun upload(accountId: String, content: ByteArray, contentType: String): Cover {
+        checkAccount(accountId)
         if (contentType !in BookLimits.COVER_CONTENT_TYPES) invalid("A cover is a JPEG, PNG, or WebP image.")
         if (content.isEmpty()) invalid("The cover is empty.")
         if (content.size > BookLimits.COVER_MAX_BYTES) invalid("The cover is larger than 2 MiB.")
         val image = converter.convert(content, contentType, UPLOAD_TIME)
             ?: throw CatalogException(Kind.BUSY, "The service has too many covers to convert. Try again in a minute.")
-        return store(image)
+        return store(image, accountId)
     }
 
     /**
@@ -49,7 +51,7 @@ internal class CoverService(
         val contentType = detectContentType(content) ?: invalid("The type of the image isn't known.")
         val image = converter.convert(content, contentType, timeLimit, inBackground)
         if (image == null) log.warn("The service didn't convert a downloaded cover in time")
-        image?.let { store(it) }
+        image?.let { store(it, accountId = null) }
     } catch (e: CancellationException) {
         throw e
     } catch (e: CatalogException) {
@@ -64,7 +66,7 @@ internal class CoverService(
         null
     }
 
-    private suspend fun store(image: CoverImage): Cover {
+    private suspend fun store(image: CoverImage, accountId: String?): Cover {
         val hash = MessageDigest.getInstance("SHA-256").digest(image.content)
         val cover = Cover(
             key = HexFormat.of().formatHex(hash),
@@ -73,8 +75,7 @@ internal class CoverService(
             height = image.height,
             dominantColors = image.dominantColors,
         )
-        files.write(cover.key, image.content)
-        covers.store(cover)
+        covers.store(cover, accountId) { files.writeNow(cover.key, image.content) }
         return cover
     }
 

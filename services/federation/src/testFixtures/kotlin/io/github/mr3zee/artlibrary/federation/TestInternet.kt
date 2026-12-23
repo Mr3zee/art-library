@@ -21,7 +21,7 @@ import kotlin.time.Clock
  */
 class TestInternet(domains: List<String>) {
     private val certificates = domains.associateWith { TestTlsCertificate(it, "books.$it") }
-    private val addresses =
+    internal val addresses =
         TestAddresses(domains.flatMap { listOf(it, "books.$it") }.toSet(), certificates.values.map { it.certificate })
     private val sites = mutableMapOf<String, Site>()
 

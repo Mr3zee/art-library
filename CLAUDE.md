@@ -50,6 +50,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Room, all three browsers: one time, before you report | `pnpm test:scale`. It waits for other heavy runs on this machine. |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
 | IDs in the docs | `node tools/check-ids.mjs` |
+| Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
 | Images and a new instance | `tools/smoke-stack.sh`. It removes its containers, volumes, and images at the end. |
 
 - Never add a wait, a retry, or a longer timeout to hide a failure. Find the cause: a flaky test often shows a real bug.
@@ -65,6 +66,14 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
   `tools/heavy-run.sh --name "what it is" -- COMMAND`. `tools/heavy-run.sh --status` shows the current run.
 - Measure frame times only with `tools/heavy-run.sh --measure -- COMMAND`. It refuses when the load is high.
 - A run can wait for a long time. Start it in the background.
+
+### The disk of Docker
+
+- The tests, `tools/smoke-stack.sh`, `deploy/backup-test.sh`, `deploy/two-instances-test.sh`, and
+  `tools/heavy-run.sh` call `tools/docker-space.sh` first. They stop when Docker has little free space. The script removes nothing.
+- When it stops your run, run `tools/docker-space.sh`. Remove your own Compose projects with `tools/compose-remove.sh`, wait for the
+  runs of the other agents, or report it. Don't lower the limit, and never prune.
+- Create a database in a test only with `TestPostgres`: its data is in memory, and each database goes away after its test.
 
 ### Compose projects
 
@@ -105,3 +114,14 @@ The containers whose names start with `other-` belong to another project. Never 
 Use at most 8 Gradle workers.
 The disk is small: remove your images after each smoke test.
 ```
+
+## Tests and time
+- While you work, run only the narrow tests of what you change: one Gradle test class or module, `pnpm test:quick <spec>`
+  in one browser.
+- Before your report, run one time: lint and typecheck, the unit tests, the Gradle tests of the modules you touched, and
+  `pnpm test:quick` for the areas you touched.
+- Don't run the complete browser suite in three browsers, `slowTest`, `timingTest`, a smoke stack, or a repeat of a whole
+  suite, unless your task changes that code or your brief asks for it. The coordinator runs the complete verification one
+  time on `main` after each batch of merges.
+- A new browser test: repeat it 10 times in one browser, one time.
+- Don't wait idle for a long run. Do the next step meanwhile, or end your work and report what is still running.

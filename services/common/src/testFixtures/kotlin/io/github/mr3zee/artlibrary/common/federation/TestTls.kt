@@ -134,6 +134,7 @@ class TestAddresses(hosts: Set<String>, private val authorities: List<X509Certif
     /**
      * The connections of the self-test. DNS has no CAA record.
      *
+     * @param webAppPort the port of the private web app in place of 8443
      * @param beforeCaa runs before each answer about a CAA record
      */
     fun createProbes(
@@ -144,9 +145,19 @@ class TestAddresses(hosts: Set<String>, private val authorities: List<X509Certif
         telemetry: OpenTelemetry,
         signer: RequestSigner,
         ownCalls: OwnCalls,
+        webAppPort: Int = CLOSED_PORT,
         beforeCaa: suspend () -> Unit = {},
-    ) = OwnEndpointProbes(domain, documentPort, host, port, resolver, authorities, telemetry, signer, ownCalls) {
-        beforeCaa()
-        CaaState.NO_RECORD
+    ) = OwnEndpointProbes(
+        domain, documentPort, host, port, resolver, authorities, telemetry, signer, ownCalls,
+        {
+            beforeCaa()
+            CaaState.NO_RECORD
+        },
+        webAppPort,
+    )
+
+    private companion object {
+        /** Nothing listens on it. */
+        const val CLOSED_PORT = 1
     }
 }

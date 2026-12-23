@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.Opinion
@@ -8,6 +9,7 @@ import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
+import java.io.File
 import java.sql.SQLException
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -334,6 +336,65 @@ class SharingServiceTest {
         }
     }
 
+    // The private notes.
+
+    /** The notes are on each kind of item. All 16 combinations of the switches give the same bytes as without notes. */
+    @Test
+    fun privateNotesLeaveNoTrace() = test {
+        val items = listOf(add(review = "Good"), calls.addItem(shelf(shelf), 0).itemId, wish(), add(), wish())
+        calls.setOpinion(items[1], opinion(16, "Slow"))
+        for (hidden in items.takeLast(2)) sharing.setHidden(hidden)
+        val allSwitches = List(16) { bits -> switches(bits and 1 == 0, bits and 2 == 0, bits and 4 == 0, bits and 8 == 0) }
+        suspend fun answers() = allSwitches.map { sharing.setSwitches(it); sharing.answers() }
+
+        val without = answers()
+        assertEquals(allSwitches.size, without.distinct().size)
+        val marker = "Canarynotes"
+        for ((index, item) in items.withIndex()) calls.setPrivateNotes(item, "$marker $index ${"ж".repeat(1_000)}")
+        assertEquals(items.size, calls.get().items.count { marker in it.privateNotes })
+        val with = answers()
+        assertEquals(without, with)
+        val bytes = marker.encodeToByteArray().toHexString()
+        assertFalse(with.flatten().any { bytes in it.toByteArray().toHexString() })
+        // The owner gets the notes also from the call that hides an item.
+        assertTrue(marker in sharing.setHidden(items[0]).items.single().privateNotes)
+    }
+
+    /** `federation` reads the items in parts. After a change of the counter, it compares the version and goes on when it is the same. */
+    @Test
+    fun runningVisitContinuesAfterAChangeOfPrivateNotes() = test {
+        val items = List(3) { add(review = "Review $it") }
+        val before = sharing.outline()
+        val rest = sharing.items(items[0])
+        for ((step, text) in listOf("First", "Second", null).withIndex()) {
+            calls.setPrivateNotes(items[1], text)
+            val now = sharing.outline()
+            assertEquals(before.sharingCounter + step + 1, now.sharingCounter)
+            assertEquals(before.version, now.version)
+            assertEquals(before.outline, now.outline)
+            val part = sharing.items(items[0])
+            assertEquals(now.sharingCounter, part.sharingCounter)
+            assertEquals(rest.items, part.items)
+        }
+        // A visible change has another version.
+        calls.setFormat(items[1], BookFormat.PAPER)
+        assertNotEquals(before.version, sharing.outline().version)
+    }
+
+    /** A query for friends can't return what the package doesn't know. `Item` and `Libraries` have the notes too. */
+    @Test
+    fun filterForFriendsDoesNotKnowThePrivateNotes() {
+        val directory = File("src/main/kotlin/io/github/mr3zee/artlibrary/library/sharing")
+        val sources = directory.walk().filter { it.extension == "kt" }.associate { it.name to it.readText() }
+        assertTrue("VisibleItems.kt" in sources, "$sources")
+        for ((name, text) in sources) {
+            assertFalse(Regex("private_?notes", RegexOption.IGNORE_CASE) in text, name)
+            val imports = text.lines().filter { it.startsWith("import io.github.mr3zee.artlibrary.library.") }.map { it.substringAfter("library.") }
+            assertFalse("*" in imports, name)
+            assertEquals(emptyList(), imports.filter { it.startsWith("collection.") } - "collection.CustomStatus", name)
+        }
+    }
+
     // The version and the counter.
 
     @Test
@@ -378,6 +439,7 @@ class SharingServiceTest {
             "reorderShelf" to { calls.reorderShelf(second, listOf(item)) },
             "setStatus" to { calls.setStatus(item, custom(status)) },
             "setFormat" to { calls.setFormat(item, null) },
+            "setPrivateNotes" to { calls.setPrivateNotes(item, "Text") },
             "updateRead" to { calls.updateRead(read, content("2021")) },
             "deleteRead" to { calls.deleteRead(read) },
             "renameShelf" to { calls.renameShelf(shelf, "First") },
@@ -418,6 +480,7 @@ class SharingServiceTest {
 
         // Changes that take data away from the friends.
         val item = add()
+        assertFalse(endsStream { calls.setPrivateNotes(item, "Text") })
         val read = calls.addRead(item, content("2020")).readId
         assertTrue(endsStream { calls.deleteRead(read) })
         assertTrue(endsStream { calls.removeItem(item) })

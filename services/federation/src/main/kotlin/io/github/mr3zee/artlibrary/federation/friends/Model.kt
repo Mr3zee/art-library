@@ -5,8 +5,12 @@ import io.github.mr3zee.artlibrary.domain.FriendAddress
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
-/** An account of this instance. */
-internal class LocalAccount(val id: Uuid, val userName: String, val displayName: String) {
+/**
+ * An account of this instance.
+ *
+ * @property isActive false when an administrator turned the account off
+ */
+internal class LocalAccount(val id: Uuid, val userName: String, val displayName: String, val isActive: Boolean = true) {
     /** The form in the records of this instance. */
     val address = FriendAddress(userName, domain = null)
 }
@@ -15,6 +19,9 @@ internal class LocalAccount(val id: Uuid, val userName: String, val displayName:
 internal interface AccountDirectory {
     suspend fun byId(id: Uuid): LocalAccount?
     suspend fun byUserName(userName: String): LocalAccount?
+
+    /** Returns the accounts that an administrator turned off. */
+    suspend fun inactiveIds(): Set<Uuid>
 }
 
 /** The states of "Messages and states" in `docs/federation.md`. Two users of this instance never have CONFIRMING. */

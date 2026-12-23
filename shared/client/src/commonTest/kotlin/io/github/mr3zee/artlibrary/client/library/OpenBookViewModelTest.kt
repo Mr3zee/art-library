@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Drafts
@@ -819,6 +820,181 @@ class OpenBookViewModelTest {
         assertNull(room.entry)
         assertEquals(Messages.PUT_ON_SHELF_FIRST, room.state.problem?.text)
         assertEquals(listOf("getLibrary"), api.calls)
+    }
+
+    // The private notes.
+
+    private fun Room.writeNotes(text: String) {
+        model.openNotes()
+        model.typeNotes(text)
+    }
+
+    @Test
+    fun writesChangesAndErasesThePrivateNotes() = runTest {
+        for (id in listOf(itemWith(BuiltInStatus.UNREAD), readItem(), server.library.getLibrary().cart[0])) {
+            val room = open(id)
+            val calls = api.count("setPrivateNotes")
+            assertNull(room.state.privateNotes)
+            room.writeNotes(" Lent to Bob.\nAsk in May. ")
+            assertEquals(NotesDraft(" Lent to Bob.\nAsk in May. ", null, null, isSaving = false), room.state.notesDraft)
+            val gate = api.stop("setPrivateNotes")
+            room.model.saveNotes()
+            // The book has the text before the server answers.
+            assertEquals("Lent to Bob.\nAsk in May.", room.state.privateNotes)
+            assertTrue(room.state.notesDraft!!.isSaving)
+            for (action in listOf(room.model::openNotes, room.model::saveNotes, room.model::cancelNotes, room.model::removeNotes)) {
+                room.model.dismissProblem()
+                action()
+                assertEquals(Messages.STILL_SAVING, room.state.problem?.text)
+            }
+            gate.complete(Unit)
+            assertNull(room.state.notesDraft)
+            assertNull(room.state.problem)
+            assertEquals("Lent to Bob.\nAsk in May.", saved(id).privateNotes)
+
+            room.model.openNotes()
+            assertEquals("Lent to Bob.\nAsk in May.", room.state.notesDraft?.text)
+            // Nothing changed, so nothing is sent.
+            room.model.typeNotes("Lent to Bob.\nAsk in May. ")
+            room.model.saveNotes()
+            assertNull(room.state.notesDraft)
+            assertEquals(calls + 1, api.count("setPrivateNotes"))
+            room.writeNotes("Bob has it")
+            room.model.saveNotes()
+            assertEquals("Bob has it", saved(id).privateNotes)
+
+            room.model.openNotes()
+            room.model.removeNotes()
+            assertNull(room.state.notesDraft)
+            assertNull(room.state.privateNotes)
+            assertEquals(RemovedKind.NOTES to Messages.REMOVED_NOTES, room.undo.state.value.slip?.let { it.removed to it.text })
+            room.undo.undo()
+            assertEquals("Bob has it", room.state.privateNotes)
+            assertEquals(calls + 2, api.count("setPrivateNotes"))
+            room.model.removeNotes()
+            room.undo.finish()
+            assertNull(saved(id).privateNotes)
+            room.model.removeNotes()
+            assertEquals(ProblemKind.NOT_FOUND, room.state.problem?.kind)
+            assertNull(room.undo.state.value.slip)
+        }
+    }
+
+    /** For saved notes, the user gets the slip to undo it. */
+    @Test
+    fun savingBlankPrivateNotesErasesThem() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeNotes(" \n")
+        room.model.saveNotes()
+        assertNull(room.state.notesDraft)
+        assertNull(room.undo.state.value.slip)
+        assertEquals(0, api.count("setPrivateNotes"))
+        room.writeNotes("Text")
+        room.model.saveNotes()
+        room.writeNotes(" ")
+        room.model.saveNotes()
+        assertNull(room.state.privateNotes)
+        room.undo.undo()
+        assertEquals("Text", room.state.privateNotes)
+        assertEquals("Text", saved(id).privateNotes)
+    }
+
+    @Test
+    fun checksTheLengthOfThePrivateNotes() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeNotes("a".repeat(LibraryLimits.PRIVATE_NOTES_MAX_LENGTH - 500))
+        assertEquals(500, room.state.notesDraft?.remaining)
+        room.model.typeNotes("a".repeat(LibraryLimits.PRIVATE_NOTES_MAX_LENGTH + 1))
+        assertEquals(-1, room.state.notesDraft?.remaining)
+        assertTrue(room.state.notesDraft?.problem != null)
+        room.model.saveNotes()
+        assertEquals(0, api.count("setPrivateNotes"))
+        assertTrue(room.state.notesDraft != null)
+        room.model.typeNotes("a".repeat(LibraryLimits.PRIVATE_NOTES_MAX_LENGTH))
+        assertNull(room.state.notesDraft?.problem)
+        room.model.saveNotes()
+        assertEquals(LibraryLimits.PRIVATE_NOTES_MAX_LENGTH, saved(id).privateNotes?.length)
+    }
+
+    @Test
+    fun aDraftOfThePrivateNotesStaysWithItsBook() = runTest {
+        val (id, other) = items().map { it.id }
+        val room = open(id)
+        // Without a change, the draft goes away with the book.
+        room.model.openNotes()
+        room.model.putBack()
+        room.model.pullOut(id)
+        assertNull(room.state.notesDraft)
+
+        // The notes and a line of the card are two drafts.
+        room.writeNotes("Text")
+        room.write("2020")
+        room.model.pullOut(other)
+        assertNull(room.state.notesDraft)
+        room.model.typeNotes("Other")
+        assertEquals(Messages.NO_OPEN_NOTES, room.state.problem?.text)
+        room.model.pullOut(id)
+        assertEquals("Text" to "2020", room.state.notesDraft?.text to room.entry?.date)
+        room.model.openNotes()
+        assertEquals("Text", room.state.notesDraft?.text)
+        room.model.cancelEntry()
+        assertEquals("Text", room.state.notesDraft?.text)
+        room.model.cancelNotes()
+        assertNull(room.state.notesDraft)
+        assertEquals(0, api.count("setPrivateNotes"))
+
+        // The next reader doesn't see it.
+        room.writeNotes("Text")
+        drafts.clear()
+        assertNull(room.state.notesDraft)
+        room.model.putBack()
+        room.model.openNotes()
+        assertEquals(Messages.NO_OPEN_BOOK, room.state.problem?.text)
+    }
+
+    @Test
+    fun keepsThePrivateNotesAfterAFailure() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeNotes("Old")
+        api.reject("setPrivateNotes", apiError(400, ApiErrorCode.BAD_REQUEST))
+        room.model.saveNotes()
+        assertEquals("Old", room.state.notesDraft?.text)
+        assertEquals(ProblemKind.REJECTED, room.state.problem?.kind)
+        assertNull(room.state.privateNotes)
+        for (failure in failures) {
+            // The server has the text, or it doesn't have it.
+            api.lose("setPrivateNotes", failure)
+            room.model.saveNotes()
+            assertNull(room.state.notesDraft)
+            assertNull(room.state.problem)
+            room.writeNotes("New")
+            api.reject("setPrivateNotes", failure)
+            room.model.saveNotes()
+            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+            assertEquals("Old", room.state.privateNotes)
+            room.model.saveNotes()
+            assertNull(room.state.notesDraft)
+            assertEquals("New", saved(id).privateNotes)
+            room.writeNotes("Old")
+        }
+        // The next load finds the text of a lost answer.
+        for (text in listOf("Text", "Newer text")) {
+            room.writeNotes("Text")
+            api.lose("setPrivateNotes")
+            api.reject("getLibrary", noConnection)
+            room.model.saveNotes()
+            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+            room.model.typeNotes(text)
+            room.store.refresh()
+            assertNull(room.state.problem)
+            assertEquals(text.takeIf { it != "Text" }, room.state.notesDraft?.text)
+            if (room.state.notesDraft != null) room.model.cancelNotes()
+            server.library.setPrivateNotes(id, PrivateNotesRequest(text = null))
+            room.store.refresh()
+        }
     }
 
     @Test

@@ -80,7 +80,7 @@ if (mode === 'repeat') {
 }
 
 if (mode === 'all' && !process.env['CI'] && !process.env['HEAVY_RUN'] && existsSync(heavyRun)) {
-  const again = [heavyRun, '--name', `browser tests ${rest.join(' ')}`.trim(), '--', process.execPath, fileURLToPath(import.meta.url), mode, ...process.argv.slice(3)]
+  const again = [heavyRun, '--no-docker', '--name', `browser tests ${rest.join(' ')}`.trim(), '--', process.execPath, fileURLToPath(import.meta.url), mode, ...process.argv.slice(3)]
   process.exit(spawnSync('/bin/sh', again, { cwd: web, stdio: 'inherit' }).status ?? 1)
 }
 

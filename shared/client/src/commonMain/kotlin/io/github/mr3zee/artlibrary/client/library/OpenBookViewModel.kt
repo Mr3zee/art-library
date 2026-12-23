@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.Attempt
@@ -30,6 +31,8 @@ import kotlinx.coroutines.launch
  * @property book the book that the user pulled out, or `null`
  * @property entry the line of the library card that the user writes, or `null`
  * @property offersOpinion the card offers a new line "Not finished". It does so only for a book on a shelf without a read and without this line.
+ * @property privateNotes the saved text that only the owner of the book sees, or `null`. A book on the cart can have it too.
+ * @property notesDraft the private notes that the user writes, or `null`. The user can write them and an [entry] at the same time.
  * @property shelfOnlyReason the reason why this book can't have a status or a read, or `null`
  * @property problem the reason why the last action failed, until the next action. It can be about a book that is closed.
  */
@@ -37,6 +40,8 @@ data class OpenBookState(
     val book: BookFace? = null,
     val entry: ReadDraft? = null,
     val offersOpinion: Boolean = false,
+    val privateNotes: String? = null,
+    val notesDraft: NotesDraft? = null,
     val statuses: StatusPicker = StatusPicker(),
     val shelfOnlyReason: String? = null,
     val problem: Problem? = null,
@@ -46,8 +51,8 @@ data class OpenBookState(
  * The book that the user pulled out of the shelf: its library card, its ribbon, and its format.
  *
  * An unfinished line of the card stays when the user puts the book back, and it is there again when the user pulls the
- * book out. A new line in which the user wrote nothing goes away then, because its first date can be old. The lines and the work
- * that saves them are in [Drafts], so they don't depend on this view model.
+ * book out. A new line in which the user wrote nothing goes away then, because its first date can be old. The private notes have the
+ * same rules. The texts and the work that saves them are in [Drafts], so they don't depend on this view model.
  *
  * @param dateOrder the order of the locale of the user, for a date such as `3/4/2015`
  * @param shape the bookcase that the book comes from. The book has the same size in the hand and on its board.
@@ -70,6 +75,7 @@ class OpenBookViewModel(
 
     fun pullOut(itemId: String) {
         forgetUntouchedLine(itemId)
+        if (itemId !in drafts.savingNotes && drafts.notes[itemId]?.isUntouched == true) drafts.notes -= itemId
         this.itemId = itemId
         show(problem = null)
     }
@@ -287,6 +293,67 @@ class OpenBookViewModel(
         ) { setOpinion(item.id, OpinionRequest()) }
     }
 
+    /** Starts to change the private notes of the book, or continues the unfinished change. */
+    fun openNotes() {
+        val item = openItem() ?: return refuse()
+        if (item.id in drafts.savingNotes) return refuse(Messages.STILL_SAVING)
+        if (drafts.notes[item.id]?.isUntouched != false) drafts.notes[item.id] = NotesInput(item.privateNotes.orEmpty())
+        show(problem = null)
+    }
+
+    fun typeNotes(text: String) {
+        val itemId = editableNotes() ?: return
+        drafts.notes[itemId] = drafts.notes.getValue(itemId).copy(text = text)
+        show()
+    }
+
+    /** Forgets the change of the private notes. */
+    fun cancelNotes() {
+        val itemId = editableNotes() ?: return
+        drafts.notes -= itemId
+        show(problem = null)
+    }
+
+    /** Saves the private notes. When the server rejects the text, it stays open. A blank text removes the notes as [removeNotes] does. */
+    fun saveNotes() {
+        val itemId = editableNotes() ?: return
+        // The draft already shows the problem of a text that isn't valid.
+        val text = drafts.notes.getValue(itemId).validText ?: return
+        if (text == openItem()?.privateNotes.orEmpty()) return cancelNotes()
+        if (text.isEmpty()) return removeNotes()
+        drafts.savingNotes += itemId
+        show(problem = null)
+        drafts.scope.launch {
+            val problem = saveNotes(itemId, text)
+            drafts.savingNotes -= itemId
+            finish(problem)
+        }
+    }
+
+    /** A second try is safe after an unknown result, because the request sets the one text of the book. */
+    private suspend fun saveNotes(itemId: String, text: String): Problem? {
+        val problem = store.save(
+            preview = { it.withPrivateNotes(itemId, text) },
+            send = { setPrivateNotes(itemId, PrivateNotesRequest(text)) },
+            isSaved = { it.item(itemId)?.privateNotes == text },
+        )
+        if (problem == null) drafts.notes -= itemId
+        else drafts.notes[itemId] = drafts.notes.getValue(itemId).copy(unconfirmed = text.takeIf { problem.kind == ProblemKind.UNCONFIRMED })
+        return problem
+    }
+
+    /** Erases the private notes. The user can undo it with [UndoStore]. */
+    fun removeNotes() {
+        val item = openItem() ?: return refuse()
+        if (item.id in drafts.savingNotes) return refuse(Messages.STILL_SAVING)
+        if (item.privateNotes == null) return refuse()
+        drafts.notes -= item.id
+        show(problem = null)
+        undo.remove(
+            RemovedKind.NOTES, Messages.REMOVED_NOTES, { it.withPrivateNotes(item.id, null) }, { it.item(item.id)?.privateNotes == null },
+        ) { setPrivateNotes(item.id, PrivateNotesRequest(text = null)) }
+    }
+
     fun setStatus(status: StatusRef) {
         val item = openItem() ?: return refuse()
         if (item.place == ItemPlace.Cart) return refuse(Messages.PUT_ON_SHELF_FIRST)
@@ -456,6 +523,18 @@ class OpenBookViewModel(
         return null
     }
 
+    /** Returns the ID of the book with the private notes that the user writes, or shows the reason why the user can't change them. */
+    private fun editableNotes(): String? {
+        val item = openItem()
+        when {
+            item == null -> refuse()
+            item.id !in drafts.notes -> refuse(Messages.NO_OPEN_NOTES)
+            item.id in drafts.savingNotes -> refuse(Messages.STILL_SAVING)
+            else -> return item.id
+        }
+        return null
+    }
+
     private fun editableStatus(): StatusInput? {
         val input = drafts.status
         when {
@@ -515,6 +594,8 @@ class OpenBookViewModel(
             book = item?.let { library?.bookFace(it.id, shape) },
             entry = key?.let { drafts.reads.getValue(it).toDraft(it, isSaving = it in drafts.savingReads, dateOrder) },
             offersOpinion = item != null && item.place != ItemPlace.Cart && item.reads.isEmpty() && item.opinion == null,
+            privateNotes = item?.privateNotes,
+            notesDraft = item?.let { drafts.notes[it.id]?.toDraft(isSaving = it.id in drafts.savingNotes) },
             statuses = library?.takeIf { item != null }?.statusPicker(item, drafts.status) ?: StatusPicker(),
             shelfOnlyReason = if (item?.place == ItemPlace.Cart) Messages.PUT_ON_SHELF_FIRST else null,
             problem = drafts.bookProblem,
@@ -534,6 +615,12 @@ class OpenBookViewModel(
             }
             val savedId = library.findRead(key.itemId, attempt) ?: continue
             if (input.toRequest(dateOrder) == attempt.request) forget(key) else turnIntoChange(key, savedId)
+            confirm()
+        }
+        for ((itemId, input) in drafts.notes.toMap()) {
+            if (input.unconfirmed == null || itemId in drafts.savingNotes) continue
+            if (library.item(itemId)?.privateNotes != input.unconfirmed) continue
+            if (input.validText == input.unconfirmed) drafts.notes -= itemId else drafts.notes[itemId] = input.copy(unconfirmed = null)
             confirm()
         }
         val status = drafts.status?.takeIf { !it.isSaving } ?: return

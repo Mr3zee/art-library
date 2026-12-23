@@ -25,6 +25,10 @@ interface MirrorProps extends BookActions {
   isInert: boolean
   /** Without the 3D scene, the lists are visible. */
   isVisible: boolean
+  /** The reader is at the front desk, so the shelves aren't active. */
+  isAtDesk: boolean
+  /** Nobody is signed in, so there are no shelves. */
+  isClosed: boolean
   awayId: string | null
   onFocusItem: (name: string | null) => void
 }
@@ -44,17 +48,19 @@ export function Mirror(props: MirrorProps) {
   return (
     <div className={isVisible ? 'mirror mirror-visible' : 'mirror'} inert={props.isInert}>
       <p id="book-help">Enter opens the book. Space lifts it, the arrow keys carry it, Space puts it down, Escape puts it back, and Delete puts it into the crate to give it away.</p>
-      {!view.isLoaded && !view.failure && <p role="status">The library is loading.</p>}
-      {rowsOf(view).map((row) => (
-        <Row
-          key={row.id}
-          row={row}
-          label={row === view.cart ? `Wishlist cart, ${String(row.books.length)} books` : `${row.name}, ${String(row.books.length)} books`}
-          tabStop={tabStops[row.id] ?? null}
-          awayId={props.awayId}
-          actions={actions}
-        />
-      ))}
+      {!view.isLoaded && !view.failure && !props.isClosed && <p role="status">The library is loading.</p>}
+      <div inert={props.isAtDesk}>
+        {!props.isClosed && rowsOf(view).map((row) => (
+          <Row
+            key={row.id}
+            row={row}
+            label={row === view.cart ? `Wishlist cart, ${String(row.books.length)} books` : `${row.name}, ${String(row.books.length)} books`}
+            tabStop={tabStops[row.id] ?? null}
+            awayId={props.awayId}
+            actions={actions}
+          />
+        ))}
+      </div>
       {props.items.map((item) =>
         item.role === 'menu' ? <Menu key={item.name} menu={item} onFocusItem={onFocusItem} /> : <ItemElement key={item.name} item={item} onFocusItem={onFocusItem} />,
       )}

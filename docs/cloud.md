@@ -166,7 +166,7 @@ internet ──443──▶ Caddy ──HTTP/1.1──▶ gateway :8480 ──gR
 ### Reverse proxy
 
 Caddy is the proxy, as in the guide for self-hosters. The hosted instance uses the opt-in for the web app on port 443 (T-087).
-The file below isn't tested. F13 tests the trailers and the paths.
+`deploy/proxies/Caddyfile` has the same rules, and `deploy/two-instances-test.sh` tests it. The file below isn't tested.
 
 **The first account comes before DNS and the firewall rule for port 443**, because it becomes the administrator (T-011). The
 maintainer registers it through WireGuard.
@@ -365,8 +365,8 @@ N3 changes the catalog:
 - The gateway still reads covers from the catalog (T-032). A browser never gets an address of the bucket.
 - Hetzner bills an object below [64 KB as 64 KB][hz-os-docs]. This matters only for the `small` size.
 
-**No code deletes a cover.** An upload without an edition stays forever, and the catalog doesn't store who uploaded a cover. C8 adds
-the account to an upload and a cleanup.
+**Only the deletion of an account deletes a cover.** Another upload without an edition stays forever. The catalog stores who uploaded a
+cover. C8 adds a cleanup.
 
 ### Instance key
 
@@ -397,15 +397,17 @@ the account to an upload and a cleanup.
 
 ### Deletion of an account
 
-No service can delete an account today. C2 adds it:
+An administrator can delete an account (P-079). [Accounts of the instance](architecture.md#accounts-of-the-instance) has the steps. A user
+can't delete the own account yet (C2).
 
 | Data | Deletion |
 |---|---|
-| Account, sessions, items, reads, shelves | `library` deletes the account row, and the database deletes the rest |
-| Friendships, letters, blocks, invites | `federation` ends each friendship, sends `EndFriendship`, and keeps its record until the message arrives or 30 days are over |
-| Manual editions and uploaded covers | `catalog` deletes them when no item of another account has them |
+| Account, sessions, items, reads, shelves | `library` deletes them in one transaction. It keeps the hash of the user name, so that nobody else gets the name. |
+| Friendships, letters, blocks, invites | `federation` deletes them and sends `EndFriendship`. The message has the user name, and it stays until it arrives or 30 days are over. |
+| Manual editions and uploaded covers | `catalog` deletes them when no other account has them. A cover from before the deletion of accounts existed has no owner, so it stays (C8). |
+| Requests and blocks of other users | They keep the name that the other user wrote |
 | Editions from the sources | They stay. They aren't personal data of the user. |
-| Batch jobs | They end after 24 hours |
+| Batch jobs | `catalog` deletes them |
 | Backups | The data is gone after 14 days, and after 4 weeks in the second copy |
 | Copies at friends | Only the wishlist entry that a friend copied. It has the text of the book and nothing about the user. |
 
@@ -489,17 +491,17 @@ Start with the mode `invite` (T-055):
 
 - Only the administrator can make an invite today. A user can't invite a friend to the instance. Q4 in the questions has the options.
 - With the mode `open`, everyone can test user names (`USER_NAME_TAKEN`). The limit is 20 tests in 1 hour for each source. The mode needs C8 first.
-- The app has no e-mail address of a user. So a user who forgets the password loses the account. C2 adds a one-time link from the
-  administrator.
+- The app has no e-mail address of a user. A user who forgets the password needs a one-time link from an
+  administrator (P-079).
 
 ### Abuse
 
 | Case | Tool today | Needs |
 |---|---|---|
-| Spam accounts | The mode `invite` or `closed`, and 20 new accounts in 1 day for each source | Turn off an account (C2) |
+| Spam accounts | The mode `invite` or `closed`, and 20 new accounts in 1 day for each source | Nothing more. An administrator can turn off or delete an account (P-079). |
 | Friend requests from other instances | Limits for each domain, block list, allowlist, `off` ([federation](federation.md#rules-of-the-administrator)) | F11 |
 | Friend requests from own accounts | 20 in 1 day, and the switch for federation of one account (P-052) | F11 |
-| Illegal content in a review, a name, or an uploaded cover | None | A contact address, and a way to turn off an account and to delete a cover (C2) |
+| Illegal content in a review, a name, or an uploaded cover | An administrator can turn off or delete the account (P-079) | A contact address, and a way to delete one cover (C2) |
 | Requests to the sources by one account | 4 jobs with 500 ISBNs each | D-031, D-032, C8 |
 
 - The content of a library is visible only to its owner and to friends. So a report comes from a friend, with the address of the
@@ -564,7 +566,7 @@ Sizes: S changes one part, M changes one service with its contract or its tables
 | ID | Work package | Size | Depends on |
 |---|---|---|---|
 | C1 | Done. Source addresses in the gateway (`GATEWAY_TRUSTED_PROXIES`), and attempt limits for each source in `library` (D-039) | M | |
-| C2 | Accounts: delete, export, turn off, one-time link for a new password. Delete a cover. | L | C8 |
+| C2 | Accounts: a user deletes the own account and exports the library. Delete a cover. A1 has the actions of an administrator on an account. | L | C8 |
 | C3 | Releases: version, images in the registry for two processor types, signed origin | M | |
 | C4 | Compose file for a public server: Caddy, memory limits, log limits, IPv6, secrets from files | M | C3, F13 |
 | C5 | OpenTofu and cloud-init for the server, the volume, the firewall, and DNS | S | C4 |

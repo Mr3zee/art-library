@@ -1,4 +1,4 @@
-import type { EntryView, OpenBookViewModel, RatingView } from 'art-library-client'
+import type { EntryView, NotesDraftView, OpenBookViewModel, RatingView } from 'art-library-client'
 import { useId, useState, type KeyboardEvent } from 'react'
 import { playSound } from '../../sound/player.ts'
 
@@ -79,28 +79,15 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
         </>
       )}
       <Stamps rating={entry.rating} model={model} onStamp={onStamp} />
-      <div className="entry-review">
-        {/* The same text without the field gives the height, and the picture of the page shows it. */}
-        <span aria-hidden data-ink dir="auto">
-          {entry.review || ' '}
-          {entry.review.endsWith('\n') && ' '}
-        </span>
-        <textarea
-          aria-label="Review"
-          aria-describedby={`${id}-review`}
-          aria-invalid={!!entry.reviewProblem}
-          placeholder="A few words"
-          dir="auto"
-          rows={1}
-          value={entry.review}
-          onChange={(event) => {
-            model.typeReview(event.target.value)
-          }}
-        />
-      </div>
-      <p id={`${id}-review`} className="entry-note" data-problem={!!entry.reviewProblem} aria-live="polite">
-        {entry.reviewProblem ?? (entry.reviewRemaining === null || entry.reviewRemaining === undefined ? null : `Space for ${String(entry.reviewRemaining)} more letters`)}
-      </p>
+      <LongText
+        name="Review"
+        text={entry.review}
+        remaining={entry.reviewRemaining}
+        problem={entry.reviewProblem}
+        onType={(text) => {
+          model.typeReview(text)
+        }}
+      />
       <div className="entry-actions">
         <button type="button" className="paper-word" aria-label="Write it down and save the line" onClick={save}>
           Write it down
@@ -125,6 +112,111 @@ export function EntryForm({ entry, model, onStamp, onRemove }: EntryFormProps) {
     </div>
   )
 }
+
+interface LongTextProps {
+  name: string
+  text: string
+  /** `null` or `undefined` while there is a lot of space. */
+  remaining: number | null | undefined
+  problem: string | null | undefined
+  onType: (text: string) => void
+}
+
+/** A field that grows with its text, on the ruled lines of the card. */
+function LongText({ name, text, remaining, problem, onType }: LongTextProps) {
+  const id = useId()
+  return (
+    <>
+      <div className="entry-review">
+        {/* The same text without the field gives the height, and the picture of the page shows it. */}
+        <span aria-hidden data-ink dir="auto">
+          {text || ' '}
+          {text.endsWith('\n') && ' '}
+        </span>
+        <textarea
+          aria-label={name}
+          aria-describedby={id}
+          aria-invalid={!!problem}
+          placeholder="A few words"
+          dir="auto"
+          rows={1}
+          value={text}
+          onChange={(event) => {
+            onType(event.target.value)
+          }}
+        />
+      </div>
+      <p id={id} className="entry-note" data-problem={!!problem} aria-live="polite">
+        {problem ?? (remaining === null || remaining === undefined ? null : `Space for ${String(remaining)} more letters`)}
+      </p>
+    </>
+  )
+}
+
+interface NoteFormProps {
+  draft: NotesDraftView
+  model: OpenBookViewModel
+  /** `null` when the book has no saved note. */
+  onRemove: (() => void) | null
+}
+
+/** The private note that the user writes. It has the look of a line, without a date and a stamp. */
+export function NoteForm({ draft, model, onRemove }: NoteFormProps) {
+  const save = () => {
+    playSound('pen')
+    model.saveNotes()
+  }
+  return (
+    <div
+      className="entry"
+      data-note
+      role="group"
+      aria-label="Private note"
+      onKeyDown={(event) => {
+        if (event.nativeEvent.isComposing || event.key !== 'Enter' || !(event.metaKey || event.ctrlKey)) return
+        event.preventDefault()
+        save()
+      }}
+    >
+      <div className="entry-row">
+        <span className="page-printed">{PRIVATE_WORDS}</span>
+      </div>
+      <LongText
+        name="Private note"
+        text={draft.text}
+        remaining={draft.remaining}
+        problem={draft.problem}
+        onType={(text) => {
+          model.typeNotes(text)
+        }}
+      />
+      <div className="entry-actions">
+        <button type="button" className="paper-word" aria-label="Write it down and save the private note" onClick={save}>
+          Write it down
+        </button>
+        <button
+          type="button"
+          className="paper-word"
+          data-quiet
+          aria-label="Leave it and drop the changes of the private note"
+          onClick={() => {
+            model.cancelNotes()
+          }}
+        >
+          Leave it
+        </button>
+        {onRemove && (
+          <button type="button" className="paper-word" data-quiet aria-label="Cross out the private note" onClick={onRemove}>
+            Cross out
+          </button>
+        )}
+      </div>
+    </div>
+  )
+}
+
+/** The printed words of the private note. */
+export const PRIVATE_WORDS = 'Only you see this'
 
 /** The ten numbers as places for the stamp. The arrow keys go from one to the next, and a digit stamps its number. */
 function Stamps({ rating, model, onStamp }: { rating: EntryView['rating']; model: OpenBookViewModel; onStamp: (element: HTMLElement) => void }) {

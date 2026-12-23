@@ -39,23 +39,26 @@ export async function open(page: Page, books = BOOKS) {
   await rest(page)
 }
 
-/** Waits until the canvas has the size of the window and its last picture, and draws no frames anymore. */
+/** Waits until the shutter is gone, and the canvas has the size of the window and its last picture, and draws no frames anymore. */
 export async function rest(page: Page) {
   await page.waitForTimeout(100)
   await page.evaluate(async (limit) => {
     const isStill = () => {
       const canvas = document.querySelector('canvas')
-      return canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && window.room.isSettled
+      return !document.getElementById('first') && 'room' in window && canvas?.clientWidth === window.innerWidth && canvas.clientHeight === window.innerHeight && window.room.isSettled
     }
     const start = performance.now()
     let frames = -1
-    const first = window.room.frames
+    const first = 'room' in window ? window.room.frames : 0
     for (let still = 0; still < 10; ) {
       const time = performance.now() - start
-      if (time > limit) throw new Error(`The room doesn't come to rest in ${String(Math.round(time / 1000))} s. It drew ${String(window.room.frames - first)} frames, and ${window.room.isMoving ? 'something moves' : 'nothing moves'}.`)
+      if (time > limit) {
+        const state = 'room' in window ? `It drew ${String(window.room.frames - first)} frames, and ${window.room.isMoving ? 'something moves' : 'nothing moves'}.` : 'It never started.'
+        throw new Error(`The room doesn't come to rest in ${String(Math.round(time / 1000))} s. ${state}${document.getElementById('first') ? ' The shutter is still there.' : ''}`)
+      }
       await new Promise((resolve) => requestAnimationFrame(resolve))
       still = isStill() && window.room.frames === frames ? still + 1 : 0
-      frames = window.room.frames
+      frames = 'room' in window ? window.room.frames : -1
     }
   }, within(90_000, 300))
 }

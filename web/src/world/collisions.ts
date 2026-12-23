@@ -160,6 +160,8 @@ export class CollisionCheck {
   }
 
   private compare(a: Volume, b: Volume): Collision | null {
+    // The floor ends where the desk begins.
+    if ([a.name, b.name].includes('desk') && [a.name, b.name].includes('floor')) return null
     if (a.owner === b.owner || (a.moved !== this.samples && b.moved !== this.samples)) return null
     for (const axis of [1, 0, 2] as const) if (a.min[axis] >= b.max[axis] - TOLERANCE_MM || b.min[axis] >= a.max[axis] - TOLERANCE_MM) return null
     const low = Math.max(a.min[1], b.min[1])
@@ -217,9 +219,9 @@ export class CollisionCheck {
         if (child instanceof Mesh && child.name) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: area, clip: ranges[area as 'cart'] }
       }
     }
-    const { duster, spareLabel } = engine.objects
+    const { duster, spareLabel, desk } = engine.objects
     for (const [name, body] of Object.entries(engine.objects) as [string, Body][]) {
-      const isMover = body.group === duster.group || body.group === spareLabel.group || name === 'labels'
+      const isMover = body.group === duster.group || body.group === spareLabel.group || body.group === desk.group || name === 'labels'
       const range = body.area ? ranges[body.area] : none
       for (const mesh of this.solidMeshes(body.group)) yield { mesh, kind: isMover ? 'mover' : 'thing', name, owner: name, clip: range }
     }

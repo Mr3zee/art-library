@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.MoveItemRequest
 import io.github.mr3zee.artlibrary.api.library.MoveShelfRequest
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
@@ -45,6 +46,7 @@ import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
+import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -187,6 +189,18 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
                         accountId = call.accountId
                         itemId = id("itemId")
                         opinion = validOpinion
+                    },
+                ).change
+            }
+        }
+        put("/private-notes") {
+            val validText = call.receiveJson<PrivateNotesRequest>().toProto()
+            respondChange {
+                library.setPrivateNotes(
+                    SetPrivateNotesRequest {
+                        accountId = call.accountId
+                        itemId = id("itemId")
+                        validText?.let { privateNotes = it }
                     },
                 ).change
             }

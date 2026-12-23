@@ -94,6 +94,8 @@ const SMALL_FRAME_MS = 9
 /** A screen with more than 75 frames in a second. */
 const FAST_FRAME_MS = 13
 const FAST_FRAMES = 6
+/** The time for the hidden motions in one frame. */
+const HURRY_MS = 8
 
 /** All motions of the room. Without a motion, the room draws no frames. */
 export class Motor {
@@ -101,6 +103,8 @@ export class Motor {
   private readonly motions = new Map<Motion, boolean>()
   /** Other motions follow these ones, so these ones are the first in each frame. */
   private readonly leading = new Set<Motion>()
+  /** Nobody sees the room, so each motion goes to its end in a few frames. */
+  isHurried = false
   private fastFrames = 0
   private isLimited = false
   private isTicking = false
@@ -143,13 +147,14 @@ export class Motor {
     // Only the frames without the limit show how fast the screen is.
     if (frameMs > 0 && !this.isLimited) this.fastFrames = frameMs < FAST_FRAME_MS ? Math.min(FAST_FRAMES, this.fastFrames + 1) : Math.max(0, this.fastFrames - 1)
     this.isTicking = true
+    // Behind the shutter, the time of the frame doesn't matter: the motions go on until they end or the frame gets long.
     let left = Math.min(seconds, LONGEST_FRAME)
     do {
-      const step = Math.min(left, LONGEST_STEP)
+      const step = this.isHurried ? LONGEST_STEP : Math.min(left, LONGEST_STEP)
       for (const motion of this.leading) if (this.motions.has(motion) && !motion(step)) this.motions.delete(motion)
       for (const motion of this.motions.keys()) if (!this.leading.has(motion) && !motion(step)) this.motions.delete(motion)
       left -= step
-    } while (left > 1e-6 && this.motions.size > 0)
+    } while (this.motions.size > 0 && (this.isHurried ? performance.now() - start < HURRY_MS : left > 1e-6))
     this.isTicking = false
     this.isLimited = this.fastFrames === FAST_FRAMES && this.motions.size > 0 && [...this.motions.values()].every(Boolean)
     if (this.motions.size === 0) return

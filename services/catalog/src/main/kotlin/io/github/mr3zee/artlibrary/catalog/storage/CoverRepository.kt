@@ -12,15 +12,29 @@ internal class CoverRepository(private val database: ServiceDatabase) {
         Covers.selectAll().where { Covers.key eq key }.singleOrNull()?.toCover()
     }
 
-    /** Does nothing when the database has the cover. */
-    suspend fun store(cover: Cover) {
+    /**
+     * Stores the file and the row. An existing row stays. The lock keeps a deletion of the same cover away, so a row always has its file.
+     *
+     * @param accountId the account of an upload, or `null` for a cover from a source
+     * @param writeFile does nothing when the file exists
+     */
+    suspend fun store(cover: Cover, accountId: String?, writeFile: () -> Unit) {
         database.write {
+            accountId?.let { requireAccount(it) }
+            shareCovers()
+            writeFile()
             Covers.insertIgnore {
                 it[key] = cover.key
                 it[contentType] = cover.contentType
                 it[width] = cover.width
                 it[height] = cover.height
                 it[dominantColors] = cover.dominantColors
+            }
+            if (accountId != null) {
+                CoverUploads.insertIgnore {
+                    it[CoverUploads.accountId] = accountId
+                    it[coverKey] = cover.key
+                }
             }
         }
     }

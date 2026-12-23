@@ -30,7 +30,7 @@ Checked in the code of this branch on 2026-12-23.
 |---|---|
 | OpenTelemetry SDK | `startTelemetry` in `services/common`. The export is off until `OTEL_EXPORTER_OTLP_ENDPOINT` has a value. All `OTEL_*` variables work. |
 | Traces | HTTP server, gRPC client and server, HTTP client of the catalog. No spans for the database. |
-| Metrics | The duration of HTTP requests, gRPC calls, and requests to the sources, from the libraries. One own metric: `artlibrary.federation.rejected_requests` with the label `step`. |
+| Metrics | The duration of HTTP requests, gRPC calls, and requests to the sources, from the libraries. The own metrics of `federation`, see [Own metrics](#own-metrics). |
 | Redaction | Lists of the attributes that can leave a service, for traces, metrics, and logs. See [What leaves a service](#what-leaves-a-service). |
 | Logs | Text or JSON on the console with the trace ID, level `INFO`. The same events go to the export. See [Logs](#logs). |
 | Health | `/api/v1/health` and `/api/v1/ready` in the gateway, and the gRPC health service in the others |
@@ -95,7 +95,7 @@ new version of a library can't add one. All exporters get the data after this st
 | Name of a span | The method and the route template, or the service and the method. The service makes it from the attributes above. |
 | Event of a span | Only `exception`, with `exception.type` |
 | Status of a span | The code without the description |
-| Label of a metric | The attributes of HTTP and gRPC above, and `step` |
+| Label of a metric | The attributes of HTTP and gRPC above, `step`, `direction`, `method`, `status`, `reason`, `limit`, `cause`, `result`, and `state` |
 | Example of a metric (exemplar) | None. It has all attributes, also those that aren't labels. |
 | Log record | The message, the level, `logger`, `exception.type`, and `exception.stacktrace` |
 | Log record of another source | `exception.type`, no text |
@@ -170,21 +170,41 @@ The names start with `artlibrary.`, as the existing metric does. A counter count
 | `artlibrary.catalog.queue.age` | Gauge, seconds, of the oldest entry | `queue` | catalog |
 | `artlibrary.catalog.cover.conversions` | Counter | `result`: success, invalid, timeout | catalog |
 | `artlibrary.catalog.covers.size` | Gauge, bytes | None | catalog |
-| `artlibrary.federation.calls` | Histogram, seconds | `direction`, `method`, `status`, `reason` | federation |
+| `artlibrary.federation.calls` (exists) | Histogram, seconds | `direction`: in, out. `method`: a method of the contract, or `Unknown`. `status`, `reason`. | federation |
 | `artlibrary.federation.rejected_requests` (exists) | Counter | `step`: 1 value for each check | federation |
-| `artlibrary.federation.limited` | Counter | `limit`: source, network, total, domain, capacity | federation |
-| `artlibrary.federation.document.loads` | Counter | `cause`: own user, unknown key, recheck. `result`: success, error, limited. | federation |
-| `artlibrary.federation.outbox.waiting` | Gauge | None | federation |
-| `artlibrary.federation.outbox.age` | Gauge, seconds, of the oldest message to an instance that isn't offline | None | federation |
-| `artlibrary.federation.friendships` | Gauge | `state`: active, paused, sent, received | federation |
-| `artlibrary.federation.paused` | Gauge | `cause`: key, rule, account | federation |
-| `artlibrary.federation.nonces.used` | Gauge, share of the store | None | federation |
+| `artlibrary.federation.limited` (exists) | Counter | `limit`: 1 value for each limit | federation |
+| `artlibrary.federation.document.loads` (exists) | Counter | `cause`: own (a user or a job of this instance), signature (a call with an unknown key). `result`: success, error, limited. | federation |
+| `artlibrary.federation.outbox.waiting` (exists) | Gauge | None | federation |
+| `artlibrary.federation.outbox.age` (exists) | Gauge, seconds, of the oldest message to an instance that isn't offline | None | federation |
+| `artlibrary.federation.friendships` (exists) | Gauge, only friendships with other instances | `state`: active, paused, confirming, sent, received | federation |
+| `artlibrary.federation.paused` (exists) | Gauge | `cause`: rule, account, key. With several causes, the first one counts. | federation |
+| `artlibrary.federation.nonces.used` (exists) | Gauge, share of the store | None | federation |
 | `artlibrary.backup.age` | Gauge, seconds since the last success | `part`: database, covers | Backup script |
 
 - Each label has a fixed list of values in the code. An unknown value becomes `other`.
-- A gauge that counts rows reads the database at most once in 5 minutes.
+- A gauge that counts rows reads the database at most once in 5 minutes. The gauges of `federation` about rows exist only with a domain.
 - Budget: at most 5,000 time series for one instance with all services and the server (estimate: about 4,000). A test in
   `services/all-in-one` calls all routes with random IDs and fails when a label has an unknown value or key.
+
+#### Read the metrics of your instance
+
+`deploy/metrics.yaml` starts Prometheus on the server of a self-hosted instance. The services send only metrics to it, and nothing leaves the
+server. Add the file to `COMPOSE_FILE` in `deploy/.env`, for example `compose.yaml:compose.server.yaml:metrics.yaml`, and start the instance
+again. Prometheus then has a page at `http://localhost:9090`, only for the server itself. From another computer, use an SSH tunnel.
+
+**On an instance with one user, the number of calls shows the visits of friends.**
+
+Prometheus writes `_` in place of a dot and adds the unit and the type to the name:
+
+| Question | Query |
+|---|---|
+| Do messages wait for an instance that answers? In seconds. | `artlibrary_federation_outbox_age_seconds` |
+| How many friendships are paused, and why? | `artlibrary_federation_paused` |
+| Which calls fail? | `sum by (direction, status, reason) (increase(artlibrary_federation_calls_seconds_count{status!="OK"}[1d]))` |
+| Does somebody send forged calls? | `sum by (step) (increase(artlibrary_federation_rejected_requests_total[1h]))` |
+| Does a limit stop calls? | `sum by (limit) (increase(artlibrary_federation_limited_total[1h]))` |
+
+For another collector, set `OTEL_EXPORTER_OTLP_ENDPOINT` to its address.
 
 ### Traces
 
@@ -500,7 +520,7 @@ The app doesn't embed Grafana and doesn't draw charts over time. The compartment
 | State | Ready or not for each service, database, sources. Free disk space, with a warning at 80%. | `/ready` with a text, no route for it | New: `GET /admin/status` and a status call in each service |
 | Version | The running release, and a link to the release notes and to the source | None | A field in `GET /admin/status`. No check for updates by itself (Q11). |
 | Registration mode | Open, invite, or closed, and a change without a restart | Only `REGISTRATION_MODE`, read at the start | New: the mode in the `library` database, as for federation. The variable is for the first start. |
-| Accounts | User name, display name, role, day of registration, on or off | `AccountService.ListAccounts` in gRPC, without the day and the state. HTTP only as `GET /admin/federation/accounts`. | New: `GET /admin/accounts`, turn off, delete, one-time link for a new password (C2) |
+| Accounts | User name, display name, role, day of registration, on or off | `AccountAdministrationService` in `library`, and the routes under `/admin/accounts`: list, turn off, delete, one-time link for a new password | The web part |
 | Invites | Make one, see the number and the expiry of open ones, revoke one | `POST /auth/invites`. The database has only the hash. | New: list by the day of creation, and revoke |
 | Federation of an account | On or off | `ListAccountRules`, `SetAccountFederation`, `PUT /admin/federation/accounts/{accountId}` | F11 |
 | Federation mode and lists | Off, open, or allowlist. Block list and allowlist. | `InstanceSettingsService`, `/admin/federation/mode`, `/admin/federation/rules` | F11 |
@@ -513,6 +533,26 @@ The app doesn't embed Grafana and doesn't draw charts over time. The compartment
 
 New routes need the session of an administrator, as the existing ones do. Each service reports its own part, and the gateway puts
 them together. So no service reads the database of another one (T-009).
+
+### Actions on an account
+
+An administrator can turn an account off, delete it, and make a link for a new password (P-079).
+[Accounts of the instance](architecture.md#accounts-of-the-instance) has the rules.
+
+Each change writes one `INFO` line. The line doesn't name the account, its user, or the administrator (T-113):
+
+| Line | Service |
+|---|---|
+| `An administrator turned an account off.` | `library` |
+| `An administrator turned an account on.` | `library` |
+| `An administrator deleted an account.` | `library` |
+| `An administrator made a password link.` | `library` |
+| `An administrator canceled a password link.` | `library` |
+| `The deletion of an account is complete.` | `federation` |
+
+`federation` writes the warning `The deletion of an account isn't complete. The next run tries it again.` when another service isn't
+available. When this warning continues, look at the state of `library` and `catalog`. The list of the accounts shows the number of
+deletions that aren't complete.
 
 ### What it never shows
 
@@ -534,7 +574,6 @@ names it.
 
 These points are in [Questions for the hosted instance](cloud-questions.md):
 
-- What an administrator can do with an account (Q9).
 - If the app checks for updates (Q11).
 - If the hosted instance has a public status page (Q8).
 
