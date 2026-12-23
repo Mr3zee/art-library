@@ -4,11 +4,15 @@ import io.github.mr3zee.artlibrary.catalog.FOX_COVER
 import io.github.mr3zee.artlibrary.catalog.FOX_ISBN
 import io.github.mr3zee.artlibrary.catalog.FakeWeb
 import io.github.mr3zee.artlibrary.catalog.OPEN_LIBRARY
+import io.github.mr3zee.artlibrary.catalog.OPEN_LIBRARY_BATCH
 import io.github.mr3zee.artlibrary.catalog.addFox
+import io.github.mr3zee.artlibrary.catalog.batchAnswer
+import io.github.mr3zee.artlibrary.catalog.core.Answer
 import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.catalog.core.SourceEdition
+import io.github.mr3zee.artlibrary.catalog.core.withinLimits
 import io.github.mr3zee.artlibrary.catalog.noLimit
 import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
@@ -196,5 +200,75 @@ class OpenLibraryTest {
         assertFailsWith<IOException> { source.findByKey("OL1M") }
         web.text("$OPEN_LIBRARY/search.json*", """{"error": "x"}""")
         assertFailsWith<IOException> { source.search("a", limit = 5) }
+    }
+
+    @Test
+    fun findsManyEditionsWithTwoRequests() = runBlocking {
+        web.json(OPEN_LIBRARY_BATCH, "openlibrary/batch-details.json")
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/works-search.json")
+        web.addFox()
+        val isbns = listOf(FOX_ISBN, "9780261103573", "9780980200447", "9780000000002", "9780306406157").map(::isbn)
+        val answers = source.findAllByIsbn(isbns)
+        assertEquals(isbns, answers.keys.toList())
+        val editions = answers.values.map { (it as Answer.Value).value }
+        assertEquals(listOf("OL7353617M", "OL32559371M", "OL22853304M", "OL43684247M", null), editions.map { it?.key })
+        assertEquals(source.findByIsbn(isbn(FOX_ISBN)), editions[0])
+        assertEquals(listOf("J.R.R. Tolkien"), editions[1]?.data?.authors)
+        // The search doesn't have this work, but the edition has the name of its author.
+        val slowReading = checkNotNull(editions[2])
+        assertEquals(listOf("John Miedema"), slowReading.data.authors)
+        assertEquals(setOf("9780980200447", "9781936117369"), slowReading.isbns)
+        assertEquals(198, slowReading.data.heightMm)
+    }
+
+    @Test
+    fun checksEmptyBatchAnswer() = runBlocking {
+        val isbns = listOf(isbn(FOX_ISBN), isbn("9780306406157"))
+        web.text(OPEN_LIBRARY_BATCH, "{}")
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/search-none.json")
+        assertEquals(isbns.associateWith { Answer.Value(null) }, source.findAllByIsbn(isbns))
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/works-search.json")
+        assertFailsWith<SourceException> { source.findAllByIsbn(isbns) }
+        assertEquals("isbn:($FOX_ISBN OR 9780306406157)", web.requests.last().url.parameters["q"])
+    }
+
+    @Test
+    fun batchFollowsMergeAndSkipsWrongRecord() = runBlocking {
+        val (merged, wrong, deleted) = listOf(FOX_ISBN, "9780261103573", "9780306406157")
+        val records = mapOf(
+            merged to """{"key": "/books/OL1M", "type": {"key": "/type/redirect"}, "location": "/books/OL7353617M"}""",
+            wrong to """{"key": "x", "type": {"key": "/type/edition"}, "title": "T"}""",
+            deleted to """{"key": "/books/OL2M", "type": {"key": "/type/delete"}}""",
+        )
+        web.addFox()
+        web.text(OPEN_LIBRARY_BATCH, batchAnswer(records))
+        web.json("$OPEN_LIBRARY/search.json*", "openlibrary/work-OL45804W.json")
+        val answers = source.findAllByIsbn(records.keys.map(::isbn)).values.toList()
+        assertEquals("OL7353617M", (answers[0] as Answer.Value).value?.key)
+        assertEquals(listOf(Answer.Unavailable, Answer.Value(null)), answers.drop(1))
+    }
+
+    @Test
+    fun batchIgnoresRecordWithoutTheIsbn() = runBlocking {
+        val (other, isbn10, broken) = listOf("9780261103573", FOX_ISBN, "9780306406157")
+        val edition = """"type": {"key": "/type/edition"}, "title": "T""""
+        val records = mapOf(
+            other to """{"key": "/books/OL1M", $edition, "isbn_13": ["9780980200447"]}""",
+            isbn10 to """{"key": "/books/OL2M", $edition, "isbn_10": ["0-14-032872-6 (paperback)"]}""",
+            broken to """{"key": "/books/OL3M", "type": {"key": "/type/redirect"}, "location": "x"}""",
+        )
+        web.text(OPEN_LIBRARY_BATCH, batchAnswer(records))
+        val answers = source.findAllByIsbn(records.keys.map(::isbn)).values.toList()
+        assertEquals(Answer.Value(null), answers[0])
+        assertEquals("OL2M", (answers[1] as Answer.Value).value?.key)
+        assertEquals(Answer.Unavailable, answers[2])
+    }
+
+    @Test
+    fun limitsTheIsbnsOfOneEdition() {
+        val edition = SourceEdition(
+            EditionSource.OPEN_LIBRARY, "OL1M", "OL1W", "T", EditionData("T"), (1..100).map { "$it" }.toSet(), coverUrl = null,
+        )
+        assertEquals((1..20).map { "$it" }.toSet(), edition.withinLimits().isbns)
     }
 }

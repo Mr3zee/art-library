@@ -3,13 +3,18 @@ package io.github.mr3zee.artlibrary.catalog.grpc
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException
 import io.github.mr3zee.artlibrary.catalog.core.CatalogException.Kind
 import io.github.mr3zee.artlibrary.catalog.core.EditionService
+import io.github.mr3zee.artlibrary.catalog.core.IsbnBatchService
 import io.github.mr3zee.artlibrary.catalog.cover.CoverService
+import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.CoverHeader
 import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
@@ -18,6 +23,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
@@ -37,6 +44,7 @@ import java.nio.channels.FileChannel
 internal class CatalogGrpcService(
     private val editions: EditionService,
     private val covers: CoverService,
+    private val batches: IsbnBatchService,
 ) : CatalogService {
     override suspend fun lookupByIsbn(message: LookupByIsbnRequest): LookupByIsbnResponse = withStatus {
         val found = editions.lookupByIsbn(message.isbn)
@@ -98,6 +106,21 @@ internal class CatalogGrpcService(
                 emit(ReadCoverResponse { part = ReadCoverResponse.Part.Chunk(ByteString(bytes)) })
             }
         }
+    }
+
+    override suspend fun startIsbnBatch(message: StartIsbnBatchRequest): StartIsbnBatchResponse = withStatus {
+        val started = batches.start(message.accountId, message.isbns)
+        StartIsbnBatchResponse { batch = started.toProto() }
+    }
+
+    override suspend fun getIsbnBatch(message: GetIsbnBatchRequest): GetIsbnBatchResponse = withStatus {
+        val found = batches.get(message.batchId, message.accountId)
+        GetIsbnBatchResponse { batch = found.toProto() }
+    }
+
+    override suspend fun cancelIsbnBatch(message: CancelIsbnBatchRequest): CancelIsbnBatchResponse = withStatus {
+        val canceled = batches.cancel(message.batchId, message.accountId)
+        CancelIsbnBatchResponse { batch = canceled.toProto() }
     }
 }
 

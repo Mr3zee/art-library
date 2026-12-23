@@ -1,11 +1,17 @@
 package io.github.mr3zee.artlibrary.gateway.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookBatchResult
+import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
+import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookResponse
 import io.github.mr3zee.artlibrary.api.books.BookSearchResponse
 import io.github.mr3zee.artlibrary.api.books.BookSource
+import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.CancelIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
 import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
@@ -13,13 +19,21 @@ import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionResponse
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatch
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResult
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchRequest
+import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
@@ -33,6 +47,7 @@ import io.github.mr3zee.artlibrary.gateway.signedIn
 import io.github.mr3zee.artlibrary.gateway.testGateway
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.ktor.client.HttpClient
+import io.ktor.client.request.post
 import io.ktor.client.request.request
 import io.ktor.client.statement.HttpResponse
 import io.ktor.http.HttpMethod
@@ -87,6 +102,15 @@ class BooksRoutesTest {
 
         override suspend fun searchEditions(message: SearchEditionsRequest) =
             answer(message).let { SearchEditionsResponse { candidates = found } }
+
+        override suspend fun startIsbnBatch(message: StartIsbnBatchRequest) =
+            answer(message).let { StartIsbnBatchResponse { batch = protoBatch } }
+
+        override suspend fun getIsbnBatch(message: GetIsbnBatchRequest) =
+            answer(message).let { GetIsbnBatchResponse { batch = protoBatch } }
+
+        override suspend fun cancelIsbnBatch(message: CancelIsbnBatchRequest) =
+            answer(message).let { CancelIsbnBatchResponse { batch = protoBatch } }
     }
 
     private val catalog = FakeCatalog()
@@ -237,6 +261,46 @@ class BooksRoutesTest {
         )
         assertErrors(errors, { catalog.failure = it }) { client.send("PUT", "/manual/1", MANUAL) }
     }
+
+    @Test
+    fun startsReadsAndCancelsBatch() = testGateway(catalog) {
+        val response = client.send("POST", "/batch", """{"isbns":["0-14-032872-6","9780140328721"]}""")
+        assertEquals(HttpStatusCode.Created, response.status)
+        assertEquals(apiBatch, response.read())
+        val started = catalog.requests.single() as StartIsbnBatchRequest
+        assertEquals(ACCOUNT_ID to List(2) { "9780140328721" }, started.accountId to started.isbns)
+
+        assertEquals(apiBatch, client.send("GET", "/batch/b%20c").read())
+        val read = catalog.requests.last() as GetIsbnBatchRequest
+        assertEquals("b c" to ACCOUNT_ID, read.batchId to read.accountId)
+
+        val canceled = client.send("POST", "/batch/b/cancel")
+        assertEquals(HttpStatusCode.OK, canceled.status)
+        assertEquals(apiBatch, canceled.read())
+        val cancel = catalog.requests.last() as CancelIsbnBatchRequest
+        assertEquals("b" to ACCOUNT_ID, cancel.batchId to cancel.accountId)
+    }
+
+    @Test
+    fun rejectsWrongBatch() = testGateway(catalog) {
+        client.send("POST", "/batch", """{"isbns":["9780140328721","123"]}""")
+            .assertError(HttpStatusCode.BadRequest, ApiErrorCode.INVALID_ISBN, "\"123\": An ISBN has 10 or 13 characters.")
+        for (isbns in listOf("", List(501) { "\"9780140328721\"" }.joinToString(","))) {
+            client.send("POST", "/batch", """{"isbns":[$isbns]}""").assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
+        }
+        assertEquals(emptyList(), catalog.requests)
+        client.post("/api/v1/books/batch") { json("""{"isbns":["9780140328721"]}""") }
+            .assertError(HttpStatusCode.Unauthorized, ApiErrorCode.UNAUTHENTICATED)
+    }
+
+    @Test
+    fun mapsErrorsOfBatch() = testGateway(catalog) {
+        val limit = GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.TOO_MANY_REQUESTS)
+        assertErrors(mapOf(limit), { catalog.failure = it }) { client.send("POST", "/batch", """{"isbns":["9780140328721"]}""") }
+        val notFound = GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND)
+        assertErrors(mapOf(notFound), { catalog.failure = it }) { client.send("GET", "/batch/b") }
+        assertErrors(mapOf(notFound), { catalog.failure = it }) { client.send("POST", "/batch/b/cancel") }
+    }
 }
 
 private val protoEdition = Edition {
@@ -281,4 +345,28 @@ private val apiEdition = BookEdition(
     cover = apiCover,
     source = BookSource.OPEN_LIBRARY,
     sourceKey = "OL1M",
+)
+
+private val protoBatch = IsbnBatch {
+    id = "b"
+    state = IsbnBatchState.RUNNING
+    results = listOf(
+        IsbnBatchResult { isbn13 = "1"; state = IsbnBatchResultState.FOUND; edition = protoEdition },
+        IsbnBatchResult { isbn13 = "2"; state = IsbnBatchResultState.NOT_FOUND },
+        IsbnBatchResult { isbn13 = "3"; state = IsbnBatchResultState.UNAVAILABLE },
+        IsbnBatchResult { isbn13 = "4"; state = IsbnBatchResultState.PENDING },
+        IsbnBatchResult { isbn13 = "5"; state = IsbnBatchResultState.CANCELED },
+    )
+}
+
+private val apiBatch = BookBatch(
+    id = "b",
+    state = BookBatchState.RUNNING,
+    results = listOf(
+        BookBatchResult("1", BookBatchResultState.FOUND, apiEdition),
+        BookBatchResult("2", BookBatchResultState.NOT_FOUND),
+        BookBatchResult("3", BookBatchResultState.UNAVAILABLE),
+        BookBatchResult("4", BookBatchResultState.PENDING),
+        BookBatchResult("5", BookBatchResultState.CANCELED),
+    ),
 )

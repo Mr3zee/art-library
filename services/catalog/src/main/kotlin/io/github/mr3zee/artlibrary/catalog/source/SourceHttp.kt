@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog.source
 
+import io.github.mr3zee.artlibrary.catalog.core.BackgroundWork
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.HttpClientEngine
@@ -19,10 +20,12 @@ import io.ktor.http.takeFrom
 import io.ktor.utils.io.readBuffer
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.instrumentation.ktor.v3_0.KtorClientTelemetry
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.io.readByteArray
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * The HTTP client for all sources. The caller limits the total time of its requests.
@@ -78,9 +81,9 @@ internal class SourceHttp(
         var url = start
         repeat(MAX_REDIRECTS + 1) {
             if (!url.isPlainHttps() || !isAllowedHost(url.host)) {
-                throw SourceException("The address $url isn't allowed")
+                throw SourceRejectedException("The address $url isn't allowed")
             }
-            if (url.host == OPEN_LIBRARY_HOST) openLibraryLimit.acquire()
+            if (url.host == OPEN_LIBRARY_HOST) waitForOpenLibrary()
             var result: Result<T>? = null
             client.prepareGet(url) { for ((name, value) in headers) header(name, value) }.execute { response ->
                 val location = response.headers[HttpHeaders.Location]
@@ -92,21 +95,28 @@ internal class SourceHttp(
             }
             result?.let { return it.getOrThrow() }
         }
-        throw SourceException("The address $start has too many redirects")
+        throw SourceRejectedException("The address $start has too many redirects")
     }
+
+    private suspend fun waitForOpenLibrary() =
+        if (currentCoroutineContext()[BackgroundWork] == null) openLibraryLimit.acquire()
+        else openLibraryLimit.acquireWhenIdle()
 
     private fun parse(block: () -> Url): Url = try {
         block()
     } catch (e: URLParserException) {
-        throw SourceException("The address isn't valid", e)
+        throw SourceRejectedException("The address isn't valid", e)
     }
 
     private fun Url.isPlainHttps() = protocol == URLProtocol.HTTPS && port == 443 && user == null && password == null
 
     private suspend fun HttpResponse.content(maxBytes: Int): ByteArray {
-        if (status != HttpStatusCode.OK) throw SourceException("The answer has the status ${status.value}")
+        if (status != HttpStatusCode.OK) {
+            // The header can also have a date. The pause without the header is long enough then.
+            throw SourceStatusException(status.value, headers[HttpHeaders.RetryAfter]?.toLongOrNull()?.seconds)
+        }
         val content = bodyAsChannel().readBuffer(maxBytes + 1L).readByteArray()
-        if (content.size > maxBytes) throw SourceException("The answer has more than $maxBytes bytes")
+        if (content.size > maxBytes) throw SourceRejectedException("The answer has more than $maxBytes bytes")
         return content
     }
 

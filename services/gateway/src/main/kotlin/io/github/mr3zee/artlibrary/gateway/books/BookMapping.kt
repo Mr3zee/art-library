@@ -1,5 +1,9 @@
 package io.github.mr3zee.artlibrary.gateway.books
 
+import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookBatchResult
+import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
+import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
@@ -9,6 +13,10 @@ import io.github.mr3zee.artlibrary.catalog.v1.Cover
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionCandidate
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatch
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResult
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.domain.ManualEdition
@@ -62,6 +70,31 @@ internal fun EditionCandidate.toApi() = BookCandidate(
     publishYear = publishYear.takeIf { presence.hasPublishYear },
     isbn13 = isbn13.takeIf { presence.hasIsbn13 },
     publisher = publisher.takeIf { presence.hasPublisher },
+)
+
+internal fun IsbnBatch.toApi() = BookBatch(
+    id = id,
+    state = when (state) {
+        IsbnBatchState.RUNNING -> BookBatchState.RUNNING
+        IsbnBatchState.FINISHED -> BookBatchState.FINISHED
+        IsbnBatchState.CANCELED -> BookBatchState.CANCELED
+        IsbnBatchState.UNSPECIFIED, is IsbnBatchState.UNRECOGNIZED -> error("The catalog returned the state $state.")
+    },
+    results = results.map { it.toApi() },
+)
+
+private fun IsbnBatchResult.toApi() = BookBatchResult(
+    isbn13 = isbn13,
+    state = when (state) {
+        IsbnBatchResultState.PENDING -> BookBatchResultState.PENDING
+        IsbnBatchResultState.FOUND -> BookBatchResultState.FOUND
+        IsbnBatchResultState.NOT_FOUND -> BookBatchResultState.NOT_FOUND
+        IsbnBatchResultState.UNAVAILABLE -> BookBatchResultState.UNAVAILABLE
+        IsbnBatchResultState.CANCELED -> BookBatchResultState.CANCELED
+        IsbnBatchResultState.UNSPECIFIED, is IsbnBatchResultState.UNRECOGNIZED ->
+            error("The catalog returned the state $state.")
+    },
+    edition = if (presence.hasEdition) edition.toApi() else null,
 )
 
 /** Checks and normalizes the values. */

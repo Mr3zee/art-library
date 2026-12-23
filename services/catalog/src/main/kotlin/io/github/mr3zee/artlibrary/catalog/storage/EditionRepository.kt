@@ -38,6 +38,16 @@ internal class EditionRepository(private val database: ServiceDatabase) {
             .minByOrNull { it.edition.source }
     }
 
+    /** Finds the editions with the rules of [findByIsbn]. An ISBN without an edition is absent from the result. */
+    suspend fun findAllByIsbn(isbns: List<String>): Map<String, StoredEdition> = database.query {
+        editionsWithCovers.join(EditionIsbns, JoinType.INNER, Editions.id, EditionIsbns.editionId)
+            .selectAll()
+            .where { EditionIsbns.isbn13 inList isbns }
+            .orderBy(Editions.createdOrder)
+            .groupBy({ it[EditionIsbns.isbn13] }, { it.toStoredEdition() })
+            .mapValues { (_, editions) -> editions.minBy { it.edition.source } }
+    }
+
     suspend fun findByKey(source: EditionSource, key: String): StoredEdition? =
         database.query { selectByKey(source, key) ?: selectByAlias(source, key) }
 
@@ -160,7 +170,7 @@ private fun UpdateBuilder<*>.setData(data: EditionData) {
     this[Editions.language] = data.language
 }
 
-private fun ResultRow.toStoredEdition(): StoredEdition {
+internal fun ResultRow.toStoredEdition(): StoredEdition {
     val cover = if (this[Editions.coverKey] == null) null else toCover()
     val edition = Edition(
         id = this[Editions.id].toString(),

@@ -10,6 +10,7 @@ application {
 
 dependencies {
     implementation(projects.shared.domain)
+    implementation(libs.exposed.java.time)
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.ktor.client.core)
     implementation(libs.ktor.client.java)

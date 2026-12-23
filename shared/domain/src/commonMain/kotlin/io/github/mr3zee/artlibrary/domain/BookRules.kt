@@ -5,6 +5,9 @@ object BookLimits {
     const val SEARCH_MAX_RESULTS = 50
     const val SEARCH_DEFAULT_RESULTS = 20
 
+    /** The number of ISBNs in one batch. */
+    const val BATCH_MAX_ISBNS = 500
+
     /** 2 MiB. */
     const val COVER_MAX_BYTES = 2 * 1024 * 1024
 
@@ -46,6 +49,9 @@ fun validateSearchQuery(text: String): Validation<String> =
 
 fun validateSearchLimit(limit: Int): Validation<Int> =
     validateNumber("The number of results", limit, 1..BookLimits.SEARCH_MAX_RESULTS)
+
+/** Checks the number of ISBNs for a batch, with duplicates. */
+fun validateBatchSize(size: Int): Validation<Int> = validateNumber("The number of ISBNs", size, 1..BookLimits.BATCH_MAX_ISBNS)
 
 /** Checks the key of an edition in Open Library, for example `OL7353617M`. */
 fun validateOpenLibraryKey(key: String): Validation<String> =

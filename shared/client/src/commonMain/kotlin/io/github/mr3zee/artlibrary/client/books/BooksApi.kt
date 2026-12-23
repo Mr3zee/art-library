@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
@@ -41,4 +43,21 @@ interface BooksApi {
      * @param contentType one of [BookLimits.COVER_CONTENT_TYPES]
      */
     suspend fun uploadCover(content: ByteArray, contentType: String): BookCover
+
+    /**
+     * Starts a job that finds the editions of many ISBNs, and returns the results that the server has at once. Call
+     * [getBatch] every 2 seconds while the state is [BookBatchState.RUNNING].
+     *
+     * Fails with [ApiErrorCode.INVALID_ISBN] when one ISBN isn't valid, and with [ApiErrorCode.TOO_MANY_REQUESTS] when
+     * too many jobs run.
+     *
+     * @param isbns 1 to [BookLimits.BATCH_MAX_ISBNS]
+     */
+    suspend fun startBatch(isbns: List<String>): BookBatch
+
+    /** Fails with [ApiErrorCode.NOT_FOUND] 24 hours after the start of the job. */
+    suspend fun getBatch(batchId: String): BookBatch
+
+    /** Stops a job and keeps its results. A job that ended doesn't change. */
+    suspend fun cancelBatch(batchId: String): BookBatch
 }

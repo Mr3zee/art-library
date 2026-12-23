@@ -2,8 +2,13 @@ package io.github.mr3zee.artlibrary.catalog.core
 
 import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 
+/** The ISBNs of one edition. A wrong record with many ISBNs must not become the result for all of them. */
+private const val MAX_ISBNS = 20
+
 /** Cuts the texts of a source to the limits for a manual edition, because clients expect these limits. */
 internal fun SourceEdition.withinLimits() = copy(
+    // The first one is the ISBN of the request.
+    isbns = isbns.take(MAX_ISBNS).toSet(),
     workTitle = workTitle.cut(ManualEditionLimits.TITLE_MAX_LENGTH),
     data = data.copy(
         title = data.title.cut(ManualEditionLimits.TITLE_MAX_LENGTH),

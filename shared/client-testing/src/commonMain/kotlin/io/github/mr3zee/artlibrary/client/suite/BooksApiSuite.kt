@@ -2,15 +2,21 @@ package io.github.mr3zee.artlibrary.client.suite
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.books.BookBatch
+import io.github.mr3zee.artlibrary.api.books.BookBatchResult
+import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
+import io.github.mr3zee.artlibrary.api.books.BookBatchState
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.domain.BookLimits
+import kotlinx.coroutines.delay
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * The rules of editions and covers.
@@ -138,5 +144,51 @@ abstract class BooksApiSuite : GatewaySuite() {
             books.uploadCover(png.copyOf(BookLimits.COVER_MAX_BYTES + 1), "image/png")
         }
         books.uploadCover(png.copyOf(BookLimits.COVER_MAX_BYTES), "image/png")
+    }
+
+    private suspend fun finish(batch: BookBatch): BookBatch {
+        var current = batch
+        // The real services work in the background.
+        while (current.state == BookBatchState.RUNNING) {
+            delay(50.milliseconds)
+            current = books.getBatch(batch.id)
+        }
+        return current
+    }
+
+    @Test
+    fun findsManyBooksByIsbn() = test {
+        val batch = finish(books.startBatch(listOf("0-14-032872-6", "9780306406157", "978-0-14-032872-1")))
+        assertEquals(BookBatchState.FINISHED, batch.state)
+        val (fox, unknown) = batch.results
+        assertEquals(2, batch.results.size)
+        assertEquals("9780140328721" to BookBatchResultState.FOUND, fox.isbn13 to fox.state)
+        assertEquals(BookBatchResult("9780306406157", BookBatchResultState.NOT_FOUND), unknown)
+        assertEquals(fox.edition?.id, books.lookup("9780140328721").id)
+        gateway.library.addItem(checkNotNull(fox.edition).id, ItemTarget(ItemPlace.Cart, index = 0))
+
+        // The server has the edition now.
+        val second = books.startBatch(listOf("9780140328721"))
+        assertEquals(BookBatchState.FINISHED to "Fantastic Mr. Fox", second.state to second.results.single().edition?.title)
+        assertEquals(BookBatchState.FINISHED, books.cancelBatch(second.id).state)
+    }
+
+    @Test
+    fun rejectsWrongBatch() = test {
+        assertError(400, ApiErrorCode.INVALID_ISBN) { books.startBatch(listOf("9780140328721", "123")) }
+        assertError(400, ApiErrorCode.BAD_REQUEST) { books.startBatch(emptyList()) }
+        assertError(400, ApiErrorCode.BAD_REQUEST) {
+            books.startBatch(List(BookLimits.BATCH_MAX_ISBNS + 1) { "9780140328721" })
+        }
+        assertError(404, ApiErrorCode.NOT_FOUND) { books.getBatch("x") }
+        assertError(404, ApiErrorCode.NOT_FOUND) { books.cancelBatch("x") }
+    }
+
+    @Test
+    fun batchBelongsToAccount() = test {
+        val batch = books.startBatch(listOf("9780140328721"))
+        gateway.auth.register(RegisterRequest("ann", "correct horse", "Ann"))
+        assertError(404, ApiErrorCode.NOT_FOUND) { books.getBatch(batch.id) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { books.cancelBatch(batch.id) }
     }
 }

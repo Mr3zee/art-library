@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog.source
 
+import io.github.mr3zee.artlibrary.catalog.core.Answer
 import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
@@ -8,6 +9,7 @@ import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.validateGoogleBooksKey
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlinx.serialization.json.JsonObject
+import kotlin.time.Duration.Companion.seconds
 
 /** The [API of Google Books](https://developers.google.com/books/docs/v1/using). */
 internal class GoogleBooks(private val http: SourceHttp, private val apiKey: String) : BookSource {
@@ -22,6 +24,13 @@ internal class GoogleBooks(private val http: SourceHttp, private val apiKey: Str
         val edition = volume.key()?.let { findByKey(it) } ?: return null
         return edition.copy(data = edition.data.copy(isbn13 = isbn.value), isbns = edition.isbns + isbn.value)
     }
+
+    // The API has no request for several ISBNs.
+    override val batchSize = 1
+    override val batchPause = 1.seconds
+
+    override suspend fun findAllByIsbn(isbns: List<Isbn13>): Map<Isbn13, Answer<SourceEdition?>> =
+        isbns.associateWith { Answer.Value(findByIsbn(it)) }
 
     override suspend fun findByKey(key: String): SourceEdition? {
         val volume = get("$VOLUMES/$key") ?: return null

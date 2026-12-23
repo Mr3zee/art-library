@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
@@ -20,8 +21,15 @@ import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
 import io.github.mr3zee.artlibrary.domain.validateSearchLimit
 import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import kotlin.io.encoding.Base64
+import kotlin.time.Duration
 
-internal class MemoryBooksApi(private val state: MemoryState, private val call: MemoryCalls) : BooksApi {
+internal class MemoryBooksApi(
+    private val state: MemoryState,
+    private val call: MemoryCalls,
+    batchDelay: Duration = Duration.ZERO,
+) : BooksApi {
+    private val batches = MemoryBatches(state, batchDelay)
+
     override suspend fun lookup(isbn: String): BookEdition = call {
         state.session()
         val isbn13 = when (val result = Isbn13.parse(isbn)) {
@@ -102,6 +110,12 @@ internal class MemoryBooksApi(private val state: MemoryState, private val call: 
             )
         }
     }
+
+    override suspend fun startBatch(isbns: List<String>): BookBatch = call { batches.start(isbns) }
+
+    override suspend fun getBatch(batchId: String): BookBatch = call { batches.get(batchId) }
+
+    override suspend fun cancelBatch(batchId: String): BookBatch = call { batches.cancel(batchId) }
 
     private fun manualEdition(id: String, request: ManualBookRequest): BookEdition =
         validateManualEdition(request.toDomain()).orBadRequest().toEdition(id, cover(request.coverKey))
