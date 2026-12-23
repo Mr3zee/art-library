@@ -18,7 +18,7 @@ test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await expect(book.getByRole('group', { name: 'Library card' })).toBeFocused()
   await expect(book).toHaveAttribute('data-ready', 'true')
   await page.keyboard.press('Tab')
-  await expect(book.getByRole('button', { name: /^Change the line of/ }).first()).toBeFocused()
+  await expect(book.getByRole('button', { name: 'Write a line' })).toBeFocused()
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Shift+Tab')
   await expect(book.getByRole('button', { name: 'Put back' })).toBeFocused()

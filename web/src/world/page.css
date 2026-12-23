@@ -247,7 +247,8 @@
   padding: 0;
 }
 
-.page-line-edit:disabled {
+.page-line-edit:disabled,
+.page-line-edit[aria-disabled='true'] {
   cursor: default;
 }
 
@@ -276,8 +277,8 @@
 }
 
 @media (hover: hover) {
-  .page-line-edit:enabled:hover ~ .page-date,
-  .page-line-edit:enabled:hover ~ .page-printed,
+  .page-line-edit:enabled:not([aria-disabled='true']):hover ~ .page-date,
+  .page-line-edit:enabled:not([aria-disabled='true']):hover ~ .page-printed,
   .page-free:hover,
   .page-hint:hover {
     text-decoration: underline;

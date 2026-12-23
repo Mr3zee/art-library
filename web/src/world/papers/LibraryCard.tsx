@@ -241,7 +241,7 @@ function nameOf({ isOpinion, date }: Writing) {
 
 interface ReadLineProps {
   line: Line<Writing>
-  /** The server doesn't have the line yet, so its ink is still wet. */
+  /** The server doesn't have the line yet, so its ink is still wet. The line can have the focus, but the user can't change it. */
   isWet: boolean
   onEdit: () => void
   onGone: () => void
@@ -260,7 +260,7 @@ function ReadLine({ line: { key, read, state }, isWet, onEdit, onGone }: ReadLin
       }}
     >
       <div className="page-line">
-        <button type="button" className="page-line-edit" aria-label={nameOf(read)} disabled={isWet || state === 'leaving'} onClick={onEdit} />
+        <button type="button" className="page-line-edit" aria-label={nameOf(read)} disabled={state === 'leaving'} aria-disabled={isWet} onClick={isWet ? undefined : onEdit} />
         {read.isOpinion ? <span className="page-printed">Not finished</span> : <span className="page-date">{read.date && dateText(read.date, 'short')}</span>}
         {read.rating && <Numbers rating={read.rating} />}
         {read.review && <p dir="auto">{read.review}</p>}
