@@ -64,6 +64,9 @@ const clipPars = /* glsl */ `
     if (height < range.x || height > range.y) discard;
   }`
 
+/** The raised bands and the headbands stand out of the size of the book. */
+const SPARE_MM = '4.0'
+
 const worldHeight = /* glsl */ `
   vec4 inRoom = modelMatrix * instanceMatrix * vec4(transformed, 1.0);
   vHeight = inRoom.y;
@@ -72,11 +75,29 @@ const worldHeight = /* glsl */ `
   vFocus = step(3.5, mod(traits.w, 8.0));
   vIsCut = step(7.5, traits.w);`
 
-function patchVertex(shader: WebGLProgramParametersWithUniforms, pars: string, start: string) {
+/**
+ * A book on a hidden board has no pixels, but each of them runs the whole shader before `clipToFurniture` drops it. So all
+ * points of such a book go to one place outside of the picture. A book on its way to a hidden board (`vIsCut`) stays.
+ */
+const dropHidden = /* glsl */ `
+  mat4 ofBook = modelMatrix * instanceMatrix;
+  vec3 middle = vec3(0.5, 0.5, -0.5) * bookSize;
+  float middleY = (ofBook * vec4(middle, 1.0)).y;
+  float reach = dot(abs(vec3(ofBook[0].y, ofBook[1].y, ofBook[2].y)), 0.5 * bookSize) + ${SPARE_MM};
+  // A ribbon hangs down from its origin, and it has no depth.
+  if (bookSize.z <= 1.0) reach += bookSize.y;
+  vec2 limits = vArea < 0.5 ? uClip.xy : vArea < 1.5 ? uClip.zw : vec2(-1e6, 1e6);
+  if (vIsCut < 0.5 && (middleY + reach < limits.x || middleY - reach > limits.y)) gl_Position = vec4(2.0, 2.0, 2.0, 1.0);`
+
+function patchVertex(shader: WebGLProgramParametersWithUniforms, pars: string, start: string, isBlock = true) {
   shader.vertexShader = shader.vertexShader
     .replace('#include <common>', `#include <common>\n${vertexPars}\n${pars}`)
     .replace('#include <uv_vertex>', `#include <uv_vertex>\nvec3 inBook = bookPoint();\n${start}`)
     .replace('#include <begin_vertex>', `vec3 transformed = inBook;\n${worldHeight}`)
+  if (!isBlock) return
+  shader.vertexShader = shader.vertexShader
+    .replace('#include <common>', '#include <common>\nuniform vec4 uClip;')
+    .replace('#include <project_vertex>', `#include <project_vertex>\n${dropHidden}`)
 }
 
 /** The shadow of a book has the same size and the same limits as the book. */
@@ -354,6 +375,7 @@ export function createRibbonMaterial(uniforms: BookUniforms, tokens: Tokens): Me
         float bend = pow(-along, max(1.0, traits.x));
         inBook.x += traits.y * bend * min(bookSize.y, 60.0);
         inBook.z += (traits.z * along * along - 0.04 * bookSize.z * sin(along * 5.0)) * min(bookSize.y, 40.0);`,
+      false,
     )
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <common>', `#include <common>\n${clipPars}\nvarying float vAcross;`)

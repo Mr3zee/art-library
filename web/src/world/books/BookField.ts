@@ -411,15 +411,15 @@ export class BookField {
     this.atlas.request(visible, hidden)
     if (this.isTextMissing) {
       this.isTextMissing = false
-      this.atlas.paint(true)
+      this.atlas.paint(Infinity)
     }
     if (this.atlas.hasWork) this.motor.start(this.paint)
     this.showTexts()
   }
 
   /** Draws some of the missing texts in each frame. */
-  private readonly paint = (): boolean => {
-    if (this.atlas.paint()) this.showTexts()
+  private readonly paint = (seconds: number): boolean => {
+    if (this.atlas.paint(seconds)) this.showTexts()
     return this.atlas.hasWork
   }
 

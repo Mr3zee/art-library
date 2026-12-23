@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { QualityControl, REST_MS, SharpRest } from './quality.ts'
+import { LEVELS, QualityControl, REST_MS, restOf, SharpRest } from './quality.ts'
 
 function run(control: QualityControl, frames: number, time: (level: number) => number) {
   for (let count = 0; count < frames; count++) control.add(time(control.level))
@@ -88,5 +88,76 @@ void test('a low level is only for motions, and the picture at rest has the best
   assert.deepEqual(levels, [3, 0])
   rest.frame(true, 2)
   assert.deepEqual(levels, [3, 0, 2])
+  mock.timers.reset()
+})
+
+void test('a computer without a graphics card gets the lowest level after a few frames', () => {
+  for (const [milliseconds, most] of [[120, 6], [500, 5], [1500, 3], [7000, 3]] as const) {
+    const control = new QualityControl()
+    let frames = 0
+    while (!control.isCrawling && frames < 1000) {
+      control.add(milliseconds)
+      frames++
+    }
+    assert.ok(frames <= most, `${String(milliseconds)}: ${String(frames)}`)
+    assert.equal(control.level, LEVELS.length - 1)
+    // It stays there, also when the frames don't get faster.
+    run(control, 300, () => milliseconds)
+    assert.equal(control.level, LEVELS.length - 1)
+  }
+})
+
+void test('single long frames and slow frames of a graphics card never give the levels without one', () => {
+  const control = new QualityControl()
+  for (let phase = 0; phase < 50; phase++) {
+    run(control, 2, () => 900)
+    run(control, 5, () => 16.7)
+  }
+  assert.equal(control.level, 0)
+  run(control, 2000, (level) => [95, 70, 45, 30][level] ?? 1)
+  assert.equal(control.level, 3)
+})
+
+void test('after another program slowed the computer down, the quality comes back within seconds', () => {
+  const control = new QualityControl()
+  run(control, 10, () => 300)
+  assert.ok(control.isCrawling)
+  let frames = 0
+  while (control.level > 0 && frames < 5000) {
+    control.add(16.7)
+    frames++
+  }
+  assert.ok(frames <= 300, String(frames))
+})
+
+void test('a computer that is smooth only with few pixels tries the others less and less', () => {
+  const control = new QualityControl()
+  let drops = 0
+  let last = 0
+  for (let count = 0; count < 20_000; count++) {
+    control.add(control.level > 3 ? 20 : 150)
+    if (control.level > last) drops++
+    last = control.level
+  }
+  assert.ok(drops >= 2 && drops <= 8, String(drops))
+})
+
+void test('the picture at rest costs a slow computer no full resolution, and it comes only in a real pause', () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const control = new QualityControl()
+  assert.equal(restOf(control).level, 0)
+  run(control, 6, () => 500)
+  const { level, milliseconds } = restOf(control)
+  assert.equal(LEVELS[level]?.pixelRatio, 1)
+  const levels: number[] = []
+  const rest = new SharpRest((next) => levels.push(next))
+  rest.frame(true, control.level, restOf(control))
+  rest.frame(false, control.level, restOf(control))
+  mock.timers.tick(milliseconds - 1)
+  assert.deepEqual(levels, [5])
+  assert.ok(rest.isPending)
+  mock.timers.tick(1)
+  assert.deepEqual(levels, [5, 3])
+  assert.ok(!rest.isPending)
   mock.timers.reset()
 })

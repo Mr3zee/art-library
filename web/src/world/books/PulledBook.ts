@@ -17,6 +17,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { CameraRig } from '../CameraRig.ts'
+import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
 import type { Rect } from '../papers/rect.ts'
@@ -436,6 +437,7 @@ export class PulledBook {
       mesh.castShadow = true
       mesh.receiveShadow = true
       mesh.frustumCulled = false
+      mesh.renderOrder = DRAW_ORDER.openBook
       this.owned.push(mesh, geometry)
       return mesh
     }
@@ -528,6 +530,7 @@ export class PulledBook {
     this.owned.push(geometry)
     const mesh = new Mesh(geometry, material)
     mesh.receiveShadow = true
+    mesh.renderOrder = DRAW_ORDER.openBook
     return mesh
   }
 

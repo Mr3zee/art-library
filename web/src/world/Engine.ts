@@ -12,6 +12,7 @@ import { SpineAtlas } from './books/SpineAtlas.ts'
 import { forgetWidths } from './books/spineLayout.ts'
 import { CameraRig } from './CameraRig.ts'
 import type { Framing } from './framing.ts'
+import { DRAW_ORDER } from './drawOrder.ts'
 import { createMaterials } from './materials/materials.ts'
 import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
 import { createBodies, type Bodies } from './objects/index.ts'
@@ -31,6 +32,8 @@ export interface FrameWatcher {
   onTime: (milliseconds: number) => void
   /** Called after the motions of each frame. */
   onFrame: (isMoving: boolean) => void
+  /** A sharper picture follows when nothing moves. */
+  isPending: () => boolean
 }
 
 export interface EngineListeners {
@@ -103,6 +106,9 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
+  /** See `Quality.shadowEvery`. */
+  shadowEvery = 1
+  private hasOldShadows = false
   /** The number of the frames since the start. */
   frames = 0
   /** The number of the geometries and pictures that the engine made, for the tests. */
@@ -205,10 +211,11 @@ export class Engine {
   private buildFurniture() {
     const { materials, room } = this
     const place = buildRoom(room)
-    this.add(place.wall, materials.wall, false).name = 'wall'
-    this.add(place.wainscot, materials.wainscot, false)
-    this.add(place.floor, materials.floor, false).name = 'floor'
-    this.add(place.rail, materials.wood, false)
+    const [wall, wainscot, floor, rail] = [this.add(place.wall, materials.wall, false), this.add(place.wainscot, materials.wainscot, false), this.add(place.floor, materials.floor, false), this.add(place.rail, materials.wood, false)]
+    wall.name = 'wall'
+    floor.name = 'floor'
+    // Most of the wall is behind the furniture. After it, the graphics card computes only the visible part.
+    for (const each of [wall, wainscot, floor, rail]) each.renderOrder = DRAW_ORDER.wall
     this.add(buildCase(room, tokens).wood, materials.wood).name = 'bookcase'
     const cart = buildCart(room, this.cart, tokens)
     this.add(cart.wood, materials.wood).name = 'cart'
@@ -300,11 +307,29 @@ export class Engine {
     if (this.inspect) this.inspect(time, (part) => { this.motor.tick(part, frameMs) })
     else this.motor.tick(time, frameMs)
     this.wasMoving = this.motor.isMoving
+    this.thinShadows()
     this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
+  }
+
+  /** A slow computer draws the shadows of a motion in some of the frames only. The last frame has them. */
+  private thinShadows() {
+    const { shadowMap } = this.renderer
+    if (this.wasMoving && this.frames % this.shadowEvery > 0) {
+      this.hasOldShadows ||= shadowMap.needsUpdate
+      shadowMap.needsUpdate = false
+    } else if (this.hasOldShadows) {
+      this.hasOldShadows = false
+      shadowMap.needsUpdate = true
+    }
+  }
+
+  /** Nothing moves, and the picture has its last quality. */
+  get isSettled(): boolean {
+    return !this.motor.isMoving && !this.watcher?.isPending()
   }
 
   /** Sets the listeners for the ends of the motions. */

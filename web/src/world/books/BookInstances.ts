@@ -1,6 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { Color, Group, InstancedBufferAttribute, InstancedMesh, type BufferGeometry, type Ray } from 'three'
 import { tokens } from '../../design/design.ts'
+import { DRAW_ORDER } from '../drawOrder.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Actor } from './Actor.ts'
 import { AREAS } from './Boards.ts'
@@ -32,6 +33,7 @@ class Part {
   constructor(geometry: BufferGeometry, material: InstancedMesh['material'], shadow: InstancedMesh['customDepthMaterial'], hasPictures: boolean) {
     this.mesh = new InstancedMesh(geometry, material, CAPACITY)
     this.mesh.count = 0
+    this.mesh.renderOrder = DRAW_ORDER.books
     this.mesh.frustumCulled = false
     this.mesh.castShadow = true
     this.mesh.receiveShadow = true

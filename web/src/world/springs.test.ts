@@ -53,3 +53,36 @@ void test('a small motion draws at most every second frame of a fast screen', as
   assert.equal(requests.length, waiting + 2)
   motor.dispose()
 })
+
+void test('a slow frame moves all things by the same time, in small steps', () => {
+  const motor = new Motor()
+  const steps: number[] = []
+  let clock = 0
+  const spring = new Spring(0, 0.01, { duration: 0.6, bounce: 0 })
+  spring.aim(1)
+  motor.start((seconds) => spring.step(seconds))
+  motor.start((seconds) => {
+    steps.push(seconds)
+    clock += seconds
+    return true
+  })
+  motor.tick(0.08)
+  assert.ok(steps.every((step) => step <= 1 / 24 + 1e-9), String(steps))
+  assert.ok(Math.abs(clock - 0.08) < 1e-9, String(clock))
+  const fast = new Spring(0, 0.01, { duration: 0.6, bounce: 0 })
+  fast.aim(1)
+  for (let frame = 0; frame < 8; frame++) fast.step(0.01)
+  assert.ok(Math.abs(spring.value - fast.value) < 0.005, `${String(spring.value)} ${String(fast.value)}`)
+})
+
+void test('a very slow frame shows a part of a motion, and not its end', () => {
+  const motor = new Motor()
+  let clock = 0
+  motor.start((seconds) => (clock += seconds) < 1)
+  let frames = 0
+  while (motor.isMoving) {
+    motor.tick(0.5)
+    frames++
+  }
+  assert.ok(frames >= 9 && frames <= 11, String(frames))
+})

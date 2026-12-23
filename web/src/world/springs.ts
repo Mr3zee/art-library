@@ -2,8 +2,13 @@ import { prefersReducedMotion } from '../design/reducedMotion.ts'
 import type { Spring as SpringToken } from '../design/schema.ts'
 
 const STEP = 1 / 480
-/** After a pause of the tab, the motion goes on instead of jumping to its end. */
-const MAX_FRAME = 1 / 24
+/** The longest step of a motion, in seconds. A slow frame has several steps, so it goes the same way as fast ones. */
+const LONGEST_STEP = 1 / 24
+/**
+ * The most time that a motion goes on in one frame, in seconds. A slow computer shows a motion in fewer frames, but in enough
+ * of them to see all of it. After a pause of the tab, the motion goes on instead of jumping to its end.
+ */
+const LONGEST_FRAME = 1 / 10
 const MEAN_WEIGHT = 0.35
 /** Limits that keep each allowed token stable, also for the lightest book. */
 const MIN_SECONDS = 0.06
@@ -69,7 +74,7 @@ export class Spring {
       this.jump(this.target)
       return false
     }
-    for (let left = Math.min(seconds, MAX_FRAME); left > 0; left -= STEP) {
+    for (let left = Math.min(seconds, LONGEST_STEP); left > 0; left -= STEP) {
       const part = Math.min(STEP, left)
       this.velocity += (this.stiffness * (this.target - this.value) - this.damping * this.velocity) * part
       this.value += this.velocity * part
@@ -131,7 +136,12 @@ export class Motor {
     // Only the frames without the limit show how fast the screen is.
     if (frameMs > 0 && !this.isLimited) this.fastFrames = frameMs < FAST_FRAME_MS ? Math.min(FAST_FRAMES, this.fastFrames + 1) : Math.max(0, this.fastFrames - 1)
     this.isTicking = true
-    for (const motion of this.motions.keys()) if (!motion(seconds)) this.motions.delete(motion)
+    let left = Math.min(seconds, LONGEST_FRAME)
+    do {
+      const step = Math.min(left, LONGEST_STEP)
+      for (const motion of this.motions.keys()) if (!motion(step)) this.motions.delete(motion)
+      left -= step
+    } while (left > 1e-6 && this.motions.size > 0)
     this.isTicking = false
     this.isLimited = this.fastFrames === FAST_FRAMES && this.motions.size > 0 && [...this.motions.values()].every(Boolean)
     if (this.motions.size === 0) return
