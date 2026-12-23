@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.library
 
-import io.github.mr3zee.artlibrary.library.v1.SharedLibrary
+import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
+import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import java.security.MessageDigest
 import kotlin.random.Random
 import kotlin.test.Test
@@ -9,6 +10,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.io.bytestring.ByteString
+import kotlinx.io.readByteArray
+import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
+import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import org.junit.jupiter.api.AfterAll
 
 /** The rules of "Hidden data" in `docs/federation.md`, on random libraries. A failure shows the seed. */
@@ -30,8 +34,11 @@ class SharedLibraryPropertyTest {
         return Owner(AccountCalls(server.library, account), SharingCalls(server.sharing, account), Random(seed))
     }
 
-    private fun SharedLibrary.hash() =
-        ByteString(MessageDigest.getInstance("SHA-256").digest(toBytes()).copyOf(16))
+    @OptIn(ExperimentalRpcApi::class)
+    private fun GetSharedOutlineResponse.hash(): ByteString {
+        val bytes = grpcMarshallerOf<SharedOutline>().encode(outline).readByteArray()
+        return ByteString(MessageDigest.getInstance("SHA-256").digest(bytes).copyOf(16))
+    }
 
     /** Without this rule, the seed in the message of a failure doesn't help. */
     @Test
@@ -59,10 +66,11 @@ class SharedLibraryPropertyTest {
 
             for (id in hidden) calls.removeItem(id)
             val afterDelete = sharing.visit()
-            assertContentEquals(afterDelete.library.toBytes(), withHidden.library.toBytes(), "seed $seed")
+            assertEquals(afterDelete.library.itemBytes, withHidden.library.itemBytes, "seed $seed")
+            assertEquals(afterDelete.outline.outline, withHidden.outline.outline, "seed $seed")
             assertEquals(afterDelete.version, withHidden.version, "seed $seed")
             // The hash covers the bytes that the service sent.
-            assertEquals(withHidden.library.hash(), withHidden.version, "seed $seed")
+            assertEquals(withHidden.outline.hash(), withHidden.version, "seed $seed")
         }
         assertTrue(hiddenItems > 50, "$hiddenItems")
     }
@@ -90,7 +98,7 @@ class SharedLibraryPropertyTest {
                 counts.merge(action to (before.version == after.version), 1, Int::plus)
                 before = after
             }
-            assertEquals(seen.size, seen.values.map { it.hash() }.toSet().size)
+            assertEquals(seen.size, seen.values.toSet().size)
         }
         println("Changes by the action and by \"the friend sees no difference\": ${counts.toSortedMap(compareBy { "$it" })}")
         for (action in listOf("add", "move", "hide", "switch", "remove", "read")) {

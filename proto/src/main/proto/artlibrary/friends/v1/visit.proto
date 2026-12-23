@@ -11,49 +11,39 @@ import "artlibrary/federation/v1/shared_library.proto";
 // The rules at FriendsService apply. More rules for all calls:
 // - The answer has the same types for a friend on this instance and on another one. They are the types of the contract
 //   between instances, so an answer has no field for hidden data, a stored position, an edition ID, or the key of a cover.
-// - The service checked an answer of another instance completely before it sends the first message: the signature, the
-//   structure, and each value. For a friend on this instance, it builds the answer from `SharingService.GetSharedLibrary`
-//   and `CatalogService.GetEditions`.
-// - An item with an edition in `GetEditionsResponse.missing_ids` isn't in the answer: not in the batches, not in a list, and
-//   not in `item_count`. A custom status that only this item has is absent too. The service logs nothing about it (P-049). The visitor
+// - The service checks each page of another instance completely before it answers: the signature, the structure, and each value.
+//   It can't compare the item IDs of two pages, so the client does it. For a friend on this instance, it builds the answer from `SharingService.GetSharedOutline`,
+//   `GetSharedItems`, and `CatalogService.GetEditions`.
+// - An item with an edition in `GetEditionsResponse.missing_ids` isn't in the answer, and no
+//   number counts it. A custom status that only this item has is absent too. The service logs nothing about it (P-049). The visitor
 //   sees no placeholder.
-// - The limits of the contract between instances for the number of shelves, items, statuses, and reads, and for the size of
-//   the complete library, apply to a friend on this instance too. They count only the visible data.
+// - The limits of the contract between instances for the number of shelves, items, statuses, and reads apply to a friend on this instance too. They count only the visible data.
 // - The service stores nothing of an answer, except the display name of the owner. It logs no visit (P-049).
 service VisitService {
-  // Returns the room of a friend. The gateway waits for 32 seconds.
+  // Returns one page of the room of a friend. The gateway waits for 32 seconds. The first page has `library`. The client asks for
+  // the next page with `next_page_token`, until a page has none. No service stores anything about a visit.
   //
-  // The stream has one of these forms:
-  // - A `header`, then the batches. The room is open.
-  // - Only a `header` with `unchanged`. The room that the visitor sees is confirmed.
-  // - `closed` as the only message, or after a `header` and any number of batches. The room doesn't open, or it closes.
-  //   `closed` discards everything before it and is always the last message.
+  // The answer has one of these forms:
+  // - A `page`. With a `known_version` that is still right, it has only `version` and `unchanged`, and the open room is confirmed.
+  // - `closed`: the room doesn't open, or it closes. It discards all pages before it.
   //
-  // The answer is complete only when the stream ends with OK. The gateway holds it until then and sends no part of it to
-  // the browser before.
-  //
-  // Before each message, the service checks the access again:
+  // For each page, the service checks the access again before the work and before the answer:
   // - The friendship ended, for each reason: `closed` with NOT_FRIENDS. A removal and a block look the same.
   // - The friendship is with another instance, and a new lock or a rule of the own administrator paused it: `closed` with
   //   PAUSED. The federation switch of an account has no effect on friends on this instance.
-  // - The friend is on this instance, and `GetSharingCounter` returns another value than at the start: the service calls
-  //   GetSharedLibrary again and compares `version`. The same version: the stream continues, because the visitor can't
-  //   see the change. Another version: `closed` with CHANGED.
-  // - The friend is on another instance: that instance made the same checks, see `ReadSharedLibrary`. After its ABORTED, the
-  //   service reads one more time before it sends the first message.
+  // - The visible data has another version than the pages before: `closed` with CHANGED. A change that the visitor can't see has no
+  //   effect. The client starts again with the first page.
+  // - The friend is on another instance: that instance makes the same checks, see `ReadSharedLibrary`.
   //
   // The call confirms an open room too (the visit refresh). The app asks at least every 5 minutes with the
   // `known_version`, and closes the room when it can't get a confirmation. "Takes effect at once" in docs/federation.md
   // has the rules.
   //
-  // The service merges `more_reads` into the items, so `SharedLibraryBatch.more_reads` is always empty here. A batch has at
-  // most 1 MiB, except for one single item that is larger.
-  //
   // An expected failure of the other instance is `closed` and not a gRPC status. So the gateway can tell "the friend is
   // offline" from "the federation service is down".
   //
   // Errors: only the common ones, for example UNAVAILABLE for the own database, `library`, or `catalog`.
-  rpc ReadFriendLibrary(ReadFriendLibraryRequest) returns (stream ReadFriendLibraryResponse);
+  rpc ReadFriendLibrary(ReadFriendLibraryRequest) returns (ReadFriendLibraryResponse);
 
   // Returns the cover of one visible item. The first message is `header`. All other messages are `chunk`. The cover comes
   // from the instance of the owner in each call. The gateway waits for 17 seconds.
@@ -73,16 +63,35 @@ service VisitService {
 message ReadFriendLibraryRequest {
   string account_id = 1;
   string friend_id = 2;
-  // The `version` of the room that the visitor sees. 16 bytes. Another length is an unknown version, not an error.
-  optional bytes known_version = 3;
+  oneof from {
+    // The first page. The `version` of the room that the visitor sees. 16 bytes. Another length is an unknown version, not an
+    // error.
+    bytes known_version = 3;
+    // A later page: `next_page_token` of the page before. An unknown token is CHANGED, not an error.
+    bytes page_token = 4;
+  }
 }
 
 message ReadFriendLibraryResponse {
-  oneof part {
-    artlibrary.federation.v1.SharedLibraryHeader header = 1;
-    artlibrary.federation.v1.SharedLibraryBatch batch = 2;
-    RoomClosed closed = 3;
+  oneof result {
+    FriendLibraryPage page = 1;
+    RoomClosed closed = 2;
   }
+}
+
+// The fields have the rules of `SharedPageStart`. A page has at most 500 items and about 1 MiB.
+message FriendLibraryPage {
+  bytes version = 1;
+  bool unchanged = 2;
+  // Only in the first page.
+  optional artlibrary.federation.v1.SharedLibraryHeader library = 3;
+  int32 first_item = 4;
+  // More reads of the last item in the page before.
+  repeated artlibrary.federation.v1.SharedRead continued_reads = 5;
+  // An item has all its reads that are in this page.
+  repeated artlibrary.federation.v1.SharedItem items = 6;
+  // Only for this visitor and this friend. At most 512 bytes.
+  optional bytes next_page_token = 7;
 }
 
 message RoomClosed {
@@ -102,11 +111,14 @@ enum RoomClosedReason {
   ROOM_CLOSED_REASON_OFFLINE = 3;
   // The two instances have no common version of the contract.
   ROOM_CLOSED_REASON_INCOMPATIBLE = 4;
-  // The library breaks a limit of the contract. A retry doesn't help.
+  // The library is above the largest size of a visit: 200,000 items, 2,000 shelves, 100 statuses, or 1,000 reads of one item. A
+  // retry doesn't help.
   ROOM_CLOSED_REASON_TOO_LARGE = 5;
-  // Only after a `header`: the visible data of a friend on this instance changed during the stream. The gateway calls one
-  // more time, when the time limit of the request allows it. After a second CHANGED, it handles it like OFFLINE.
+  // The visible data changed during the visit. The client starts again with the first page, at most three times in total.
   ROOM_CLOSED_REASON_CHANGED = 6;
+  // The other instance shows a new key without a proof, and this instance checks the key for 6 hours. No call goes out. The
+  // friendship continues or gets a new lock after it.
+  ROOM_CLOSED_REASON_CHECKING_KEY = 7;
 }
 
 message ReadFriendCoverRequest {
