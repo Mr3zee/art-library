@@ -145,6 +145,19 @@ for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?si
   })
 }
 
+test('the shutter waits for a motion of the style sheet in the room', async ({ page }) => {
+  await page.goto('/?hold=1000&signedOut=1')
+  // The ink of a card comes in this way. A slow one shows that the shutter waits.
+  await page.waitForFunction(() => {
+    document.querySelector('.world h1')?.animate({ opacity: [0, 1] }, { duration: 4000 })
+    return document.querySelector('.world h1') !== null
+  })
+  await rest(page)
+  const { lifts, runningAtLift } = await log(page)
+  expect(lifts).toHaveLength(5)
+  expect(runningAtLift).toEqual([])
+})
+
 test('the sign of progress follows the real load and never goes backward', async ({ page }) => {
   let release: () => void = () => undefined
   const isReleased = new Promise<void>((resolve) => {
