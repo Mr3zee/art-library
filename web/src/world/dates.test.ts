@@ -8,12 +8,12 @@ afterEach(() => {
   else process.env['TZ'] = zone
 })
 
-test('the locale decides if the day or the month is first', () => {
+void test('the locale decides if the day or the month is first', () => {
   for (const language of ['en-GB', 'de', 'ru', 'fr-FR', 'pt-BR']) assert.equal(dateOrderOf(language), 'DAY_FIRST', language)
   for (const language of ['en-US', 'ja', 'sv-SE', 'en-CA', 'zh-CN']) assert.equal(dateOrderOf(language), 'MONTH_FIRST', language)
 })
 
-test('today is the day in the time zone of the user', () => {
+void test('today is the day in the time zone of the user', () => {
   const moment = new Date('2026-12-31T23:30:00Z')
   process.env['TZ'] = 'Asia/Tokyo'
   assert.equal(localDay(moment), '2027-01-01')
