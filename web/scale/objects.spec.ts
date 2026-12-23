@@ -10,12 +10,12 @@ test('the text of the open book is on its pages at each size of the window', { t
   for (const [width, height] of WINDOWS) {
     await page.setViewportSize({ width, height })
     await rest(page)
-    const { card, title, tab, dialog, group } = await page.evaluate(() => {
+    const { card, title, dialog, group } = await page.evaluate(() => {
       const boxOf = (selector: string) => {
         const { left, right, top, bottom } = document.querySelector(selector)?.getBoundingClientRect() ?? new DOMRect()
         return { left, right, top, bottom }
       }
-      return { card: boxOf('.page-card'), title: boxOf('.page-title'), tab: boxOf('.page-tab'), dialog: boxOf('.page'), group: window.room.openBook }
+      return { card: boxOf('.page-card'), title: boxOf('.page-title'), dialog: boxOf('.page'), group: window.room.openBook }
     })
     const name = `${String(width)}x${String(height)}`
     expect(dialog.left >= -1 && dialog.right <= width + 1 && dialog.top >= -1 && dialog.bottom <= height + 1, name).toBe(true)
@@ -24,7 +24,7 @@ test('the text of the open book is on its pages at each size of the window', { t
     expect(Math.abs(group.fold - (dialog.left + dialog.right) / 2), name).toBeLessThan(2)
     expect(Math.abs(group.top - dialog.top), name).toBeLessThan(2)
     expect(Math.abs((card.left + card.right) / 2 - (dialog.left + group.fold) / 2), name).toBeLessThan(2)
-    expect(title.left >= group.fold - 2 && tab.right <= dialog.right + 1, name).toBe(true)
+    expect(title.left >= group.fold - 2 && title.right <= dialog.right + 1, name).toBe(true)
   }
 })
 

@@ -1,30 +1,37 @@
-import { createBookcaseViewModel, createSettingsViewModel } from 'art-library-client'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { createBookcaseViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel } from 'art-library-client'
+import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { setSoundOn, startAudio } from '../sound/player.ts'
 import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
-import { spreadOf } from './books/spread.ts'
+import { pagesOf, spreadOf } from './books/spread.ts'
 import type { Engine } from './Engine.ts'
+import { frameRoom } from './framing.ts'
 import { hasWebGl } from './hasWebGl.ts'
-import { findNeighbor } from './library.ts'
+import { findBook, findNeighbor } from './library.ts'
 import { Mirror } from './Mirror.tsx'
+import { crateFront } from './objects/CrateObject.ts'
 import { hangDuster, putDuster } from './objects/DusterObject.ts'
 import { describeItems, updateBodies } from './objects/index.ts'
-import type { RoomState } from './objects/RoomObject.ts'
-import { Page } from './Page.tsx'
+import type { GivenBook, RoomState } from './objects/RoomObject.ts'
+import { Page, type PageHandle } from './Page.tsx'
+import { LabelEditor } from './papers/LabelEditor.tsx'
+import { placeOnWindow, slipRect } from './papers/slipRect.ts'
+import { UndoSlip } from './papers/UndoSlip.tsx'
+import { useSlip } from './useSlip.ts'
 import { MAX_PIXEL_RATIO } from './quality.ts'
 import { createRoom } from './room.ts'
 import { Stage } from './Stage.tsx'
 import { useAnnouncements } from './useAnnouncements.ts'
+import { useBookNews } from './useBookNews.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
+import { useLabels } from './useLabels.ts'
 import { useNightPicture } from './useNightPicture.ts'
 import { useNotices } from './useNotices.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
-import { useQuality } from './useQuality.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
 import './world.css'
 
@@ -32,6 +39,8 @@ import './world.css'
 const fonts = loadFonts()
 
 const createBookcase = () => createBookcaseViewModel(gateway)
+const createShelves = () => createShelvesViewModel(gateway)
+const createUndo = () => createUndoViewModel(gateway)
 
 /**
  * The room. It gives the state of the view models to the engine, and the inputs of the user to the view models. An object
@@ -40,17 +49,29 @@ const createBookcase = () => createBookcaseViewModel(gateway)
 export default function World() {
   const screen = useScreen()
   const [view, model] = useViewModel(createBookcase)
+  const [shelves, shelvesModel] = useViewModel(createShelves)
+  const [undo, undoModel] = useViewModel(createUndo)
   const [settings, settingsModel] = useViewModel(createSettingsViewModel)
   const [engine, setEngine] = useState<Engine | null>(null)
   const [canDraw] = useState(hasWebGl)
   const [isLost, setIsLost] = useState(false)
-  const quality = useQuality(engine)
   const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
   const { announcement, announce } = useAnnouncements(view)
   const world = useRef<HTMLElement>(null)
   const focus = useFocus(engine, view, world)
   const openBook = useOpenBook(engine)
-  const { shown } = openBook
+  const shownView = openBook.shown
+  const shown = shownView?.book ?? null
+  const page = useRef<PageHandle>(null)
+  const { actions: labelActions, ...labels } = useLabels(shelves, shelvesModel)
+  const slip = useSlip({ undo, undoModel, shelves, shelvesModel, book: openBook.view, bookModel: openBook.model, labels }, announce)
+  useBookNews(openBook.view, announce)
+  /** @param isKey the Escape key closes one thing after the other */
+  const closeBook = (isKey = false) => {
+    if (page.current?.dismiss(isKey)) return
+    page.current?.paint()
+    openBook.close()
+  }
 
   const { bays, boardMm, visibleBoards, spaceMm, cartBoardMm } = view.shape
   const room = useMemo(
@@ -67,20 +88,22 @@ export default function World() {
   }, [])
   const [isShown, setIsShown] = useState(false)
   useNightPicture(isShown || !canDraw)
-  const isReady = hasFonts && isShown && view.isLoaded
+  const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
 
   // The state goes to the engine before the browser draws. The order matters: the pictures need the density.
-  const { shadowSize } = quality
-  useLayoutEffect(() => {
-    engine?.objects.lamp.setShadowSize(shadowSize)
-  }, [engine, shadowSize])
   useLayoutEffect(() => {
     if (hasFonts) engine?.setPixelRatio(settledRatio)
   }, [engine, hasFonts, settledRatio])
   useLayoutEffect(() => {
     if (isReady) engine?.arrange(view)
   }, [engine, isReady, view])
-  const { onReturned, onLanded } = useLatest({
+  const { onReturned, onLanded, onLabelClosed } = useLatest({
+    onLabelClosed: (item: string) => {
+      // The item of a new shelf comes with the next render.
+      requestAnimationFrame(() => {
+        focus.focusItem(item)
+      })
+    },
     onReturned: (itemId: string) => {
       openBook.forget()
       // The mirror is active again after the next render.
@@ -113,8 +136,9 @@ export default function World() {
   useEffect(() => {
     engine?.listenToShelves(refresh)
   }, [engine])
+  const [given, setGiven] = useState<GivenBook | null>(null)
   const state: RoomState = {
-    engine, view, model, settings, settingsModel, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
+    engine, view, model, settings, settingsModel, shelves, labelActions, undo, undoModel, given: undo.slip?.removed === 'BOOK' ? given : null, isReady, announce, refresh, focusItem: focus.focusItem, lastFocusedId: focus.lastFocusedId,
   }
   const items = describeItems(state)
   useLayoutEffect(() => {
@@ -124,12 +148,21 @@ export default function World() {
     if (engine) updateBodies(engine.objects, state)
   })
 
+  /** The book goes from the hand into the crate. The slip can bring it back. */
+  const giveAway = (itemId: string) => {
+    const next = findNeighbor(view, itemId, 'right') ?? findNeighbor(view, itemId, 'left')
+    setGiven({ title: findBook(view, itemId)?.placed.book.title ?? engine?.field.bookOf(itemId)?.title ?? '', place: engine?.field.lastPlaceOf(itemId) ?? null })
+    engine?.give(itemId)
+    undoModel.removeBook(itemId)
+    if (next !== null) focus.focusBook(next)
+    else focus.focusItem('crate')
+  }
   const { isDusterInHand } = view
   const isHeld = !!view.heldItemId
   const isBusy = shown !== null || isDusterInHand || isHeld
   const pointer = usePointer(engine, world, { isReading: shown !== null, isDusterInHand, isHeld }, {
     open: openBook.open,
-    closeBook: openBook.close,
+    closeBook,
     pickUp: (itemId) => {
       model.pickUp(itemId)
     },
@@ -142,6 +175,7 @@ export default function World() {
     drop: () => {
       model.drop()
     },
+    give: giveAway,
     putBack: () => {
       model.putBack()
     },
@@ -156,7 +190,8 @@ export default function World() {
   }, [engine, pointer, view])
 
   const escape = (): boolean => {
-    if (shown) openBook.close()
+    if (shelves.draft && !shown) shelvesModel.cancelLabel()
+    else if (shown) closeBook(true)
     else if (isHeld) {
       pointer?.cancel()
       model.putBack()
@@ -171,6 +206,8 @@ export default function World() {
     ArrowDown: () => { model.carryDown() },
     Enter: () => { model.drop() },
     ' ': () => { model.drop() },
+    Delete: () => { if (view.heldItemId) giveAway(view.heldItemId) },
+    Backspace: () => { if (view.heldItemId) giveAway(view.heldItemId) },
     // The focus and the boards stay until the book has a place.
     Tab: () => undefined,
     PageUp: () => undefined,
@@ -194,9 +231,16 @@ export default function World() {
     return true
   })
 
-  const setInk = useCallback((canvas: HTMLCanvasElement) => engine?.pulled.setInk(canvas), [engine])
-  const hideInk = useCallback(() => engine?.pulled.showInk(false), [engine])
   const hasScene = canDraw && !isLost
+  const framing = frameRoom(screen.width, screen.height, room, tokens)
+  const front = crateFront(room)
+  const slipPlace = {
+    bookRight: null as number | null,
+    crate: hasScene ? placeOnWindow(framing, front.box, front.z) : null,
+    canPan: framing.stops.length > 1,
+  }
+  const spread = shown && hasScene ? spreadOf(shown, screen.width, screen.height) : null
+  if (spread && shown) slipPlace.bookRight = spread.x + pagesOf(shown).width * spread.scale
   return (
     <main className="world" ref={world} tabIndex={-1}>
       <h1 className="visually-hidden">Art Library</h1>
@@ -207,7 +251,7 @@ export default function World() {
         <Stage
           engine={engine}
           room={room}
-          pixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio, quality.pixelRatio)}
+          maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
           onEngine={setEngine}
           onLost={setIsLost}
@@ -237,18 +281,38 @@ export default function World() {
           engine?.focusItem(name)
         }}
       />
-      {shown && (
+      {shownView && shown && (
         <Page
           key={shown.itemId}
+          ref={page}
+          engine={engine}
           book={shown}
-          spread={hasScene ? spreadOf(shown, screen.width, screen.height) : null}
+          view={shownView}
+          isClosing={openBook.isClosing}
+          model={openBook.model}
+          spread={spread}
           pixelRatio={settledRatio}
           isReading={openBook.isReading}
-          onInk={setInk}
-          onSettled={hideInk}
-          onClose={openBook.close}
+          onClose={() => {
+            page.current?.paint()
+            openBook.close()
+          }}
         />
       )}
+      <LabelEditor
+        engine={hasScene ? engine : null}
+        shelves={shelves}
+        model={shelvesModel}
+        screen={screen}
+        onClosed={onLabelClosed}
+      />
+      <UndoSlip
+        engine={hasScene ? engine : null}
+        note={slip.note}
+        rect={slipRect(screen.width, screen.height, slipPlace)}
+        onUndo={slip.undo}
+        onLeave={slip.leave}
+      />
     </main>
   )
 }

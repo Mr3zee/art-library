@@ -25,6 +25,9 @@ export interface Room {
   cart: { left: number; right: number; boardLeft: number; boardWidth: number; /** The visible boards. */ rows: number }
   duster: { x: number; y: number }
   bell: { x: number; y: number }
+  /** The spare label holders on the wall, and the crate on the floor in front of the wall. */
+  spare: { x: number; y: number }
+  crate: { x: number }
   lamp: { x: number; top: number }
   /** The levers that move the shelves: the axis, the upper end of the chain, and the size. */
   lever: LeverPlace
@@ -97,6 +100,8 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     cart: { left: cartLeft, right: cartRight, boardLeft: cartLeft + post, boardWidth: shape.cartBoardMm, rows: CART_ROWS },
     duster: { x: aisle, y: opening.top - 6 },
     bell: { x: aisle, y: opening.top - 30 - tokens['size.duster'] * 1.4 },
+    spare: { x: aisle + 4, y: floor + 158 },
+    crate: { x: aisle + 2 },
     lever: { x: opening.right + 5, y: opening.bottom + row * 0.62, z: -14, top: opening.top - 6, size: 1 },
     cartLever: { x: cartRight + 2.6, y: floor + row * 0.95, z: -14, top: floor + row * 1.9, size: CART_LEVER_SIZE },
     lamp: { x: (cartLeft + cartRight) / 2, top: height + 150 },

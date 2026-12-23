@@ -1,0 +1,214 @@
+import type { BookView } from 'art-library-client'
+import { Box3, CylinderGeometry, Group, Mesh, TorusGeometry, Vector3, type MeshStandardMaterial } from 'three'
+import { tokens } from '../../design/design.ts'
+import { playSound } from '../../sound/player.ts'
+import { createPose, type Pose } from '../books/pose.ts'
+import type { Room } from '../room.ts'
+import { Spring, type Motor } from '../springs.ts'
+import { addScrew, at } from './furniture.ts'
+import { createPaper } from './PaperSigns.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
+import { SolidBuilder } from './SolidBuilder.ts'
+import { TextSheet } from './TextSheet.ts'
+
+/** The crate stands between the bookcase and the cart. Its front is behind the veil of an open book, so it gets dark too. */
+const BACK = -108
+const DEPTH = 184
+const BOARD = 5
+const POST = 9
+const TAG = { width: 62, height: 25 }
+/** The hand finds the crate also a little above and beside it. */
+const REACH = { beside: 26, above: 210 }
+
+/** The front of the crate with its tag, for the papers that must not cover it. */
+export function crateFront({ crate, floor }: Room) {
+  const half = tokens['size.crate-width'] / 2
+  return { box: { left: crate.x - half, right: crate.x + half, bottom: floor, top: floor + tokens['size.crate-height'] }, z: BACK + DEPTH + 4 }
+}
+
+/** A wooden crate for the books that the user gives away. A book stands in it until the user can't take it back. */
+export class CrateObject implements Body {
+  readonly group = new Group()
+  readonly hotspot: Hotspot
+  /** The part of the room where the crate takes a book from the hand. */
+  readonly reach: Box3
+  private readonly tag = new Group()
+  private readonly rock = new Spring(0, 0.0006, tokens['motion.swing'])
+  private readonly swing = new Spring(0, 0.003, tokens['motion.swing'])
+  private readonly material: MeshStandardMaterial
+  private readonly motor: Motor
+  private readonly room: Room
+  private sheet: TextSheet | null = null
+  private paper: Mesh | null = null
+  private isReady = false
+  onMove: () => void = () => undefined
+
+  constructor({ materials, room, motor }: BodyParts) {
+    this.motor = motor
+    this.room = room
+    this.material = materials.crateTag
+    const width = tokens['size.crate-width']
+    const height = tokens['size.crate-height']
+    this.group.position.set(room.crate.x, room.floor + 0.8, BACK)
+    const wood = new SolidBuilder()
+    const nails = new SolidBuilder()
+    const rows = 3
+    const gap = 5
+    const slat = (height - gap * rows) / rows
+    const jitter = (index: number) => ((index * 37) % 7) / 7 - 0.5
+    for (let row = 0; row < rows; row++) {
+      const y = 3 + row * (slat + gap)
+      for (const [side, z] of [[0, DEPTH - BOARD], [1, 0]] as const) {
+        const seed = 600 + row * 7 + side
+        wood.block({ x: -width / 2 + jitter(seed), y: y + jitter(seed + 1), z, width, height: slat, depth: BOARD, bevel: 1.1, grain: 'x', seed })
+        if (side === 1) continue
+        for (const end of [-1, 1]) for (const part of [0.28, 0.72]) addScrew(nails, end * (width / 2 - POST / 2 - 2), y + slat * part, DEPTH, 1.1, row + part)
+      }
+      for (const side of [-1, 1]) {
+        const seed = 640 + row * 5 + side
+        wood.block({ x: side * (width / 2 - BOARD / 2) - BOARD / 2, y: y + jitter(seed), z: BOARD, width: BOARD, height: slat, depth: DEPTH - 2 * BOARD, bevel: 1.1, grain: 'z', seed })
+      }
+    }
+    // The posts are inside of the corners.
+    for (const x of [-1, 1]) {
+      for (const z of [BOARD, DEPTH - BOARD - POST]) {
+        wood.block({ x: x * (width / 2 - BOARD - POST / 2) - POST / 2, y: 0, z, width: POST, height: height - 4, depth: POST, bevel: 1, grain: 'y', seed: 670 + x + z, tint: 0.92 })
+      }
+    }
+    for (let part = 0; part < 3; part++) {
+      const breadth = (width - 2 * BOARD) / 3
+      wood.block({ x: -width / 2 + BOARD + part * breadth, y: 2, z: BOARD, width: breadth - 1.5, height: BOARD, depth: DEPTH - 2 * BOARD, bevel: 0.8, grain: 'z', seed: 690 + part, tint: 0.8 })
+    }
+    const twine = new SolidBuilder()
+    twine.add(new TorusGeometry(3.2, 0.5, 8, 24), at(0, 1.6, 0))
+    twine.add(new CylinderGeometry(0.5, 0.5, 5, 8), at(0, -3, 0))
+    this.tag.add(new Mesh(twine.build(), materials.twine))
+    this.tag.position.set(0, height - 14, DEPTH + 2.2)
+    this.group.add(new Mesh(wood.build(), materials.crate), new Mesh(nails.build(), materials.darkBrass), this.tag)
+    this.group.traverse((object) => {
+      object.castShadow = true
+      object.receiveShadow = true
+    })
+    const low = new Vector3(room.crate.x - width / 2, room.floor, BACK)
+    const high = new Vector3(room.crate.x + width / 2, room.floor + height, BACK + DEPTH)
+    this.hotspot = {
+      order: 5,
+      box: new Box3(low, high),
+      onHover: (isHovered) => {
+        if (isHovered) this.touch(0.4)
+      },
+    }
+    this.reach = new Box3(low.clone().sub(new Vector3(REACH.beside, 40, 0)), high.clone().add(new Vector3(REACH.beside, REACH.above, 0)))
+  }
+
+  /** @param density pixels for one millimeter */
+  print(density: number) {
+    this.sheet?.texture.dispose()
+    if (this.paper) {
+      this.tag.remove(this.paper)
+      this.paper.geometry.dispose()
+    }
+    this.sheet = new TextSheet([{ ...TAG, text: 'Give away', size: tokens['size.tag-text'], font: 'font.typewriter', lines: 1 }], density * 1.1)
+    this.material.map = this.sheet.texture
+    this.material.needsUpdate = true
+    this.paper = new Mesh(createPaper(TAG.width, TAG.height, this.sheet.rectOf(0)).translate(0, -5, 0), this.material)
+    this.paper.castShadow = true
+    this.paper.receiveShadow = true
+    this.tag.add(this.paper)
+  }
+
+  /** The place of a book in the crate. It leans a little, and a high book looks out of it. */
+  poseOf(book: BookView): Pose {
+    return Object.assign(createPose(), {
+      x: this.room.crate.x - book.thicknessMm / 2 + 3,
+      y: this.room.floor + 9,
+      z: BACK + DEPTH - BOARD - POST - 3,
+      lean: 0.045,
+      yaw: -0.05,
+      tip: 0,
+    })
+  }
+
+  /** Where the hand holds a book over the crate: the left end of its foot. */
+  above(book: BookView): { x: number; y: number } {
+    return { x: this.room.crate.x - book.thicknessMm / 2, y: this.room.floor + tokens['size.crate-height'] + 26 }
+  }
+
+  /** The crate together with the book that looks out of it. */
+  spotWith(book: BookView): Hotspot {
+    const box = this.hotspot.box.clone()
+    box.max.y = Math.max(box.max.y, this.poseOf(book).y + book.heightMm)
+    return { ...this.hotspot, box }
+  }
+
+  /** A book in the hand is over the crate. */
+  setReady(isReady: boolean) {
+    if (this.isReady === isReady) return
+    this.isReady = isReady
+    if (isReady) this.touch(1)
+  }
+
+  /** @param weight of the book that lands, from 0 to 1 */
+  land(weight: number) {
+    playSound('crate', { weight })
+    this.rock.push(0.22 + weight * 0.3)
+    this.touch(1.4)
+  }
+
+  touch(strength: number) {
+    this.swing.push(strength * 2.4)
+    this.motor.start(this.step)
+  }
+
+  private readonly step = (seconds: number): boolean => {
+    const isRocking = this.rock.step(seconds)
+    const isSwinging = this.swing.step(seconds)
+    this.group.rotation.z = this.rock.value * 0.05
+    this.tag.rotation.z = this.swing.value * 0.3
+    this.onMove()
+    return isRocking || isSwinging
+  }
+
+  dispose() {
+    this.motor.stop(this.step)
+    this.sheet?.texture.dispose()
+    this.group.traverse((object) => {
+      if (object instanceof Mesh) (object as Mesh).geometry.dispose()
+    })
+  }
+}
+
+export const crate = defineObject({
+  create: (parts) => new CrateObject(parts),
+  update: (body, { engine, undo, given, isReady }) => {
+    // The time to take the book back is over, or the user removed something else.
+    if (undo.slip?.removed !== 'BOOK') engine?.field.sinkGiven()
+    else if (isReady && given?.place && !engine?.field.given) engine?.field.standInCrate(given.place, body.poseOf(given.place.book))
+  },
+  describe: (body, { undo, undoModel, given, announce, isReady }) => {
+    if (!isReady) return []
+    const hasBook = undo.slip?.removed === 'BOOK'
+    const takeBack = () => {
+      if (hasBook) {
+        announce('It is back.')
+        undoModel.undo()
+        return
+      }
+      body?.touch(1)
+      announce('The crate is empty. Lift a book with Space, and press Delete to give it away.')
+    }
+    return [
+      {
+        role: 'button',
+        name: 'crate',
+        label: hasBook ? `Take ${given?.title ?? 'the book'} back out of the crate` : 'Crate for books to give away',
+        hotspot: () => {
+          if (!body) return null
+          const book = given?.place?.book
+          return book ? body.spotWith(book) : body.hotspot
+        },
+        use: takeBack,
+      },
+    ]
+  },
+})

@@ -1,0 +1,376 @@
+/* A paper in front of the reader. The 3D scene draws it, and this layer has only the ink. */
+.paper {
+  position: absolute;
+  box-sizing: border-box;
+  color: var(--color-ink-print);
+  font-family: var(--font-print);
+  user-select: text;
+  --way: 1;
+  will-change: transform;
+}
+
+.paper[data-still='true'] {
+  will-change: auto;
+}
+
+/* Without the 3D scene, a paper is a plain sheet. */
+.paper[data-plain='true'] {
+  background: var(--color-paper-slip);
+}
+
+/* A word on paper that does something: ink that the stamp made. */
+.paper-word {
+  padding: 0.35em 0.15em;
+  border: none;
+  background: none;
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  font-size: inherit;
+  line-height: 1;
+  text-align: start;
+  text-decoration: underline transparent;
+  text-decoration-thickness: 0.08em;
+  text-underline-offset: 0.3em;
+  cursor: pointer;
+}
+
+.paper-word[data-quiet='true'] {
+  color: var(--color-ink-pencil);
+}
+
+@media (hover: hover) {
+  .paper-word:hover {
+    text-decoration-color: currentcolor;
+  }
+}
+
+.paper button:focus-visible,
+.paper input:focus-visible {
+  outline: 0.14em solid var(--color-ink-pen);
+  outline-offset: 0.1em;
+}
+
+/* The rows cut everything outside of them. */
+.paper .ribbon-pick:focus-visible {
+  outline-offset: -0.14em;
+}
+
+.slip-text {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  box-sizing: border-box;
+  padding: 0.95em 0.8em 0.55em;
+  font-size: var(--size-slip-note);
+}
+
+.slip-text p {
+  flex: 1;
+  margin: 0;
+  min-height: 0;
+  overflow: auto;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-slip-text);
+  line-height: 1.05;
+}
+
+.slip-text p[data-problem='true'] {
+  font-size: calc(var(--size-slip-text) * 0.86);
+}
+
+.slip-actions {
+  display: flex;
+  justify-content: space-between;
+  white-space: nowrap;
+}
+
+.slip-line {
+  flex: none;
+  width: 100%;
+  height: 0.7em;
+  overflow: visible;
+  animation: dry-up linear both;
+}
+
+.slip-line path {
+  fill: none;
+  stroke: var(--color-ink-pen);
+  stroke-width: 0.17em;
+  stroke-linecap: round;
+}
+
+@keyframes dry-up {
+  from {
+    clip-path: inset(-50% 0 -50% 0);
+  }
+
+  to {
+    clip-path: inset(-50% 100% -50% 0);
+  }
+}
+
+/* A calm version: the line gets shorter one time in a second. */
+@media (prefers-reduced-motion: reduce) {
+  .slip-line {
+    animation-timing-function: steps(8);
+  }
+}
+
+.ribbon-card-text {
+  position: relative;
+  height: 100%;
+  font-family: var(--font-print);
+  font-size: var(--size-page-text);
+  line-height: 1.2;
+}
+
+.ribbon-card h3 {
+  margin: 0;
+  padding-top: calc(var(--mm) * 5);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-page-type);
+  font-weight: 400;
+  text-align: center;
+}
+
+.ribbon-rows {
+  position: absolute;
+  overflow: hidden;
+}
+
+/* The scene shows only the strips of the visible rows, so the list stops on a whole row. */
+.ribbon-rows[data-long='true'] {
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scroll-snap-type: y mandatory;
+  scrollbar-width: none;
+  touch-action: pan-y;
+}
+
+.ribbon-row {
+  scroll-snap-align: start;
+  display: flex;
+  align-items: center;
+}
+
+.ribbon-pick {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  border: none;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+/* A long name takes two lines. */
+.ribbon-pick span {
+  display: inline-block;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  line-height: 1.05;
+  vertical-align: middle;
+}
+
+.ribbon-pick span[data-long='true'] {
+  font-size: calc(var(--size-page-text) * 0.86);
+}
+
+.ribbon-pick i {
+  display: inline-block;
+  width: 1em;
+  height: 1em;
+  margin-inline-end: 0.4em;
+}
+
+/* A pencil line marks the ribbon of the book. */
+.ribbon-pick[aria-pressed='true'] span {
+  text-decoration: underline;
+  text-decoration-color: var(--color-ink-pencil);
+  text-decoration-thickness: calc(var(--mm) * 0.5);
+  text-underline-offset: calc(var(--mm) * 1.2);
+}
+
+@media (hover: hover) {
+  .ribbon-pick:hover {
+    color: var(--color-ink-stamp);
+  }
+}
+
+.ribbon-more {
+  position: absolute;
+  inset-inline: calc(var(--mm) * 6);
+  text-align: center;
+}
+
+.ribbon-more,
+.ribbon-row .paper-word {
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-pencil);
+}
+
+.ribbon-write {
+  padding: calc(var(--mm) * 7) calc(var(--mm) * 7) 0;
+}
+
+.ribbon-write input {
+  box-sizing: border-box;
+  width: 100%;
+  height: calc(var(--mm) * 13);
+  padding: 0;
+  border: none;
+  border-bottom: calc(var(--mm) * 0.4) solid var(--color-paper-rule);
+  border-radius: 0;
+  background: none;
+  color: var(--color-ink-pen);
+  caret-color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--size-page-hand) * 1.15);
+}
+
+.ribbon-write input:focus-visible {
+  outline: none;
+}
+
+.ribbon-write input::placeholder {
+  color: var(--color-ink-pencil);
+  opacity: 1;
+}
+
+.ribbon-write p {
+  margin: calc(var(--mm) * 1.5) 0 0;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-pencil);
+  line-height: 1.05;
+}
+
+.ribbon-write p[data-problem='true'] {
+  color: var(--color-ink-stamp);
+}
+
+.ribbon-roll {
+  position: absolute;
+  padding: 0;
+  border: calc(var(--mm) * 0.6) solid transparent;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.ribbon-roll[aria-pressed='true'] {
+  border-color: var(--color-ink-pencil);
+}
+
+.ribbon-card footer {
+  position: absolute;
+  inset: auto calc(var(--mm) * 6) calc(var(--mm) * 3);
+  display: flex;
+  justify-content: space-between;
+  align-items: end;
+  font-size: calc(var(--size-page-type) * 0.95);
+}
+
+.ribbon-card footer .paper-word {
+  white-space: nowrap;
+}
+
+.ribbon-card footer p {
+  margin: 0;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-page-pencil);
+  line-height: 1;
+}
+
+.ink-pad {
+  pointer-events: none;
+}
+
+.label-editor input {
+  position: absolute;
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0 0.3em;
+  border: none;
+  border-radius: 0;
+  background: none;
+  color: var(--color-ink-print);
+  caret-color: var(--color-ink-pen);
+  font-family: var(--font-label);
+  font-weight: 600;
+  text-align: center;
+}
+
+.label-editor input:focus-visible {
+  outline: none;
+}
+
+.label-editor input::placeholder {
+  color: var(--color-ink-pencil);
+  opacity: 1;
+  font-weight: 400;
+}
+
+.label-editor input[data-wet='true'] {
+  opacity: 0.6;
+}
+
+.label-tag {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-start;
+  box-sizing: border-box;
+  padding: 0.7em 1.1em 0.5em;
+  font-size: var(--size-slip-note);
+  /* The words come when the tag is open. */
+  opacity: calc((var(--way) - 0.8) * 5);
+}
+
+.label-tag > div {
+  display: flex;
+  justify-content: space-between;
+  align-self: stretch;
+}
+
+.label-tag p,
+.label-tag span {
+  margin: 0;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: calc(var(--size-slip-text) * 0.86);
+  line-height: 1.05;
+}
+
+.label-tag p[data-problem='true'] {
+  color: var(--color-ink-stamp);
+}
+
+/* The hand can't move the shelf further. The word stays readable. */
+.label-tag button[aria-disabled='true'] {
+  text-decoration: line-through;
+  cursor: default;
+}
+
+.label-tag ul {
+  flex: 1;
+  align-self: stretch;
+  min-height: 0;
+  margin: 0.2em 0;
+  padding: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  list-style: none;
+}
+
+.label-tag li button {
+  width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

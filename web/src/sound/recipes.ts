@@ -16,6 +16,12 @@ export type SoundName =
   | 'refusal'
   | 'ratchet'
   | 'stop'
+  | 'stamp'
+  | 'pen'
+  | 'strike'
+  | 'label'
+  | 'paper'
+  | 'crate'
 
 /** Where a sound goes, and when it starts. */
 interface Stage {
@@ -107,6 +113,39 @@ export const recipes: Record<SoundName, (stage: Stage) => void> = {
   stop: (stage) => {
     knock(stage, { frequency: 78, release: 0.12, gain: 0.34 })
     rub(stage, { from: 210, sharpness: 1.6, attack: 0.004, release: 0.07, gain: 0.2 })
+  },
+  /** Wood with rubber hits paper on a book, and the ink holds the rubber for a moment. */
+  stamp: (stage) => {
+    knock(stage, { frequency: 146, release: 0.07, gain: 0.55 })
+    rub(stage, { from: 360, sharpness: 2, attack: 0.002, release: 0.04, gain: 0.42 })
+    rub(stage, { at: 0.1, from: 900, to: 1300, attack: 0.02, release: 0.03, gain: 0.1 })
+  },
+  /** A nib on paper: three short scratches. */
+  pen: (stage) => {
+    for (let stroke = 0; stroke < 3; stroke++) {
+      rub(stage, { at: stroke * 0.09 + around(0, 0.015), from: around(1500, 160), to: 1250, sharpness: 2, attack: 0.02, release: 0.045, gain: 0.13 })
+    }
+  },
+  /** One long stroke of the pen through a line. */
+  strike: (stage) => {
+    rub(stage, { from: 1150, to: 1600, sharpness: 1.8, attack: 0.05, release: 0.2, gain: 0.2 })
+  },
+  /** A card slides into a brass holder: a rub and a small click. */
+  label: (stage) => {
+    rub(stage, { from: 900, to: 1200, attack: 0.03, release: 0.08, gain: 0.18 })
+    rub(stage, { at: 0.11, from: 1400, sharpness: 5, attack: 0.001, release: 0.014, gain: 0.28 })
+    knock(stage, { at: 0.11, frequency: 290, release: 0.025, gain: 0.1 })
+  },
+  /** A sheet of paper slides over another one. */
+  paper: (stage) => {
+    rub(stage, { from: 760, to: 1100, attack: 0.07, release: 0.13, gain: 0.2 })
+  },
+  /** A book stands down in a crate of thin boards: a hollow knock, and the boards answer. */
+  crate: (stage) => {
+    const { weight } = stage
+    knock(stage, { frequency: 172 - weight * 40, release: 0.13, gain: 0.45 + weight * 0.3 })
+    knock(stage, { at: 0.055, frequency: 236, release: 0.05, gain: 0.16 })
+    rub(stage, { from: 420, sharpness: 1.4, attack: 0.003, release: 0.07, gain: 0.3 })
   },
   /** Two dull pushes against the post of the cart. */
   refusal: (stage) => {

@@ -850,7 +850,7 @@ The files are in `web/src/design`:
 
 | Group | Sets | Used by |
 |---|---|---|
-| `color.*` | Materials, inks, ribbons, and lights | `world/materials`, the pictures of the texts, and CSS |
+| `color.*` | Materials, inks for the day and the night, ribbons, and lights | `world/materials`, the pictures of the texts, and CSS |
 | `material.*` | The roughness, the metalness, the sheen, and the clear coat | `world/materials/materials.ts` and `bookMaterial.ts` |
 | `texture.*` | The strength and the size of the patterns | `world/materials/surfaces.ts` |
 | `light.*`, `shadow.*` | The lamp, the night, the light from the room, the shadows, and the exposure | `world/objects/LampObject.ts` and `world/materials/environment.ts` |
@@ -864,7 +864,8 @@ Validation:
 
 - A value out of its range, a missing token, and an unknown token make a design invalid.
 - The ranges of the lights have minimums that keep the spines readable, also with all of them at the minimum.
-- The ink of the print and of the pen has a contrast of at least 4.5 on each paper.
+- Each ink has a contrast of at least 4.5 on its papers. The inks of the night have it on a page with the brightness
+  `light.night-page`, also without other light.
 - All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
 - `nightRoom.ts` puts values into the HTML of the page when the app is built. It uses only a valid design.
 
@@ -898,6 +899,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
+| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, and the slip |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
 | `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
 | `PointerControl.ts` | Turns the mouse and the finger into actions |
@@ -919,6 +921,7 @@ Frames:
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
 - `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
+  The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
 
 DOM mirror (T-075):
 
@@ -928,10 +931,28 @@ DOM mirror (T-075):
 - Without WebGL, the mirror is a visible list.
 - A text that the user reads or types is a DOM layer over the 3D page, for example the library card (`Page.tsx`).
 
+Papers in front of the reader:
+
+- `PaperLayer` connects a 3D paper with the DOM text on it. Both take their place from one rectangle of the window in CSS
+  pixels, and each frame of a motion moves both. A paper has a home, for example the place of a label on its shelf.
+- The DOM is always above the canvas. While the ribbon card or the stamp is over an open book, the pages show the picture
+  of their text, and the elements are transparent. The engine changes both in the frame that it draws (`showText` in
+  `PulledBook.ts`).
+- The shader puts the picture on the page after the light, with the colors of the screen. On a book at rest, one pixel of
+  the picture is one pixel of the canvas. So the picture looks the same as the elements.
+- With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
+  read. The inks change in the dark moment between the two lights.
+- `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
+- `UndoSlip` shows each removal, each move of a shelf by hand, and each problem of the view models. It lies beside the
+  crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
+  after a new start of the graphics card too.
+- A removed book is in the mode `crate` of its `Actor` until the slip ends. It isn't in the layout of the library then.
+- Escape closes the innermost thing first: a form or a card, then the book.
+
 Test hook:
 
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
-  pixels in front of the furniture, and the number of the frames.
+  pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
 
 ## Federation (milestone 2)

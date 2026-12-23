@@ -43,7 +43,7 @@ export function Mirror(props: MirrorProps) {
   })
   return (
     <div className={isVisible ? 'mirror mirror-visible' : 'mirror'} inert={props.isInert}>
-      <p id="book-help">Enter opens the book. Space lifts it, the arrow keys carry it, Space puts it down, and Escape puts it back.</p>
+      <p id="book-help">Enter opens the book. Space lifts it, the arrow keys carry it, Space puts it down, Escape puts it back, and Delete puts it into the crate to give it away.</p>
       {!view.isLoaded && !view.failure && <p role="status">The library is loading.</p>}
       {rowsOf(view).map((row) => (
         <Row

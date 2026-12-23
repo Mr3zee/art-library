@@ -20,7 +20,7 @@ internal object Messages {
     const val NO_OPEN_LABEL = "Choose a label first."
     const val STILL_SAVING = "The app is still saving. Wait a moment."
     const val PUT_ON_SHELF_FIRST = "Put the book on a shelf first."
-    const val READ_REMOVED_ELSEWHERE = "Another device removed this line. Your text is still here. Save it to write the line again."
+    const val READ_REMOVED_ELSEWHERE = "Another device removed this line. Your text is still here. Write it down to keep it."
     const val STATUS_LIMIT = "You have ${LibraryLimits.MAX_CUSTOM_STATUSES} statuses of your own. Delete one first."
 
     const val LAST_SHELF = "The bookcase needs at least one shelf."

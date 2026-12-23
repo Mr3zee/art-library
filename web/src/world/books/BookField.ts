@@ -12,6 +12,8 @@ import { leansBeside, pushNeighbors, type NeighborOf } from './neighbors.ts'
 import type { Pose } from './pose.ts'
 import type { SpineAtlas } from './SpineAtlas.ts'
 
+const ANOTHER_BAY_MM = 300
+
 /** The books of the library on their boards. */
 export interface Arrangement {
   boards: Record<Area, Place[][]>
@@ -20,6 +22,8 @@ export interface Arrangement {
   heldId: string | null
   /** The shelf that the duster sorted, when this change is a tidy-up. */
   tidyRow: string | null
+  /** The shelves have another order, or one of them is gone. */
+  hasOtherShelves: boolean
 }
 
 const RADIANS = Math.PI / 180
@@ -59,6 +63,9 @@ export class BookField {
   private focusedId: string | null = null
   private heldId: string | null = null
   private awayId: string | null = null
+  private giving: { place: Place; pose: Pose } | null = null
+  /** A book landed in the crate. */
+  onGiven: (weight: number) => void = () => undefined
   /** How far the pulled book is out of its gap, from 0 to 1. */
   private openness = 0
 
@@ -80,7 +87,7 @@ export class BookField {
   }
 
   /** Puts the books on the boards. A book with a new place goes there from its old one. */
-  arrange({ boards, openings, heldId, tidyRow }: Arrangement, density: number) {
+  arrange({ boards, openings, heldId, tidyRow, hasOtherShelves }: Arrangement, density: number) {
     const isFirst = !this.hasBooks
     const before = this.boards.set(boards, openings)
     this.hasBooks ||= this.boards.size > 0
@@ -98,7 +105,13 @@ export class BookField {
       const place = this.boards.of(itemId)
       wanted.delete(itemId)
       if (!place) {
-        if (itemId === heldId) continue
+        if (itemId === heldId || actor.isGiven) continue
+        if (itemId === this.giving?.place.book.itemId) {
+          actor.give(this.giving.pose)
+          this.giving = null
+          this.wake(actor)
+          continue
+        }
         if (this.boards.isNearView(actor.place) && !isFirst) {
           actor.fly('leave')
           actor.isCut = !this.boards.isInView(actor.place)
@@ -106,7 +119,7 @@ export class BookField {
         } else this.remove(actor)
         continue
       }
-      if (this.follow(actor, place, itemId === held)) moved.push(actor)
+      if (this.follow(actor, place, itemId === held, hasOtherShelves)) moved.push(actor)
     }
     for (const [itemId, place] of wanted) {
       const old = before.get(itemId)
@@ -150,12 +163,13 @@ export class BookField {
   }
 
   /** Gives a book its new place. Returns `true` when the book must leave its board for it. */
-  private follow(actor: Actor, place: Place, wasHeld: boolean): boolean {
+  private follow(actor: Actor, place: Place, wasHeld: boolean, hasOtherShelves: boolean): boolean {
     const old = actor.place
     const { itemId } = place.book
     actor.place = place
     if (actor.mode === 'hand' && itemId === this.heldId) return false
-    if (wasHeld || actor.mode === 'hand') {
+    // A book from the crate goes back like one from the hand.
+    if (wasHeld || actor.mode === 'hand' || actor.isGiven) {
       actor.fly('drop')
       this.wake(actor)
       return false
@@ -166,6 +180,8 @@ export class BookField {
     }
     if (actor.mode === 'flight') return !isSamePlace(old, place)
     if (old.row !== place.row || old.placed.board !== place.placed.board) return true
+    // The whole shelf has another place. Its books pass in front of the other ones.
+    if (hasOtherShelves && (old.board !== place.board || Math.abs(old.x - place.x) > ANOTHER_BAY_MM)) return true
     // The book stays on its board. The board can be lower, because the shelf above has a new one.
     actor.x.aim(place.x)
     if (old.board !== place.board) {
@@ -303,6 +319,7 @@ export class BookField {
       const state = actor.step(seconds, this.floorOf(actor.place))
       if (state === 'rest') this.moving.delete(actor)
       if (state === 'landed') this.land(actor)
+      if (state === 'given') this.onGiven(actor.weight)
       const isHidden = state !== 'moving' && !this.boards.isNearView(actor.place) && !this.isBusy(actor)
       if (state === 'gone' || isHidden) {
         this.remove(actor)
@@ -317,6 +334,40 @@ export class BookField {
     this.instances.uploadTraits()
     this.uploadMatrices()
     return this.moving.size > 0
+  }
+
+  /**
+   * The next change of the library takes this book away, and it goes into the crate.
+   *
+   * @param pose its place in the crate
+   */
+  give(place: Place, pose: Pose) {
+    this.sinkGiven()
+    this.giving = { place, pose }
+  }
+
+  /** The book in the crate, while the user can take it back. An older one can still sink. */
+  get given(): BookView | null {
+    return this.giving?.place.book ?? [...this.actors.values()].find((actor) => actor.isGiven && !actor.isSinking)?.place.book ?? null
+  }
+
+  /** The graphics card started again, and the book in the crate wasn't in its place in the library. */
+  standInCrate(place: Place, pose: Pose) {
+    const actor = this.add(place)
+    actor.stand(pose)
+    this.atlas.request([place.book], [])
+    this.motor.start(this.paint)
+    this.mount()
+    this.wake(actor)
+  }
+
+  /** The user can't take the book back anymore. */
+  sinkGiven() {
+    for (const actor of this.actors.values()) {
+      if (!actor.isGiven || actor.isSinking) continue
+      actor.sink()
+      this.wake(actor)
+    }
   }
 
   private land(actor: Actor) {
@@ -454,7 +505,12 @@ export class BookField {
   }
 
   bookOf(itemId: string): BookView | undefined {
-    return this.placeOf(itemId)?.book
+    return this.lastPlaceOf(itemId)?.book
+  }
+
+  /** A book in the hand that isn't over a board has no place in the library, but it had one before. */
+  lastPlaceOf(itemId: string): Place | undefined {
+    return this.placeOf(itemId) ?? this.actors.get(itemId)?.place
   }
 
   get places(): Place[] {

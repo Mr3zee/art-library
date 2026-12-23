@@ -52,6 +52,11 @@ export const tokenSchema = {
   'color.rubber': color,
   'color.cord': color,
   'color.paper.card': color,
+  'color.paper.slip': color,
+  'color.crate': color,
+  'color.twine': color,
+  'color.pad.felt': color,
+  'color.pad.tin': color,
   'color.leather.light': color,
   'color.placeholder.cloth': color,
   'color.placeholder.text': color,
@@ -60,7 +65,17 @@ export const tokenSchema = {
   'color.ink.faded': color,
   'color.ink.pen': color,
   'color.ink.stamp': color,
+  /** The notes that the app writes on paper: hints and problems. */
+  'color.ink.pencil': color,
   'color.ink.gold': color,
+  /** The same inks with the lamp off. The page is darker then, so its inks are nearly black. */
+  'color.night-ink.print': color,
+  'color.night-ink.faded': color,
+  'color.night-ink.pen': color,
+  'color.night-ink.stamp': color,
+  'color.night-ink.pencil': color,
+  'color.night-paper.rule': color,
+  'color.night-paper.margin': color,
   'color.headband.light': color,
   'color.headband.dark': color,
   // The ribbon of each built-in status.
@@ -91,6 +106,8 @@ export const tokenSchema = {
   'light.environment': number('ratio', 0.4, 1.5),
   'light.moon': number('ratio', 0.6, 3),
   'light.night': number('ratio', 0.5, 1.5),
+  /** The least brightness of a page in front of the reader with the lamp off, in parts of the color of its paper. */
+  'light.night-page': number('ratio', 0.3, 0.6),
   'light.exposure': number('ratio', 0.75, 2),
   /** The light of the parts of the lamp itself: the bulb, the inner side and the rim of the shade, and the air around it. */
   'light.bulb': number('ratio', 1, 12),
@@ -116,6 +133,8 @@ export const tokenSchema = {
   'material.cloth.sheen-roughness': number('ratio', 0.3, 1),
   'material.cover.roughness': number('ratio', 0.25, 0.9),
   'material.ribbon.roughness': number('ratio', 0.25, 1),
+  'material.crate.roughness': number('ratio', 0.5, 1),
+  'material.tin.roughness': number('ratio', 0.25, 0.9),
   'material.pages.roughness': number('ratio', 0.6, 1),
   'material.paper.roughness': number('ratio', 0.6, 1),
   'material.card.roughness': number('ratio', 0.6, 1),
@@ -175,10 +194,28 @@ export const tokenSchema = {
   'size.page-type': number('mm', 4, 7),
   'size.page-small': number('mm', 3, 5),
   'size.page-hand': number('mm', 6, 9),
+  'size.page-pencil': number('mm', 5, 8),
   'size.sign-text': number('mm', 9, 18),
   'size.sign-note': number('mm', 9, 15),
   'size.tag-text': number('mm', 8, 14),
   'size.print-text': number('px', 11, 20),
+  /** The papers in front of the reader have the same size in each window. */
+  'size.slip-width': number('px', 200, 320),
+  'size.slip-text': number('px', 16, 28),
+  'size.slip-note': number('px', 11, 18),
+  'size.slip-height': number('px', 96, 170),
+  /** A slip beside the open book can be this narrow. */
+  'size.slip-least': number('px', 150, 200),
+  'size.near-label': number('px', 200, 340),
+  /** The paper tag under the label. A new shelf has a short one, because it has nothing to move or to remove. */
+  'size.tag-height': number('px', 120, 200),
+  'size.tag-short': number('px', 40, 90),
+  'size.tag-gap': number('px', 4, 24),
+  'size.tag-inset': number('px', 0, 24),
+  /** The distance of the papers from the edge of the window and from other objects. */
+  'size.near-margin': number('px', 6, 28),
+  /** The grain of the slip: pixels for one millimeter of its paper. */
+  'size.slip-grain': number('ratio', 1.5, 4),
 
   // The room, in millimeters.
   'size.wall-above': number('mm', 0, 120),
@@ -199,6 +236,8 @@ export const tokenSchema = {
   'size.ribbon-drop': number('mm', 12, 40),
   'size.label-width': number('mm', 50, 130),
   'size.duster': number('mm', 110, 240),
+  'size.crate-width': number('mm', 90, 130),
+  'size.crate-height': number('mm', 60, 130),
   /** The smallest text of a spine on the screen. A narrow window shows one bay instead of smaller texts. */
   'scene.min-spine-text': number('px', 3, 10),
   /** The vertical angle of the lens. A small angle has little distortion. */
@@ -226,10 +265,19 @@ export const tokenSchema = {
   'motion.shelf': spring,
   'motion.swing': spring,
   'motion.ribbon': spring,
+  /** A paper that comes to the reader. */
+  'motion.paper': spring,
   'motion.turn': number('ms', 200, 1500),
   'motion.open': number('ms', 200, 1500),
   'motion.light': number('ms', 100, 2000),
   'motion.fade': number('ms', 60, 400),
+  /** The time until the stamp hits the paper. */
+  'motion.stamp': number('ms', 120, 600),
+  /** A line of the library card gets its space, and a removed line is struck through and goes away. */
+  'motion.write': number('ms', 100, 600),
+  'motion.strike': number('ms', 200, 1400),
+  /** A removed book sinks into the crate. */
+  'motion.sink': number('ms', 300, 2500),
   'motion.shake': number('ms', 200, 1200),
   'motion.sweep': number('ms', 500, 3000),
   /** The time in which the books of the first load start to slide in. */

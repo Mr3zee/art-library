@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { Group, Mesh, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
+import { Box3, Group, Mesh, PlaneGeometry, Raycaster, Vector2, Vector3, type BufferGeometry, type Material, type Scene, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -15,13 +15,23 @@ import type { Framing } from './framing.ts'
 import { createMaterials } from './materials/materials.ts'
 import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
 import { createBodies, type Bodies } from './objects/index.ts'
-import type { Body, Item, RoomItem } from './objects/RoomObject.ts'
+import type { Body, Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
+import { labelSize } from './objects/ShelfFittings.ts'
+import { Papers } from './papers/Papers.ts'
+import { StampTool } from './papers/StampTool.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor } from './springs.ts'
 import { Travel } from './Travel.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
+
+export interface FrameWatcher {
+  /** The time of a frame of a motion. */
+  onTime: (milliseconds: number) => void
+  /** Called after the motions of each frame. */
+  onFrame: (isMoving: boolean) => void
+}
 
 export interface EngineListeners {
   onRead: (isReading: boolean) => void
@@ -55,6 +65,9 @@ export class Engine {
   readonly covers: CoverShelf
   readonly field: BookField
   readonly pulled: PulledBook
+  /** The papers in front of the reader, and the stamp. */
+  readonly papers: Papers
+  readonly stamp: StampTool
   /** The 3D parts of the objects. See `objects/index.ts`. */
   readonly objects: Bodies
   readonly travels: Record<Area, Travel>
@@ -75,6 +88,9 @@ export class Engine {
   private view: BookcaseView | null = null
   private items: readonly Item[] = []
   private hovered: Item | null = null
+  private focusedItem: string | null = null
+  private landing: string | null = null
+  private isGapMarked = false
   private tidyUps = 0
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
@@ -84,7 +100,7 @@ export class Engine {
   /** Called in each frame in which the boards or the camera move, and when they come to rest. */
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
-  private onFrameTime: ((milliseconds: number) => void) | null = null
+  private watcher: FrameWatcher | null = null
   private wasMoving = false
   /** The number of the frames since the start. */
   frames = 0
@@ -100,6 +116,9 @@ export class Engine {
     this.covers = new CoverShelf(renderer)
     this.field = new BookField(materials, this.atlas, this.covers, this.motor, room.row)
     this.pulled = new PulledBook(materials, this.atlas, this.covers, this.field, this.rig, this.motor)
+    this.papers = new Papers({ motor: this.motor, materials, pointAt: (x, y, z) => this.pointAt(x, y, z), onChange: this.changeShadows })
+    this.stamp = new StampTool(this.papers.stage)
+    this.papers.group.add(this.stamp.group)
     this.cart = planCart(1, room, tokens)
     const loadPictures = this.covers.onReady
     this.covers.onReady = () => {
@@ -111,6 +130,8 @@ export class Engine {
     this.pulled.onChange = changed
     this.rig.onMove = () => {
       this.pulled.place()
+      this.papers.place()
+      this.stamp.place()
       this.motor.redraw()
       this.onShift()
     }
@@ -151,13 +172,16 @@ export class Engine {
     materials.shelves.bookcase.uRange.value = [opening.bottom, opening.top]
     // The board above the first visible one would show its cut.
     materials.shelves.cart.uRange.value = [this.cart.bottom - 1, this.cart.top - 0.6]
+    this.field.onGiven = (weight) => {
+      this.objects.crate.land(weight)
+    }
     this.buildFurniture()
     this.focusLine = this.add(new PlaneGeometry(1, 1), materials.focus, false)
     this.focusLine.visible = false
     this.focusLine.renderOrder = 5
     this.veil = this.add(createVeil(room), materials.veil, false)
     this.veil.visible = false
-    this.root.add(this.contents.bookcase, this.contents.cart, this.field.group, this.pulled.group)
+    this.root.add(this.contents.bookcase, this.contents.cart, this.field.group, this.pulled.group, this.papers.group)
     for (const area of AREAS) this.applyScroll(area)
   }
 
@@ -248,8 +272,8 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil } = this.materials
-    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil]) {
+    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll } = this.materials
+    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, crate, twine, padFelt, padTin, roll]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)
@@ -264,13 +288,15 @@ export class Engine {
   tick(seconds: number) {
     this.frames++
     if (this.frames === SHOWN_FRAMES) this.onShown()
-    if (this.wasMoving) this.onFrameTime?.(seconds * 1000)
+    if (this.wasMoving) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
     this.motor.tick(this.wasMoving ? seconds : 1 / 60, this.wasMoving ? seconds * 1000 : 0)
     this.wasMoving = this.motor.isMoving
+    this.watcher?.onFrame(this.wasMoving)
     const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
+    this.pulled.showText(this.renderer.getPixelRatio())
   }
 
   /** Sets the listeners for the ends of the motions. */
@@ -279,7 +305,10 @@ export class Engine {
     // An engine that is on the screen already doesn't tell it again.
     if (this.frames >= SHOWN_FRAMES) onShown()
     this.pulled.onRead = onRead
-    this.pulled.onReturned = onReturned
+    this.pulled.onReturned = (itemId) => {
+      this.markGap(false)
+      onReturned(itemId)
+    }
     this.field.onLanded = onLanded
   }
 
@@ -288,8 +317,12 @@ export class Engine {
     for (const travel of Object.values(this.travels)) travel.onGoal = listener
   }
 
-  watchFrameTime(listener: ((milliseconds: number) => void) | null) {
-    this.onFrameTime = listener
+  watchFrames(watcher: FrameWatcher | null) {
+    this.watcher = watcher
+  }
+
+  reportFrameTime(milliseconds: number) {
+    this.watcher?.onTime(milliseconds)
   }
 
   /** The window has a new size. Only the camera changes. */
@@ -299,6 +332,7 @@ export class Engine {
 
   /** Draws a frame now. A canvas with a new size is empty until then. */
   renderNow(scene: Scene) {
+    this.pulled.showText(this.renderer.getPixelRatio())
     this.renderer.render(scene, this.rig.camera)
   }
 
@@ -318,6 +352,7 @@ export class Engine {
     this.view = view
     if (this.density === 0) return
     const { room } = this
+    const before = this.plan.sections.map(({ row }) => row.id)
     this.plan = planShelving(view, room)
     this.cart = planCart(view.cart.boards, room, tokens)
     this.buildBoards()
@@ -345,6 +380,7 @@ export class Engine {
         openings: { bookcase: { top: room.opening.top, bottom: room.opening.bottom }, cart: { top: this.cart.top, bottom: this.cart.bottom } },
         heldId: view.heldItemId ?? null,
         tidyRow: isTidy ? tidyUp.shelfId : null,
+        hasOtherShelves: before.length > 0 && isOtherOrder(before, this.plan.sections.map(({ row }) => row.id)),
       },
       this.density,
     )
@@ -369,6 +405,8 @@ export class Engine {
     this.contents[area].position.y = (area === 'cart' ? this.cart.top : this.room.opening.top) + position
     this.field.scroll(area, position, stop)
     this.keepInFront()
+    this.papers.place()
+    this.placeFocusLine()
     this.changeShadows()
   }
 
@@ -401,6 +439,19 @@ export class Engine {
     this.rig.reveal(bay.left, bay.right)
     const top = this.room.opening.top - section.start * this.room.row + this.travels.bookcase.target
     return { left: bay.left, right: bay.right, top, bottom: top - this.room.space }
+  }
+
+  /** The hand holds a book over the crate, and not over the furniture beside it. */
+  isOverCrate(x: number, y: number): boolean {
+    const front = this.pointAt(x, y, 0)
+    if (front.x < this.room.bookcase.right || front.x > this.room.cart.left) return false
+    return this.aim(x, y).intersectBox(this.objects.crate.reach, this.touchPoint) !== null
+  }
+
+  /** The next change of the library removes the book, and the crate gets it. */
+  give(itemId: string) {
+    const place = this.field.lastPlaceOf(itemId)
+    if (place) this.field.give(place, this.objects.crate.poseOf(place.book))
   }
 
   open(book: BookView) {
@@ -463,7 +514,17 @@ export class Engine {
 
   /** Draws a line of light around an object, for the keyboard. */
   focusItem(name: string | null) {
-    const hotspot = name === null ? null : this.itemOf(name)?.hotspot()
+    this.focusedItem = name
+    if (name !== null) this.itemOf(name)?.onFocus?.()
+    const box = this.placeFocusLine()
+    if (box) this.rig.reveal(box.min.x, box.max.x)
+    this.motor.redraw()
+  }
+
+  /** The line stays around its object while the boards move. */
+  private placeFocusLine() {
+    const name = this.focusedItem
+    const hotspot = this.isGapMarked ? this.gapSpot() : this.landing !== null ? this.labelSpot(this.landing) : name === null ? null : this.itemOf(name)?.hotspot()
     this.focusLine.visible = !!hotspot
     if (hotspot) {
       const { min, max } = hotspot.box
@@ -473,9 +534,88 @@ export class Engine {
       this.focusLine.scale.set(width, height, 1)
       const size = this.materials.focus.uniforms['uSize']
       if (size) size.value = [width, height]
-      this.rig.reveal(min.x, max.x)
     }
+    return hotspot?.box ?? null
+  }
+
+  /** A point of the room on the window, in CSS pixels, and the pixels for one millimeter there. */
+  project(x: number, y: number, z: number): { x: number; y: number; scale: number } {
+    const { innerWidth: width, innerHeight: height } = window
+    const point = this.touchPoint.set(x, y, z).project(this.rig.camera)
+    const left = ((point.x + 1) / 2) * width
+    const top = ((1 - point.y) / 2) * height
+    const next = this.touchPoint.set(x + 100, y, z).project(this.rig.camera)
+    return { x: left, y: top, scale: (((next.x + 1) / 2) * width - left) / 100 }
+  }
+
+  /** The middle of the label of a shelf in the room. */
+  labelPlace(shelfId: string): { x: number; y: number } | null {
+    const top = this.room.opening.top + this.travels.bookcase.position
+    const { opening } = this.room
+    const place = this.objects.labels.placeOf(shelfId, opening.top - top, opening.bottom - top)
+    return place && { x: place.x, y: place.y + top }
+  }
+
+  /** The place where the pointer finds a label, or `null` when the boards hide it. */
+  labelSpot(shelfId: string): Hotspot | null {
+    const place = this.labelPlace(shelfId)
+    const { opening } = this.room
+    if (!place || place.y > opening.top || place.y < opening.bottom) return null
+    const { width, height } = labelSize()
+    const { x, y } = place
+    return { order: 3, box: new Box3(new Vector3(x - width / 2, y - height / 2 - 2, -2), new Vector3(x + width / 2, y + height / 2 + 2, 4)) }
+  }
+
+  /** The line of light around the label of the shelf whose place a label from the hand would take. */
+  markLanding(index: number | null) {
+    const id = index === null ? null : (this.plan.sections[index]?.row.id ?? null)
+    if (this.landing === id) return
+    this.landing = id
+    this.placeFocusLine()
     this.motor.redraw()
+  }
+
+  /** The empty place of the open book on its board, or `null` when the boards hide it. */
+  private gapSpot(): Hotspot | null {
+    const { awayId } = this.pulled
+    const place = awayId === null ? undefined : this.field.placeOf(awayId)
+    if (!place) return null
+    const { x, area, book } = place
+    const floor = this.field.floorOf(place)
+    const { top, bottom } = area === 'cart' ? this.cart : this.room.opening
+    if (floor < bottom - 1 || floor + book.heightMm > top) return null
+    return { order: 0, box: new Box3(new Vector3(x, floor, -2), new Vector3(x + book.thicknessMm, floor + book.heightMm, 4)) }
+  }
+
+  /** The pointer is over the empty place of the open book. */
+  isOverGap(x: number, y: number): boolean {
+    const spot = this.gapSpot()
+    return spot !== null && this.aim(x, y).intersectBox(spot.box.expandByScalar(FOCUS_MARGIN), this.touchPoint) !== null
+  }
+
+  get hasGapMark(): boolean {
+    return this.isGapMarked && this.focusLine.visible
+  }
+
+  /** The line of light around the empty place of the open book. */
+  markGap(isMarked: boolean) {
+    if (this.isGapMarked === isMarked) return
+    this.isGapMarked = isMarked
+    this.placeFocusLine()
+    this.motor.redraw()
+  }
+
+  dragLabel(shelfId: string, x: number, y: number) {
+    this.objects.labels.drag(shelfId, x, y - this.contents.bookcase.position.y)
+  }
+
+  /** The position of the shelf at a point of the bookcase front. The free space after the last shelf counts as the end. */
+  shelfIndexAt(x: number, y: number): number | null {
+    const { opening } = this.room
+    if (x < opening.left || x > opening.right || y > opening.top || y < opening.bottom - this.room.plank) return null
+    const hit = this.locate(x, Math.max(y + this.room.plank, opening.bottom + 1))
+    const index = this.plan.sections.findIndex(({ row }) => row.id === hit?.rowId)
+    return index < 0 ? this.plan.sections.length - 1 : index
   }
 
   fontsChanged() {
@@ -484,11 +624,16 @@ export class Engine {
   }
 
   dispose() {
-    for (const each of [...Object.values(this.travels), ...this.bodies, this.rig, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
+    for (const each of [...Object.values(this.travels), ...this.bodies, this.rig, this.papers, this.stamp, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()
     this.materials.dispose()
     this.motor.dispose()
   }
+}
+
+/** The shelves changed their places. A new shelf at the end changes no place. */
+function isOtherOrder(before: readonly string[], now: readonly string[]): boolean {
+  return before.some((id, index) => now[index] !== id)
 }
 
 const VEIL_Z = 96

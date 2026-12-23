@@ -1,4 +1,4 @@
-import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, type IUniform, type Material, type Texture, type WebGLRenderer } from 'three'
+import { Color, DoubleSide, MeshBasicMaterial, MeshPhysicalMaterial, MeshStandardMaterial, Vector2, Vector4, type IUniform, type Material, type Texture, type WebGLRenderer } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Area } from '../books/Actor.ts'
 import type { Binding } from '../books/caseGeometry.ts'
@@ -7,12 +7,18 @@ import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbo
 import { createEnvironment } from './environment.ts'
 import { createFeatherPicture } from './featherPicture.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
-import { createShelfShadow, createSolidMaterial, type InkUniforms, type ShelfUniforms } from './solidMaterial.ts'
+import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
 import { bakeSurfaces } from './surfaces.ts'
 
 const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
 
 export type Materials = ReturnType<typeof createMaterials>
+
+/** The light of the night on a page: a pale color of the moon with the brightness of the token. */
+function nightPage(tokens: Tokens): Color {
+  const color = new Color(tokens['color.moon']).lerp(new Color(1, 1, 1), 0.45)
+  return color.multiplyScalar(tokens['light.night-page'] / (0.2126 * color.r + 0.7152 * color.g + 0.0722 * color.b))
+}
 
 /** Creates all materials of the room and draws their textures. */
 export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
@@ -30,7 +36,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     uSpace: { value: 1 },
     uFocus: { value: new Color(tokens['color.focus']).multiplyScalar(1.4) },
   }
-  const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkSize: { value: [1, 1] } }
+  const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkTone: { value: 1 }, uInkSize: { value: [1, 1] } }
+  const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) } }
   const featherPicture = createFeatherPicture()
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }
@@ -75,8 +82,27 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     note: paper(),
     indexCard: createSolidMaterial(
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
     ),
+    slip: createSolidMaterial(
+      { color: tokens['color.paper.slip'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },
+    ),
+    crateTag: paper(),
+    spareLabel: paper(),
+    /** Rough boards without wax. */
+    crate: createSolidMaterial(
+      { map: surfaces.oak.color, color: new Color(tokens['color.crate']).multiplyScalar(1.5), normalMap: surfaces.oak.normal, roughness: tokens['material.crate.roughness'] },
+      { hasRoots: true, wear: tokens['texture.wear.strength'] },
+    ),
+    twine: new MeshStandardMaterial({ color: tokens['color.twine'], roughness: tokens['material.cord.roughness'] }),
+    padFelt: new MeshStandardMaterial({
+      color: tokens['color.pad.felt'],
+      roughness: tokens['material.felt.roughness'],
+    }),
+    padTin: new MeshStandardMaterial({ color: tokens['color.pad.tin'], roughness: tokens['material.tin.roughness'], metalness: tokens['material.tarnish.metalness'] }),
+    /** A ribbon on a roll. Each roll has its own color. */
+    roll: new MeshStandardMaterial({ roughness: tokens['material.ribbon.roughness'] }),
     shelfShadow: { bookcase: createShelfShadow(shelves.bookcase), cart: createShelfShadow(shelves.cart) },
     wall: createSolidMaterial(
       { color: tokens['color.wall.base'], roughness: tokens['material.wallpaper.roughness'], normalMap: surfaces.wallpaper.normal },
@@ -97,7 +123,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     ),
     endpaper: createSolidMaterial(
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink, night },
     ),
     /** The paper on the inner side of the cover. */
     pastedown: createSolidMaterial(
@@ -106,7 +132,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     ),
     card: createSolidMaterial(
       { color: tokens['color.paper.card'], roughness: tokens['material.card.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, ink, night },
     ),
     shade: createShadeMaterial(tokens['color.shadow'], tokens['shadow.strength'] * 0.42),
     footShade: createShadeMaterial(tokens['color.shadow'], tokens['shadow.strength'], true),
@@ -179,6 +205,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     covers,
     environment,
     ink,
+    night,
     book,
     shelves,
     dispose: () => {

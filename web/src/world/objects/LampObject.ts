@@ -38,6 +38,8 @@ const CORD_SPEED = 26
 /** How far the light goes when the lamp is at its largest angle, in parts of `light.sway`. */
 const SWAY = 2.4
 const GLOW = 30_000
+/** A page without a shadow is brighter than this, as a color of the screen from 0 to 1. */
+const INK_TONE = { lamp: 0.7, moon: 0.45 }
 /** The switch of the light: it goes out fast, and then the eye gets used to the night. */
 const SNAP = { duration: tokens['motion.light'] / 2600, bounce: 0 }
 const WARM_UP = { duration: tokens['motion.light'] / 1000, bounce: tokens['motion.settle'].bounce }
@@ -65,6 +67,7 @@ export class LampObject implements Body {
   private scene: Scene | null = null
   private readonly drop: number
   onMove: () => void = () => undefined
+  private readonly listeners = new Set<() => void>()
 
   constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
@@ -142,6 +145,10 @@ export class LampObject implements Body {
   }
 
   /** A weak graphics card gets a smaller picture of the shadows. */
+  get shadowSize(): number {
+    return this.key.shadow.mapSize.x
+  }
+
   setShadowSize(size: number) {
     const { shadow } = this.key
     if (shadow.mapSize.x === size) return
@@ -189,6 +196,7 @@ export class LampObject implements Body {
       this.light.configure(this.mode === 'lamp' ? WARM_UP : DAWN)
       this.light.aim(1)
       this.point()
+      for (const listener of this.listeners) listener()
       isChanging = true
     }
     this.apply()
@@ -209,9 +217,24 @@ export class LampObject implements Body {
     this.key.shadow.camera.updateProjectionMatrix()
   }
 
+  /** Calls the listener in the dark moment between the two lights. */
+  readonly listen = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+
+  /** The room has the light of the night now, also when the lamp is about to turn on. */
+  get isNight(): boolean {
+    return this.mode === 'moon'
+  }
+
   private apply() {
     const brightness = Math.max(0, this.light.value)
     const isLamp = this.mode === 'lamp'
+    this.materials.night.uNight.value = isLamp ? 0 : Math.min(1, brightness)
+    this.materials.ink.uInkTone.value = INK_TONE[this.mode]
     const lamp = isLamp ? brightness : 0
     const beam = this.beams[this.mode]
     this.key.intensity = beam.power * brightness

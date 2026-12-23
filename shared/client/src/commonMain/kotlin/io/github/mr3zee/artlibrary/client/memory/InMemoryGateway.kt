@@ -59,6 +59,11 @@ class InMemoryGateway(
     /** What happens on the other instances. */
     val otherInstances: SimulatedInstances get() = memoryFriends.instances
 
+    /** The next change of the library of this session fails with the HTTP status 503 and changes nothing. For tests of the UI. */
+    fun failNextChange() {
+        state.session().failsNextChange = true
+    }
+
     init {
         if (seed == MemorySeed.DEMO) {
             if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)

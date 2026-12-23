@@ -1,0 +1,86 @@
+import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type MouseEvent, type ReactNode } from 'react'
+import type { Engine } from '../Engine.ts'
+import { useNight } from '../useNight.ts'
+import type { Materials } from '../materials/materials.ts'
+import type { Paper, PaperSpec, ScreenPose } from './Papers.ts'
+import type { Rect } from './rect.ts'
+import './papers.css'
+
+export type PaperParts = Pick<PaperSpec, 'parts' | 'dispose' | 'onPlace' | 'onWay'>
+
+export interface PaperLayerProps {
+  /** `null` without the 3D scene. The layer is then a plain sheet. */
+  engine: Engine | null
+  className: string
+  isOpen: boolean
+  rect: Rect
+  /** CSS pixels for one unit of the 3D part. */
+  unit: number
+  z: number
+  /** Where the paper comes from. It can ask the engine for a place that moves. */
+  home: (engine: Engine) => ScreenPose
+  build: (materials: Materials) => PaperParts
+  onGone?: () => void
+  style?: CSSProperties
+  children: ReactNode
+}
+
+/**
+ * A paper that comes to the reader and goes back. The children are the text on it. They stay until the paper is gone, so
+ * the caller must keep the last content while `isOpen` is `false`.
+ */
+export function PaperLayer(props: PaperLayerProps) {
+  const [isThere, setIsThere] = useState(props.isOpen)
+  if (props.isOpen && !isThere) setIsThere(true)
+  if (!isThere) return null
+  return (
+    <Layer
+      {...props}
+      onGone={() => {
+        setIsThere(false)
+        props.onGone?.()
+      }}
+    />
+  )
+}
+
+function Layer({ engine, className, isOpen, rect, unit, z, home, build, onGone, style, children }: PaperLayerProps) {
+  const element = useRef<HTMLDivElement>(null)
+  const paper = useRef<Paper | null>(null)
+  const isNight = useNight(engine)
+  const latest = useRef({ rect, unit, home, onGone })
+  useLayoutEffect(() => {
+    latest.current = { rect, unit, home, onGone }
+  })
+  const { left, top, width, height } = rect
+  useLayoutEffect(() => {
+    const { current } = element
+    if (!engine || !current) return
+    const { rect, unit } = latest.current
+    const added = engine.papers.add({ element: current, rect, z, unit, home: () => latest.current.home(engine), ...build(engine.materials) })
+    paper.current = added
+    return () => {
+      paper.current = null
+      engine.papers.remove(added)
+    }
+    // A sheet with another shape needs other parts. A new size of the window only moves them.
+  }, [engine, z, build])
+  useLayoutEffect(() => {
+    paper.current?.setRect({ left, top, width, height }, unit)
+  }, [left, top, width, height, unit])
+  useEffect(() => {
+    if (isOpen) paper.current?.open()
+    else if (paper.current) paper.current.close(() => latest.current.onGone?.())
+    else latest.current.onGone?.()
+  }, [engine, isOpen, build])
+  return (
+    <div ref={element} className={`paper ${className}`} data-layer data-plain={!engine} data-night={isNight} inert={!isOpen} style={{ ...style, left, top, width, height }} onMouseDown={keepFocus}>
+      {children}
+    </div>
+  )
+}
+
+/** A press on a word doesn't take the focus from the field. Safari gives it to nothing, and the field would close. */
+function keepFocus(event: MouseEvent) {
+  if (!(event.target instanceof HTMLInputElement)) event.preventDefault()
+}

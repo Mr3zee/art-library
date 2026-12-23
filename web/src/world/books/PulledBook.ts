@@ -15,9 +15,11 @@ import {
 } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import type { CameraRig } from '../CameraRig.ts'
 import type { Materials } from '../materials/materials.ts'
 import { Spring, type Motor } from '../springs.ts'
+import type { Rect } from '../papers/rect.ts'
 import type { BookField } from './BookField.ts'
 import { HEAD_STIFFNESS, ribbonPlace } from './BookInstances.ts'
 import { bindingOf, clothColor, ribbonColor, ribbonLength, wearOf, weightOf } from './bookStyle.ts'
@@ -67,12 +69,19 @@ export class PulledBook {
   private readonly cover = new Spring(0, 0.0004, COVER)
   private readonly fade = new Spring(1, 0.004, FADE)
   private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
+  /** How far the ribbon hangs out, from 0 to 1. A pull makes it longer for a moment. */
+  private readonly drop = new Spring(1, 0.001, tokens['motion.ribbon'])
   private readonly owned: { dispose: () => void }[] = []
   private ribbons: InstancedBufferAttribute[] = []
+  private ribbonMeshes: InstancedMesh[] = []
   private tail: Mesh | null = null
-  private tab: Mesh | null = null
   private picture: CoverPicture | null = null
   private ink: CanvasTexture | null = null
+  /** The place of the picture on the window, for the size of the window that it was drawn for. */
+  private inkPlace: { rect: Rect; width: number; height: number } | null = null
+  /** The elements with the real text. */
+  private layer: HTMLElement | null = null
+  private isCovered = false
   private start: Pose | null = null
   private book: BookView | null = null
   private isOpen = false
@@ -102,6 +111,11 @@ export class PulledBook {
     return this.way.value
   }
 
+  /** The book whose place on its board is empty now, or `null`. */
+  get awayId(): string | null {
+    return this.book?.itemId ?? null
+  }
+
   get openAngle(): number {
     return this.cover.value
   }
@@ -129,10 +143,34 @@ export class PulledBook {
       this.lastX = this.group.position.x
       this.speed = 0
       playSound('slide-out', { weight })
-    }
+    } else this.update(book)
     this.isOpen = true
     this.isLanding = false
     this.way.aim(1)
+    this.motor.start(this.step)
+  }
+
+  /** The status of the book changed: the old ribbon goes up into the book, and the new one falls out. */
+  private update(book: BookView) {
+    const before = this.book && ribbonColor(this.book, new Color())
+    this.book = book
+    const color = ribbonColor(book, new Color())
+    if (!color || before?.equals(color)) return
+    for (const ribbon of this.ribbonMeshes) {
+      ribbon.setColorAt(0, color)
+      if (ribbon.instanceColor) ribbon.instanceColor.needsUpdate = true
+    }
+    this.drop.jump(prefersReducedMotion() ? 1 : 0)
+    this.drop.aim(1)
+    this.sway.push(tokens['motion.ribbon-angle'] * RADIANS * 10)
+    playSound('ribbon')
+  }
+
+  /** The reader pulls the ribbon. */
+  pullRibbon() {
+    this.drop.push(1.6)
+    this.sway.push(tokens['motion.ribbon-angle'] * RADIANS * 6)
+    playSound('ribbon')
     this.motor.start(this.step)
   }
 
@@ -145,8 +183,13 @@ export class PulledBook {
     this.motor.start(this.step)
   }
 
-  /** The text of the pages as a picture. The layer with the real text covers it while the reader reads. */
-  setInk(canvas: HTMLCanvasElement) {
+  /**
+   * The text of the pages as a picture. The layer with the real text takes its place while the reader reads.
+   *
+   * @param rect the place of the picture on the window
+   */
+  setInk(canvas: HTMLCanvasElement, rect: Rect) {
+    this.inkPlace = { rect, width: window.innerWidth, height: window.innerHeight }
     this.ink?.dispose()
     this.ink = new CanvasTexture(canvas)
     this.ink.premultiplyAlpha = true
@@ -154,19 +197,49 @@ export class PulledBook {
     this.ink.minFilter = LinearFilter
     this.ink.anisotropy = 4
     this.materials.ink.uInk.value = this.ink
-    this.motor.requestFrame()
+    // The text of the page covers the picture while the reader reads or writes.
+    if (this.materials.ink.uInkShare.value > 0) this.motor.redraw()
   }
 
-  /** Hides the picture of the text when the real text is there. */
-  showInk(isVisible: boolean) {
-    this.materials.ink.uInkShare.value = isVisible ? 1 : 0
-    this.motor.requestFrame()
+  /** The page with the real text, or `null` when it goes away. */
+  setLayer(layer: HTMLElement | null) {
+    this.layer = layer
+    this.motor.redraw()
+  }
+
+  /** A paper or the stamp is over the pages, so the 3D scene must have the text. */
+  setCovered(isCovered: boolean) {
+    this.isCovered = isCovered
+    this.motor.redraw()
+  }
+
+  /** The 3D scene has the text now, and not the layer. */
+  get hasText(): boolean {
+    return this.materials.ink.uInkShare.value > 0
+  }
+
+  /**
+   * Shows the text or its picture. The engine calls it right before it draws a frame, so both change at the same time.
+   *
+   * @param ratio pixels of the canvas for one CSS pixel
+   */
+  showText(ratio: number) {
+    const { uInkShare, uInkPlace } = this.materials.ink
+    const isPicture = !this.isReading || this.isCovered
+    uInkShare.value = isPicture ? 1 : 0
+    const { inkPlace, layer } = this
+    const isAtRest = this.isReading && this.rig.isStill && inkPlace?.width === window.innerWidth && inkPlace.height === window.innerHeight
+    if (isAtRest) {
+      const { left, top, width, height } = inkPlace.rect
+      uInkPlace.value.set(left, inkPlace.height - top - height, width, height).multiplyScalar(ratio)
+    } else uInkPlace.value.setZ(0)
+    const text = String(isPicture)
+    if (layer && layer.dataset['picture'] !== text) layer.dataset['picture'] = text
   }
 
   private setReading(isReading: boolean) {
     if (this.isReading === isReading) return
     this.isReading = isReading
-    if (!isReading) this.showInk(true)
     this.onRead(isReading)
   }
 
@@ -198,7 +271,8 @@ export class PulledBook {
       }
     }
     this.place()
-    const isSwinging = this.swing(seconds)
+    const isDropping = this.drop.step(seconds)
+    const isSwinging = this.swing(seconds) || isDropping
     // The neighbors follow the book in each frame, also on its way back.
     this.field.setOpenness(smooth(0.03, 0.5, this.way.value))
     this.onChange()
@@ -247,14 +321,8 @@ export class PulledBook {
     })
     // The card comes out of its pocket when the cover is open.
     this.card.position.y = -pages.card.height * CARD_IN_POCKET * (1 - smooth(0.62, 1, this.cover.value))
-    if (this.tab) {
-      // The tab comes out from behind the page when the cover is open.
-      const shown = smooth(0.7, 1, this.cover.value)
-      this.tab.position.y = pages.tab.height * (1 - shown) - pages.tab.height + 1
-      this.tab.visible = shown > 0.01
-    }
     if (this.tail) {
-      const length = smooth(0.55, 1, this.cover.value)
+      const length = smooth(0.55, 1, this.cover.value) * Math.max(0, this.drop.value)
       this.tail.scale.y = Math.max(0.001, length)
       this.tail.visible = length > 0.01
     }
@@ -287,7 +355,7 @@ export class PulledBook {
     const { thicknessMm: thickness, heightMm: height, widthMm: width } = book
     const pages = pagesOf(book)
     const fold = foldOf(book)
-    materials.ink.uInkSize.value = [pages.width, pages.fullHeight]
+    materials.ink.uInkSize.value = [pages.width, pages.height]
 
     const pixels = Math.min((spreadPixels(book) * Math.min(2, window.devicePixelRatio)), MAX_COVER_PX / height)
     this.covers.hold(book)
@@ -328,10 +396,6 @@ export class PulledBook {
     const top = thickness - board
     const page: Sheet = { left: 0, top: overhang + 0.7, width: pages.width - overhang - 2.2, height: height - 2 * overhang - 1.4 }
     group.add(this.onPage(createSheet(page, 'left'), page, top - 0.12, fold))
-    // The tab is glued to the back of the page.
-    const { tab } = pages
-    this.tab = this.onPage(createSheet(tab, 'none'), tab, top - 0.6, fold)
-    group.add(this.tab)
     this.loose.forEach((sheet, index) => {
       sheet.clear()
       sheet.position.set(top - 0.1 + index * 0.05, 0, -fold)
@@ -361,12 +425,14 @@ export class PulledBook {
       const ribbonWidth = Math.min(tokens['size.ribbon'], thickness * 0.5)
       const head = single(createRibbon(), materials.ribbon, [ribbonWidth, ribbonLength(book), 1], [HEAD_STIFFNESS, 0, 0, 2], ribbon)
       head.position.set(ribbonPlace(book), height, 0)
-      const tail = single(createTail(), materials.ribbon, [tokens['size.ribbon'], height + tokens['size.ribbon-drop'], 1], [TAIL_STIFFNESS, 0, 0, 2], ribbon)
+      // It is flat. A curl would go through the page.
+      const tail = single(createTail(), materials.ribbon, [tokens['size.ribbon'], height + tokens['size.ribbon-drop'], 0], [TAIL_STIFFNESS, 0, 0, 2], ribbon)
       tail.rotation.y = Math.PI / 2
       tail.position.set(top + 0.5, height - overhang, -fold - 1.4)
       group.add(head, tail)
       this.tail = tail
-      this.ribbons = [head, tail].map((mesh) => mesh.geometry.getAttribute('traits') as InstancedBufferAttribute)
+      this.ribbonMeshes = [head, tail]
+      this.ribbons = this.ribbonMeshes.map((mesh) => mesh.geometry.getAttribute('traits') as InstancedBufferAttribute)
     }
     group.visible = true
   }
@@ -440,6 +506,7 @@ export class PulledBook {
     this.group.clear()
     this.group.visible = false
     this.ribbons = []
+    this.ribbonMeshes = []
     this.tail = null
     for (const each of this.owned.splice(0)) each.dispose()
   }

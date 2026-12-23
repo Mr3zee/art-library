@@ -153,3 +153,26 @@ export async function expectStill(page: Page) {
   await page.waitForTimeout(700)
   expect(await page.evaluate(() => window.room.frames)).toBe(frames)
 }
+
+export const announced = (page: Page) => page.locator('[aria-live]').first()
+export const slip = (page: Page) => page.locator('.slip')
+export const objectOf = async (page: Page, name: string) => {
+  const place = await page.evaluate((name) => window.room.object(name), name)
+  if (!place) throw new Error(`${name} isn't in the view.`)
+  return place
+}
+export const press = async (page: Page, name: string) => {
+  const { x, y } = await objectOf(page, name)
+  await page.mouse.click(x, y)
+}
+/** The name of the item of a label. */
+export const labelOf = async (page: Page, name: string) => (await page.locator('[data-object^="label "]', { hasText: `Label of the shelf ${name}` }).getAttribute('data-object')) ?? ''
+
+export async function openBook(page: Page, title: string) {
+  const { x, y } = await pointOf(page, title)
+  await page.mouse.click(x, y)
+  const book = page.getByRole('dialog', { name: title })
+  await expect(book).toHaveAttribute('data-ready', 'true')
+  await rest(page)
+  return book
+}

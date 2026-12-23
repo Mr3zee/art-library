@@ -24,15 +24,11 @@ export function pagesOf(book: BookView) {
   const height = book.heightMm
   const card = { width: width * 0.76, height: height * 0.7 }
   const pocket = { width: width * 0.84, height: height * 0.2 }
-  const tab = { width: Math.min(46, width * 0.4), height: 15 }
   return {
     width,
     height,
-    /** The height with the tab below the book. */
-    fullHeight: height + tab.height,
     card: { left: -(width + card.width) / 2, top: height * 0.06, ...card },
     pocket: { left: -(width + pocket.width) / 2, top: height * 0.72, ...pocket },
-    tab: { left: width * 0.94 - tab.width, top: height - 1, ...tab },
   } satisfies Record<string, number | Sheet>
 }
 
@@ -45,7 +41,7 @@ export interface Spread {
   scale: number
 }
 
-/** The middle of the book is a little above the middle of the window, because the tab and the ribbon hang below it. */
+/** The middle of the book is a little above the middle of the window, because the ribbon hangs below it. */
 export const READING_Y = 0.485
 
 export function spreadOf(book: BookView, width: number, height: number): Spread {

@@ -8,7 +8,9 @@ const REST_MS = 170
 const FINGER_MS = 80
 /** The camera goes on after a flick as far as the finger would come in this time, in seconds. */
 const GLIDE = 0.4
-const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
+
+/** The tangent of a half of the angle of the lens. */
+export const LENS = Math.tan((tokens['scene.lens'] * Math.PI) / 360)
 
 /**
  * The camera of the room. It looks straight at the bookcase with a long lens. A new size of the window and a move to
@@ -44,6 +46,10 @@ export class CameraRig {
   /** The place of the camera after its current motion. */
   get targetX(): number {
     return this.x.target
+  }
+
+  get isStill(): boolean {
+    return this.x.isAtRest && this.y.isAtRest && this.size.isAtRest
   }
 
   get canPan(): boolean {

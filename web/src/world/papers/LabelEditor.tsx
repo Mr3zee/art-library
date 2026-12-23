@@ -1,0 +1,314 @@
+import type { LabelDraftView, ShelvesView, ShelvesViewModel } from 'art-library-client'
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { CylinderGeometry, Group, Mesh } from 'three'
+import { tokens } from '../../design/design.ts'
+import { playSound } from '../../sound/player.ts'
+import type { Engine } from '../Engine.ts'
+import type { Materials } from '../materials/materials.ts'
+import { buildHolder, labelPaper, labelSize } from '../objects/ShelfFittings.ts'
+import { at } from '../objects/furniture.ts'
+import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import { fitLabel } from './fitLabel.ts'
+import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
+import type { ScreenPose } from './Papers.ts'
+import type { Rect } from './rect.ts'
+import { createPaperSheet } from './Sheet3D.ts'
+
+const LABEL_Z = 150
+const TAG = { gap: tokens['size.tag-gap'], height: tokens['size.tag-height'], short: tokens['size.tag-short'], inset: tokens['size.tag-inset'] }
+const MARGIN = tokens['size.near-margin']
+
+/** One label in front of the reader, until it is back on its shelf. */
+interface Session {
+  key: number
+  /** `null` for a new shelf. */
+  shelfId: string | null
+  /** The shelves at the start, to find the new one. */
+  known: ReadonlySet<string>
+  isOpen: boolean
+  draft: LabelDraftView
+}
+
+interface LabelEditorProps {
+  engine: Engine | null
+  shelves: ShelvesView
+  model: ShelvesViewModel
+  screen: { width: number; height: number }
+  /** The label is back, or its shelf is gone. */
+  onClosed: (item: string) => void
+}
+
+/** The labels that the user types on: a holder comes from its shelf to the reader and goes back with its new name. */
+export function LabelEditor({ engine, shelves, model, screen, onClosed }: LabelEditorProps) {
+  const [sessions, setSessions] = useState<readonly Session[]>([])
+  const [lastDraft, setLastDraft] = useState<LabelDraftView | null>(null)
+  const draft = shelves.draft ?? null
+  if (draft !== lastDraft) {
+    setLastDraft(draft)
+    setSessions((all) => follow(all, draft, shelves))
+  }
+  const away = sessions.flatMap((session) => shelfOf(session, shelves) ?? [])
+  useLayoutEffect(() => {
+    engine?.objects.labels.hide(away)
+  })
+  return sessions.map((session) => (
+    <Label
+      key={session.key}
+      engine={engine}
+      session={session}
+      shelves={shelves}
+      model={model}
+      screen={screen}
+      onClosed={onClosed}
+      onGone={() => {
+        setSessions((all) => all.filter(({ key }) => key !== session.key))
+      }}
+    />
+  ))
+}
+
+function follow(sessions: readonly Session[], draft: LabelDraftView | null, shelves: ShelvesView): readonly Session[] {
+  const shelfId = draft?.shelfId ?? null
+  const isSame = (session: Session) => session.isOpen && (session.shelfId === shelfId || (session.shelfId === null && shelfId !== null && !session.known.has(shelfId)))
+  const next = sessions.map((session) => (draft && isSame(session) ? { ...session, draft } : session.isOpen ? { ...session, isOpen: false } : session))
+  if (!draft || next.some(({ isOpen }) => isOpen)) return next
+  const key = Math.max(0, ...sessions.map((session) => session.key)) + 1
+  return [...next, { key, shelfId, known: new Set(shelves.labels.map((label) => label.shelfId)), isOpen: true, draft }]
+}
+
+/** The shelf of the label now, or `null` while a new one isn't there. */
+function shelfOf({ shelfId, known }: Session, { labels }: ShelvesView): string | null {
+  return shelfId ?? labels.find((label) => !known.has(label.shelfId))?.shelfId ?? null
+}
+
+interface LabelProps extends LabelEditorProps {
+  session: Session
+  onGone: () => void
+}
+
+function Label({ engine, session, shelves, model, screen, onClosed, onGone }: LabelProps) {
+  const { isOpen, draft } = session
+  const isNew = session.shelfId === null
+  const shelfId = shelfOf(session, shelves)
+  const index = shelves.labels.findIndex((each) => each.shelfId === shelfId)
+  const label = shelves.labels[index]
+  const [isChoosing, setIsChoosing] = useState(false)
+  const [showsReason, setShowsReason] = useState(false)
+
+  const holder = labelSize()
+  const paper = labelPaper()
+  const width = Math.min(tokens['size.near-label'], screen.width - 2 * MARGIN)
+  const unit = width / holder.width
+  const holderPx = holder.height * unit
+  const tag = isNew ? TAG.short : TAG.height
+  const height = holderPx + TAG.gap + tag
+  // The label comes to the reader near its shelf, and all of it is in the window.
+  const [start] = useState(() => placeOf(engine, shelfId))
+  const clamp = (value: number, size: number, all: number) => Math.max(MARGIN, Math.min(all - size - MARGIN, value))
+  const rect: Rect = { left: clamp((start?.x ?? screen.width / 2) - width / 2, width, screen.width), top: clamp((start?.y ?? screen.height * 0.3) - holderPx, height, screen.height), width, height }
+  const home = (scene: Engine): ScreenPose => {
+    // A label without a shelf goes back to the spare ones, or it falls to the floor.
+    const [x, y, z] = isNew ? scene.objects.spareLabel.place.toArray() : [scene.room.width / 2, -scene.room.height * 0.3, 0]
+    const place = placeOf(scene, shelfId) ?? { ...scene.project(x, y, z), z }
+    const scale = place.scale / unit
+    // The home is the place of the middle of the rectangle, and the holder is at its upper end.
+    return { x: place.x, y: place.y + ((height - holderPx) / 2) * scale, scale, angle: 0, z: place.z }
+  }
+  const [build] = useState(() => (materials: Materials) => buildParts(materials, unit, height / unit, tag / unit))
+
+  const root = useRef<HTMLDivElement>(null)
+  const field = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    field.current?.focus({ preventScroll: true })
+    field.current?.select()
+  }, [])
+  const hadFocus = useRef(false)
+  const wasOpen = useRef(true)
+  useEffect(() => {
+    if (isOpen || !wasOpen.current) return
+    wasOpen.current = false
+    playSound('label', { delay: tokens['motion.paper'].duration * 0.8 })
+    if (hadFocus.current || document.activeElement === document.body) {
+      // A removed shelf has no label anymore.
+      const isThere = shelves.labels.some((each) => each.shelfId === shelfId)
+      onClosed(shelfId === null ? 'spare' : `label ${isThere ? shelfId : (shelves.labels[0]?.shelfId ?? '')}`)
+    }
+  }, [isOpen, shelfId, shelves, onClosed])
+
+  const onBlur = ({ relatedTarget }: FocusEvent) => {
+    if (root.current?.contains(relatedTarget)) return
+    // The window lost the focus, and it can come back.
+    if (!document.hasFocus()) return
+    if (relatedTarget) hadFocus.current = false
+    if (!isOpen) return
+    if (isNew && draft.text.trim() === '') model.cancelLabel()
+    else model.commitLabel()
+  }
+  const onKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return
+    if (event.key === 'Escape') {
+      if (isChoosing) {
+        setIsChoosing(false)
+        field.current?.focus({ preventScroll: true })
+      } else model.cancelLabel()
+    } else if (event.key === 'Enter' && event.target === field.current) model.commitLabel()
+    else return
+    event.preventDefault()
+  }
+  /** The word stays active at the end of its way. A button that is disabled loses the focus, and the label would close. */
+  const move = (step: number, canMove: boolean) => {
+    if (!canMove) return
+    playSound('label')
+    if (label) model.moveShelf(label.shelfId, index + step)
+  }
+  const remove = (target: string | null) => {
+    if (!label) return
+    playSound('strike')
+    model.cancelLabel()
+    model.removeShelf(label.shelfId, target)
+  }
+  const size = fitLabel(draft.text, paper.width, tokens['size.label-text'] * 1.12)
+  const others = shelves.labels.filter((each) => each.shelfId !== shelfId)
+  const note = draft.problem ?? (showsReason ? label?.keepReason : null)
+  return (
+    <PaperLayer engine={engine} className="label-editor" isOpen={isOpen} rect={rect} unit={unit} z={LABEL_Z} home={home} build={build} onGone={onGone}>
+      <div
+        ref={root}
+        role="group"
+        aria-label={isNew ? 'New shelf' : `Shelf ${label?.name ?? ''}`}
+        onKeyDown={onKeyDown}
+        onBlur={onBlur}
+        onFocus={() => {
+          hadFocus.current = true
+        }}
+      >
+        <input
+          ref={field}
+          type="text"
+          aria-label="Name of the shelf"
+          aria-invalid={!!draft.problem}
+          aria-describedby="label-note"
+          autoComplete="off"
+          enterKeyHint="done"
+          dir="auto"
+          placeholder={isNew ? 'Name of the shelf' : ''}
+          readOnly={draft.isSaving}
+          value={draft.text}
+          data-wet={draft.isSaving}
+          style={{ left: ((holder.width - paper.width) / 2) * unit, top: ((holder.height - paper.height) / 2) * unit, width: paper.width * unit, height: paper.height * unit, fontSize: size * unit }}
+          onChange={(event) => {
+            model.typeLabel(event.target.value)
+          }}
+        />
+        <div className="label-tag" style={{ top: holderPx + TAG.gap, insetInline: TAG.inset, height: tag }}>
+          <p id="label-note" aria-live="polite" data-problem={!!note}>
+            {note ?? (isChoosing ? `Where ${label?.bookCount === 1 ? 'does its book' : `do its ${String(label?.bookCount ?? 0)} books`} go?` : draft.isSaving ? 'The label goes back to its shelf…' : 'Enter puts the label on the shelf.')}
+          </p>
+          {!isNew && !isChoosing && (
+            <>
+              <div>
+                <span>Move it</span>
+                <button type="button" className="paper-word" data-quiet aria-label="Move the shelf one place earlier" aria-disabled={index <= 0} onClick={() => { move(-1, index > 0) }}>
+                  Earlier
+                </button>
+                <button type="button" className="paper-word" data-quiet aria-label="Move the shelf one place later" aria-disabled={index >= shelves.labels.length - 1} onClick={() => { move(1, index < shelves.labels.length - 1) }}>
+                  Later
+                </button>
+              </div>
+              <button
+                type="button"
+                className="paper-word"
+                onClick={() => {
+                  if (label?.keepReason) setShowsReason(true)
+                  else if (label?.needsTarget) setIsChoosing(true)
+                  else remove(null)
+                }}
+              >
+                Take the shelf away
+              </button>
+            </>
+          )}
+          {isChoosing && (
+            <Targets
+              names={others.map((each) => ({ id: each.shelfId, name: each.name }))}
+              onChoose={remove}
+              onCancel={() => {
+                setIsChoosing(false)
+                field.current?.focus({ preventScroll: true })
+              }}
+            />
+          )}
+        </div>
+      </div>
+    </PaperLayer>
+  )
+}
+
+function Targets({ names, onChoose, onCancel }: { names: { id: string; name: string }[]; onChoose: (id: string) => void; onCancel: () => void }) {
+  const list = useRef<HTMLUListElement>(null)
+  useEffect(() => {
+    list.current?.querySelector('button')?.focus({ preventScroll: true })
+  }, [])
+  return (
+    <>
+      <ul ref={list} aria-label="Shelves for the books">
+        {names.map(({ id, name }) => (
+          <li key={id}>
+            <button type="button" className="paper-word" dir="auto" onClick={() => { onChoose(id) }}>
+              {name}
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button type="button" className="paper-word" data-quiet onClick={onCancel}>
+        Keep the shelf
+      </button>
+    </>
+  )
+}
+
+/** The label of a shelf on the window. */
+function placeOf(engine: Engine | null, shelfId: string | null) {
+  const place = shelfId === null ? null : engine?.labelPlace(shelfId)
+  return place && engine ? { ...engine.project(place.x, place.y, 1), z: 1 } : null
+}
+
+/** The holder at the upper end, and the paper tag on two threads below it. The unit is a millimeter of the label. */
+function buildParts(materials: Materials, unit: number, height: number, tag: number): PaperParts {
+  const { width, height: holderHeight } = labelSize()
+  const own = labelPaper()
+  const middle = height / 2 - holderHeight / 2
+  const brass = new Mesh(buildHolder(), materials.brass)
+  brass.position.y = middle
+  brass.castShadow = brass.receiveShadow = true
+  const paper = createPaperSheet(materials, own.width, own.height, materials.indexCard)
+  const paperGroup = new Group()
+  paperGroup.add(paper.parts[1] ?? new Group())
+  paperGroup.position.set(0, middle, 0.8)
+  const sheet = createPaperSheet(materials, width - (2 * TAG.inset) / unit, tag)
+  const threads = new SolidBuilder()
+  const thread = TAG.gap / unit + 4
+  for (const side of [-1, 1]) threads.add(new CylinderGeometry(0.4, 0.4, thread, 8), at(side * width * 0.36, tag / 2 + thread / 2 - 3, 0.5))
+  const twine = new Mesh(threads.build(), materials.twine)
+  const hanging = new Group()
+  hanging.add(...sheet.parts, twine)
+  // The tag folds up at its upper edge on the way back.
+  const hinge = new Group()
+  hanging.position.y = -tag / 2 - TAG.gap / unit
+  hinge.add(hanging)
+  hinge.position.set(0, height / 2 - holderHeight, -0.6)
+  return {
+    parts: [brass, paperGroup, hinge],
+    onWay: (value) => {
+      const open = Math.max(0, Math.min(1, (value - 0.35) / 0.65))
+      hinge.scale.y = Math.max(0.001, open)
+      hinge.visible = open > 0.01
+    },
+    dispose: () => {
+      brass.geometry.dispose()
+      twine.geometry.dispose()
+      paper.dispose()
+      sheet.dispose()
+    },
+  }
+}

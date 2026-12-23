@@ -1,5 +1,7 @@
-import { Scene, Vector3 } from 'three'
+import { failNextChange } from 'art-library-client'
+import { Box3, InstancedMesh, Scene, Vector3 } from 'three'
 import { tokens } from '../design/design.ts'
+import { gateway } from '../gateway.ts'
 import type { Area } from './books/Actor.ts'
 import { placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
@@ -203,6 +205,66 @@ function createProbe(engine: Engine) {
       const { x, y } = toScreen(place.x, place.y, place.z)
       return { fold: x, top: y }
     },
+    /**
+     * Draws the frame with and without the ribbon of the open book, and compares the pixels along the middle of the ribbon.
+     *
+     * @returns its upper and its lower end on the screen, and the places where something covers it, from 0 (head) to 1 (free end)
+     */
+    findRibbonGaps(): { top: number; bottom: number; gaps: number[] } | null {
+      const { renderer, rig, pulled, materials } = engine
+      const scene = pulled.group.parent?.parent
+      const ribbons = pulled.group.children.filter((each): each is InstancedMesh => each instanceof InstancedMesh && each.material === materials.ribbon && each.visible)
+      // The first ribbon hangs over the head of the spine, and the last one lies on the page.
+      const ribbon = ribbons.at(-1)
+      if (!(scene instanceof Scene) || !ribbon) return null
+      const size = ribbon.geometry.getAttribute('bookSize')
+      const places = Array.from({ length: RIBBON_STEPS }, (_, step) => (step + 0.5) / RIBBON_STEPS).map((share) => {
+        point.set(size.getX(0) / 2, -share * size.getY(0), 0).applyMatrix4(ribbon.matrixWorld)
+        return { share, ...toScreen(point.x, point.y, point.z) }
+      })
+      const context = renderer.getContext()
+      const ratio = renderer.getPixelRatio()
+      const read = () => {
+        renderer.render(scene, rig.camera)
+        return places.map(({ x, y }) => {
+          const pixel = new Uint8Array(BYTES)
+          context.readPixels(Math.floor(x * ratio), Math.floor(context.drawingBufferHeight - y * ratio), 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel)
+          return pixel
+        })
+      }
+      const { autoUpdate } = renderer.shadowMap
+      // The shadow of a covered ribbon must not count as the ribbon.
+      renderer.shadowMap.autoUpdate = false
+      const shown = read()
+      ribbon.visible = false
+      const without = read()
+      ribbon.visible = true
+      renderer.render(scene, rig.camera)
+      renderer.shadowMap.autoUpdate = autoUpdate
+      const gaps = places.filter((_, at) => !shown[at]?.some((value, channel) => Math.abs(value - (without[at]?.[channel] ?? 0)) > VISIBLE)).map(({ share }) => share)
+      return { top: places[0]?.y ?? 0, bottom: places.at(-1)?.y ?? 0, gaps }
+    },
+    /** The papers in front of the reader: the place of the 3D parts and of the text on them. */
+    get papers() {
+      return engine.papers.all.map((paper) => {
+        const box = new Box3()
+        // The soft shadow is larger than its paper.
+        paper.group.traverse((object) => {
+          if (object.castShadow) box.expandByObject(object)
+        })
+        const { min, max } = box
+        const { left, right, top, bottom } = paper.element.getBoundingClientRect()
+        return { name: paper.element.className, sheet: boxOf(min.x, min.y, (min.z + max.z) / 2, max.x - min.x, max.y - min.y), text: { left, right, top, bottom } }
+      })
+    },
+    /** The empty place of the open book has a line of light around it. */
+    get isGapMarked() {
+      return engine.hasGapMark
+    },
+    /** The book in the crate, or `null`. */
+    get given() {
+      return engine.field.given?.title ?? null
+    },
     /** The middle of an object on the screen. */
     object(name: string) {
       const hotspot = engine.itemOf(name)?.hotspot()
@@ -221,6 +283,24 @@ function createProbe(engine: Engine) {
     get scroll() {
       const { bookcase, cart } = engine.travels
       return { bookcase: bookcase.position, bookcaseLimit: bookcase.limit, cart: cart.position, cartLimit: cart.limit, row: engine.room.row }
+    },
+    /** Frames that are so slow that the quality control goes to its lowest level. */
+    slowDown() {
+      // Each step down must make the frames faster. Otherwise the control takes the step back.
+      for (const [milliseconds, frames] of [[150, 120], [100, 144], [60, 144]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
+    },
+    /** The pixels for one CSS pixel, and the size of the picture of the shadows. */
+    get sharpness() {
+      return { ratio: engine.renderer.getPixelRatio(), shadow: engine.objects.lamp.shadowSize }
+    },
+    /** The next change of the library fails as if the server had a problem. */
+    failNextChange() {
+      failNextChange(gateway)
+    },
+    /** Who shows the text of the open book: the picture on its pages, or the elements over them. */
+    get pageText() {
+      const layer = document.querySelector('.page')
+      return { picture: engine.materials.ink.uInkShare.value, elements: layer ? Number(getComputedStyle(layer).opacity) : 0 }
     },
     get isLampOn() {
       return engine.objects.lamp.isLampOn
@@ -252,6 +332,8 @@ const CONTACT = 0.3
 
 /** The shadows of the boards at the edge of the opening are softer than this. */
 const EDGE_PX = 3
+/** The number of the points along the ribbon. */
+const RIBBON_STEPS = 60
 /** A difference of a color that an eye can see, from 0 to 255. */
 const VISIBLE = 12
 

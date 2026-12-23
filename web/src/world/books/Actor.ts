@@ -23,7 +23,8 @@ export interface Place {
 
 /** The way of a book between two places. */
 interface Flight {
-  kind: 'move' | 'drop' | 'arrive' | 'leave'
+  /** `give` goes into the crate, and `sink` goes down in it. */
+  kind: 'move' | 'drop' | 'arrive' | 'leave' | 'give' | 'sink'
   from: Pose
   time: number
   delay: number
@@ -44,7 +45,7 @@ const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 export class Actor {
   place: Place
   binding: Binding
-  mode: 'shelf' | 'hand' | 'flight' = 'shelf'
+  mode: 'shelf' | 'hand' | 'flight' | 'crate' = 'shelf'
   readonly pose = createPose()
   readonly tip: Spring
   readonly pull: Spring
@@ -79,6 +80,8 @@ export class Actor {
   private speed = 0
   private readonly goal = createPose()
   private readonly stop = createPose()
+  /** The place in the crate. */
+  private readonly crate = createPose()
 
   constructor(place: Place, floor: number) {
     const weight = weightOf(place.book)
@@ -182,13 +185,41 @@ export class Actor {
     if (prefersReducedMotion()) this.flight.time = Infinity
   }
 
+  /** The book goes from the hand into the crate. */
+  give(pose: Pose) {
+    Object.assign(this.crate, pose)
+    this.fly('give')
+  }
+
+  /** The book is in the crate already. */
+  stand(pose: Pose) {
+    Object.assign(this.crate, pose)
+    Object.assign(this.pose, pose)
+    this.mode = 'crate'
+    this.flight = null
+  }
+
+  sink() {
+    this.fly('sink')
+    if (this.flight) this.flight.duration = tokens['motion.sink'] / 1000
+  }
+
+  /** The book is on its way into the crate, in it, or on its way down. */
+  get isGiven(): boolean {
+    return this.mode === 'crate' || this.flight?.kind === 'give' || this.flight?.kind === 'sink'
+  }
+
+  get isSinking(): boolean {
+    return this.flight?.kind === 'sink'
+  }
+
   /** The book stays on its board: it only tips, swings, or gets its cover. */
   get isMotionSmall(): boolean {
     return this.mode === 'shelf' && this.x.isAtRest && this.shift.isAtRest
   }
 
   get isLeaving(): boolean {
-    return this.flight?.kind === 'leave'
+    return this.flight?.kind === 'leave' || this.isGiven
   }
 
   /**
@@ -196,7 +227,7 @@ export class Actor {
    *
    * @returns `rest` when nothing moves, and `landed` for the frame in which a book comes to its board
    */
-  step(seconds: number, floor: number): 'moving' | 'rest' | 'landed' | 'gone' {
+  step(seconds: number, floor: number): 'moving' | 'rest' | 'landed' | 'given' | 'gone' {
     const hasNewCover = this.cover.step(seconds)
     const hasNewText = this.text.step(seconds)
     let isMoving = hasNewCover || hasNewText
@@ -210,9 +241,14 @@ export class Actor {
       this.readShelf(floor)
       isMoving ||= isTipping || isPulled || isLeaning || isSliding || isShifting
     } else if (this.mode === 'hand') isMoving = this.stepHand(seconds) || isMoving
-    else {
+    else if (this.mode === 'flight') {
       const isOver = this.stepFlight(seconds, floor)
-      if (isOver && this.flight?.kind === 'leave') return 'gone'
+      if (isOver && (this.flight?.kind === 'leave' || this.flight?.kind === 'sink')) return 'gone'
+      if (isOver && this.flight?.kind === 'give') {
+        this.mode = 'crate'
+        this.flight = null
+        return 'given'
+      }
       if (isOver) {
         hasLanded = this.flight?.kind === 'drop' || this.flight?.kind === 'arrive'
         this.settle(floor)
@@ -251,6 +287,18 @@ export class Actor {
     flight.time += seconds
     const share = Math.min(1, Math.max(0, (flight.time - flight.delay) / flight.duration))
     this.readGoal(floor)
+    if (flight.kind === 'give') {
+      // Over the crate first, and then down into it with a growing speed.
+      Object.assign(stop, this.crate, { y: Math.max(this.crate.y + 120, flight.from.y), lean: 0 })
+      if (share < 0.45) mixPose(pose, flight.from, stop, smooth(0, 0.45, share))
+      else mixPose(pose, stop, this.crate, ((share - 0.45) / 0.55) ** 2)
+      return share >= 1
+    }
+    if (flight.kind === 'sink') {
+      Object.assign(stop, flight.from, { y: flight.from.y - this.place.book.heightMm - 12 })
+      mixPose(pose, flight.from, stop, share ** 2 * (3 - 2 * share))
+      return share >= 1
+    }
     if (flight.kind === 'leave') {
       Object.assign(stop, flight.from, { z: flight.from.z + 260, y: flight.from.y + 30, yaw: HAND_YAW })
       mixPose(pose, flight.from, stop, smooth(0, 1, share))

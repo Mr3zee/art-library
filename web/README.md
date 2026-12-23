@@ -53,12 +53,19 @@ screen reader, and the line of light for the focus then work without more code.
 | `update` | Runs after each render. The same state again must start no motion. |
 | `describe` | Runs in each render and returns the items: `button`, `switch`, `slider`, or `menu`. An object without items is only decoration. Without WebGL, `body` is `null`. |
 | `hotspot` | A box in millimeters of the room. The pointer asks for it again and again, so it can move with the object. `null` means that the item isn't there. |
+| `onFocus` | For an item that can be outside of the view. The keyboard comes to it, and the function brings it into the view. |
 | `grab` | For an item that the hand pulls, such as a lever or a drawer. It returns what a move and the release do. |
 | `area` of `Body` | The boards of the bookcase or of the cart carry the object. Its hotspot then needs the position of `travels[area]`. |
 
 - An action goes to a view model. Add a new view model to `RoomState` in `RoomObject.ts` and in `World.tsx`.
 - A motion is a `Spring` and a function for `motor.start`. It returns `false` when it is at rest.
-- A text that the user types is a DOM layer, not a picture. The library card is in `Page.tsx`.
+- A text that the user types is a DOM layer, not a picture. For a paper that comes to the reader, use `PaperLayer` in
+  `src/world/papers`: give it the rectangle on the window, the home of the paper, and a function that builds its 3D parts.
+  `UndoSlip.tsx` is the smallest example.
+- The words on a paper sound like the room: "Write it down", "Leave it", "Put away". The accessible name starts with the
+  same words and says what happens.
+- A label or another object that a finger must hold first has `needsLongPress`. An earlier move of the finger scrolls.
+- A problem of a view model goes to the slip. Add it to `useSlip.ts`.
 - A color, a roughness, and a time come from a design token.
 
 ## Fonts

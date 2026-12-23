@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.with
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.domain.FIRST_SHELF_NAME
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -23,8 +24,15 @@ internal class MemoryAccount(var account: Account, var password: String, library
     /** The number of each read ID. A larger number means that the read was added later. */
     val readNumbers = mutableMapOf<String, Int>()
 
+    /** The next change fails as if the server had a problem. */
+    var failsNextChange = false
+
     /** Stores [change] and returns it with its revision. */
     fun apply(change: LibraryChange): LibraryChange {
+        if (failsNextChange) {
+            failsNextChange = false
+            throw GatewayException("The server has a problem.", status = 503)
+        }
         val next = change.copy(revision = library.revision + 1)
         library = (library.with(next) as ApplyResult.Applied).library
         return next

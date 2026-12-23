@@ -10,7 +10,7 @@ export interface PaperText {
   height: number
   size: number
   font: 'font.label' | 'font.typewriter' | 'font.handwriting' | 'font.print'
-  color?: 'color.ink.print' | 'color.ink.stamp' | 'color.ink.pen'
+  color?: 'color.ink.print' | 'color.ink.stamp' | 'color.ink.pen' | 'color.ink.pencil'
   /** The largest number of lines. */
   lines: number
 }

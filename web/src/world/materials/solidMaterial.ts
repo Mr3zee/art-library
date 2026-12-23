@@ -1,4 +1,4 @@
-import { BackSide, DoubleSide, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type MeshStandardMaterialParameters, type Texture } from 'three'
+import { BackSide, DoubleSide, type Color, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type MeshStandardMaterialParameters, type Texture, type Vector4 } from 'three'
 import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
 
 /** The furniture that a piece scrolls in. */
@@ -12,9 +12,21 @@ export interface ShelfUniforms extends Record<string, IUniform> {
 /** The text on the pages of the open book. */
 export interface InkUniforms extends Record<string, IUniform> {
   uInk: IUniform<Texture | null>
+  /** 1 shows the picture, and 0 leaves the text to the layer over the canvas. */
   uInkShare: IUniform<number>
+  /** The left and lower edge and the size of the picture in pixels of the canvas. A width of 0: the picture is on the moving page. */
+  uInkPlace: IUniform<Vector4>
+  /** A page that is darker than this has a shadow on it, and its text gets darker too. */
+  uInkTone: IUniform<number>
   /** The width of a page, and the height of the picture. */
   uInkSize: IUniform<[width: number, height: number]>
+}
+
+/** The pages in front of the reader keep some light when the lamp is off. */
+export interface NightUniforms extends Record<string, IUniform> {
+  /** From 0 with the lamp to 1 in the full light of the night. */
+  uNight: IUniform<number>
+  uNightPage: IUniform<Color>
 }
 
 interface SolidOptions {
@@ -27,6 +39,8 @@ interface SolidOptions {
   /** Worn edges are pale and smooth, from 0 to 1. */
   wear?: number
   ink?: InkUniforms
+  /** A paper that the user reads. */
+  night?: NightUniforms
   /** Each instance shows its own part of the color texture (`pictureRect`). The coordinates go from 0 to 1. */
   hasPictures?: boolean
 }
@@ -43,6 +57,20 @@ const clip = /* glsl */ `
 
 const discardOutside = 'if (vHeight < uRange.x || vHeight > uRange.y) discard;'
 
+/** The part of the real light on a page with the lamp off. It keeps the shadows, and the rest is `light.night-page`. */
+const LIT_AT_NIGHT = '0.4'
+
+/**
+ * The text comes after the light, with the colors of the screen, as the browser draws the layer over the canvas. So the
+ * layer and the picture look the same. On a page at rest, each pixel of the picture is one pixel of the canvas.
+ */
+const inkOnPage = /* glsl */ `
+  if (uInkShare > 0.0 && vInkUv.y > 0.0 && vInkUv.y < 1.0) {
+    vec4 text = texture2D(uInk, uInkPlace.z > 0.0 ? (gl_FragCoord.xy - uInkPlace.xy) / uInkPlace.zw : vInkUv) * uInkShare;
+    float shade = min(1.0, dot(gl_FragColor.rgb, vec3(0.2126, 0.7152, 0.0722)) / uInkTone);
+    gl_FragColor.rgb = text.rgb * shade + gl_FragColor.rgb * (1.0 - text.a);
+  }`
+
 /**
  * A material for the geometry of `SolidBuilder`, which has a brightness for each piece. The pieces are closed, so the
  * sides away from the lamp cast the shadow, and a lit side has no pattern of its own shadow. In a shelf, both sides
@@ -50,7 +78,7 @@ const discardOutside = 'if (vHeight < uRange.x || vHeight > uRange.y) discard;'
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, hasPictures = false }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters })
   const uniforms = {
@@ -59,6 +87,7 @@ export function createSolidMaterial(
     uWear: { value: wear },
     ...shelf,
     ...ink,
+    ...night,
   }
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
@@ -102,7 +131,8 @@ export function createSolidMaterial(
         float worn = 0.0;
         ${detail ? 'uniform sampler2D uDetail; varying vec2 vDetailUv;' : ''}
         ${shelf ? `${clip}\nuniform vec2 uRow;\nvarying vec3 vInShelf;` : ''}
-        ${ink ? 'uniform sampler2D uInk; uniform float uInkShare; varying vec2 vInkUv;' : ''}`,
+        ${ink ? 'uniform sampler2D uInk; uniform float uInkShare; uniform vec4 uInkPlace; uniform float uInkTone; varying vec2 vInkUv;' : ''}
+        ${night ? 'uniform float uNight; uniform vec3 uNightPage;' : ''}`,
       )
       .replace(
         '#include <map_fragment>',
@@ -118,18 +148,6 @@ export function createSolidMaterial(
         worn = smoothstep(0.06, 0.4, curve) * uWear * (0.35 + 0.65 * smoothstep(0.35, 0.75, sampledDiffuseColor.g * 1.4));
         diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 1.5 + 0.02, worn);`
             : ''
-        }
-        ${
-          ink
-            ? /* glsl */ `
-        if (uInkShare > 0.0 && vInkUv.y > 0.0 && vInkUv.y < 1.0) {
-          vec4 text = texture2D(uInk, vInkUv) * uInkShare;
-          vec3 color = text.a > 0.004 ? text.rgb / text.a : vec3(0.0);
-          color = mix(color / 12.92, pow((color + 0.055) / 1.055, vec3(2.4)), step(0.04045, color));
-          // The lamp makes the ink brighter than the text of the layer that takes its place.
-          diffuseColor.rgb = mix(diffuseColor.rgb, color * 0.5, text.a);
-        }`
-            : ''
         }`,
       )
       .replace(
@@ -137,6 +155,8 @@ export function createSolidMaterial(
         `float roughnessFactor = roughness${detail ? ' * detail.g' : ''};
         ${hasRoots ? 'roughnessFactor = min(1.0, roughnessFactor * (1.5 - 0.5 * sampledDiffuseColor.a) * (1.0 - 0.25 * worn));' : ''}`,
       )
+    if (night) shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `outgoingLight = mix(outgoingLight, outgoingLight * ${LIT_AT_NIGHT} + diffuseColor.rgb * uNightPage, uNight);\n#include <opaque_fragment>`)
+    if (ink) shader.fragmentShader = shader.fragmentShader.replace('#include <dithering_fragment>', `#include <dithering_fragment>\n${inkOnPage}`)
     if (!shelf) return
     shader.fragmentShader = shader.fragmentShader
       .replace('#include <clipping_planes_fragment>', discardOutside)
@@ -157,7 +177,7 @@ export function createSolidMaterial(
         reflectedLight.directSpecular *= exp(-inside / 60.0);`,
       )
   }
-  material.customProgramCacheKey = () => `solid-${[!!detail, !!shelf, hasRoots, !!ink, hasPictures].map(Number).join('')}`
+  material.customProgramCacheKey = () => `solid-${[!!detail, !!shelf, hasRoots, !!ink, hasPictures, !!night].map(Number).join('')}`
   return material
 }
 
