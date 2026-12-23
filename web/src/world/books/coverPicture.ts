@@ -13,7 +13,8 @@ export class CoverPicture {
   readonly texture: Texture
   private readonly canvas = document.createElement('canvas')
   private readonly book: BookView
-  private isComplete = false
+  /** The image that covers the title completely, or `null`. */
+  image: HTMLImageElement | null = null
 
   /** @param image the image of the edition, or `null` when it isn't there yet */
   constructor(book: BookView, pixelsPerMm: number, image: HTMLImageElement | null) {
@@ -63,11 +64,6 @@ export class CoverPicture {
     context.setTransform(1, 0, 0, 1, 0, 0)
   }
 
-  /** The image can still come. */
-  get isMissing(): boolean {
-    return !this.isComplete && !!this.book.coverUrl
-  }
-
   /** Draws the image over the title. @param share from 0 for the title to 1 for the image */
   paint(image: HTMLImageElement, share: number) {
     const { canvas } = this
@@ -78,7 +74,7 @@ export class CoverPicture {
     context.globalAlpha = share
     drawCover(context, image, canvas.width, canvas.height)
     context.globalAlpha = 1
-    this.isComplete = share >= 1
+    if (share >= 1) this.image = image
     this.texture.needsUpdate = true
   }
 

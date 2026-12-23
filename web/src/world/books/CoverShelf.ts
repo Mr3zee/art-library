@@ -23,9 +23,9 @@ const MAX_REQUESTS = 6
 const MIN_IMAGE_PX = 20
 
 /**
- * The covers of the books near the view. The images are small in one texture for the sides of the books on the boards,
- * and the original stays in the memory for the book that the reader pulls out. So a cover is there from the first
- * frame. The covers that nobody saw for the longest time make space for new ones.
+ * The covers of the books near the view. The small images are in one texture for the sides of the books on the boards, and
+ * they stay in the memory for the book that the reader pulls out. So a cover is there from the first frame, and the
+ * medium image replaces it. The covers that nobody saw for the longest time make space for new ones.
  */
 export class CoverShelf {
   private readonly entries = new Map<string, Entry>()
@@ -39,10 +39,12 @@ export class CoverShelf {
   private readonly renderer: WebGLRenderer
   private readonly region = new Box2(new Vector2(0, 0), new Vector2(CELL.width, CELL.height))
   private readonly place = new Vector2()
+  /** The medium image of the book in the hand. */
+  private inHand: { url: string; image: HTMLImageElement | null } | null = null
   private requests = 0
   private clock = 0
   private isDisposed = false
-  /** Called when a cover is ready for the texture. */
+  /** Called when an image arrives: a small one for the texture, or the medium one for the hand. */
   onReady: () => void = () => undefined
 
   constructor(renderer: WebGLRenderer) {
@@ -70,7 +72,7 @@ export class CoverShelf {
 
   /** The cover of a book near the view. The first call starts to load it. */
   request(book: BookView): Entry | null {
-    const url = book.coverUrl
+    const url = book.smallCoverUrl
     if (!url) return null
     const known = this.entries.get(url)
     if (known) {
@@ -99,12 +101,28 @@ export class CoverShelf {
   }
 
   isReady(book: BookView): boolean {
-    return book.coverUrl !== undefined && book.coverUrl !== null && this.entries.get(book.coverUrl)?.state === 'ready'
+    return !!book.smallCoverUrl && this.entries.get(book.smallCoverUrl)?.state === 'ready'
   }
 
-  /** The original image, or `null` when it isn't there yet. */
+  /** Starts to load the medium image of the book in the hand. `null` is the empty hand. */
+  hold(book: BookView | null) {
+    const url = book?.mediumCoverUrl
+    if (this.inHand?.url === url) return
+    this.inHand = null
+    if (!url || url === book.smallCoverUrl) return
+    const inHand: { url: string; image: HTMLImageElement | null } = { url, image: null }
+    this.inHand = inHand
+    loadImage(url, (image) => {
+      if (!image || this.isDisposed || this.inHand !== inHand) return
+      inHand.image = image
+      this.onReady()
+    })
+  }
+
+  /** The best image that is there now, or `null`. */
   imageOf(book: BookView): HTMLImageElement | null {
-    return (book.coverUrl && this.entries.get(book.coverUrl)?.image) || null
+    if (this.inHand?.image && this.inHand.url === book.mediumCoverUrl) return this.inHand.image
+    return (book.smallCoverUrl && this.entries.get(book.smallCoverUrl)?.image) || null
   }
 
   private removeOldest(): number | null {
@@ -124,26 +142,16 @@ export class CoverShelf {
       this.queue.delete(entry)
       this.requests++
       entry.state = 'loading'
-      const image = new Image()
-      // Without the permission of the server, the image can't be a texture. The book then keeps its cloth cover.
-      image.crossOrigin = 'anonymous'
-      const end = (isLoaded: boolean) => {
+      loadImage(entry.url, (image) => {
         this.requests--
         if (this.isDisposed) return
-        if (isLoaded && image.naturalWidth > MIN_IMAGE_PX && this.entries.get(entry.url) === entry) {
+        if (image && this.entries.get(entry.url) === entry) {
           entry.image = image
           this.painted.push(entry)
           this.onReady()
         } else entry.state = 'missing'
         this.load()
-      }
-      image.onload = () => {
-        end(true)
-      }
-      image.onerror = () => {
-        end(false)
-      }
-      image.src = entry.url
+      })
     }
   }
 
@@ -174,6 +182,20 @@ export class CoverShelf {
     this.target.dispose()
     this.source.dispose()
   }
+}
+
+/** Calls `onEnd` with the image, or with `null` when there is no cover. */
+function loadImage(url: string, onEnd: (image: HTMLImageElement | null) => void) {
+  const image = new Image()
+  // Without the permission of the server, the image can't be a texture. The book then keeps its cloth cover.
+  image.crossOrigin = 'anonymous'
+  image.onload = () => {
+    onEnd(image.naturalWidth > MIN_IMAGE_PX ? image : null)
+  }
+  image.onerror = () => {
+    onEnd(null)
+  }
+  image.src = url
 }
 
 /** The image fills the area. Its longer side loses a little at both ends. */

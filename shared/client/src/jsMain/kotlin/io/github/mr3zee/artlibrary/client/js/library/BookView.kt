@@ -11,6 +11,8 @@ import io.github.mr3zee.artlibrary.client.library.UNSAVED_READ_ID
  * A book. The lengths are in millimeters and the colors are `#rrggbb`.
  *
  * @property isPlaceholder the catalog doesn't have the edition of the book
+ * @property coverUrl the large image of the cover. [smallCoverUrl] and [mediumCoverUrl] have the smaller ones. All three
+ * are `null` for a book without a cover.
  * @property binding `CLOTH`, `PAPER`, or `LEATHER`
  * @property ornament `NONE`, `RULES`, `DOUBLE_RULES`, `PANEL`, or `RAISED_BANDS`
  * @property typeface `OLD_STYLE`, `MODERN`, `CONDENSED`, or `GEOMETRIC`
@@ -30,6 +32,8 @@ class BookView internal constructor(internal val face: BookFace) {
     val publishDate: String? = face.edition?.publishDate
     val pageCount: Int? = face.edition?.pageCount
     val coverUrl: String? = face.edition?.cover?.coverUrl
+    val smallCoverUrl: String? = face.edition?.cover?.smallUrl
+    val mediumCoverUrl: String? = face.edition?.cover?.mediumUrl
     val thicknessMm: Int = face.look.thicknessMm
     val heightMm: Int = face.look.heightMm
     val widthMm: Int = face.look.widthMm

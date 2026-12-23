@@ -290,11 +290,11 @@ export class PulledBook {
     materials.ink.uInkSize.value = [pages.width, pages.fullHeight]
 
     const pixels = Math.min((spreadPixels(book) * Math.min(2, window.devicePixelRatio)), MAX_COVER_PX / height)
+    this.covers.hold(book)
     const picture = new CoverPicture(book, pixels, this.covers.imageOf(book))
     this.picture = picture
     const material = materials.createOwnCover(binding, { value: picture.texture })
     this.owned.push(picture, material)
-    if (picture.isMissing) this.motor.start(this.awaitCover)
 
     const color = clothColor(book, new Color())
     const cell = this.atlas.find(book)
@@ -406,12 +406,16 @@ export class PulledBook {
     return mesh
   }
 
-  /** The image can arrive after the book left the board. Then it appears softly over the title. */
+  /** An image can arrive after the book left the board. The first one appears softly over the title. */
   private readonly awaitCover = (seconds: number): boolean => {
     const { book, picture } = this
-    if (!book || !picture?.isMissing) return false
+    if (!book || !picture) return false
     const image = this.covers.imageOf(book)
-    if (!image) return false
+    if (!image || image === picture.image) return false
+    if (picture.image) {
+      picture.paint(image, 1)
+      return false
+    }
     if (this.fade.target !== 1 || this.fade.isAtRest) {
       this.fade.jump(0)
       this.fade.aim(1)
@@ -423,10 +427,11 @@ export class PulledBook {
 
   /** A cover arrived in the memory. */
   coversChanged() {
-    if (this.picture?.isMissing) this.motor.start(this.awaitCover)
+    if (this.picture) this.motor.start(this.awaitCover)
   }
 
   private clear() {
+    this.covers.hold(null)
     this.book = null
     this.picture = null
     this.start = null

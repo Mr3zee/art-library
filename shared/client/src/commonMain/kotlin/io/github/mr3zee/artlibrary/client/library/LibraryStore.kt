@@ -222,15 +222,12 @@ class LibraryStore(private val api: LibraryApi) {
             api.send(current)
         } catch (e: GatewayException) {
             if (!e.isSent) return ChangeResult.Rejected(code = null, e.message)
-            val status = e.status
-            // Only a client error means that nothing changed. A 2xx status comes here when the body isn't readable.
-            val isUnknown = status == null || status !in 400..499
             // The store checks a change against its library first. So a conflict comes from another device.
-            if (isUnknown || status == 404 || status == 409) {
+            if (e.isResultUnknown || e.status == 404 || e.status == 409) {
                 isOutdated = true
                 reload()
             }
-            return if (isUnknown) ChangeResult.Unknown(e.message) else ChangeResult.Rejected(e.error?.code, e.message)
+            return if (e.isResultUnknown) ChangeResult.Unknown(e.message) else ChangeResult.Rejected(e.error?.code, e.message)
         }
         if (session != this.session) return ChangeResult.Saved(change)
         when (val result = current.with(change)) {
