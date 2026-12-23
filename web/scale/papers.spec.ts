@@ -81,7 +81,7 @@ for (const isOn of [true, false]) {
     await expect(slip(page)).toContainText('The book is removed.')
     await page.waitForTimeout(700)
     pale.push(...(await findPaleWords(page, 'slip')))
-    await slip(page).getByRole('button', { name: 'Let it go' }).click()
+    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
     const book = await openBook(page, 'Foundation')
     await look('book')
     await book.getByRole('button', { name: 'Write a line' }).click()

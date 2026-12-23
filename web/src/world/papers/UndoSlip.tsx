@@ -66,7 +66,7 @@ export function UndoSlip({ engine, note, rect, onUndo, onLeave }: UndoSlipProps)
 /** What happens without an undo. */
 function leaveText(kind: SlipNote['kind']): string {
   if (kind === 'problem') return 'Put away'
-  return kind === 'removal' ? 'Throw it away' : kind === 'list' ? 'Keep them' : 'Keep it'
+  return kind === 'removal' ? 'Remove it now' : kind === 'list' ? 'Keep them' : 'Keep it'
 }
 
 const builder = (width: number, height: number) => (materials: Materials) => createPaperSheet(materials, width / UNIT, height / UNIT)
