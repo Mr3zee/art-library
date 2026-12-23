@@ -24,8 +24,8 @@ interface UndoSlipProps {
 }
 
 const UNIT = tokens['size.slip-grain']
-/** In front of the open book and its papers. */
-const SLIP_Z = 300
+/** In front of the open book with its papers, and of the last lane where a hand moves a book. */
+const SLIP_Z = 1180
 
 /** One slip of paper for everything that the user can take back, and for the problems. */
 export function UndoSlip({ engine, note, rect, onUndo, onLeave }: UndoSlipProps) {
@@ -69,7 +69,7 @@ function leaveText(kind: SlipNote['kind']): string {
   return kind === 'removal' ? 'Remove it now' : kind === 'list' ? 'Keep them' : 'Keep it'
 }
 
-const builder = (width: number, height: number) => (materials: Materials) => createPaperSheet(materials, width / UNIT, height / UNIT)
+const builder = (width: number, height: number) => (materials: Materials) => createPaperSheet(materials, width / UNIT, height / UNIT, materials.nearSlip)
 
 const belowWindow = (rect: Rect) => (): ScreenPose => ({ x: rect.left + rect.width * 0.7, y: window.innerHeight + rect.height, scale: 1, angle: 0.16, z: SLIP_Z })
 

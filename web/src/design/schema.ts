@@ -287,17 +287,14 @@ export const tokenSchema = {
   'motion.sink': number('ms', 300, 2500),
   /** The way of a new book from the drawer to its place, and the pause between two new books. */
   'motion.emerge': number('ms', 500, 3000),
-  'motion.emerge-pause': number('ms', 40, 1500),
   'motion.shake': number('ms', 200, 1200),
   'motion.sweep': number('ms', 500, 3000),
   /** The time in which the books of the first load start to slide in. */
   'motion.arrival': number('ms', 0, 2500),
   'motion.lamp': number('ms', 800, 6000),
   'motion.weight': number('ratio', 0, 1.5),
-  'motion.stagger': number('ms', 0, 120),
   'motion.sign': number('ms', 2000, 12000),
   'motion.tip': number('deg', 2, 20),
-  'motion.lift': number('mm', 20, 140),
   'motion.cord': number('mm', 2, 30),
   'motion.sway': number('deg', 0, 20),
   'motion.push': number('deg', 0, 6),

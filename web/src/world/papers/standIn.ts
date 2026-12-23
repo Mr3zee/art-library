@@ -13,7 +13,8 @@ export function standIn(engine: Engine | null, drawer: number, { rect, drawerX }
   return {
     home: (scene) => {
       const { x, back, width, bottom, top } = scene.objects.drawers.spaceOf(drawer)
-      const z = back - 5
+      // The card moves with its drawer.
+      const z = back - 5 - scene.objects.drawers.restOf(drawer)
       const { scale, ...point } = scene.project(x, (bottom + top) / 2, z)
       // The card fits into the drawer.
       return { ...point, scale: Math.min((width * scale) / rect.width, ((top - bottom - 5) * scale) / rect.height), angle: 0, z }

@@ -18,6 +18,8 @@ import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsResponse
+import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterRequest
+import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterResponse
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedShelf
@@ -49,6 +51,11 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
             val updated = sharing.updateSettings(message.accountId, message.switches.toCore())
             UpdateSharingSettingsResponse { settings = updated.toProto() }
         }
+
+    override suspend fun removeFriendsLetter(message: RemoveFriendsLetterRequest): RemoveFriendsLetterResponse = answer {
+        val updated = sharing.removeFriendsLetter(message.accountId)
+        RemoveFriendsLetterResponse { settings = updated.toProto() }
+    }
 
     override suspend fun setItemHidden(message: SetItemHiddenRequest): SetItemHiddenResponse = answer {
         val changed = libraries.setHidden(message.accountId, message.itemId, message.hidden)
@@ -118,6 +125,7 @@ private fun SharingSettings.toProto() = ProtoSharingSettings {
     }
     reviewedByOwner = settings.isReviewed
     reviewCount = settings.reviewCount
+    friendsLetter = settings.hasFriendsLetter
 }
 
 private fun SharedOutline.toProto() = ProtoSharedOutline {

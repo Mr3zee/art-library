@@ -102,10 +102,15 @@ export class CatalogDrawers implements Body {
     return (this.slides[index]?.value ?? 0) / OPEN_MM
   }
 
+  /** How far a drawer still can slide out, in millimeters. */
+  restOf(index: number): number {
+    return OPEN_MM - (this.slides[index]?.value ?? 0)
+  }
+
   /** The free space of a drawer when it is open. */
   spaceOf(index: number): DrawerSpace {
     const { x, y, width, height } = this.places[index] ?? { x: 0, y: 0, width: 1, height: 1 }
-    return { x: x + width / 2, back: OPEN_MM - FRONT_MM - DRAWER_FREE_MM + CARD_MM, front: OPEN_MM - FRONT_MM - 1, width: width - 14, bottom: y + 2, top: y + height }
+    return { x: x + width / 2, back: OPEN_MM - FRONT_MM - DRAWER_FREE_MM + CARD_MM, front: OPEN_MM - FRONT_MM - 1, width: width - 14, bottom: y + 4, top: y + height }
   }
 
   private settle() {

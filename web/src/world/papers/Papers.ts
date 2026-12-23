@@ -178,7 +178,10 @@ export class Paper {
   }
 
   private readonly step = (seconds: number): boolean => {
-    if (this.way.target === 1 && this.way.value === 0 && this.spec.stands?.canRise() === false) return true
+    if (this.way.target === 1 && this.way.value === 0 && this.spec.stands?.canRise() === false) {
+      this.place()
+      return true
+    }
     // A paper that goes away doesn't swing back over its home.
     const isComing = this.way.step(seconds) && !(this.way.target === 0 && this.way.value <= 0.002)
     if (!isComing) this.way.jump(this.way.target)
@@ -198,6 +201,19 @@ export class Paper {
       onGone?.()
     }
     return isMoving
+  }
+
+  /** The parts of the window that the paper covers now and at the end of its way. */
+  get covered(): Rect[] {
+    const { rect } = this.spec
+    const { x, y, scaleX, scaleY } = this.at
+    const [width, height] = [rect.width * scaleX, rect.height * scaleY]
+    return [{ left: x - width / 2, top: y - height / 2, width, height }, ...(this.way.target === 1 ? [rect] : [])]
+  }
+
+  /** The paper stands in the room, and isn't in the hand of the reader. */
+  get isStanding(): boolean {
+    return this.spec.stands !== undefined
   }
 
   get depth(): number {

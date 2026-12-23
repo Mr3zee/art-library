@@ -15,8 +15,14 @@ data class SharingSwitches(
 /**
  * @property isReviewed the owner saved the switches at least one time
  * @property reviewCount the reviews of all items that aren't hidden, also when [SharingSwitches.showReviews] is off
+ * @property hasFriendsLetter the account is older than the friends of this app, and the owner didn't put the letter about them away
  */
-data class SharingSettings(val switches: SharingSwitches, val isReviewed: Boolean, val reviewCount: Int)
+data class SharingSettings(
+    val switches: SharingSwitches,
+    val isReviewed: Boolean,
+    val reviewCount: Int,
+    val hasFriendsLetter: Boolean = false,
+)
 
 /**
  * The library as each friend sees it, without its items. This type and [SharedItem] have no place for hidden data. "Hidden data" in

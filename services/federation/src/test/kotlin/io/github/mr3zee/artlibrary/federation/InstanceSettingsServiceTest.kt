@@ -161,7 +161,7 @@ class InstanceSettingsServiceTest {
         assertEquals(LOOPBACK to 8483, default.grpc.host to default.grpc.port)
         assertEquals("jdbc:postgresql://localhost:15432/federation" to "federation", default.grpc.database.let { it.jdbcUrl to it.user })
         assertEquals("127.0.0.1:8482" to "127.0.0.1:8481", default.libraryAddress to default.catalogAddress)
-        assertEquals(null to FirstMode.OPEN, default.domain to default.firstMode)
+        assertEquals(null to FirstMode.OFF, default.domain to default.firstMode)
         val custom = config("FEDERATION_DOMAIN" to "a.example", "FEDERATION_MODE" to "allowlist", "LIBRARY_ADDRESS" to "library:1")
         assertEquals(Triple("a.example", FirstMode.ALLOWLIST, "library:1"), Triple(custom.domain, custom.firstMode, custom.libraryAddress))
         assertFailsWith<StartupException> { config("FEDERATION_DOMAIN" to "A.example") }

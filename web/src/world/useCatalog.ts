@@ -55,6 +55,8 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
   const [isTurned, setIsTurned] = useState(false)
   /** A book is in the drawer or on its way out or in, so the drawer stays open. */
   const [isInUse, setIsInUse] = useState(false)
+  /** The shelf or the cart whose books are on their way back into the drawer. */
+  const [backFrom, setBackFrom] = useState<string | null>(null)
   const [lastAdded, setLastAdded] = useState<Omit<AddedBooks, 'text' | 'windowMillis'> | null>(null)
   /** The books of a list that ended. Its slip comes when all of them left the drawer. */
   const [ended, setEnded] = useState<readonly string[] | null>(null)
@@ -192,8 +194,8 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     kind,
     /** The other side of the card is in front. */
     isTurned,
-    /** The shelf or the cart that gets the books of a list now, or `null`. */
-    listTarget: isListRunning || (isInUse && ended) ? (list?.rowId ?? null) : null,
+    /** The shelf or the cart at the other end of the way of the books, or `null`. The card makes way for them. */
+    listTarget: isListRunning || (isInUse && ended) ? (list?.rowId ?? null) : isInUse ? backFrom : null,
     turnTo: (next: CardKind) => {
       if (next === 'hand') model.writeByHand()
       setIsTurned(false)
@@ -209,6 +211,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     /** @param rowId the ID of a shelf, or `null` for the cart */
     place: (rowId: string | null) => {
       if (engine) setIsInUse(true)
+      setBackFrom(null)
       setIsTurned(false)
       focus.focusRoom()
       if (rowId === null) model.placeOnCart()
@@ -232,6 +235,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
       const from = added.isList ? listDrawer : drawer
       if (engine?.sendBack(added.itemIds, from)) {
         if (!isCardThere) setDrawer(from)
+        setBackFrom(first?.row.id ?? null)
         setIsInUse(true)
       }
       undoModel.takeBack([...added.itemIds])

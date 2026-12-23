@@ -85,15 +85,29 @@ class ServiceDatabase private constructor(
          * during a transaction.
          * @throws StartupException when the connection or a migration fails
          */
-        fun open(service: String, config: DatabaseConfig, dispatcher: CoroutineDispatcher? = null): ServiceDatabase {
+        fun open(service: String, config: DatabaseConfig, dispatcher: CoroutineDispatcher? = null): ServiceDatabase =
+            open(service, config, dispatcher, migrates = true)
+
+        /**
+         * Connects without a migration, for a command that only reads. The database can belong to a running service of an older version, so it
+         * can have older tables, or none.
+         *
+         * @throws StartupException when the connection fails
+         */
+        fun openWithoutMigration(service: String, config: DatabaseConfig): ServiceDatabase =
+            open(service, config, dispatcher = null, migrates = false)
+
+        private fun open(service: String, config: DatabaseConfig, dispatcher: CoroutineDispatcher?, migrates: Boolean): ServiceDatabase {
             val dataSource = connect(service, config)
             try {
-                Flyway.configure()
-                    .dataSource(dataSource)
-                    .locations("classpath:db/$service")
-                    .failOnMissingLocations(true)
-                    .load()
-                    .migrate()
+                if (migrates) {
+                    Flyway.configure()
+                        .dataSource(dataSource)
+                        .locations("classpath:db/$service")
+                        .failOnMissingLocations(true)
+                        .load()
+                        .migrate()
+                }
                 return ServiceDatabase(dataSource, DatabaseProbe(config), dispatcher)
             } catch (e: Throwable) {
                 dataSource.close()

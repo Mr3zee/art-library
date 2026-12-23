@@ -18,7 +18,7 @@ export function createPaper(width: number, height: number, rect: readonly [numbe
 const REFUSAL = 'You have read this book. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
 /** The length of the pins between the sign and the upper rail of the cart. */
-const PIN = 14
+const PIN = 7
 /** The sign comes near to the reader when it has something to say. */
 const NEAR = { scale: 1.9, z: 60 }
 
@@ -39,7 +39,7 @@ export class CartSign implements Body {
   constructor({ materials, room, cart, motor }: BodyParts) {
     this.motor = motor
     this.material = materials.sign
-    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + 5 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
+    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + 10 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
     this.group.position.copy(this.rest)
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
@@ -119,8 +119,10 @@ export const sign = defineObject({
 })
 
 const NOTE = { width: 250, height: 96 }
+/** The pin is this far over the lower edge of the note. */
+const PIN_MM = 9
 
-/** A slip of paper with a pin on the cornice: a message about the whole library. A press takes it away. */
+/** A stiff slip of paper with a pin on the cornice: a message about the whole library. It stands over the books. A press takes it away. */
 export class PinnedNote implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
@@ -138,17 +140,17 @@ export class PinnedNote implements Body {
     this.motor = motor
     this.material = materials.note
     const { left, right, top } = room.bookcase
-    const place = new Vector3((left + right) / 2, top - 8, 24)
+    const place = new Vector3((left + right) / 2, top - tokens['size.cornice'] + PIN_MM, 24)
     this.group.position.copy(place)
     this.group.visible = false
     const pin = new SolidBuilder()
-    pin.add(new SphereGeometry(4.4, 24, 14), at(0, -6, 3.4))
+    pin.add(new SphereGeometry(4.4, 24, 14), at(0, 0, 3.4))
     this.pin = new Mesh(pin.build(), materials.brass)
     this.pin.castShadow = true
     this.group.add(this.pin)
     this.hotspot = {
       order: 4,
-      box: new Box3(place.clone().add(new Vector3(-NOTE.width / 2, -NOTE.height, -4)), place.clone().add(new Vector3(NOTE.width / 2, 0, 8))),
+      box: new Box3(place.clone().add(new Vector3(-NOTE.width / 2, -PIN_MM, -4)), place.clone().add(new Vector3(NOTE.width / 2, NOTE.height - PIN_MM, 8))),
     }
   }
 
@@ -173,7 +175,7 @@ export class PinnedNote implements Body {
         this.group.remove(this.paper)
         this.paper.geometry.dispose()
       }
-      this.paper = new Mesh(createPaper(NOTE.width, NOTE.height, this.sheet.rectOf(0)), this.material)
+      this.paper = new Mesh(createPaper(NOTE.width, NOTE.height, this.sheet.rectOf(0)).translate(0, NOTE.height - PIN_MM, 0), this.material)
       this.paper.castShadow = true
       this.paper.receiveShadow = true
       this.group.add(this.paper)

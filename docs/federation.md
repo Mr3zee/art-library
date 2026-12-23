@@ -104,7 +104,7 @@ Rules for a user:
 | Storage | A PKCS #8 file, `/data/federation/instance.key`, mode 0600. The database has only the public key. | A database dump doesn't contain the private key. |
 | First start | The service creates the key only when the database has no public key. | |
 | Missing or different file | `federation` doesn't start, and the message names the expected key ID. In the all-in-one image, the other services start, and the own library works. | A lost volume must not silently make a new identity, because this pauses each friendship with another instance. |
-| New identity | Only with the command `federation new-identity <domain>`. It says that each friend must confirm the new key. | |
+| New identity | Only with the command `new-identity <domain>` on the server, in two steps. No route has it. It says that each friend must confirm the new key. | |
 | Backup | The file is part of the backup of the instance. The settings drawer asks for a new backup after each rotation and shows a warning until the administrator confirms it. | After a rotation, the old backup is useless. |
 | Use | The key signs requests and key rotations. | One key is simple to pin and to save. Each use signs a text with another fixed prefix, so a signature of one use is never valid for another one. |
 | Library | The JDK (`Ed25519` in `java.security`) signs and verifies. | The project uses JDK 21. No new library is needed. |
@@ -502,7 +502,7 @@ The document has the keys and the host of the interface:
 | The last key is the current key. Only the current key is valid. | A replaced key stops at once for each peer that loaded the document. |
 | Each key after the first one has a valid signature by the key before it | A false list must not make a real key look old. |
 | The last key signs the endpoints and their number `endpoints_version`. Without a valid signature, the keys are still valid, but a new endpoint gets no call. | Someone who controls the web host or a cache for a moment must not get the messages and the visits. |
-| `endpoints_version` rises with each change of the endpoints. A new endpoint with the same or a lower number gets no call. | An old document has a valid signature too. Its endpoint can belong to somebody else now. |
+| `endpoints_version` rises with each change of the endpoints, and it is at least the time of the last start. A new endpoint with the same or a lower number gets no call. | An old document has a valid signature too. Its endpoint can belong to somebody else now. |
 | The caller tries the endpoints in order | An instance can have a second address, for example during a move. |
 | The document has no users | [WebFinger][rfc7033] answers for single users, and its section 9.3 names the discovery of valid addresses as an abuse. |
 
@@ -651,12 +651,18 @@ that other instances can load it (`FinishKeyRotation`), and the service continue
 
 | Mode | Contact with other instances |
 |---|---|
-| `off` | None. The document returns 404. Friends on the own instance work. |
-| `open` (default when a domain is set) | All instances except the blocked ones |
+| `off` (default) | None. The document returns 404. Friends on the own instance work. |
+| `open` | All instances except the blocked ones |
 | `allowlist` | Only the listed instances |
 
-- `FEDERATION_MODE` sets the mode at the first start only. Then the mode is in the database, and the administrator changes
+- **A domain alone turns nothing on.** It prepares the instance: the first start with a domain creates the key, and the administrator can run the
+  self-test. The contact starts when the administrator changes the mode. This is the same for a new instance and for an older one.
+- `FEDERATION_MODE` sets another mode at the first start with a domain only. Then the mode is in the database, and the administrator changes
   it in the settings drawer. Without a domain, the mode is always `off`.
+- In the mode `off`, port 8484 is open when the instance has a domain, because the self-test needs it. It answers a call without a known
+  key with the general `UNAUTHENTICATED`, as in each mode, and a call with a valid signature with `INSTANCE_NOT_ALLOWED`. No handler runs. The
+  service loads no document of another instance and sends nothing to one. The only exception is the one announced call of the self-test
+  (`OwnCalls`): it needs a random nonce and the own key, and it reaches only `GetCapabilities`.
 - An entry is a domain, or a domain with all names under it (`*.example`).
 - The block list wins over the allowlist, in each mode.
 - The administrator can turn off federation for one account (P-052). Then the friendships of this account with other
@@ -1554,7 +1560,7 @@ Out of scope:
 | Variable | Default | Used by |
 |---|---|---|
 | `FEDERATION_DOMAIN` | None, federation is off | federation |
-| `FEDERATION_MODE`: `off`, `open`, or `allowlist` | `open` when a domain is set. Only for the first start. | federation |
+| `FEDERATION_MODE`: `off`, `open`, or `allowlist` | `off`. Only for the first start with a domain. | federation |
 | `FEDERATION_PUBLIC_ENDPOINT` | `<FEDERATION_DOMAIN>:443` | federation |
 | `FEDERATION_KEY_FILE` | `./data/federation/instance.key` | federation |
 | `FEDERATION_TRUSTED_PROXIES` | None. A list of networks. | federation |
@@ -1615,21 +1621,23 @@ labels that the export lets through, so a new metric needs its labels there.
 
 ### Backup and restore
 
-A backup has three parts: the databases, the cover files, and the key file. A backup without the key file loses the
-identity.
+A backup has three parts: the databases, the cover files, and the key file. During a rotation, the key has two files. A backup without
+the key file loses the identity. [Backup, restore, and upgrade](backup.md) is the guide, and [F12](#f12-backup-restore-new-identity-and-upgrade)
+has the implementation.
 
 | Case | What happens | What the guide says |
 |---|---|---|
 | Restore of all parts | The friendships work. | A friendship that ended after the backup is active again on this side. The other side answers `NOT_FRIENDS`, but it can read when its record is still there. Check the address book after a restore. |
 | Restore without the key file | `federation` doesn't start. | Find the file, or make a new identity. Then each friend must confirm the new key. |
 | Restore of a key file from before a rotation | `federation` doesn't start, because the public key is different. | The same |
-| Restore of a database from before a rotation, with the new key file | `federation` doesn't start. | The command `federation accept-key` stores the public key of the file after a check that the published document has this key. |
+| Restore of a database from before a rotation, with the new key file | `federation` doesn't start. | The command `accept-key` stores the public key of the file after a check that the key of the database signed the way to it in the published document. When this instance makes its document itself, nobody has the document while the service is stopped. Then the administrator confirms the key ID. |
+| Restore of all parts from before a rotation | `federation` starts. The friends reject the replaced key for good. | Look for a newer key file and use `accept-key`. Without one, a new identity. |
 
 ### Upgrade of an existing instance
 
 - After the update from milestone 1, federation is off, and nothing is visible to others. A new container needs one more
   database, a role, and a volume for the key.
-- Each user sees a letter one time: friends exist now, what they see, and where the switches are.
+- Each user of the old version sees a letter one time: friends exist now, what they see, and where the switches are.
 
 ### Test with two local instances
 
@@ -1665,6 +1673,7 @@ Tables in the `federation` database:
 | Table | Holds |
 |---|---|
 | `instance` | The own domain, the mode, the public key, the list of own keys, and the time of the confirmed backup |
+| `replaced_key` | Each own public key that ended for good. No command clears it. |
 | `peer` | Domain, registrable domain, pinned list of keys, unproven key with the times of the recheck, endpoints, features, reachable or not, last error |
 | `peer_rule` | Domain pattern, block or allow |
 | `account_rule` | Accounts with federation turned off |
@@ -1842,7 +1851,7 @@ The real authorization also checks the state before the key.
 |---|---|---|
 | Checks of a request | `RequestVerifier` does all checks in one function. No other code can accept a request. | `FederationGuardTest`, and `rejectsEachChangedByteOfARequest` with changed HTTP/2 frames |
 | General answer | One status without text and trailers for each failure before a valid signature, also for an exception | `givesOneGeneralAnswer`, `hidesAFailureOfTheKeyStore`, `hidesAFailureOfTheGuard` |
-| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: 10,000 calls on an idle and 10,000 on a full server, with loads. On each machine, it excludes a difference above about 33 microseconds. One check has about 280. On a quiet laptop, it finds about 12. |
+| Equal time (Gradle task `:services:common:timingTest`, a part of `check`) | One signature check for each request. The JDK reads half of all public keys about 10 microseconds slower. So each check also reads a key of the other half. | `GeneralAnswerTest`: at least 10,000 calls on an idle and 10,000 on a full server, with loads. A noisy machine makes more calls, until the result is exact enough. On each machine, it excludes a difference above about 35 microseconds. One check has about 280 on a laptop and 550 in CI. On a quiet laptop, it finds about 12. |
 | Equal loads | See [Limits](#limits). | `hidesTheVictimFromTheOwnerOfACanary` |
 | Proof of an error | `isSigned` is true only for an error whose signature this call checked. An error of the own code in the block, or of another call, isn't signed. A block can have only one call. | `countsOnlyTheAnswerOfThisCallAsSigned`, `allowsOneCallInABlock` |
 | A peer that doesn't read | The server resets the stream 2 seconds after the time limit. | `takesThePlaceOfAPeerThatDoesNotRead`, `closesIdleAndOldConnections` |
@@ -2032,7 +2041,7 @@ declined.
 | Task | Tests |
 |---|---|
 | `:services:federation:test` | All tests except the next two rows, also `SecrecyExplorationTest`. A part of `build`. |
-| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. On a busy machine, run it alone. |
+| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. On a busy machine, run it alone. In CI, the job `timing` runs it. |
 | `:services:federation:slowTest` | `RemoteExplorationTest`, `ExplorationTest`, and the tests of `TlsVisitTest` that wait for a time limit. Not a part of `build`. CI runs it on `main`. |
 
 `RemoteExplorationTest` starts with the seed 1. For other walks, set the variable `WALK_SEED` and run the test with `--rerun`.
@@ -2043,10 +2052,7 @@ declined.
 | F11 | `StartKeyRotation` loads the document one time in the call, for at most 5 seconds. For a static document, the service then checks each minute. |
 | F11 | A home network that can't reach its own public address from inside can't load its own document. Then `StartKeyRotation` fails with `FAILED_PRECONDITION`, and the description has the reason in English. |
 | F11 | `FinishKeyRotation` needs a route. Its value is `InstanceKey.nextKeyId`. Show it only while a rotation waits, with a warning: when other instances can't load the new document, all contact with them stops until they can. |
-| F12 | After the restore of a backup, `endpoints_version` can be lower than the number that the other instances know. That matters only when the endpoint in the backup is the same as in the configuration, and the instance had another one in between. Then change the endpoint two times, or rotate the key. |
 | F11 | An instance with an endpoint without a proof has the error `NO_DOCUMENT` in the list of known instances. |
-| F12 | `accept-key` and `new-identity` change the table `instance_key` and the key file. `KeyFile` writes a new key to `instance.key.next` first. During a rotation, a backup needs both files. |
-| F12 | A new identity must delete the rows `OLD` and `NEXT` in `instance_key`, so that the document has only the new key. |
 | F13 | The images have a volume at `/data/federation` and open the port 8484. The Compose file doesn't publish it, and it passes the variables `FEDERATION_*`. |
 | F13 | One process of `federation` for one database. A second process doesn't see the changes of the keys and of the rules in its memory. |
 
@@ -2111,7 +2117,6 @@ Rules of this implementation:
 |---|---|
 | F11 | The error `NO_DOCUMENT` of an instance now also means: the document has an endpoint without a proof, and the calls still work. Reachable and an error at the same time is normal. |
 | F11 | The settings must show no number and no time of a visit. The service has no such value. |
-| F12 | A visit needs no backup. `instance.endpoints_version` is a part of the database. After a restore, the instance can have a number that its friends saw already for other endpoints. The restore must increase it (D-059). |
 | F13 | `federation` has three limits for memory: 64 MiB for the pages of own users (`FEDERATION_VISIT_MEMORY_MIB`), and an eighth of the heap each for received answers and for sent pages, at most 256 MiB. With the default container of 768 MiB, that is 57 MiB each. The size of a library needs no other value. More memory only allows more pages at the same time. |
 | F13 | A reverse proxy must pass a stream without a buffer for the complete answer, and it must allow 30 seconds for a call. It must allow one HTTP/2 ping in 10 seconds during a call. |
 | F13 | `TestInternet` in the test fixtures of `services/federation` connects complete instances with TLS in one process. |
@@ -2192,7 +2197,7 @@ Rules of this implementation:
 | Check | `OK` | Other results |
 |---|---|---|
 | `DNS` | The domain and the endpoint have public addresses | `FAILED`: `NO_ADDRESS`, `FORBIDDEN_ADDRESS`, `TOO_MANY_ADDRESSES` |
-| `DOCUMENT` | It loads with HTTPS and has the own domain, the current key, the own endpoint, and a valid signature of the endpoint. During a rotation, the next key is fine too. | `FAILED`: `HTTP_STATUS`, `DOCUMENT_NOT_VALID`, `OTHER_KEY`, `OTHER_ENDPOINT`, `ENDPOINT_NOT_SIGNED`, `CERTIFICATE_EXPIRED`, `CERTIFICATE_NOT_VALID`, `TLS_FAILED`. `NOT_CHECKED`: `MODE_OFF` |
+| `DOCUMENT` | It loads with HTTPS and has the own domain, the current key, the own endpoint, and a valid signature of the endpoint. During a rotation, the next key is fine too. | `FAILED`: `HTTP_STATUS`, `DOCUMENT_NOT_VALID`, `OTHER_KEY`, `OTHER_ENDPOINT`, `ENDPOINT_NOT_SIGNED`, `CERTIFICATE_EXPIRED`, `CERTIFICATE_NOT_VALID`, `TLS_FAILED`. `NOT_CHECKED`: `MODE_OFF`. In the mode `off`, the gateway answers 404, so the check finds only a problem of the connection or of the certificate. A document of a static web server gets its normal result. |
 | `CERTIFICATE` | It is valid for the host of the endpoint | `FAILED`: `CERTIFICATE_EXPIRED`, `CERTIFICATE_NOT_VALID`, `TLS_FAILED` |
 | `HTTP2` | The endpoint selects `h2` | `FAILED`: `NO_HTTP2` |
 | `SIGNED_CALL` | `GetCapabilities` returns with a valid signature in the trailers | `FAILED`: `WRONG_SERVICE`, `REQUEST_REJECTED`, `ANSWER_NOT_SIGNED` |
@@ -2220,9 +2225,9 @@ needs.
 | For | Note |
 |---|---|
 | Web part of F11 | Show `NOT_CHECKED` and `PRIVATE_ADDRESS` never as a success. Use the reason and not the text of an error. Ask before `finishKeyRotation`: when other instances can't load the new document, all contact stops until they can. |
+| Web part of F11 | After the first start with a domain, the mode is `OFF`. Lead the administrator: backup, self-test, mode, self-test again. |
 | Web part of F11 | Show the mode next to the report. In the mode `OFF`, `SIGNED_CALL` can be `OK`, and the calls of other instances are still rejected. |
 | Web part of F11 | `StartKeyRotation` and the self-test take some seconds. A rotation can end with `CONFLICT`, and the text of the error has the reason for the administrator. |
-| F12 | The settings have no new state in the database. A backup needs nothing more. |
 | F13 | The proxy for port 8484 must set `X-Forwarded-For`, and `FEDERATION_TRUSTED_PROXIES` must have its address. Otherwise `SOURCE_ADDRESS` fails. |
 | F13 | An opt-in for the public web app needs a setting that `federation` can read. Then `WEB_APP_PRIVATE` can be `OK` with it (D-064). |
 | F13 | The container needs a DNS server that answers CAA questions. Otherwise `CAA_RECORD` is `NOT_CHECKED`. |
@@ -2237,6 +2242,92 @@ Security review 2 (F14) looks at these parts of F11:
 | `HttpsDocumentLoader.loadBytes` | It has a path as a parameter. Only the self-test calls it. |
 | `CaaRecords` | The JDK reads the answer of the DNS server. The result is one of four values. |
 | `FederationSettings.proxy` | A client in the own network can cause a false `NOT_TRUSTED` for one hour. |
+
+### F12: backup, restore, new identity, and upgrade
+
+| Part | Code |
+|---|---|
+| The commands `backup-keys`, `new-identity`, `accept-key`, `cancel-rotation`: arguments, confirmation, output, exit codes | `KeyCommands.kt` in `services/federation`. The images of `federation` and `all-in-one` have them. |
+| The changes of the key in the database and in the files | `instance/KeyRepair.kt`, `instance/StoredKeys.kt`, `instance/KeyFile.kt` |
+| The reason and the repair in the log when the key and the database don't match | `OwnKeys.problemOf` |
+| The backup and the restore of all parts | `deploy/backup.sh`, `deploy/restore.sh`. `deploy/backup-test.sh` tests both with a second Compose project. |
+| The missing database of an older instance | `deploy/postgres/init-databases.sh`, which can run again |
+| The state for the letter to existing users | `account.friends_letter` in the database of `library`, `SharingSettings.friendsLetter`, `DELETE /api/v1/library/sharing/letter` |
+
+Rules of this implementation:
+
+- **No route.** Only a person with access to the server can start `new-identity`, `accept-key`, and `cancel-rotation`. An administrator session isn't enough.
+- **`new-identity` has two steps.** The first call changes nothing and prints the ID of the current key. The second call needs this ID.
+  After the change the ID is wrong, so a repeated command changes nothing.
+- **The service must be stopped.** It has the keys in memory. The commands look for other connections of the role `federation` in Postgres and refuse when
+  they find one.
+- **The domain is an argument.** It must be equal to `FEDERATION_DOMAIN` and to the domain in the database.
+- **A new identity has one row in `instance_key`.** The document then has no older key.
+- **`accept-key` looks for a proof first.** A proof is a chain of valid signatures that starts at the current key of the database: the row `NEXT` in
+  the own database, or the published document. A document without the key of the database is no proof, because everybody who controls the web host can
+  write it. A row `NEXT` without a valid signature is no proof either. Without a proof, the command needs the ID of the key as a confirmation, and
+  the document has only this key. The output says that each user of another instance decides (P-053).
+- **`accept-key` is only for the own key.** For the new key of another instance, each user decides with `ConfirmNewLock` (P-053). No administrator
+  can decide for the users.
+- **A replaced key never comes back.** The table `replaced_key` has each key that a rotation, `new-identity`, or `accept-key` replaced, also the
+  next key of a rotation that `new-identity` ended. `accept-key` refuses these keys, and the message at the start doesn't recommend it for them.
+- **`cancel-rotation` ends a waiting rotation when only its next key is lost.** The next key isn't a replaced key after it: when a static web server
+  showed it to the friends, and somebody finds its file, `accept-key` still works.
+- **The exit code 0 means that the service starts.** `accept-key` fails when the next key of a waiting rotation is lost.
+- **No command and no rotation deletes a key.** A command copies `instance.key` to a new name first. Each new key moves an existing
+  `instance.key.next` to `instance.key.next.replaced-1`. A rotation writes a warning about it, because friends can know the key.
+- **A restore deletes all invite links.** A backup can have links that a user revoked or that somebody used later. `deploy/restore.sh` empties
+  `friend_invite`, and the users make new links.
+- **`backup-keys` never changes the database.** It runs no migration, because the service of an older version can run.
+- **`FederationSettings.ownKeyRejected`** is true when the last error of each known instance is `NO_VALID_SIGNATURE`. Then the own key can be a
+  replaced one, for example after the restore of an old backup. A successful call to one instance ends it.
+- **A stop at any time loses nothing.** The order is: copies, `instance.key.next`, one transaction, then the move of the file. After a stop, the
+  service starts, or the same command works again.
+- **After both commands, the first call to each friend is due at once.** So the other instances load the document at the start and not after
+  24 hours.
+- **The number of the endpoints is at least the time of the last start (D-059).** So after a restore it is higher than each earlier number. The
+  document shows this time to everybody.
+- **A backup doesn't confirm itself.** `backup-keys` and `deploy/backup.sh` leave `instance_key.is_saved` as it is. The administrator confirms the
+  backup with `PUT /admin/federation/key/backup`. After a rotation and after both commands, the value is false.
+- **An update alone changes nothing for others.** Without a domain, the instance has no key, no port 8484, and the mode `OFF`. The first
+  start with a domain creates the key, and the mode stays `OFF` until the administrator changes it. `FEDERATION_MODE` can set another first mode.
+- **`deploy/backup.sh` starts the services again on each way out:** after an error, a signal, and a closed SSH session, also with `dash`. The last line
+  says if the backup is complete. It starts the containers that ran before by their ID, so a missing image of a new service changes nothing.
+- **The letter:** the migration V6 of `library` sets `friends_letter` for all accounts that exist. A new account never gets it. The removal doesn't change
+  the sharing counter.
+
+| Case | Test |
+|---|---|
+| Each combination of a database and key files, each refusal of a command, no private key in a log or in the output | `RestoreTest` |
+| Two instances: a new identity, an old endpoint, an ended friendship, a replaced key, `accept-key` | `RestoredFriendsTest` |
+| A cancellation before each step, and a failed write | `CanceledCallTest` |
+| The upgrade of the databases of milestone 1, and the mode after the first start with a domain | `UpgradeTest` in `services/all-in-one` |
+| The answers of port 8484 and the self-test in the mode `OFF` | `SelfTestTest` |
+| The upgrade without an image of `federation`, a stopped backup, a restore | `deploy/backup-test.sh`, in the CI |
+| The letter | `SharingMigrationTest`, `SharingRoutesTest` |
+
+| For | Note |
+|---|---|
+| Web app | Show the letter when `friendsLetter` is true: friends exist now, what they see, and where the switches are. Call `removeFriendsLetter()` when the user puts it away. The in-memory gateway has no such account. |
+| Web app | Until `backupConfirmed` is true, show the warning about the backup. While `rotationWaits` is true, a backup needs two files. `deploy/backup.sh` saves both. |
+| Web app | While `ownKeyRejected` is true, show a clear hint: the friends reject the key of this instance, see "After a restore" in the guide. Don't start a rotation from this hint. |
+| Web app | The settings can't start `new-identity`. Show the name of the guide. |
+| F13 | The commands need the variables `FEDERATION_DB_*`, `FEDERATION_DOMAIN`, and `FEDERATION_KEY_FILE`, and the volume of the key. A new Compose file must have them too. |
+| F13 | The scripts use `deploy/compose.yaml` and the names of its services. |
+
+Security review 2 (F14) looks at these parts of F12:
+
+| Part | Question |
+|---|---|
+| `KeyRepair.acceptKey` | Can somebody who controls the published document make the instance accept a key? The key must be in the own file, and the key of the database must have signed the way to it. |
+| `KeyRepair.cancelRotation` | The command can't know if a static web server showed the next key. Is the warning enough? |
+| `StoredKeys.endForGood`, table `replaced_key` | Does each way that replaces a key write it? A database from an old backup doesn't know the later keys. |
+| The mode `OFF` with a domain | Does port 8484 show more than the general answers? The self-test announces one call. |
+| `requireStoppedService` | A service that starts between the check and the change has the old key in memory. Is the check enough? |
+| `KeyFile.keepCopies`, `KeyFile.writeBackup` | The mode of the files is 0600. Old private keys stay in the volume until the administrator deletes them. |
+| `OwnKeys.saveEndpoint` | The document shows the time of the last start. |
+| `deploy/backup.sh` | The backup isn't encrypted. It has the private key and the hashes of the passwords. |
+| `InstanceKey.load` without a public key | It gives the private key to the generator of the JDK as its random bytes. |
 
 ### F6: the gateway and the HTTP client
 
@@ -2399,7 +2490,7 @@ The suites in `shared/client-testing` are the specification for F3, F4, F6, and 
 |---|---|
 | F7 | Compare the titles also after an import with a source key. |
 | F11 | The self-test has its own result for split DNS. |
-| F12 | A restored database can bring back an ended friendship. The guide says it. It can also bring back a revoked invite link until its expiry, and make a used link open again. |
+| F13 | [F12](#f12-backup-restore-new-identity-and-upgrade) has the notes for the deployment and for the web app. |
 
 ## References
 

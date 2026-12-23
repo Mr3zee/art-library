@@ -16,6 +16,7 @@ dependencies {
     testImplementation(testFixtures(projects.services.common))
     testImplementation(testFixtures(projects.services.catalog))
     testImplementation(testFixtures(projects.services.federation))
+    testImplementation(libs.flyway.core)
     testImplementation(projects.shared.clientTesting)
     testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.opentelemetry.sdk.testing)

@@ -122,6 +122,7 @@ class FederationAdminRoutesTest {
                 )
                 endpoint = "books.a.example:443"
                 endpointsVersion = 7
+                ownKeyRejected = true
             }
         }
 
@@ -171,6 +172,7 @@ class FederationAdminRoutesTest {
         ),
         endpoint = "books.a.example:443",
         endpointsVersion = 7,
+        ownKeyRejected = true,
         proxy = ProxyState.NO_PROBLEM,
     )
 

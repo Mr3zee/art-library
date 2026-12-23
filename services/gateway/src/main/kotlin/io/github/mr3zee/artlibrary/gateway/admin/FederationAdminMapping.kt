@@ -37,6 +37,7 @@ internal fun InstanceSettings.toApi(proxy: ProxyState) = FederationSettings(
     knownInstances = knownInstances.map { it.toApi() },
     endpoint = endpoint.takeIf { presence.hasEndpoint },
     endpointsVersion = endpointsVersion.takeIf { presence.hasEndpointsVersion },
+    ownKeyRejected = ownKeyRejected,
     proxy = proxy,
 )
 

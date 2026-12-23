@@ -189,6 +189,9 @@ internal class MemorySharingApi(
         settings(session)
     }
 
+    /** All accounts of this gateway are new, so none has the letter. */
+    override suspend fun removeFriendsLetter(): SharingSettings = getSharing()
+
     override suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange = call {
         val session = state.session()
         val item = session.library.items.find { it.id == itemId } ?: notFound("This book isn't in your library.")

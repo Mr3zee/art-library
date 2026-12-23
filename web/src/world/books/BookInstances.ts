@@ -136,7 +136,7 @@ export class BookInstances {
     const { book, area } = actor.place
     // The furniture cuts only the books on its boards, and the ones that come from a hidden board or go there.
     const isCut = actor.mode === 'flight' && actor.isCut
-    const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && !actor.isLeaving && actor.pose.z < 20)
+    const isOnBoard = actor.mode === 'shelf' || (actor.mode === 'flight' && (!actor.isLeaving || actor.isInGap) && actor.pose.z < 20)
     const number = isCut ? AREAS.indexOf(area) + CUT : actor.isInDrawer ? DRAWER : isOnBoard ? AREAS.indexOf(area) : FREE
     const variation = book.variation / 10_000
     this.cases[actor.binding].traits.setXYZW(actor.index, variation, wearOf(book), isGilded(book) ? 1 : 0, number + (actor.hasFocus ? FOCUS : 0))
@@ -190,9 +190,11 @@ export class BookInstances {
   }
 
   /** The matrix and the size of the cover that the graphics card draws. */
-  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number] } {
-    const { sizes } = this.cases[actor.binding]
+  drawnOf(actor: Actor): { matrix: number[]; size: [number, number, number]; cut: number } {
+    const { sizes, traits } = this.cases[actor.binding]
     return {
+      // The number of the area that cuts the book, or `FREE`.
+      cut: traits.getW(actor.index) & 3,
       matrix: Array.from(this.matricesOf(actor).slice(actor.index * 16, actor.index * 16 + 16)),
       size: [sizes.getX(actor.index), sizes.getY(actor.index), sizes.getZ(actor.index)],
     }

@@ -5,9 +5,9 @@ import { gateway } from '../gateway.ts'
 import type { Area } from './books/Actor.ts'
 import { placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
+import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import type { Engine } from './Engine.ts'
 import { boxFrom, depthOfOverlap } from './testBoxes.ts'
-import { findCrossings } from './testSolids.ts'
 
 /** A rectangle on the screen in CSS pixels. */
 export interface ScreenBox {
@@ -63,7 +63,18 @@ function createProbe(engine: Engine) {
     return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) }
   }
   const { info } = engine.renderer
+  let collisions: CollisionCheck | null = null
   return {
+    /** Looks for things that pass through each other in each frame until `stopCollisions`. */
+    watchCollisions() {
+      collisions?.stop()
+      collisions = new CollisionCheck(engine)
+    },
+    stopCollisions(): CollisionReport | null {
+      const report = collisions?.stop() ?? null
+      collisions = null
+      return report
+    },
     engine,
     /** The number of the frames since the start. */
     get frames() {
@@ -129,10 +140,6 @@ function createProbe(engine: Engine) {
         }
       })
       return problems
-    },
-    /** The solid things that moving books are inside of now. @param drawer the drawer that the books come from */
-    findCrossings(itemIds: readonly string[], drawer: number): string[] {
-      return findCrossings(engine, new Set(itemIds), drawer)
     },
     /** The number of the board of each book in the library, for a comparison after a motion. */
     get boards(): Map<string, number> {

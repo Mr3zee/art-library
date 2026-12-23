@@ -15,6 +15,7 @@ import java.nio.file.attribute.FileAttribute
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.absolute
 import kotlin.io.path.exists
+import kotlin.io.path.listDirectoryEntries
 
 /** The key of the instance isn't usable. The all-in-one launcher starts the other services without `federation`. */
 class InstanceKeyException(message: String, cause: Throwable? = null) : StartupException(message, cause)
@@ -34,27 +35,76 @@ internal class KeyFile(path: Path) {
 
     fun readNext(publicKey: InstancePublicKey): InstanceKey? = read(next, publicKey)
 
-    private fun read(file: Path, publicKey: InstancePublicKey): InstanceKey? = access("read") {
+    private fun read(file: Path, publicKey: InstancePublicKey): InstanceKey? = bytes(file)?.let { InstanceKey.load(it, publicKey) }
+
+    /** Returns the key in the file, whatever the database expects. `null` when the file is missing or has no valid key. */
+    fun readAny(): InstanceKey? = bytes(path)?.let { InstanceKey.load(it) }
+
+    fun readAnyNext(): InstanceKey? = bytes(next)?.let { InstanceKey.load(it) }
+
+    private fun bytes(file: Path): ByteArray? = access("read") {
         try {
-            InstanceKey.load(Files.readAllBytes(file), publicKey)
+            Files.readAllBytes(file)
         } catch (_: NoSuchFileException) {
             null
         }
     }
 
-    fun writeNext(key: InstanceKey) = access("write") {
+    /** `name.replaced-1`, `name.replaced-2`, and so on. The first name without a file is the last one. */
+    private fun copyNames(file: Path): Sequence<Path> = generateSequence(1) { it + 1 }.map { file.resolveSibling("${file.fileName}.replaced-$it") }
+
+    /** The administrator can delete some of the copies, so the numbers can have gaps. */
+    private fun copies(): List<Path> = access("read") {
+        if (path.parent.exists()) path.parent.listDirectoryEntries("${path.fileName}*.replaced-*").sorted() else emptyList()
+    }
+
+    /** Finds the copy that a repair or a rotation made of the file with [publicKey]. */
+    fun findCopy(publicKey: InstancePublicKey): Path? = copies().find { read(it, publicKey) != null }
+
+    /** Copies the first file to a new name in the same directory, so a repair destroys no key. Returns the copy, also when it exists already. */
+    fun keepCopy(): Path? = bytes(path)?.let { content ->
+        copies().find { content.contentEquals(bytes(it)) } ?: access("write") { copyNames(path).first { !it.exists() }.also { create(it, content) } }
+    }
+
+    /** Moves the second file to a new name. It can have the only copy of a key that other instances know. Returns `null` without a file. */
+    private fun moveNextAside(): Path? {
+        if (!next.exists()) return null
+        // Without REPLACE_EXISTING, the move never destroys another file.
+        return copyNames(next).first { !it.exists() }.also { Files.move(next, it) }
+    }
+
+    /**
+     * Writes the keys to another directory, with the names that a restore needs.
+     *
+     * @throws InstanceKeyException when the directory already has such a file. It can be the only copy of another key.
+     */
+    fun writeBackup(directory: Path, current: InstanceKey, next: InstanceKey?): List<Path> = access("write", directory) {
+        Files.createDirectories(directory)
+        val files = listOfNotNull(next?.let { this.next to it }, path to current).map { (file, key) -> directory.resolve(file.fileName) to key }
+        // Also without a next key: an old file would later look like a part of this backup.
+        listOf(path, this.next).map { directory.resolve(it.fileName) }.find { it.exists() }?.let {
+            throw InstanceKeyException("The file $it exists already. Use an empty directory for each backup.")
+        }
+        files.map { (file, key) -> file.also { create(it, key.toPkcs8()) } }
+    }
+
+    /** Returns the new name of the file that was there before. */
+    fun writeNext(key: InstanceKey): Path? = access("write") {
         Files.createDirectories(path.parent)
-        Files.deleteIfExists(next)
+        moveNextAside().also { create(next, key.toPkcs8()) }
+    }
+
+    private fun create(file: Path, bytes: ByteArray) {
         val isPosix = "posix" in path.fileSystem.supportedFileAttributeViews()
         val attributes: Array<FileAttribute<*>> =
             if (isPosix) arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))) else emptyArray()
-        FileChannel.open(next, setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), *attributes).use { channel ->
-            val content = ByteBuffer.wrap(key.toPkcs8())
+        FileChannel.open(file, setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), *attributes).use { channel ->
+            val content = ByteBuffer.wrap(bytes)
             while (content.hasRemaining()) channel.write(content)
             channel.force(true)
         }
         // The name of the new file must survive a power failure too, because the database gets the public key next.
-        if (isPosix) FileChannel.open(path.parent, StandardOpenOption.READ).use { it.force(true) }
+        if (isPosix) FileChannel.open(file.parent, StandardOpenOption.READ).use { it.force(true) }
     }
 
     /** Replaces the key with the next one. */
@@ -63,9 +113,9 @@ internal class KeyFile(path: Path) {
         Unit
     }
 
-    private fun <T> access(action: String, block: () -> T): T = try {
+    private fun <T> access(action: String, target: Path = path, block: () -> T): T = try {
         block()
     } catch (e: IOException) {
-        throw InstanceKeyException("Can't $action the instance key in $path: $e. Check FEDERATION_KEY_FILE and its directory.", e)
+        throw InstanceKeyException("Can't $action the instance key in $target: $e. Check the directory and its owner.", e)
     }
 }

@@ -6,18 +6,18 @@ const DRAWER = 2
 
 interface Flight {
   frames: number
-  problems: Record<string, number>
   /** The way of the drawer in millimeters, at the first and at the last frame in which a book is lower than its edge. */
   least: number
 }
 
 const drawer = (page: Page) => page.locator(`[data-object="drawer-${String(DRAWER)}"]`)
 
-/** Looks at each frame at the books that weren't in the library before: what they go through, and how far the drawer is out. */
+/** Looks for contacts in each frame, and for how far the drawer is out while a new book is in it. */
 async function watch(page: Page) {
   await page.evaluate((index) => {
     const known = ((window as unknown as { known?: Set<string> }).known ??= new Set(window.room.boards.keys()))
-    const flight: Flight = { frames: 0, problems: {}, least: Infinity }
+    const flight: Flight = { frames: 0, least: Infinity }
+    window.room.watchCollisions()
     Object.assign(window, { flight })
     let last = -1
     const look = () => {
@@ -28,10 +28,6 @@ async function watch(page: Page) {
       const fresh = window.room.books.filter(({ itemId, mode }) => !known.has(itemId) && mode !== 'shelf')
       if (fresh.length === 0) return
       flight.frames++
-      for (const problem of window.room.findCrossings(fresh.map(({ itemId }) => itemId), index)) {
-        const kind = problem.replace(/[\d.]+ mm /, '')
-        flight.problems[kind] = (flight.problems[kind] ?? 0) + 1
-      }
       const { drawers } = window.room.engine.objects
       const { top } = drawers.spaceOf(index)
       const { slides } = drawers as unknown as { slides: { value: number }[] }
@@ -39,7 +35,12 @@ async function watch(page: Page) {
     }
     requestAnimationFrame(look)
   }, DRAWER)
-  return () => page.evaluate(() => (window as unknown as { flight: Flight }).flight)
+  return () =>
+    page.evaluate(() => {
+      const report = window.room.stopCollisions()
+      const contacts = report?.collisions.map(({ first, second, depth, samples, at, phases, place }) => `${first} | ${second}: ${depth.toFixed(1)} mm, ${String(samples)} samples at ${at.toFixed(2)} s (${phases}) near ${place.join()}`)
+      return { ...(window as unknown as { flight: Flight }).flight, contacts }
+    })
 }
 
 async function findMatilda(page: Page) {
@@ -60,8 +61,8 @@ const ENOUGH = 20
 /** The drawer is open completely at 86 mm. */
 const OPEN = 70
 
-for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['Shelf 3', 2000]] as const) {
-  test(`a new book for ${target} goes through nothing, and its way back into the open drawer too`, async ({ page }) => {
+for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['cart', 2000], ['Shelf 3', 2000]] as const) {
+  test(`a new book for ${target} with ${String(books)} more books goes through nothing, and its way back into the open drawer too`, async ({ page }) => {
     await open(page, books)
     await findMatilda(page)
     const there = await watch(page)
@@ -74,7 +75,7 @@ for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['Shelf 3', 200
     await rest(page)
     const out = await there()
     expect(out.frames).toBeGreaterThan(ENOUGH)
-    expect(out.problems).toEqual({})
+    expect(out.contacts).toEqual([])
     expect(out.least).toBeGreaterThan(OPEN)
     await expect(drawer(page)).toHaveAttribute('aria-expanded', 'false')
 
@@ -84,7 +85,7 @@ for (const [target, books] of [['cart', 0], ['Other worlds', 0], ['Shelf 3', 200
     await rest(page)
     const home = await back()
     expect(home.frames).toBeGreaterThan(ENOUGH)
-    expect(home.problems).toEqual({})
+    expect(home.contacts).toEqual([])
     expect(home.least).toBeGreaterThan(OPEN)
     await expect(drawer(page)).toHaveAttribute('aria-expanded', 'false')
   })
@@ -101,13 +102,13 @@ test('Control Z takes a new book back into the open drawer', async ({ page }) =>
   await page.keyboard.press('Control+z')
   await expectGone(page)
   await rest(page)
-  const { frames, least, problems } = await back()
+  const { frames, least, contacts } = await back()
   expect(frames).toBeGreaterThan(ENOUGH)
   expect(least).toBeGreaterThan(OPEN)
-  expect(problems).toEqual({})
+  expect(contacts).toEqual([])
 })
 
-test('the stacks of a list go through nothing on their way to the cart and back', async ({ page }) => {
+test('the books of a list go through nothing on their way to the cart and back', async ({ page }) => {
   await open(page)
   await press(page, `drawer-${String(DRAWER)}`)
   await page.getByRole('button', { name: /a list/i }).first().click()
@@ -115,12 +116,12 @@ test('the stacks of a list go through nothing on their way to the cart and back'
   const there = await watch(page)
   await choice(page, /on the (wishlist )?cart/i).click()
   await expect(slip(page)).toContainText('40 new books', { timeout: 60_000 })
-  expect((await there()).problems).toEqual({})
+  expect((await there()).contacts).toEqual([])
   const back = await watch(page)
   await slip(page).getByRole('button', { name: 'Take the list back' }).click()
   await expectGone(page)
   await rest(page)
-  const { frames, problems } = await back()
+  const { frames, contacts } = await back()
   expect(frames).toBeGreaterThan(ENOUGH)
-  expect(problems).toEqual({})
+  expect(contacts).toEqual([])
 })

@@ -355,7 +355,7 @@ export class PointerControl {
       this.driveAtEdge(0)
       return
     }
-    const near = this.engine.pointAt(x, y, 70)
+    const near = this.engine.pointAt(x, y, this.engine.field.handDepth)
     this.engine.field.carry(near.x + press.gripX, near.y + press.gripY)
     const point = this.pointAt(0)
     const hit = this.engine.locate(point.x + press.gripX + press.half, point.y)

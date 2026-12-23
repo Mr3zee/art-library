@@ -25,7 +25,8 @@ import kotlin.time.Duration.Companion.seconds
  * @property catalogAddress `host:port` of the catalog service
  * @property domain the domain of this instance, or `null` for an instance without contact to other ones. The database
  *   keeps the first domain, and the service doesn't start with another one.
- * @property firstMode the mode for the first start with a domain. Later, the mode is in the database.
+ * @property firstMode the mode for the first start with a domain. Later, the mode is in the database. By default, the domain only prepares the
+ *   instance, and the administrator turns the contact on.
  * @property visitMemoryMib the memory in MiB for the pages of all visits together. One page starts with 8 MiB.
  * @property visitMaxWait the longest time that a visit waits for its memory. It has no environment variable.
  * @property publicEndpoint the address of the interface for other instances in the document. `null`: port 443 of [domain].
@@ -42,7 +43,7 @@ data class FederationConfig(
     val libraryAddress: String = "$LOOPBACK:8482",
     val catalogAddress: String = "$LOOPBACK:8481",
     val domain: String? = null,
-    val firstMode: FederationMode = FederationMode.OPEN,
+    val firstMode: FederationMode = FederationMode.OFF,
     val visitMemoryMib: Int = 64,
     val visitMaxWait: Duration = 10.seconds,
     val publicEndpoint: PublicEndpoint? = null,
