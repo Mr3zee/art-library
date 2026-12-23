@@ -204,6 +204,26 @@ class SharingServiceTest {
         assertEquals(1, versions())
     }
 
+    /** The bytes for a friend don't show that a read has no date. */
+    @Test
+    fun aMissingDateIsTheSameAsAHiddenDate() = test {
+        val item = add(review = "Good")
+        val read = calls.addRead(item, content("2025", ratingQuarters = 32)).readId
+        suspend fun visits() = listOf("2025", "2026-01", null).map { date ->
+            calls.updateRead(read, content(date, 32))
+            checkFilter()
+            val visit = sharing.visit()
+            visit.version to visit.library.itemBytes.toList()
+        }
+        assertEquals(3, visits().map { it.first }.distinct().size)
+        assertEquals(3, visits().map { it.second }.distinct().size)
+
+        sharing.setSwitches(switches(dates = false))
+        // The order of the reads stays visible, so this read has to be alone.
+        calls.deleteRead(calls.get().items.single().reads.last { it.id != read }.id)
+        assertEquals(1, visits().distinct().size)
+    }
+
     @Test
     fun showsTheNewDisplayName() = test {
         val version = sharing.visit().version
@@ -437,6 +457,7 @@ class SharingServiceTest {
                 { settings() },
                 { setSwitches(switches()) },
                 { setHidden("x") },
+                { removeLetter() },
                 { outline() },
                 { items() },
                 { counter() },

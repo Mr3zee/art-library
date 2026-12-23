@@ -26,6 +26,19 @@ class InstanceKeysTest {
         return bytes
     }
 
+    /** Test 2 of RFC 8032, section 7.1. */
+    @Test
+    fun findsThePublicKeyOfAFile() {
+        val file = ("302e020100300506032b657004220420" + "4ccd089b28ff96da9db6c346ec114e0f5b8a319f35aba624da8cf6ed4fb8a6fb").hexToByteArray()
+        val key = assertNotNull(InstanceKey.load(file))
+        assertEquals("3d4017c3e843895a92b70aa74d1b7ebc9c982ccf2ec4968cc0cd55f12af4660c", key.publicKey.toByteArray().toHexString())
+        repeat(20) {
+            val new = InstanceKey.generate()
+            assertEquals(new.publicKey, InstanceKey.load(new.toPkcs8())?.publicKey)
+        }
+        for (wrong in listOf(ByteArray(0), file.copyOf(40), "text".encodeToByteArray())) assertNull(InstanceKey.load(wrong))
+    }
+
     @Test
     fun agreesWithAnotherImplementation() = repeat(20) {
         val key = InstanceKey.generate()

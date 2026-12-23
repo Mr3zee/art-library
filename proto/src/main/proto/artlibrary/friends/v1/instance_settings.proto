@@ -111,6 +111,9 @@ message InstanceSettings {
   optional string endpoint = 6;
   // The number of the endpoint in the document (T-100). It only rises. Absent without a domain.
   optional int64 endpoints_version = 7;
+  // Each known instance has the last error NO_VALID_SIGNATURE. The own key can be one that this instance replaced already, for example after
+  // the restore of an old backup. False without a known instance.
+  bool own_key_rejected = 8;
 }
 
 enum FederationMode {
@@ -328,7 +331,8 @@ enum SelfTestReason {
   SELF_TEST_REASON_TIMEOUT = 5;
   // The check needs the address, and DNS has none that it can use.
   SELF_TEST_REASON_DNS_NOT_OK = 6;
-  // In the mode OFF, the instance has no public document.
+  // In the mode OFF, the instance has no public document. The host answers with HTTPS, and nobody can check the content before the mode
+  // changes. A document of a static web server gets its normal result.
   SELF_TEST_REASON_MODE_OFF = 7;
   // The status isn't 200, for example for a redirect.
   SELF_TEST_REASON_HTTP_STATUS = 8;

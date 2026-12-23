@@ -139,7 +139,8 @@ class ModelExplorationTest {
         }
         val isSeen = message.id in seen || records.all.any { it.matches(message.id) }
         val recipient = Recipient(
-            USERS[index].id, records, isBlocking, isSeen, message.hasInvite && hasInvite, friends = 0, waiting = 0, waitingOfOwner = 0,
+            USERS[index].id, records, isBlocking, isSeen, message.hasInvite && hasInvite, hasUnconfirmedLink = false,
+            friends = 0, waiting = 0, waitingOfOwner = 0,
         )
         val received = recipient.receive(FriendRequest(message.id, ADDRESSES[1 - index], "x", senderId = null, KEY, NOW))
         val next = rest.store(received.rows)

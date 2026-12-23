@@ -137,6 +137,17 @@ class GatewayHttpTest {
     }
 
     @Test
+    fun givesTheCopyOfACoverMoreTime() = runTest {
+        val engine = MockEngine {
+            delay(100.milliseconds)
+            respond("", HttpStatusCode.NoContent)
+        }
+        val http = GatewayHttp("http://gateway", engine, timeout = 20.milliseconds, uploadTimeout = 60.seconds)
+        http.copyCover<Unit>("copy")
+        assertFailsWith<GatewayException> { http.post<Unit>("copy") }
+    }
+
+    @Test
     fun givesVisitMoreTime() = runTest {
         val engine = MockEngine {
             delay(100.milliseconds)
@@ -241,10 +252,13 @@ class GatewayHttpTest {
     fun sendsRequestsForFriendsAndVisits() = runTest {
         val engine = MockEngine { request ->
             val body = when {
-                request.url.encodedPath.endsWith("/invites") -> """{"link":"l","expiresAt":"2026-12-22T10:00:00Z"}"""
+                request.url.encodedPath.endsWith("/invites") -> """{"id":"i","link":"l","expiresAt":"2026-12-22T10:00:00Z"}"""
                 request.url.encodedPath.endsWith("/library") -> """{"version":"v"}"""
+                request.url.encodedPath.endsWith("/copy") ->
+                    """{"key":"k","coverUrl":"u","width":1,"height":1,"dominantColors":["#112233"]}"""
+
                 request.url.encodedPath.endsWith("/hidden") -> """{"revision":1}"""
-                request.url.encodedPath.endsWith("/sharing") ->
+                request.url.encodedPath.endsWith("/sharing") || request.url.encodedPath.endsWith("/letter") ->
                     """{"switches":{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true},"reviewed":true,"reviewCount":0}"""
 
                 else -> """{"ownAddress":"ann","otherInstancesAllowed":false}"""
@@ -263,6 +277,7 @@ class GatewayHttpTest {
             removeFriend("a/b")
             confirmNewLock("a/b", "k")
             createInvite()
+            revokeInvite("a/b")
             addBlock(BlockTarget.Address("kim"))
             addBlock(BlockTarget.Domain("b.example"))
             removeBlock("a/b")
@@ -270,9 +285,11 @@ class GatewayHttpTest {
         gateway.visits.visit("a/b")
         gateway.visits.visit("f", "v+/=")
         gateway.visits.nextPage("a/b", "p+/=")
+        gateway.visits.copyCover("a/b", "c/d")
         gateway.sharing.getSharing()
         gateway.sharing.setSwitches(SharingSwitches.DEFAULT)
         gateway.sharing.setHidden("a/b", true)
+        gateway.sharing.removeFriendsLetter()
 
         val start = "http://gateway/api/v1/"
         assertEquals(
@@ -281,13 +298,14 @@ class GatewayHttpTest {
                 """POST friends/requests {"address":"kim","invite":{"code":"c","keyId":"k"}}""", "DELETE friends/requests/a%2Fb ",
                 "POST friends/letters/a%2Fb/accept {}", """POST friends/letters/l/accept {"confirmedKeyId":"k"}""",
                 "POST friends/letters/a%2Fb/decline ", "DELETE friends/a%2Fb ",
-                """PUT friends/a%2Fb/lock {"confirmedKeyId":"k"}""", "POST friends/invites ",
+                """PUT friends/a%2Fb/lock {"confirmedKeyId":"k"}""", "POST friends/invites ", "DELETE friends/invites/a%2Fb ",
                 """POST friends/blocks {"target":{"type":"ADDRESS","address":"kim"}}""",
                 """POST friends/blocks {"target":{"type":"DOMAIN","domain":"b.example"}}""", "DELETE friends/blocks/a%2Fb ",
                 "GET friends/a%2Fb/library ", "GET friends/f/library?version=v%2B%2F%3D ",
-                "GET friends/a%2Fb/library?page=p%2B%2F%3D ", "GET library/sharing ",
+                "GET friends/a%2Fb/library?page=p%2B%2F%3D ", "POST friends/a%2Fb/items/c%2Fd/cover/copy ",
+                "GET library/sharing ",
                 """PUT library/sharing {"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true}""",
-                """PUT library/items/a%2Fb/hidden {"hidden":true}""",
+                """PUT library/items/a%2Fb/hidden {"hidden":true}""", "DELETE library/sharing/letter ",
             ),
             engine.requestHistory.map {
                 "${it.method.value} ${it.url.toString().removePrefix(start)} ${it.body.toByteArray().decodeToString()}"

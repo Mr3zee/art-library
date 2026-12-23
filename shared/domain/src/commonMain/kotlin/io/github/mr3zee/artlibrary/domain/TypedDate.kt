@@ -16,17 +16,20 @@ private val DAY_WORD = Regex("([0-9]{1,2})(?:st|nd|rd|th)?")
 private val WRONG_FORMAT =
     Validation.Invalid(ValidationError.WRONG_FORMAT, "Write a date like 2015, March 2015, or 14 March 2015.")
 
+/** The order of the day and the month in a date such as `3/4/2015`. The UI gets it from the locale of the user. */
+enum class DateOrder { DAY_FIRST, MONTH_FIRST }
+
 /**
- * Reads a date as a person types it. The year always has 4 digits. The rules don't depend on the language of the device:
+ * Reads a date as a person types it. The year always has 4 digits. Only one rule depends on the [order] of the locale:
  *
  * - `2015`, `2015-03`, `2015-03-14`: year first, with `-`, `/`, or `.`, and with or without leading zeros.
  * - `3/2015`, `03.2015`: month and year.
  * - `14.03.2015`: with dots, the day is always first.
- * - `14/3/2015`, `3/14/2015`: with `/` or `-`, the number above 12 is the day. When both numbers can be the month, the
- *   date has two meanings, and the result is an error.
+ * - `14/3/2015`, `3/14/2015`: with `/` or `-`, the number above 12 is the day.
+ * - `3/4/2015`, `3-4-2015`: when both numbers can be the month, the [order] decides.
  * - `March 2015`, `14 Mar 2015`, `14th of March 2015`, `March 14th, 2015`: an English month name with 3 or more letters, in any order.
  */
-fun parseTypedDate(text: String): Validation<PartialDate> {
+fun parseTypedDate(text: String, order: DateOrder): Validation<PartialDate> {
     val clean = text.withPlainSpaces().trim().lowercase().replace('\u2013', '-').replace(SPACE_AROUND_SEPARATOR, "$1")
     if (clean.isEmpty()) return Validation.Invalid(ValidationError.TOO_SHORT, "Write a date.")
 
@@ -40,18 +43,11 @@ fun parseTypedDate(text: String): Validation<PartialDate> {
     }
     YEAR_LAST.matchEntire(clean)?.let { match ->
         val (first, separator, second, year) = match.destructured
-        return parseYearLast(first.toInt(), separator, second.toInt(), year.toInt())
+        val isDayFirst = separator == "." || first.toInt() > 12 || order == DateOrder.DAY_FIRST && second.toInt() <= 12
+        val (day, month) = if (isDayFirst) first to second else second to first
+        return PartialDate.of(year.toInt(), month.toInt(), day.toInt())
     }
     return parseWords(clean.split(WORD_SEPARATOR).filter { it.isNotEmpty() && it != "of" })
-}
-
-private fun parseYearLast(first: Int, separator: String, second: Int, year: Int): Validation<PartialDate> = when {
-    separator == "." || first > 12 || first == second || first == 0 || second == 0 -> PartialDate.of(year, month = second, day = first)
-    second > 12 -> PartialDate.of(year, month = first, day = second)
-    else -> Validation.Invalid(
-        ValidationError.WRONG_FORMAT,
-        "This date has two meanings. Write the month as a word, for example $first ${monthNames[second - 1]} $year.",
-    )
 }
 
 private fun parseWords(words: List<String>): Validation<PartialDate> {

@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
+import io.github.mr3zee.artlibrary.library.v1.presence
 import java.security.MessageDigest
 import kotlin.random.Random
 import kotlin.test.Test
@@ -73,6 +74,30 @@ class SharedLibraryPropertyTest {
             assertEquals(withHidden.outline.hash(), withHidden.version, "seed $seed")
         }
         assertTrue(hiddenItems > 50, "$hiddenItems")
+    }
+
+    /** The order of the reads comes from the hidden dates, so this test changes only the reads that are alone. */
+    @Test
+    fun answerWithoutDatesDoesNotShowAMissingDate() = runBlocking {
+        var changed = 0
+        for (seed in 1..10) with(owner("dates", seed)) {
+            repeat(60) { actions.act() }
+            sharing.setSwitches(switches(dates = false))
+            val before = sharing.visit()
+            for (item in calls.get().itemsInOrder().filter { it.reads.size == 1 }) {
+                val content = item.reads.single().content
+                calls.updateRead(item.reads.single().id, content(
+                    date = if (content.presence.hasDate) null else "2022",
+                    ratingQuarters = if (content.presence.hasRatingQuarters) content.ratingQuarters else null,
+                    review = if (content.presence.hasReview) content.review else null,
+                ))
+                changed++
+            }
+            val after = sharing.visit()
+            assertEquals(before.library.itemBytes, after.library.itemBytes, "seed $seed")
+            assertEquals(before.version, after.version, "seed $seed")
+        }
+        assertTrue(changed > 10, "$changed")
     }
 
     @Test

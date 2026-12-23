@@ -25,7 +25,7 @@ class BrowserProtectionTest {
     fun findsAllRoutes() {
         // The number of rows in the HTTP tables of `docs/architecture.md`, the document of the instance, and the two health
         // routes.
-        assertEquals(64, routes.size, routes.joinToString("\n"))
+        assertEquals(67, routes.size, routes.joinToString("\n"))
         assertEquals(emptySet(), open - routes.toSet())
     }
 

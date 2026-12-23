@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.federation.remote
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.common.cleanName
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
@@ -271,7 +272,10 @@ internal class ReceivedMessages(
         val isBlocking = FriendStore.isBlocked(accountId, from)
         // Both users agreed already when the own user sent a request. During a pause, the agreement gives no access (P-052).
         val key = message.currentKey()
-        val hasSent = records.main?.state == FriendshipState.SENT && records.main.key == key
+        val keys = PeerStore.get(message.pair.domain)?.keys
+        val linkKeyId = Outbox.linkKeyId(records.main?.id)
+        val hasUnconfirmedLink = linkKeyId != null && keys?.confirms(key, linkKeyId) != true
+        val hasSent = records.main?.state == FriendshipState.SENT && records.main.key == key && !hasUnconfirmedLink
         val isRefusing = !instance.allowsContact(accountId, message.pair.domain) && !hasSent
         val recipient = Recipient(
             accountId = accountId,
@@ -279,20 +283,21 @@ internal class ReceivedMessages(
             isBlocking = isBlocking || isRefusing,
             isSeen = FriendStore.isSeen(accountId, from, message.friendshipId),
             hasInvite = invite != null,
+            hasUnconfirmedLink = hasUnconfirmedLink,
             friends = FriendStore.countFriends(accountId, now),
             waiting = waitingOwners.size,
             waitingOfOwner = waitingOwners.count { it == ownerOf(message.pair.domain) },
         )
         val name = checkNotNull(message.displayName)
-        val currentKey = PeerStore.get(message.pair.domain)?.keys?.current
-        val request = FriendRequest(message.friendshipId, from, name, senderId = null, key, now, hasOldKey = currentKey != null && key != currentKey)
+        val request = FriendRequest(message.friendshipId, from, name, senderId = null, key, now, hasOldKey = keys != null && key != keys.current)
         val received = recipient.receive(request)
         FriendStore.save(records, received.rows)
         FriendStore.addSeen(accountId, from, message.friendshipId, now)
         if (received.agreed == null) return
+        FriendStore.removeInvalidInvitesTo(accountId, from)
         Outbox.add(OutboxKind.CONFIRM, received.agreed, now)
         if (received.usesInvite) {
-            FriendStore.removeInvite(checkNotNull(invite))
+            FriendStore.useInvite(checkNotNull(invite), now)
             FriendStore.addInviteUsedLetter(accountId, from, name, now)
         }
     }

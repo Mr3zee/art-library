@@ -225,7 +225,8 @@ class CatalogServiceTest {
     @Test
     fun lookupWithoutGoogleKeyAsksOnlyOpenLibrary() = withCatalog(googleKey = null) { catalog ->
         assertFails(GrpcStatusCode.NOT_FOUND) { catalog.lookup(FOX_ISBN) }
-        assertFails(GrpcStatusCode.UNAVAILABLE) { catalog.import(EditionSource.GOOGLE_BOOKS, "zyTCAlFPjgYC") }
+        // A retry doesn't help, so this isn't UNAVAILABLE.
+        assertFails(GrpcStatusCode.FAILED_PRECONDITION) { catalog.import(EditionSource.GOOGLE_BOOKS, "zyTCAlFPjgYC") }
         assertEquals(0, web.requestsTo(GOOGLE_BOOKS))
     }
 
@@ -489,6 +490,16 @@ class CatalogServiceTest {
 
     // Manual editions
 
+    /** The text can come from a friend, and another friend can see it. */
+    @Test
+    fun cleansTheTextsOfAManualEdition() = withCatalog { catalog ->
+        val edition = catalog.create { title = "The\u202E  Stranger"; subtitle = "\u200B"; authors = listOf("Al\u2066bert", "\u200E"); publisher = "P\u00AD" }
+        assertEquals(listOf("The Stranger", false, listOf("Albert"), "P"), listOf(edition.title, edition.presence.hasSubtitle, edition.authors, edition.publisher))
+        val changed = catalog.update(edition.id) { title = "\u202Ex" }
+        assertEquals("x", changed.title)
+        assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.create { title = "\u200B" } }
+    }
+
     @Test
     fun createsManualEdition() = withCatalog { catalog ->
         val cover = catalog.upload(png)
@@ -519,6 +530,19 @@ class CatalogServiceTest {
         assertNotEquals(edition.workId, second.workId)
         web.json("$GOOGLE_BOOKS*", "googlebooks/search-none.json")
         assertFails(GrpcStatusCode.NOT_FOUND) { catalog.lookup(FOX_ISBN) }
+    }
+
+    /** A copy of a friend's book has the texts that the friend selected. No search and no lookup may return it (P-060). */
+    @Test
+    fun nobodyFindsAManualEdition() {
+        web.json("$GOOGLE_BOOKS*", "googlebooks/search-none.json")
+        web.text("$OPEN_LIBRARY/search.json*", """{"docs": []}""")
+        withCatalog { catalog ->
+            val planted = catalog.create(account = "ann") { title = "Fantastic Mr. Fox"; authors = listOf("Roald Dahl"); isbn13 = FOX_ISBN }
+            assertEquals(emptyList(), catalog.search("Fantastic Mr. Fox"))
+            assertFails(GrpcStatusCode.NOT_FOUND) { catalog.lookup(FOX_ISBN) }
+            assertFails(GrpcStatusCode.INVALID_ARGUMENT) { catalog.import(EditionSource.MANUAL, planted.sourceKey) }
+        }
     }
 
     @Test

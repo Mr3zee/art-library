@@ -142,6 +142,7 @@ internal class WatchedGateway(
         override suspend fun removeFriend(friendId: String) = watch { api.removeFriend(friendId) }
         override suspend fun confirmNewLock(id: String, confirmedKeyId: String) = watch { api.confirmNewLock(id, confirmedKeyId) }
         override suspend fun createInvite() = watchVerified { api.createInvite() }
+        override suspend fun revokeInvite(inviteId: String) = watch { api.revokeInvite(inviteId) }
         override suspend fun addBlock(target: BlockTarget) = watchVerified { api.addBlock(target) }
         override suspend fun removeBlock(blockId: String) = watch { api.removeBlock(blockId) }
     }
@@ -149,6 +150,7 @@ internal class WatchedGateway(
     private inner class WatchedVisits(private val api: VisitApi) : VisitApi {
         override suspend fun firstPage(friendId: String, knownVersion: String?) = watch { api.firstPage(friendId, knownVersion) }
         override suspend fun nextPage(friendId: String, page: String) = watch { api.nextPage(friendId, page) }
+        override suspend fun copyCover(friendId: String, itemId: String) = watch { api.copyCover(friendId, itemId) }
     }
 
     private inner class WatchedSharing(private val api: SharingApi) : SharingApi {
@@ -157,6 +159,7 @@ internal class WatchedGateway(
             api.getSharing()
         }
         override suspend fun setSwitches(switches: SharingSwitches) = watchVerified { api.setSwitches(switches) }
+        override suspend fun removeFriendsLetter() = watch { api.removeFriendsLetter() }
         override suspend fun setHidden(itemId: String, hidden: Boolean) = watch { api.setHidden(itemId, hidden) }
     }
 

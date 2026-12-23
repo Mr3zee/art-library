@@ -16,7 +16,7 @@ data class SharingSwitches(
     }
 }
 
-/** The response of `GET /api/v1/library/sharing` and `PUT /api/v1/library/sharing`. */
+/** The response of `GET /api/v1/library/sharing`, `DELETE /api/v1/library/sharing/letter`, and `PUT /api/v1/library/sharing`. */
 @Serializable
 data class SharingSettings(
     val switches: SharingSwitches,
@@ -27,6 +27,11 @@ data class SharingSettings(
     val reviewed: Boolean,
     /** The number of reviews of the books that aren't hidden. */
     val reviewCount: Int,
+    /**
+     * The account is older than the friends of this app. Show one letter: friends exist now, what they see, and where the switches are. Call
+     * `DELETE /api/v1/library/sharing/letter` when the user puts the letter away.
+     */
+    val friendsLetter: Boolean = false,
 )
 
 /** The body of `PUT /api/v1/library/items/{itemId}/hidden`. */

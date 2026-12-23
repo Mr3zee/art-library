@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
+import io.github.mr3zee.artlibrary.library.v1.RemoveFriendsLetterRequest
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
 import io.github.mr3zee.artlibrary.library.v1.SharedItem
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
@@ -47,6 +48,9 @@ class SharingCalls(private val service: SharingService, private val account: Str
             accountId = account
             switches = value
         }).settings
+
+    suspend fun removeLetter(): SharingSettings =
+        service.removeFriendsLetter(RemoveFriendsLetterRequest { accountId = account }).settings
 
     suspend fun setHidden(item: String, value: Boolean = true): LibraryChange =
         service.setItemHidden(SetItemHiddenRequest {
@@ -152,7 +156,7 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): Sh
             reads = item.reads.map { read ->
                 val content = read.content
                 SharedRead {
-                    if (switches.showDates) date = content.date
+                    if (switches.showDates && content.presence.hasDate) date = content.date
                     if (switches.showRatings && content.presence.hasRatingQuarters) ratingQuarters = content.ratingQuarters
                     if (switches.showReviews && content.presence.hasReview) review = content.review
                 }

@@ -17,6 +17,7 @@ import io.github.mr3zee.artlibrary.client.unreadable
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.CatalogText
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -54,7 +55,7 @@ class CardCatalogViewModelTest {
 
         val store = LibraryStore(api.library)
         val undo = UndoStore(store, dispatcher)
-        val model = CardCatalogViewModel(api.books, store, undo, drafts, dispatcher, pause = 300.milliseconds)
+        val model = CardCatalogViewModel(api.books, store, undo, drafts, DateOrder.DAY_FIRST, dispatcher, pause = 300.milliseconds)
         val state get() = model.state.value
         val titles get() = state.cards.map { it.candidate.title }
 
@@ -320,6 +321,8 @@ class CardCatalogViewModelTest {
             ManualField.WIDTH to "140",
             ManualField.THICKNESS to "",
         )
+        room.model.typeManual(ManualField.PUBLISH_DATE, "3/4/2015")
+        assertEquals("3 April 2015", room.state.manual?.understoodDate)
         for ((field, text) in texts) room.model.typeManual(field, text)
         assertEquals(emptyMap(), room.state.manual?.problems)
         assertEquals(listOf("Ann Lee", "Le Guin, Ursula K.", "Martin Luther King, Jr.", "Eve"), room.state.manual?.understoodAuthors)
@@ -347,7 +350,7 @@ class CardCatalogViewModelTest {
             ManualField.SUBTITLE to "a".repeat(501),
             ManualField.AUTHORS to "a".repeat(201),
             ManualField.PUBLISHER to "a".repeat(201),
-            ManualField.PUBLISH_DATE to "3/4/2015",
+            ManualField.PUBLISH_DATE to "3/4/15",
             ManualField.PAGE_COUNT to "many",
             ManualField.LANGUAGE to "English",
             ManualField.ISBN to "123",

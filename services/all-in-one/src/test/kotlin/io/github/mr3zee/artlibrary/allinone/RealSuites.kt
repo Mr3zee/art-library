@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.federation.TestInternet
+import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.SourceLimit
 import io.opentelemetry.api.OpenTelemetry
@@ -103,7 +104,7 @@ class RealFederationAdminApiTest : FederationAdminApiSuite() {
             clock = clock,
             configureFederation = { config ->
                 config.copy(
-                    domain = "a.example", publicEndpoint = site.endpoint, externalPort = 0,
+                    domain = "a.example", firstMode = FederationMode.OPEN, publicEndpoint = site.endpoint, externalPort = 0,
                     keyFile = Files.createTempDirectory("federation-key").resolve("instance.key"),
                 )
             },

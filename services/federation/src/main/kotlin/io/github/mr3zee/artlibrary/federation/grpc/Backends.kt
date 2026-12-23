@@ -1,8 +1,8 @@
 package io.github.mr3zee.artlibrary.federation.grpc
 
+import io.github.mr3zee.artlibrary.common.shownName
 import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.friends.LocalAccount
-import io.github.mr3zee.artlibrary.federation.remote.shownName
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke

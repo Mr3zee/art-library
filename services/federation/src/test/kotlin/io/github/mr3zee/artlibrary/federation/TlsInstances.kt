@@ -14,6 +14,10 @@ import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.GrpcStatusException
+import kotlinx.rpc.grpc.status
+import kotlinx.rpc.grpc.statusCode
 
 /** Two real services with TLS, signatures, the document of each domain, and the jobs of the service. Only the addresses are special. */
 internal class TlsInstances(domains: List<String> = listOf("a.example", "b.example")) {
@@ -34,9 +38,13 @@ internal class TlsInstances(domains: List<String> = listOf("a.example", "b.examp
         var otherDocument: String? = null
         private val web = HttpServer.create(InetSocketAddress(LOOPBACK, 0), 0).apply {
             createContext("/.well-known/art-library") { exchange ->
-                val text = otherDocument ?: runBlocking { app.settings.getInstanceDocument(GetInstanceDocumentRequest {}).document }
-                exchange.sendResponseHeaders(200, text.length.toLong())
-                exchange.responseBody.use { it.write(text.encodeToByteArray()) }
+                val text = otherDocument ?: try {
+                    runBlocking { app.settings.getInstanceDocument(GetInstanceDocumentRequest {}).document }
+                } catch (e: GrpcStatusException) {
+                    if (e.status.statusCode == GrpcStatusCode.NOT_FOUND) null else throw e
+                }
+                exchange.sendResponseHeaders(if (text == null) 404 else 200, text?.length?.toLong() ?: -1)
+                exchange.responseBody.use { out -> text?.let { out.write(it.encodeToByteArray()) } }
             }
             start()
         }

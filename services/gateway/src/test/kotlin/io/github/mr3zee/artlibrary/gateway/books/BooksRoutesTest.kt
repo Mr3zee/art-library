@@ -226,7 +226,10 @@ class BooksRoutesTest {
             client.send("POST", "/import", """{"source":"$source","sourceKey":"$key"}""")
                 .assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
         }
-        val errors = mapOf(GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.EDITION_NOT_FOUND))
+        val errors = mapOf(
+            GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.EDITION_NOT_FOUND),
+            GrpcStatusCode.FAILED_PRECONDITION to (409 to ApiErrorCode.SOURCE_NOT_CONFIGURED),
+        )
         assertErrors(errors, { catalog.failure = it }) { client.send("POST", "/import", body) }
     }
 

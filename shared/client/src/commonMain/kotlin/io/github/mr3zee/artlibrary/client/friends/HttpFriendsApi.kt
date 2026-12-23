@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.friends
 
+import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.friends.AcceptLetterRequest
 import io.github.mr3zee.artlibrary.api.friends.AddBlockRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
@@ -39,6 +40,8 @@ internal class HttpFriendsApi(private val http: GatewayHttp) : FriendsApi {
 
     override suspend fun createInvite(): FriendInvite = http.post("friends/invites")
 
+    override suspend fun revokeInvite(inviteId: String): Friends = http.delete("friends/invites/${pathPart(inviteId)}")
+
     override suspend fun addBlock(target: BlockTarget): Friends =
         http.post("friends/blocks") { jsonBody(AddBlockRequest(target)) }
 
@@ -51,6 +54,9 @@ internal class HttpVisitApi(private val http: GatewayHttp) : VisitApi {
 
     override suspend fun nextPage(friendId: String, page: String): VisitPage =
         http.visit("friends/${pathPart(friendId)}/library") { parameter("page", page) }
+
+    override suspend fun copyCover(friendId: String, itemId: String): BookCover =
+        http.copyCover("friends/${pathPart(friendId)}/items/${pathPart(itemId)}/cover/copy")
 }
 
 internal class HttpSharingApi(private val http: GatewayHttp) : SharingApi {
@@ -58,6 +64,8 @@ internal class HttpSharingApi(private val http: GatewayHttp) : SharingApi {
 
     override suspend fun setSwitches(switches: SharingSwitches): SharingSettings =
         http.put("library/sharing") { jsonBody(switches) }
+
+    override suspend fun removeFriendsLetter(): SharingSettings = http.delete("library/sharing/letter")
 
     override suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange =
         http.put("library/items/${pathPart(itemId)}/hidden") { jsonBody(SetHiddenRequest(hidden)) }

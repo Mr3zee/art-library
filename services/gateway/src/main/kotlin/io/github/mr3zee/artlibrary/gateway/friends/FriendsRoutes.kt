@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.GetFriendsRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveBlockRequest
 import io.github.mr3zee.artlibrary.friends.v1.RemoveFriendRequest
+import io.github.mr3zee.artlibrary.friends.v1.RevokeInviteRequest
 import io.github.mr3zee.artlibrary.friends.v1.SendRequestRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
@@ -126,6 +127,16 @@ internal fun Route.friendsRoutes(friends: FriendsService, publicUrl: String) {
         post("/invites") {
             val invite = grpcCall { friends.createInvite(CreateInviteRequest { accountId = call.accountId }) }
             call.respond(HttpStatusCode.Created, invite.toApi(publicUrl))
+        }
+        delete("/invites/{inviteId}") {
+            respondFriends(mapOf(GrpcStatusCode.FAILED_PRECONDITION to ApiErrorCode.INVITE_USED)) {
+                friends.revokeInvite(
+                    RevokeInviteRequest {
+                        accountId = call.accountId
+                        inviteId = id("inviteId")
+                    },
+                ).friends
+            }
         }
 
         post("/blocks") {

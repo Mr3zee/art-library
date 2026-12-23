@@ -1,10 +1,14 @@
 package io.github.mr3zee.artlibrary.allinone
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.Friends
+import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
+import io.github.mr3zee.artlibrary.api.friends.LetterKind
+import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
@@ -18,6 +22,7 @@ import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.federation.TestInternet
+import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.opentelemetry.api.OpenTelemetry
 import java.awt.Color
 import java.nio.file.Files
@@ -28,6 +33,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTimedValue
@@ -44,7 +50,7 @@ class TwoInstancesTest {
         val stack: RealStack = RealStack(
             configureFederation = { config ->
                 config.copy(
-                    domain = domain, publicEndpoint = site.endpoint, externalPort = 0,
+                    domain = domain, firstMode = FederationMode.OPEN, publicEndpoint = site.endpoint, externalPort = 0,
                     keyFile = Files.createTempDirectory("federation-key").resolve("instance.key"),
                 )
             },
@@ -146,9 +152,35 @@ class TwoInstancesTest {
 
         kim.sharing.setSwitches(SharingSwitches.DEFAULT.copy(showReviews = false))
         assertNull(ann.visits.visit(friend.id).library?.items?.single()?.reads?.single()?.review)
-        assertIs<CopyResult.Added>(WishlistCopy(ann.books, ann.library).copy(item.edition, ann.library.getLibrary()))
+        val copied = assertIs<CopyResult.Added>(WishlistCopy(ann.books, ann.library, ann.visits).copy(friend.id, item, ann.library.getLibrary()))
+        assertFalse(copied.isCoverMissing)
+        val edition = copied.response.change.editions.single()
+        assertEquals("Shown" to BookSource.MANUAL, edition.title to edition.source)
+        val ownCover = assertNotNull(edition.cover)
+        assertEquals(item.edition.cover?.let { it.width to it.height }, ownCover.width to ownCover.height)
+        assertTrue(own.storedCovers().isNotEmpty())
 
         kim.friends.removeFriend(kim.friends.getFriends().friends.single().id)
         assertError(404, ApiErrorCode.NOT_FRIENDS) { ann.visits.visit(friend.id, room.version) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { ann.visits.copyCover(friend.id, item.id) }
+        // The copy belongs to Ann.
+        RawBrowser(own).use { browser ->
+            browser.signIn("ann")
+            assertEquals(200, browser.get(ownCover.coverUrl).statusCode())
+        }
+    }
+
+    /** P-057 and P-058. */
+    @Test
+    fun wrongAndRevokedLinks() = test { _, other, ann, kim ->
+        val lee = other.client().also { it.register("lee") }
+        val made = lee.friends.createInvite()
+        val link = assertNotNull(InviteLink.parse(made.link, ownDomain = "a.example").valueOrNull())
+        assertEquals(link.code.takeLast(4) to InviteState.OPEN, lee.friends.getFriends().invites.single().let { it.hint to it.state })
+        assertEquals(InviteState.USED, kim.friends.getFriends().invites.single().state)
+        assertEquals(emptyList(), lee.friends.revokeInvite(made.id).invites)
+        ann.friends.sendRequest("lee@b.example", InviteTicket(link.code, link.keyId))
+        lee.waitFor { it.letters.singleOrNull()?.kind == LetterKind.FRIEND_REQUEST }
+        assertEquals(SentRequestState.SENT, ann.friends.getFriends().sentRequests.single().state)
     }
 }

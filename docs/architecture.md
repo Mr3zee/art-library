@@ -167,7 +167,7 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 
 | Call | Limit |
 |---|---|
-| Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
+| Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover and for the copy of a friend's cover |
 | All calls to the services in one request | 13 seconds after the start of the request, 55 seconds for the upload of a cover, or 32 seconds for a page of a visit |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
 | Browser to gateway, for one page of a visit | 35 seconds |
@@ -414,7 +414,7 @@ All these routes need a session.
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND` |
-| `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
+| `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `POST /library/shelves` | `CreateShelfRequest` | 201 `CreateShelfResponse` | |
@@ -437,7 +437,7 @@ All these routes need a session.
 |---|---|---|---|
 | `GET /books/lookup` | Query: `isbn` | `BookResponse` | 400 `INVALID_ISBN`, 404 `EDITION_NOT_FOUND` |
 | `GET /books/search` | Query: `query`, `limit` (1 to 50, default 20) | `BookSearchResponse` | |
-| `POST /books/import` | `ImportBookRequest` | `BookResponse` | 404 `EDITION_NOT_FOUND` |
+| `POST /books/import` | `ImportBookRequest` | `BookResponse` | 404 `EDITION_NOT_FOUND`, 409 `SOURCE_NOT_CONFIGURED` |
 | `POST /books/manual` | `ManualBookRequest` | 201 `BookResponse` | 409 `COVER_NOT_FOUND` |
 | `PUT /books/manual/{editionId}` | `ManualBookRequest` | `BookResponse` | 403 `FORBIDDEN`, 404 `EDITION_NOT_FOUND`, 409 `COVER_NOT_FOUND` |
 | `POST /books/batch` | `StartBookBatchRequest` | 201 `BookBatch` | 400 `INVALID_ISBN`, 429 `TOO_MANY_REQUESTS` |
@@ -481,12 +481,15 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `DELETE /friends/{friendId}` | | `Friends` | 404 `NOT_FOUND` |
 | `PUT /friends/{id}/lock` | `ConfirmLockRequest` | `Friends` | 404 `NOT_FOUND`, 409 `LOCK_CHANGED` |
 | `POST /friends/invites` | | 201 `FriendInvite` | 429 `TOO_MANY_REQUESTS` |
+| `DELETE /friends/invites/{inviteId}` | | `Friends` | 404 `NOT_FOUND`, 409 `INVITE_USED` |
 | `POST /friends/blocks` | `AddBlockRequest` | `Friends` | 400 `INVALID_ADDRESS`, 429 `TOO_MANY_REQUESTS` |
 | `DELETE /friends/blocks/{blockId}` | | `Friends` | 404 `NOT_FOUND` |
 | `GET /friends/{friendId}/library` | Query: `version` or `page`, both optional | `VisitPage` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_LOCK_CHECK`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_CHANGED`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
 | `GET /friends/{friendId}/items/{itemId}/cover` | Query: `size`, as for `GET /covers/{key}` | The bytes of the image | 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 503 `FRIEND_OFFLINE` |
+| `POST /friends/{friendId}/items/{itemId}/cover/copy` | | 201 `BookCover` | 400 `INVALID_COVER`, 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 429 `TOO_MANY_REQUESTS`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
+| `DELETE /library/sharing/letter` | | `SharingSettings` | |
 | `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 
 - Each change of the friends returns the complete new `Friends`, so a client needs no rule to apply a change.
@@ -556,6 +559,8 @@ each body. The types are in `api.federation`.
 - `StartKeyRotationRequest.keyId` is the current key that the administrator sees. So a second click makes no second key.
 - The self-test has its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`. It has no
   parameter for a target.
+- After the first start with a domain, the mode is `OFF` until the administrator changes it. The self-test works in this mode.
+- `FederationSettings.ownKeyRejected` is true when each known instance rejects the signatures of this one. The own key can be a replaced one.
 - `FederationSettings.proxy` comes from the gateway: what it saw in the last hour about the reverse proxy in front of the web app.
 - `federation` doesn't know the roles. Only `withAdministrator` in the gateway checks them.
 
@@ -586,7 +591,7 @@ in `services/all-in-one`. The tests of `library` and `catalog` must check the ru
 - When several errors apply, the order is: session, values, IDs, state.
 - A login doesn't check the limits of the values. A value out of the limits returns
   `INVALID_CREDENTIALS`.
-- A blank optional text means "not set" and isn't an error: subtitle, publisher, date, language, ISBN,
+- A blank optional text means "not set" and isn't an error: subtitle, publisher, publication date, language, ISBN,
   cover key, invite code, review, and the query parameter `moveItemsTo`.
 
 ### Failed calls
@@ -645,7 +650,9 @@ list. The client applies it with `Library.with`.
 
 ### Order
 
-- Reads: newest date first. For equal dates, the read that was added last is first.
+- Reads: newest date first, then the reads without a date (P-085). For equal dates and for reads without a date, the read that
+  was added last is first. `ReadTable.newestFirst` has this order for all queries of `library`, and `newestDateFirst` in
+  `shared/domain` has it for the clients and the tidy-up.
 - Dates: a date without a month or a day is before the dates in the same year or month. The texts have
   the same order in Postgres with `COLLATE "C"`.
 - Custom statuses: the oldest is first.
@@ -772,7 +779,7 @@ Rules for the modules:
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
 | `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
-| `read` | Item, date, rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
+| `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status.
@@ -802,17 +809,18 @@ Rules for the modules:
 |---|---|
 | `instance` | One row: the own domain, the mode for other instances, and the own endpoint with its number |
 | `instance_key` | The public keys of this instance in their order: signature by the key before, state (`OLD`, `CURRENT`, `NEXT`), backup confirmed or not. The private key is only in the key file. |
+| `replaced_key` | Each own public key that another one replaced. No command clears it, so `accept-key` never brings such a key back. |
 | `peer` | Another instance that an own user has contact with, or that sent a message in the last 31 days: pinned key and its older keys, new key without a proof, key in the recheck, endpoints with a proof and their number for each key, number of loads with endpoints without a proof, features, times of the loads and the calls, reachable or not, last error and its day, time of its last message |
 | `peer_rule` | The block list and the allowlist of the administrator |
 | `account_rule` | The accounts with federation turned off |
-| `friendship` | The record of one account for one address: ID for the account, ID of the friendship, superseded ID, address and account ID of the friend, key of the other instance, display name, state, own request or not, canceled or not, waiting next to another record or not, answer to the last visit, times |
+| `friendship` | The record of one account for one address: ID for the account, ID of the friendship, superseded ID, address and account ID of the friend, key of the other instance, display name, state, own request or not, invite link not valid or not, canceled or not, waiting next to another record or not, answer to the last visit, times |
 | `seen_request` | The IDs of the requests and the ends from other instances. A second request with one ID has no effect. A row stays for 31 days. |
 | `letter` | The letters that aren't a friend request: a used invite |
 | `user_block` | Account, user name and domain. A block without a user name is for the complete domain. |
-| `friend_invite` | The hash of the code with the address of its maker, account, expiry |
+| `friend_invite` | ID, account, the hash of the code with the address of its maker (absent after the use), last 4 characters of the code, times of the start, the use, and the expiry. A revoked link has no row. |
 | `inbox` | The requests and ends from other instances that the service answered and didn't handle yet |
 | `stranger_message` | The number of messages from domains without a friendship, for one registrable domain and one day. A row stays for 31 days. |
-| `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite, next try, failures, expiry |
+| `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite and the key ID of its link, time of the first document without this key, sent one time or not, next try, failures, expiry |
 
 - Two friends on this instance have two rows in `friendship` with the same friendship ID. One transaction changes both.
 - An account has at most one row for one address that isn't `ENDED`, and one more row for a request that waits next to it.

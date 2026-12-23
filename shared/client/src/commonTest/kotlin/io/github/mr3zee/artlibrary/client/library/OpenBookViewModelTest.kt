@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
@@ -16,7 +17,12 @@ import io.github.mr3zee.artlibrary.client.noConnection
 import io.github.mr3zee.artlibrary.client.unreadable
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.PartialDate
+import io.github.mr3zee.artlibrary.domain.toWords
+import io.github.mr3zee.artlibrary.domain.valueOrNull
+import kotlin.random.Random
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -35,10 +41,10 @@ class OpenBookViewModelTest {
     private val api = FaultyGateway(server)
     private lateinit var drafts: Drafts
 
-    private inner class Room(scope: TestScope, val store: LibraryStore = LibraryStore(api.library)) {
+    private inner class Room(scope: TestScope, val store: LibraryStore = LibraryStore(api.library), order: DateOrder = DateOrder.DAY_FIRST) {
         private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
         val undo = UndoStore(store, dispatcher)
-        val model = OpenBookViewModel(store, undo, drafts, dispatcher).apply { subscribe {} }
+        val model = OpenBookViewModel(store, undo, drafts, order, dispatcher).apply { subscribe {} }
         val state get() = model.state.value
         val entry get() = state.entry
 
@@ -121,7 +127,7 @@ class OpenBookViewModelTest {
     fun thePreviewHasTheOrderOfTheServer() = runTest {
         val id = readItem()
         val room = open(id)
-        for (date in listOf("2000", "2015-06", "2030", "2015-06")) {
+        for (date in listOf("2000", "", "2015-06", "2030", "2015-06", "")) {
             room.write(date, review = "x$date")
             val gate = api.stop("addRead")
             room.model.saveEntry()
@@ -139,6 +145,81 @@ class OpenBookViewModelTest {
         assertEquals(saved(id).reads, preview)
     }
 
+    /** A change to the date of another read isn't here: only the server knows which of the two reads is newer. */
+    @Test
+    fun thePreviewHasTheOrderOfTheServerForRandomDates() = runTest {
+        val random = Random(1)
+        val id = readItem()
+        val room = open(id)
+        repeat(40) { step ->
+            val reads = saved(id).reads
+            val old = reads.random(random)
+            val isNew = reads.size < 4 || random.nextInt(3) == 0
+            val date = listOf(null, "2019", "2020", "2020-03", "2020-03-01", "2021", "2022-07").filter { date ->
+                isNew || date == old.date || reads.none { it.date == date }
+            }.random(random)
+            if (isNew) room.model.writeEntry() else room.model.editEntry(old.id)
+            room.model.typeDate(date.orEmpty())
+            room.model.typeReview("Step $step")
+            val gate = api.stop(if (isNew) "addRead" else "updateRead")
+            room.model.saveEntry()
+            val preview = room.state.book!!.reads.map { it.date to it.review }
+            gate.complete(Unit)
+            assertEquals(saved(id).reads.map { it.date to it.review }, preview, "step $step")
+        }
+    }
+
+    @Test
+    fun aReadLosesItsDate() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val (newest, other) = saved(id).reads
+        room.model.editEntry(newest.id)
+        room.model.typeDate("")
+        room.model.saveEntry()
+        assertNull(room.entry)
+        assertEquals(listOf(other, newest.copy(date = null)), saved(id).reads)
+        assertEquals(saved(id).reads, room.state.book?.reads)
+
+        // The form of a read without a date is empty, and it isn't a new line that goes away.
+        room.model.editEntry(newest.id)
+        assertEquals("", room.entry?.date)
+        room.model.putBack()
+        room.model.pullOut(id)
+        assertEquals(newest.id, room.entry?.readId)
+        room.model.saveEntry()
+        assertNull(room.entry)
+        assertEquals(1, api.count("updateRead"))
+    }
+
+    @Test
+    fun aReadNeedsNoValue() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.model.writeEntry("22 December 2026")
+        room.model.typeDate("")
+        room.model.saveEntry()
+        assertNull(room.entry)
+        val read = saved(id).reads.single()
+        assertEquals(BookRead(read.id), read)
+        assertEquals(StatusRef.BuiltIn(BuiltInStatus.READ), saved(id).status)
+    }
+
+    @Test
+    fun readsADateInTheOrderOfTheLocale() = runTest {
+        for ((order, date) in mapOf(DateOrder.DAY_FIRST to "2015-04-03", DateOrder.MONTH_FIRST to "2015-03-04")) {
+            val id = itemWith(BuiltInStatus.UNREAD)
+            open(id)
+            val room = Room(this, order = order)
+            room.store.load()
+            room.model.pullOut(id)
+            room.write("3/4/2015")
+            assertEquals(PartialDate.parse(date).valueOrNull()?.toWords(), room.entry?.understoodDate)
+            room.model.saveEntry()
+            assertEquals(date, saved(id).reads.single().date)
+        }
+    }
+
     @Test
     fun checksTheFields() = runTest {
         val id = itemWith(BuiltInStatus.UNREAD)
@@ -153,9 +234,13 @@ class OpenBookViewModelTest {
         assertNotNull(room.entry?.dateProblem)
         room.model.typeDate("2015")
         assertNull(room.entry?.dateProblem)
-        room.model.typeDate("")
+        room.model.typeDate("20")
         room.model.saveEntry()
-        assertEquals("Write a date.", room.entry?.dateProblem)
+        assertNotNull(room.entry?.dateProblem)
+        room.model.typeDate(" ")
+        room.model.finishDate()
+        assertNull(room.entry?.dateProblem)
+        assertNull(room.entry?.understoodDate)
 
         room.model.typeDate("2015")
         room.model.stampRating(39)
@@ -188,6 +273,54 @@ class OpenBookViewModelTest {
         assertEquals("Text", room.entry?.review)
         room.model.cancelEntry()
         assertNull(room.entry)
+    }
+
+    @Test
+    fun aNewLineWithOnlyItsFirstDateGoesAway() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val other = readItem()
+        val room = open(id)
+        val changes: List<Pair<String, OpenBookViewModel.() -> Unit>> = listOf(
+            "date" to { typeDate("2020") },
+            "no date" to { typeDate("") },
+            "rating" to { stampRating(4) },
+            "review" to { typeReview("Text") },
+        )
+        for (close in listOf<OpenBookViewModel.() -> Unit>({ putBack() }, { pullOut(other) })) {
+            room.model.writeEntry("22 December 2026")
+            room.model.close()
+            room.model.pullOut(id)
+            assertNull(room.entry)
+            for ((name, change) in changes) {
+                room.model.writeEntry("22 December 2026")
+                room.model.change()
+                room.model.close()
+                room.model.pullOut(id)
+                assertNotNull(room.entry, name)
+                room.model.cancelEntry()
+            }
+        }
+        // The session ends, and the reader comes back on another day.
+        room.model.writeEntry("22 December 2026")
+        val next = open(id)
+        assertNull(next.entry)
+        next.model.writeEntry("22 December 2026")
+        next.model.writeEntry("23 December 2026")
+        assertEquals("23 December 2026", next.entry?.date)
+    }
+
+    @Test
+    fun aLineThatTheUserSavedStaysAfterAFailure() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.model.writeEntry("22 December 2026")
+        val gate = api.stop("addRead")
+        api.reject("addRead", apiError(400, ApiErrorCode.BAD_REQUEST))
+        room.model.saveEntry()
+        room.model.putBack()
+        gate.complete(Unit)
+        room.model.pullOut(id)
+        assertEquals("22 December 2026", room.entry?.date)
     }
 
     @Test
