@@ -7,13 +7,13 @@ The IDs in parentheses point to the [decision log](DECISIONS.md).
 ```
 browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ Postgres (library)
                           │
-                          └────gRPC──▶ catalog ──▶ Postgres (catalog)
+                          ├────gRPC──▶ catalog ──▶ Postgres (catalog)
+                          │               │
+                          │               └──HTTPS──▶ Open Library, Google Books
+                          │
+                          └────gRPC──▶ federation ──▶ Postgres (federation)
                                           │
-                                          └──HTTPS──▶ Open Library, Google Books
-
-federation ──gRPC──▶ library, catalog
-     │
-     └──▶ Postgres (federation)
+                                          └──gRPC──▶ library, catalog
 ```
 
 | Service | Owns | Interface |
@@ -170,10 +170,9 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
 | All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
-| Browser to gateway, for a visit and for the self-test | 35 seconds |
+| Browser to gateway, for a visit | 35 seconds |
 | Gateway to `federation`, for a visit | 32 seconds |
 | Gateway to `federation`, for a cover of a friend | 17 seconds |
-| Gateway to `federation`, for the self-test | 30 seconds |
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
@@ -479,6 +478,8 @@ All these routes need the session of an administrator. Another account gets 403 
 | `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
 | `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` |
 
+The self-test needs its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`.
+
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 
 `GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON. When
@@ -623,7 +624,7 @@ Each work package changes only its own paths:
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
 | `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |
-| `build-logic` | Gradle | The convention plugins of the Kotlin modules |
+| `build-logic` | Gradle | The convention plugins of the Kotlin modules, and the fixed versions of npm packages for Kotlin/JS |
 | `build-settings` | Gradle | The repositories for the main build and for `build-logic` |
 
 Rules for the modules:
@@ -883,7 +884,7 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 - The images `gateway` and `all-in-one` have the built web app in `/web`. The build of the web app uses the gateway on
   the origin of the page.
 - The Compose file publishes the gateway, and Postgres for the development. Both listen only on `127.0.0.1` of the host.
-  The other services have no published port.
+  With the profile `observability`, it also publishes Grafana. The other services have no published port.
 
 ## Observability
 
