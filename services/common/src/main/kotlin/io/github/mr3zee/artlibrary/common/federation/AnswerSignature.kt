@@ -38,9 +38,14 @@ internal class AnswerDigest {
  * @property path the path of the call, with `/` at the start
  * @property nonce the nonce of the request, as in the request
  */
-internal data class AnswerBinding(val caller: String, val receiver: String, val path: String, val nonce: String) {
+internal data class AnswerBinding(
+    val caller: FederationDomain,
+    val receiver: FederationDomain,
+    val path: String,
+    val nonce: String,
+) {
     /** Returns the trailers with the signature. */
-    fun sign(key: InstanceKey, answer: AnswerSummary): Metadata = Metadata().apply {
+    fun sign(key: SigningKey, answer: AnswerSummary): Metadata = Metadata().apply {
         put(FederationMetadata.RESPONSE_KEY_ID, "$receiver#${key.publicKey.id}")
         put(FederationMetadata.RESPONSE_SIGNATURE, Base64.getEncoder().encodeToString(key.sign(text(answer))))
     }
@@ -56,10 +61,16 @@ internal data class AnswerBinding(val caller: String, val receiver: String, val 
         return key.verify(text(answer), signature)
     }
 
-    internal fun text(answer: AnswerSummary): ByteArray = listOf(
+    /** Tells if the answer names a key of the receiver that isn't [key]. The text has no proof. */
+    fun namesAnotherKey(key: InstancePublicKey, trailers: Metadata): Boolean {
+        val named = trailers.single(FederationMetadata.RESPONSE_KEY_ID) ?: return false
+        return named.startsWith("$receiver#") && named != "$receiver#${key.id}"
+    }
+
+    private fun text(answer: AnswerSummary): ByteArray = listOf(
         "art-library-response-v1",
-        caller,
-        receiver,
+        caller.toString(),
+        receiver.toString(),
         path,
         nonce,
         answer.status.toString(),

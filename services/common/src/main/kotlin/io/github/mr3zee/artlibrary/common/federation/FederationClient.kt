@@ -9,60 +9,92 @@ import io.grpc.netty.shaded.io.grpc.netty.GrpcSslContexts
 import io.grpc.netty.shaded.io.grpc.netty.NettyChannelBuilder
 import io.grpc.netty.shaded.io.netty.channel.ChannelOption
 import io.opentelemetry.api.OpenTelemetry
-import io.opentelemetry.instrumentation.grpc.v1_6.GrpcTelemetry
 import kotlinx.rpc.grpc.client.GrpcClient
 import java.net.InetAddress
 import java.net.InetSocketAddress
+import java.security.KeyStore
 import java.security.cert.X509Certificate
+import javax.net.ssl.TrustManagerFactory
+import javax.net.ssl.X509TrustManager
 
 /**
- * An endpoint of another instance.
+ * An endpoint of another instance. Only [EndpointResolver] makes it, so its address passed the check.
  *
  * @property host the name for SNI, for the check of the certificate, and for `:authority`
  * @property address the checked address of [host]. The client connects to it and never asks DNS.
  */
-internal data class FederationEndpoint(val host: String, val address: InetAddress, val port: Int)
+class FederationEndpoint internal constructor(val host: String, val address: InetAddress, val port: Int) {
+    override fun toString() = "$host:$port"
+}
 
 /**
- * Creates a client with TLS for one endpoint of another instance. It connects on the first call.
+ * Creates the clients for other instances. A process needs one object, because all its clients share one limit for the
+ * memory of the answers.
  *
- * Each call needs a [CallSigner] in its coroutine context. The result of a call reaches the code only after the check of
- * the signature. Otherwise the call fails with `UNAVAILABLE` and the cause [UnverifiedAnswerException].
- *
- * @param trustedRoots the certificate authorities for a test. By default, the ones of the JDK.
+ * @param extraAuthorities `FEDERATION_CA_FILE`: certificate authorities in addition to the ones of the JDK
  */
-internal fun federationClient(
-    endpoint: FederationEndpoint,
-    telemetry: OpenTelemetry,
-    trustedRoots: List<X509Certificate>? = null,
-    limits: (method: String) -> CallLimits = FederationLimits::of,
-): GrpcClient = ClientTransport.with(FederationChannelFactory(endpoint, telemetry, trustedRoots, limits)) {
-    // The factory ignores the credentials, but kotlinx-rpc calls it only with credentials.
-    GrpcClient("${endpoint.host}:${endpoint.port}") { credentials = tls {} }
+class FederationClients internal constructor(
+    private val telemetry: OpenTelemetry,
+    extraAuthorities: List<X509Certificate>,
+    private val limits: (method: String) -> CallLimits,
+    private val memory: MemoryBudget,
+    private val clock: FederationClock,
+) {
+    constructor(telemetry: OpenTelemetry, extraAuthorities: List<X509Certificate> = emptyList()) : this(
+        telemetry, extraAuthorities, FederationLimits::of, MemoryBudget(FederationLimits.HELD_ANSWER_BYTES),
+        FederationClock.System,
+    )
+
+    private val trust = trustManager(extraAuthorities)
+
+    /**
+     * Creates a client with TLS for one endpoint. It connects on the first call and always to the same address. After a
+     * failed connection, resolve the endpoint again and create a new client. The caller must shut it down.
+     *
+     * Each call needs [RequestSigner.call]. The result of a call reaches the code only after the check of the signature.
+     */
+    fun create(endpoint: FederationEndpoint): GrpcClient =
+        ClientTransport.with(FederationChannelFactory(endpoint, telemetry, trust, SignedCallInterceptor(limits, memory, clock))) {
+            // The factory ignores the credentials, but kotlinx-rpc calls it only with credentials.
+            GrpcClient("${endpoint.host}:${endpoint.port}") { credentials = tls {} }
+        }
+}
+
+/** Trusts the certificate authorities of the JDK and [extraAuthorities]. */
+internal fun trustManager(extraAuthorities: List<X509Certificate>): X509TrustManager {
+    fun create(store: KeyStore?): X509TrustManager = TrustManagerFactory
+        .getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(store) }
+        .trustManagers.filterIsInstance<X509TrustManager>().single()
+
+    val default = create(null)
+    if (extraAuthorities.isEmpty()) return default
+    val store = KeyStore.getInstance(KeyStore.getDefaultType()).apply { load(null, null) }
+    (default.acceptedIssuers.toList() + extraAuthorities).forEachIndexed { index, certificate ->
+        store.setCertificateEntry("authority-$index", certificate)
+    }
+    return create(store)
 }
 
 private class FederationChannelFactory(
     private val endpoint: FederationEndpoint,
     private val telemetry: OpenTelemetry,
-    private val trustedRoots: List<X509Certificate>?,
-    private val limits: (method: String) -> CallLimits,
+    private val trust: X509TrustManager,
+    private val signatures: SignedCallInterceptor,
 ) : ChannelFactory {
     override fun create(target: String, credentials: ChannelCredentials): ManagedChannelBuilder<*> {
-        val tls = GrpcSslContexts.forClient().protocols("TLSv1.3", "TLSv1.2")
-        if (trustedRoots != null) tls.trustManager(trustedRoots)
+        val tls = GrpcSslContexts.forClient().protocols("TLSv1.3", "TLSv1.2").trustManager(trust)
         val builder = NettyChannelBuilder.forAddress(InetSocketAddress(endpoint.address, endpoint.port))
             .overrideAuthority(if (endpoint.port == HTTPS_PORT) endpoint.host else "${endpoint.host}:${endpoint.port}")
             .sslContext(tls.build())
             .withOption(ChannelOption.CONNECT_TIMEOUT_MILLIS, CONNECT_TIMEOUT_MILLIS)
             .maxInboundMetadataSize(FederationLimits.REQUEST_HEADER_BYTES)
             .maxInboundMessageSize(FederationLimits.ANSWER_MESSAGE_BYTES)
-            .intercept(SignedCallInterceptor(limits))
-            .intercept(GrpcTelemetry.create(telemetry.withoutPropagation()).createClientInterceptor())
+            .intercept(signatures)
+            .intercept(federationClientTelemetry(telemetry))
         return ReconnectingChannelBuilder(builder)
     }
 
     private companion object {
-        const val HTTPS_PORT = 443
         const val CONNECT_TIMEOUT_MILLIS = 5_000
     }
 }

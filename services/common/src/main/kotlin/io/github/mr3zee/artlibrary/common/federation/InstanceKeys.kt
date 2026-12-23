@@ -21,15 +21,20 @@ private const val ALGORITHM = "Ed25519"
 private const val PROVIDER = "SunEC"
 
 /** The Ed25519 public key of an instance. A key that exists as an object passed all checks of [parse]. */
-internal class InstancePublicKey private constructor(private val encoded: ByteArray, private val key: PublicKey) {
+class InstancePublicKey private constructor(private val encoded: ByteArray, private val key: PublicKey) {
     /** The first 26 characters of the lowercase base32 text of the SHA-256 hash of the key. */
     val id: String = base32(sha256(encoded)).take(KEY_ID_LENGTH)
 
+    /** The JDK needs more time to read this key. See [prepare]. */
+    internal val isSlow: Boolean = Ed25519Group.needsSecondRoot(encoded)
+
     fun toByteArray(): ByteArray = encoded.copyOf()
 
-    fun verify(text: ByteArray, signature: ByteArray): Boolean = try {
-        Signature.getInstance(ALGORITHM, PROVIDER).run {
-            initVerify(key)
+    /** The first step of [verify]: the JDK reads the point of the key. Only the time of this step depends on the key. */
+    internal fun prepare(): Signature = Signature.getInstance(ALGORITHM, PROVIDER).also { it.initVerify(key) }
+
+    internal fun verify(text: ByteArray, signature: ByteArray): Boolean = try {
+        prepare().run {
             update(text)
             verify(signature)
         }
@@ -43,7 +48,7 @@ internal class InstancePublicKey private constructor(private val encoded: ByteAr
     override fun toString() = id
 
     companion object {
-        const val KEY_ID_LENGTH = 26
+        private const val KEY_ID_LENGTH = 26
 
         /**
          * Returns `null` for bytes that aren't a safe key: a wrong length, a form that isn't canonical, no point of the
@@ -68,12 +73,21 @@ internal class InstancePublicKey private constructor(private val encoded: ByteAr
     }
 }
 
-/** The key pair of the own instance. */
-internal class InstanceKey private constructor(private val privateKey: PrivateKey, val publicKey: InstancePublicKey) {
+/** The current key of the own instance. The private key can be in another place, for example in a store with a file. */
+interface SigningKey {
+    val publicKey: InstancePublicKey
+
+    /** Returns the Ed25519 signature of [text]. It runs inside the check of a call, so it must not wait. */
+    fun sign(text: ByteArray): ByteArray
+}
+
+/** A key pair in memory. */
+class InstanceKey private constructor(private val privateKey: PrivateKey, override val publicKey: InstancePublicKey) :
+    SigningKey {
     /** The content of the key file. */
     fun toPkcs8(): ByteArray = privateKey.encoded
 
-    fun sign(text: ByteArray): ByteArray = Signature.getInstance(ALGORITHM, PROVIDER).run {
+    override fun sign(text: ByteArray): ByteArray = Signature.getInstance(ALGORITHM, PROVIDER).run {
         initSign(privateKey)
         update(text)
         sign()

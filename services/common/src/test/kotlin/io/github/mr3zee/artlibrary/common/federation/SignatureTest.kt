@@ -102,8 +102,8 @@ class SignatureTest {
         val trailers = binding.sign(key, answer)
         assertTrue(binding.isSigned(publicKey, answer, trailers))
         for (other in listOf(
-            binding.copy(caller = "c.example"),
-            binding.copy(receiver = "c.example"),
+            binding.copy(caller = domain("c.example")),
+            binding.copy(receiver = domain("c.example")),
             binding.copy(path = "/$COVER"),
             binding.copy(nonce = "AAECAwQFBgcICQoLDA0OEA=="),
         )) assertFalse(other.isSigned(publicKey, answer, trailers), other.toString())
@@ -123,11 +123,10 @@ class SignatureTest {
         val parsed = assertNotNull(parse())
         assertEquals(parameters, parsed.parameters)
         assertContentEquals(request.signature, parsed.signature)
-        assertTrue(parsed.matches(message))
-        assertFalse(parsed.matches(message + 0))
-        assertTrue(parsed.isSignedBy(publicKey, path))
-        assertFalse(parsed.isSignedBy(publicKey, "/$COVER"))
-        assertFalse(parsed.isSignedBy(callerKey.publicKey, path))
+        assertTrue(parsed.isSignedBy(publicKey, path, message))
+        assertFalse(parsed.isSignedBy(publicKey, path, message + 0))
+        assertFalse(parsed.isSignedBy(publicKey, "/$COVER", message))
+        assertFalse(parsed.isSignedBy(callerKey.publicKey, path, message))
 
         val input = "sig1=$parameters"
         val wrongInputs = listOf(
