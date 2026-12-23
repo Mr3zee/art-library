@@ -57,7 +57,7 @@ class SourceQueriesTest {
                 delay(600.milliseconds)
                 respond(
                     """{"key": "/books/${key}M", "type": {"key": "/type/edition"}, "title": "T",
-                      "works": [{"key": "/works/${key}W"}]}""",
+                      "isbn_13": ["$isbn"], "works": [{"key": "/works/${key}W"}]}""",
                 )
             }
         }

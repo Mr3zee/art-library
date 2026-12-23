@@ -17,9 +17,8 @@ internal class CoverDownloadRepository(private val database: ServiceDatabase) {
     suspend fun add(editionIds: List<UUID>) {
         if (editionIds.isEmpty()) return
         database.write {
-            CoverDownloads.batchInsert(editionIds, ignore = true, shouldReturnGeneratedValues = false) {
-                this[CoverDownloads.editionId] = it
-            }
+            lockIsbnBatches()
+            insertCoverDownloads(editionIds)
         }
     }
 
@@ -39,5 +38,15 @@ internal class CoverDownloadRepository(private val database: ServiceDatabase) {
             CoverDownloads.update({ CoverDownloads.editionId eq editionId }) { it[attempts] = attempts + 1 }
             CoverDownloads.deleteWhere { attempts greaterEq maxAttempts }
         }
+    }
+}
+
+/**
+ * Adds the editions in this order. Call it after [lockIsbnBatches]: without the lock, two transactions with the same editions
+ * in another order can block each other.
+ */
+internal fun insertCoverDownloads(editionIds: List<UUID>) {
+    CoverDownloads.batchInsert(editionIds, ignore = true, shouldReturnGeneratedValues = false) {
+        this[CoverDownloads.editionId] = it
     }
 }

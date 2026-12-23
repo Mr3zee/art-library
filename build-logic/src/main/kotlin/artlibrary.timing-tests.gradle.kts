@@ -1,0 +1,22 @@
+// Tests with the tag `timing` wait for real time or measure it. On a busy machine, run them alone:
+// `build -x timingTest`, and then `timingTest`.
+plugins {
+    id("artlibrary.kotlin-jvm")
+}
+
+tasks.test {
+    useJUnitPlatform { excludeTags("timing") }
+}
+
+val timingTest = tasks.register<Test>("timingTest") {
+    description = "Runs the tests that depend on real time, which `test` leaves out."
+    group = LifecycleBasePlugin.VERIFICATION_GROUP
+    testClassesDirs = sourceSets.test.get().output.classesDirs
+    classpath = sourceSets.test.get().runtimeClasspath
+    useJUnitPlatform { includeTags("timing") }
+    mustRunAfter(tasks.test)
+}
+
+tasks.check {
+    dependsOn(timingTest)
+}

@@ -1,10 +1,14 @@
 package io.github.mr3zee.artlibrary.gateway.books
 
+import com.google.protobuf.kotlin.Timestamp
+import com.google.protobuf.kotlin.invoke
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookBatch
 import io.github.mr3zee.artlibrary.api.books.BookBatchResult
 import io.github.mr3zee.artlibrary.api.books.BookBatchResultState
 import io.github.mr3zee.artlibrary.api.books.BookBatchState
+import io.github.mr3zee.artlibrary.api.books.BookBatchSummary
+import io.github.mr3zee.artlibrary.api.books.BookBatchesResponse
 import io.github.mr3zee.artlibrary.api.books.BookCandidate
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookResponse
@@ -27,6 +31,9 @@ import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatch
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResult
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchSummary
+import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesResponse
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition
@@ -37,6 +44,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
 import io.github.mr3zee.artlibrary.gateway.assertError
 import io.github.mr3zee.artlibrary.gateway.assertErrors
@@ -56,6 +64,7 @@ import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.time.Instant
 
 private const val MANUAL = """{"title":" T ","authors":[" A ",""],"publishDate":"2015-03","pageCount":9,"language":"en",""" +
     """"subtitle":"S","publisher":"P","heightMm":1,"widthMm":2,"thicknessMm":3,"coverKey":" k ","isbn13":"0-14-032872-6"}"""
@@ -111,6 +120,9 @@ class BooksRoutesTest {
 
         override suspend fun cancelIsbnBatch(message: CancelIsbnBatchRequest) =
             answer(message).let { CancelIsbnBatchResponse { batch = protoBatch } }
+
+        override suspend fun listIsbnBatches(message: ListIsbnBatchesRequest) =
+            answer(message).let { ListIsbnBatchesResponse { batches = listOf(protoSummary) } }
     }
 
     private val catalog = FakeCatalog()
@@ -274,6 +286,16 @@ class BooksRoutesTest {
         val read = catalog.requests.last() as GetIsbnBatchRequest
         assertEquals("b c" to ACCOUNT_ID, read.batchId to read.accountId)
 
+        assertEquals(false to false, started.presence.hasKey to read.presence.hasCursor)
+
+        client.send("POST", "/batch", """{"isbns":["9780140328721"],"key":" k-1 "}""")
+        assertEquals("k-1", (catalog.requests.last() as StartIsbnBatchRequest).key)
+        client.send("GET", "/batch/b?cursor=7")
+        assertEquals("7", (catalog.requests.last() as GetIsbnBatchRequest).cursor)
+
+        assertEquals(BookBatchesResponse(listOf(apiSummary)), client.send("GET", "/batch").read())
+        assertEquals(ACCOUNT_ID, (catalog.requests.last() as ListIsbnBatchesRequest).accountId)
+
         val canceled = client.send("POST", "/batch/b/cancel")
         assertEquals(HttpStatusCode.OK, canceled.status)
         assertEquals(apiBatch, canceled.read())
@@ -288,6 +310,8 @@ class BooksRoutesTest {
         for (isbns in listOf("", List(501) { "\"9780140328721\"" }.joinToString(","))) {
             client.send("POST", "/batch", """{"isbns":[$isbns]}""").assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
         }
+        client.send("POST", "/batch", """{"isbns":["9780140328721"],"key":"a b"}""")
+            .assertError(HttpStatusCode.BadRequest, ApiErrorCode.BAD_REQUEST)
         assertEquals(emptyList(), catalog.requests)
         client.post("/api/v1/books/batch") { json("""{"isbns":["9780140328721"]}""") }
             .assertError(HttpStatusCode.Unauthorized, ApiErrorCode.UNAUTHENTICATED)
@@ -357,7 +381,27 @@ private val protoBatch = IsbnBatch {
         IsbnBatchResult { isbn13 = "4"; state = IsbnBatchResultState.PENDING },
         IsbnBatchResult { isbn13 = "5"; state = IsbnBatchResultState.CANCELED },
     )
+    cursor = "9"
+    coversSettled = true
 }
+
+private val protoSummary = IsbnBatchSummary {
+    id = "b"
+    state = IsbnBatchState.CANCELED
+    startedAt = Timestamp { seconds = 60 }
+    resultCount = 5
+    pendingCount = 1
+    coversSettled = true
+}
+
+private val apiSummary = BookBatchSummary(
+    id = "b",
+    state = BookBatchState.CANCELED,
+    startedAt = Instant.fromEpochSeconds(60),
+    resultCount = 5,
+    pendingCount = 1,
+    coversSettled = true,
+)
 
 private val apiBatch = BookBatch(
     id = "b",
@@ -369,4 +413,6 @@ private val apiBatch = BookBatch(
         BookBatchResult("4", BookBatchResultState.PENDING),
         BookBatchResult("5", BookBatchResultState.CANCELED),
     ),
+    cursor = "9",
+    coversSettled = true,
 )

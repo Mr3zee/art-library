@@ -1,17 +1,24 @@
 package io.github.mr3zee.artlibrary.catalog.storage
 
 import io.github.mr3zee.artlibrary.catalog.core.BatchResultState
+import io.github.mr3zee.artlibrary.catalog.core.BatchState
+import io.github.mr3zee.artlibrary.catalog.core.BatchSummary
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import org.jetbrains.exposed.v1.core.JoinType
 import org.jetbrains.exposed.v1.core.Op
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.SortOrder
 import org.jetbrains.exposed.v1.core.and
+import org.jetbrains.exposed.v1.core.count
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.greaterEq
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.inSubQuery
+import org.jetbrains.exposed.v1.core.isNotNull
 import org.jetbrains.exposed.v1.core.lessEq
+import org.jetbrains.exposed.v1.core.nextLongVal
 import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.core.plus
 import org.jetbrains.exposed.v1.core.statements.StatementType
@@ -24,10 +31,12 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 import java.util.UUID
 import kotlin.time.Instant
+import kotlin.time.toKotlinInstant
 
-internal class StoredBatch(val isCanceled: Boolean, val items: List<StoredBatchItem>)
+internal class StoredBatch(val state: BatchState, val items: List<StoredBatchItem>, val areCoversSettled: Boolean)
 
-internal class StoredBatchItem(val isbn13: String, val state: BatchResultState, val editionId: UUID?)
+/** @property version increases with each change of the state or of the cover */
+internal class StoredBatchItem(val isbn13: String, val state: BatchResultState, val editionId: UUID?, val version: Long)
 
 /** ISBNs for one request. @property splits how often a larger group with these ISBNs failed */
 internal class BatchGroup(val isbns: List<String>, val splits: Int)
@@ -40,15 +49,27 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
     /**
      * Stores a job. The ISBNs in [found] have their edition at once. The other ones wait for [source].
      *
-     * Returns `null` when a limit is reached.
+     * Returns the job of [accountId] with the same [key] when it exists, and `null` when a limit is reached.
+     *
+     * @param missingCovers the editions in [found] that need a cover. They get into the queue for covers together with the
+     * job, so a reader never sees the job without them. Without a new job, the queue doesn't change.
+     * @param expired the jobs that started at this time or before don't count
      */
     suspend fun create(
         accountId: String,
+        key: String?,
         isbns: List<String>,
         found: Map<String, UUID>,
+        missingCovers: List<UUID>,
         source: EditionSource,
         now: Instant,
+        expired: Instant,
     ): UUID? = change {
+        if (key != null) {
+            val hasKey = (IsbnBatches.accountId eq accountId) and (IsbnBatches.clientKey eq key)
+            IsbnBatches.deleteWhere { hasKey and (createdAt lessEq expired.toSql()) }
+            IsbnBatches.select(IsbnBatches.id).where { hasKey }.singleOrNull()?.let { return@change it[IsbnBatches.id] }
+        }
         val pending = isbns.count { it !in found }
         val stored = IsbnBatches.select(IsbnBatches.id).where { IsbnBatches.accountId eq accountId }
             .orderBy(IsbnBatches.createdOrder, SortOrder.DESC).map { it[IsbnBatches.id] }
@@ -61,6 +82,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
         }
         val old = stored.drop(limits.keptPerAccount - 1).filter { it !in running }
         IsbnBatches.deleteWhere { id inList old }
+        if (missingCovers.isNotEmpty()) insertCoverDownloads(missingCovers)
 
         val batch = UUID.randomUUID()
         IsbnBatches.insert {
@@ -68,6 +90,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
             it[IsbnBatches.accountId] = accountId
             it[createdAt] = now.toSql()
             it[canceled] = false
+            it[clientKey] = key
         }
         IsbnBatchItems.batchInsert(isbns.withIndex(), shouldReturnGeneratedValues = false) { (index, isbn) ->
             val edition = found[isbn]
@@ -87,10 +110,57 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
     /** Finds a job of [accountId] that started after [after]. */
     suspend fun find(id: UUID, accountId: String, after: Instant): StoredBatch? = database.query {
         val batch = select(id, accountId, after) ?: return@query null
-        val items = IsbnBatchItems.selectAll().where { IsbnBatchItems.batchId eq id }.orderBy(IsbnBatchItems.position)
-            .map { StoredBatchItem(it[IsbnBatchItems.isbn13], it[IsbnBatchItems.state], it[IsbnBatchItems.editionId]) }
-        StoredBatch(batch[IsbnBatches.canceled], items)
+        // One statement sees the items and the queue for covers at the same moment. With two, a cover can enter or leave the
+        // queue between them, and the job looks settled too early.
+        val rows = itemsWithDownloads.selectAll().where { IsbnBatchItems.batchId eq id }.orderBy(IsbnBatchItems.position).toList()
+        val items = rows.map {
+            StoredBatchItem(
+                it[IsbnBatchItems.isbn13], it[IsbnBatchItems.state], it[IsbnBatchItems.editionId], it[IsbnBatchItems.version],
+            )
+        }
+        val isRunning = items.any { it.state == BatchResultState.PENDING }
+        val waitsForCover = rows.any { it.getOrNull(CoverDownloads.editionId) != null }
+        StoredBatch(stateOf(batch, isRunning), items, areCoversSettled = !isRunning && !waitsForCover)
     }
+
+    /** Returns the jobs of [accountId] that started after [after], newest first. */
+    suspend fun list(accountId: String, after: Instant): List<BatchSummary> = database.query {
+        val batches = IsbnBatches.selectAll()
+            .where { (IsbnBatches.accountId eq accountId) and (IsbnBatches.createdAt greater after.toSql()) }
+            .orderBy(IsbnBatches.createdOrder, SortOrder.DESC).toList()
+        val ids = batches.map { it[IsbnBatches.id] }
+        val count = IsbnBatchItems.position.count()
+        val counts = IsbnBatchItems.select(IsbnBatchItems.batchId, IsbnBatchItems.state, count)
+            .where { IsbnBatchItems.batchId inList ids }
+            .groupBy(IsbnBatchItems.batchId, IsbnBatchItems.state)
+            .groupBy({ it[IsbnBatchItems.batchId] }, { it[IsbnBatchItems.state] to it[count].toInt() })
+        // After the counts: a found edition is in the queue for covers before its item changes.
+        val waitForCover = itemsWithDownloads.select(IsbnBatchItems.batchId).withDistinct()
+            .where { (IsbnBatchItems.batchId inList ids) and CoverDownloads.editionId.isNotNull() }
+            .mapTo(mutableSetOf()) { it[IsbnBatchItems.batchId] }
+        batches.map { batch ->
+            val id = batch[IsbnBatches.id]
+            val states = counts[id].orEmpty().toMap()
+            val pending = states[BatchResultState.PENDING] ?: 0
+            BatchSummary(
+                id = id.toString(),
+                state = stateOf(batch, isRunning = pending > 0),
+                startedAt = batch[IsbnBatches.createdAt].toInstant().toKotlinInstant(),
+                resultCount = states.values.sum(),
+                pendingCount = pending,
+                areCoversSettled = pending == 0 && id !in waitForCover,
+            )
+        }
+    }
+
+    private fun stateOf(batch: ResultRow, isRunning: Boolean) = when {
+        batch[IsbnBatches.canceled] -> BatchState.CANCELED
+        isRunning -> BatchState.RUNNING
+        else -> BatchState.FINISHED
+    }
+
+    private val itemsWithDownloads =
+        IsbnBatchItems.join(CoverDownloads, JoinType.LEFT, IsbnBatchItems.editionId, CoverDownloads.editionId)
 
     /** Cancels the pending items of a job. Does nothing when the job has none, or when [find] doesn't find the job. */
     suspend fun cancel(id: UUID, accountId: String, after: Instant) {
@@ -98,6 +168,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
             select(id, accountId, after) ?: return@change
             val canceledItems = IsbnBatchItems.update({ isPending and (IsbnBatchItems.batchId eq id) }) {
                 it[state] = BatchResultState.CANCELED
+                it[version] = versions.nextLongVal()
             }
             if (canceledItems > 0) IsbnBatches.update({ IsbnBatches.id eq id }) { it[canceled] = true }
         }
@@ -145,6 +216,7 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
                 IsbnBatchItems.update({ waitsFor(source) and (IsbnBatchItems.isbn13 eq isbn) }) {
                     it[state] = BatchResultState.FOUND
                     it[editionId] = edition
+                    it[version] = versions.nextLongVal()
                 }
             }
             leaveSource(waitsFor(source) and (IsbnBatchItems.isbn13 inList missing), isAnswered = true, next)
@@ -199,10 +271,14 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
         if (isAnswered) {
             IsbnBatchItems.update({ items and (IsbnBatchItems.unanswered eq false) }) {
                 it[state] = BatchResultState.NOT_FOUND
+                it[version] = versions.nextLongVal()
             }
         }
         // After the first update, only items with an earlier failure are left.
-        IsbnBatchItems.update({ items }) { it[state] = BatchResultState.UNAVAILABLE }
+        IsbnBatchItems.update({ items }) {
+            it[state] = BatchResultState.UNAVAILABLE
+            it[version] = versions.nextLongVal()
+        }
     }
 
     /** Deletes the jobs that started at [time] or before. */
@@ -214,14 +290,17 @@ internal class IsbnBatchRepository(private val database: ServiceDatabase, privat
 
     private fun waitsFor(source: EditionSource) = isPending and (IsbnBatchItems.bookSource eq source.name)
 
-    /** Makes one change at a time. So two changes of the same rows can't block each other, and the limits are exact. */
     private suspend fun <T> change(block: JdbcTransaction.() -> T): T = database.write {
-        exec("SELECT pg_advisory_xact_lock($LOCK)", explicitStatementType = StatementType.SELECT)
+        lockIsbnBatches()
         block()
     }
+}
 
-    private companion object {
-        /** The service has no other advisory lock. */
-        const val LOCK = 1
-    }
+/**
+ * Lets one transaction at a time change the jobs. So two changes of the same rows can't block each other, the limits are
+ * exact, and a reader sees the versions of the items in their order.
+ */
+internal fun JdbcTransaction.lockIsbnBatches() {
+    // The service has no other advisory lock.
+    exec("SELECT pg_advisory_xact_lock(1)", explicitStatementType = StatementType.SELECT)
 }

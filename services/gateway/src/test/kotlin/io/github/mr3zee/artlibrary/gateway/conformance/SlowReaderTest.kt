@@ -27,14 +27,17 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import java.io.IOException
 import java.net.Socket
+import org.junit.jupiter.api.Tag
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.milliseconds
 
 /** A browser that doesn't read a complete library must not hold the memory of the gateway. */
+@Tag("timing")
 class SlowReaderTest {
-    private val text = "r".repeat(10_000)
+    /** Four answers of 14 MB fit into the memory of one account: half of 128 MiB with the heap of the tests. */
+    private val text = "r".repeat(7_000)
 
     private val visits = object : VisitService by unused() {
         override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow {
@@ -96,10 +99,10 @@ class SlowReaderTest {
                 val slow = List(4) { gateway.open(path) }
                 // The first byte arrives, so all places of the account are in use.
                 for (socket in slow) assertEquals('H'.code, socket.getInputStream().read())
-                // The four answers have 80 MB. They wait on the heap, where the limits count them, and not in the buffers of Netty.
+                // The four answers have 56 MB. They wait on the heap, where the limits count them, and not in the buffers of Netty.
                 assertTrue(PlatformDependent.usedDirectMemory() - memory < 20_000_000, path)
-                gateway.open(path).use { assertTrue(it.readAll() > 20_000_000, path) }
-                for (socket in slow) socket.use { assertTrue(it.readAll() < 20_000_000, path) }
+                gateway.open(path).use { assertTrue(it.readAll() > 14_000_000, path) }
+                for (socket in slow) socket.use { assertTrue(it.readAll() < 14_000_000, path) }
             }
         }
     }

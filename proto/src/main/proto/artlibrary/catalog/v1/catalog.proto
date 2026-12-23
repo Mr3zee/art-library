@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package artlibrary.catalog.v1;
 
+import "google/protobuf/timestamp.proto";
+
 option java_package = "io.github.mr3zee.artlibrary.catalog.v1";
 
 // Metadata of works and editions, shared by all accounts of the instance.
@@ -24,6 +26,9 @@ service CatalogService {
   // When several stored editions have the ISBN, the call returns the one from OPEN_LIBRARY, then the one
   // from GOOGLE_BOOKS. For the same source, it returns the oldest one. It never returns a manual edition,
   // because another account can have typed it.
+  //
+  // The record of a source counts only when it has the ISBN, as an ISBN-10 or an ISBN-13. Another record is the same as
+  // no edition.
   //
   // When the download of the cover fails, the edition has no cover. The next LookupByIsbn or ImportEdition
   // of the stored edition tries the download again. A failure of this download is not an error.
@@ -138,13 +143,17 @@ service CatalogService {
   // Limits for the jobs that are RUNNING: 4 for one account, and 20,000 PENDING ISBNs for all accounts. An account
   // keeps its last 20 jobs. A new job deletes the oldest ended ones above this number.
   //
+  // When the account has a job with the same `key`, the call returns this job and starts nothing. It ignores the ISBNs.
+  // So a client that lost the response sends the same request again.
+  //
   // Errors:
-  // - INVALID_ARGUMENT: `account_id` is empty, the list is empty or has more than 500 ISBNs, or an ISBN is not
-  //   valid. The job doesn't start.
+  // - INVALID_ARGUMENT: `account_id` is empty, the list is empty or has more than 500 ISBNs, or an ISBN or the key is
+  //   not valid. The job doesn't start.
   // - RESOURCE_EXHAUSTED: a limit for running jobs is reached. A job without PENDING results always starts.
   rpc StartIsbnBatch(StartIsbnBatchRequest) returns (StartIsbnBatchResponse);
 
-  // Returns the state of a job with all its results.
+  // Returns the state of a job with all its results, or only with the results that changed after `cursor`. A client that
+  // polls sends the cursor of the last response.
   //
   // Errors:
   // - NOT_FOUND: no job has the ID, the job belongs to another account, or 24 hours are over.
@@ -156,6 +165,9 @@ service CatalogService {
   // Errors:
   // - NOT_FOUND: the same as for GetIsbnBatch.
   rpc CancelIsbnBatch(CancelIsbnBatchRequest) returns (CancelIsbnBatchResponse);
+
+  // Returns the jobs of an account without their results, newest first.
+  rpc ListIsbnBatches(ListIsbnBatchesRequest) returns (ListIsbnBatchesResponse);
 }
 
 message LookupByIsbnRequest {
@@ -360,6 +372,8 @@ message StartIsbnBatchRequest {
   string account_id = 1;
   // 1 to 500. ISBN-10 or ISBN-13. Hyphens and spaces are allowed. Two forms of one ISBN give one result.
   repeated string isbns = 2;
+  // A random value that the client chooses for this job: 1 to 64 letters, digits, `_`, and `-`.
+  optional string key = 3;
 }
 
 message StartIsbnBatchResponse {
@@ -369,6 +383,8 @@ message StartIsbnBatchResponse {
 message GetIsbnBatchRequest {
   string batch_id = 1;
   string account_id = 2;
+  // `IsbnBatch.cursor` of an earlier response for the same job. An unknown text counts as not set.
+  optional string cursor = 3;
 }
 
 message GetIsbnBatchResponse {
@@ -384,12 +400,38 @@ message CancelIsbnBatchResponse {
   IsbnBatch batch = 1;
 }
 
+message ListIsbnBatchesRequest {
+  string account_id = 1;
+}
+
+message ListIsbnBatchesResponse {
+  repeated IsbnBatchSummary batches = 1;
+}
+
+message IsbnBatchSummary {
+  // UUID.
+  string id = 1;
+  IsbnBatchState state = 2;
+  google.protobuf.Timestamp started_at = 3;
+  // The number of all results, and of those that are PENDING.
+  int32 result_count = 4;
+  int32 pending_count = 5;
+  // The same as in IsbnBatch.
+  bool covers_settled = 6;
+}
+
 message IsbnBatch {
   // UUID.
   string id = 1;
   IsbnBatchState state = 2;
-  // One result for each ISBN, in the order of the request.
+  // One result for each ISBN, in the order of the request. When the request has a cursor, only the results whose state
+  // or cover changed after it.
   repeated IsbnBatchResult results = 3;
+  // The value for the next GetIsbnBatchRequest. It has no meaning for the client.
+  string cursor = 4;
+  // No result is PENDING, and no cover of the job waits for its download. After that, no result of the job changes,
+  // except when a later LookupByIsbn or ImportEdition gets a cover whose download failed.
+  bool covers_settled = 5;
 }
 
 enum IsbnBatchState {

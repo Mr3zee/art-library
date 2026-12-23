@@ -17,6 +17,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionResponse
+import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesResponse
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
@@ -30,6 +32,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.UpdateManualEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.catalog.v1.presence
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
@@ -109,18 +112,23 @@ internal class CatalogGrpcService(
     }
 
     override suspend fun startIsbnBatch(message: StartIsbnBatchRequest): StartIsbnBatchResponse = withStatus {
-        val started = batches.start(message.accountId, message.isbns)
+        val started = batches.start(message.accountId, message.isbns, message.key.takeIf { message.presence.hasKey })
         StartIsbnBatchResponse { batch = started.toProto() }
     }
 
     override suspend fun getIsbnBatch(message: GetIsbnBatchRequest): GetIsbnBatchResponse = withStatus {
-        val found = batches.get(message.batchId, message.accountId)
+        val found = batches.get(message.batchId, message.accountId, message.cursor.takeIf { message.presence.hasCursor })
         GetIsbnBatchResponse { batch = found.toProto() }
     }
 
     override suspend fun cancelIsbnBatch(message: CancelIsbnBatchRequest): CancelIsbnBatchResponse = withStatus {
         val canceled = batches.cancel(message.batchId, message.accountId)
         CancelIsbnBatchResponse { batch = canceled.toProto() }
+    }
+
+    override suspend fun listIsbnBatches(message: ListIsbnBatchesRequest): ListIsbnBatchesResponse = withStatus {
+        val found = batches.list(message.accountId)
+        ListIsbnBatchesResponse { batches = found.map { it.toProto() } }
     }
 }
 

@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.api.books
 
 import kotlinx.serialization.Serializable
+import kotlin.time.Instant
 
 /** The response of the lookup, the import, and the changes of a manual edition. */
 @Serializable
@@ -111,15 +112,43 @@ data class ManualBookRequest(
 
 /** The body of `POST /api/v1/books/batch`: 1 to `BookLimits.BATCH_MAX_ISBNS` ISBNs. */
 @Serializable
-data class StartBookBatchRequest(val isbns: List<String>)
+data class StartBookBatchRequest(
+    val isbns: List<String>,
+    /** A random value for this job. A second request with the same key returns the same job. See `validateBatchKey`. */
+    val key: String? = null,
+)
 
 /** A job that finds the editions of many ISBNs. The server deletes it 24 hours after its start. */
 @Serializable
 data class BookBatch(
     val id: String,
     val state: BookBatchState = BookBatchState.UNKNOWN,
-    /** One result for each different ISBN, in the order of the request. */
+    /**
+     * One result for each different ISBN, in the order of the request. The answer to a request with a cursor has only the
+     * results that changed after it.
+     */
     val results: List<BookBatchResult>,
+    /** The value for the next request. It has no meaning for a client. */
+    val cursor: String? = null,
+    /** The batch isn't [BookBatchState.RUNNING] and waits for no cover, so a client can stop asking for it. */
+    val coversSettled: Boolean = false,
+)
+
+/** The response of `GET /api/v1/books/batch`: the batches of the account, newest first. */
+@Serializable
+data class BookBatchesResponse(val batches: List<BookBatchSummary>)
+
+/** A batch without its results. */
+@Serializable
+data class BookBatchSummary(
+    val id: String,
+    val state: BookBatchState = BookBatchState.UNKNOWN,
+    val startedAt: Instant,
+    val resultCount: Int,
+    /** The number of results that are [BookBatchResultState.PENDING]. */
+    val pendingCount: Int,
+    /** The same as [BookBatch.coversSettled]. */
+    val coversSettled: Boolean = false,
 )
 
 @Serializable

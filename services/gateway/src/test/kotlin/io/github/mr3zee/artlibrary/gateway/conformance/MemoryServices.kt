@@ -37,6 +37,9 @@ import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatch
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResult
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchResultState
 import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchState
+import io.github.mr3zee.artlibrary.catalog.v1.IsbnBatchSummary
+import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesResponse
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition
@@ -394,18 +397,22 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
             UploadCoverResponse { cover = result.toProto() }
         }
 
+        private fun BookBatchState.toProto() = when (this) {
+            BookBatchState.RUNNING -> IsbnBatchState.RUNNING
+            BookBatchState.FINISHED -> IsbnBatchState.FINISHED
+            BookBatchState.CANCELED -> IsbnBatchState.CANCELED
+            BookBatchState.UNKNOWN -> error("Unknown state")
+        }
+
         private suspend fun batch(accountId: String, result: suspend () -> BookBatch): IsbnBatch = call {
             checkAccount(accountId)
             val batch = result()
             for (found in batch.results) found.edition?.let { editions[it.id] = it }
             IsbnBatch {
                 id = batch.id
-                state = when (batch.state) {
-                    BookBatchState.RUNNING -> IsbnBatchState.RUNNING
-                    BookBatchState.FINISHED -> IsbnBatchState.FINISHED
-                    BookBatchState.CANCELED -> IsbnBatchState.CANCELED
-                    BookBatchState.UNKNOWN -> error("Unknown state")
-                }
+                state = batch.state.toProto()
+                cursor = checkNotNull(batch.cursor)
+                coversSettled = batch.coversSettled
                 results = batch.results.map { result ->
                     IsbnBatchResult {
                         isbn13 = result.isbn13
@@ -424,13 +431,30 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         }
 
         override suspend fun startIsbnBatch(message: StartIsbnBatchRequest) =
-            batch(message.accountId) { api.startBatch(message.isbns) }.let { StartIsbnBatchResponse { batch = it } }
+            batch(message.accountId) { api.startBatch(message.isbns, message.key.takeIf { message.presence.hasKey }) }.let { StartIsbnBatchResponse { batch = it } }
 
         override suspend fun getIsbnBatch(message: GetIsbnBatchRequest) =
-            batch(message.accountId) { api.getBatch(message.batchId) }.let { GetIsbnBatchResponse { batch = it } }
+            batch(message.accountId) { api.getBatch(message.batchId, message.cursor.takeIf { message.presence.hasCursor }) }.let { GetIsbnBatchResponse { batch = it } }
 
         override suspend fun cancelIsbnBatch(message: CancelIsbnBatchRequest) =
             batch(message.accountId) { api.cancelBatch(message.batchId) }.let { CancelIsbnBatchResponse { batch = it } }
+
+        override suspend fun listIsbnBatches(message: ListIsbnBatchesRequest) = call {
+            checkAccount(message.accountId)
+            val found = api.listBatches()
+            ListIsbnBatchesResponse {
+                batches = found.map { batch ->
+                    IsbnBatchSummary {
+                        id = batch.id
+                        state = batch.state.toProto()
+                        startedAt = batch.startedAt.toTimestamp()
+                        resultCount = batch.resultCount
+                        pendingCount = batch.pendingCount
+                        coversSettled = batch.coversSettled
+                    }
+                }
+            }
+        }
 
         override fun readCover(message: ReadCoverRequest): Flow<ReadCoverResponse> = flow {
             val (type, content) = coverContents[message.coverKey]

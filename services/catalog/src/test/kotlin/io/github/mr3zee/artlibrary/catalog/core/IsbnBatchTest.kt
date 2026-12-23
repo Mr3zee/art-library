@@ -40,6 +40,8 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.opentelemetry.api.OpenTelemetry
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -55,6 +57,7 @@ import java.sql.DriverManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Duration
@@ -76,6 +79,8 @@ class IsbnBatchTest {
     private val requestTimes = mutableListOf<Long>()
     private val requestedIsbns = mutableListOf<List<String>>()
 
+    private val startTime = Instant.parse("2026-12-22T10:00:00Z")
+
     /** The catalog from its start to [stop]. */
     private inner class Catalog(
         private val test: TestScope,
@@ -91,16 +96,16 @@ class IsbnBatchTest {
         )
         private val sources = listOfNotNull(OpenLibrary(http, test.testTimeSource), googleKey?.let { GoogleBooks(http, it) })
         private val clock = object : Clock {
-            override fun now() = Instant.parse("2026-12-22T10:00:00Z") + test.currentTime.milliseconds
+            override fun now() = startTime + test.currentTime.milliseconds
         }
-        private val repository = EditionRepository(database)
+        val repository = EditionRepository(database)
         private val covers = CoverQueue(CoverDownloadRepository(database), download)
         val batches =
             IsbnBatchService(repository, IsbnBatchRepository(database, limits), covers, sources, clock, test.testTimeSource)
         private val editions = CoverFiles.open(coverDir).let { files ->
             val converter = CoverConverter(test.backgroundScope)
             val service = CoverService(CoverRepository(database), files, converter, CoverVariants(files, converter, test.backgroundScope))
-            EditionService(repository, service, http, SourceQueries(sources), test.backgroundScope, 8.seconds)
+            EditionService(repository, service, http, SourceQueries(sources), test.backgroundScope, 8.seconds, test.testTimeSource)
         }
         private val background = test.backgroundScope.launch(dispatcher) {
             launch { covers.run() }
@@ -114,15 +119,17 @@ class IsbnBatchTest {
             return (test.currentTime - start).milliseconds
         }
 
-        suspend fun start(isbns: List<String>, account: String = "ann") = batches.start(account, isbns)
+        suspend fun start(isbns: List<String>, account: String = "ann", key: String? = null) = batches.start(account, isbns, key)
 
         suspend fun await(batch: IsbnBatch, account: String = "ann", interval: Duration = 100.milliseconds): IsbnBatch {
             while (true) {
                 val current = batches.get(batch.id, account)
-                if (!current.isRunning) return current
+                if (current.state != BatchState.RUNNING) return current
                 delay(interval)
             }
         }
+
+        suspend fun execute(sql: String) = database.write { exec(sql) }
 
         suspend fun stop() {
             background.cancelAndJoin()
@@ -246,7 +253,7 @@ class IsbnBatchTest {
             delay(700)
             catalog.timeOfLookup(isbn)
         }
-        assertTrue(catalog.batches.get(batch.id, "ann").isRunning)
+        assertTrue(catalog.batches.get(batch.id, "ann").state == BatchState.RUNNING)
         // Without a job, one lookup needs three requests of 600 ms: the ISBN, the edition, and the work.
         assertEquals(4 to 4, web.requestsTo("$OPEN_LIBRARY/isbn/") to web.requestsTo("$OPEN_LIBRARY/books/"))
         assertTrue(times.first() <= 2.8.seconds, "$times")
@@ -310,7 +317,7 @@ class IsbnBatchTest {
         val batch = catalog.start(isbns(1..300))
         delay(4.seconds)
         val canceled = catalog.batches.cancel(batch.id, "ann")
-        assertTrue(canceled.isCanceled)
+        assertEquals(BatchState.CANCELED, canceled.state)
         assertEquals(setOf(FOUND, CANCELED), canceled.states().keys)
         delay(2.seconds)
         val requests = requestTimes.size
@@ -367,7 +374,7 @@ class IsbnBatchTest {
         }
         assertEquals(mapOf(FOUND to 5), catalog.await(small, "bob").states())
         assertTrue(currentTime < 6_000, "$currentTime")
-        assertTrue(catalog.batches.get(large.id, "ann").isRunning)
+        assertTrue(catalog.batches.get(large.id, "ann").state == BatchState.RUNNING)
     }
 
     @Test
@@ -534,5 +541,68 @@ class IsbnBatchTest {
         delay(5.seconds)
         addBooks(web)
         assertEquals(mapOf(FOUND to 2), catalog.await(batch).states())
+    }
+
+    @Test
+    fun sameKeyReturnsTheSameJob() = test(limits = BatchLimits(runningPerAccount = 1)) { web, start ->
+        addBooks(web)
+        val catalog = start()
+        val batch = catalog.start(isbns(1..100), key = "k")
+        // The limit for running jobs doesn't matter, because no job starts.
+        assertEquals(List(5) { batch.id }, List(5) { async { catalog.start(isbns(1..100), key = "k").id } }.awaitAll())
+        catalog.start(isbns(1..1), account = "bob", key = "k")
+        assertEquals(2, count("isbn_batch"))
+        assertFails(CatalogException.Kind.INVALID) { catalog.start(isbns(1..1), key = "k".repeat(65)) }
+
+        catalog.await(batch)
+        assertEquals(batch.id, catalog.start(isbns(1..100), key = "k").id)
+        // The job is over, but the cleanup didn't delete it yet.
+        delay(24.hours - currentTime.milliseconds)
+        assertEquals(2, count("isbn_batch"))
+        assertNotEquals(batch.id, catalog.start(isbns(1..100), key = "k").id)
+    }
+
+    @Test
+    fun cursorGivesEachChangeAndTheEndOfTheCovers() = runTest {
+        val web = web()
+        val missing = isbns(51..51).toSet()
+        addBooks(web, missing)
+        slow(web, OPEN_LIBRARY_BATCH) { request ->
+            val records = (request.batchIsbns() - missing).associateWith { isbn ->
+                // Three books have a cover.
+                if (number(isbn) % 40 == 2) bookRecord(isbn).replaceFirst("{", """{"covers": [${number(isbn)}], """) else bookRecord(isbn)
+            }
+            respond(batchAnswer(records))
+        }
+        lateinit var editions: EditionRepository
+        // The second cover doesn't exist.
+        val catalog = Catalog(this, web, googleKey = null, BatchLimits()) { edition, url ->
+            delay(1.seconds)
+            if ("/id/42-" in url) throw SourceStatusException(404, null)
+            editions.setCover(edition, "cover")
+        }
+        editions = catalog.repository
+        catalog.execute("INSERT INTO cover (key, content_type, width, height, dominant_colors) VALUES ('cover', 'image/jpeg', 1, 1, '{}')")
+
+        val start = catalog.start(isbns(1..90))
+        var batch = start
+        val results = start.results.associateBy { it.isbn13 }.toMutableMap()
+        var changes = 0
+        while (!batch.areCoversSettled) {
+            delay(100)
+            batch = catalog.batches.get(start.id, "ann", batch.cursor)
+            changes += batch.results.size
+            for (result in batch.results) results[result.isbn13] = result
+            assertEquals(batch.areCoversSettled, catalog.batches.list("ann").single().areCoversSettled)
+        }
+        val complete = catalog.batches.get(start.id, "ann")
+        assertEquals(complete.results, results.values.toList())
+        assertEquals(isbns(1..1) + isbns(81..81), complete.results.filter { it.edition?.cover != null }.map { it.isbn13 })
+        assertEquals(mapOf(FOUND to 89, NOT_FOUND to 1), complete.states())
+        // One change for each book, and one for each cover.
+        assertEquals(92, changes)
+        assertEquals(BatchSummary(start.id, BatchState.FINISHED, startTime, 90, 0, areCoversSettled = true), catalog.batches.list("ann").single())
+        assertEquals(emptyList(), catalog.batches.list("bob"))
+        catalog.stop()
     }
 }

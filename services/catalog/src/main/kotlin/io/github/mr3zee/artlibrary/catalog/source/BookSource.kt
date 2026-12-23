@@ -15,7 +15,7 @@ internal interface BookSource {
     /** The name for the user. */
     val name: String
 
-    /** Returns `null` when the source has no edition with [isbn]. */
+    /** Returns `null` when the source has no edition with [isbn], also when its answer is an edition without [isbn]. */
     suspend fun findByIsbn(isbn: Isbn13): SourceEdition?
 
     /** The largest number of ISBNs for [findAllByIsbn]. It can change. */

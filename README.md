@@ -72,6 +72,8 @@ You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Do
 | Start everything with Grafana on `http://localhost:3000` | `OTEL_EXPORTER_OTLP_ENDPOINT=http://observability:4318 docker compose -f deploy/compose.yaml --profile observability up --build` |
 | Run only the end-to-end tests of the services | `./gradlew :services:all-in-one:test` |
 | Run the slow end-to-end tests, which `build` leaves out | `./gradlew :services:all-in-one:slowTest` |
+| Run only the tests that depend on real time, a part of `build` | `./gradlew timingTest`. On a busy machine, run `./gradlew build -x timingTest` first. |
+| Update `kotlin-js-store/yarn.lock` after a change of an npm package | `./gradlew kotlinUpgradeYarnLock` |
 
 Check a running gateway:
 

@@ -7,13 +7,13 @@ The IDs in parentheses point to the [decision log](DECISIONS.md).
 ```
 browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ Postgres (library)
                           │
-                          └────gRPC──▶ catalog ──▶ Postgres (catalog)
+                          ├────gRPC──▶ catalog ──▶ Postgres (catalog)
+                          │               │
+                          │               └──HTTPS──▶ Open Library, Google Books
+                          │
+                          └────gRPC──▶ federation ──▶ Postgres (federation)
                                           │
-                                          └──HTTPS──▶ Open Library, Google Books
-
-federation ──gRPC──▶ library, catalog
-     │
-     └──▶ Postgres (federation)
+                                          └──gRPC──▶ library, catalog
 ```
 
 | Service | Owns | Interface |
@@ -61,6 +61,8 @@ A session ends 30 days after its last use (T-040). The library stores the new en
 - One lookup or import uses Open Library at a time. A lookup that waits for the full 8 seconds returns
   `UNAVAILABLE` and doesn't ask Google Books.
 - Equal lookups at the same time share one request to the source.
+- A lookup and a batch use the record of a source only when it has the requested ISBN, as an ISBN-10 or an ISBN-13. The
+  catalog stores the edition for this ISBN for good, so another record would give each reader the wrong book.
 
 ### Batches of ISBNs
 
@@ -94,8 +96,13 @@ single books. The state of the job is in the database of the catalog, so the job
   one. The other ISBNs go first. In an outage, the groups keep their size.
 - The Books API can disappear. When it returns 404 or 410, the catalog logs one error and uses the requests of a lookup for
   each ISBN. It tries the Books API again after 6 hours.
-- An edition that doesn't have the requested ISBN isn't a result.
 - The jobs take turns, so a small job doesn't wait for the end of a large one.
+- The client can choose a random key for a job. A second start with the same key returns the same job, as long as the catalog
+  has it. So a client that lost the answer sends the same request again. The catalog doesn't compare the lists of ISBNs.
+- Each result has a version that increases with each change of its state or of its cover. The cursor of a job is the highest
+  version. A request with the last cursor gets only the results that changed after it.
+- The covers of a job are settled when no result waits and no edition of the job is in the queue for covers. A cover whose
+  download failed doesn't count.
 - A failure of Open Library never makes the result `NOT_FOUND`. After the last attempt, the catalog asks Google Books. When
   that has no edition either, the result is `UNAVAILABLE`.
 - The conversion of a downloaded cover starts only when no other image waits for the converter.
@@ -163,10 +170,9 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
 | All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
-| Browser to gateway, for a visit and for the self-test | 35 seconds |
+| Browser to gateway, for a visit | 35 seconds |
 | Gateway to `federation`, for a visit | 32 seconds |
 | Gateway to `federation`, for a cover of a friend | 17 seconds |
-| Gateway to `federation`, for the self-test | 30 seconds |
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
@@ -192,10 +198,13 @@ separately to the libraries of friends:
 |---|---|---|
 | Answers of one account at the same time | 4 | The next one waits for at most 5 seconds, then 503 `SERVICE_UNAVAILABLE` |
 | Memory of all answers | A quarter of the heap, from 64 MiB to 1 GiB | The same |
+| Memory of all answers of one account | Half of the memory of all answers | The same |
+| Answers that wait for the memory of their final size, or whose size isn't known yet | One for each 16 MiB of the memory, and half of them for one account | The same |
 | Time for the browser to read the answer | 30 seconds | The gateway closes the connection |
 
-An answer reserves 16 MiB before its size is known. A larger answer waits for the rest of its memory. An answer that is
-larger than the limit gets all the memory.
+An answer reserves 16 MiB before its size is known. A larger answer gives this part back and then waits for all of its
+memory, so two answers don't wait for each other. An answer that is larger than the limit of the account counts as this
+limit.
 
 When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
 service is back can still fail, and the next calls work.
@@ -361,13 +370,19 @@ All these routes need a session.
 | `POST /books/manual` | `ManualBookRequest` | 201 `BookResponse` | 409 `COVER_NOT_FOUND` |
 | `PUT /books/manual/{editionId}` | `ManualBookRequest` | `BookResponse` | 403 `FORBIDDEN`, 404 `EDITION_NOT_FOUND`, 409 `COVER_NOT_FOUND` |
 | `POST /books/batch` | `StartBookBatchRequest` | 201 `BookBatch` | 400 `INVALID_ISBN`, 429 `TOO_MANY_REQUESTS` |
-| `GET /books/batch/{batchId}` | | `BookBatch` | 404 `NOT_FOUND` |
+| `GET /books/batch` | | `BookBatchesResponse` | |
+| `GET /books/batch/{batchId}` | Query: `cursor`, optional | `BookBatch` | 404 `NOT_FOUND` |
 | `POST /books/batch/{batchId}/cancel` | | `BookBatch` | 404 `NOT_FOUND` |
 | `POST /covers` | The bytes of the image, with its content type | 201 `BookCover` | 400 `INVALID_COVER`, 429 `TOO_MANY_REQUESTS` |
 | `GET /covers/{key}` | Query: `size` (`small`, `medium`, or `large`, default `large`) | The bytes of the image | 404 `NOT_FOUND` |
 
 - `BookBatch` has the state of a [job](#batches-of-isbns) and one result for each different ISBN. While the state is
-  `RUNNING`, a client asks for the job every 2 seconds. An edition can get its cover after it is `FOUND`.
+  `RUNNING`, a client asks for the job every 2 seconds. An edition can get its cover after it is `FOUND`. No more covers
+  come when `coversSettled` is true.
+- With `cursor` from the last answer, `BookBatch` has only the results that changed. An unknown cursor gives all results.
+- `StartBookBatchRequest.key` is optional: 1 to 64 letters, digits, underscores, and hyphens. A second request with the same
+  key returns the same job with 201.
+- `BookBatchesResponse` has the jobs of the last 24 hours without their results, newest first.
 - For `POST /books/batch`, `TOO_MANY_REQUESTS` means that too many jobs run. One wrong ISBN rejects the complete list, and
   the message has the ISBN.
 - When the connection breaks during `POST /covers`, the gateway doesn't send the incomplete image to the catalog.
@@ -463,6 +478,8 @@ All these routes need the session of an administrator. Another account gets 403 
 | `POST /admin/federation/key/rotation` | | `FederationSettings` | 409 `CONFLICT` (no domain) |
 | `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
 | `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` |
+
+The self-test needs its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`.
 
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 
@@ -608,7 +625,7 @@ Each work package changes only its own paths:
 | `services/all-in-one` | Kotlin JVM | The launcher for one process |
 | `web` | TypeScript, React, Vite | The shelf scene (T-005) |
 | `deploy` | Dockerfile, Docker Compose | The images of the services and the local deployment (T-022) |
-| `build-logic` | Gradle | The convention plugins of the Kotlin modules |
+| `build-logic` | Gradle | The convention plugins of the Kotlin modules, and the fixed versions of npm packages for Kotlin/JS |
 | `build-settings` | Gradle | The repositories for the main build and for `build-logic` |
 
 Rules for the modules:
@@ -697,8 +714,8 @@ Rules for the modules:
 | `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
 | `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
-| `isbn_batch` | The jobs for many ISBNs: account, time of the start, canceled or not |
-| `isbn_batch_item` | Job, position, ISBN-13, state, edition, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
+| `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
+| `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
 | `cover_download` | The editions that wait for their cover in the background, failed attempts |
 
 `federation` database:
@@ -868,7 +885,7 @@ A public instance needs a reverse proxy in front of the gateway. The proxy must 
 - The images `gateway` and `all-in-one` have the built web app in `/web`. The build of the web app uses the gateway on
   the origin of the page.
 - The Compose file publishes the gateway, and Postgres for the development. Both listen only on `127.0.0.1` of the host.
-  The other services have no published port.
+  With the profile `observability`, it also publishes Grafana. The other services have no published port.
 
 ## Observability
 

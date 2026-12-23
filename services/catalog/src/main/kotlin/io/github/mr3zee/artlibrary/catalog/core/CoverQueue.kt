@@ -27,11 +27,14 @@ internal class CoverQueue(
 
     /** Adds the editions that have no cover, but have one at the source. */
     suspend fun add(editions: Collection<StoredEdition>) {
-        val missing = editions.filter { it.missingCoverUrl != null }.map { UUID.fromString(it.edition.id) }
+        val missing = editions.withMissingCover()
         if (missing.isEmpty()) return
-        downloads.add(missing.distinct())
-        loop.wake()
+        downloads.add(missing)
+        wake()
     }
+
+    /** Call it after a transaction that added editions to the queue. */
+    fun wake() = loop.wake()
 
     /** Works on the queue until the coroutine ends. */
     suspend fun run() = loop.run { step() }
@@ -77,3 +80,7 @@ internal class CoverQueue(
         val TEMPORARY = setOf(403, 408, 429)
     }
 }
+
+/** Returns the IDs of the editions that have no cover, but have one at the source. */
+internal fun Collection<StoredEdition>.withMissingCover(): List<UUID> =
+    filter { it.missingCoverUrl != null }.map { UUID.fromString(it.edition.id) }.distinct()

@@ -51,6 +51,10 @@ class MemoryBooksApiTest : BooksApiSuite() {
         assertEquals(List(3) { BookBatchResultState.PENDING }, states())
         clock.advance(1.seconds)
         assertEquals(listOf(BookBatchResultState.FOUND, BookBatchResultState.PENDING, BookBatchResultState.PENDING), states())
+        val changes = gateway.books.getBatch(batch.id, batch.cursor)
+        assertEquals(isbns.take(1), changes.results.map { it.isbn13 })
+        assertEquals(BookBatchState.RUNNING to false, changes.state to changes.coversSettled)
+        assertEquals(2, gateway.books.listBatches().single().pendingCount)
 
         val canceled = gateway.books.cancelBatch(batch.id)
         assertEquals(BookBatchState.CANCELED, canceled.state)

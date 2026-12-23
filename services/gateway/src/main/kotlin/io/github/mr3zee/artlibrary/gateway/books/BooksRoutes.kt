@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway.books
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.BookBatchesResponse
 import io.github.mr3zee.artlibrary.api.books.BookResponse
 import io.github.mr3zee.artlibrary.api.books.BookSearchResponse
 import io.github.mr3zee.artlibrary.api.books.BookSource
@@ -13,6 +14,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.GetIsbnBatchRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.SearchEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.StartIsbnBatchRequest
@@ -23,6 +25,8 @@ import io.github.mr3zee.artlibrary.domain.Isbn13
 import io.github.mr3zee.artlibrary.domain.IsbnError
 import io.github.mr3zee.artlibrary.domain.IsbnParseResult
 import io.github.mr3zee.artlibrary.domain.messageFor
+import io.github.mr3zee.artlibrary.domain.optionalText
+import io.github.mr3zee.artlibrary.domain.validateBatchKey
 import io.github.mr3zee.artlibrary.domain.validateBatchSize
 import io.github.mr3zee.artlibrary.domain.validateGoogleBooksKey
 import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
@@ -97,16 +101,34 @@ internal fun Route.booksRoutes(catalog: CatalogService) {
         post("/batch") {
             val request = call.receiveJson<StartBookBatchRequest>()
             validateBatchSize(request.isbns.size).orBadRequest()
+            val clientKey = optionalText(request.key)?.let { validateBatchKey(it).orBadRequest() }
             val parsed = request.isbns.map { text -> parseIsbn(text) { it.messageFor(text) }.value }
             val response = grpcCall {
-                catalog.startIsbnBatch(StartIsbnBatchRequest { accountId = call.accountId; isbns = parsed })
+                catalog.startIsbnBatch(
+                    StartIsbnBatchRequest {
+                        accountId = call.accountId
+                        isbns = parsed
+                        clientKey?.let { key = it }
+                    },
+                )
             }
             call.respond(HttpStatusCode.Created, response.batch.toApi())
         }
+        get("/batch") {
+            val response = grpcCall { catalog.listIsbnBatches(ListIsbnBatchesRequest { accountId = call.accountId }) }
+            call.respond(BookBatchesResponse(response.batches.map { it.toApi() }))
+        }
         get("/batch/{batchId}") {
             val id = call.parameters.getOrFail("batchId")
+            val known = call.request.queryParameters["cursor"]
             val response = grpcCall {
-                catalog.getIsbnBatch(GetIsbnBatchRequest { batchId = id; accountId = call.accountId })
+                catalog.getIsbnBatch(
+                    GetIsbnBatchRequest {
+                        batchId = id
+                        accountId = call.accountId
+                        known?.let { cursor = it }
+                    },
+                )
             }
             call.respond(response.batch.toApi())
         }
