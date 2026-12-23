@@ -258,6 +258,8 @@ test.describe('with a finger and calm motion', () => {
     await expect(book.getByRole('button', { name: 'Change the line of 2021' })).toHaveCount(1)
     await page.touchscreen.tap(12, 320)
     await expect(book).toHaveCount(0)
+    // The focus goes back to the book one frame after it lands.
+    await rest(page)
     const label = await objectOf(page, await labelOf(page, 'Classics'))
     await page.touchscreen.tap(label.x, label.y)
     await expect(page.getByRole('textbox', { name: 'Name of the shelf' })).toBeFocused()

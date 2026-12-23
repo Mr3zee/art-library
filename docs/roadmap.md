@@ -27,7 +27,7 @@
 | WP5c | Scale and craft pass on the DOM scene: demo data with 2,000 books, sounds, settings store. The DOM renderer of this pass isn't merged (P-033) | WP5a | Stopped |
 | WP5d | WebGL renderer for the scene on the existing view models: materials, lamp light and shadows, 2,000 books, DOM mirror for accessibility (P-033, T-074, T-075) | WP5c | Done. The check by the stakeholder in Firefox and Safari is open (Q-006). |
 | WP5b-1 | View models for editing: reads, status, format, shelves, card catalog, sign-in and registration, settings | WP5d | Done |
-| WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects | WP5b-1, WP5d | In progress |
+| WP5b-2 | Editing in the scene: the view models of WP5b-1 on world objects. Stage 1 (reads, ribbons, format, labels, crate, slip) is done. Stage 2 (card catalog) is in review fixes. Stage 3 (reader card, desk drawer) is in progress. | WP5b-1, WP5d | In progress |
 | WP6a | Integration of the services: end-to-end tests on the real services through the HTTP client, the web app in the image, the page security policy | WP2, WP3, WP4 | Done |
 | WP7 | Cover size classes for the scene, and the account ID in the library response | WP6a | Done |
 | WP6b | Integration of the scene: the web scene on the real API, end-to-end tests in a browser | WP5b-2, WP6a | Planned |
@@ -56,6 +56,30 @@ The design is [Friends and federation](federation.md).
 | F14 | Security review 2: exposed deployment, and F10 to F12 | F13 | Planned |
 | F15 | Internet trial, final guides | F14 | Planned |
 | F16 | End-to-end and compatibility tests | F7, F13 | Planned |
+
+## Work packages from the answers of 2026-12-24
+
+| ID | Package | Needs | State |
+|---|---|---|---|
+| L1 | Library model 2: ratings in steps of 0.25 (P-067), a read without a date (P-069), a rating and a review without a read (P-076), a private notes field (P-075), and the editing defaults of P-064. Contracts, database, `library`, the view models, and the filter for friends. Steps L1a to L1d in [Library model 2](library-model-2.md). | F10, WP5b-2 | Planned |
+| L2 | Library model 2 in the room: the rating stamp and the sticker with steps of 0.25, the empty date line, the rating of a book without a read, and the private notes on the library card | L1, WP5b-2 | Planned |
+| F17 | Friends follow-ups: the list of open invite links with revoke (P-057), the notice for an invite with a wrong key (P-058), and the copy of a friend's book with the friend's data (P-060) | F10, F11 | Planned |
+| A1 | Administrator actions on an account: turn off, delete, a one-time link for a new password, and the letter in the room (P-079) | F11 | Planned |
+| I1 | Import: the design with the answers P-068 to P-077, then the Goodreads file, the delivery crate, and the delivery book | L1, L2, F5 | Planned |
+| I2 | Continuous sync with Hardcover, with an app of each instance owner (P-074), and the slip in the book (P-073) | I1 | Planned |
+
+## Work stream: the physical room
+
+The stakeholder asked for this stream on 2026-12-24 (P-089). It runs beside the feature packages. A feature package
+that adds an object or a motion passes the collision tests of V1 before its merge.
+
+| ID | Package | Needs | State |
+|---|---|---|---|
+| V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | In progress |
+| V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | In progress |
+| V3 | One planner for the paths of books: lanes in depth, the order of motions, interruptions. The motions of all packages use it. | V1 | Planned |
+| V4 | The collision scenarios run in CI for each change of the scene, with the pictures of the worst frames as build output | V1, WP6b | Planned |
+| V5 | Review of the whole room by an independent agent after each milestone: clipping, detail, sharpness, cost at rest. The stakeholder gets the list before the demo. | V1, V2 | Planned |
 
 ## Maintenance rounds
 

@@ -13,7 +13,8 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 - [Architecture](docs/architecture.md): services, modules, data, federation.
 - [Roadmap](docs/roadmap.md): milestones and work packages.
 - [Friends and federation](docs/federation.md): the design of milestone 2.
-- [Import and sync](docs/import-sync.md): a design proposal for imports from other book services.
+- [Library model 2](docs/library-model-2.md): the design of ratings in quarters, reads without a date, opinions, and private notes.
+- [Import and sync](docs/import-sync.md): the design of imports from other book services.
 - [Hosted instance](docs/cloud.md) and [Observability](docs/observability.md): the plan for a hosted instance and for telemetry.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
 - [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
