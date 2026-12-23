@@ -96,8 +96,8 @@ class TwoInstancesTest {
             """
             INSERT INTO item (id, account_id, edition_id, shelf_id, position, built_in_status, added_at)
             SELECT ${id(2)}, account_id, ${id(1)}, shelf_id, n, 'READ', now() FROM item, generate_series(1, 49999) n WHERE id = '$first';
-            INSERT INTO read (id, item_id, date, rating, review)
-            SELECT ${id(3)}, ${id(2)}, '2020-03', 8, 'Review '||n FROM generate_series(1, 49999) n
+            INSERT INTO read (id, item_id, date, rating_quarters, review)
+            SELECT ${id(3)}, ${id(2)}, '2020-03', 32, 'Review '||n FROM generate_series(1, 49999) n
             """,
         )
         val friend = ann.friends.getFriends().friends.single().id
@@ -117,7 +117,7 @@ class TwoInstancesTest {
         val (shown, secret) = listOf("Shown", "Secret").map { title ->
             kim.library.addItem(kim.books.createManual(ManualBookRequest(title, coverKey = image.key)).id, ItemTarget(ItemPlace.OnShelf(shelf), 99)).itemId
         }
-        kim.library.addRead(shown, ReadRequest("2024", 8, "One\nTwo"))
+        kim.library.addRead(shown, ReadRequest("2024", 35, "One\nTwo"))
         val friend = ann.friends.getFriends().friends.single()
         assertEquals("kim@b.example", friend.address)
         val before = own.storedData().filterKeys { it != "library.session" }
@@ -127,7 +127,7 @@ class TwoInstancesTest {
         kim.sharing.setHidden(secret, true)
         val room = ann.visits.visit(friend.id, both.version)
         val item = assertNotNull(room.library).items.single()
-        assertEquals("One\nTwo", item.reads.single().review)
+        assertEquals("One\nTwo" to 35, item.reads.single().let { it.review to it.ratingQuarters })
         assertNull(ann.visits.visit(friend.id, room.version).library)
 
         RawBrowser(own).use { browser ->

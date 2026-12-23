@@ -408,7 +408,7 @@ hide this, and that is out of scope.
 | Shelves with their names and the order | Yes | None. This is the room. |
 | Books on the shelves, in the order of the owner | Yes | Hide one book (P-044) |
 | Status, custom statuses, format | Yes | Hide one book |
-| Reads: ratings | Yes | One switch for the library (P-043) |
+| Reads: ratings, as a number of quarters from 4 to 40 (T-102) | Yes | One switch for the library (P-043) |
 | Reads: dates | Yes | One switch for the library (P-043) |
 | Reads: reviews | Yes | One switch for the library (P-043) |
 | Wishlist cart | Yes | One switch for the library (P-042) |
@@ -1192,6 +1192,7 @@ The reader's instance doesn't trust the content:
   instances can have different releases.
 - It rejects the page only for an error in the structure: a size, an ID that exists two times in the page, or a count or a version that
   doesn't fit the pages before. For a wrong single value, it uses a fallback, for example a cut text or no date.
+  A rating outside 4 to 40 quarters becomes no rating.
   The comments in `shared_library.proto` have the list.
 - It removes control characters, characters that change the text direction, and characters that nobody sees from all texts. A review keeps its
   line breaks. The rule is in `remote/RemoteText.kt`.

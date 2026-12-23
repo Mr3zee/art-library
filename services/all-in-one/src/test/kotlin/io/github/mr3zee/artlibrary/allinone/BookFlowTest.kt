@@ -47,7 +47,7 @@ class BookFlowTest {
                 title = edition.title,
                 authors = edition.authors,
                 latestReadDate = item.latestRead?.let { PartialDate.parse(it.date).valueOrNull() },
-                latestRating = item.latestRead?.rating?.let { Rating.of(it).valueOrNull() },
+                latestRating = item.latestRead?.ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() },
                 spineColor = checkNotNull(RgbColor.parse("#808080").valueOrNull()),
             )
         }
@@ -70,9 +70,9 @@ class BookFlowTest {
             added.itemId
         }
 
-        val read = ann.library.addRead(fox, ReadRequest("2020-05", 7, "Clever."))
+        val read = ann.library.addRead(fox, ReadRequest("2020-05", 34, "Clever."))
         library = library.after(read.change)
-        library = library.after(ann.library.addRead(odyssey, ReadRequest("2024", 9)).change)
+        library = library.after(ann.library.addRead(odyssey, ReadRequest("2024", 35)).change)
         assertEquals(StatusRef.BuiltIn(BuiltInStatus.READ), library.items.single { it.id == fox }.status)
 
         for ((sort, order) in listOf(

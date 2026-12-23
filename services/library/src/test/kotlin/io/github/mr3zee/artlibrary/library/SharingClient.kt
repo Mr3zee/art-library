@@ -153,7 +153,7 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): Sh
                 val content = read.content
                 SharedRead {
                     if (switches.showDates) date = content.date
-                    if (switches.showRatings && content.presence.hasRating) rating = content.rating
+                    if (switches.showRatings && content.presence.hasRatingQuarters) ratingQuarters = content.ratingQuarters
                     if (switches.showReviews && content.presence.hasReview) review = content.review
                 }
             }

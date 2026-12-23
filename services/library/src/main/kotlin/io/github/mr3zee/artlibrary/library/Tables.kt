@@ -81,7 +81,7 @@ internal object ReadTable : Table("read") {
     val id = uuid("id")
     val itemId = uuid("item_id")
     val date = text("date")
-    val rating = short("rating").nullable()
+    val ratingQuarters = short("rating_quarters").nullable()
     val review = text("review").nullable()
     val sequence = long("sequence").databaseGenerated()
 }
