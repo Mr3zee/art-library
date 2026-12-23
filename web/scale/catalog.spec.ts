@@ -327,7 +327,8 @@ test('the shelves go to the place of a new book, but a list does not pull them a
 
 test('the card stays in the window, and a resize makes no pictures', async ({ page }) => {
   await open(page)
-  await openDrawer(page, 7)
+  // The first drawer is at the side of the window.
+  await openDrawer(page, 0)
   await page.keyboard.type('the')
   await expect(page.locator('.catalog-results li')).toHaveCount(4)
   await expectStill(page)
