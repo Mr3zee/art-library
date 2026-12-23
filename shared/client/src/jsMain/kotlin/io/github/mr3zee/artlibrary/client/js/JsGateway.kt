@@ -14,7 +14,7 @@ import kotlin.time.Duration.Companion.milliseconds
  */
 @JsExport
 @JsName("Gateway")
-class JsGateway internal constructor(api: GatewayApi) {
+class JsGateway internal constructor(internal val api: GatewayApi) {
     internal val session = SessionStore(api)
     internal val library get() = session.library
 }
@@ -35,6 +35,12 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
 @JsExport
 fun createInMemoryGateway(delayMillis: Int = 0, signedIn: Boolean = true, generatedBooks: Int = 0): JsGateway =
     JsGateway(InMemoryGateway(signedIn = signedIn, delay = delayMillis.milliseconds, generatedBooks = generatedBooks))
+
+/** The next change of the library fails as if the server had a problem. Only a gateway of [createInMemoryGateway] can do it. */
+@JsExport
+fun failNextChange(gateway: JsGateway) {
+    (gateway.api as? InMemoryGateway)?.failNextChange()
+}
 
 @JsExport
 fun getDemoUserName(): String = InMemoryGateway.DEMO_USER_NAME
