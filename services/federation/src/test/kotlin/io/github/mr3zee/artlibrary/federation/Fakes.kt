@@ -144,6 +144,11 @@ class FakeOwner(val id: String, val userName: String) {
 
 /** The accounts and the sharing of `library`. */
 class FakeLibrary {
+    private val lookupCount = AtomicInteger()
+
+    /** The number of calls that looked for an account. */
+    val lookups: Int get() = lookupCount.get()
+
     private val owners = ConcurrentHashMap<String, FakeOwner>()
 
     /** The number of calls of GetSharedLibrary. */
@@ -179,6 +184,7 @@ class FakeLibrary {
 
     val accountService = object : AccountService by unused() {
         override suspend fun findAccount(message: FindAccountRequest): FindAccountResponse {
+            lookupCount.incrementAndGet()
             val owner = when (val key = message.key) {
                 is FindAccountRequest.Key.AccountId -> owners.values.find { it.id == key.value }
                 is FindAccountRequest.Key.UserName -> owners[key.value]

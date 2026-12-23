@@ -86,7 +86,7 @@ internal data class PeerKeys(val pin: PinnedKey, val offered: PinnedKey? = null,
 internal enum class PeerError { NO_CONNECTION, NO_DOCUMENT, NO_VALID_SIGNATURE, CLOCK_SKEW, NOT_ALLOWED, INCOMPATIBLE }
 
 /**
- * Another instance that a live friendship or a message needs.
+ * Another instance that an own user has contact with, or that sent a message in the last [ROW_LIFETIME].
  *
  * @property keys `null` when no document arrived yet
  * @property endpoints from the document with the current key

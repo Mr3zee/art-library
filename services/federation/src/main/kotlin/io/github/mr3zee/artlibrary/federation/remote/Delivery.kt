@@ -71,9 +71,11 @@ internal class Delivery(
     /** Does everything that is due now. A second call at the same time skips the domains that the first one works on. */
     suspend fun run() = coroutineScope {
         val now = clock.nowInMicros()
-        val (all, domains) = database.query { PeerStore.all() to Outbox.domains().toSet() }
+        val (all, needed, domains) = database.query { Triple(PeerStore.all(), PeerStore.neededDomains(now), Outbox.domains().toSet()) }
         for (peer in all) {
-            val hasWork = peer.loadAt <= now || needsFeatures(peer) || peer.domain.toString() in domains
+            val name = peer.domain.toString()
+            // A load of a document that only a received request needs would show that its recipient exists (P-046).
+            val hasWork = name in needed && peer.loadAt <= now || needsFeatures(peer) || name in domains
             if (!hasWork || !instance.allows(peer.domain.toString()) || !busy.add(peer.domain)) continue
             launch {
                 try {

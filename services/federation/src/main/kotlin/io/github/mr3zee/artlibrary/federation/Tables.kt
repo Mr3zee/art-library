@@ -55,6 +55,7 @@ internal object PeerTable : Table("peer") {
     val isReachable = bool("is_reachable").nullable()
     val lastError = enumerationByName<PeerError>("last_error", 40).nullable()
     val lastErrorDay = date("last_error_day").nullable()
+    val receivedAt = timestampWithTimeZone("received_at").nullable()
 
     override val primaryKey = PrimaryKey(domain)
 }

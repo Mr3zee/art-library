@@ -20,9 +20,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
 
-/** The states with an agreement of the own user. */
-internal val AGREED = listOf(FriendshipState.CONFIRMING, FriendshipState.ACTIVE)
-
 /** What the administrator sees about another instance. It has no user, no number, and no time of a contact (P-049, P-052). */
 internal class KnownInstanceView(
     val domain: String,
@@ -40,7 +37,12 @@ internal class KnownPeers(
     private val instance: Instance,
     private val clock: Clock,
 ) : Peers {
-    private class Copy(val keys: PeerKeys?, val isKnown: Boolean)
+    /**
+     * @property isKnown an own user agreed to a friendship
+     * @property usableUntil `null` when the keys are always usable. Otherwise the keys end like the ones of a stranger, because nothing
+     *   loads the document on a schedule.
+     */
+    private class Copy(val keys: PeerKeys?, val isKnown: Boolean, val usableUntil: Instant?)
 
     private val stored = ConcurrentHashMap<FederationDomain, Copy>()
     val strangers = StrangerKeys()
@@ -49,7 +51,18 @@ internal class KnownPeers(
     private val changes = Mutex()
 
     override fun key(domain: FederationDomain, keyId: String): InstancePublicKey? =
-        (stored[domain]?.keys ?: strangers.find(domain, clock.now()))?.find(keyId)
+        clock.now().let { now -> (stored[domain]?.keysAt(now) ?: strangers.find(domain, now))?.find(keyId) }
+
+    private fun Copy.keysAt(now: Instant): PeerKeys? = keys?.takeIf { usableUntil == null || now < usableUntil }
+
+    private fun copyOf(peer: Peer, isKnown: Boolean, isNeeded: Boolean) = Copy(
+        peer.keys, isKnown,
+        usableUntil = when {
+            isNeeded -> null
+            peer.loadFailures > 0 -> Instant.DISTANT_PAST
+            else -> peer.loadAt
+        },
+    )
 
     override fun isKnown(domain: FederationDomain): Boolean = stored[domain]?.isKnown == true
 
@@ -58,8 +71,18 @@ internal class KnownPeers(
     /** Fills the copy. Call it before the port opens. */
     suspend fun open() = changes.withLock {
         val now = clock.nowInMicros()
-        val (peers, known) = database.query { PeerStore.all() to PeerStore.domainsWith(AGREED, now).toSet() }
-        for (peer in peers) stored[peer.domain] = Copy(peer.keys, peer.domain.toString() in known)
+        fill(database.query { stateOf(now) })
+    }
+
+    private class State(val peers: List<Peer>, val known: Set<String>, val needed: Set<String>)
+
+    private fun stateOf(now: Instant) = State(PeerStore.all(), PeerStore.domainsWith(AGREED, now).toSet(), PeerStore.neededDomains(now))
+
+    private fun fill(state: State) {
+        for (peer in state.peers) {
+            val name = peer.domain.toString()
+            stored[peer.domain] = copyOf(peer, name in state.known, name in state.needed)
+        }
     }
 
     /** Uses the result of a loaded document. The database decides, also when many loads end at the same time. */
@@ -110,17 +133,21 @@ internal class KnownPeers(
         refresh(domain, now)
     }
 
-    /** When no live record has the old key any more, the new key becomes the trusted key. */
+    /**
+     * When no record of an own decision has the old key any more, the new key becomes the trusted key. The other instance can see that the
+     * old key ended. So a request that waits or that the user declined doesn't count (P-046): it keeps its key, and its letter still shows
+     * the change.
+     */
     private fun acceptUnusedOffer(peer: Peer, now: Instant) {
         val keys = peer.keys ?: return
         val offered = keys.offered ?: return
-        if (PeerStore.hasLiveRecord(peer.domain, keys.pin.key, now)) return
+        if (PeerStore.hasRecord(peer.domain, OWN_DECISION, now, keys.pin.key)) return
         PeerStore.save(peer.copy(keys = PeerKeys(offered, candidate = keys.candidate)))
     }
 
     private suspend fun refresh(domain: FederationDomain, now: Instant) {
         val copy = database.query {
-            PeerStore.get(domain)?.let { Copy(it.keys, PeerStore.hasRecord(domain, AGREED, now)) }
+            PeerStore.get(domain)?.let { copyOf(it, PeerStore.hasRecord(domain, AGREED, now), PeerStore.isNeeded(domain, now)) }
         }
         if (copy == null) {
             stored.remove(domain)
@@ -145,12 +172,12 @@ internal class KnownPeers(
 
     suspend fun cleanUp() = changes.withLock {
         val now = clock.nowInMicros()
-        val (peers, known) = database.write {
+        val state = database.write {
             PeerStore.removeUnused(now)
-            PeerStore.all() to PeerStore.domainsWith(AGREED, now).toSet()
+            stateOf(now)
         }
-        for (peer in peers) stored[peer.domain] = Copy(peer.keys, peer.domain.toString() in known)
-        stored.keys.retainAll(peers.map { it.domain }.toSet())
+        fill(state)
+        stored.keys.retainAll(state.peers.map { it.domain }.toSet())
     }
 
     private companion object {

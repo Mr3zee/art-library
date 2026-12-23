@@ -10,8 +10,10 @@ import io.github.mr3zee.artlibrary.federation.PeerTable
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState
 import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import io.github.mr3zee.artlibrary.federation.instance.toKey
+import io.github.mr3zee.artlibrary.federation.remote.Outbox
 import io.github.mr3zee.artlibrary.federation.toKotlin
 import io.github.mr3zee.artlibrary.federation.toSql
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
@@ -19,6 +21,7 @@ import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
 import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNull
+import org.jetbrains.exposed.v1.core.lessEq
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.notExists
 import org.jetbrains.exposed.v1.core.notInList
@@ -31,6 +34,15 @@ import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
 
 private const val KEY_BYTES = 32
+
+/** Longer than a request lives. */
+internal val ROW_LIFETIME = 31.days
+
+/** The states with an agreement of the own user. */
+internal val AGREED = listOf(FriendshipState.CONFIRMING, FriendshipState.ACTIVE)
+
+/** The states that only a decision of the own user makes. */
+internal val OWN_DECISION = AGREED + FriendshipState.SENT
 
 /** The table `peer`. All functions need a transaction. */
 internal object PeerStore {
@@ -120,9 +132,10 @@ internal object PeerStore {
         }
     }
 
-    fun hasLiveRecord(domain: FederationDomain, key: InstancePublicKey, now: Instant): Boolean = FriendshipTable.selectAll().where {
-        (FriendshipTable.friendDomain eq domain.toString()) and (FriendshipTable.friendKey eq key.toByteArray()) and isLiveRecord(now)
-    }.limit(1).any()
+    /** A message arrived. The statement is the same for each recipient (P-046). */
+    fun setReceived(domain: String, now: Instant) {
+        PeerTable.update({ PeerTable.domain eq domain }) { it[receivedAt] = now.toSql() }
+    }
 
     /** The domains with a friendship of some user. [states] selects the records. */
     fun domainsWith(states: List<FriendshipState>, now: Instant): List<String> =
@@ -136,10 +149,22 @@ internal object PeerStore {
             if (key == null) ofDomain else ofDomain and (FriendshipTable.friendKey eq key.toByteArray())
         }.limit(1).any()
 
-    /** Deletes the instances that no live record and no message needs. So a stranger can't fill the table for long. */
+    /** The domains that an own user has contact with: only for them, this instance starts something. */
+    fun neededDomains(now: Instant): Set<String> = domainsWith(OWN_DECISION, now).toSet() + Outbox.domains()
+
+    fun isNeeded(domain: FederationDomain, now: Instant): Boolean = hasRecord(domain, OWN_DECISION, now) ||
+        OutboxTable.selectAll().where { OutboxTable.friendDomain eq domain.toString() }.limit(1).any()
+
+    /**
+     * Deletes the instances that no own user needs, [ROW_LIFETIME] after their last message. A received request doesn't count: the other
+     * instance can see if the row is gone, and that must not tell if the recipient exists (P-046). The request itself expires earlier.
+     */
     fun removeUnused(now: Instant) {
         PeerTable.deleteWhere {
-            notExists(FriendshipTable.selectAll().where { (FriendshipTable.friendDomain eq PeerTable.domain) and isLiveRecord(now) }) and
+            (receivedAt.isNull() or (receivedAt lessEq (now - ROW_LIFETIME).toSql())) and
+                notExists(FriendshipTable.selectAll().where {
+                    (FriendshipTable.friendDomain eq PeerTable.domain) and (FriendshipTable.state inList OWN_DECISION) and isLiveRecord(now)
+                }) and
                 notExists(OutboxTable.selectAll().where { OutboxTable.friendDomain eq PeerTable.domain }) and
                 notExists(InboxTable.selectAll().where { InboxTable.domain eq PeerTable.domain })
         }

@@ -156,6 +156,7 @@ class RemoteLimitsTest {
         handle()
         fun peers() = select("SELECT 1 FROM peer") { 1 }.size
         assertEquals(1, peers())
+        clock.advance(31.days)
         server.friends.cleanUp()
         assertEquals(0, peers())
 

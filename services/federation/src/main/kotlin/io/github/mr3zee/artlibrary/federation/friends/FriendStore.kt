@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.federation.SeenRequestTable
 import io.github.mr3zee.artlibrary.federation.UserBlockTable
 import io.github.mr3zee.artlibrary.federation.instance.domainAndParents
 import io.github.mr3zee.artlibrary.federation.instance.toKey
+import io.github.mr3zee.artlibrary.federation.peers.AGREED
 import io.github.mr3zee.artlibrary.federation.remote.Outbox
 import io.github.mr3zee.artlibrary.federation.toKotlin
 import io.github.mr3zee.artlibrary.federation.toSql
@@ -56,9 +57,12 @@ internal object FriendStore {
         .where { (FriendshipTable.accountId eq accountId) and isFrom(address) and (FriendshipTable.friendshipId eq friendshipId) }
         .singleOrNull()?.toFriendship()
 
-    /** Returns the accounts with a live record for [address] and the ID. */
+    /**
+     * Returns the accounts that agreed to a friendship with [address] and the ID. A request that waits, or that the user declined, must
+     * not change the answer to a read: it shows that the user exists (P-046).
+     */
     fun ownersOf(address: FriendAddress, friendshipId: Uuid, now: Instant): List<Uuid> = FriendshipTable.selectAll().where {
-        isFrom(address) and isLive(now) and
+        isFrom(address) and isLive(now) and (FriendshipTable.state inList AGREED) and (FriendshipTable.isWaiting eq false) and
             ((FriendshipTable.friendshipId eq friendshipId) or (FriendshipTable.supersededId eq friendshipId))
     }.map { it[FriendshipTable.accountId] }.distinct()
 

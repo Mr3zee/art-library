@@ -44,6 +44,8 @@ CREATE TABLE peer (
     is_reachable      boolean,
     last_error        text,
     last_error_day    date,
+    -- The last message of the instance. The row stays for a fixed time after it, whoever the recipient is (P-046).
+    received_at       timestamptz,
     CONSTRAINT peer_offer_is_complete CHECK ((offered_key IS NULL) = (offered_older_keys IS NULL)),
     CONSTRAINT peer_candidate_is_complete CHECK ((candidate_key IS NULL) = (candidate_check_at IS NULL)),
     CONSTRAINT peer_new_key_needs_pin CHECK (pinned_key IS NOT NULL OR (offered_key IS NULL AND candidate_key IS NULL))

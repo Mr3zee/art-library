@@ -94,6 +94,7 @@ internal class ReceivedMessages(
         database.write {
             // The key must be in the database before a record needs it.
             PeerStore.addIfAbsent(peers.strangers.toPeer(caller.domain, received.receivedAt))
+            PeerStore.setReceived(received.pair.domain, received.receivedAt)
             add(received)
         }
         peers.recordsChanged(caller.domain)
@@ -205,6 +206,8 @@ internal class ReceivedMessages(
                     lockPair(pair)
                     // Another call can have handled it before the lock.
                     if (Inbox.first(pair)?.id != message.id) return@write
+                    // The row must live longer than a request that starts now.
+                    PeerStore.setReceived(pair.domain, clock.nowInMicros())
                     when (message.kind) {
                         InboxKind.REQUEST -> handleRequest(message, account)
                         InboxKind.END -> handleEnd(message, account)
