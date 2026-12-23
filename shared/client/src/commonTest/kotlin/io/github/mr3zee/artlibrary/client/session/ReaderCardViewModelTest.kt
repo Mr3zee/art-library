@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.session
 
+import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
@@ -111,6 +112,16 @@ class ReaderCardViewModelTest {
         assertNull(desk.form)
         assertEquals(1, desk.api.count("login"))
         assertEquals(40, desk.library?.items?.size)
+    }
+
+    @Test
+    fun aWrongNameAndAWrongPasswordHaveTheSameText() = runTest {
+        val desk = Desk(this).start()
+        for (reason in listOf("There is no reader with this name.", "The password is wrong.")) {
+            desk.api.reject("login", GatewayException(reason, 401, ApiError(ApiErrorCode.INVALID_CREDENTIALS, reason)))
+            desk.signIn()
+            assertEquals(Messages.WRONG_CREDENTIALS, desk.form?.problem?.text)
+        }
     }
 
     @Test

@@ -405,6 +405,18 @@ test('the bell calls the desk, and a click into the room, the bell, and Escape s
   }
 })
 
+test('the note about the library leaves the bell free', async ({ page }) => {
+  await open(page, 0)
+  const boxes = await page.evaluate(() => {
+    const { objects } = window.room.engine
+    const { left, right } = window.room.engine.room.bookcase
+    return { bell: [objects.deskBell.hotspot.box.min.x, objects.deskBell.hotspot.box.max.x], note: [objects.note.hotspot.box.min.x, objects.note.hotspot.box.max.x], left, right }
+  })
+  const [from = 0, to = 0] = boxes.note
+  expect(to).toBeLessThan(boxes.bell[0] ?? 0)
+  expect(from).toBeGreaterThan(boxes.left)
+})
+
 test('the bell and the closed drawer show the focus of the keyboard', async ({ page }) => {
   await open(page, 0)
   for (const name of ['desk-call', 'desk-drawer']) {
@@ -515,12 +527,24 @@ test('nothing goes through another thing at the desk, at a sign-out, and at the 
   })
   const crate = await objectOf(page, 'crate')
   await watch('the end of a session with a book on its way into the crate', async () => {
+    const { itemId } = await someBook(page)
     await lift(page, await someBook(page))
     await page.mouse.move(crate.x, crate.y - 60, { steps: 5 })
     await page.mouse.up()
+    await page.evaluate((itemId) => {
+      const look = () => {
+        const book = window.room.books.find((each) => each.itemId === itemId)
+        if (!book) return
+        Object.assign(window, { lastY: book.y })
+        requestAnimationFrame(look)
+      }
+      look()
+    }, itemId)
     await endSession(page)
     await isClosed(page)
   })
+  // The book isn't cut off on its way: it goes down to the bottom of the crate.
+  expect(await page.evaluate(() => (Reflect.get(window, 'lastY') as number) - window.room.engine.room.floor)).toBeLessThan(-40)
   await line(page, 'Password').fill(PASSWORD)
   await page.keyboard.press('Enter')
   await openLibrary(page)
@@ -633,6 +657,8 @@ test('the drawer has the bell and the slide, and the next visit remembers them',
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('html')).toHaveAttribute('data-motion', 'reduced')
   await expect(page.locator('[data-object="desk-slide"]')).toHaveAttribute('aria-valuetext', /^Calm/)
+  // The floor of the room doesn't lie in front of the desk.
+  expect(await page.evaluate(() => { const { materials, objects } = window.room.engine; return Math.abs((materials.floor.clippingPlanes?.[0]?.constant ?? 1e6) - objects.desk.group.position.z) })).toBeLessThan(1)
   const releases = page.locator('.drawer-list a')
   await expect(releases).toHaveAttribute('rel', 'noopener noreferrer')
   await expect(releases).toHaveAttribute('target', '_blank')

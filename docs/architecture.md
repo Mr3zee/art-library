@@ -913,7 +913,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
-| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, the slip, the reader card, and the printed card in the desk drawer |
+| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
 | `Travel.ts` | The only owner of the position of the shelves. Each input ends on a whole shelf. |
@@ -989,16 +989,28 @@ Front desk:
 - The desk belongs to the place of the reader, not to the room: it stays at the same distance from the camera in each
   window. `planDesk` gives this distance, so the reader card always has a size for reading and typing.
 - The reader has three views: the library, the desk, and the open drawer. `CameraRig.look` moves the camera up or down
-  and shifts the lens. The camera never turns, so the DOM text fits on its paper without distortion. In a narrow window,
-  the reader leans back from the open drawer.
-- `World` mounts `ReaderCardViewModel` in `useDesk`. It asks for the session again each time that the page becomes visible.
-- `DeskPaper` puts DOM text on a paper that is a part of the desk. `DeskObject` reports the place, the turn, and the hidden
-  part of the paper in each frame. A new form is on the other side of the card, and the words change when the card shows
-  its edge.
-- `DeskObject.free` decides which parts can move now. The card doesn't turn before it is out of the slot, and the drawer
-  waits for the felt cap.
-- Without a session, `Engine.setAway` moves the shelves of the reader up and out of the furniture, and empty boards take
-  their place. Then the engine forgets the books. An open book goes back to its board first.
+  and shifts the lens. The camera never turns, so the DOM text fits on its paper without distortion. In a narrow
+  window, the reader leans back from the open drawer.
+- In the library view, the desk is completely below the window. The bell on the bookcase (`DeskBell`) calls it. The
+  camera goes down only so far that this bell stays in the view, and the desk comes up for the rest. The desk follows
+  the camera to each side, so the card is in the middle at each stop.
+- The floor of the room ends at the desk (`Engine.floorEnd`). The desk is lower than the floor on the window, and the
+  floor would cover its front.
+- `World` mounts `ReaderCardViewModel` in `useDesk`. It asks for the session again each time that the page becomes
+  visible.
+- `DeskPaper` puts DOM text on a paper that is a part of the desk. `DeskObject` reports the place, the axes, and the
+  hidden parts of the paper in each frame.
+- `DeskCards` moves the two cards in the slot: the card of the reader and the blank card of a new reader. To change
+  their places, the front card sinks, the other one rises over it, and both change their planes. A change on the way
+  goes the same way back. The words of a session change only while the cards are out of the view (`renewCard`).
+- The hand pushes a card into the slot or pulls it out (`useHand` in `ReaderCard.tsx`). Enter and the invisible buttons
+  do the same. Without a session, the desk holds the card.
+- `DeskObject.free` decides which parts can move now. The drawer waits for the felt cap.
+- While the reader is at the desk or signed out, the slip and the labels that the user types on go away. The time of
+  the slip goes on. The text of a label stays in its view model for the same reader.
+- Without a session, `Engine.setAway` moves the shelves of the reader up and out of the furniture, and empty boards
+  take their place. Then the engine forgets the books. An open book, a label, and the duster go back first, a book on
+  its way finishes it, and the books in the crate sink.
 - The choice of the motion in the drawer is stronger than the setting of the device. `design/reducedMotion.ts` has the
   result, and the style sheets read it from `data-motion` of the root element.
 - The text of a password is only in its field and in the view model. The test hook and the mirror never have it.

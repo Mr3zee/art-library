@@ -98,3 +98,7 @@ runs it.
 | D-WP5F-3 | A book that waits longer than 10 seconds for its lane goes on, also through other books. The stress test saw no wait above 3 seconds. | Web | V1 | Open |
 | D-WP5F-4 | In the stress test `web/scale/soak.spec.ts`, seed `soak 2000 3`, round 0 (give, give, move, move), one book passes through the floor (37 to 61 mm), the bookcase (25 mm), and the drawers (9.5 mm) on its way into the crate. The stress test prints its contacts and doesn't fail on them. | Web | V1 | Open |
 | D-WP5F-5 | The test "the invisible button puts the book back, and its focus mark goes around the book" (`inputs.spec.ts`) failed one time in Firefox in a full run: the book didn't get the focus. It passed 10 of 10 repeats. The cause is unknown. | Web | V1 | Open |
+| D-WP5B4-1 | The production build of the web app has the demo data and the password of the demo account as text. It never shows them. The demo gateway is in the same Kotlin/JS file as the real one, so its removal needs a second file. | Web | WP5b-4 | Open |
+| D-WP5B4-2 | After an answer such as "service isn't available", the typed password stays in its field and in the view model without a time limit. This makes a second try easy. | Web | WP5b-4 | Open |
+| D-WP5B4-3 | After too many attempts, the card shows a fixed time to wait. The real limits are from 1 minute to 1 day. The server must send the time. | Web, gateway | WP5b-4 | Open |
+| D-WP5B4-4 | Without a session, the levers and the "New shelf" sign are visible and don't react. | Web | WP5b-4 | Open |
