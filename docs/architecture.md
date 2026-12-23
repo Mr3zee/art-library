@@ -949,6 +949,7 @@ Papers in front of the reader:
 - `CatalogCard` is the index card of an open drawer. Its home is the drawer. It has one size for all its texts, so a new
   text needs no new paper. The found books are a second paper on it (`ResultCards`), and `CardPile` shows the progress of
   a list. While a list fills a shelf, the card stands in front of the other half of the bookcase.
+- A push on the drawer, a click on the furniture or the wall, and Escape close the drawer. The card keeps what is on it.
 - `useCatalog` connects the drawer, the card, and the way of the new book. The drawer stays open until the last book is
   out of it (`onDrawerFree`).
 - A new book starts in the drawer, small enough for it, and `uDrawer` cuts the part of the book below the edge of the
@@ -961,6 +962,7 @@ Test hook:
   pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail,
   and `failNextLookup` makes the next lookup or search fail.
 - `pnpm test:scale` uses it to check the scene with 2,000 books.
+  `SCALE_PORT` gives the tests another port, so two worktrees can run them at the same time.
 
 ## Federation (milestone 2)
 
