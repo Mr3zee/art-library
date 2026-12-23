@@ -118,7 +118,7 @@ class EqualWorkTest {
      */
     @Test
     @Tag("timing")
-    fun takesTheSameTime() = federationTest {
+    fun takesTheSameTime() = federationTest(equalTime = EQUAL_TIME) {
         val names = listOf("unknown", "waiting", "declining", "blocking", CONTROL)
         val people = names.drop(1).associateWith { person(it) }
         slowDown(names)
@@ -239,7 +239,7 @@ class EqualWorkTest {
      */
     @Test
     @Tag("timing")
-    fun takesTheSameTimeForOtherInstances() = federationTest(domain = "b.example") {
+    fun takesTheSameTimeForOtherInstances() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
         val eve = Stranger(this, "s0.evil0.example").introduce()
         val names = recipients(eve, "eve") - setOf("disabled", "full")
         val random = Random(46)
@@ -338,7 +338,7 @@ class EqualWorkTest {
 
     @Test
     @Tag("timing")
-    fun takesTheSameTimeForEachClosedLink() = federationTest(domain = "b.example") {
+    fun takesTheSameTimeForEachClosedLink() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
         for (name in CLOSED_LINKS - setOf("unknown")) person(name)
         val eve = Stranger(this, "s0.evil0.example").introduce()
         // An instance without a friendship can send only a few messages in one day.
@@ -375,7 +375,7 @@ class EqualWorkTest {
      */
     @Test
     @Tag("timing")
-    fun manyEarlierRequestsDoNotChangeTheTime() = federationTest(domain = "b.example") {
+    fun manyEarlierRequestsDoNotChangeTheTime() = federationTest(domain = "b.example", equalTime = EQUAL_TIME) {
         val eve = Stranger(this, "evil.example").introduce()
         val accounts = mapOf("unknown" to nobody("unknown").toString(), "waiting" to person("waiting").owner.id)
         for (id in accounts.values) {
