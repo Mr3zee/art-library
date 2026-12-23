@@ -549,11 +549,12 @@ each body. The types are in `api.federation`.
 | `DELETE /admin/federation/rules/{ruleId}` | | `FederationSettings` | 404 `NOT_FOUND` |
 | `GET /admin/federation/accounts` | | `AccountFederationList` | |
 | `PUT /admin/federation/accounts/{accountId}` | `SetAccountFederationRequest` | `AccountFederationList` | 404 `NOT_FOUND` |
-| `POST /admin/federation/key/rotation` | | `FederationSettings` | 409 `CONFLICT` (no domain, the mode `OFF`, or the published document doesn't have the current key) |
+| `POST /admin/federation/key/rotation` | `StartKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, the mode `OFF`, `keyId` isn't the current key, the published document doesn't have the current key, or the key file doesn't have it) |
 | `POST /admin/federation/key/rotation/finish` | `FinishKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, no rotation waits, or another key) |
-| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
+| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, another key, or the key file doesn't have the current key) |
 | `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` (another one runs, or 5 started in 10 minutes) |
 
+- `StartKeyRotationRequest.keyId` is the current key that the administrator sees. So a second click makes no second key.
 - The self-test has its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`. It has no
   parameter for a target.
 - `FederationSettings.proxy` comes from the gateway: what it saw in the last hour about the reverse proxy in front of the web app.

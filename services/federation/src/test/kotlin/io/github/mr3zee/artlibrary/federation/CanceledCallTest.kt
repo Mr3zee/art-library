@@ -178,6 +178,21 @@ class CanceledCallTest {
         }
     }
 
+    /** Otherwise the old key ends without a new one, and the service doesn't start again. */
+    @Test
+    fun endsNoKeyWithoutTheNextOne() = Service().run {
+        database.use {
+            val keys = keys()
+            val old = keys.current.publicKey.id
+            checkNotNull(steps.run { keys.startRotation(old) })
+            val next = checkNotNull(assertUsable(keys, 0).second)
+            execute("DELETE FROM instance_key WHERE state = 'NEXT'")
+            assertFails { steps.run { keys.confirmRotation(next) } }
+            assertEquals(old to null, assertUsable(keys, 0))
+            assertEquals(old to null, assertUsable(keys(), 0))
+        }
+    }
+
     /** What the settings show and what the check of each call uses. */
     private fun Service.assertSameRules(instance: Instance, message: String) {
         // The copy decides before somebody opens the settings.
@@ -219,6 +234,11 @@ class CanceledCallTest {
             execute("UPDATE instance SET mode = 'OFF'")
             checkNotNull(steps.run { instance.repair() })
             assertEquals(false, instance.allows("b.example"))
+
+            // Each load of the settings changes the check too.
+            execute("UPDATE instance SET mode = 'OPEN'")
+            checkNotNull(steps.run { instance.state() })
+            assertEquals(true, instance.allows("b.example"))
         }
     }
 
