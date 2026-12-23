@@ -94,6 +94,8 @@ for (const isOn of [true, false]) {
     await book.getByRole('textbox', { name: 'Private note' }).fill('Bob has it')
     await book.getByRole('button', { name: 'Write it down' }).click()
     await expect(book.getByRole('button', { name: /^Change the private note/ })).toBeEnabled()
+    // The ink dries in CSS, and `rest` sees only the canvas.
+    await expect(book.locator('[data-read="note"] p')).toHaveCSS('opacity', '1')
     await look('book with a private note')
     await book.getByRole('button', { name: 'Write a line' }).click()
     await look('empty form')
