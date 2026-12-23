@@ -304,6 +304,7 @@ export class Engine {
   }
 
   readonly changeShadows = () => {
+    this.objects.lamp.changeShadows()
     this.renderer.shadowMap.needsUpdate = true
     this.motor.redraw()
   }

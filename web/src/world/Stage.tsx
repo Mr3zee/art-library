@@ -1,9 +1,10 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { NeutralToneMapping, PCFShadowMap } from 'three'
+import { PCFShadowMap } from 'three'
 import { tokens } from '../design/design.ts'
 import { Engine } from './Engine.ts'
 import { frameRoom } from './framing.ts'
+import { EYE_TONE_MAPPING } from './materials/eye.ts'
 import type { Room } from './room.ts'
 import { exposeForTests } from './testHook.ts'
 import { useQuality } from './useQuality.ts'
@@ -38,7 +39,7 @@ export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) 
       events={noEvents}
       resize={{ scroll: false, debounce: 0 }}
       shadows={{ type: PCFShadowMap, autoUpdate: false }}
-      gl={{ antialias: true, alpha: false, stencil: false, powerPreference: 'default', toneMapping: NeutralToneMapping, toneMappingExposure: tokens['light.exposure'] }}
+      gl={{ antialias: true, alpha: false, stencil: false, powerPreference: 'default', toneMapping: EYE_TONE_MAPPING }}
     >
       <EngineOwner {...owner} />
       {engine && <Frames engine={engine} room={owner.room} shadowSize={shadowSize} />}

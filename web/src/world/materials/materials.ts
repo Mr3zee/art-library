@@ -5,6 +5,7 @@ import type { Binding } from '../books/caseGeometry.ts'
 import { Baker } from './bake.ts'
 import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
 import { createEnvironment } from './environment.ts'
+import { createEye } from './eye.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
 import { createShelfShadow, createSolidMaterial, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
@@ -25,6 +26,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
   const baker = new Baker(renderer)
   const surfaces = bakeSurfaces(baker, tokens)
   const environment = createEnvironment(renderer, tokens)
+  const eye = createEye(renderer, tokens)
   const shelves: Record<'bookcase' | 'cart', ShelfUniforms> = {
     bookcase: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
     cart: { uRange: { value: [0, 0] }, uRow: { value: [1, 0] } },
@@ -219,6 +221,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens) {
     createOwnCover,
     covers,
     environment,
+    eye,
     ink,
     night,
     book,
