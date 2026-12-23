@@ -68,7 +68,7 @@ function createProbe(engine: Engine) {
     /** Looks for things that pass through each other in each frame until `stopCollisions`. */
     watchCollisions() {
       collisions?.stop()
-      collisions = new CollisionCheck(engine)
+      collisions = new CollisionCheck(engine, !engine.materials.isSlow)
     },
     stopCollisions(): CollisionReport | null {
       const report = collisions?.stop() ?? null

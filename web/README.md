@@ -39,8 +39,12 @@ The browser tests:
 - At the end, the run prints each failed test with its place, its time, and its first error lines, and the slowest tests.
 - The CI has no graphics card: Chromium computes each pixel with the processor (SwiftShader). At the start, `scale/speed.ts`
   measures the time of one frame of a motion there, and the limits of the waits have a number of these frames. In the CI, a
-  failed test keeps a trace, and the run has the traces as the artifact `room-test-traces`.
+  failed test keeps a trace, and the run has the traces as the artifacts `room-test-traces-<part>`.
 - To run the tests as the CI does, set `CI=1`, for example in a Linux container with two processors.
+- The CI job `room` has four runners, and each one runs a quarter of the tests: `pnpm test:scale --project=chromium --shard=1/4`.
+  For more tests, add a number to `matrix.part` in `.github/workflows/ci.yml` and change the 4 of `--shard`.
+- Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
+  only. A test that compares pixels needs a `deviceScaleFactor` of 0.5 there.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
 - There are no retries. A test that fails sometimes is a failure: find the cause with `pnpm test:repeat`.
 

@@ -396,22 +396,22 @@ test('the words on the card are easy to read, also at night', { tag: NIGHTLY }, 
 })
 
 /** The controls of the card that aren't completely on it, or that something else covers. A book can pass in front of them. */
-const findLostWords = (page: Page) =>
-  page.evaluate(() => {
-    const card = document.querySelector('.catalog-card:not([inert])')
-    if (!card) return ['There is no card.']
-    const paper = card.getBoundingClientRect()
-    const isBehindBook = !!card.querySelector<HTMLElement>('.catalog-text')?.style.clipPath
-    return [...card.querySelectorAll('button, input:not([type=file]), textarea')].flatMap((control) => {
-      // The names of the shelves scroll on the card.
-      if (control.closest('.card-shelves, .targets')) return []
-      const { left, right, top, bottom, width, height } = control.getBoundingClientRect()
-      const name = (control.getAttribute('aria-label') ?? control.textContent).slice(0, 30)
-      const isInside = left >= paper.left - 1 && right <= paper.right + 1 && top >= paper.top - 1 && bottom <= paper.bottom + 1
-      const target = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
-      return isInside && width > 0 && height > 0 && (isBehindBook || (target && control.contains(target))) && (control.tagName !== 'BUTTON' || control.scrollWidth <= control.clientWidth + 1) ? [] : [name]
-    })
+const lostWords = () => {
+  const card = document.querySelector('.catalog-card:not([inert])')
+  if (!card) return ['There is no card.']
+  const paper = card.getBoundingClientRect()
+  const isBehindBook = !!card.querySelector<HTMLElement>('.catalog-text')?.style.clipPath
+  return [...card.querySelectorAll('button, input:not([type=file]), textarea')].flatMap((control) => {
+    // The names of the shelves scroll on the card.
+    if (control.closest('.card-shelves, .targets')) return []
+    const { left, right, top, bottom, width, height } = control.getBoundingClientRect()
+    const name = (control.getAttribute('aria-label') ?? control.textContent).slice(0, 30)
+    const isInside = left >= paper.left - 1 && right <= paper.right + 1 && top >= paper.top - 1 && bottom <= paper.bottom + 1
+    const target = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
+    return isInside && width > 0 && height > 0 && (isBehindBook || (target && control.contains(target))) && (control.tagName !== 'BUTTON' || control.scrollWidth <= control.clientWidth + 1) ? [] : [name]
   })
+}
+const findLostWords = (page: Page) => page.evaluate(lostWords)
 
 const LONG = 'The Extraordinary and Entirely True History of an Unreasonably Long Title '
 
@@ -431,7 +431,8 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
     expect(await findLostWords(page)).toEqual([])
     await card(page).getByRole('button', { name: /on the (wishlist )?cart/i }).click()
     await expect(slip(page)).toContainText(/wishlist cart/)
-    await rest(page)
+    // The slip stays for 8 seconds only.
+    await expect(slip(page)).toHaveAttribute('data-still', 'true')
     // The place is on the slip, also after a long title.
     expect(await slip(page).evaluate((element) => [...element.querySelectorAll('button, p')].filter((part) => part.scrollHeight > part.clientHeight + 3 || part.getBoundingClientRect().bottom > element.getBoundingClientRect().bottom).length)).toBe(0)
   })
@@ -464,17 +465,21 @@ test('the words of a list on its way stay on the card with each title', async ({
   const stop = card(page).getByRole('button', { name: /stop here/i })
   await expect(stop).toBeVisible()
   await expect(card(page)).toHaveAttribute('data-still', 'true')
-  const lost = new Set<string>()
-  let looks = 0
-  while (await stop.isVisible()) {
-    for (const name of await findLostWords(page)) lost.add(name)
-    looks++
-    await page.evaluate(() => new Promise(requestAnimationFrame))
-  }
-  expect(looks).toBeGreaterThan(20)
+  // The page itself looks at each frame, so a slow computer misses no title.
+  const { lost, titles } = await page.evaluate(async (look) => {
+    const lost = new Set<string>()
+    const titles = new Set<string>()
+    const stop = () => document.querySelector('.catalog-card:not([inert]) [aria-label^="Stop here"]')
+    while (stop()) {
+      for (const name of look()) lost.add(name)
+      titles.add(document.querySelector('.catalog-card:not([inert]) .card-line')?.textContent ?? '')
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    return { lost: [...lost], titles: titles.size }
+  }, await page.evaluateHandle<typeof lostWords>(`(${lostWords.toString()})`))
+  expect(titles).toBeGreaterThan(20)
   // The card turns over at the end, and it has no words to press then.
-  lost.delete('There is no card.')
-  expect([...lost]).toEqual([])
+  expect(lost.filter((name) => name !== 'There is no card.')).toEqual([])
 })
 
 test('1,000 lines without a book stay on their cards', async ({ page }) => {

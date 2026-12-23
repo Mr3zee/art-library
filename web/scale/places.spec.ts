@@ -41,44 +41,49 @@ test('all books stand on their boards, at each scroll position', async ({ page }
   if (IS_FULL) expect(labeled.size).toBe(await page.locator('.mirror section').count() - 1)
 })
 
-test('no book of a hidden board is in front of the furniture, also while the books move', async ({ page }) => {
-  // The books move already before the test can ask for them.
-  await page.addInitScript(() => {
-    const seen = { books: 0, pixels: 0, count: 0, before: new Map<string, number>() }
-    Object.assign(window, { seen })
-    const look = () => {
-      // The test draws the frame two times more and compares the pixels, so it doesn't do this for each one.
-      if ('room' in window && seen.count++ % 5 === 0) {
-        const { books, pixels } = window.room.comparePixels(seen.before)
-        seen.books = Math.max(seen.books, books)
-        seen.pixels = Math.max(seen.pixels, pixels)
+test.describe('with enough pixels to compare', () => {
+  // With the density of the other tests in the CI, one pixel is wider than the edge of a board.
+  if (process.env['CI']) test.use({ deviceScaleFactor: 0.5 })
+
+  test('no book of a hidden board is in front of the furniture, also while the books move', async ({ page }) => {
+    // The books move already before the test can ask for them.
+    await page.addInitScript(() => {
+      const seen = { books: 0, pixels: 0, count: 0, before: new Map<string, number>() }
+      Object.assign(window, { seen })
+      const look = () => {
+        // The test draws the frame two times more and compares the pixels, so it doesn't do this for each one.
+        if ('room' in window && seen.count++ % 5 === 0) {
+          const { books, pixels } = window.room.comparePixels(seen.before)
+          seen.books = Math.max(seen.books, books)
+          seen.pixels = Math.max(seen.pixels, pixels)
+        }
+        requestAnimationFrame(look)
       }
       requestAnimationFrame(look)
-    }
-    requestAnimationFrame(look)
+    })
+    await open(page)
+    const seen = () => page.evaluate(() => {
+      const { books, pixels } = Reflect.get(window, 'seen') as { books: number; pixels: number }
+      return { books, pixels }
+    })
+    expect((await seen()).pixels).toBe(0)
+    // The long shelf has more boards than the view.
+    await page.locator('[data-object="duster"]').focus()
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('menu', { name: 'Sort the shelf The long shelf' })).toBeVisible()
+    await rest(page)
+    await page.evaluate(() => {
+      Object.assign(Reflect.get(window, 'seen') as object, { before: window.room.boards })
+    })
+    await page.keyboard.press('Enter')
+    await expect(page.locator('[aria-live]')).toContainText('The long shelf is tidy.')
+    await rest(page)
+    const { books, pixels } = await seen()
+    expect(books).toBeGreaterThan(0)
+    expect(pixels).toBe(0)
+    expect(await findProblems(page)).toEqual([])
   })
-  await open(page)
-  const seen = () => page.evaluate(() => {
-    const { books, pixels } = Reflect.get(window, 'seen') as { books: number; pixels: number }
-    return { books, pixels }
-  })
-  expect((await seen()).pixels).toBe(0)
-  // The long shelf has more boards than the view.
-  await page.locator('[data-object="duster"]').focus()
-  await page.keyboard.press('Enter')
-  await page.keyboard.press('ArrowDown')
-  await expect(page.getByRole('menu', { name: 'Sort the shelf The long shelf' })).toBeVisible()
-  await rest(page)
-  await page.evaluate(() => {
-    Object.assign(Reflect.get(window, 'seen') as object, { before: window.room.boards })
-  })
-  await page.keyboard.press('Enter')
-  await expect(page.locator('[aria-live]')).toContainText('The long shelf is tidy.')
-  await rest(page)
-  const { books, pixels } = await seen()
-  expect(books).toBeGreaterThan(0)
-  expect(pixels).toBe(0)
-  expect(await findProblems(page)).toEqual([])
 })
 
 test('a new size of the window moves only the camera', async ({ page }) => {

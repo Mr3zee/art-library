@@ -1,26 +1,14 @@
-import { expect, type Page } from '@playwright/test'
-import { expectReady, expectStill, findProblems, NIGHTLY, open, pointOf, rest, test } from './room.ts'
+import { expect } from '@playwright/test'
+import { expectReady, expectStill, findProblems, NIGHTLY, open, pointOf, rest, slowFrames, test } from './room.ts'
 
 /** One frame of a computer without a graphics card. */
 const FRAME_MS = 250
 /** The way to the reader and the turn of the cover need about 1.7 seconds, and a slow frame shows a tenth of a second. */
 const MOST_FRAMES = 26
 
-/** Makes each frame as slow as on a computer without a graphics card, on each computer. */
-const slowFrames = (page: Page) =>
-  page.evaluate((milliseconds) => {
-    const { renderer } = window.room.engine
-    const draw = renderer.render.bind(renderer)
-    renderer.render = (...values: Parameters<typeof draw>) => {
-      const end = performance.now() + milliseconds
-      draw(...values)
-      while (performance.now() < end);
-    }
-  }, FRAME_MS)
-
 test('a slow computer opens a book in a few frames, and it still shows the whole motion', async ({ page }) => {
   await open(page, 0)
-  await slowFrames(page)
+  await slowFrames(page, FRAME_MS)
   await page.evaluate(() => {
     const { engine } = window.room
     const ways: number[] = []
@@ -43,7 +31,7 @@ test('a slow computer opens a book in a few frames, and it still shows the whole
 
 test('the books of a tidy-up fly in more than one frame, also on a slow computer', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
-  await slowFrames(page)
+  await slowFrames(page, FRAME_MS)
   await page.locator('[data-object="duster"]').focus()
   await page.keyboard.press('Enter')
   await page.keyboard.press('ArrowDown')

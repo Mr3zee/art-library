@@ -1,6 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { expect, type Locator, type Page } from '@playwright/test'
-import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, someBook, test } from './room.ts'
+import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, slowFrames, someBook, test } from './room.ts'
 
 /** A small library, and one with 2,000 books. */
 const LIBRARIES = [0, 2000] as const
@@ -313,3 +313,13 @@ for (const books of LIBRARIES) {
   })
 }
 
+test('the doors of a new shelf are gone before its book comes, also on a slow computer', async ({ page }) => {
+  await open(page, 0)
+  await slowFrames(page, 60)
+  const doors = await page.evaluate(() => window.room.engine.plan.ends.join())
+  // The shelf on the right becomes full and gets one more board, and one of its books goes down to it.
+  for (let count = 1; count <= 3; count++) {
+    await expectSolid(page, `book ${String(count)}`, async () => { await drag(page, await middleBook(page, 0), await middleBook(page, 1), 6) })
+  }
+  expect(await page.evaluate(() => window.room.engine.plan.ends.join()), 'No doors opened.').not.toBe(doors)
+})

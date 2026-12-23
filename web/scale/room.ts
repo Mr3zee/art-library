@@ -58,6 +58,18 @@ export async function rest(page: Page) {
   })
 }
 
+/** Makes each frame as slow as on a computer without a graphics card, on each computer. */
+export const slowFrames = (page: Page, milliseconds: number) =>
+  page.evaluate((milliseconds) => {
+    const { renderer } = window.room.engine
+    const draw = renderer.render.bind(renderer)
+    renderer.render = (...values: Parameters<typeof draw>) => {
+      const end = performance.now() + milliseconds
+      draw(...values)
+      while (performance.now() < end);
+    }
+  }, milliseconds)
+
 /** The books that overlap, that leave their board, or that have no text. */
 export function findProblems(page: Page) {
   return page.evaluate((tolerance) => {
