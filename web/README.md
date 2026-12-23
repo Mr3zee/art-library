@@ -1,7 +1,7 @@
 # Web app
 
 The shelf scene of Art Library. [Development](../README.md#web-app) has the first steps, and
-[Architecture](../docs/architecture.md#designs) describes the design tokens.
+[Architecture](../docs/architecture.md#designs) describes the design tokens and the scene.
 
 ## Gateway
 
@@ -24,7 +24,42 @@ With demo data, the parameter `books` of the address creates a large library wit
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
 | `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
+| `pnpm test:scale:full` | The same with all sizes of the window and each stop of the shelves. The CI runs only the short one. |
 | `pnpm test` | The default design, the bounds of the tokens, the contrast of the spines, and that the code has no visual values outside of the tokens |
+
+## Adding an object to the room
+
+An object is one file in `src/world/objects` and one name in `index.ts` of the same folder. The pointer, the keyboard, the
+screen reader, and the line of light for the focus then work without more code.
+
+1. Write a class for the 3D part. It implements `Body` from `RoomObject.ts`: a `group`, `onMove`, and `dispose`.
+2. Describe the object in the same file:
+
+   ```ts
+   export const postbox = defineObject({
+     create: (parts) => new PostboxObject(parts),
+     update: (body, { view }) => { body.setFull(view.notice !== null) },
+     describe: (body, { model }) => [
+       { role: 'button', name: 'postbox', label: 'Post box', hotspot: () => body?.hotspot ?? null, use: () => { model.dismissNotice() } },
+     ],
+   })
+   ```
+
+3. Add `postbox` to `roomObjects` in `index.ts`. The order there is the order of the Tab key.
+
+| Part | Rules |
+|---|---|
+| `create` | Runs one time for each engine. `parts` has the materials, the room, the motor, and the travels of the shelves. |
+| `update` | Runs after each render. The same state again must start no motion. |
+| `describe` | Runs in each render and returns the items: `button`, `switch`, `slider`, or `menu`. An object without items is only decoration. Without WebGL, `body` is `null`. |
+| `hotspot` | A box in millimeters of the room. The pointer asks for it again and again, so it can move with the object. `null` means that the item isn't there. |
+| `grab` | For an item that the hand pulls, such as a lever or a drawer. It returns what a move and the release do. |
+| `area` of `Body` | The boards of the bookcase or of the cart carry the object. Its hotspot then needs the position of `travels[area]`. |
+
+- An action goes to a view model. Add a new view model to `RoomState` in `RoomObject.ts` and in `World.tsx`.
+- A motion is a `Spring` and a function for `motor.start`. It returns `false` when it is at rest.
+- A text that the user types is a DOM layer, not a picture. The library card is in `Page.tsx`.
+- A color, a roughness, and a time come from a design token.
 
 ## Fonts
 
