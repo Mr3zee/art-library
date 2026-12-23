@@ -350,6 +350,16 @@ class FederationGuardTest {
     }
 
     @Test
+    fun letsNoStrangerTakeThePlacesOfOthers() {
+        val capacity = CallCapacity()
+        val names = List(12) { domain("n$it.evil.example") }
+        assertEquals(8, names.count { capacity.tryAcquire(it, false, path) != null })
+        assertNotNull(capacity.tryAcquire(stranger, false, path))
+        // Two friends under one name are two owners.
+        assertEquals(12, names.count { capacity.tryAcquire(it, true, path) != null })
+    }
+
+    @Test
     fun takesPlacesOnlyForAcceptedCalls(): Unit = with(Fixture()) {
         val accepted = List(32) { check(request()).accept() }
         assertEquals("RESOURCE_EXHAUSTED {art-library-reason=RATE_LIMITED} true", check(request()).answer())
