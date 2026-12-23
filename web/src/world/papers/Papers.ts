@@ -79,7 +79,7 @@ export class Papers {
    * The cards and the books take turns: a card moves only when nothing else is in front of the shelves, and nothing starts
    * there before the cards are away.
    */
-  private readonly near = new Spring(0, 0.002, { duration: 0.2, bounce: 0 })
+  private readonly near = new Spring(0, 0.002, { ...tokens['motion.shelf'], duration: tokens['motion.fade'] / 1000 })
   /** Nothing is in front of the shelves. */
   isFrontFree: () => boolean = () => true
   /** Something waits for the front. */

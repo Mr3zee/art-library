@@ -40,7 +40,7 @@ const MODULUS = 2147483647
 
 /** One of a few names, with the share of each. */
 const ACTIONS = [
-  ['move', 0.28], ['give', 0.16], ['take back', 0.08], ['open', 0.11], ['wheel', 0.07], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['take new back', 0.06], ['desk', 0.03], ['sign out', 0.01],
+  ['move', 0.25], ['give', 0.16], ['take back', 0.08], ['open', 0.11], ['wheel', 0.07], ['tidy', 0.08], ['add', 0.09], ['add a list', 0.03], ['take new back', 0.06], ['desk', 0.05], ['sign out', 0.02],
 ] as const
 
 /**
@@ -115,6 +115,18 @@ export async function playRound(player: Player, random: () => number, haste?: nu
       const tag = await player.object(`tag-${String(Math.floor(random() * 5))}`)
       if (tag) await click(tag)
       else await player.escape()
+      // The books of the shelf are on their way to their new places when the desk comes, or when the reader leaves.
+      const next = tag ? random() : 1
+      if (next < 0.2) {
+        trail.push('(sign out)')
+        await player.wait(random() * pace)
+        await player.changeReader()
+      } else if (next < 0.4) {
+        trail.push('(desk)')
+        await player.ring()
+        await player.wait(random() * pace)
+        await player.ring()
+      }
     }
     await player.wait(random() * 0.9 * pace)
   }
