@@ -207,7 +207,9 @@ export class Paper {
   uncover(outlines: readonly (readonly Point[])[]) {
     const { element, rect } = this.spec
     const path = cutOut(rect, this.at, outlines)
-    if (element.style.clipPath !== path) element.style.clipPath = path
+    // The paper itself has no hole, so a click on the book in front of a card doesn't go through to the room.
+    const text = element.querySelector<HTMLElement>('.catalog-text') ?? element
+    if (text.style.clipPath !== path) text.style.clipPath = path
   }
 
   readonly place = () => {

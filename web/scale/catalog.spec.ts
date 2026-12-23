@@ -387,12 +387,13 @@ test('the words on the card are easy to read, also at night', { tag: NIGHTLY }, 
   expect(problems).toEqual([])
 })
 
-/** The controls and the texts of the card that aren't completely on it, or that something else covers. */
+/** The controls of the card that aren't completely on it, or that something else covers. A book can pass in front of them. */
 const findLostWords = (page: Page) =>
   page.evaluate(() => {
     const card = document.querySelector('.catalog-card:not([inert])')
     if (!card) return ['There is no card.']
     const paper = card.getBoundingClientRect()
+    const isBehindBook = !!card.querySelector<HTMLElement>('.catalog-text')?.style.clipPath
     return [...card.querySelectorAll('button, input:not([type=file]), textarea')].flatMap((control) => {
       // The names of the shelves scroll on the card.
       if (control.closest('.card-shelves, .targets')) return []
@@ -400,7 +401,7 @@ const findLostWords = (page: Page) =>
       const name = (control.getAttribute('aria-label') ?? control.textContent).slice(0, 30)
       const isInside = left >= paper.left - 1 && right <= paper.right + 1 && top >= paper.top - 1 && bottom <= paper.bottom + 1
       const target = document.elementFromPoint((left + right) / 2, (top + bottom) / 2)
-      return isInside && width > 0 && height > 0 && target && control.contains(target) ? [] : [name]
+      return isInside && width > 0 && height > 0 && (isBehindBook || (target && control.contains(target))) ? [] : [name]
     })
   })
 
