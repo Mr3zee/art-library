@@ -204,9 +204,10 @@ export class Engine {
     duster.isBusy = () => this.field.isBehindDuster
     this.field.isDusterAway = (depth) => duster.isAway(depth)
     doors.canTurn = (isOpening) => !labels.isInWay && this.field.isFrontFree(isOpening) && this.papers.makeWay()
-    labels.canMove = () => !doors.isInWay && this.papers.makeWay()
+    labels.canMove = () => !doors.isInWay && !this.field.isRowCrossed && this.pulled.awayId === null && this.papers.makeWay()
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning
+    this.field.areLabelsStill = () => !labels.isCrossing
     this.field.isStill = (area) => !this.travels[area].isMoving
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
@@ -446,7 +447,7 @@ export class Engine {
     const source = { ...this.source }
     const { back } = source
     // The books of a list that can't start yet come together.
-    if (isSameHand && (view.heldItemId || (last.source.list && source.list && !last.source.back && !this.field.hasGift))) this.next.pop()
+    if (isSameHand && ((view.heldItemId && idsOf(last.view).size === idsOf(view).size) || (last.source.list && source.list && !last.source.back && !this.field.hasGift))) this.next.pop()
     this.next.push({ view, source })
     const ids = idsOf(view)
     if (back?.itemIds.every((itemId) => !ids.has(itemId))) this.source.back = null

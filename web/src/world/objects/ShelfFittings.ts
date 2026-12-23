@@ -188,6 +188,11 @@ export class ShelfLabels implements Body {
     return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, in: size, isWaiting }) => !isWaiting && ![x, y, z, size].every(({ isAtRest }) => isAtRest))
   }
 
+  /** A label is off its board, so no book can go through the front edge of a row. A new label comes straight to its board. */
+  get isCrossing(): boolean {
+    return this.dragged !== null || [...this.labels.values()].some(({ x, y, z, isWaiting }) => !isWaiting && ![x, y, z].every(({ isAtRest }) => isAtRest))
+  }
+
   get isWaiting(): boolean {
     return [...this.labels.values()].some(({ isWaiting }) => isWaiting)
   }

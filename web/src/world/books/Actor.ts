@@ -403,7 +403,7 @@ export class Actor {
     this.speed = speed
     const part = (name: LegName, share: number, gate?: Gate): Leg => ({ name, seconds: (share * BACK * tokens['motion.emerge']) / 1000 / speed, ...(gate ? { gate } : {}) })
     this.start('store', [
-      ...(stage === 'row' || stage === 'lane' ? [...this.toLane(stage === 'row' ? 'column' : undefined), part('carry', OUT_OF_DRAWER.across)] : []),
+      ...(stage === 'row' || stage === 'lane' ? [...this.toLane(stage === 'row' ? 'column' : undefined), part('carry', OUT_OF_DRAWER.across, 'way')] : []),
       ...(stage === 'drawer' ? [] : [part('above', OUT_OF_DRAWER.forth, 'drawer')]),
       part('down', OUT_OF_DRAWER.rise),
     ])
@@ -648,6 +648,11 @@ export class Actor {
   }
 
   /** The book goes straight into its gap. */
+  /** The book is in front of its gap, or it goes in. */
+  get isAtGap(): boolean {
+    return this.mode === 'flight' && !this.isRiding && this.flight?.legs[0]?.name === 'in'
+  }
+
   get isGoingIn(): boolean {
     return this.flight?.legs[0]?.name === 'in' && this.flight.from !== null
   }
