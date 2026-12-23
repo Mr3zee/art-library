@@ -23,6 +23,9 @@ export interface Block {
 /** The tile of the wood texture in millimeters. The other materials scale the coordinates. */
 export const GRAIN_TILE = { length: 1300, width: 325 }
 
+/** A small turned piece is from wood with a fine grain. */
+const FINE_GRAIN = { length: 520, width: 95 }
+
 /** The cosine of the largest angle between two facets that look like one curve. */
 const SOFT_CORNER = 0.55
 
@@ -137,6 +140,25 @@ export class SolidBuilder {
     }
     source.dispose()
     geometry.dispose()
+  }
+
+  /**
+   * Adds a piece of wood from the lathe. Its axis is the Y axis of the geometry. The texture goes through the piece as the
+   * grain goes through a real one: along the axis, with the rings cut open where the piece gets thinner.
+   */
+  addTurned(geometry: BufferGeometry, matrix: Matrix4, seed: number, tint = 1) {
+    const start = this.positions.length / 3
+    const position = geometry.getAttribute('position')
+    const angle = hash(seed, 7, 5) * Math.PI
+    const places = Array.from({ length: position.count }, (_, index) => {
+      const across = position.getX(index) * Math.cos(angle) + position.getZ(index) * Math.sin(angle)
+      return [position.getY(index) / FINE_GRAIN.length + hash(seed, 2, 5), across / FINE_GRAIN.width + hash(seed, 3, 5)] as const
+    })
+    this.add(geometry, matrix, tint)
+    places.forEach(([u, v], index) => {
+      this.uvs[(start + index) * 2] = u
+      this.uvs[(start + index) * 2 + 1] = v
+    })
   }
 
   /**
