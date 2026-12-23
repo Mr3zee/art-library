@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.common
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import com.zaxxer.hikari.pool.HikariPool.PoolInitializationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.flywaydb.core.Flyway
@@ -31,11 +32,12 @@ data class DatabaseConfig(val jdbcUrl: String, val user: String, val password: S
 class ServiceDatabase private constructor(
     private val dataSource: HikariDataSource,
     private val probe: DatabaseProbe,
+    dispatcher: CoroutineDispatcher?,
 ) : AutoCloseable {
     private val exposed = Database.connect(dataSource)
 
     // JDBC blocks the thread. More threads than connections would only wait for a connection.
-    private val dispatcher = Dispatchers.IO.limitedParallelism(dataSource.maximumPoolSize)
+    private val dispatcher = dispatcher ?: Dispatchers.IO.limitedParallelism(dataSource.maximumPoolSize)
 
     /**
      * Reads data in one transaction. An exception rolls the transaction back.
@@ -68,9 +70,11 @@ class ServiceDatabase private constructor(
          * Connects to the database of [service] and runs the migrations from `db/<service>` on the classpath.
          * Each service has its own directory because the all-in-one launcher has all services on one classpath.
          *
+         * @param dispatcher runs the transactions. A test with virtual time gives its own one, so that the time stands still
+         * during a transaction.
          * @throws StartupException when the connection or a migration fails
          */
-        fun open(service: String, config: DatabaseConfig): ServiceDatabase {
+        fun open(service: String, config: DatabaseConfig, dispatcher: CoroutineDispatcher? = null): ServiceDatabase {
             val dataSource = connect(service, config)
             try {
                 Flyway.configure()
@@ -79,7 +83,7 @@ class ServiceDatabase private constructor(
                     .failOnMissingLocations(true)
                     .load()
                     .migrate()
-                return ServiceDatabase(dataSource, DatabaseProbe(config))
+                return ServiceDatabase(dataSource, DatabaseProbe(config), dispatcher)
             } catch (e: Throwable) {
                 dataSource.close()
                 if (e !is FlywayException) throw e

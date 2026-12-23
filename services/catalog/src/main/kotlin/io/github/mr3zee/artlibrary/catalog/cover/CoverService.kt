@@ -34,11 +34,20 @@ internal class CoverService(
         return store(image)
     }
 
-    /** Stores a cover from a source. Returns `null` after each failure, and when [timeLimit] is over. */
-    suspend fun storeDownload(url: String, content: ByteArray, timeLimit: Duration): Cover? = try {
+    /**
+     * Stores a cover from a source. Returns `null` after each failure, and when [timeLimit] is over.
+     *
+     * @param inBackground lets all other conversions go first
+     */
+    suspend fun storeDownload(
+        url: String,
+        content: ByteArray,
+        timeLimit: Duration,
+        inBackground: Boolean = false,
+    ): Cover? = try {
         // Some servers send a wrong content type.
         val contentType = detectContentType(content) ?: invalid("The type of the image isn't known.")
-        val image = converter.convert(content, contentType, timeLimit)
+        val image = converter.convert(content, contentType, timeLimit, inBackground)
         if (image == null) log.warn("The service didn't convert the cover {} in time", url)
         image?.let { store(it) }
     } catch (e: CancellationException) {

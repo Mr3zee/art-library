@@ -33,6 +33,22 @@ internal class RateLimit(
             throw e
         }
     }
+
+    /**
+     * Waits until all [burst] requests are possible, and takes one of them. So the requests of the users go first, and
+     * one of them never waits for more than one request of [BackgroundWork].
+     */
+    suspend fun acquireWhenIdle() = QueueClock.queue {
+        while (true) delay(timeUntilIdle() ?: break)
+    }
+
+    /** Takes a request when all of them are possible. Otherwise returns the time until then. */
+    private fun timeUntilIdle(): Duration? = synchronized(this) {
+        val now = timeSource.markNow()
+        if (full > now) return full - now
+        full = now + interval
+        null
+    }
 }
 
 private val CONTACT = Regex("""[^\s@]+@[^\s@]+\.[^\s@]+|https?://\S+""")

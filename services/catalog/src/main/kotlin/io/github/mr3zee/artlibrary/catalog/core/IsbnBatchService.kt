@@ -1,0 +1,185 @@
+package io.github.mr3zee.artlibrary.catalog.core
+
+import io.github.mr3zee.artlibrary.catalog.core.CatalogException.Kind
+import io.github.mr3zee.artlibrary.catalog.source.BookSource
+import io.github.mr3zee.artlibrary.catalog.source.SourceException
+import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
+import io.github.mr3zee.artlibrary.catalog.storage.IsbnBatchRepository
+import io.github.mr3zee.artlibrary.catalog.storage.StoredBatch
+import io.github.mr3zee.artlibrary.catalog.storage.StoredEdition
+import io.github.mr3zee.artlibrary.domain.Isbn13
+import io.github.mr3zee.artlibrary.domain.IsbnParseResult
+import io.github.mr3zee.artlibrary.domain.messageFor
+import io.github.mr3zee.artlibrary.domain.validateBatchSize
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.slf4j.LoggerFactory
+import java.io.IOException
+import java.util.UUID
+import kotlin.time.Clock
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
+
+/**
+ * The jobs that find the editions of many ISBNs. `catalog.proto` has the rules.
+ *
+ * Each source has its own queue. An ISBN goes to the next source when the source before it has no edition, or failed too
+ * often. All state is in the database.
+ *
+ * @param sources in the order in which a lookup asks them
+ */
+internal class IsbnBatchService(
+    private val editions: EditionRepository,
+    private val batches: IsbnBatchRepository,
+    private val covers: CoverQueue,
+    private val sources: List<BookSource>,
+    private val clock: Clock = Clock.System,
+    private val timeSource: TimeSource = TimeSource.Monotonic,
+) {
+    private val queues = sources.mapIndexed { index, source -> SourceQueue(source, sources.getOrNull(index + 1)?.source) }
+
+    suspend fun start(accountId: String, texts: List<String>): IsbnBatch {
+        checkAccount(accountId)
+        validateBatchSize(texts.size).orInvalid()
+        val isbns = texts.map { text ->
+            when (val result = Isbn13.parse(text)) {
+                is IsbnParseResult.Valid -> result.isbn.value
+                is IsbnParseResult.Invalid -> invalid(result.error.messageFor(text))
+            }
+        }.distinct()
+
+        val stored = editions.findAllByIsbn(isbns)
+        val id = batches.create(accountId, isbns, stored.ids(), sources.first().source, clock.now())
+            ?: throw CatalogException(
+                Kind.BUSY, "Too many lists of ISBNs are in progress. Try again when one of them is ready.",
+            )
+        covers.add(stored.values)
+        queues.first().loop.wake()
+        return get(id.toString(), accountId)
+    }
+
+    suspend fun get(id: String, accountId: String): IsbnBatch {
+        val uuid = parseUuid(id) ?: noBatch()
+        return batches.find(uuid, accountId, after = clock.now() - LIFETIME)?.withEditions(uuid) ?: noBatch()
+    }
+
+    suspend fun cancel(id: String, accountId: String): IsbnBatch {
+        val uuid = parseUuid(id) ?: noBatch()
+        batches.cancel(uuid, accountId, after = clock.now() - LIFETIME)
+        return get(id, accountId)
+    }
+
+    private fun noBatch(): Nothing = notFound("This list of ISBNs doesn't exist any more.")
+
+    private suspend fun StoredBatch.withEditions(id: UUID): IsbnBatch {
+        val found = editions.findAll(items.mapNotNull { it.editionId }.distinct()).associateBy { it.id }
+        val results = items.map { BatchResult(it.isbn13, it.state, found[it.editionId?.toString()]) }
+        return IsbnBatch(id.toString(), isCanceled, results)
+    }
+
+    /** Works on the queues until the coroutine ends. */
+    suspend fun run() = coroutineScope {
+        launch { leaveOtherSources() }
+        for (queue in queues) launch { queue.loop.run { queue.step() } }
+        launch {
+            WorkLoop("The removal of old lists of ISBNs").run {
+                batches.deleteUntil(clock.now() - LIFETIME)
+                CLEANUP_INTERVAL
+            }
+        }
+    }
+
+    /** The configuration can have fewer sources after a restart. */
+    private suspend fun leaveOtherSources() = WorkLoop("The change of the sources").run {
+        batches.leaveOtherSources(sources.map { it.source })
+        null
+    }
+
+    /** @param next the source for the ISBNs that [source] doesn't have */
+    private inner class SourceQueue(private val source: BookSource, private val next: EditionSource?) {
+        val loop = WorkLoop("The queue for ${source.name}")
+        private val backoff = Backoff()
+
+        /** Returns the pause before the next step, or `null` when the queue is empty. */
+        suspend fun step(): Duration? {
+            val isbns = batches.next(source.source, source.batchSize)
+            if (isbns.isEmpty()) return null
+            // Another call can have stored an edition, also this queue before a restart.
+            val stored = editions.findAllByIsbn(isbns)
+            if (stored.isNotEmpty()) {
+                covers.add(stored.values)
+                batches.finish(source.source, stored.ids())
+                return Duration.ZERO
+            }
+            return try {
+                ask(isbns)
+                backoff.reset()
+                source.batchPause
+            } catch (e: Exception) {
+                currentCoroutineContext().ensureActive()
+                retryLater(isbns, e)
+            }
+        }
+
+        private suspend fun ask(isbns: List<String>) {
+            val request = isbns.map { (Isbn13.parse(it) as IsbnParseResult.Valid).isbn }
+            val answers = withContext(BackgroundWork() + QueueClock(timeSource)) {
+                withActiveTimeoutOrNull(TIME_LIMIT) { source.findAllByIsbn(request) }
+            } ?: throw SourceException("No answer in $TIME_LIMIT")
+
+            val found = mutableMapOf<String, StoredEdition>()
+            val missing = mutableListOf<String>()
+            val unanswered = mutableListOf<String>()
+            for ((isbn, answer) in answers) {
+                when (answer) {
+                    is Answer.Value -> {
+                        val edition = answer.value
+                        if (edition == null) missing += isbn.value
+                        else found[isbn.value] = editions.store(edition.withinLimits())
+                    }
+                    Answer.Unavailable -> unanswered += isbn.value
+                }
+            }
+            // The jobs change last: after a crash before this line, the next step finds the stored editions.
+            covers.add(found.values)
+            batches.finish(source.source, found.ids(), missing, unanswered, next)
+            wakeNext()
+        }
+
+        private suspend fun retryLater(isbns: List<String>, failure: Exception): Duration {
+            val pause = backoff.pauseAfter(failure)
+            if (failure is IOException) {
+                log.warn("{} isn't available. The next attempt is in {}: {}", source.name, pause, failure.withCauses())
+            } else {
+                log.error("The batch of {} failed. The next attempt is in {}.", source.name, pause, failure)
+            }
+            batches.fail(source.source, isbns, MAX_ATTEMPTS, oldest = clock.now() - RETRY_TIME, next)
+            wakeNext()
+            return pause
+        }
+
+        private fun wakeNext() {
+            queues.find { it.source.source == next }?.loop?.wake()
+        }
+    }
+
+    private companion object {
+        private val log = LoggerFactory.getLogger(IsbnBatchService::class.java)
+        val LIFETIME = 24.hours
+        val CLEANUP_INTERVAL = 1.hours
+
+        /** A job from before this time gives up after the next failure of a source. */
+        val RETRY_TIME = 1.hours
+        const val MAX_ATTEMPTS = 5
+
+        /** For one batch, without the time that it waits for the requests of the users. */
+        val TIME_LIMIT = 60.seconds
+    }
+}
+
+private fun Map<String, StoredEdition>.ids(): Map<String, UUID> = mapValues { UUID.fromString(it.value.edition.id) }

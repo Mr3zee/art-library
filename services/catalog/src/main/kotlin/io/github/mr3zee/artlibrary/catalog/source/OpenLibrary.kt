@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.catalog.source
 
+import io.github.mr3zee.artlibrary.catalog.core.Answer
 import io.github.mr3zee.artlibrary.catalog.core.Candidate
 import io.github.mr3zee.artlibrary.catalog.core.EditionData
 import io.github.mr3zee.artlibrary.catalog.core.EditionSource
@@ -14,6 +15,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.serialization.json.JsonObject
 import org.slf4j.LoggerFactory
 import java.io.IOException
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /** The [API of Open Library](https://openlibrary.org/developers/api). */
@@ -42,20 +44,70 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
     }
 
     private suspend fun fetch(path: String, isbn: String?): SourceEdition? {
-        var record = http.getJson("$SITE$path.json") ?: return null
+        val record = http.getJson("$SITE$path.json")?.let { followMerge(it, path) } ?: return null
+        if (record.editionKey() == null) throw SourceException("The edition has no valid key")
+        val workKey = record.workKey()
+        return toEdition(record, isbn, findWork(workKey, record, indexed = workKey?.let { findIndexedWork(it) }))
+    }
+
+    /** Returns `null` when [record] isn't an edition. */
+    private suspend fun followMerge(record: JsonObject, path: String): JsonObject? {
+        var edition = record
         // The record of an edition that Open Library merged into another one.
         if (record.type() == "/type/redirect") {
             val target = record.editionKey("location")
                 ?: throw SourceException("The redirect of $path has no valid location")
-            record = http.getJson("$SITE/books/$target.json") ?: return null
+            edition = http.getJson("$SITE/books/$target.json") ?: return null
         }
-        return if (record.type() == "/type/edition") toEdition(record, isbn) else null
+        return edition.takeIf { it.type() == "/type/edition" }
     }
 
-    private suspend fun toEdition(record: JsonObject, isbn: String?): SourceEdition? {
-        val key = record.editionKey() ?: throw SourceException("The edition has no valid key")
-        val workKey = record.objects("works").firstNotNullOfOrNull { it.key("key", "/works/", WORK_KEY) }
-        val work = findWork(workKey, record)
+    override val batchSize = 50
+
+    // The rate limit makes the pauses.
+    override val batchPause = Duration.ZERO
+
+    /**
+     * Uses the [Books API](https://openlibrary.org/dev/docs/api/books), because it returns the same record for each ISBN
+     * as [findByIsbn]. The search returns only one edition of each work.
+     */
+    override suspend fun findAllByIsbn(isbns: List<Isbn13>): Map<Isbn13, Answer<SourceEdition?>> {
+        val parameters = mapOf("bibkeys" to isbns.joinToString(",") { "ISBN:$it" }, "jscmd" to "details", "format" to "json")
+        val answer = http.getJson("$SITE/api/books", parameters) ?: throw SourceException("The Books API doesn't exist")
+        if (answer.isEmpty()) checkNoMatch(isbns)
+        val records = isbns.associateWith { isbn ->
+            answer.obj("ISBN:$isbn")?.obj("details")?.let { followMerge(it, "/isbn/$isbn") }
+        }
+        val works = findIndexedWorks(records.values.mapNotNull { it?.workKey() }.distinct())
+        return records.mapValues { (isbn, record) ->
+            when {
+                record == null -> Answer.Value(null)
+                record.editionKey() == null -> Answer.Unavailable
+                else -> {
+                    val workKey = record.workKey()
+                    Answer.Value(toEdition(record, isbn.value, findWork(workKey, record, works[workKey])))
+                }
+            }
+        }
+    }
+
+    /** The Books API also returns an empty answer with the status 200 after an error in its server. */
+    private suspend fun checkNoMatch(isbns: List<Isbn13>) {
+        val found = search(isbns.joinToString(" OR ", "isbn:(", ")"), limit = 1, fields = "key")
+        if (found.isNotEmpty()) throw SourceException("The Books API returned no editions, but the search has one")
+    }
+
+    private suspend fun findIndexedWorks(keys: List<String>): Map<String, JsonObject> {
+        if (keys.isEmpty()) return emptyMap()
+        val query = keys.joinToString(" OR ", "key:(", ")") { "\"/works/$it\"" }
+        return search(query, keys.size, WORK_FIELDS).mapNotNull { work ->
+            work.key("key", "/works/", WORK_KEY)?.let { it to work }
+        }.toMap()
+    }
+
+    private suspend fun toEdition(record: JsonObject, isbn: String?, work: Work): SourceEdition? {
+        val key = record.editionKey() ?: return null
+        val workKey = record.workKey()
         val title = record.string("title") ?: work.title ?: return null
         val isbns = parseIsbns(listOfNotNull(isbn) + record.strings("isbn_13") + record.strings("isbn_10"))
         val size = record.string("physical_dimensions")?.let(::parseSize)
@@ -89,9 +141,10 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
     /**
      * Finds the title of the work and the names of the authors. The search has all of them in one answer. When
      * it fails or doesn't have the work yet, the names come from the records of the authors.
+     *
+     * @param indexed the work in the search
      */
-    private suspend fun findWork(key: String?, edition: JsonObject): Work {
-        val indexed = key?.let { findIndexedWork(it) }
+    private suspend fun findWork(key: String?, edition: JsonObject, indexed: JsonObject?): Work {
         val title = indexed?.string("title")
         indexed?.strings("author_name")?.ifEmpty { null }?.let { return Work(title, it.distinct()) }
         val authors = findAuthors(edition.objects("authors"))
@@ -102,16 +155,19 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
 
     private suspend fun findIndexedWork(key: String): JsonObject? = withActiveTimeoutOrNull(WORK_SEARCH_TIME) {
         try {
-            search("key:\"/works/$key\"", limit = 1, fields = "key,title,author_name").firstOrNull()
+            search("key:\"/works/$key\"", limit = 1, WORK_FIELDS).firstOrNull()
         } catch (e: IOException) {
             log.warn("The search for the work {} failed: {}", key, e.withCauses())
             null
         }
     }
 
-    private suspend fun findAuthors(authors: List<JsonObject>): List<String> =
-        authors.mapNotNull { it.key("key", "/authors/", AUTHOR_KEY) }.take(MAX_AUTHOR_REQUESTS)
+    private suspend fun findAuthors(authors: List<JsonObject>): List<String> {
+        // Only the Books API has the names in the edition.
+        authors.mapNotNull { it.string("name") }.ifEmpty { null }?.let { return it }
+        return authors.mapNotNull { it.key("key", "/authors/", AUTHOR_KEY) }.take(MAX_AUTHOR_REQUESTS)
             .mapNotNull { http.getJson("$SITE/authors/$it.json")?.string("name") }
+    }
 
     override suspend fun search(words: String, limit: Int): List<Candidate> =
         search(words, limit, SEARCH_FIELDS).mapNotNull { work ->
@@ -144,11 +200,14 @@ internal class OpenLibrary(private val http: SourceHttp) : BookSource {
 
         /** Leaves time for the other requests when the search is slow. */
         val WORK_SEARCH_TIME = 2.5.seconds
+        const val WORK_FIELDS = "key,title,author_name"
         const val SEARCH_FIELDS = "key,title,author_name,editions,editions.key,editions.title,editions.isbn," +
             "editions.publisher,editions.publish_date"
         private val log = LoggerFactory.getLogger(OpenLibrary::class.java)
     }
 }
+
+private fun JsonObject.workKey(): String? = objects("works").firstNotNullOfOrNull { it.key("key", "/works/", WORK_KEY) }
 
 private fun JsonObject.type(): String? = obj("type")?.string("key")
 

@@ -3,10 +3,11 @@ package io.github.mr3zee.artlibrary.catalog.cover
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 
 /** Converts one cover at a time, because a decoder can need more than 100 MB. */
 internal class CoverConverter(
@@ -19,16 +20,35 @@ internal class CoverConverter(
      * Returns `null` when [timeLimit] is over. A conversion that didn't start yet never starts then. Nothing can
      * stop a decoder, so a running conversion continues without a caller.
      */
-    suspend fun convert(content: ByteArray, contentType: String, timeLimit: Duration): CoverImage? =
-        run(timeLimit) { convert(content, contentType) }
+    suspend fun convert(
+        content: ByteArray,
+        contentType: String,
+        timeLimit: Duration,
+        inBackground: Boolean = false,
+    ): CoverImage? = run(timeLimit, inBackground) { convert(content, contentType) }
 
-    /** Runs another conversion with the rules of [convert]. */
-    suspend fun <T : Any> run(timeLimit: Duration, conversion: suspend () -> T): T? {
-        val running = scope.async(Dispatchers.Default) { mutex.withLock { conversion() } }
+    /**
+     * Runs another conversion with the rules of [convert].
+     *
+     * @param inBackground starts only when no other conversion runs or waits
+     */
+    suspend fun <T : Any> run(timeLimit: Duration, inBackground: Boolean = false, conversion: suspend () -> T): T? {
+        val running = scope.async(Dispatchers.Default) {
+            if (inBackground) while (!mutex.tryLock()) delay(IDLE_CHECK) else mutex.lock()
+            try {
+                conversion()
+            } finally {
+                mutex.unlock()
+            }
+        }
         try {
             return withTimeoutOrNull(timeLimit) { running.await() }
         } finally {
             running.cancel()
         }
+    }
+
+    private companion object {
+        val IDLE_CHECK = 100.milliseconds
     }
 }

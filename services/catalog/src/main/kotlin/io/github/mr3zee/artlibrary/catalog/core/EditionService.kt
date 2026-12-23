@@ -17,6 +17,7 @@ import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import kotlinx.coroutines.CoroutineScope
 import java.util.UUID
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 
 /** The editions of the catalog. `catalog.proto` has the rules of each function. */
 internal class EditionService(
@@ -76,8 +77,15 @@ internal class EditionService(
         return stored.edition.copy(cover = cover)
     }
 
+    /** Downloads the cover for [CoverQueue]. Does nothing when the image isn't valid. */
+    suspend fun downloadCover(editionId: String, url: String) {
+        val content = http.downloadCover(url)
+        val cover = covers.storeDownload(url, content, BACKGROUND_CONVERSION_TIME, inBackground = true) ?: return
+        editions.setCover(editionId, cover.key)
+    }
+
     suspend fun createManual(accountId: String, values: ManualEdition, coverKey: String?): Edition {
-        if (accountId.isBlank() || '\u0000' in accountId) invalid("The account of the edition is missing.")
+        checkAccount(accountId)
         val data = validateManualEdition(values).orInvalid().toData()
         return editions.createManual(accountId, data, findCover(coverKey))
     }
@@ -108,13 +116,18 @@ internal class EditionService(
 
     private companion object {
         const val MAX_IDS = 500
+        val BACKGROUND_CONVERSION_TIME = 1.minutes
     }
+}
+
+internal fun checkAccount(id: String) {
+    if (id.isBlank() || '\u0000' in id) invalid("The account is missing.")
 }
 
 private val UUID_FORMAT = Regex("[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}")
 
 // UUID.fromString also accepts short groups, for example `1-1-1-1-1`.
-private fun parseUuid(text: String): UUID? = if (UUID_FORMAT.matches(text)) UUID.fromString(text) else null
+internal fun parseUuid(text: String): UUID? = if (UUID_FORMAT.matches(text)) UUID.fromString(text) else null
 
 /**
  * Removes the operators of the query languages of the sources, for example `title:` and `-word`.

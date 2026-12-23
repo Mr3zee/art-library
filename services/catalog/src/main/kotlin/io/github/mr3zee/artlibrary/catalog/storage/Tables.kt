@@ -1,7 +1,13 @@
 package io.github.mr3zee.artlibrary.catalog.storage
 
+import io.github.mr3zee.artlibrary.catalog.core.BatchResultState
 import org.jetbrains.exposed.v1.core.Table
 import org.jetbrains.exposed.v1.core.java.javaUUID
+import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
+import java.time.OffsetDateTime
+import java.time.ZoneOffset
+import kotlin.time.Instant
+import kotlin.time.toJavaInstant
 
 internal object Works : Table("work") {
     val id = javaUUID("id")
@@ -51,3 +57,30 @@ internal object EditionAliases : Table("edition_alias") {
     val sourceKey = text("source_key")
     val editionId = javaUUID("edition_id")
 }
+
+internal object IsbnBatches : Table("isbn_batch") {
+    val id = javaUUID("id")
+    val createdOrder = long("created_order").databaseGenerated()
+    val accountId = text("account_id")
+    val createdAt = timestampWithTimeZone("created_at")
+    val canceled = bool("canceled")
+}
+
+internal object IsbnBatchItems : Table("isbn_batch_item") {
+    val batchId = javaUUID("batch_id").references(IsbnBatches.id)
+    val position = integer("position")
+    val isbn13 = text("isbn13")
+    val state = enumerationByName<BatchResultState>("state", 20)
+    val bookSource = text("source")
+    val attempts = integer("attempts")
+    val unanswered = bool("unanswered")
+    val editionId = javaUUID("edition_id").nullable()
+}
+
+internal object CoverDownloads : Table("cover_download") {
+    val editionId = javaUUID("edition_id").references(Editions.id)
+    val createdOrder = long("created_order").databaseGenerated()
+    val attempts = integer("attempts").databaseGenerated()
+}
+
+internal fun Instant.toSql(): OffsetDateTime = toJavaInstant().atOffset(ZoneOffset.UTC)
