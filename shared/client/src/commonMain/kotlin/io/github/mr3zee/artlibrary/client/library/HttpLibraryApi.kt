@@ -13,6 +13,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.MoveItemRequest
 import io.github.mr3zee.artlibrary.api.library.MoveShelfRequest
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
+import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.RenameShelfRequest
 import io.github.mr3zee.artlibrary.api.library.ReorderShelfRequest
@@ -45,6 +46,9 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
 
     override suspend fun setOpinion(itemId: String, request: OpinionRequest): LibraryChange =
         http.put("${item(itemId)}/opinion") { jsonBody(request) }
+
+    override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest): LibraryChange =
+        http.put("${item(itemId)}/private-notes") { jsonBody(request) }
 
     override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse =
         http.post("${item(itemId)}/reads") { jsonBody(request) }

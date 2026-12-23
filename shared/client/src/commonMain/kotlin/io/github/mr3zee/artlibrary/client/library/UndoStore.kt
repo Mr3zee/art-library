@@ -38,7 +38,7 @@ data class UndoSlip(
     val number: Int,
 )
 
-enum class RemovedKind { READ, OPINION, BOOK, SHELF, STATUS }
+enum class RemovedKind { READ, OPINION, NOTES, BOOK, SHELF, STATUS }
 
 /**
  * Removes objects of the library in a way that the user can undo.

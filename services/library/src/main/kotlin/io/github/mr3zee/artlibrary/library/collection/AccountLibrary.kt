@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.library.collection
 import io.github.mr3zee.artlibrary.domain.ItemStatus
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
 import io.github.mr3zee.artlibrary.library.ItemTable
+import io.github.mr3zee.artlibrary.library.PrivateNotesTable
 import io.github.mr3zee.artlibrary.library.ReadTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.notFound
@@ -19,10 +20,12 @@ import org.jetbrains.exposed.v1.core.anyFrom
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
+import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.selectAll
 import org.jetbrains.exposed.v1.jdbc.update
+import org.jetbrains.exposed.v1.jdbc.upsert
 
 /**
  * The stored library of one account inside a transaction. It never returns an entity of another account.
@@ -64,7 +67,10 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             .where { ReadTable.itemId eq anyFrom(rows.map { it[ItemTable.id] }) }
             .orderBy(*ReadTable.newestFirst)
             .groupBy({ it[ReadTable.itemId] }, { it.toRead() })
-        return rows.map { it.toItem(reads[it[ItemTable.id]].orEmpty()) }
+        val notes = PrivateNotesTable.selectAll()
+            .where { PrivateNotesTable.itemId eq anyFrom(rows.map { it[ItemTable.id] }) }
+            .associate { it[PrivateNotesTable.itemId] to it[PrivateNotesTable.text] }
+        return rows.map { it.toItem(reads[it[ItemTable.id]].orEmpty(), notes[it[ItemTable.id]]) }
     }
 
     fun hasEdition(editionId: Uuid): Boolean = !ItemTable.selectAll()
@@ -91,6 +97,15 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
     fun updateItem(id: Uuid, body: ItemTable.(UpdateBuilder<*>) -> Unit) {
         ItemTable.update({ ItemTable.id eq id }) { body(it) }
+    }
+
+    /** @param text `null` deletes the notes */
+    fun setPrivateNotes(itemId: Uuid, text: String?) {
+        if (text == null) PrivateNotesTable.deleteWhere { PrivateNotesTable.itemId eq itemId }
+        else PrivateNotesTable.upsert(PrivateNotesTable.itemId) {
+            it[PrivateNotesTable.itemId] = itemId
+            it[PrivateNotesTable.text] = text
+        }
     }
 
     fun place(target: TargetPlace): Place = when (target) {
@@ -187,7 +202,7 @@ internal fun UpdateBuilder<*>.setStatus(status: ItemStatus?) {
     this[ItemTable.customStatusId] = (status as? ItemStatus.Custom)?.let { Uuid.parse(it.id) }
 }
 
-private fun ResultRow.toItem(reads: List<Read>) = Item(
+private fun ResultRow.toItem(reads: List<Read>, privateNotes: String?) = Item(
     id = this[ItemTable.id],
     editionId = this[ItemTable.editionId],
     place = this[ItemTable.shelfId]?.let(Place::OnShelf) ?: Place.Cart,
@@ -198,6 +213,7 @@ private fun ResultRow.toItem(reads: List<Read>) = Item(
     addedAt = this[ItemTable.addedAt].toKotlin(),
     hidden = this[ItemTable.hidden],
     opinion = opinionOf(this[ItemTable.opinionRatingQuarters]?.toInt(), this[ItemTable.opinionReview]),
+    privateNotes = privateNotes,
 )
 
 /** Returns `null` without a value. */

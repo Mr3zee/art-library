@@ -55,6 +55,15 @@ data class OpinionRequest(
     val review: String? = null,
 )
 
+/**
+ * The body of `PUT /api/v1/library/items/{itemId}/private-notes`.
+ *
+ * @property text at most 10,000 characters. `null` or a blank text deletes the notes. The property has no default, so a body without
+ * it is an error.
+ */
+@Serializable
+data class PrivateNotesRequest(val text: String?)
+
 @Serializable
 data class AddReadResponse(val readId: String, val change: LibraryChange)
 
