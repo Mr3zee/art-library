@@ -50,7 +50,7 @@ const THERE = 0.4
 /** A book comes out when the duster is this far away. */
 const BEHIND_MM = 110
 /** The hand holds the duster firmly while it sweeps. */
-const SWEEP = { duration: 0.2, bounce: 0 }
+const SWEEP = { ...tokens['motion.follow'], bounce: 0 }
 
 type State = 'hook' | 'hand' | 'shelf' | 'sweep'
 

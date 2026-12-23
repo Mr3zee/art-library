@@ -28,7 +28,7 @@ function shuffled(seed: number, count: number): Mover[] {
     const places: Pose[] = []
     let [x, board] = [0, 0]
     for (const index of order) {
-      const { thickness = 0 } = books[index] ?? {}
+      const thickness = books[index]?.thickness ?? 0
       if (x + thickness > 440) [x, board] = [0, board + 1]
       places[index] = { ...createPose(), x, y: -board * 289, z: -9 }
       x += thickness + 1
@@ -47,11 +47,12 @@ void test('books in any order change their places and never touch', () => {
     const plan = planShuffle(movers)
     const end = Math.max(...plan.tracks.map(({ inAt }) => inAt))
     assert.ok(end + IN_SECONDS < 3, `${String(count)} books take ${end.toFixed(2)} s`)
-    for (let time = 0; time <= end + IN_SECONDS; time += 1 / 60) {
+    for (let step = 0; step <= (end + IN_SECONDS) * 60; step++) {
+      const time = step / 60
       const solids = movers.map((mover, index) => {
         const pose = createPose()
         const track = plan.tracks[index]
-        if (track && moveOnTrack(pose, mover.from, mover.to, track, plan, time)) pose.z += (mover.to.z - pose.z) * Math.min(1, (time - track.inAt) / IN_SECONDS)
+        if (moveOnTrack(pose, mover.from, mover.to, track, plan, time)) pose.z += (mover.to.z - pose.z) * Math.min(1, (time - track.inAt) / IN_SECONDS)
         return solidOf(pose, mover)
       })
       solids.forEach((first, index) => {
@@ -78,10 +79,7 @@ void test('a fast book pushes nothing through the next one', () => {
   const book = (x: number, wantedX: number, isFixed = false): RowBook => ({ x, wantedX, lean: 0, wantedLean: 0.1, thickness: 20, height: 200, isFixed })
   const row = [book(0, 30), book(21, 24), book(60, 90, true)]
   moveRow(row, { left: 0, right: 440 })
-  row.forEach((each, index) => {
-    const next = row[index + 1]
-    if (next) assert.ok(each.x + spaceBetween(each, next) <= next.x + 0.4)
-  })
+  for (const [each, next] of [[row[0], row[1]], [row[1], row[2]]] as const) assert.ok(each.x + spaceBetween(each, next) <= next.x + 0.4)
   assert.equal(row[2]?.x, 60)
 })
 

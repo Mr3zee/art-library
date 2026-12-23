@@ -1,7 +1,7 @@
 import { smooth, type Pose } from './pose.ts'
 
-/** The back of the nearest books in front of the shelf. The knobs of the doors and the cornice are behind it. */
-export const FRONT_MM = 22
+/** The back of the nearest books in front of the shelf. The knobs of the doors, the cornice, and the sign are behind it. */
+export const FRONT_MM = 27
 const BETWEEN_MM = 4
 /** Books in more lanes than this would come too near to the reader, so they go in rounds. */
 const MAX_LANES = 4

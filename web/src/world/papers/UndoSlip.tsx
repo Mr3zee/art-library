@@ -25,7 +25,7 @@ interface UndoSlipProps {
 
 const UNIT = tokens['size.slip-grain']
 /** In front of the open book with its papers, and of the last lane where a hand moves a book. */
-const SLIP_Z = 900
+const SLIP_Z = 1060
 
 /** One slip of paper for everything that the user can take back, and for the problems. */
 export function UndoSlip({ engine, note, rect, onUndo, onLeave }: UndoSlipProps) {
@@ -63,7 +63,7 @@ export function UndoSlip({ engine, note, rect, onUndo, onLeave }: UndoSlipProps)
   )
 }
 
-const builder = (width: number, height: number) => (materials: Materials) => createPaperSheet(materials, width / UNIT, height / UNIT)
+const builder = (width: number, height: number) => (materials: Materials) => createPaperSheet(materials, width / UNIT, height / UNIT, materials.nearSlip)
 
 const belowWindow = (rect: Rect) => (): ScreenPose => ({ x: rect.left + rect.width * 0.7, y: window.innerHeight + rect.height, scale: 1, angle: 0.16, z: SLIP_Z })
 

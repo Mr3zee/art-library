@@ -25,9 +25,9 @@ export interface Place {
 
 /**
  * What a book must wait for before a part of its way: `start` is the book of the reader, `column` is a book that passes in
- * front of this one, `gap` is the free space on the board, and `crate` is the free space in the crate.
+ * front of this one, `side` is a book in a lane behind the one of this book, `gap` is the free space on the board, and `crate` is the free space in the crate.
  */
-export type Gate = 'start' | 'column' | 'gap' | 'crate'
+export type Gate = 'start' | 'column' | 'side' | 'gap' | 'crate'
 
 /** Tells a flying book whether its way is free. `sleep` is a wait for the user, so it has no limit and needs no frames. */
 export type IsOpen = (actor: Actor, gate: Gate) => 'open' | 'wait' | 'sleep'
@@ -78,6 +78,8 @@ export interface Ride {
 const RADIANS = Math.PI / 180
 /** The yaw of a book in the hand: the reader sees a part of its cover. */
 const HAND_YAW = -24 * RADIANS
+/** A book this far out of its row is on its way. A book under the pointer is less far out. */
+export const OUT_MM = 12
 /** The last millimeters on a board are a fall, when the board above leaves space for it. */
 const FALL_MM = 4
 /** A book that waits longer goes on, so no mistake can stop it forever. */
@@ -247,6 +249,16 @@ export class Actor {
     return this.pose.z - this.width >= FRONT_MM * 0.5
   }
 
+  /** The book is in its lane, or almost. */
+  get isInLane(): boolean {
+    return this.pose.z >= this.laneZ - 30
+  }
+
+  /** The book is between its row and its lane, where the other lanes are. */
+  get isComingOut(): boolean {
+    return !this.isBehindLanes && this.pose.z > this.rest + OUT_MM && !this.isInLane
+  }
+
   /** The largest tip that doesn't press the head against the board above. */
   get mostTip(): number {
     return Math.max(0.005, Math.atan2(this.space - this.place.book.heightMm - 2, Math.min(this.place.book.widthMm, this.width)))
@@ -302,7 +314,7 @@ export class Actor {
 
   /** The book goes to its new place together with other ones. */
   join(ride: Ride) {
-    this.start('move', [])
+    this.start(this.flight?.kind === 'drop' ? 'drop' : 'move', [])
     this.ride = ride
   }
 
@@ -345,6 +357,11 @@ export class Actor {
   /** The book is in the front of the shelf or on its way there, together with other books. */
   get isRiding(): boolean {
     return this.ride !== null
+  }
+
+  /** A book from the hand is in its lane in front of the shelf, so it can go on together with other books. */
+  get isInFront(): boolean {
+    return this.flight?.kind === 'drop' && !this.isRiding && !this.isGoingIn && this.isInLane
   }
 
   /** The book goes straight into its gap. */
@@ -461,8 +478,8 @@ export class Actor {
 
   private stepHand(seconds: number, isOpen: IsOpen): boolean {
     const { pose } = this
-    const wasClear = this.isClear
-    const isFree = wasClear || isOpen(this, 'column') === 'open'
+    const wasClear = this.isClear && (this.isInLane || isOpen(this, 'side') === 'open')
+    const isFree = this.isClear || isOpen(this, 'column') === 'open'
     let isMoving = !isFree
     if (isFree) isMoving = this.handZ.step(seconds) || isMoving
     isMoving = this.handTip.step(seconds) || isMoving
