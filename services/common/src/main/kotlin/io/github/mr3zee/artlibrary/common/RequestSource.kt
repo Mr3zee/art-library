@@ -74,7 +74,8 @@ class TrustedProxies(private val networks: List<Network>) {
          *
          * @throws StartupException when an entry isn't valid, or when its network is too large
          */
-        fun fromEnvironment(name: String, environment: Environment): TrustedProxies = TrustedProxies(networksFromEnvironment(name, environment))
+        fun fromEnvironment(name: String, environment: Environment): TrustedProxies =
+            networksFromEnvironment(name, environment).ifEmpty { return NONE }.let(::TrustedProxies)
 
         /** The same rules for a service that uses the networks itself. */
         fun networksFromEnvironment(name: String, environment: Environment): List<Network> =
