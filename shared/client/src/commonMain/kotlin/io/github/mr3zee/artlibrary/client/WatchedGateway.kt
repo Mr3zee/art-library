@@ -157,6 +157,7 @@ internal class WatchedGateway(
             api.getSharing()
         }
         override suspend fun setSwitches(switches: SharingSwitches) = watchVerified { api.setSwitches(switches) }
+        override suspend fun removeFriendsLetter() = watch { api.removeFriendsLetter() }
         override suspend fun setHidden(itemId: String, hidden: Boolean) = watch { api.setHidden(itemId, hidden) }
     }
 

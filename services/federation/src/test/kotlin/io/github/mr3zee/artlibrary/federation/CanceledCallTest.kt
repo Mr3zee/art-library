@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.common.TestPostgres
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.domain.FriendAddress
@@ -13,6 +14,7 @@ import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.instance.InstanceState
 import io.github.mr3zee.artlibrary.federation.instance.KeyFile
+import io.github.mr3zee.artlibrary.federation.instance.KeyRepair
 import io.github.mr3zee.artlibrary.federation.instance.OwnKeys
 import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
 import io.github.mr3zee.artlibrary.federation.instance.RuleList
@@ -87,9 +89,12 @@ class CanceledCallTest {
         fun keys(): OwnKeys = checkNotNull(
             steps.run {
                 Instance.open(database, "a.example", FederationMode.OPEN)
-                OwnKeys.open(database, endpoint.host, endpoint, KeyFile(directory.resolve("instance.key")), clock.now())
+                OwnKeys.open(database, endpoint.host, endpoint, file, clock.now())
             },
         )
+
+        val file = KeyFile(directory.resolve("instance.key"))
+        val repair = KeyRepair(database, file)
 
         fun execute(sql: String) = DriverManager.getConnection(config.jdbcUrl, config.user, config.password)
             .use { connection -> connection.createStatement().use { it.execute(sql) } }
@@ -154,6 +159,70 @@ class CanceledCallTest {
             isDone
         }
         assertTrue(canceled >= 3, "$canceled")
+    }
+
+    /**
+     * The administrator stops the command, or the server loses its power. A failed write is the same case with an error. The old key
+     * still works, or the new one does, or the same command works again.
+     */
+    @Test
+    fun newIdentity() {
+        for (isWaiting in listOf(false, true)) {
+            val canceled = forEachStep { step ->
+                val before = keys()
+                val old = before.current.publicKey.id
+                if (isWaiting) checkNotNull(steps.run { before.startRotation(old) })
+                val isDone = steps.run(step) { repair.newIdentity(old) } != null
+                val (current, next) = assertUsable(keys(), step)
+                if (current == old) {
+                    assertEquals(isWaiting, next != null, "step $step")
+                    checkNotNull(steps.run { repair.newIdentity(old) })
+                }
+                val new = assertUsable(keys(), step)
+                assertTrue(new.first != old && new.second == null, "step $step")
+                assertEquals(1, count("instance_key"))
+                isDone
+            }
+            assertTrue(canceled >= 3, "$canceled")
+        }
+    }
+
+    @Test
+    fun newIdentityAfterAFailure() = Service().run {
+        database.use {
+            val keys = keys()
+            val old = keys.current.publicKey.id
+            checkNotNull(steps.run { keys.startRotation(old) })
+            execute(FAIL)
+            execute("CREATE TRIGGER fail BEFORE INSERT ON instance_key FOR EACH ROW EXECUTE FUNCTION fail()")
+            assertFails { steps.run { repair.newIdentity(old) } }
+            execute("DROP TRIGGER fail ON instance_key")
+            // The rows are complete, and the next key is in its copy. The same command works again.
+            assertEquals(2, count("instance_key"))
+            assertTrue(checkNotNull(steps.run { repair.newIdentity(old) }) is KeyRepair.Result.Done)
+            assertTrue(assertUsable(keys(), 0).first != old)
+        }
+    }
+
+    /** The key is in the first file, or only in the second one. */
+    @Test
+    fun acceptKey() {
+        for (isNext in listOf(false, true)) {
+            val canceled = forEachStep { step ->
+                val old = keys().current.publicKey.id
+                val key = InstanceKey.generate()
+                file.writeNext(key)
+                if (!isNext) file.promoteNext()
+                val id = key.publicKey.id
+                suspend fun accept() = repair.acceptKey(id) { DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) }
+                val isDone = steps.run(step) { accept() } != null
+                checkNotNull(steps.run { accept() })
+                assertEquals(id to null, assertUsable(keys(), step))
+                assertTrue(old != id)
+                isDone
+            }
+            assertTrue(canceled >= 3, "$canceled")
+        }
     }
 
     /** The connection can break during the commit. Then the caller gets an error, and the database has the change. */

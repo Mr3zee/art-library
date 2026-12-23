@@ -301,7 +301,7 @@ class InstanceKeyTest {
 
     /** Another instance follows a changed endpoint only with a higher number. */
     @Test
-    fun aNewEndpointGetsAHigherNumber() {
+    fun eachStartGetsTheNumberOfItsTime() {
         fun version(host: String, clock: TestClock): Long = TestFederation(
             "a.example", database = database, keyFile = keyFile, network = network, clock = clock,
             configure = { it.copy(publicEndpoint = PublicEndpoint(domain(host), 443)) },
@@ -310,11 +310,15 @@ class InstanceKeyTest {
         val clock = TestClock()
         val first = version("old.a.example", clock)
         assertEquals(clock.now().epochSeconds, first)
-        clock.advance(1.days)
         assertEquals(first, version("old.a.example", clock))
+        // After the restore of a backup, the other instances can know a number between the two starts.
+        clock.advance(1.days)
+        assertEquals(clock.now().epochSeconds, version("old.a.example", clock))
+        clock.advance(1.days)
         val second = version("new.a.example", clock)
         assertEquals(clock.now().epochSeconds, second)
         // Also when the clock goes back.
+        assertEquals(second, version("new.a.example", TestClock()))
         assertEquals(second + 1, version("old.a.example", TestClock()))
     }
 

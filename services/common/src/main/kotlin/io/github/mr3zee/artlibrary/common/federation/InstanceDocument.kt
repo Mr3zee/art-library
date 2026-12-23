@@ -67,6 +67,9 @@ class InstanceDocument private constructor(
     val provenOlderKeys: List<InstancePublicKey> get() = keyList.dropLast(1).map { it.key }
     val currentKey: InstancePublicKey get() = keyList.last().key
 
+    /** All keys with their proofs, as [write] needs them. The proof of the first key isn't in the document. */
+    val signedKeys: List<SignedKey> get() = keyList.mapIndexed { index, entry -> SignedKey(entry.key, entry.signature.takeIf { index > 0 }) }
+
     fun compareWith(pin: PinnedKey): KeyChange {
         if (currentKey == pin.key) return KeyChange.NONE
         // This check comes before the proof. An instance never goes back to a replaced key.

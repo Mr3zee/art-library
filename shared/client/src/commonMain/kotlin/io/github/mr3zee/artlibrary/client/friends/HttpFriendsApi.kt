@@ -59,6 +59,8 @@ internal class HttpSharingApi(private val http: GatewayHttp) : SharingApi {
     override suspend fun setSwitches(switches: SharingSwitches): SharingSettings =
         http.put("library/sharing") { jsonBody(switches) }
 
+    override suspend fun removeFriendsLetter(): SharingSettings = http.delete("library/sharing/letter")
+
     override suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange =
         http.put("library/items/${pathPart(itemId)}/hidden") { jsonBody(SetHiddenRequest(hidden)) }
 }

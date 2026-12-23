@@ -34,27 +34,68 @@ internal class KeyFile(path: Path) {
 
     fun readNext(publicKey: InstancePublicKey): InstanceKey? = read(next, publicKey)
 
-    private fun read(file: Path, publicKey: InstancePublicKey): InstanceKey? = access("read") {
+    private fun read(file: Path, publicKey: InstancePublicKey): InstanceKey? = bytes(file)?.let { InstanceKey.load(it, publicKey) }
+
+    /** Returns the key in the file, whatever the database expects. `null` when the file is missing or has no valid key. */
+    fun readAny(): InstanceKey? = bytes(path)?.let { InstanceKey.load(it) }
+
+    fun readAnyNext(): InstanceKey? = bytes(next)?.let { InstanceKey.load(it) }
+
+    private fun bytes(file: Path): ByteArray? = access("read") {
         try {
-            InstanceKey.load(Files.readAllBytes(file), publicKey)
+            Files.readAllBytes(file)
         } catch (_: NoSuchFileException) {
             null
         }
     }
 
+    /**
+     * Copies the files to new names in the same directory, so a repair destroys no key. Returns the new files.
+     *
+     * @param withNext `false` when the next key becomes the current one, so that its file isn't lost
+     */
+    fun keepCopies(withNext: Boolean): List<Path> = listOfNotNull(path, next.takeIf { withNext }).mapNotNull { file ->
+        bytes(file)?.let { content ->
+            access("write") {
+                val copy = generateSequence(1) { it + 1 }.map { file.resolveSibling("${file.fileName}.replaced-$it") }.first { !it.exists() }
+                create(copy, content)
+                copy
+            }
+        }
+    }
+
+    /**
+     * Writes the keys to another directory, with the names that a restore needs.
+     *
+     * @throws InstanceKeyException when the directory already has such a file. It can be the only copy of another key.
+     */
+    fun writeBackup(directory: Path, current: InstanceKey, next: InstanceKey?): List<Path> = access("write", directory) {
+        Files.createDirectories(directory)
+        val files = listOfNotNull(next?.let { this.next to it }, path to current).map { (file, key) -> directory.resolve(file.fileName) to key }
+        // Also without a next key: an old file would later look like a part of this backup.
+        listOf(path, this.next).map { directory.resolve(it.fileName) }.find { it.exists() }?.let {
+            throw InstanceKeyException("The file $it exists already. Use an empty directory for each backup.")
+        }
+        files.map { (file, key) -> file.also { create(it, key.toPkcs8()) } }
+    }
+
     fun writeNext(key: InstanceKey) = access("write") {
         Files.createDirectories(path.parent)
         Files.deleteIfExists(next)
+        create(next, key.toPkcs8())
+    }
+
+    private fun create(file: Path, bytes: ByteArray) {
         val isPosix = "posix" in path.fileSystem.supportedFileAttributeViews()
         val attributes: Array<FileAttribute<*>> =
             if (isPosix) arrayOf(PosixFilePermissions.asFileAttribute(PosixFilePermissions.fromString("rw-------"))) else emptyArray()
-        FileChannel.open(next, setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), *attributes).use { channel ->
-            val content = ByteBuffer.wrap(key.toPkcs8())
+        FileChannel.open(file, setOf(StandardOpenOption.CREATE_NEW, StandardOpenOption.WRITE), *attributes).use { channel ->
+            val content = ByteBuffer.wrap(bytes)
             while (content.hasRemaining()) channel.write(content)
             channel.force(true)
         }
         // The name of the new file must survive a power failure too, because the database gets the public key next.
-        if (isPosix) FileChannel.open(path.parent, StandardOpenOption.READ).use { it.force(true) }
+        if (isPosix) FileChannel.open(file.parent, StandardOpenOption.READ).use { it.force(true) }
     }
 
     /** Replaces the key with the next one. */
@@ -63,9 +104,9 @@ internal class KeyFile(path: Path) {
         Unit
     }
 
-    private fun <T> access(action: String, block: () -> T): T = try {
+    private fun <T> access(action: String, target: Path = path, block: () -> T): T = try {
         block()
     } catch (e: IOException) {
-        throw InstanceKeyException("Can't $action the instance key in $path: $e. Check FEDERATION_KEY_FILE and its directory.", e)
+        throw InstanceKeyException("Can't $action the instance key in $target: $e. Check the directory and its owner.", e)
     }
 }

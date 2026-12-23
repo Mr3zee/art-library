@@ -36,6 +36,7 @@ internal object AccountTable : Table("account") {
     val showWishlist = bool("show_wishlist").databaseGenerated()
     val sharingReviewed = bool("sharing_reviewed").databaseGenerated()
     val sharingCounter = long("sharing_counter").databaseGenerated()
+    val friendsLetter = bool("friends_letter").databaseGenerated()
 }
 
 internal object SessionTable : Table("session") {

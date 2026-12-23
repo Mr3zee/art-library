@@ -8,7 +8,8 @@ import "artlibrary/library/v1/library.proto";
 
 // What the friends of an account see.
 //
-// The rules at LibraryService apply. The gateway calls GetSharingSettings, UpdateSharingSettings, and SetItemHidden. Only the
+// The rules at LibraryService apply. The gateway calls GetSharingSettings, UpdateSharingSettings, RemoveFriendsLetter, and
+// SetItemHidden. Only the
 // `federation` service calls the other ones, after it checked the friendship. These calls trust it and check no friendship.
 //
 // "The visible library" is the library after the filter. "Hidden data" in docs/federation.md has the rules:
@@ -35,6 +36,12 @@ service SharingService {
   // - INVALID_ARGUMENT: the request has no switches.
   // - NOT_FOUND: no account has the ID.
   rpc UpdateSharingSettings(UpdateSharingSettingsRequest) returns (UpdateSharingSettingsResponse);
+
+  // Ends `friends_letter`. A second call changes nothing. The sharing counter and the revision of the library stay.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  rpc RemoveFriendsLetter(RemoveFriendsLetterRequest) returns (RemoveFriendsLetterResponse);
 
   // Hides an item from all friends, or shows it again. An item on the cart can be hidden. A move keeps the value, and a
   // new item is visible.
@@ -93,6 +100,8 @@ message SharingSettings {
   bool reviewed_by_owner = 2;
   // The number of reviews of the items that aren't hidden. The switches don't change it.
   int32 review_count = 3;
+  // The account is older than the friends of this app, and the owner didn't put the letter about them away.
+  bool friends_letter = 4;
 }
 
 // The visible library without its items. This type and `SharedItem` have no field for "hidden", a number of hidden items, a stored
@@ -142,6 +151,14 @@ message SharedRead {
   optional int32 rating = 2;
   // Absent: no review, or the switch is off.
   optional string review = 3;
+}
+
+message RemoveFriendsLetterRequest {
+  string account_id = 1;
+}
+
+message RemoveFriendsLetterResponse {
+  SharingSettings settings = 1;
 }
 
 message GetSharingSettingsRequest {

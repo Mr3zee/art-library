@@ -424,6 +424,7 @@ class SharingServiceTest {
                 { settings() },
                 { setSwitches(switches()) },
                 { setHidden("x") },
+                { removeLetter() },
                 { outline() },
                 { items() },
                 { counter() },

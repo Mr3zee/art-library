@@ -487,6 +487,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `GET /friends/{friendId}/items/{itemId}/cover` | Query: `size`, as for `GET /covers/{key}` | The bytes of the image | 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
+| `DELETE /library/sharing/letter` | | `SharingSettings` | |
 | `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 
 - Each change of the friends returns the complete new `Friends`, so a client needs no rule to apply a change.

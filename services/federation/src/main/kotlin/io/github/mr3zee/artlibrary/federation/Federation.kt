@@ -169,7 +169,7 @@ internal fun startFederation(
 
 private fun tooManyVisits(): Nothing = throw GrpcStatusCode.UNAVAILABLE.asException("Too many visits run at the moment.")
 
-private fun domainOf(text: String): FederationDomain =
+internal fun domainOf(text: String): FederationDomain =
     FederationDomain.parse(text) ?: throw StartupException("FEDERATION_DOMAIN isn't valid: \"$text\".")
 
 /** The part of the service that has contact with other instances. It exists only with a domain. */
