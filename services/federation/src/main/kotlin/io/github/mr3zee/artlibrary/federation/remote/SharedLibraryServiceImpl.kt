@@ -9,33 +9,38 @@ import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.RateLimiter
 import io.github.mr3zee.artlibrary.common.federation.VerifiedCaller
 import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
-import io.github.mr3zee.artlibrary.federation.grpc.Room
+import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
+import io.github.mr3zee.artlibrary.federation.grpc.PagePlace
+import io.github.mr3zee.artlibrary.federation.grpc.PageTokens
 import io.github.mr3zee.artlibrary.federation.grpc.SnapshotState
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
 import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
-import io.github.mr3zee.artlibrary.federation.grpc.split
 import io.github.mr3zee.artlibrary.federation.grpc.toShared
-import io.github.mr3zee.artlibrary.federation.grpc.unchangedHeader
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverResponse
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
+import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.library.v1.invoke
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.io.bytestring.ByteString
+import kotlinx.io.bytestring.toHexString
 
-/** The number of tries to get a room that is still current when the first message leaves. */
-private const val MAX_TRIES = 3
+/** The time to send one page. A reader that is slower loses the page and its memory. */
+internal val SEND_TIME_LIMIT = 10.seconds
 
 /**
  * The limits for the reads of one friendship. A shared window of all friends would show a friend that another one visits.
@@ -48,9 +53,20 @@ internal class ReadLimits(nanoTime: () -> Long = System::nanoTime) {
 
     private val complete = RateLimiter<Friendship>(COMPLETE_READS, 10.minutes, nanoTime = nanoTime)
     private val unchanged = RateLimiter<Friendship>(UNCHANGED_READS, 10.minutes, nanoTime = nanoTime)
+    private val pages = RateLimiter<Friendship>(PAGES, 10.minutes, nanoTime = nanoTime)
+    private val comparisons = RateLimiter<Friendship>(COMPARISONS, 10.minutes, nanoTime = nanoTime)
     private val covers = RateLimiter<Friendship>(COVERS, 1.minutes, nanoTime = nanoTime)
 
-    /** Counts a read before its work. With a known version, it counts as one with the answer `unchanged` at first. */
+    /** Counts a page after the first one. */
+    fun countPage(friendship: Friendship) = check(pages, friendship)
+
+    /**
+     * Counts a read of the complete outline for a later page. Only a change of the owner needs one. Without this limit, a friend can keep an old
+     * token and get as many expensive reads as pages.
+     */
+    fun countComparison(friendship: Friendship) = check(comparisons, friendship)
+
+    /** Counts the first page before its work. With a known version, it counts as one with the answer `unchanged` at first. */
     fun countRead(friendship: Friendship, hasKnownVersion: Boolean) = check(if (hasKnownVersion) unchanged else complete, friendship)
 
     /**
@@ -71,6 +87,12 @@ internal class ReadLimits(nanoTime: () -> Long = System::nanoTime) {
         const val COMPLETE_READS = 30
         const val UNCHANGED_READS = 120
 
+        /** The largest library has at least 400 pages. */
+        const val PAGES = 1_200
+
+        /** The same work as the first pages. */
+        const val COMPARISONS = COMPLETE_READS
+
         /** Half of the calls that one instance has. */
         const val COVERS = 300
     }
@@ -80,15 +102,17 @@ internal class ReadLimits(nanoTime: () -> Long = System::nanoTime) {
  * The libraries of this instance for the friends on other instances. Each answer depends on the friendship that [messages] finds, and never on a
  * name of an owner in the request. No function stores or logs a read (P-049).
  *
- * @param memory for the rooms that wait for a slow reader. One registrable domain has only a share.
+ * @param memory for the pages that wait for a slow reader. One registrable domain has only a share.
  */
 internal class SharedLibraryServiceImpl(
     private val messages: ReceivedMessages,
     private val libraries: OwnLibraries,
     private val memory: VisitMemory,
+    private val tokens: PageTokens,
     private val limits: ReadLimits = ReadLimits(),
+    private val sendTimeLimit: Duration = SEND_TIME_LIMIT,
 ) : SharedLibraryService {
-    /** The memory of all rooms that are on their way. */
+    /** The memory of all pages that are on their way. */
     val heldMemoryMib: Int get() = memory.usedMib
 
     override fun readSharedLibrary(message: ReadSharedLibraryRequest): Flow<ReadSharedLibraryResponse> =
@@ -97,7 +121,7 @@ internal class SharedLibraryServiceImpl(
     override fun readSharedCover(message: ReadSharedCoverRequest): Flow<ReadSharedCoverResponse> =
         readCover(VerifiedCaller.current().toCaller(), message)
 
-    /** Checks the friendship for each message again. */
+    /** Checks the friendship for each page again. */
     private inner class Reader(private val caller: Caller, private val friendshipId: ByteString, private val userName: String) {
         suspend fun authorize(): AllowedRead = messages.authorizeRead(caller, friendshipId, userName)
 
@@ -107,70 +131,77 @@ internal class SharedLibraryServiceImpl(
         }
 
         fun friendshipWith(owner: AllowedRead) = ReadLimits.Friendship(owner.ownerId, caller.domain, userName)
+
+        /** A token works only for the same friendship, owner, and reader. */
+        fun visitTo(owner: AllowedRead) =
+            listOf("other instance", "${owner.ownerId}", caller.domain.toString(), userName, friendshipId.toHexString())
     }
 
     fun readLibrary(caller: Caller, message: ReadSharedLibraryRequest): Flow<ReadSharedLibraryResponse> = flow {
         val reader = Reader(caller, message.friendshipId, message.readerUserName)
-        val owner = reader.authorize()
+        // The token has no effect before this check. So a caller without a friendship gets the same answer with each token.
+        val allowed = reader.authorize()
+        val friendship = reader.friendshipWith(allowed)
+        val visit = reader.visitTo(allowed)
+        val owner = OwnLibraries.Owner(allowed.ownerId, allowed.ownerName)
         val knownVersion = if (message.presence.hasKnownVersion) message.knownVersion.takeIf { it.size == VERSION_BYTES } else null
-        limits.countRead(reader.friendshipWith(owner), hasKnownVersion = knownVersion != null)
-        var isCounted = knownVersion == null
-        repeat(MAX_TRIES) {
-            val isComplete = memory.reserve(caller.domain.registrable) { reservation ->
-                val prepared = when (val prepared = libraries.prepare(owner.ownerId, owner.ownerName)) {
-                    OwnLibraries.Prepared.NoOwner -> throw FederationException(FederationError.NOT_FRIENDS)
-                    OwnLibraries.Prepared.TooLarge -> throw FederationException(FederationError.LIBRARY_TOO_LARGE)
-                    is OwnLibraries.Prepared.Open -> prepared
-                }
-                val room = prepared.room
-                val isUnchanged = room.header.version == knownVersion
-                if (!isUnchanged && !isCounted) {
-                    limits.changeToComplete(reader.friendshipWith(owner))
-                    isCounted = true
-                }
-                reservation.resizeTo(room.memoryBytes)
-                sendRoom(room, isUnchanged) {
-                    reader.checkAgain(owner)
-                    prepared.snapshot.state()
+        val place = if (message.presence.hasPageToken) {
+            limits.countPage(friendship)
+            tokens.open(message.pageToken, visit)?.let(PagePlace::parse) ?: throw FederationException(FederationError.ABORTED)
+        } else {
+            limits.countRead(friendship, hasKnownVersion = knownVersion != null)
+            null
+        }
+        memory.reserve(caller.domain.registrable) { reservation ->
+            // The limit for first pages counts the comparisons of a first page.
+            val beforeComparison = { if (place != null) limits.countComparison(friendship) }
+            val read = if (place != null) libraries.nextPage(owner, place, beforeComparison) else libraries.firstPage(owner, knownVersion)
+            if (place == null && knownVersion != null && read is OwnLibraries.PageRead.Open) limits.changeToComplete(friendship)
+            suspend fun checkAgain(place: PagePlace) {
+                reader.checkAgain(allowed)
+                when (libraries.stateOf(owner, place, beforeComparison)) {
+                    SnapshotState.CURRENT -> Unit
+                    SnapshotState.CHANGED -> throw FederationException(FederationError.ABORTED)
+                    SnapshotState.NO_OWNER -> throw FederationException(FederationError.NOT_FRIENDS)
                 }
             }
-            if (isComplete) return@flow
+            when (read) {
+                OwnLibraries.PageRead.NoOwner -> throw FederationException(FederationError.NOT_FRIENDS)
+                OwnLibraries.PageRead.TooLarge -> throw FederationException(FederationError.LIBRARY_TOO_LARGE)
+                OwnLibraries.PageRead.Changed -> throw FederationException(FederationError.ABORTED)
+                is OwnLibraries.PageRead.Unchanged -> {
+                    checkAgain(read.place)
+                    emit(startMessage(SharedPageStart {
+                        version = read.place.version
+                        unchanged = true
+                    }))
+                    checkAgain(read.place)
+                }
+
+                is OwnLibraries.PageRead.Open -> {
+                    reservation.resizeTo(read.page.memoryBytes)
+                    checkAgain(read.next)
+                    val token = if (read.page.hasNext) tokens.seal(read.next.toBytes(), visit) else null
+                    // A reader can hold this page only for a short time. Nothing else would stop a reader that stops reading.
+                    withTimeoutOrNull(sendTimeLimit) { sendPage(read.page, token) } ?: throw FederationException(FederationError.ABORTED)
+                    // The page is only complete with the signature after this check.
+                    checkAgain(read.next)
+                }
+            }
         }
-        // The library changes faster than this service reads it.
-        throw FederationException(FederationError.ABORTED)
     }
 
-    /**
-     * Returns `false` when the library changed before the first message, so a new try is possible.
-     *
-     * @param check runs before each message and before the end. It fails when the friendship isn't active any more.
-     */
-    private suspend fun FlowCollector<ReadSharedLibraryResponse>.sendRoom(
-        room: Room,
-        isUnchanged: Boolean,
-        check: suspend () -> SnapshotState,
-    ): Boolean {
-        suspend fun checkOrAbort() = when (check()) {
-            SnapshotState.CURRENT -> Unit
-            SnapshotState.CHANGED -> throw FederationException(FederationError.ABORTED)
-            SnapshotState.NO_OWNER -> throw FederationException(FederationError.NOT_FRIENDS)
-        }
-
-        val batches = if (isUnchanged) emptyList() else room.batches.flatMap { it.split() }
-        when (check()) {
-            SnapshotState.CURRENT -> Unit
-            SnapshotState.CHANGED -> return false
-            SnapshotState.NO_OWNER -> throw FederationException(FederationError.NOT_FRIENDS)
-        }
-        val header = if (isUnchanged) unchangedHeader(room.header.version) else room.header
-        emit(ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Header(header) })
-        for (batch in batches) {
-            checkOrAbort()
-            emit(ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Batch(batch) })
-        }
-        checkOrAbort()
-        return true
+    private suspend fun FlowCollector<ReadSharedLibraryResponse>.sendPage(page: LibraryPage, token: ByteString?) {
+        emit(startMessage(SharedPageStart {
+            version = page.version
+            page.header?.let { library = it }
+            firstItem = page.firstItem
+            token?.let { nextPageToken = it }
+        }))
+        for (batch in page.batches()) emit(ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Batch(batch) })
     }
+
+    private fun startMessage(start: SharedPageStart) = ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Start(start) }
 
     fun readCover(caller: Caller, message: ReadSharedCoverRequest): Flow<ReadSharedCoverResponse> = flow {
         val reader = Reader(caller, message.friendshipId, message.readerUserName)

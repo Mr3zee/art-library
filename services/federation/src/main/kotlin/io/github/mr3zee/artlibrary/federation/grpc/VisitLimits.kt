@@ -12,8 +12,11 @@ import kotlinx.coroutines.withTimeoutOrNull
 
 private const val UNIT_BYTES = 1024 * 1024
 
-/** The memory of a visit before the size of its room is known. */
-internal const val START_BYTES = MAX_ROOM_BYTES
+/**
+ * The memory of a page before its size is known. It covers the outline of the largest library, or the items and the editions of one page. The
+ * largest page needs less.
+ */
+internal const val PAGE_START_BYTES = 8L * UNIT_BYTES
 
 /** The visits of one account at the same time, for example in two tabs. */
 internal const val MAX_VISITS_PER_ACCOUNT = 2
@@ -81,10 +84,10 @@ internal class MemoryUnits(val total: Int) {
 }
 
 /**
- * Limits the memory of all visits together. A visit waits for its memory for at most [maxWait].
+ * Limits the memory of all pages together. A page waits for its memory for at most [maxWait].
  *
- * @param totalMib the memory for all visits
- * @param shareMib the memory for all visits of one owner. A slow or hostile owner can't stop the other ones.
+ * @param totalMib the memory for all pages
+ * @param shareMib the memory for all pages of one owner. A slow or hostile owner can't stop the other ones.
  * @param onBusy fails after the time to wait
  */
 internal class VisitMemory(
@@ -95,10 +98,11 @@ internal class VisitMemory(
 ) {
     private val all = MemoryUnits(totalMib)
     val usedMib: Int get() = all.used
-    private val shares = Pools { MemoryUnits(shareMib.coerceAtMost(totalMib)) }
+    private val shareOfOwner = shareMib.coerceIn(1, totalMib)
+    private val shares = Pools { MemoryUnits(shareOfOwner) }
 
     /** Reserves [startBytes] until the end of [use]. */
-    suspend fun <T> reserve(owner: String, startBytes: Long = START_BYTES, use: suspend (Reservation) -> T): T =
+    suspend fun <T> reserve(owner: String, startBytes: Long = PAGE_START_BYTES, use: suspend (Reservation) -> T): T =
         shares.use(owner) { share ->
             // The share is first. So a visit that waits for it holds no memory of the others.
             val reservation = Reservation(listOf(share, all))
@@ -113,13 +117,16 @@ internal class VisitMemory(
     inner class Reservation internal constructor(private val pools: List<MemoryUnits>) {
         private val held = IntArray(pools.size)
 
-        /** Reserves more memory, or gives a part back. A room that is larger than a complete pool gets all of it. */
+        /**
+         * Reserves more memory, or gives a part back. It takes the same number of units from the share and from the common pool, and never more
+         * than the share. So a page never waits for the complete pool, and one owner never takes the memory of the others.
+         */
         suspend fun resizeTo(bytes: Long) {
-            val needed = ((bytes + UNIT_BYTES - 1) / UNIT_BYTES).coerceAtMost(Int.MAX_VALUE.toLong()).toInt()
+            val needed = ((bytes + UNIT_BYTES - 1) / UNIT_BYTES).coerceAtMost(shareOfOwner.toLong()).toInt()
             var isDone = false
             withTimeoutOrNull(maxWait) {
                 pools.forEachIndexed { index, pool ->
-                    val missing = needed.coerceAtMost(pool.total) - held[index]
+                    val missing = needed - held[index]
                     if (missing > 0) pool.take(missing) { held[index]++ }
                 }
                 isDone = true

@@ -11,7 +11,6 @@ import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
-import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.Account
 import io.github.mr3zee.artlibrary.library.v1.AccountRole
 import io.github.mr3zee.artlibrary.library.v1.AccountService
@@ -23,18 +22,20 @@ import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemResponse
-import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryRequest
-import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsResponse
+import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterResponse
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
-import io.github.mr3zee.artlibrary.library.v1.SharedCart
 import io.github.mr3zee.artlibrary.library.v1.SharedItem
-import io.github.mr3zee.artlibrary.library.v1.SharedLibrary
+import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedRead
 import io.github.mr3zee.artlibrary.library.v1.SharedShelf
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.invoke
+import io.github.mr3zee.artlibrary.library.v1.presence
 import java.awt.image.BufferedImage
 import java.io.ByteArrayOutputStream
 import java.lang.reflect.Proxy
@@ -112,37 +113,79 @@ class FakeOwner(val id: String, val userName: String) {
     fun visible(): List<FakeBook> = books.filter { !it.isHidden && (showsCart || !it.isOnCart) }.sortedBy { it.isOnCart }
 
     @Synchronized
-    fun shared(): GetSharedLibraryResponse {
+    fun outline(): GetSharedOutlineResponse {
         val visible = visible()
-        val used = visible.mapNotNull { it.statusId }
-        val library = SharedLibrary {
+        val used = visible.mapNotNull { it.statusId }.toSet()
+        val usedStatuses = statuses.filter { it in used }
+        val outline = SharedOutline {
             ownerDisplayName = displayName
             shelves = listOf(SharedShelf {
                 id = shelfId
                 name = "Shelf"
-                itemIds = visible.filter { !it.isOnCart }.map { it.id }
+                itemCount = visible.count { !it.isOnCart }
             }) + List(extraShelves) { SharedShelf { id = "extra-$it"; name = "Extra" } }
-            if (showsCart) cart = SharedCart { itemIds = visible.filter { it.isOnCart }.map { it.id } }
-            customStatuses = statuses.filter { it in used }.map { CustomStatus { id = it; name = "Status"; color = "#112233" } }
-            items = visible.map { it.toShared() }
+            if (showsCart) cartItemCount = visible.count { it.isOnCart }
+            customStatuses = usedStatuses.map { CustomStatus { id = it; name = "Status"; color = "#112233" } }
+            editionIds = ByteString(bytesOfIds(visible.map { Uuid.parse(it.editionId) }))
+            customStatusNumbers = ByteString(ByteArray(visible.size) { (usedStatuses.indexOf(visible[it].statusId) + 1).toByte() })
+            itemHashes = ByteString(visible.fold(ByteArrayOutputStream()) { all, book -> all.apply { write(hash(book.toShared().toString()), 0, 16) } }.toByteArray())
         }
-        // The text has all fields, so its hash changes exactly when the library changes.
-        val hash = MessageDigest.getInstance("SHA-256").digest(library.toString().encodeToByteArray())
-        return GetSharedLibraryResponse {
-            this.library = library
-            version = ByteString(hash, 0, 16)
+        return GetSharedOutlineResponse {
+            this.outline = outline
+            // The text has all fields, so its hash changes exactly when the outline changes.
+            version = ByteString(hash(outline.toString()), 0, 16)
             sharingCounter = counter
         }
     }
 
-    private fun FakeBook.toShared() = SharedItem {
+    private fun bytesOfIds(ids: List<Uuid>) = ByteArray(ids.size * 16).also { bytes -> ids.forEachIndexed { index, id -> id.toByteArray().copyInto(bytes, index * 16) } }
+
+    private fun hash(text: String) = MessageDigest.getInstance("SHA-256").digest(text.encodeToByteArray())
+
+    /** The limits of `library` for one part. An item that doesn't fit alone gives its other reads in the next parts. */
+    @Synchronized
+    fun items(after: String?, readsOfItem: Int?, maxItems: Int): GetSharedItemsResponse {
+        val visible = visible()
+        var next = 0
+        if (after != null) {
+            val index = visible.indexOfFirst { it.id == after }
+            if (index < 0) return GetSharedItemsResponse { unknownItem = true; sharingCounter = counter }
+            next = index + 1
+        }
+        var bytes = 0
+        var readCount = 0
+        fun take(reads: List<SharedRead>) = reads.takeWhile { read ->
+            val size = (if (read.presence.hasReview) read.review.encodeToByteArray().size else 0) + 32
+            (readCount < 2_500 && (bytes + size <= 384 * 1024 || readCount == 0)).also { fits -> if (fits) { bytes += size; readCount++ } }
+        }
+
+        val continued = if (readsOfItem == null) emptyList() else take(visible[next - 1].toShared().reads.drop(readsOfItem))
+        var hasMore = readsOfItem != null && readsOfItem + continued.size < visible[next - 1].reviews.size
+        val items = mutableListOf<SharedItem>()
+        while (!hasMore && next < visible.size && items.size < maxItems) {
+            val item = visible[next].toShared()
+            val reads = take(item.reads)
+            if (reads.size < item.reads.size && (items.isNotEmpty() || continued.isNotEmpty())) break
+            hasMore = reads.size < item.reads.size
+            items += visible[next].toShared(reads)
+            next++
+        }
+        return GetSharedItemsResponse {
+            continuedReads = continued
+            this.items = items
+            hasMoreReads = hasMore
+            sharingCounter = counter
+        }
+    }
+
+    private fun FakeBook.toShared(someReads: List<SharedRead>? = null) = SharedItem {
         val book = this@toShared
         id = book.id
         editionId = book.editionId
         if (!book.isOnCart) status = ItemStatus {
             kind = book.statusId?.let { ItemStatus.Kind.CustomStatusId(it) } ?: ItemStatus.Kind.BuiltIn(BuiltInStatus.UNREAD)
         }
-        reads = book.reviews.map { text ->
+        reads = someReads ?: book.reviews.map { text ->
             SharedRead {
                 date = "2026"
                 review = text
@@ -165,18 +208,23 @@ class FakeLibrary {
 
     private val owners = ConcurrentHashMap<String, FakeOwner>()
 
-    /** The number of calls of GetSharedLibrary. */
-    val libraryReads = AtomicInteger()
+    /** The number of calls of GetSharedOutline. */
+    val outlineReads = AtomicInteger()
 
-    /** Runs before each answer of GetSharingCounter, which `federation` calls before each message. */
+    /** With 1, each page has one item. */
+    @Volatile
+    var maxItemsOfPart = 500
+
+    /** Runs before each answer of GetSharingCounter, which `federation` calls before it gives away a page. */
     @Volatile
     var beforeCounter: suspend (call: Int) -> Unit = {}
 
     @Volatile
     var beforeItem: suspend (call: Int) -> Unit = {}
 
+    /** Runs around each GetSharedOutline and GetSharedItems. */
     @Volatile
-    var aroundRead: suspend (read: () -> GetSharedLibraryResponse) -> GetSharedLibraryResponse = { it() }
+    var aroundRead: suspend (read: () -> Any) -> Any = { it() }
 
     /** An administrator exists, also when a test adds no person. */
     @Volatile
@@ -197,7 +245,7 @@ class FakeLibrary {
     fun restartCounts() {
         counterCalls.set(0)
         itemCalls.set(0)
-        libraryReads.set(0)
+        outlineReads.set(0)
     }
 
     val accountService = object : AccountService by unused() {
@@ -226,13 +274,24 @@ class FakeLibrary {
     }
 
     val sharingService = object : SharingService by unused() {
-        override suspend fun getSharedLibrary(message: GetSharedLibraryRequest): GetSharedLibraryResponse {
-            libraryReads.incrementAndGet()
+        override suspend fun getSharedOutline(message: GetSharedOutlineRequest): GetSharedOutlineResponse {
+            outlineReads.incrementAndGet()
             val owner = ownerOf(message.accountId)
             return aroundRead {
-                if (owner.extraShelves >= 500) throw GrpcStatusCode.RESOURCE_EXHAUSTED.asException("Too many shelves")
-                owner.shared()
-            }
+                if (owner.extraShelves >= 2_000 || owner.books.size > 200_000) throw GrpcStatusCode.RESOURCE_EXHAUSTED.asException("Too large")
+                owner.outline()
+            } as GetSharedOutlineResponse
+        }
+
+        override suspend fun getSharedItems(message: GetSharedItemsRequest): GetSharedItemsResponse {
+            val owner = ownerOf(message.accountId)
+            return aroundRead {
+                owner.items(
+                    message.afterItemId.takeIf { message.presence.hasAfterItemId },
+                    message.readsOfItem.takeIf { message.presence.hasReadsOfItem },
+                    maxItemsOfPart,
+                )
+            } as GetSharedItemsResponse
         }
 
         override suspend fun getSharedItem(message: GetSharedItemRequest): GetSharedItemResponse {

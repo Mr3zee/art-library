@@ -1,7 +1,7 @@
 # Import and sync from other book services
 
-Status: proposal. The open product decisions are in [Questions](import-sync-questions.md). This document uses the
-recommended answer of each question.
+Status: design with the product decisions P-056 and P-067 to P-077. The import needs the model of
+[Library model 2](library-model-2.md) first.
 
 The IDs in parentheses point to the [decision log](DECISIONS.md). All facts about other services were checked on
 2026-12-23. The [last section](#sources) has the sources and the limits of the check.
@@ -11,12 +11,13 @@ The IDs in parentheses point to the [decision log](DECISIONS.md). All facts abou
 - A user brings books, reads, ratings, and reviews from another service into Art Library.
 - There are two levels: an **import** of a file that the user exported, and a **connection** that the instance checks
   on a schedule. Both use the same steps after the first one.
-- Imported books arrive in a crate on the floor of the room. A book moves to a shelf or to the cart only when the user
-  moves it (P-037).
+- Imported books arrive in a delivery crate at the door of the room (P-072). A book moves to a shelf or to the cart only
+  when the user moves it (P-037).
 - A later change at the service becomes a slip in the book. The user accepts or declines it. A sync never overwrites a
-  value that the user changed here.
+  value that the user changed here (P-073).
+- An instance uses nothing central (P-056). The owner of an instance registers an own app at Hardcover (P-074).
 - A new service, `sync`, holds the connections, the crate, and the journal.
-- The first two sources are the Goodreads export file and the Hardcover API.
+- The Goodreads export file comes first, then the continuous sync with Hardcover (P-068).
 
 Main facts behind the design:
 
@@ -226,7 +227,7 @@ terms of Goodreads don't permit this, so this design doesn't use it.
 | Source | One service for one account: a series of files, or one connection |
 | Entry | One book at the source, with all its facts |
 | Delivery | The result of one run: new entries and changed entries |
-| Crate | The entries of one source that the user didn't shelve yet |
+| Delivery crate | The entries of one source that the user didn't shelve yet. In this document, "crate" without another word is the delivery crate. |
 | Slip | One proposed change to a book that is already in the room |
 
 ### Steps of a run
@@ -285,7 +286,8 @@ step has to be measured with real files before someone builds it.
   punctuation. The year, the publisher, the page count, and the language select one of several editions.
 - The limits for "similar" come from tests with sample files.
 - The user can change the edition of each book. The answer stays for later runs.
-- A bulk action takes "sure" and "likely" books. "Unsure" books stay in the crate until the user answers.
+- A bulk action takes "sure" and "likely" books. "Unsure" books and books without a candidate stay in the crate until the
+  user answers for each book (P-077, P-088).
 
 ### Editions and works
 
@@ -331,8 +333,8 @@ Covers come only from the catalog. The `sync` service never loads a cover from t
 
 | Goodreads | StoryGraph | Hardcover | Suggested place | Status after shelving |
 |---|---|---|---|---|
-| `to-read`, not owned | `to-read`, not owned | Want to read, not owned | Cart | None |
-| `to-read`, owned | `to-read`, owned | Want to read, owned | Shelf | Unread |
+| `to-read`, not owned | `to-read`, not owned | Want to read, not owned | Cart (P-071) | None |
+| `to-read`, owned | `to-read`, owned | Want to read, owned | Shelf (P-071) | Unread |
 | `currently-reading` | `currently-reading` | Reading | Shelf | Reading |
 | `read` | `read` | Read | Shelf | Read |
 | Exclusive shelf with a name such as `did-not-finish`, `dnf`, `abandoned` | `did-not-finish` | Did not finish | Shelf | Dropped |
@@ -351,26 +353,32 @@ Covers come only from the catalog. The `sync` service never loads a cover from t
 
 ### Ratings
 
-Our rating is an integer from 1 to 10. The recommended rule doubles the stars and rounds half up. "No rating" and 0 stay
-"no rating".
+A rating here is a number from 1 to 10 in steps of 0.25 (P-067). The import doubles the stars. A value between two steps
+goes up to the next step (P-070).
 
-| Stars | Double, round half up (recommended) | Double, round down | Stretch 1–5 to 1–10 |
-|---|---|---|---|
-| 0.25 | 1 | 1 | Not defined |
-| 1 | 2 | 2 | 1 |
-| 2 | 4 | 4 | 3 |
-| 3 | 6 | 6 | 6 |
-| 3.5 | 7 | 7 | 7 |
-| 3.75 | 8 | 7 | 7 |
-| 4 | 8 | 8 | 8 |
-| 4.5 | 9 | 9 | 9 |
-| 4.75 | 10 | 9 | 9 |
-| 5 | 10 | 10 | 10 |
+| Stars at the source | Rating here |
+|---|---|
+| None, or 0 | No rating |
+| 0.25 | 1, the lowest rating |
+| 0.5 | 1 |
+| 1 | 2 |
+| 3.3 | 6.75. The double is 6.6, and the next step is 6.75. |
+| 3.5 | 7 |
+| 3.75 | 7.5 |
+| 4 | 8 |
+| 4.25 | 8.5 |
+| 4.75 | 9.5 |
+| 5 | 10 |
 
-- Whole and half stars convert without a loss in the first two options. Only the quarter stars of StoryGraph lose
-  precision.
+- The stars of Goodreads (whole), Hardcover and LibraryThing (half), and StoryGraph (quarter) convert without a loss. One
+  exception: 0.25 stars are 0.5, which is below the lowest rating, so they become 1.
+- Only a source with finer steps needs the rule for values between two steps.
+- The rating of NeoDB has the scale 1 to 10 already, so the import doesn't double it.
+- The formula for the stored number of quarters is `max(4, ceil(stars × 8))`. The parser computes it from the decimal text,
+  not from a binary fraction. Otherwise a value on a step can go up by one step.
+- A value outside the scale of the source counts as no rating, and the packing list shows it.
 - The packing list shows the rule before the user shelves the first book.
-- The entry keeps the original value. A later sync compares the original values, so rounding never makes a slip.
+- The entry keeps the original value. A later sync compares the original values, so the conversion never makes a slip.
 
 ### Reads and dates
 
@@ -378,18 +386,14 @@ Our rating is an integer from 1 to 10. The recommended rule doubles the stars an
 |---|---|
 | Finish date with a day | A read with this day |
 | Finish date with a month or a year | A read with the same precision (P-024) |
-| Read, without a date | A read without a date. **This needs a change:** today the date is required. |
+| Read, without a date | A read without a date (P-069) |
 | Several reads with dates | One read for each. The rating and the review go to the latest one. |
 | Read count higher than the number of dates | One read for each date. The packing list shows the number. The import invents no reads. |
 | Start date | Not imported. A read has only the finish date. |
 | Date added | Not imported. It is never a read date. |
 
-A read without a date is common: both sample files of StoryGraph and Goodreads have books without one. Without the
-change, the rating and the review of such a book have no place. The change:
-
-- `read.date` can be null, and `ReadContent.date` becomes optional.
-- A read without a date is the oldest in the order. The library card shows an empty date line.
-- The sort by date puts books without a date last, as today (T-050).
+A read without a date is common: both sample files of StoryGraph and Goodreads have books without one.
+[Library model 2](library-model-2.md#reads-without-a-date) has the order of these reads.
 
 It isn't confirmed how Goodreads writes a date with only a year. If the file has `2015/01/01`, the import can't see the
 difference. Then the packing list marks all dates on January 1, and one action changes them to years.
@@ -399,14 +403,23 @@ difference. Then the packing list marks all dates on January 1, and one action c
 | Field | Rule |
 |---|---|
 | Review | Text without HTML. Paragraphs and line breaks stay. Links become their text and address. |
-| Review above 10,000 characters | Not cut. The book has a strip with the reason, and the user shortens the text. |
+| Review or private notes above 10,000 characters | Not cut. The book has a strip with the reason, and the user shortens the text. |
 | Spoiler flag | The first line of the review becomes "Spoilers". |
-| Rating or review of a book that isn't finished | Stays in the entry, and the packing list shows it. A read means a finished book (P-018), so the import creates none. |
-| Private notes, private comment | Not imported and not stored. The parser drops the column and reports the number of skipped notes. |
+| Private notes, private comment | Text without HTML, in the private notes of the book (P-075). Friends never see them. |
+| Book with the privacy "private" or "followers" | Arrives hidden from friends (P-075) |
 | Recommended by, purchase price, condition, lending | Not imported and not stored |
-| Entry with the privacy "private" or "followers" | Arrives hidden from friends (P-044), when milestone 2 is present |
 
-A private note must never become a part of a review, because friends see the reviews (P-043).
+A service has one rating and one review for a book. Their place depends on the book:
+
+| Book at the source | Place of the rating and the review |
+|---|---|
+| It has at least one finished read | The latest read, also when the book is dropped now |
+| It has no finished read, and it goes to a shelf, for example a dropped book | The opinion of the book (P-076) |
+| It has no finished read, and it goes to the cart | They stay in the entry, and the packing list shows them. A wishlist book has no rating. When the user puts the book from the crate on a shelf, they become the opinion. |
+
+- The private notes and the review are two fields in each layer. A private note must never become a part of a review,
+  because friends see the reviews (P-043).
+- The call that creates the book also sets "hidden". A second call would leave a moment in which friends see the book.
 
 ## In the room
 
@@ -415,17 +428,31 @@ A private note must never become a part of a review, because friends see the rev
 | Function | Object | Action |
 |---|---|---|
 | Start an import, connect a service, see the history | Delivery book on the desk, with one page for each source | Put a file on an empty page, or write a connection card. The page lists the deliveries. |
-| New books | Wooden crate on the floor next to the cart, with a paper label: the name of the service | Pull a book out and put it on a shelf or on the cart |
+| New books | Delivery crate at the door, with a delivery label: the name of the service and the date | Pull a book out and put it on a shelf or on the cart |
 | Shelves of the source | Card dividers in the crate, with the names of the shelves | Pull a divider to the bookcase. Its books become a new named shelf. |
 | Summary and rules | Packing list in a pocket of the crate | Read the numbers and the rules for ratings and statuses. Change a group. Press a stamp for a bulk action. |
 | Question about a book | Paper strip around the book | Answer it, or select an index card |
-| Change at the source | Slip in the pocket of the book, behind the library card | Stamp "Accept" or "Decline" |
+| Change at the source | Slip in the pocket of the book, at the right side | Stamp "Accept" or "Decline" |
 | A book that the user doesn't want | Lid of the crate | Put the book on the lid. It stays on the packing list under "Left out". |
 
+The room has two crates, and the user must not confuse them (P-063, P-072):
+
+| | Delivery crate | "Give away" crate |
+|---|---|---|
+| Meaning | Books come in | Books go out |
+| Place | At the door, on the side away from the letters | Between the bookcase and the cart |
+| Visible | Only while a delivery has books | Always |
+| Look | Transport box of light, rough wood, with rope handles, stenciled marks, and a lid | Small wooden crate, as in the scene today |
+| Text | White printed delivery label with a frame, on the front | Paper tag: "Give away" |
+| Drag | The user pulls books out | The user puts books in |
+
+- The delivery crate takes no book of the room. The "Give away" crate takes no book of a delivery: the lid is the place for
+  it.
 - The label uses the name of the service as text, without its logo.
-- The crate stands apart from the door and the letters, which belong to the friends (P-048).
-- The crate comes in with an animation when the first books are ready (P-038). It leaves when it is empty.
-- There is one crate for each source.
+- The letters of the friends lie under the mail slot (P-048). The crate never covers them.
+- The crate comes in through the door with an animation when the first books are ready (P-038). It leaves the same way when
+  it is empty.
+- There is one crate for each source. Two crates stand next to each other.
 - The top layer shows at most 40 books, so a crate with 2,000 books costs little to draw (P-030). The dividers and the
   mouse wheel move through the crate.
 - A new delivery has no number, no sound, and no e-mail, as a friend request (P-048).
@@ -467,11 +494,14 @@ the source (`new`), and the value in the library (`here`).
 | `here` equals `base` | A slip: "Goodreads has a new rating: 8" |
 | All three differ | A slip that shows both values: "You have 7, Goodreads has 8" |
 
-- A slip is for one field: status, format, or one read with its date, rating, and review.
+- A slip is for one field: status, format, opinion, private notes, "hidden from friends", or one read with its date, rating,
+  and review.
 - "Accept" writes the value. "Decline" stores `new` as `base`, so the same slip doesn't come again.
 - A newer change replaces an open slip of the same field.
-- The user can turn on "Accept new reads and statuses without a question" for a connection. This setting works only for
-  the case "`here` equals `base`". A conflict always makes a slip.
+- Each connection has a switch "Accept without a question" (P-073). It is off at the start. It works only for the case
+  "`here` equals `base`". A conflict always makes a slip.
+- A change from private to public at the source always makes a slip, also with the switch on. A sync never shows a hidden
+  book to friends without the user.
 - A slip never moves a book. When the source changes "want to read" to "read", the book on the cart gets a strip: "Read
   on Hardcover. Put it on a shelf." When the user moves it, the status and the read come with it.
 - The packing list has a stamp "Accept all slips" with the list of changes.
@@ -512,6 +542,7 @@ the source (`new`), and the value in the library (`here`).
 | The user deleted a read or a review here | The deletion is the value of `here`. The import doesn't restore it. |
 | Two sources know the same book | Both entries link to one item. The first one creates it. The second one makes slips only for different values, with its name on the slip. |
 | Two sources have the same read | Reads with the same finish date are one read. A year or a month matches a day inside it, and the more precise date wins. |
+| Two sources have the same book, and one of them has a read without a date | It is the same read as the latest read of the other source, so the import adds no second read. |
 | Two sources disagree permanently | Each source has its own `base`, so each one asks one time for each change. |
 | The user disconnects a source | The books in the room stay. The user selects if the crate stays or leaves. |
 
@@ -565,11 +596,11 @@ flowchart LR
 
 | Service | New call | Rule |
 |---|---|---|
-| `library` | `PlaceImported` | At most 500 items in one transaction: optional new shelves, then items with status, format, and reads. Each item has an import ID, which is unique for the account. Returns one `LibraryChange`. |
+| `library` | `PlaceImported` | At most 500 items in one transaction: optional new shelves, then items with status, format, reads, opinion, private notes, and "hidden from friends". Each item has an import ID, which is unique for the account. Returns one `LibraryChange`. |
 | `library` | `ApplyImported` | Changes a field or a read only when the current value equals the expected value. Otherwise `FAILED_PRECONDITION`. |
 | `library` | `GetImportState` | The current values and the existence of items by ID, for the comparison |
 | `library` | `UndoImported` | Removes the listed items only when they are unchanged since `PlaceImported` |
-| `catalog` | `LookupByIsbns` | At most 50 ISBNs. Returns a result for each ISBN: found, not found, or not available. |
+| `catalog` | `StartIsbnBatch`, `GetIsbnBatch` | Exist already: a job for at most 500 ISBNs. See [Batches of ISBNs](architecture.md#batches-of-isbns). |
 | `catalog` | `SearchEditions` with a background flag | Waits behind the lookups of users |
 
 - `sync` calls `library` and `catalog` for each action of the user, and then stores the new state. When the last step
@@ -587,7 +618,7 @@ flowchart LR
 | `source` | Account, kind, name, user name at the service, state, settings, next run, cursor, failures |
 | `credential` | Source, encrypted tokens, ID of the encryption key, expiry |
 | `run` | Source, kind, hash of the file, times, result, numbers |
-| `entry` | Source, ID at the source, facts, state, edition, confidence, item, marks |
+| `entry` | Source, ID at the source, facts with the private notes, state, edition, confidence, item, marks |
 | `entry_read` | Entry, ID of the read, date, rating, review, ID of the read in the library |
 | `entry_shelf` | Entry, name of the shelf, position |
 | `slip` | Entry, field, `base`, `new`, answer, times |
@@ -616,12 +647,34 @@ All routes need a session:
 - The connection card shows a code. The user enters it at `hardcover.app/link` and approves the access.
 - The scopes are `read:library`, `read:lists`, `read:me:content`, and the scope for the catalog data that the queries
   need. The app requests no scope that permits a change.
-- The app needs a registration at Hardcover. The project ships the public client ID as the default of
-  `SYNC_HARDCOVER_CLIENT_ID`, and a self-hoster can replace it.
-- A public client ID has a known risk: a stranger can start the device flow in the name of the app. The card tells the
-  user to approve only a code from the own room.
+- The owner of the instance registers an own app at Hardcover (P-074). The project has no app and ships no client ID
+  (P-056).
+- Without a client ID, the delivery book has no connection card for Hardcover. The page shows the administrator the setup
+  steps, and it shows other users that the administrator can turn the connection on.
+- All accounts of an instance use the app of the instance. Each user approves the access for the own Hardcover account.
+- A client ID isn't a secret: a stranger can start the device flow in the name of the app. The card shows the user to
+  approve only a code from the own room.
 - A refresh token works one time. The service stores the new pair before it uses the new access token. When an answer gets
   lost, Hardcover ends the connection, and the user connects again.
+
+Setup by the owner of the instance:
+
+1. Sign in at Hardcover with an own account.
+2. Register an app for the API at Hardcover:
+   - Name: a name that the users of the instance know.
+   - Sign-in: the device flow, without a client secret.
+   - Scopes: only the scopes for reading from the list above.
+3. Create the key for the tokens: 32 random bytes in a file. Set `SYNC_SECRET_KEY_FILE` to its path. Keep a copy of the
+   file apart from the copy of the database.
+4. Set `SYNC_HARDCOVER_CLIENT_ID` to the client ID of the app.
+5. Restart the instance.
+6. Open the delivery book. The page for Hardcover has an empty connection card.
+
+When the owner replaces the app, the tokens of the old app stop, and each user connects again. The books and the crate
+stay.
+
+The registration in step 2 isn't confirmed: the [sources](#sources) of this document don't cover its page and its fields.
+Before S8, someone with a Hardcover account does the registration, and the guide for self-hosters gets the exact names.
 
 ### Schedule and limits
 
@@ -665,7 +718,7 @@ A failure never changes a book, the crate, or a slip that exists.
 | `SYNC_GRPC_HOST`, `SYNC_GRPC_PORT` | `127.0.0.1`, `8485` | |
 | `SYNC_DB_URL`, `SYNC_DB_USER`, `SYNC_DB_PASSWORD` | As for the other services | |
 | `SYNC_SECRET_KEY_FILE` or `SYNC_SECRET_KEY` | None. Without a key, only file imports work. | The key for the tokens: 32 random bytes |
-| `SYNC_HARDCOVER_CLIENT_ID` | The ID of the project | |
+| `SYNC_HARDCOVER_CLIENT_ID` | None. Without it, there is no connection to Hardcover. | The client ID of the app that the owner of the instance registered |
 | `SYNC_USER_AGENT` | `ArtLibrary/<version>` | |
 | `SYNC_ALLOWED_PRIVATE_HOSTS` | None | Hosts on the local network, for example a Calibre server. Only the administrator sets it. |
 
@@ -692,7 +745,7 @@ A failure never changes a book, the crate, or a slip that exists.
 | Requests to a service | Service, status |
 | Age of the oldest failed connection | Kind of the source |
 
-- Logs have the ID of the source and the run. They never have a title, a review, a user name of a service, a token, or a
+- Logs have the ID of the source and the run. They never have a title, a review, a private note, a user name of a service, a token, or a
   row of a file.
 - The administrator sees the number of connections and failures for each service, not the accounts.
 
@@ -751,33 +804,43 @@ only fixed hosts and don't need it.
 
 ### What friends see
 
+- The private notes are never part of it. [Library model 2](library-model-2.md#private-notes) has the barriers and their
+  tests.
 - The crate, the slips, the delivery book, and the names of the connected services are never part of the library that a
   friend reads. `SharedLibrary` gets no field for them.
 - A shelved book follows the rules of all books: hidden books and the switches for ratings, dates, and reviews.
 - Friends see an imported review as soon as the book is on a shelf. The packing list says so before the first shelving.
-- An entry that is private at the source arrives hidden.
+- A rating and a review without a read follow the switches for ratings and reviews.
+- An entry that is private at the source arrives hidden (P-075).
 
 ## Delivery plan
 
-The names have an `S`. The size is relative: S is about one small work package, M is two, L is four.
+The names have an `S`. The size is relative: S is about one small work package, M is two, L is four. The packages I1 and I2
+of the [roadmap](roadmap.md) have these parts:
+
+| Roadmap | Parts |
+|---|---|
+| I1: Goodreads file | S3, S4, S5 |
+| I2: continuous sync with Hardcover | S6, S8 |
 
 | ID | Work package | Depends on | Size | What works after it |
 |---|---|---|---|---|
-| S1 | Reads without a date: `library`, `shared`, gateway, library card | Q2 | S | A user can write an undated read by hand |
+| L1 | Ratings in steps of 0.25, a read without a date, the opinion, and the private notes. See [Library model 2](library-model-2.md#steps). | | L | The library can hold all facts of an import |
 | S2 | **Done.** `catalog`: batch lookup, background queue, slow cover download. See [Batches of ISBNs](architecture.md#batches-of-isbns). | | M | The bulk list of ISBNs in the card catalog is fast |
-| S3 | Contracts: `.proto` of `sync`, gateway types, client interface with an in-memory implementation, `PlaceImported` in `library` | S1 | M | The web work can start |
+| S3 | Contracts: `.proto` of `sync`, gateway types, client interface with an in-memory implementation, `PlaceImported` and `UndoImported` in `library` | L1 | M | The web work can start |
 | S4 | `sync` service with the Goodreads file: parser, matching, crate, journal, routes | S2, S3 | L | An import through the API |
-| S5 | Web: delivery book, crate, dividers, packing list, bulk actions, undo | S3, WP5b-2 | L | **Release 1:** import from Goodreads |
-| S6 | Repeated imports: comparison, slips, `ApplyImported` | S4, S5 | M | **Release 2:** a new Goodreads file updates the room |
+| S5 | Web: delivery book, delivery crate, dividers, packing list, bulk actions, undo | S3, L2, F5, WP5b-2 | L | **Release 1:** import from Goodreads |
+| S6 | Repeated imports: comparison, slips, `GetImportState`, `ApplyImported` | S4, S5 | M | **Release 2:** a new Goodreads file updates the room |
 | S7 | StoryGraph file | S4 | S | Import from StoryGraph |
-| S8 | Hardcover connection: tokens, device flow, schedule, failures, connection card | S6, Q7 | L | **Release 3:** the first continuous sync |
+| S8 | Hardcover connection: app of the instance owner, tokens, device flow, schedule, failures, connection card, setup guide | S6 | L | **Release 3:** the first continuous sync |
 | S9 | Files of Hardcover, LibraryThing, Open Library, and BookWyrm | S4 | S each | More imports |
-| S10 | Public reading log of Open Library | S8 | S | The second connection, without a token |
-| S11 | User-supplied hosts: safe client, NeoDB | S8, F2 | M | The first source for all art forms |
+| S10 | Public reading log of Open Library, off until the administrator turns it on (P-056) | S8 | S | The second connection, without a token |
+| S11 | User-supplied hosts from a list of the administrator (P-056): safe client, NeoDB | S8, F2 | M | The first source for all art forms |
 | S12 | Calibre on the local network | S8 | M | Local e-books |
 
-- S1 and S2 are useful without the rest and can start first.
-- S2 and S3 can run at the same time. After S3, S4 and S5 can run at the same time.
+- S5 needs F5, because F5 builds the door, and the delivery crate stands at the door.
+- S5 needs L2, because an imported book shows its undated reads, its opinion, and its private notes in the room.
+- S4 doesn't need L2 or F5. After S3, S4 and S5 can run at the same time.
 - S7 and S9 need no web work, except for a page in the delivery book.
 - Kindle, Audible, Apple Books, Google Play Books, Libby, and Literal have no package. Each one needs a real file or a
   user who asks for it.
@@ -793,16 +856,17 @@ Before S4 starts, the project needs one real export file of Goodreads and one of
 | Risk | Answer |
 |---|---|
 | **Goodreads removes or cuts the export**, as it removed the API and the feeds | Release 1 comes early. The design doesn't depend on one source. The docs of the project recommend an export soon, because the file stays valid. |
-| The Hardcover API changes in beta, or the registration of the app ends for all instances | Strict checks of the answers, flat queries, an own client ID as the way out, the CSV file as the fallback |
+| The Hardcover API changes in beta, or Hardcover ends the app of an instance | Strict checks of the answers, flat queries, the CSV file as the fallback. The end of one app has no effect on other instances. |
+| The setup of an own app is too much work for a self-hoster | The setup steps are on the page in the delivery book. The file import works without an app. |
 | Many wrong matches in old or non-English libraries | The confidence levels, the measurement with sample files in S4, and the plain paper books |
 | Open Library blocks the instance during a large import | Batch lookup, background queue, slow covers |
 | 2,000 books at once make the room slow or the task boring | Bulk actions, and the limit of the top layer |
 
 ## Proposed changes in other documents
 
-This work changes no other document. The coordinator can add these rows and sections.
+The coordinator adds these rows and sections.
 
-New rows in the decision log, after the answers of the stakeholder:
+New technical rows in the decision log:
 
 | Decision | Reason |
 |---|---|
@@ -813,15 +877,15 @@ New rows in the decision log, after the answers of the stakeholder:
 | The catalog has a batch lookup for ISBNs, and imports wait behind the lookups of users. This row adds to T-070. | Open Library asks clients not to send hundreds of requests for single books. |
 | An import stores the matched editions before the user shelves the books. This row adds to T-038. | The user selected the editions at the source, and the crate shows their covers. |
 | Tokens of other services are encrypted with a key from the configuration. | A copy of the database doesn't give access to the accounts of the users. |
-| The connection to Hardcover uses the OAuth device flow with a public client ID. | It works without a public address, and Hardcover asks apps not to use personal keys. |
+| The connection to Hardcover uses the OAuth device flow with the client ID of the app that the instance owner registered. | P-074. It works without a public address, and Hardcover asks apps not to use personal keys. |
 
 Sections in the other documents:
 
 | Document | Change |
 |---|---|
-| `product.md` | "Reads": the date is optional. A new section "Import", and the delivery book, the crate, the packing list, and the slip in "World objects". |
+| `product.md` | A new section "Import", and the delivery book, the delivery crate, the packing list, and the slip in "World objects" |
 | `architecture.md` | "Services", "Data", "Configuration", "Time limits", and "HTTP API" change with the work packages. The upload of a file needs its own body limit. |
-| `roadmap.md` | A table with S1 to S12. The place in the milestones is open: releases 1 and 2 don't need friends, so they can come before milestone 2. |
+| `roadmap.md` | A table with S3 to S12 for I1 and I2 |
 
 ## Sources
 

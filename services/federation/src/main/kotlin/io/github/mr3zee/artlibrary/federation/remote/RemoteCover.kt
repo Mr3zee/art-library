@@ -60,8 +60,9 @@ internal fun readRemoteCover(messages: List<ReadSharedCoverResponse>, size: Shar
  * Writes a JPEG again from the parts that a browser needs for the picture.
  *
  * This service has the key of the instance. So it doesn't decode the picture: the decoder of the JDK is native code, and the bytes come from a
- * stranger. The browser decodes it in a sandbox. The new file has no data that isn't a part of the picture: no Exif data, no color profile, no
- * comment, no second image, and nothing after the end.
+ * stranger. The browser decodes it in a sandbox. The new file has only the segments that describe the picture, and the length of
+ * each table is right. It has no Exif data, no color profile, no comment, no second image, and nothing after the end. This doesn't check the
+ * data of a scan, and it doesn't find data that the sender hides in the values of a table.
  */
 internal object Jpeg {
     class Image(val bytes: ByteArray, val width: Int, val height: Int)
@@ -111,7 +112,9 @@ internal object Jpeg {
                 val end = endOfSegment() ?: return null
                 when (marker) {
                     in FRAMES -> if (!readFrame(start, end)) return null
-                    DQT, DHT, DRI -> Unit
+                    DQT -> if (!hasOnlyTables(start, end) { sizeOfQuantization(it) }) return null
+                    DHT -> if (!hasOnlyTables(start, end) { sizeOfHuffman(it, end) }) return null
+                    DRI -> if (end - start != 4) return null
                     SOS -> if (!isValidScan(start, end)) return null
                     in APPLICATION, COMMENT -> {
                         position = end
@@ -172,6 +175,27 @@ internal object Jpeg {
             }
             components = list.toSet()
             return components.size == count
+        }
+
+        /** A segment has one or more tables and no other byte. [sizeAt] gives the size of the table at an index, or `null` for a wrong one. */
+        private inline fun hasOnlyTables(start: Int, end: Int, sizeAt: (index: Int) -> Int?): Boolean {
+            var table = start + 2
+            if (table == end) return false
+            while (table < end) table += sizeAt(table) ?: return false
+            return table == end
+        }
+
+        /** 64 numbers with 1 or 2 bytes each. */
+        private fun sizeOfQuantization(table: Int): Int? {
+            val precision = byte(table) shr 4
+            return if (precision > 1 || byte(table) and 0xF > 3) null else 1 + 64 * (precision + 1)
+        }
+
+        /** The numbers of codes with 1 to 16 bits, and then one byte for each code. */
+        private fun sizeOfHuffman(table: Int, end: Int): Int? {
+            if (byte(table) shr 4 > 1 || byte(table) and 0xF > 3 || end - table < 17) return null
+            val codes = (1..16).sumOf { byte(table + it) }
+            return if (codes > 256) null else 17 + codes
         }
 
         private fun isValidScan(start: Int, end: Int): Boolean {

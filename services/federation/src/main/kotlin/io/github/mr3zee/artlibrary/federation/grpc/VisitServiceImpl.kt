@@ -5,19 +5,15 @@ import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.catalog.v1.presence
 import io.github.mr3zee.artlibrary.federation.friends.Friends
 import io.github.mr3zee.artlibrary.federation.friends.VisitedFriend
-import io.github.mr3zee.artlibrary.federation.grpc.OwnLibraries
-import io.github.mr3zee.artlibrary.federation.grpc.SnapshotState
-import io.github.mr3zee.artlibrary.federation.grpc.VisitMemory
-import io.github.mr3zee.artlibrary.federation.grpc.toShared
-import io.github.mr3zee.artlibrary.federation.grpc.unchangedHeader
 import io.github.mr3zee.artlibrary.federation.parseId
-import io.github.mr3zee.artlibrary.federation.remote.RemoteRoom
+import io.github.mr3zee.artlibrary.federation.remote.RemoteFriend
+import io.github.mr3zee.artlibrary.federation.remote.RemotePage
+import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
 import io.github.mr3zee.artlibrary.federation.remote.RemoteVisits
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
-import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
-import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
+import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
@@ -35,20 +31,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
 
 /** The gateway waits this time for a visit. */
 private val VISIT_TIME_LIMIT = 32.seconds
 
-/** The time for the answer of another instance. The rest is for the messages to the gateway. */
+/** The time for the answer of another instance. The rest is for the own checks. */
 private val REMOTE_TIME_LIMIT = 30.seconds
 
 /** The gateway waits 17 seconds for a cover. */
 private val REMOTE_COVER_TIME_LIMIT = 15.seconds
-
-/** The number of tries to get a room that is still current when the first message leaves. */
-private const val MAX_TRIES = 3
 
 /**
  * The rooms of friends. No function logs who visits whom, or writes it to the database (P-049).
@@ -61,124 +55,112 @@ internal class VisitServiceImpl(
     private val remote: RemoteVisits?,
     private val places: Places,
     private val memory: VisitMemory,
+    private val tokens: PageTokens,
     private val coverPlaces: Places,
 ) : VisitService {
-    override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow {
+    override suspend fun readFriendLibrary(message: ReadFriendLibraryRequest): ReadFriendLibraryResponse {
         val start = TimeSource.Monotonic.markNow()
-        // The limit is for a slow reader too: the visit holds its memory until the last message leaves.
-        val reason = withTimeout(VISIT_TIME_LIMIT) {
-            places.withPlaceOf(message.accountId) { sendRoom(message, start) }
-        }
-        if (reason != null) {
-            emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Closed(RoomClosed { this.reason = reason }) })
-        }
-    }
-
-    /** Returns the reason when the room is closed, or `null` after the complete room. */
-    private suspend fun FlowCollector<ReadFriendLibraryResponse>.sendRoom(
-        message: ReadFriendLibraryRequest,
-        start: TimeMark,
-    ): RoomClosedReason? {
-        repeat(MAX_TRIES) {
-            val friend = friends.visitedFriend(message.accountId, message.friendId) ?: return sendRemoteRoom(message, start)
-            // The size isn't known before the read, so the visit reserves the memory of a large room.
-            when (val end = memory.reserve(message.accountId) { reservation -> sendRoom(friend, message, reservation) }) {
-                VisitEnd.Complete -> return null
-                VisitEnd.Outdated -> Unit
-                is VisitEnd.Closed -> return end.reason
+        val result = withTimeout(VISIT_TIME_LIMIT) {
+            places.withPlaceOf(message.accountId) {
+                val friend = friends.visitedFriend(message.accountId, message.friendId)
+                if (friend != null) readOwnLibrary(friend, message) else readRemoteLibrary(message, start)
             }
         }
-        // The library changes faster than this service reads it. The gateway handles a second CHANGED in the same way.
-        return RoomClosedReason.OFFLINE
-    }
-
-    private sealed interface VisitEnd {
-        data object Complete : VisitEnd
-
-        /** The library changed before the first message, so a new try is possible. */
-        data object Outdated : VisitEnd
-        class Closed(val reason: RoomClosedReason) : VisitEnd
-    }
-
-    private suspend fun FlowCollector<ReadFriendLibraryResponse>.sendRoom(
-        friend: VisitedFriend,
-        message: ReadFriendLibraryRequest,
-        reservation: VisitMemory.Reservation,
-    ): VisitEnd {
-        val (room, snapshot) = when (val prepared = libraries.prepare(friend.ownerId, friend.ownerName)) {
-            OwnLibraries.Prepared.NoOwner -> return VisitEnd.Closed(RoomClosedReason.NOT_FRIENDS)
-            OwnLibraries.Prepared.TooLarge -> return VisitEnd.Closed(RoomClosedReason.TOO_LARGE)
-            is OwnLibraries.Prepared.Open -> prepared.room to prepared.snapshot
+        return ReadFriendLibraryResponse {
+            this.result = when (result) {
+                is VisitResult.Open -> ReadFriendLibraryResponse.Result.Page(result.page)
+                is VisitResult.Closed -> ReadFriendLibraryResponse.Result.Closed(RoomClosed { reason = result.reason })
+            }
         }
-        val isKnown = message.presence.hasKnownVersion && message.knownVersion == room.header.version
-        reservation.resizeTo(room.memoryBytes)
+    }
 
-        /** The end of a friendship wins over a change. */
-        suspend fun findReasonToClose(): RoomClosedReason? {
-            val state = snapshot.state()
+    private sealed interface VisitResult {
+        class Open(val page: FriendLibraryPage) : VisitResult
+        class Closed(val reason: RoomClosedReason) : VisitResult
+    }
+
+    private fun ReadFriendLibraryRequest.knownVersion(): ByteString? =
+        (from as? ReadFriendLibraryRequest.From.KnownVersion)?.value?.takeIf { it.size == VERSION_BYTES }
+
+    private fun ReadFriendLibraryRequest.pageToken(): ByteString? = (from as? ReadFriendLibraryRequest.From.PageToken)?.value
+
+    private suspend fun readOwnLibrary(friend: VisitedFriend, message: ReadFriendLibraryRequest): VisitResult {
+        val visit = listOf("own user", message.accountId, "${friend.recordId}", "${friend.ownerId}")
+        val token = message.pageToken()
+        val place = token?.let { tokens.open(it, visit)?.let(PagePlace::parse) ?: return VisitResult.Closed(RoomClosedReason.CHANGED) }
+        val owner = OwnLibraries.Owner(friend.ownerId, friend.ownerName)
+        return memory.reserve(message.accountId) {
+            val read = if (place != null) libraries.nextPage(owner, place) else libraries.firstPage(owner, message.knownVersion())
+            val current = when (read) {
+                OwnLibraries.PageRead.NoOwner -> return@reserve VisitResult.Closed(RoomClosedReason.NOT_FRIENDS)
+                OwnLibraries.PageRead.TooLarge -> return@reserve VisitResult.Closed(RoomClosedReason.TOO_LARGE)
+                OwnLibraries.PageRead.Changed -> return@reserve VisitResult.Closed(RoomClosedReason.CHANGED)
+                is OwnLibraries.PageRead.Unchanged -> read.place
+                is OwnLibraries.PageRead.Open -> read.next
+            }
+            // The end of a friendship wins over a change.
+            val state = libraries.stateOf(owner, current)
             val isFriend = friends.visitedFriend(message.accountId, message.friendId) != null
-            return when {
-                !isFriend || state == SnapshotState.NO_OWNER -> RoomClosedReason.NOT_FRIENDS
-                state == SnapshotState.CHANGED -> RoomClosedReason.CHANGED
-                else -> null
+            when {
+                !isFriend || state == SnapshotState.NO_OWNER -> return@reserve VisitResult.Closed(RoomClosedReason.NOT_FRIENDS)
+                state == SnapshotState.CHANGED -> return@reserve VisitResult.Closed(RoomClosedReason.CHANGED)
             }
+            if (read !is OwnLibraries.PageRead.Open) return@reserve VisitResult.Open(unchangedPage(current.version))
+            read.page.header?.let { friends.updateDisplayName(friend.recordId, friend.displayName, it.ownerDisplayName) }
+            VisitResult.Open(read.page.toProto(if (read.page.hasNext) tokens.seal(current.toBytes(), visit) else null))
         }
-
-        val first = findReasonToClose()
-        if (first == RoomClosedReason.CHANGED) return VisitEnd.Outdated
-        if (first != null) return VisitEnd.Closed(first)
-        emit(headerMessage(if (isKnown) unchangedHeader(room.header.version) else room.header))
-        if (!isKnown) for (batch in room.batches) {
-            findReasonToClose()?.let { return VisitEnd.Closed(it) }
-            emit(batchMessage(batch))
-        }
-        findReasonToClose()?.let { return VisitEnd.Closed(it) }
-        friends.updateDisplayName(friend.recordId, friend.displayName, room.header.ownerDisplayName)
-        return VisitEnd.Complete
     }
 
-    private suspend fun FlowCollector<ReadFriendLibraryResponse>.sendRemoteRoom(
-        message: ReadFriendLibraryRequest,
-        start: TimeMark,
-    ): RoomClosedReason? {
-        if (remote == null) return RoomClosedReason.NOT_FRIENDS
-        val account = parseId(message.accountId) ?: return RoomClosedReason.NOT_FRIENDS
-        val friendId = parseId(message.friendId) ?: return RoomClosedReason.NOT_FRIENDS
-        val knownVersion = if (message.presence.hasKnownVersion) message.knownVersion.takeIf { it.size == VERSION_BYTES } else null
+    private suspend fun readRemoteLibrary(message: ReadFriendLibraryRequest, start: TimeMark): VisitResult {
+        val account = parseId(message.accountId)
+        val friendId = parseId(message.friendId)
+        if (remote == null || account == null || friendId == null) return VisitResult.Closed(RoomClosedReason.NOT_FRIENDS)
+        val first = when (val access = remote.access(account, friendId)) {
+            is RemoteVisits.Access.Closed -> return VisitResult.Closed(access.reason)
+            is RemoteVisits.Access.Open -> access.friend
+        }
+        val token = message.pageToken()
+        val place = token?.let {
+            tokens.open(it, first.visitBy(message))?.let(RemotePlace::parse) ?: return VisitResult.Closed(RoomClosedReason.CHANGED)
+        }
         // The visit holds none of the common memory during the call. Otherwise slow instances could stop all visits.
-        val visit = when (val visit = remote.read(account, friendId, knownVersion, REMOTE_TIME_LIMIT - start.elapsedNow())) {
-            is RemoteVisits.Visit.Closed -> return visit.reason
+        val visit = when (val visit = remote.read(account, friendId, place, message.knownVersion(), REMOTE_TIME_LIMIT - start.elapsedNow())) {
+            is RemoteVisits.Visit.Closed -> return VisitResult.Closed(visit.reason)
             is RemoteVisits.Visit.Open -> visit
         }
-        suspend fun findReasonToClose() = (remote.access(account, friendId) as? RemoteVisits.Access.Closed)?.reason
-        when (val room = visit.room) {
-            is RemoteRoom.Unchanged -> {
-                findReasonToClose()?.let { return it }
-                emit(headerMessage(unchangedHeader(room.version)))
-                findReasonToClose()?.let { return it }
-                remote.finish(account, visit.friend, displayName = null)
-            }
+        val page = visit.page as? RemotePage.Open
+        return memory.reserve(message.accountId, page?.page?.memoryBytes ?: 0) {
+            (remote.access(account, friendId) as? RemoteVisits.Access.Closed)?.let { return@reserve VisitResult.Closed(it.reason) }
+            remote.finish(account, visit.friend, page?.page?.header?.ownerDisplayName)
+            when (val answer = visit.page) {
+                is RemotePage.Unchanged -> VisitResult.Open(unchangedPage(answer.version))
+                is RemotePage.Open -> VisitResult.Open(
+                    answer.page.toProto(answer.next?.let { tokens.seal(it.toBytes(), visit.friend.visitBy(message)) }),
+                )
 
-            is RemoteRoom.Open -> memory.reserve(message.accountId, room.room.memoryBytes) {
-                findReasonToClose()?.let { return@reserve it }
-                emit(headerMessage(room.room.header))
-                for (batch in room.room.batches) {
-                    findReasonToClose()?.let { return@reserve it }
-                    emit(batchMessage(batch))
-                }
-                findReasonToClose()?.let { return@reserve it }
-                remote.finish(account, visit.friend, room.room.header.ownerDisplayName)
-                null
-            }?.let { return it }
+                RemotePage.TooLarge -> VisitResult.Closed(RoomClosedReason.TOO_LARGE)
+            }
         }
-        return null
     }
 
-    private fun headerMessage(header: SharedLibraryHeader) =
-        ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Header(header) }
+    /** A token works only for the same visitor and the same friendship. */
+    private fun RemoteFriend.visitBy(message: ReadFriendLibraryRequest) =
+        listOf("friend on another instance", message.accountId, "$recordId", "$friendshipId", "${destination.domain}")
 
-    private fun batchMessage(batch: SharedLibraryBatch) =
-        ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Batch(batch) }
+    private fun unchangedPage(version: ByteString) = FriendLibraryPage {
+        this.version = version
+        unchanged = true
+    }
+
+    private fun LibraryPage.toProto(token: ByteString?) = FriendLibraryPage {
+        val page = this@toProto
+        version = page.version
+        page.header?.let { library = it }
+        firstItem = page.firstItem
+        continuedReads = page.continuedReads
+        items = page.items
+        token?.let { nextPageToken = it }
+    }
 
     override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = flow {
         val friend = friends.visitedFriend(message.accountId, message.friendId)

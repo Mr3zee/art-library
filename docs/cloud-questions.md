@@ -4,6 +4,9 @@ These answers change the plans in [Hosted instance](cloud.md) and [Observability
 first option of each question is the recommendation, and the plans use it until the stakeholder answers. Prices are without VAT,
 checked on 2026-12-23.
 
+On 2026-12-24 the stakeholder answered Q1 (P-078: the first public instance, much later), Q9 (P-079: option A), and
+Q11 (P-080: option A). The other questions wait until the work on the hosted instance starts.
+
 ## Q1. When does the hosted instance open?
 
 | Option | Consequence |

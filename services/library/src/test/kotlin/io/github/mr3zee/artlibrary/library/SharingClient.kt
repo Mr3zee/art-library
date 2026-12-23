@@ -1,25 +1,30 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemRequest
-import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryRequest
-import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsResponse
+import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
-import io.github.mr3zee.artlibrary.library.v1.SharedCart
 import io.github.mr3zee.artlibrary.library.v1.SharedItem
-import io.github.mr3zee.artlibrary.library.v1.SharedLibrary
+import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedRead
-import io.github.mr3zee.artlibrary.library.v1.SharedShelf
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.SharingSettings
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import kotlin.uuid.Uuid
+import kotlinx.io.bytestring.ByteString
 import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
@@ -50,8 +55,39 @@ class SharingCalls(private val service: SharingService, private val account: Str
             hidden = value
         }).change
 
-    suspend fun visit(): GetSharedLibraryResponse =
-        service.getSharedLibrary(GetSharedLibraryRequest { accountId = account })
+    suspend fun outline(): GetSharedOutlineResponse =
+        service.getSharedOutline(GetSharedOutlineRequest { accountId = account })
+
+    suspend fun items(after: String? = null, reads: Int? = null): GetSharedItemsResponse =
+        service.getSharedItems(GetSharedItemsRequest {
+            accountId = account
+            after?.let { afterItemId = it }
+            reads?.let { readsOfItem = it }
+        })
+
+    /** Reads the outline and all items, as the `federation` service does. It starts again after a change. */
+    suspend fun visit(): Visit {
+        while (true) return readVisit() ?: continue
+    }
+
+    private suspend fun readVisit(): Visit? {
+        val outline = outline()
+        val items = mutableListOf<SharedItem>()
+        var reads: Int? = null
+        var pages = 0
+        val count = outline.outline.itemHashes.size / 16
+        while (items.size < count || reads != null) {
+            val part = items(items.lastOrNull()?.id, reads)
+            if (part.sharingCounter != outline.sharingCounter) return null
+            assertTrue(part.items.isNotEmpty() || part.continuedReads.isNotEmpty(), "A part without content")
+            assertTrue(part.items.size <= 500 && part.items.sumOf { it.reads.size } + part.continuedReads.size <= 2_500)
+            if (part.continuedReads.isNotEmpty()) items += items.removeLast().withMoreReads(part.continuedReads)
+            items += part.items
+            reads = if (part.hasMoreReads) items.last().reads.size else null
+            pages++
+        }
+        return Visit(outline, sharedLibrary(outline.outline, items), pages)
+    }
 
     suspend fun edition(item: String): String = service.getSharedItem(GetSharedItemRequest {
         accountId = account
@@ -62,8 +98,48 @@ class SharingCalls(private val service: SharingService, private val account: Str
         service.getSharingCounter(GetSharingCounterRequest { accountId = account }).sharingCounter
 }
 
-@OptIn(ExperimentalRpcApi::class)
-fun SharedLibrary.toBytes(): ByteArray = grpcMarshallerOf<SharedLibrary>().encode(this).readByteArray()
+/** @property pages the number of calls for the items */
+class Visit(val outline: GetSharedOutlineResponse, val library: SharedLibrary, val pages: Int) {
+    val version get() = outline.version
+    val sharingCounter get() = outline.sharingCounter
+}
+
+/** The library that a friend puts together from the outline and the items. */
+data class SharedLibrary(
+    val ownerDisplayName: String,
+    val shelves: List<Shelf>,
+    val cart: Cart?,
+    val customStatuses: List<CustomStatus>,
+    val items: List<SharedItem>,
+) {
+    data class Shelf(val id: String, val name: String, val itemIds: List<String>)
+    data class Cart(val itemIds: List<String>)
+
+    @OptIn(ExperimentalRpcApi::class)
+    val itemBytes: List<ByteString> get() = items.map { ByteString(grpcMarshallerOf<SharedItem>().encode(it).readByteArray()) }
+}
+
+private fun sharedLibrary(outline: SharedOutline, items: List<SharedItem>): SharedLibrary {
+    val editions = outline.editionIds.toByteArray().toList().chunked(16) { Uuid.fromByteArray(it.toByteArray()).toString() }
+    assertEquals(items.map { it.editionId }, editions)
+    val statuses = outline.customStatusNumbers.toByteArray().map { outline.customStatuses.getOrNull(it - 1)?.id }
+    assertEquals(items.map { (it.status.kind as? ItemStatus.Kind.CustomStatusId)?.value }, statuses)
+    val ids = ArrayDeque(items.map { it.id })
+    fun take(count: Int) = List(count) { ids.removeFirst() }
+    val shelves = outline.shelves.map { SharedLibrary.Shelf(it.id, it.name, take(it.itemCount)) }
+    val cart = if (outline.presence.hasCartItemCount) SharedLibrary.Cart(take(outline.cartItemCount)) else null
+    assertEquals(0, ids.size)
+    return SharedLibrary(outline.ownerDisplayName, shelves, cart, outline.customStatuses, items)
+}
+
+private fun SharedItem.withMoreReads(more: List<SharedRead>) = SharedItem {
+    val item = this@withMoreReads
+    id = item.id
+    editionId = item.editionId
+    if (item.presence.hasStatus) status = item.status
+    if (item.presence.hasFormat) format = item.format
+    reads = item.reads + more
+}
 
 /** The filter of `Library.visible` in `shared/client`, written a second time for the messages of the service. */
 fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): SharedLibrary {
@@ -84,21 +160,13 @@ fun GetLibraryResponse.visible(ownerName: String, switches: SharingSwitches): Sh
         }
     }
     val visibleShelves = shelves.map { shelf ->
-        SharedShelf {
-            id = shelf.id
-            name = shelf.name
-            itemIds = shelf.itemIds.filter { it in visible }
-        }
+        SharedLibrary.Shelf(shelf.id, shelf.name, shelf.itemIds.filter { it in visible })
     }
     val visibleCart = if (switches.showWishlist) cart.itemIds.filter { it in visible } else null
     val shown = (visibleShelves.flatMap { it.itemIds } + visibleCart.orEmpty()).map(visible::getValue)
     val used = shown.filter { it.presence.hasStatus }
         .mapNotNull { (it.status.kind as? ItemStatus.Kind.CustomStatusId)?.value }
-    return SharedLibrary {
-        ownerDisplayName = ownerName
-        this.shelves = visibleShelves
-        visibleCart?.let { ids -> cart = SharedCart { itemIds = ids } }
-        customStatuses = this@visible.customStatuses.statuses.filter { it.id in used }
-        items = shown
-    }
+    return SharedLibrary(
+        ownerName, visibleShelves, visibleCart?.let(SharedLibrary::Cart), customStatuses.statuses.filter { it.id in used }, shown,
+    )
 }

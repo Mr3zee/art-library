@@ -45,11 +45,21 @@ class Sharing(private val database: ServiceDatabase) {
         SharingSettings(switches, isReviewed = true, reviewCount = reviewCount(id))
     }
 
-    suspend fun sharedLibrary(accountId: String): SharedSnapshot = database.snapshot {
+    suspend fun sharedOutline(accountId: String): SharedSnapshot<SharedOutline> = database.snapshot {
         val account = findAccount(accountId) ?: accountNotFound()
-        val library = VisibleItems(account[AccountTable.id], account.toSwitches())
-            .library(ownerDisplayName = account[AccountTable.displayName])
-        SharedSnapshot(library, account[AccountTable.sharingCounter])
+        val outline = VisibleItems(account[AccountTable.id], account.toSwitches())
+            .outline(ownerDisplayName = account[AccountTable.displayName])
+        SharedSnapshot(outline, account[AccountTable.sharingCounter])
+    }
+
+    /** Returns the items after [afterItem], or no items when the account doesn't show it. See [VisibleItems.items]. */
+    suspend fun sharedItems(accountId: String, afterItem: String?, readsOfItem: Int?): SharedSnapshot<SharedItems?> = database.snapshot {
+        val account = findAccount(accountId) ?: accountNotFound()
+        val after = afterItem?.let(::parseId)
+        val items = if (afterItem != null && after == null) null else {
+            VisibleItems(account[AccountTable.id], account.toSwitches()).items(after, readsOfItem)
+        }
+        SharedSnapshot(items, account[AccountTable.sharingCounter])
     }
 
     /** Returns the edition of a visible item. */

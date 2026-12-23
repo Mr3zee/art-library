@@ -10,17 +10,18 @@ import io.github.mr3zee.artlibrary.api.friends.FriendCondition
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
 import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.valueOrNull
-import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlinx.coroutines.test.runTest
 
 class MemoryFriendsApiTest : FriendsApiSuite() {
     override fun newGateway(mode: RegistrationMode) =
@@ -118,6 +119,17 @@ class SimulatedInstancesTest {
         others.setOnline("b.example", true)
         others.setCompatible("b.example", false)
         assertError(409, ApiErrorCode.FRIEND_INCOMPATIBLE) { gateway.visits.visit(id) }
+    }
+
+    /** The limits of the contract between instances. They apply on one instance too. */
+    @Test
+    fun rejectsTooLargeLibrary() = runTest {
+        val id = befriendKim()
+        fun room(shelves: Int) = sampleRoom("Kim").let { it.copy(shelves = it.shelves + List(shelves - it.shelves.size) { index -> Shelf("x$index", "X", emptyList()) }) }
+        others.addUser(kim, "Kim", room(2_000))
+        assertEquals(2_000, gateway.visits.visit(id).library?.shelves?.size)
+        others.addUser(kim, "Kim", room(2_001))
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE) { gateway.visits.visit(id) }
     }
 
     @Test

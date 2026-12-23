@@ -141,11 +141,15 @@ internal class TestNetwork {
         override suspend fun endFriendship(to: Destination, request: EndFriendshipRequest) =
             call(to, request) { receiver, caller -> receiver.contact.messages.end(caller, request) }
 
-        override suspend fun readSharedLibrary(to: Destination, request: ReadSharedLibraryRequest): List<ReadSharedLibraryResponse> =
-            call(to, request) { receiver, caller -> changeLibrary(receiver.contact.sharedLibraries.readLibrary(caller, request).toList()) }
+        override suspend fun <T> readSharedLibrary(
+            to: Destination, request: ReadSharedLibraryRequest, check: (List<ReadSharedLibraryResponse>) -> T,
+        ): T = check(call(to, request) { receiver, caller ->
+            changeLibrary(receiver.contact.sharedLibraries.readLibrary(caller, request).toList())
+        })
 
-        override suspend fun readSharedCover(to: Destination, request: ReadSharedCoverRequest): List<ReadSharedCoverResponse> =
-            call(to, request) { receiver, caller -> changeCover(receiver.contact.sharedLibraries.readCover(caller, request).toList()) }
+        override suspend fun <T> readSharedCover(
+            to: Destination, request: ReadSharedCoverRequest, check: (List<ReadSharedCoverResponse>) -> T,
+        ): T = check(call(to, request) { receiver, caller -> changeCover(receiver.contact.sharedLibraries.readCover(caller, request).toList()) })
 
         private suspend fun <T> call(to: Destination, request: Any?, handle: suspend (TestFederation, Caller) -> T): T {
             val sent = SentCall(own, to.domain.toString(), request, to.endpoints.map { "${it.host}:${it.port}" }).also { calls += it }
@@ -330,11 +334,12 @@ internal class Stranger(private val app: TestFederation, val domain: String, var
         app.contact.messages.authorizeRead(caller, ByteString(id.toByteArray()), from)
     }
 
-    fun library(id: Uuid, from: String = "eve", version: ByteString? = null): Flow<ReadSharedLibraryResponse> =
+    fun library(id: Uuid, from: String = "eve", version: ByteString? = null, token: ByteString? = null): Flow<ReadSharedLibraryResponse> =
         app.contact.sharedLibraries.readLibrary(caller, ReadSharedLibraryRequest {
             friendshipId = ByteString(id.toByteArray())
             readerUserName = from
             version?.let { knownVersion = it }
+            token?.let { pageToken = it }
         })
 
     fun cover(id: Uuid, item: String, from: String = "eve"): Flow<ReadSharedCoverResponse> =

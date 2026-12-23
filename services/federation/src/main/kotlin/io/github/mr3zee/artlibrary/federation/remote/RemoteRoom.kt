@@ -1,8 +1,10 @@
 package io.github.mr3zee.artlibrary.federation.remote
 
-import io.github.mr3zee.artlibrary.federation.grpc.Room
+import io.github.mr3zee.artlibrary.domain.VisitLimits
+import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
-import io.github.mr3zee.artlibrary.federation.grpc.packRoom
+import io.github.mr3zee.artlibrary.federation.grpc.bytesOf
+import io.github.mr3zee.artlibrary.federation.grpc.parseBytes
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
 import io.github.mr3zee.artlibrary.federation.v1.SharedBuiltInStatus
@@ -24,18 +26,79 @@ import java.time.DateTimeException
 import java.time.LocalDate
 import kotlinx.io.bytestring.ByteString
 
-/** What another instance answered to a read of a library, after all checks. */
-internal sealed interface RemoteRoom {
+/** What another instance answered to a read of one page, after all checks. */
+internal sealed interface RemotePage {
     /** The visitor sees the current version already. */
-    class Unchanged(val version: ByteString) : RemoteRoom
+    class Unchanged(val version: ByteString) : RemotePage
 
-    /** @property room has clean texts, only known values, and no `more_reads` */
-    class Open(val room: Room) : RemoteRoom
+    /** The library, or all pages of the visit together, are above the largest size. */
+    data object TooLarge : RemotePage
+
+    /**
+     * @property page has clean texts and only known values
+     * @property next `null` for the last page
+     */
+    class Open(val page: LibraryPage, val next: RemotePlace?) : RemotePage
+}
+
+/**
+ * The place of the next page of another instance. The pages of a hostile instance must fit together, and this service stores nothing about a
+ * visit. So the token of the visitor has these values.
+ *
+ * @property cartStart the index of the first item on the cart
+ * @property lastItem the last item of the pages before
+ * @property readsOfLastItem the number of its reads in the pages before
+ * @property pages the number of pages before
+ * @property size their size by the rules of [VisitLimits]
+ * @property token the token of the other instance
+ */
+internal data class RemotePlace(
+    val version: ByteString,
+    val itemCount: Int,
+    val cartStart: Int,
+    val sentItems: Int,
+    val lastItem: String,
+    val readsOfLastItem: Int,
+    val pages: Int,
+    val size: Long,
+    val token: ByteString,
+) {
+    fun toBytes(): ByteArray = bytesOf {
+        write(version.toByteArray())
+        writeInt(itemCount)
+        writeInt(cartStart)
+        writeInt(sentItems)
+        writeUTF(lastItem)
+        writeInt(readsOfLastItem)
+        writeInt(pages)
+        writeLong(size)
+        writeShort(token.size)
+        write(token.toByteArray())
+    }
+
+    companion object {
+        fun parse(bytes: ByteArray): RemotePlace? = parseBytes(bytes) {
+            RemotePlace(
+                version = ByteString(readNBytes(VERSION_BYTES)),
+                itemCount = readInt(),
+                cartStart = readInt(),
+                sentItems = readInt(),
+                lastItem = readUTF(),
+                readsOfLastItem = readInt(),
+                pages = readInt(),
+                size = readLong(),
+                token = ByteString(readNBytes(readUnsignedShort())),
+            )
+        }
+    }
 }
 
 // The frozen limits of `artlibrary.federation.v1`. They don't follow `shared/domain`, because the other instance can have another release.
-private const val MAX_SHELVES = 500
-private const val MAX_ITEMS = 20_000
+private const val MAX_SHELVES = 2_000
+private const val MAX_ITEMS = 200_000
+private const val MAX_ITEMS_OF_PAGE = 500
+private const val MAX_READS_OF_PAGE = 2_500
+private val TOKEN_BYTES = 1..256
 private const val MAX_STATUSES = 100
 private const val MAX_READS = 1_000
 private const val MAX_NAME = 60
@@ -64,57 +127,96 @@ private const val NO_COLOR = "#808080"
 internal fun isSharedId(text: String): Boolean = ID.matches(text)
 
 /**
- * Checks the answer of another instance, which can be hostile. The list of the errors and of the fallbacks is at `ReadSharedLibraryResponse` in
+ * Checks one page of another instance, which can be hostile. The list of the errors and of the fallbacks is at `ReadSharedLibraryResponse` in
  * the contract.
  *
+ * @param place the place in the request, or `null` for the first page
  * @param knownVersion the value in the request
  * @param ownerName the user name of the owner, for a display name without a visible character
  * @return `null` for an error in the structure. Then no part of the answer is usable.
  */
-internal fun readRemoteRoom(messages: List<ReadSharedLibraryResponse>, knownVersion: ByteString?, ownerName: String): RemoteRoom? {
+internal fun readRemotePage(
+    messages: List<ReadSharedLibraryResponse>,
+    place: RemotePlace?,
+    knownVersion: ByteString?,
+    ownerName: String,
+): RemotePage? {
     val parts = messages.mapNotNull { it.part }
-    val header = (parts.firstOrNull() as? ReadSharedLibraryResponse.Part.Header)?.value ?: return null
+    val start = (parts.firstOrNull() as? ReadSharedLibraryResponse.Part.Start)?.value ?: return null
     val batches = parts.drop(1).map { (it as? ReadSharedLibraryResponse.Part.Batch)?.value ?: return null }
-    if (header.version.size != VERSION_BYTES) return null
-    if (header.unchanged) {
-        return if (header.version == knownVersion && batches.isEmpty()) RemoteRoom.Unchanged(header.version) else null
+    if (start.version.size != VERSION_BYTES) return null
+    if (start.unchanged) {
+        val isValid = place == null && start.version == knownVersion && batches.isEmpty() && !start.presence.hasLibrary
+        return if (isValid) RemotePage.Unchanged(start.version) else null
     }
-    val items = readItems(header, batches) ?: return null
-    if (!hasValidLists(header, items)) return null
-    val room = packRoom(header.cleaned(ownerName), items) ?: return null
-    return RemoteRoom.Open(room)
+    val token = if (start.presence.hasNextPageToken) start.nextPageToken else null
+    if (token != null && token.size !in TOKEN_BYTES) return null
+    val header = if (start.presence.hasLibrary) start.library else null
+    if ((header == null) != (place != null) || start.firstItem != (place?.sentItems ?: 0)) return null
+    if (place != null && place.version != start.version) return null
+    if (header != null && (header.itemCount > MAX_ITEMS || header.shelves.size > MAX_SHELVES)) return RemotePage.TooLarge
+    if (header != null && !header.isValid()) return null
+
+    val itemCount = header?.itemCount ?: checkNotNull(place).itemCount
+    val cartStart = place?.cartStart ?: (itemCount - (header?.cart?.itemCount ?: 0))
+    val content = PageContent(place)
+    if (!batches.all(content::add)) return null
+    val sentItems = start.firstItem + content.items.size
+    if (sentItems > itemCount || token == null && sentItems < itemCount || !content.hasContent && (itemCount > 0 || token != null)) return null
+    val page = LibraryPage(
+        version = start.version,
+        header = header?.cleaned(ownerName),
+        firstItem = start.firstItem,
+        continuedItem = place?.lastItem,
+        continuedReads = content.continuedReads.map { it.cleaned() },
+        items = content.items.mapIndexed { index, (item, reads) -> item.cleaned(isOnCart = start.firstItem + index >= cartStart, reads) },
+        hasNext = token != null,
+    )
+    val pages = (place?.pages ?: 0) + 1
+    val size = (place?.size ?: 0) + page.visitSize
+    if (size > VisitLimits.maxSize(itemCount)) return RemotePage.TooLarge
+    if (token != null && !VisitLimits.allowsNextPage(pages, size)) return null
+    val next = token?.let { RemotePlace(start.version, itemCount, cartStart, sentItems, content.lastItem, content.readsOfLastItem, pages, size, it) }
+    return RemotePage.Open(page, next)
 }
 
-private fun readItems(header: SharedLibraryHeader, batches: List<SharedLibraryBatch>): List<SharedItem>? {
-    val count = batches.sumOf { it.items.size }
-    if (count > MAX_ITEMS || count != header.itemCount) return null
-    if (header.customStatuses.size > MAX_STATUSES) return null
-    val statusIds = header.customStatuses.uniqueIds { it.id } ?: return null
-    val onCart = if (header.presence.hasCart) header.cart.itemIds.toSet() else emptySet()
-    val items = LinkedHashMap<String, SharedItem>()
-    val reads = HashMap<String, MutableList<SharedRead>>()
-    for (batch in batches) {
+/** The items of one page with all their reads. */
+private class PageContent(place: RemotePlace?) {
+    val continuedReads = mutableListOf<SharedRead>()
+    val items = mutableListOf<Pair<SharedItem, MutableList<SharedRead>>>()
+    var lastItem = place?.lastItem ?: ""
+        private set
+    var readsOfLastItem = place?.readsOfLastItem ?: 0
+        private set
+    private val ids = hashSetOf(lastItem)
+    private var reads = 0
+    val hasContent: Boolean get() = items.isNotEmpty() || continuedReads.isNotEmpty()
+
+    /** Returns `false` for an error in the structure. */
+    fun add(batch: SharedLibraryBatch): Boolean {
         for (item in batch.items) {
-            val statusId = (item.status.kind as? SharedStatus.Kind.CustomStatusId)?.value
-            if (!isSharedId(item.id) || statusId != null && statusId !in statusIds) return null
-            if (items.put(item.id, item) != null) return null
-            reads[item.id] = item.reads.toMutableList()
+            if (!isSharedId(item.id) || !ids.add(item.id)) return false
+            items += item to mutableListOf()
+            lastItem = item.id
+            readsOfLastItem = 0
+            if (items.size > MAX_ITEMS_OF_PAGE || !addReads(item.reads)) return false
         }
-        for (more in batch.moreReads) (reads[more.itemId] ?: return null) += more.reads
-        // The parser made all these objects already, so this check needs no lower limit for the complete library.
-        if (batch.items.any { reads.getValue(it.id).size > MAX_READS } || batch.moreReads.any { reads.getValue(it.itemId).size > MAX_READS }) {
-            return null
-        }
+        return batch.moreReads.all { it.itemId == lastItem && lastItem.isNotEmpty() && addReads(it.reads) }
     }
-    return items.values.map { it.cleaned(isOnCart = it.id in onCart, reads.getValue(it.id)) }
+
+    private fun addReads(new: List<SharedRead>): Boolean {
+        (items.lastOrNull()?.second ?: continuedReads) += new
+        reads += new.size
+        readsOfLastItem += new.size
+        return reads <= MAX_READS_OF_PAGE && readsOfLastItem <= MAX_READS
+    }
 }
 
-/** Each item is in exactly one list, one time. */
-private fun hasValidLists(header: SharedLibraryHeader, items: List<SharedItem>): Boolean {
-    if (header.shelves.size > MAX_SHELVES || header.shelves.uniqueIds { it.id } == null) return false
-    val listed = header.shelves.flatMap { it.itemIds } + if (header.presence.hasCart) header.cart.itemIds else emptyList()
-    val unique = listed.toSet()
-    return listed.size == unique.size && unique.size == items.size && items.all { it.id in unique }
+/** The numbers of items of all lists together are the number of items. */
+private fun SharedLibraryHeader.isValid(): Boolean {
+    if (customStatuses.size > MAX_STATUSES || customStatuses.uniqueIds { it.id } == null || shelves.uniqueIds { it.id } == null) return false
+    val counts = shelves.map { it.itemCount } + if (presence.hasCart) cart.itemCount else 0
+    return counts.all { it >= 0 } && counts.sumOf { it.toLong() } == itemCount.toLong()
 }
 
 /** Returns `null` when an ID isn't valid or exists two times. */
@@ -128,10 +230,10 @@ private fun SharedLibraryHeader.cleaned(ownerName: String) = SharedLibraryHeader
         SharedShelf {
             id = shelf.id
             name = line(shelf.name, MAX_NAME) ?: NO_NAME
-            itemIds = shelf.itemIds
+            itemCount = shelf.itemCount
         }
     }
-    if (header.presence.hasCart) cart = SharedCart { itemIds = header.cart.itemIds }
+    if (header.presence.hasCart) cart = SharedCart { itemCount = header.cart.itemCount }
     customStatuses = header.customStatuses.map { status ->
         SharedCustomStatus {
             id = status.id
@@ -140,7 +242,6 @@ private fun SharedLibraryHeader.cleaned(ownerName: String) = SharedLibraryHeader
         }
     }
     itemCount = header.itemCount
-    version = header.version
 }
 
 private fun SharedItem.cleaned(isOnCart: Boolean, allReads: List<SharedRead>) = SharedItem {
@@ -155,7 +256,7 @@ private fun SharedItem.cleaned(isOnCart: Boolean, allReads: List<SharedRead>) = 
 }
 
 private fun SharedStatus.isKnown(): Boolean = when (val kind = kind) {
-    is SharedStatus.Kind.CustomStatusId -> true
+    is SharedStatus.Kind.CustomStatusId -> isSharedId(kind.value)
     is SharedStatus.Kind.BuiltIn -> kind.value != SharedBuiltInStatus.UNSPECIFIED && kind.value !is SharedBuiltInStatus.UNRECOGNIZED
     null -> false
 }

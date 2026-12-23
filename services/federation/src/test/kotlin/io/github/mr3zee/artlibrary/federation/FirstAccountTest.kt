@@ -10,6 +10,9 @@ import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.FriendshipService
 import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesRequest
 import io.github.mr3zee.artlibrary.federation.v1.InstanceService
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import kotlin.test.Test
@@ -19,8 +22,10 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.withService
 
@@ -46,6 +51,12 @@ class FirstAccountTest {
                 repeat(35) {
                     assertStatus(GrpcStatusCode.UNAVAILABLE) { client.withService<InstanceService>().getCapabilities(GetCapabilitiesRequest {}) }
                     assertStatus(GrpcStatusCode.UNAVAILABLE) { client.withService<FriendshipService>().endFriendship(EndFriendshipRequest {}) }
+                    val library = client.withService<SharedLibraryService>()
+                    assertStatus(GrpcStatusCode.UNAVAILABLE) { library.readSharedLibrary(ReadSharedLibraryRequest {}).toList() }
+                    // A later page of a visit.
+                    val page = ReadSharedLibraryRequest { pageToken = ByteString(ByteArray(104)) }
+                    assertStatus(GrpcStatusCode.UNAVAILABLE) { library.readSharedLibrary(page).toList() }
+                    assertStatus(GrpcStatusCode.UNAVAILABLE) { library.readSharedCover(ReadSharedCoverRequest {}).toList() }
                 }
             } finally {
                 client.shutdownNow()

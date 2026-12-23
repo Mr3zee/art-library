@@ -31,7 +31,8 @@ class VisitRefresh private constructor(
         /**
          * The friend's instance confirmed the friendship.
          *
-         * @param sentAt the time when the app sent the request, because the friendship can end while the answer is on its way
+         * @param sentAt the time when the app sent the request for the last page that arrived, because the friendship can end while the answer is on its way. Use
+         *   this function after each page
          */
         fun confirmed(sentAt: Instant) = VisitRefresh(
             nextRequestAt = sentAt + VisitRules.REFRESH_INTERVAL,

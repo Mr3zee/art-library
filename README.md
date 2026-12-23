@@ -13,7 +13,8 @@ services and the shelf scene work together, but the scene has no sign-in yet.
 - [Architecture](docs/architecture.md): services, modules, data, federation.
 - [Roadmap](docs/roadmap.md): milestones and work packages.
 - [Friends and federation](docs/federation.md): the design of milestone 2.
-- [Import and sync](docs/import-sync.md): a design proposal for imports from other book services.
+- [Library model 2](docs/library-model-2.md): the design of ratings in quarters, reads without a date, opinions, and private notes.
+- [Import and sync](docs/import-sync.md): the design of imports from other book services.
 - [Hosted instance](docs/cloud.md) and [Observability](docs/observability.md): the plan for a hosted instance and for telemetry.
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
 - [Technical debt](docs/tech-debt.md): known problems that a maintenance round fixes.
@@ -149,7 +150,7 @@ The services read environment variables:
 | `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
-| `FEDERATION_VISIT_MEMORY_MIB`: the memory for all visits of own users together, 64 or more. With a domain, the service also uses up to a quarter of its heap for the visits between instances. Raise `FEDERATION_MEMORY` when a friend on another instance has more than 10,000 books. | `256` | federation, all-in-one |
+| `FEDERATION_VISIT_MEMORY_MIB`: the memory for the visits of all own users together, 16 or more. A visit loads a library in pages, so a large library needs no higher value. With a domain, the service also uses up to a quarter of its heap for the visits between instances. | `64` | federation, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |

@@ -147,7 +147,8 @@ internal class WatchedGateway(
     }
 
     private inner class WatchedVisits(private val api: VisitApi) : VisitApi {
-        override suspend fun visit(friendId: String, knownVersion: String?) = watch { api.visit(friendId, knownVersion) }
+        override suspend fun firstPage(friendId: String, knownVersion: String?) = watch { api.firstPage(friendId, knownVersion) }
+        override suspend fun nextPage(friendId: String, page: String) = watch { api.nextPage(friendId, page) }
     }
 
     private inner class WatchedSharing(private val api: SharingApi) : SharingApi {

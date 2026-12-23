@@ -13,18 +13,22 @@ import io.github.mr3zee.artlibrary.client.suite.TestClock
 import io.github.mr3zee.artlibrary.client.suite.VisitApiSuite
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.federation.TestInternet
+import io.github.mr3zee.artlibrary.library.account.AttemptLimits
+import io.github.mr3zee.artlibrary.library.account.SourceLimit
 import io.opentelemetry.api.OpenTelemetry
 import java.awt.Color
 import java.nio.file.Files
 import kotlin.test.AfterTest
+import kotlin.time.Duration.Companion.days
+import kotlin.time.Duration.Companion.minutes
 import kotlinx.coroutines.runBlocking
 
 /** The stacks of one test. */
 private class Stacks : AutoCloseable {
     private val stacks = mutableListOf<RealStack>()
 
-    fun newClient(mode: RegistrationMode, clock: TestClock): GatewayApi =
-        RealStack(mode, clock).also { stacks += it }.client()
+    fun newClient(mode: RegistrationMode, clock: TestClock, registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION): GatewayApi =
+        RealStack(mode, clock, registrationLimits = registrationLimits).also { stacks += it }.client()
 
     override fun close() = closeAll(stacks)
 }
@@ -64,7 +68,10 @@ class RealLibraryApiTest : LibraryApiSuite() {
 class RealFriendsApiTest : FriendsApiSuite() {
     private val stacks = Stacks()
 
-    override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+    /** Some tests need more than 100 users, and all of them have the same source. The default is 30 attempts in 1 minute and 20 accounts in 1 day. */
+    private val manyAccounts = AttemptLimits.REGISTRATION.copy(requests = SourceLimit(100, 1.minutes), successes = SourceLimit(200, 1.days))
+
+    override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock, manyAccounts)
     override fun run(test: suspend () -> Unit) = runBlocking { test() }
 
     @AfterTest

@@ -166,8 +166,8 @@ class InstanceSettingsServiceTest {
         assertEquals(Triple("a.example", FirstMode.ALLOWLIST, "library:1"), Triple(custom.domain, custom.firstMode, custom.libraryAddress))
         assertFailsWith<StartupException> { config("FEDERATION_DOMAIN" to "A.example") }
         assertFailsWith<StartupException> { config("FEDERATION_MODE" to "maybe") }
-        assertEquals(256 to 64, default.visitMemoryMib to config("FEDERATION_VISIT_MEMORY_MIB" to "64").visitMemoryMib)
-        for (size in listOf("63", "x")) assertFailsWith<StartupException> { config("FEDERATION_VISIT_MEMORY_MIB" to size) }
+        assertEquals(64 to 16, default.visitMemoryMib to config("FEDERATION_VISIT_MEMORY_MIB" to "16").visitMemoryMib)
+        for (size in listOf("15", "x")) assertFailsWith<StartupException> { config("FEDERATION_VISIT_MEMORY_MIB" to size) }
         assertFailsWith<StartupException> { FederationConfig.fromEnvironment(Environment(emptyMap())) }
     }
 

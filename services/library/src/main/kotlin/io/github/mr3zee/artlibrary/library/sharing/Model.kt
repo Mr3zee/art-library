@@ -19,20 +19,23 @@ data class SharingSwitches(
 data class SharingSettings(val switches: SharingSwitches, val isReviewed: Boolean, val reviewCount: Int)
 
 /**
- * The library as each friend sees it. These types have no place for hidden data. "Hidden data" in
- * `docs/federation.md` has the rules.
+ * The library as each friend sees it, without its items. This type and [SharedItem] have no place for hidden data. "Hidden data" in
+ * `docs/federation.md` has the rules. `SharedOutline` in `sharing.proto` has the format of the last three values.
  *
- * @property cart `null` when the owner doesn't show the wishlist
+ * @property cartItemCount `null` when the owner doesn't show the wishlist
  * @property customStatuses only the statuses that a visible item has
  */
-data class SharedLibrary(
+class SharedOutline(
     val ownerDisplayName: String,
     val shelves: List<SharedShelf>,
-    val cart: List<SharedItem>?,
+    val cartItemCount: Int?,
     val customStatuses: List<CustomStatus>,
+    val editionIds: ByteArray,
+    val customStatusNumbers: ByteArray,
+    val itemHashes: ByteArray,
 )
 
-data class SharedShelf(val id: Uuid, val name: String, val items: List<SharedItem>)
+data class SharedShelf(val id: Uuid, val name: String, val itemCount: Int)
 
 data class SharedItem(
     val id: Uuid,
@@ -45,5 +48,13 @@ data class SharedItem(
 /** A value is `null` when it doesn't exist or when its switch is off. */
 data class SharedRead(val date: String?, val rating: Int?, val review: String?)
 
-/** @property sharingCounter the value at the moment of [library]. A friend never gets it. */
-data class SharedSnapshot(val library: SharedLibrary, val sharingCounter: Long)
+/**
+ * A part of the visible items.
+ *
+ * @property continuedReads the next reads of the item before this part
+ * @property hasMoreReads the last item has more reads
+ */
+data class SharedItems(val continuedReads: List<SharedRead>, val items: List<SharedItem>, val hasMoreReads: Boolean)
+
+/** @property sharingCounter the value at the moment of [content]. A friend never gets it. */
+class SharedSnapshot<T>(val content: T, val sharingCounter: Long)

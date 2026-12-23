@@ -11,7 +11,7 @@ import io.github.mr3zee.artlibrary.api.friends.SendFriendRequest
 import io.github.mr3zee.artlibrary.api.friends.SetHiddenRequest
 import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
-import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
@@ -46,8 +46,11 @@ internal class HttpFriendsApi(private val http: GatewayHttp) : FriendsApi {
 }
 
 internal class HttpVisitApi(private val http: GatewayHttp) : VisitApi {
-    override suspend fun visit(friendId: String, knownVersion: String?): VisitResponse =
+    override suspend fun firstPage(friendId: String, knownVersion: String?): VisitPage =
         http.visit("friends/${pathPart(friendId)}/library") { parameter("version", knownVersion) }
+
+    override suspend fun nextPage(friendId: String, page: String): VisitPage =
+        http.visit("friends/${pathPart(friendId)}/library") { parameter("page", page) }
 }
 
 internal class HttpSharingApi(private val http: GatewayHttp) : SharingApi {
