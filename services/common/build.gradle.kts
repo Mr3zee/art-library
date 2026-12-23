@@ -36,6 +36,7 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.bouncycastle.provider)
     testImplementation(libs.opentelemetry.logback.mdc)
+    testImplementation(libs.opentelemetry.sdk.testing)
 }
 
 tasks.test {
