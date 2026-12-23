@@ -178,6 +178,7 @@ class FriendCoverRouteTest {
             val upload = catalog.uploads.single()
             assertContentEquals(content, upload.content.toByteArray())
             assertEquals("image/jpeg", upload.contentType)
+            assertEquals(ACCOUNT_ID, upload.accountId)
             val request = visits.requests.single()
             assertEquals(listOf(ACCOUNT_ID, "f1", "i1"), listOf(request.accountId, request.friendId, request.itemId))
             assertEquals(SharedCoverSize.LARGE, request.size)

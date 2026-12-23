@@ -1,9 +1,11 @@
 package io.github.mr3zee.artlibrary.client
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.admin.AccountState
 import io.github.mr3zee.artlibrary.api.auth.ChangePasswordRequest
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
@@ -15,6 +17,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
@@ -50,6 +53,7 @@ internal class WatchedGateway(
     override val visits: VisitApi = WatchedVisits(api.visits)
     override val sharing: SharingApi = WatchedSharing(api.sharing)
     override val federation: FederationAdminApi = WatchedFederation(api.federation)
+    override val accounts: AccountAdminApi = WatchedAccounts(api.accounts)
 
     private suspend inline fun <T> watch(call: () -> T): T {
         val before = session()
@@ -79,6 +83,8 @@ internal class WatchedGateway(
         override suspend fun updateProfile(displayName: String) = watchVerified { api.updateProfile(displayName) }
         override suspend fun changePassword(request: ChangePasswordRequest) = watchVerified { api.changePassword(request) }
         override suspend fun createInvite() = watchVerified { api.createInvite() }
+        override suspend fun removePasswordLetter() = watchVerified { api.removePasswordLetter() }
+        override suspend fun usePasswordLink(request: UsePasswordLinkRequest) = watch { api.usePasswordLink(request) }
     }
 
     private inner class WatchedBooks(private val api: BooksApi) : BooksApi {
@@ -177,5 +183,14 @@ internal class WatchedGateway(
         override suspend fun finishKeyRotation(keyId: String) = watch { api.finishKeyRotation(keyId) }
         override suspend fun confirmKeyBackup(keyId: String) = watch { api.confirmKeyBackup(keyId) }
         override suspend fun runSelfTest() = watch { api.runSelfTest() }
+    }
+
+    /** The gateway checks the role, and an administrator can't change the own account here. So another account of the cookie changes nothing wrong. */
+    private inner class WatchedAccounts(private val api: AccountAdminApi) : AccountAdminApi {
+        override suspend fun getAccounts() = watch { api.getAccounts() }
+        override suspend fun setState(accountId: String, state: AccountState) = watch { api.setState(accountId, state) }
+        override suspend fun delete(accountId: String) = watch { api.delete(accountId) }
+        override suspend fun createPasswordLink(accountId: String) = watch { api.createPasswordLink(accountId) }
+        override suspend fun cancelPasswordLink(accountId: String) = watch { api.cancelPasswordLink(accountId) }
     }
 }

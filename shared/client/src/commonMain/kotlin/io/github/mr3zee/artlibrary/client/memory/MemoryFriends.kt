@@ -30,6 +30,9 @@ import kotlin.random.Random
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 
+/** The address of the web app in the links. */
+internal const val PUBLIC_URL = "http://localhost:8480"
+
 /** The states of "Messages and states" in `docs/federation.md`. A record that ended is not in the memory. */
 internal enum class FriendshipState { SENT, RECEIVED, DECLINED, CONFIRMING, ACTIVE }
 
@@ -245,7 +248,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
      * The address of the sender has no domain for a user of this instance.
      */
     fun receive(sender: FriendAddress, senderName: String, recipient: String, code: String?) {
-        val account = state.accounts[recipient]?.account ?: return
+        val account = state.accounts[recipient]?.takeIf { !it.isOff }?.account ?: return
         if (isBlocked(account.id, sender)) return
         if (sender.domain?.let { !isAllowed(account.id, it) } == true) return
 
@@ -397,6 +400,23 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         if (!blocks.removeAll { it.accountId == accountId && it.block.id == blockId }) notFound("This block doesn't exist.")
     }
 
+    /**
+     * Ends the friendships of [account] and removes its data. A request or a block of another user keeps the name, because a change
+     * would show that the account existed (P-046).
+     */
+    fun deleteAccount(account: MemoryAccount) {
+        val id = account.account.id
+        for (record in records.filter { it.accountId == id }) end(record)
+        records.removeAll { it.address == account.localAddress() && it.state != FriendshipState.SENT }
+        letters.removeAll { it.accountId == id || it.address == account.localAddress() }
+        blocks.removeAll { it.accountId == id }
+        invites.removeAll { it.accountId == id }
+        invalidInvites.removeAll { it.accountId == id }
+        sentTimes -= id
+        switches -= id
+        disabledAccounts -= id
+    }
+
     // Parts of the actions.
 
     /** Both users agreed. */
@@ -534,7 +554,8 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
 
     /** The first condition that applies, in the order of `FriendCondition` in `friends.proto`. */
     fun condition(record: FriendRecord): FriendCondition {
-        val domain = record.address.domain ?: return FriendCondition.OPEN
+        val domain = record.address.domain
+            ?: return if (state.accounts[record.address.userName]?.isOff == true) FriendCondition.PAUSED else FriendCondition.OPEN
         return when {
             record.newLock() != null -> FriendCondition.NEW_LOCK
             record.isPausedByPeer || !isAllowed(record.accountId, domain) -> FriendCondition.PAUSED
@@ -569,10 +590,6 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         receivedAt = receivedAt,
         newLock = if (kind == LetterKind.INVITE_USED) null else record(accountId, address)?.newLock(),
     )
-
-    private companion object {
-        const val PUBLIC_URL = "http://localhost:8480"
-    }
 }
 
 private fun invalidAddress(message: String): Nothing = fail(400, ApiErrorCode.INVALID_ADDRESS, message)

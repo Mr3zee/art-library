@@ -1,5 +1,7 @@
 package io.github.mr3zee.artlibrary.client
 
+import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
+import io.github.mr3zee.artlibrary.client.admin.HttpAccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.auth.HttpAuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
@@ -33,6 +35,7 @@ class GatewayClient(baseUrl: String, engine: HttpClientEngine? = null) : Gateway
     override val visits: VisitApi = HttpVisitApi(http)
     override val sharing: SharingApi = HttpSharingApi(http)
     override val federation: FederationAdminApi = HttpFederationAdminApi(http)
+    override val accounts: AccountAdminApi = HttpAccountAdminApi(http)
 
     override fun close() {
         http.close()

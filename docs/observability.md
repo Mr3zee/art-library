@@ -500,7 +500,7 @@ The app doesn't embed Grafana and doesn't draw charts over time. The compartment
 | State | Ready or not for each service, database, sources. Free disk space, with a warning at 80%. | `/ready` with a text, no route for it | New: `GET /admin/status` and a status call in each service |
 | Version | The running release, and a link to the release notes and to the source | None | A field in `GET /admin/status`. No check for updates by itself (Q11). |
 | Registration mode | Open, invite, or closed, and a change without a restart | Only `REGISTRATION_MODE`, read at the start | New: the mode in the `library` database, as for federation. The variable is for the first start. |
-| Accounts | User name, display name, role, day of registration, on or off | `AccountService.ListAccounts` in gRPC, without the day and the state. HTTP only as `GET /admin/federation/accounts`. | New: `GET /admin/accounts`, turn off, delete, one-time link for a new password (C2) |
+| Accounts | User name, display name, role, day of registration, on or off | `AccountAdministrationService` in `library`, and the routes under `/admin/accounts`: list, turn off, delete, one-time link for a new password | The web part |
 | Invites | Make one, see the number and the expiry of open ones, revoke one | `POST /auth/invites`. The database has only the hash. | New: list by the day of creation, and revoke |
 | Federation of an account | On or off | `ListAccountRules`, `SetAccountFederation`, `PUT /admin/federation/accounts/{accountId}` | F11 |
 | Federation mode and lists | Off, open, or allowlist. Block list and allowlist. | `InstanceSettingsService`, `/admin/federation/mode`, `/admin/federation/rules` | F11 |
@@ -513,6 +513,26 @@ The app doesn't embed Grafana and doesn't draw charts over time. The compartment
 
 New routes need the session of an administrator, as the existing ones do. Each service reports its own part, and the gateway puts
 them together. So no service reads the database of another one (T-009).
+
+### Actions on an account
+
+An administrator can turn an account off, delete it, and make a link for a new password (P-079).
+[Accounts of the instance](architecture.md#accounts-of-the-instance) has the rules.
+
+Each change writes one `INFO` line. The line doesn't name the account, its user, or the administrator (T-113):
+
+| Line | Service |
+|---|---|
+| `An administrator turned an account off.` | `library` |
+| `An administrator turned an account on.` | `library` |
+| `An administrator deleted an account.` | `library` |
+| `An administrator made a password link.` | `library` |
+| `An administrator canceled a password link.` | `library` |
+| `The deletion of an account is complete.` | `federation` |
+
+`federation` writes the warning `The deletion of an account isn't complete. The next run tries it again.` when another service isn't
+available. When this warning continues, look at the state of `library` and `catalog`. The list of the accounts shows the number of
+deletions that aren't complete.
 
 ### What it never shows
 
@@ -534,7 +554,6 @@ names it.
 
 These points are in [Questions for the hosted instance](cloud-questions.md):
 
-- What an administrator can do with an account (Q9).
 - If the app checks for updates (Q11).
 - If the hosted instance has a public status page (Q8).
 

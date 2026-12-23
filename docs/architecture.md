@@ -326,8 +326,66 @@ The tables don't repeat these errors:
 | `PUT /auth/profile` | Yes | `UpdateProfileRequest` | `Account` | |
 | `PUT /auth/password` | Yes | `ChangePasswordRequest` | 204 | 403 `WRONG_PASSWORD`, 429 `TOO_MANY_REQUESTS` |
 | `POST /auth/invites` | Yes | | 201 `Invite` | 403 `FORBIDDEN` |
+| `POST /auth/password-link` | No | `UsePasswordLinkRequest` | 204 | 404 `INVALID_PASSWORD_LINK`, 429 `TOO_MANY_REQUESTS` |
+| `DELETE /auth/password-letter` | Yes | | `Account` | |
 
 `TOO_MANY_REQUESTS` means that a limit of [attempts](#attempt-limits) is reached.
+
+`Account.passwordLinkUsedAt` is the letter in the room: somebody set the password with a link from an administrator at this time. It
+stays until `DELETE /auth/password-letter`. A person who signed in with the new password can also put the letter away.
+
+### Accounts of the instance
+
+An administrator can turn an account off, delete it, and make a one-time link for a new password (P-079). All these routes need the
+session of an administrator. Another account gets 403 `FORBIDDEN` with the same text for each route and each body. The types are in
+`api.admin`.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /admin/accounts` | | `ManagedAccountList` | |
+| `PUT /admin/accounts/{accountId}/state` | `SetAccountStateRequest` | `ManagedAccountList` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account) |
+| `DELETE /admin/accounts/{accountId}` | | `ManagedAccountList` | 404 `NOT_FOUND` (also when it is deleted already), 409 `CONFLICT` (the own account) |
+| `POST /admin/accounts/{accountId}/password-link` | | 201 `NewPasswordLink` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account, or the account is off) |
+| `DELETE /admin/accounts/{accountId}/password-link` | | `ManagedAccountList` | 404 `NOT_FOUND`, 409 `CONFLICT` (the own account) |
+
+No answer has the books or the friends of an account, or a number of them.
+
+**The own account:** these routes don't change it. So the administrator who makes a change always stays, and the instance always has an
+active administrator. The changes run one after the other, so two administrators can't turn each other off.
+
+**Off:**
+
+- The sessions end at once, also the ones in use. A sign-in gets the same answer as for a wrong password.
+- The friends see "not open at the moment", on this instance and on other ones. [What each action does](federation.md#what-each-action-does)
+  has the details.
+- The invites for the instance, the invite links for friends, and an open password link have no effect.
+- After "on", all of this works as before, except the ended sessions. Invites and links that didn't expire work again.
+
+**Deletion:**
+
+1. `library` deletes the account with its data in one transaction, and stores a row in `account_deletion`. From this moment, the account
+   is gone for the user, the friends, and the administrator.
+2. `federation` looks for these rows every 5 seconds. It ends the friendships and deletes its data of the account.
+3. `federation` asks `catalog` for the manual editions of the account, and `library` for the ones that another account has.
+4. `catalog` deletes the jobs, the other manual editions, and the uploaded covers that no edition uses.
+5. `library` deletes the row in `account_deletion`.
+
+- Each step has no effect when it runs again. So after a crash or an outage, the next run starts at step 2 again.
+  `ManagedAccountList.unfinishedDeletions` is the number of these rows.
+- `federation` does this work because it is the only service that calls both other ones.
+- `catalog` and `federation` keep the ID of the account for 1 day. It stops a call that started before the deletion.
+- No new account can have the user name, because the friends on other instances trust the old one. `library` keeps only its hash.
+- A manual edition that another account has stays, without its creator.
+
+**The link for a new password:**
+
+- `NewPasswordLink.link` is `<GATEWAY_PUBLIC_URL>/password#code=<code>`. The code has 256 random bits. `library` stores only its hash, so
+  no later answer can show the link again. The browser doesn't send the part after the `#` to a server.
+- It works one time in 24 hours. A new link replaces the open one.
+- Its use sets the new password, ends all sessions, and leaves the letter for the user. It starts no session.
+- A link that is unknown, used, replaced, canceled, or expired gets the same answer after the same work. The same applies when its
+  account is off or deleted.
+- An administrator can't make a link for the own account. The settings have the change of the own password.
 
 ### Source of a request
 
@@ -351,8 +409,8 @@ The gateway finds the source of each request, for the limits only:
 
 ### Attempt limits
 
-`library` counts the attempts, because it knows which ones fail. The gateway sends the source in the request. Sign-in, change of
-the password, and registration have separate counts.
+`library` counts the attempts, because it knows which ones fail. The gateway sends the source in the request. Registration and
+the use of a password link have own counts.
 
 | Limit | Sign-in and change of the password | Registration |
 |---|---|---|
@@ -362,6 +420,9 @@ the password, and registration have separate counts.
 | New accounts of one source | | 20 in 1 day |
 | All attempts of one source, also the successful ones | 30 in 1 minute | The same |
 | All attempts of the instance | 600 in 1 minute | The same |
+
+The use of a password link has the limits of the first column, with the hash of its code in place of the user name. It has no
+remembered sources.
 
 - An IPv6 network with 48 bits has 5 times the limit of a source.
 - `library` remembers the last 5 sources of each user name for 30 days after the last use: a registration, a sign-in, or the use of
@@ -390,7 +451,7 @@ second. An IPv6 network with 48 bits has 5 times as many. The answer is the same
 
 | Request | Counts |
 |---|---|
-| `GET /instance`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `GET /.well-known/art-library` | Yes |
+| `GET /instance`, `POST /auth/register`, `POST /auth/login`, `POST /auth/logout`, `POST /auth/password-link`, `GET /.well-known/art-library` | Yes |
 | A route with a session, and the cookie is wrong or its session ended | Yes. The check costs a transaction, so over the limit the gateway doesn't ask `library`. |
 | A route with a session, without a cookie | No. It costs nothing. |
 | A valid session | No |
@@ -773,9 +834,12 @@ Rules for the modules:
 
 | Table | Holds |
 |---|---|
-| `account` | User name, display name, password hash, role, revision of the library, time of creation, the four sharing switches, mark that the owner saved the switches, sharing counter |
+| `account` | User name, display name, password hash, role, revision of the library, time of creation, the four sharing switches, mark that the owner saved the switches, sharing counter, off or not, time of the last used password link until the user puts the letter away |
 | `session` | Session token hash, account, expiry |
-| `invite` | Invite code hash, expiry. A registration deletes the invite that it uses. |
+| `invite` | Invite code hash, expiry, administrator who made it. A registration deletes the invite that it uses. |
+| `password_link` | The open link for a new password of an account: hash of the code, expiry. The use deletes it. |
+| `account_deletion` | The deleted accounts whose data in the other services isn't gone yet: ID, user name |
+| `reserved_user_name` | The hashes of the user names of deleted accounts |
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
 | `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
@@ -802,6 +866,8 @@ Rules for the modules:
 | `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
 | `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
 | `cover_download` | The editions that wait for their cover in the background, failed attempts |
+| `cover_upload` | Cover, account that uploaded it. Two accounts can upload the same image. |
+| `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
 
 `federation` database:
 
@@ -820,7 +886,8 @@ Rules for the modules:
 | `friend_invite` | ID, account, the hash of the code with the address of its maker (absent after the use), last 4 characters of the code, times of the start, the use, and the expiry. A revoked link has no row. |
 | `inbox` | The requests and ends from other instances that the service answered and didn't handle yet |
 | `stranger_message` | The number of messages from domains without a friendship, for one registrable domain and one day. A row stays for 31 days. |
-| `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite and the key ID of its link, time of the first document without this key, sent one time or not, next try, failures, expiry |
+| `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite and the key ID of its link, time of the first document without this key, sent one time or not, next try, failures, expiry, user name of a deleted sender |
+| `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |
 
 - Two friends on this instance have two rows in `friendship` with the same friendship ID. One transaction changes both.
 - An account has at most one row for one address that isn't `ENDED`, and one more row for a request that waits next to it.

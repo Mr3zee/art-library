@@ -117,6 +117,7 @@ internal class MemoryVisitApi(
         val record = friends.records.find { it.accountId == accountId && it.id == friendId }
             ?.takeIf { it.state == FriendshipState.ACTIVE } ?: notFriends()
         val library = if (record.address.domain == null) {
+            if (friends.condition(record) == FriendCondition.PAUSED) paused()
             state.visibleLibrary(state.accounts.getValue(record.address.userName), friends)
         } else {
             readRemote(record)

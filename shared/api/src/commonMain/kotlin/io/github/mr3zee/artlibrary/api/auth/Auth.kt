@@ -21,6 +21,11 @@ data class Account(
     val userName: String,
     val displayName: String,
     val role: AccountRole = AccountRole.MEMBER,
+    /**
+     * Somebody set the password with a link from an administrator at this time, and the user didn't put the letter about it away. `null`
+     * without a letter.
+     */
+    val passwordLinkUsedAt: Instant? = null,
 )
 
 @Serializable
@@ -52,6 +57,12 @@ data class UpdateProfileRequest(val displayName: String)
 @Serializable
 data class ChangePasswordRequest(val currentPassword: String, val newPassword: String) {
     override fun toString(): String = "ChangePasswordRequest"
+}
+
+/** The body of `POST /api/v1/auth/password-link`. The [code] is from a [io.github.mr3zee.artlibrary.domain.PasswordLink]. */
+@Serializable
+data class UsePasswordLinkRequest(val code: String, val newPassword: String) {
+    override fun toString(): String = "UsePasswordLinkRequest"
 }
 
 /** The response of `POST /api/v1/auth/invites`. The [code] is valid for one registration. */

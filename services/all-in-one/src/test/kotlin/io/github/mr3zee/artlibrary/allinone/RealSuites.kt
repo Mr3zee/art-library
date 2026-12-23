@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.catalog.encode
 import io.github.mr3zee.artlibrary.catalog.stripes
 import io.github.mr3zee.artlibrary.client.GatewayApi
+import io.github.mr3zee.artlibrary.client.suite.AccountAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.AuthApiSuite
 import io.github.mr3zee.artlibrary.client.suite.BooksApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
@@ -84,6 +85,17 @@ class RealVisitApiTest : VisitApiSuite() {
 
     override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
     override fun run(test: suspend () -> Unit) = runBlocking { test() }
+
+    @AfterTest
+    fun stop() = stacks.close()
+}
+
+class RealAccountAdminApiTest : AccountAdminApiSuite() {
+    private val stacks = Stacks()
+
+    override fun newGateway(mode: RegistrationMode) = stacks.newClient(mode, clock)
+    override fun run(test: suspend () -> Unit) = runBlocking { test() }
+    override suspend fun finishDeletions(isDone: suspend () -> Boolean) = waitUntil(isDone)
 
     @AfterTest
     fun stop() = stacks.close()

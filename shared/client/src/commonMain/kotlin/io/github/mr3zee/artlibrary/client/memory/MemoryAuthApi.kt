@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
@@ -33,12 +34,12 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
             fail(403, ApiErrorCode.REGISTRATION_CLOSED, "This instance doesn't accept new accounts.")
         }
         if (mode == RegistrationMode.INVITE) {
-            val expiresAt = inviteCode?.let(state.invites::get)
-            if (expiresAt == null || expiresAt <= state.clock.now()) {
+            val invite = inviteCode?.let(state.invites::get)
+            if (invite == null || invite.createdBy.isOff || invite.expiresAt <= state.clock.now()) {
                 fail(404, ApiErrorCode.INVALID_INVITE, "The invite code isn't valid. Ask for a new code.")
             }
         }
-        if (userName in state.accounts) {
+        if (userName in state.accounts || userName in state.reservedNames) {
             conflict(ApiErrorCode.USER_NAME_TAKEN, "Another account has the user name $userName.")
         }
 
@@ -47,7 +48,7 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
     }
 
     override suspend fun login(request: LoginRequest): Account = call {
-        val account = state.accounts[request.userName]?.takeIf { it.password == request.password }
+        val account = state.accounts[request.userName]?.takeIf { it.password == request.password && !it.isOff }
             ?: fail(401, ApiErrorCode.INVALID_CREDENTIALS, "The user name or the password is wrong.")
         state.signedIn = account
         account.account
@@ -74,11 +75,30 @@ internal class MemoryAuthApi(private val state: MemoryState, private val call: M
     }
 
     override suspend fun createInvite(): Invite = call {
-        if (state.session().account.role != AccountRole.ADMINISTRATOR) {
+        val session = state.session()
+        if (session.account.role != AccountRole.ADMINISTRATOR) {
             fail(403, ApiErrorCode.FORBIDDEN, "Only an administrator can create an invite.")
         }
         val invite = Invite("INVITE${state.nextNumber()}", expiresAt = state.clock.now() + 7.days)
-        state.invites[invite.code] = invite.expiresAt
+        state.invites[invite.code] = StoredInvite(session, invite.expiresAt)
         invite
+    }
+
+    override suspend fun usePasswordLink(request: UsePasswordLinkRequest) = call {
+        val newPassword = validatePassword(request.newPassword).orBadRequest()
+        val now = state.clock.now()
+        val account = state.accounts.values.find { it.passwordLink?.first == request.code }
+            ?.takeIf { !it.isOff && now < checkNotNull(it.passwordLink).second }
+            ?: fail(404, ApiErrorCode.INVALID_PASSWORD_LINK, "This link isn't valid any more. Ask your administrator for a new one.")
+        account.passwordLink = null
+        account.password = newPassword
+        account.account = account.account.copy(passwordLinkUsedAt = now.withoutNanos())
+        if (state.signedIn == account) state.signedIn = null
+    }
+
+    override suspend fun removePasswordLetter(): Account = call {
+        val session = state.session()
+        session.account = session.account.copy(passwordLinkUsedAt = null)
+        session.account
     }
 }
