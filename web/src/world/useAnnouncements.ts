@@ -28,7 +28,7 @@ export function useAnnouncements(view: BookcaseView) {
 
   const held = view.heldItemId
   const heldText = view.isRefused
-    ? 'You have read this book, so it stays in the library.'
+    ? 'This book has a line on its card, so it stays in the library.'
     : held && view.hasTarget
       ? `${titleOf(view, held)} over ${placeOf(view, held) ?? ''}`
       : null

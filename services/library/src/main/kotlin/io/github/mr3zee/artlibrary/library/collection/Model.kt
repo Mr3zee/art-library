@@ -14,6 +14,7 @@ sealed interface Place {
 /**
  * @property reads the newest read is first
  * @property hidden no friend sees the item
+ * @property opinion always `null` for an item on the cart
  */
 data class Item(
     val id: Uuid,
@@ -24,7 +25,11 @@ data class Item(
     val reads: List<Read>,
     val addedAt: Instant,
     val hidden: Boolean,
+    val opinion: Opinion? = null,
 )
+
+/** The rating and the review of a book that the user didn't finish. At least one of them isn't `null`. */
+data class Opinion(val ratingQuarters: Int?, val review: String?)
 
 /** @property date `null` when the user doesn't know it */
 data class Read(val id: Uuid, val date: String?, val ratingQuarters: Int?, val review: String?)
@@ -65,3 +70,6 @@ sealed interface TargetPlace {
 data class Target(val place: TargetPlace, val index: Int)
 
 data class ReadValues(val date: String?, val ratingQuarters: Int?, val review: String?)
+
+/** Without a rating and a review, the item has no opinion. */
+data class OpinionValues(val ratingQuarters: Int?, val review: String?)

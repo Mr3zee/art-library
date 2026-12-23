@@ -13,6 +13,8 @@ import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.with
@@ -312,6 +314,47 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertEquals(read, item(item).status)
         assertError(404, ApiErrorCode.NOT_FOUND) { library.deleteRead(readId) }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.updateRead(readId, ReadRequest("2021")) }
+    }
+
+    @Test
+    fun setsAndDeletesTheOpinion() = test {
+        val item = add()
+        library.setStatus(item, StatusRef.BuiltIn(BuiltInStatus.DROPPED)).applied()
+        library.setOpinion(item, OpinionRequest(17, " Too slow.\n")).applied()
+        assertEquals(Opinion(17, "Too slow."), item(item).opinion)
+        assertEquals(StatusRef.BuiltIn(BuiltInStatus.DROPPED), item(item).status)
+
+        val readId = addRead(item, "2020", ratingQuarters = 36)
+        assertEquals(Opinion(17, "Too slow."), item(item).opinion)
+        library.setOpinion(item, OpinionRequest(40, " ")).applied()
+        assertEquals(Opinion(40), item(item).opinion)
+        assertEquals(listOf(BookRead(readId, "2020", 36)), item(item).reads)
+        library.setOpinion(item, OpinionRequest(review = " ")).applied()
+        assertNull(item(item).opinion)
+    }
+
+    @Test
+    fun opinionNeedsAShelf() = test {
+        val item = add(cart)
+        for (request in listOf(OpinionRequest(16), OpinionRequest())) {
+            assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { library.setOpinion(item, request) }
+        }
+        move(item, shelf(), index = 0)
+        library.setOpinion(item, OpinionRequest(16)).applied()
+        assertError(409, ApiErrorCode.ITEM_HAS_READS) { library.moveItem(item, ItemTarget(cart, 0)) }
+        library.setOpinion(item, OpinionRequest()).applied()
+        move(item, cart, index = 0)
+        assertEquals(listOf(item), client.cart)
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.setOpinion("x", OpinionRequest(16)) }
+    }
+
+    @Test
+    fun rejectsWrongOpinion() = test {
+        val item = add()
+        val wrong = listOf(-4, 0, 3, 41).map { OpinionRequest(it) } + OpinionRequest(review = "a".repeat(LibraryLimits.REVIEW_MAX_LENGTH + 1))
+        for (request in wrong) assertError(400, ApiErrorCode.BAD_REQUEST) { library.setOpinion(item, request) }
+        library.setOpinion(item, OpinionRequest(40, "ж".repeat(LibraryLimits.REVIEW_MAX_LENGTH))).applied()
+        assertEquals(LibraryLimits.REVIEW_MAX_LENGTH, item(item).opinion?.review?.length)
     }
 
     @Test

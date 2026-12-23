@@ -8,8 +8,8 @@ data class ShelfBook(
     val authors: List<String>,
     /** The date of the latest read, or `null` when the item has no read with a date. */
     val latestReadDate: PartialDate?,
-    /** The rating of the latest read, or `null` when this read has no rating. Don't use an older read. */
-    val latestRating: Rating?,
+    /** The result of the function [shelfRating]. */
+    val shelfRating: Rating?,
     val spineColor: RgbColor,
 )
 
@@ -32,8 +32,8 @@ enum class ShelfSort(private val comparator: Comparator<SortableBook>) {
     /** Latest read first. */
     DATE(compareBy(newestDateFirst) { it.book.latestReadDate }),
 
-    /** Highest rating of the latest read first. */
-    RATING(compareBy(nullsLast(reverseOrder())) { it.book.latestRating }),
+    /** Highest shelf rating first. */
+    RATING(compareBy(nullsLast(reverseOrder())) { it.book.shelfRating }),
 
     /** Hue of the spine from red to pink. Gray, black, and white spines are last, from dark to light. */
     COLOR(compareBy<SortableBook, Double?>(nullsLast()) { it.hue }.thenBy { if (it.hue == null) it.luminance else 0.0 }),

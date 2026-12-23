@@ -53,7 +53,7 @@ export function layOutSpine(book: BookView, tokens: Tokens): SpineLayout {
   const ornament = bands + (ORNAMENT_MM[book.ornament] ?? 6)
   const hasRibbon = book.ribbon && book.ribbon.status !== 'UNREAD'
   const top = Math.max(ornament, hasRibbon ? tokens['size.ribbon-drop'] + 5 : book.ribbon ? 13 : 11)
-  const label = book.reads[0]?.rating ? STICKER_MM + 3 : 0
+  const label = book.shelfRating ? STICKER_MM + 3 : 0
   const bottom = Math.max(ornament, label)
   const length = book.heightMm - top - bottom
   const common = { font, isUppercase, top, bottom }

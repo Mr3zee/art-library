@@ -15,7 +15,7 @@ export function createPaper(width: number, height: number, rect: readonly [numbe
   return geometry
 }
 
-const REFUSAL = 'You have read this book. It stays in the library.'
+const REFUSAL = 'This book has a line on its card. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
 /** The length of the pins between the sign and the upper rail of the cart. */
 const PIN = 7

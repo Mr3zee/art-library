@@ -78,6 +78,8 @@ internal object ItemTable : Table("item") {
     val format = enumerationByName<BookFormat>("format", 20).nullable()
     val addedAt = timestampWithTimeZone("added_at")
     val hidden = bool("hidden").databaseGenerated()
+    val opinionRatingQuarters = short("opinion_rating_quarters").nullable()
+    val opinionReview = text("opinion_review").nullable()
 }
 
 internal object ReadTable : Table("read") {

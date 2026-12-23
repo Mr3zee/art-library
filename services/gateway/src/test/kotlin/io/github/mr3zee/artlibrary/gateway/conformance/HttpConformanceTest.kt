@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayApi
@@ -153,10 +154,19 @@ class HttpConformanceTest {
             this.library.setStatus(added.itemId, StatusRef.BuiltIn(BuiltInStatus.READ))
         }
         sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.addRead(added.itemId, ReadRequest("2015")) }
+        sameError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { this.library.setOpinion(added.itemId, OpinionRequest(16)) }
         same { this.library.moveItem(added.itemId, ItemTarget(ItemPlace.OnShelf(shelf), 1)) }
         sameError(409, ApiErrorCode.ITEM_HAS_READS) { this.library.moveItem(withReads, ItemTarget(ItemPlace.Cart, 0)) }
         for (status in BuiltInStatus.entries) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
         for (format in BookFormat.entries + null) same { this.library.setFormat(added.itemId, format) }
+
+        same { this.library.setOpinion(added.itemId, OpinionRequest(35, " Line 1\nLine 2 ✓ ")) }
+        sameError(409, ApiErrorCode.ITEM_HAS_READS) { this.library.moveItem(added.itemId, ItemTarget(ItemPlace.Cart, 0)) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest(review = "Text")) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest(4, " ")) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest()) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest(16)) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.setOpinion("a/b", OpinionRequest(16)) }
 
         val read = same { this.library.addRead(added.itemId, ReadRequest("2015-03", 35, " Line 1\nLine 2 ✓ ")) }
         same { this.library.addRead(added.itemId, ReadRequest("2016")) }
