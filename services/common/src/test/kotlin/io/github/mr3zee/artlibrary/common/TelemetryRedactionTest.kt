@@ -86,6 +86,16 @@ class TelemetryRedactionTest {
     }
 
     @Test
+    fun exportOfLogsUsesTheList() {
+        TelemetryRecorder("test").use { recorder ->
+            recorder.telemetry.logsBridge.get("some.library").logRecordBuilder().setBody(SECRET).emit()
+            val logs = recorder.exported("logs")
+            assertContains(logs, "some.library")
+            assertFalse(SECRET in logs, logs)
+        }
+    }
+
+    @Test
     fun metricsHaveOnlyKnownLabelsAndNoExemplars() {
         TelemetryRecorder("test").use { recorder ->
             val span = recorder.telemetry.getTracer("t").spanBuilder("s").startSpan()

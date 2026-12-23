@@ -9,12 +9,16 @@ import io.ktor.client.request.post
 import io.ktor.client.request.setBody
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.ContentType
+import io.ktor.client.request.request
+import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.contentType
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.request.receive
 import io.ktor.server.response.respond
 import io.ktor.server.routing.get
+import io.ktor.server.routing.method
+import io.ktor.server.routing.route
 import io.ktor.server.routing.post
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -96,6 +100,16 @@ class ApiErrorsTest {
             warnings.map { it.formattedMessage },
         )
         assertEquals(listOf("cause", "cause"), warnings.map { it.throwableProxy.cause.message })
+    }
+
+    @Test
+    fun logHasNoUnknownMethod() {
+        val events = loggedEvents {
+            testGateway(extraRoutes = { route("/any") { method(HttpMethod("CANARY")) { handle { error("bug") } } } }) {
+                client.request("/any") { method = HttpMethod("CANARY") }
+            }
+        }
+        assertEquals(listOf("Another method /any failed"), events.filter { it.level == Level.ERROR }.map { it.formattedMessage })
     }
 
     @Test
