@@ -24,7 +24,7 @@ federation ──gRPC──▶ library, catalog
 | `federation` | Friendships, blocks, invite links, the rules for other instances | gRPC (T-001) |
 
 `federation` is the only service that other instances will call (T-017). It has two ports (T-087). Port 8484 doesn't exist until
-F8, and the gateway doesn't call port 8483 until F6:
+F8:
 
 | Port | Contract | Callers |
 |---|---|---|
@@ -135,8 +135,13 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Catalog to the sources, all requests of one call together | 8 seconds |
 
 When a request has no time left, the gateway starts no more calls and returns 504. So the gateway starts no
-change after the browser stopped waiting. For the download of a cover, the limit of 10 seconds applies to each
-message of the stream.
+change after the browser stopped waiting. These calls return a stream:
+
+| Stream | The limit applies to |
+|---|---|
+| Own cover | Each message: 10 seconds |
+| Cover of a friend | The first message: 17 seconds after the start of the request. Each other message: 17 seconds. |
+| Library of a friend | The complete stream, with the second read after a change: 32 seconds after the start of the request |
 
 When a service isn't available, each call to it fails fast and also starts a new connection. So the first call after the
 service is back can still fail, and the next calls work.
@@ -314,8 +319,7 @@ All these routes need a session.
 
 ### Friends and visits
 
-All these routes need a session. The types are in `api.friends`. [Friends and federation](federation.md) has the rules. The
-routes exist in the contract only, until F6.
+All these routes need a session. The types are in `api.friends`. [Friends and federation](federation.md) has the rules.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
@@ -341,10 +345,12 @@ routes exist in the contract only, until F6.
   request. `SentRequest` has no field for a reason. Each error comes from the data or the rules of the own side.
 - `{id}` in `PUT /friends/{id}/lock` is the ID of a friend or of a sent request.
 - The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
-- `VisitResponse.library` is absent when `version` is the current one. `GET /friends/{friendId}/library` returns
+- `VisitResponse.library` is absent when `version` is the current one. A `version` that the gateway can't read is an unknown
+  version, not an error. `GET /friends/{friendId}/library` returns
   `Cache-Control: no-store`.
 - For a visit, the gateway holds the answer of `federation` until the stream ends with OK. `closed` can come after the header.
   Then the gateway discards everything before it.
+- When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
 - A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
 - An item without an edition in the catalog is absent from a visit. The own library shows a placeholder for it.
 - An accepted request keeps its ID: the ID of a sent request or of a letter becomes the ID of the friend.
@@ -360,13 +366,20 @@ routes exist in the contract only, until F6.
 | `closed` with `INCOMPATIBLE` | 409 `FRIEND_INCOMPATIBLE` |
 | `closed` with `TOO_LARGE` | 409 `FRIEND_LIBRARY_TOO_LARGE` |
 | `closed` with `OFFLINE` or an unknown reason | 503 `FRIEND_OFFLINE` |
-| `closed` with `CHANGED` | One more call. After a second one, or without time for it: 503 `FRIEND_OFFLINE`. |
+| `closed` with `CHANGED` | One more call. After a second one, or when the time ends during the second call: 503 `FRIEND_OFFLINE`. |
 | The status `UNAVAILABLE` for the library | 503 `SERVICE_UNAVAILABLE` |
 | `SendRequest`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS`. The gateway checks the form of the invite before the call: 400 `BAD_REQUEST`. |
+| `AddBlock`: `INVALID_ARGUMENT` | 400 `INVALID_ADDRESS` |
 | `SendRequest`: `FAILED_PRECONDITION` | 409 `ADDRESS_BLOCKED` |
 | `SendRequest`, `CancelRequest`: `ALREADY_EXISTS` | 409 `ALREADY_FRIENDS` |
 | `SendRequest`, `AcceptLetter`: `PERMISSION_DENIED` | 403 `FEDERATION_NOT_ALLOWED` |
 | `SendRequest`, `AcceptLetter`, `ConfirmNewLock`: `ABORTED` | 409 `LOCK_CHANGED` |
+| `ReadFriendCover`: `FAILED_PRECONDITION` | 409 `FRIEND_PAUSED` |
+| `ReadFriendCover`: `UNAVAILABLE`, also when `federation` itself isn't available | 503 `FRIEND_OFFLINE` |
+| `ReadFriendCover`: `ABORTED` after the header | The gateway breaks the answer, so the browser keeps no incomplete image. |
+
+The logs and the traces of the gateway have no path with the ID of a friend. The path of each route under `/friends/` is
+`/api/v1/friends/...` there (P-049).
 
 ### Federation settings
 
@@ -387,8 +400,9 @@ All these routes need the session of an administrator. Another account gets 403 
 
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 
-`GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON, or 404
-when federation is off or the instance has no account.
+`GET /.well-known/art-library` is outside `/api/v1` and needs no session. It returns the instance document as JSON. When
+federation is off or the instance has no account, it returns 404 without the reason. When `federation` isn't available, it
+returns 503.
 
 ### Health routes
 
