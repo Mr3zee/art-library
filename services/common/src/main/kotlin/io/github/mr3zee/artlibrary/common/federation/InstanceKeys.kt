@@ -25,11 +25,16 @@ class InstancePublicKey private constructor(private val encoded: ByteArray, priv
     /** The first 26 characters of the lowercase base32 text of the SHA-256 hash of the key. */
     val id: String = base32(sha256(encoded)).take(KEY_ID_LENGTH)
 
+    /** The JDK needs more time to read this key. See [prepare]. */
+    internal val isSlow: Boolean = Ed25519Group.needsSecondRoot(encoded)
+
     fun toByteArray(): ByteArray = encoded.copyOf()
 
+    /** The first step of [verify]: the JDK reads the point of the key. Only the time of this step depends on the key. */
+    internal fun prepare(): Signature = Signature.getInstance(ALGORITHM, PROVIDER).also { it.initVerify(key) }
+
     internal fun verify(text: ByteArray, signature: ByteArray): Boolean = try {
-        Signature.getInstance(ALGORITHM, PROVIDER).run {
-            initVerify(key)
+        prepare().run {
             update(text)
             verify(signature)
         }

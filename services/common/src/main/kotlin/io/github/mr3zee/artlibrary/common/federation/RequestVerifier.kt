@@ -41,6 +41,8 @@ internal sealed interface Verification {
  * the only way to accept a request, so no code can forget one of the checks.
  *
  * The work is the same for a known and an unknown key. For an unknown one, it checks the signature with a key that nobody has.
+ * The JDK reads half of all keys about 10 microseconds slower than the others. So each check also reads a key of the other
+ * half. Otherwise the time shows if the key of a domain, which is public, is in use.
  */
 internal class RequestVerifier(
     private val ownDomain: FederationDomain,
@@ -48,7 +50,11 @@ internal class RequestVerifier(
     private val clock: FederationClock,
     private val nonces: NonceStore = NonceStore(clock),
 ) {
-    private val dummyKey = InstanceKey.generate().publicKey
+    private val fastDummyKey = dummyKey(isSlow = false)
+    private val slowDummyKey = dummyKey(isSlow = true)
+
+    private fun dummyKey(isSlow: Boolean): InstancePublicKey =
+        generateSequence { InstanceKey.generate().publicKey }.first { it.isSlow == isSlow }
 
     /** @param path the path of the call, with `/` at the start */
     fun verify(path: String, headers: Metadata, message: ByteArray): Verification {
@@ -70,7 +76,9 @@ internal class RequestVerifier(
             failure = e
             null
         }
-        val isSigned = signature.isSignedBy(key ?: dummyKey, path, message)
+        val checkedKey = key ?: fastDummyKey
+        (if (checkedKey.isSlow) fastDummyKey else slowDummyKey).prepare()
+        val isSigned = signature.isSignedBy(checkedKey, path, message)
         if (key == null || !isSigned) {
             return Verification.Unproven(CheckStep.SIGNATURE, domain, isKeyMissing = key == null, failure)
         }
