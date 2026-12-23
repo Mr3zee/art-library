@@ -43,7 +43,8 @@ data class OpenBookState(
  * The book that the user pulled out of the shelf: its library card, its ribbon, and its format.
  *
  * An unfinished line of the card stays when the user puts the book back, and it is there again when the user pulls the
- * book out. A new line that has only its first date goes away, because it would open later with an old date. The lines and the work that saves them are in [Drafts], so they don't depend on this view model.
+ * book out. A new line that has only its first date goes away then, because this date can be old. The lines and the work
+ * that saves them are in [Drafts], so they don't depend on this view model.
  *
  * @param dateOrder the order of the locale of the user, for a date such as `3/4/2015`
  * @param shape the bookcase that the book comes from. The book has the same size in the hand and on its board.
@@ -65,14 +66,12 @@ class OpenBookViewModel(
     }
 
     fun pullOut(itemId: String) {
-        this.itemId?.let(::forgetUntouchedLine)
         forgetUntouchedLine(itemId)
         this.itemId = itemId
         show(problem = null)
     }
 
     fun putBack() {
-        itemId?.let(::forgetUntouchedLine)
         itemId = null
         drafts.status = drafts.status?.takeIf { it.isSaving || it.attempt != null }
         show(problem = null)
