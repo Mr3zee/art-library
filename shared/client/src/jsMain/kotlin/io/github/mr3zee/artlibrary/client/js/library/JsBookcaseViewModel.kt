@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
 import io.github.mr3zee.artlibrary.client.js.toViewSource
+import io.github.mr3zee.artlibrary.client.library.BookLocation
 import io.github.mr3zee.artlibrary.client.library.BookRow
 import io.github.mr3zee.artlibrary.client.library.BookcaseShape
 import io.github.mr3zee.artlibrary.client.library.BookcaseState
@@ -101,6 +102,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
  * @property isRefused the cart doesn't take the held book, because the book has reads
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
  * @property isDusterInHand the user took the duster from the hook
+ * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
  * @property dustedShelfId the shelf that the duster is over, or `null`
  */
 @JsExport
@@ -115,6 +117,7 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val isDusterInHand: Boolean = state.duster != Duster.OnHook
     val dustedShelfId: String? = (state.duster as? Duster.OverShelf)?.shelfId
     val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
+    val lastPlaced: BookLocationView? = state.lastPlaced?.let(::BookLocationView)
     val notice: NoticeView? = state.notice?.let(::NoticeView)
 }
 
@@ -151,6 +154,21 @@ class PlacedBookView internal constructor(placed: PlacedBook, val book: BookView
     val board: Int = placed.slot.board
     val offsetMm: Double = placed.slot.offsetMm
     val leanDegrees: Double = placed.slot.leanDegrees
+}
+
+/**
+ * @property rowId the ID of the shelf, or [getCartRowId]
+ * @property board the number of the board in the row, from 0 at the top
+ * @property index the position in [RowView.books]
+ * @property number is different for each time that the user puts a book somewhere
+ */
+@JsExport
+class BookLocationView internal constructor(location: BookLocation) {
+    val itemId: String = location.itemId
+    val rowId: String = (location.place as? ItemPlace.OnShelf)?.shelfId ?: CART_ROW_ID
+    val board: Int = location.board
+    val index: Int = location.index
+    val number: Int = location.number
 }
 
 /**

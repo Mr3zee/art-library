@@ -2,21 +2,27 @@
 
 package io.github.mr3zee.artlibrary.client.js.library
 
+import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.js.JsGateway
 import io.github.mr3zee.artlibrary.client.js.JsViewModel
+import io.github.mr3zee.artlibrary.client.js.ProblemView
 import io.github.mr3zee.artlibrary.client.js.toViewSource
+import io.github.mr3zee.artlibrary.client.library.BookFace
 import io.github.mr3zee.artlibrary.client.library.OpenBookState
 import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
+import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 
 @JsExport
 @JsName("createOpenBookViewModel")
 fun createJsOpenBookViewModel(gateway: JsGateway): JsOpenBookViewModel =
-    JsOpenBookViewModel(OpenBookViewModel(gateway.library))
+    JsOpenBookViewModel(OpenBookViewModel(gateway.library, gateway.session.undo, gateway.session.drafts))
 
+/** See `OpenBookViewModel` in `shared/client` for the rules of the actions. */
 @JsExport
 @JsName("OpenBookViewModel")
 class JsOpenBookViewModel internal constructor(private val model: OpenBookViewModel) :
-    JsViewModel<OpenBookView>(model.toViewSource(::OpenBookView)) {
+    JsViewModel<OpenBookView>(model.toViewSource(BookViewCache().let { books -> { OpenBookView(it, books.view(it.book)) } })) {
     fun pullOut(itemId: String) {
         model.pullOut(itemId)
     }
@@ -24,10 +30,113 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
     fun putBack() {
         model.putBack()
     }
+
+    fun dismissProblem() {
+        model.dismissProblem()
+    }
+
+    fun writeEntry(date: String = "") {
+        model.writeEntry(date)
+    }
+
+    fun editEntry(readId: String) {
+        model.editEntry(readId)
+    }
+
+    fun typeDate(text: String) {
+        model.typeDate(text)
+    }
+
+    fun finishDate() {
+        model.finishDate()
+    }
+
+    fun stampRating(rating: Int?) {
+        model.stampRating(rating)
+    }
+
+    fun typeReview(text: String) {
+        model.typeReview(text)
+    }
+
+    fun cancelEntry() {
+        model.cancelEntry()
+    }
+
+    fun saveEntry() {
+        model.saveEntry()
+    }
+
+    fun removeEntry(readId: String) {
+        model.removeEntry(readId)
+    }
+
+    /** @param status `UNREAD`, `READING`, `READ`, `POSTPONED`, or `DROPPED` */
+    fun setStatus(status: String) {
+        model.setStatus(StatusRef.BuiltIn(BuiltInStatus.valueOf(status)))
+    }
+
+    fun setCustomStatus(statusId: String) {
+        model.setStatus(StatusRef.Custom(statusId))
+    }
+
+    /** @param format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null` */
+    fun setFormat(format: String?) {
+        model.setFormat(format?.let(BookFormat::valueOf))
+    }
+
+    fun writeStatus() {
+        model.writeStatus()
+    }
+
+    fun editStatus(statusId: String) {
+        model.editStatus(statusId)
+    }
+
+    fun typeStatusName(text: String) {
+        model.typeStatusName(text)
+    }
+
+    fun chooseStatusColor(color: String) {
+        model.chooseStatusColor(color)
+    }
+
+    fun cancelStatus() {
+        model.cancelStatus()
+    }
+
+    fun saveStatus() {
+        model.saveStatus()
+    }
+
+    /** @param replacement the name of the built-in status for the books that have the removed one */
+    fun removeStatus(statusId: String, replacement: String = BuiltInStatus.UNREAD.name) {
+        model.removeStatus(statusId, BuiltInStatus.valueOf(replacement))
+    }
 }
 
-/** @property book the book that the user pulled out, or `null` */
+/**
+ * See `OpenBookState` in `shared/client`.
+ *
+ * @property book the book that the user pulled out, or `null`. The object stays the same while the user types.
+ */
 @JsExport
-class OpenBookView internal constructor(state: OpenBookState) {
-    val book: BookView? = state.book?.let(::BookView)
+class OpenBookView internal constructor(state: OpenBookState, val book: BookView?) {
+    val entry: EntryView? = state.entry?.let(::EntryView)
+    val statuses: Array<StatusOptionView> = state.statuses.options.map(::StatusOptionView).toTypedArray()
+    val statusLimitReason: String? = state.statuses.limitReason
+    val statusDraft: StatusDraftView? = state.statuses.draft?.let(::StatusDraftView)
+    val shelfOnlyReason: String? = state.shelfOnlyReason
+    val problem: ProblemView? = state.problem?.let(::ProblemView)
+}
+
+/** Returns the same object for an equal book, so React doesn't open the book again after each change of the state. */
+internal class BookViewCache {
+    private var last: BookView? = null
+
+    fun view(face: BookFace?): BookView? {
+        val view = if (face == null) null else last?.takeIf { it.face == face } ?: BookView(face)
+        last = view
+        return view
+    }
 }

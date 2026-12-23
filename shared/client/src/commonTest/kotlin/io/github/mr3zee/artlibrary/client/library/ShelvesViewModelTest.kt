@@ -1,0 +1,301 @@
+package io.github.mr3zee.artlibrary.client.library
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.client.Drafts
+import io.github.mr3zee.artlibrary.client.FaultyGateway
+import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.ProblemKind
+import io.github.mr3zee.artlibrary.client.apiError
+import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
+import io.github.mr3zee.artlibrary.client.noConnection
+import io.github.mr3zee.artlibrary.client.unreadable
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ShelvesViewModelTest {
+    private val server = InMemoryGateway()
+    private val api = FaultyGateway(server)
+
+    private inner class Room(
+        scope: TestScope,
+        val store: LibraryStore = LibraryStore(api.library),
+        drafts: Drafts? = null,
+    ) {
+        private val dispatcher = UnconfinedTestDispatcher(scope.testScheduler)
+        val drafts = drafts ?: Drafts(dispatcher)
+        val undo = UndoStore(store, dispatcher)
+        val model = ShelvesViewModel(store, undo, this.drafts, dispatcher).apply { subscribe {} }
+        val state get() = model.state.value
+        val names get() = state.labels.map { it.name }
+        fun id(index: Int) = state.labels[index].shelfId
+    }
+
+    private suspend fun TestScope.room() = Room(this).apply { store.load() }
+
+    private suspend fun shelves() = server.library.getLibrary().shelves
+
+    private suspend fun savedNames() = shelves().map { it.name }
+
+    @Test
+    fun showsTheLabels() = runTest {
+        val room = room()
+        assertEquals(listOf("Other worlds", "Classics", "Ideas"), room.names)
+        assertEquals(listOf(12, 14, 8), room.state.labels.map { it.bookCount })
+        assertTrue(room.state.labels.all { it.needsTarget && it.keepReason == null })
+    }
+
+    @Test
+    fun renamesAShelf() = runTest {
+        val room = room()
+        room.model.editLabel(room.id(1))
+        assertEquals("Classics", room.state.draft?.text)
+        room.model.typeLabel(" Old books ")
+        val gate = api.stop("renameShelf")
+        room.model.commitLabel()
+        assertEquals("Old books", room.names[1])
+        // The label loses the focus after Enter.
+        room.model.commitLabel()
+        room.model.cancelLabel()
+        room.model.typeLabel("x")
+        room.model.editLabel(room.id(0))
+        gate.complete(Unit)
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+        assertEquals("Old books", savedNames()[1])
+        assertEquals(1, api.count("renameShelf"))
+    }
+
+    @Test
+    fun cancelsAndIgnoresAnUnchangedName() = runTest {
+        val room = room()
+        room.model.editLabel(room.id(0))
+        room.model.typeLabel("New")
+        room.model.cancelLabel()
+        room.model.commitLabel()
+        room.model.editLabel(room.id(0))
+        room.model.typeLabel("Other worlds ")
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+        room.model.editLabel("unknown")
+        assertNull(room.state.draft)
+        assertEquals(0, api.count("renameShelf"))
+    }
+
+    @Test
+    fun checksTheName() = runTest {
+        val room = room()
+        room.model.editLabel(room.id(0))
+        room.model.typeLabel(" ")
+        assertNull(room.state.draft?.problem)
+        room.model.commitLabel()
+        assertNotNull(room.state.draft?.problem)
+        room.model.typeLabel("a".repeat(61))
+        assertNotNull(room.state.draft?.problem)
+        room.model.typeLabel("a".repeat(60))
+        assertNull(room.state.draft?.problem)
+    }
+
+    @Test
+    fun createsAShelfAtAPosition() = runTest {
+        val room = room()
+        room.model.addShelf(1)
+        assertEquals(LabelDraft(shelfId = null, index = 1, text = ""), room.state.draft)
+        room.model.typeLabel("New")
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+        assertEquals(listOf("Other worlds", "New", "Classics", "Ideas"), savedNames())
+        assertEquals(savedNames(), room.names)
+        room.model.addShelf()
+        assertEquals(4, room.state.draft?.index)
+        room.model.addShelf(-1)
+        assertEquals(0, room.state.draft?.index)
+    }
+
+    @Test
+    fun keepsTheTextAfterAFailure() = runTest {
+        val room = room()
+        room.model.addShelf()
+        room.model.typeLabel("New")
+        api.reject("createShelf", apiError(400, ApiErrorCode.BAD_REQUEST))
+        room.model.commitLabel()
+        assertEquals("New", room.state.draft?.text)
+        assertNotNull(room.state.draft?.problem)
+        api.reject("createShelf", noConnection)
+        room.model.commitLabel()
+        assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+        api.lose("createShelf", unreadable)
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+        assertNull(room.state.problem)
+        assertEquals(1, savedNames().count { it == "New" })
+
+        room.model.editLabel(room.id(0))
+        room.model.typeLabel("Renamed")
+        api.reject("renameShelf", noConnection)
+        room.model.commitLabel()
+        assertEquals("Other worlds", room.names[0])
+        assertEquals("Renamed", room.state.draft?.text)
+    }
+
+    @Test
+    fun aShelfThatAnotherDeviceRemovedHasNoLabel() = runTest {
+        val room = room()
+        room.model.editLabel(room.id(0))
+        room.model.typeLabel("New")
+        server.library.deleteShelf(room.id(0), room.id(1))
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+        assertEquals(Messages.CHANGED_ELSEWHERE, room.state.problem?.text)
+        assertEquals(listOf("Classics", "Ideas"), room.names)
+        room.model.dismissProblem()
+        assertNull(room.state.problem)
+    }
+
+    @Test
+    fun movesAShelf() = runTest {
+        val room = room()
+        val gate = api.stop("moveShelf")
+        room.model.moveShelf(room.id(0), 1)
+        assertEquals(listOf("Classics", "Other worlds", "Ideas"), room.names)
+        gate.complete(Unit)
+        assertEquals(room.names, savedNames())
+        room.model.moveShelf(room.id(0), 0)
+        room.model.moveShelf(room.id(2), 99)
+        assertNull(room.state.problem)
+        room.model.moveShelf("unknown", 0)
+        assertNotNull(room.state.problem)
+        assertEquals(1, api.count("moveShelf"))
+        api.lose("moveShelf")
+        room.model.moveShelf(room.id(2), -1)
+        assertEquals(listOf("Ideas", "Classics", "Other worlds"), savedNames())
+        assertEquals(savedNames(), room.names)
+        assertNull(room.state.problem)
+        api.reject("moveShelf", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        room.model.moveShelf(room.id(0), 2)
+        assertEquals(savedNames(), room.names)
+        assertNotNull(room.state.problem)
+    }
+
+    @Test
+    fun removesAShelfWithBooks() = runTest {
+        val room = room()
+        val (first, second) = shelves()
+        room.model.removeShelf(first.id)
+        assertEquals(Messages.CHOOSE_SHELF_FOR_BOOKS, room.state.problem?.text)
+        room.model.removeShelf(first.id, first.id)
+        assertEquals(Messages.CHOOSE_SHELF_FOR_BOOKS, room.state.problem?.text)
+        room.model.removeShelf(first.id, second.id)
+        assertNull(room.state.problem)
+        assertEquals(listOf("Classics", "Ideas"), room.names)
+        assertEquals(26, room.state.labels[0].bookCount)
+        room.undo.undo()
+        assertEquals(3, room.names.size)
+        room.model.removeShelf(first.id, second.id)
+        room.undo.finish()
+        assertEquals(second.itemIds + first.itemIds, shelves()[0].itemIds)
+        assertEquals(1, api.count("getLibrary"))
+        assertEquals(shelves(), room.store.state.value.library?.shelves)
+    }
+
+    @Test
+    fun theLastShelfStays() = runTest {
+        val room = room()
+        server.library.createShelf("Empty", 3)
+        room.store.refresh()
+        room.model.removeShelf(room.id(3))
+        room.model.removeShelf(room.id(2), room.id(0))
+        room.model.removeShelf(room.id(1), room.id(0))
+        assertEquals(Messages.LAST_SHELF, room.state.labels.single().keepReason)
+        room.undo.finish()
+        room.model.removeShelf(room.id(0))
+        assertEquals(Messages.LAST_SHELF, room.state.problem?.text)
+        assertEquals(3, api.count("deleteShelf"))
+        assertEquals(34, shelves().single().itemIds.size)
+    }
+
+    /** A book that another device put on the shelf makes the removal illegal. */
+    @Test
+    fun aRemovalOfAShelfThatIsNotEmptyAnyMore() = runTest {
+        val emptyId = server.library.createShelf("Empty", 0).shelfId
+        val room = room()
+        room.model.removeShelf(emptyId)
+        val target = ItemTarget(
+            ItemPlace.OnShelf(emptyId), 0,
+        )
+        server.library.moveItem(shelves()[1].itemIds[0], target)
+        room.undo.finish()
+        assertEquals("Empty", room.names[0])
+        assertEquals(Messages.CHANGED_ELSEWHERE, room.undo.state.value.problem?.text)
+    }
+
+    @Test
+    fun aRetryNeverCreatesASecondShelf() = runTest {
+        val room = room()
+        fun lose(name: String) {
+            room.model.addShelf()
+            room.model.typeLabel(name)
+            api.lose("createShelf")
+            api.reject("getLibrary", noConnection)
+            room.model.commitLabel()
+            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+        }
+        lose("One")
+        api.reject("getLibrary", noConnection)
+        room.model.commitLabel()
+        assertEquals(1, api.count("createShelf"))
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+
+        lose("Two")
+        room.store.refresh()
+        assertNull(room.state.draft)
+        assertNull(room.state.problem)
+
+        lose("Three")
+        room.model.typeLabel("Four")
+        room.model.commitLabel()
+        assertNull(room.state.draft)
+        assertEquals(listOf("Other worlds", "Classics", "Ideas", "One", "Two", "Four"), savedNames())
+        assertEquals(savedNames(), room.names)
+        assertEquals(3, api.count("createShelf"))
+    }
+
+    @Test
+    fun aShelfIsCreatedWithoutItsViewModel() = runTest {
+        val room = room()
+        room.model.addShelf()
+        room.model.typeLabel("New")
+        val gate = api.stop("createShelf")
+        room.model.commitLabel()
+        room.model.close()
+        val next = Room(this, room.store, room.drafts)
+        assertTrue(next.state.draft!!.isSaving)
+        gate.complete(Unit)
+        assertNull(next.state.draft)
+        assertEquals(1, savedNames().count { it == "New" })
+        assertEquals(1, api.count("createShelf"))
+    }
+
+    @Test
+    fun anIgnoredActionHasAReason() = runTest {
+        val room = room()
+        val actions = listOf<ShelvesViewModel.() -> Unit>(
+            { editLabel("unknown") }, { typeLabel("x") }, { removeShelf("unknown") }, { moveShelf("unknown", 0) },
+        )
+        for (action in actions) {
+            room.model.dismissProblem()
+            room.model.action()
+            assertNotNull(room.state.problem)
+        }
+    }
+}
