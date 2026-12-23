@@ -65,9 +65,11 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
   const isListRunning = list?.isRunning === true
   const placedNumber = lastPlaced?.number ?? 0
   const [last, setLast] = useState({ isPlacing, placedNumber, isListRunning })
+  /** The answer is new. This render still has the old state of the card. */
+  const isJustPlaced = last.placedNumber !== placedNumber
   if (last.isPlacing !== isPlacing || last.placedNumber !== placedNumber || last.isListRunning !== isListRunning) {
     setLast({ isPlacing, placedNumber, isListRunning })
-    if (last.placedNumber !== placedNumber) {
+    if (isJustPlaced) {
       setIsOpen(false)
       setKind('find')
     } else if (last.isPlacing && !isPlacing) setIsInUse(false)
@@ -156,6 +158,8 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     setKind(hasList && index === listDrawer ? 'list' : chosenKind === 'list' && (hasList || !catalog.listText) ? 'find' : manual && chosenKind === 'find' && !catalog.text ? 'hand' : chosenKind)
     engine?.revealDrawer(index)
   }
+  // The card is in the drawer while the server puts its book into the library. After a failure it comes back.
+  const isCardOut = isOpen && !isPlacing
   const { toggle, onCardGone } = useLatest({
     toggle: (index: number) => {
       if (isOpen && drawer === index) close()
@@ -165,9 +169,10 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
       } else open(index)
     },
     onCardGone: () => {
-      if (isOpen) return
+      // The server can answer later than the card is in the drawer. The book waits for the card and not for the answer.
+      if (isCardOut) return
       setIsCardThere(false)
-      if (nextDrawer !== null) open(nextDrawer)
+      if (!isOpen && nextDrawer !== null) open(nextDrawer)
     },
   })
 
@@ -182,9 +187,7 @@ export function useCatalog({ engine, view, catalog, model, undo, undoModel }: So
     windowMillis: UNDO_MS,
   } : null
   const kind: CardKind = chosenKind === 'hand' && (!manual || inHand) ? 'find' : chosenKind
-  // The card is in the drawer while the server puts its book into the library. After a failure it comes back.
-  const isCardOut = isOpen && !isPlacing
-  if (isCardOut && !isCardThere) setIsCardThere(true)
+  if (isCardOut && !isCardThere && !isJustPlaced) setIsCardThere(true)
   const isDrawerOpen = isOpen || isCardThere || isPlacing || isInUse
   const openDrawers = [...new Set([...(isDrawerOpen ? [drawer] : []), ...(isListRunning || (isInUse && ended) ? [listDrawer] : [])])]
   /** Puts the card away. @param isKey the focus of the keyboard goes back to the drawer */
