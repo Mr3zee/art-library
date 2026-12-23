@@ -140,8 +140,11 @@ class TelemetryPrivacyTest {
         val friend = kim.send("POST", "/api/v1/friends/requests", """{"address":"canaryann","invite":{"code":"$code"}}""")
             .also(::mark).text("friends", "0", "id")
         val room = kim.send("GET", "/api/v1/friends/$friend/library").also(::mark)
-        val version = checkNotNull(room).jsonObject.getValue("library").jsonObject["version"]?.jsonPrimitive?.content ?: "AAECAwQFBgcICQoLDA0ODw"
+        val version = room.text("version")
         kim.send("GET", "/api/v1/friends/$friend/library?version=$version")
+        val page = "Q2FuYXJ5cGFnZQ"
+        secrets += "page of a visit" to page
+        kim.send("GET", "/api/v1/friends/$friend/library?page=$page", expected = 409..409)
         kim.send("GET", "/api/v1/friends/$friend/items/$item/cover?size=small", expected = 200..404)
         ann.send("GET", "/canarypath/unknown?canaryquery=1", expected = 200..404)
         secrets += "unknown path" to "canarypath"
@@ -149,7 +152,8 @@ class TelemetryPrivacyTest {
         return listOf(
             "GET" to "/api/v1/library", "GET" to "/api/v1/books/lookup?isbn=$MATILDA_ISBN", "GET" to "/api/v1/books/search?query=$SEARCH",
             "GET" to "/api/v1/covers/$key?size=small", "DELETE" to "/api/v1/library/items/$item",
-            "GET" to "/api/v1/friends/$friend/library?version=$version", "GET" to "/api/v1/friends/$friend/items/$item/cover",
+            "GET" to "/api/v1/friends/$friend/library?version=$version", "GET" to "/api/v1/friends/$friend/library?page=$page",
+            "GET" to "/api/v1/friends/$friend/items/$item/cover",
             "DELETE" to "/api/v1/friends/$friend",
         )
     }
