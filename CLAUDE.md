@@ -1,0 +1,106 @@
+# Rules for agents
+
+This file has the rules for every AI agent that works in this repository. People can use it too.
+
+## The project
+
+Art Library is a self-hosted library for books, and later for movies, music, and video games. The user moves books by hand
+in a 3D room. The license is AGPL, and the repository is public.
+
+| Path | Content |
+|---|---|
+| `services/*` | Backend in Kotlin: `gateway`, `library`, `catalog`, `federation`, `all-in-one` |
+| `shared/*` | Kotlin code for the services and the web app |
+| `proto/` | gRPC contracts |
+| `web/` | Web app: TypeScript, React, three.js. The room is in `web/src/world`, the browser tests are in `web/scale`. |
+| `deploy/` | Compose file, Dockerfile, smoke test |
+| `tools/` | Scripts for the work on this repository. Each one has `--help`. |
+| `docs/` | Start with `architecture.md`. `DECISIONS.md` has the decisions (`P-` and `T-`). |
+
+## Safety
+
+- Delete only single files by their literal path. No recursive delete: no `rm -r`, `find -delete`, or `rsync --delete`.
+- Stop only processes that you started, by their saved process ID. Never stop a process by name, pattern, or port.
+- Use Docker only for Testcontainers and for your own Compose project. Run no command on another container, image, or volume,
+  also no command that only reads. Never use `docker system prune` or a similar command.
+- Use Git only on your own branch and in your own worktree. No `reset --hard`, `clean`, `stash`, rebase, or force push. No
+  `checkout` or `restore` that discards changes.
+- Commit often. Push only when your task tells you to.
+- Other agents work on this machine at the same time. A file, a port, or a process that you don't know belongs to them.
+
+## Privacy
+
+- Send no project name, no repository address, and no personal data to an outside service.
+- Write no names of persons, no paths of a machine, and no private details into the code, the docs, or a commit message.
+- Use no assets from the internet. Make them in the repository.
+
+## Set up a worktree
+
+Run `tools/setup-worktree.sh` one time in a new worktree. It builds the Kotlin package for the web app and installs the npm
+packages. After a change in `shared/*` or a merge that changes it, run `pnpm kotlin` in `web/` and start the dev server again.
+`vite --force` isn't necessary.
+
+## Tests
+
+| Task | Command |
+|---|---|
+| Kotlin: build and test | `./gradlew build`. The worktrees share the build cache. |
+| Web: lint, types, unit tests | `pnpm lint`, `pnpm typecheck`, `pnpm test`, in `web/` |
+| Room, quick: one browser, often | `pnpm test:quick`, or with the specs of your area: `pnpm test:quick papers editing` |
+| Room, all three browsers: one time, before you report | `pnpm test:scale`. It waits for other heavy runs on this machine. |
+| How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
+| IDs in the docs | `node tools/check-ids.mjs` |
+| Images and a new instance | `tools/smoke-stack.sh`. It removes its containers, volumes, and images at the end. |
+
+- Never add a wait, a retry, or a longer timeout to hide a failure. Find the cause: a flaky test often shows a real bug.
+  Wait for a state (`rest(page)`, `expect.poll`), not for a time.
+- Show one time that a new test fails without the rule that it checks.
+- A test that measures times or frames has the tag `@alone`. All other room tests run at the same time as others.
+- In a report, say on which commit each check ran, and which checks you didn't run.
+- Each run has its own free port. `SCALE_PORT` sets a fixed one. Don't copy `playwright.config.ts`.
+
+### Heavy runs
+
+- `pnpm test:scale` takes the lock of the machine itself. For another heavy command, use
+  `tools/heavy-run.sh --name "what it is" -- COMMAND`. `tools/heavy-run.sh --status` shows the current run.
+- Measure frame times only with `tools/heavy-run.sh --measure -- COMMAND`. It refuses when the load is high.
+- A run can wait for a long time. Start it in the background.
+
+### Compose projects
+
+Each test instance has a name that starts with `al-`, for example `al-` and the name of your package. After
+`tools/smoke-stack.sh --keep`, remove the instance with `tools/compose-remove.sh NAME`. Remove only your own instance.
+
+## Browsers
+
+- Mute every automated browser: import `test` from `web/scale/silent.ts`, or give `silence` to `addInitScript`.
+- Judge sound only by the audio graph, never by listening.
+
+## The room (`web/src/world`)
+
+- P-037: a book changes its place only when the user moves it. The window size never changes it.
+- P-038: nothing appears or disappears abruptly. A resize moves the camera with an animation.
+- P-081: no control floats outside a world object.
+- P-089: a solid thing never passes through another one, at rest and in motion. Use the collision checks of the test hook.
+- A paper is a real paper object in the room, not a panel over it.
+- Before you build a new object, write a short design note: its form, its material, its place, and its motion.
+- Check your work in a real browser with a graphics card, Firefox first, at odd window sizes, with the lamp on and off.
+- At rest, the room draws zero frames in 10 seconds. A resize creates no texture.
+
+## Docs
+
+- Write plain technical English: short sentences, active voice, no idioms. Update the docs in the same commit as the code.
+- Only the coordinator edits `docs/DECISIONS.md`, `docs/questions.md`, `docs/roadmap.md`, and `docs/product.md`. Put
+  proposed rows into your report.
+- A new row in `docs/tech-debt.md` has the ID `D-<package>-<n>`: the short name of your work package or branch in upper case,
+  and a number that you count from 1. The old rows keep their IDs. Never use an ID again.
+
+## Rules for one machine
+
+`CLAUDE.local.md` has the rules for one machine. Git ignores it. For example:
+
+```
+The containers whose names start with `other-` belong to another project. Never touch them.
+Use at most 8 Gradle workers.
+The disk is small: remove your images after each smoke test.
+```

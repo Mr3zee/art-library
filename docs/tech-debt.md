@@ -3,6 +3,12 @@
 The coordinator adds an item when a review or a work package reports a problem that doesn't block the merge.
 A maintenance round takes items from this list. See [Roadmap](roadmap.md#maintenance-rounds).
 
+A new row has the ID `D-<package>-<n>`. `<package>` is the short name of the work package or of the branch in upper case,
+without other characters, for example `F11` or `WP5B3`. `<n>` counts from 1 for each package. So two branches never use the
+same ID. The rows `D-001` to `D-091` keep their IDs, and no new row gets such an ID. An ID is never used again.
+`node tools/check-ids.mjs` finds a second row with the same ID, and an ID in the code or in the docs that has no row. The CI
+runs it.
+
 | ID | Item | Area | Found in | Status |
 |---|---|---|---|---|
 | D-001 | A CI run failed in the code generators of kotlinx-rpc with "signal: killed". The cause most likely wasn't a lack of memory: the log has a parse error first. Most likely, two JVMs that started at the same time locked the same performance data file, and one JVM wrote a warning into the generated code. | CI | WP6a | Done. The generators have no performance data file and write warnings to the error output. The heaps of the CI build have a limit of 8 GB in total. |
