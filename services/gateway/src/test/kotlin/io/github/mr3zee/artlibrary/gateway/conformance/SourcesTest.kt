@@ -4,6 +4,7 @@ import ch.qos.logback.classic.Level
 import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.StartupException
+import io.github.mr3zee.artlibrary.api.federation.ProxyState
 import io.github.mr3zee.artlibrary.common.TrustedProxies
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.GatewayConfig
@@ -184,6 +185,27 @@ class SourcesTest {
         assertEquals(0, count())
         time += 10.minutes
         assertEquals(2, count())
+    }
+
+    /** For the administrator, see `FederationSettings.proxy`. */
+    @Test
+    fun showsAProblemForAnHour() {
+        val time = TestTimeSource()
+        val check = ProxyCheck(TrustedProxies.NONE, time)
+        assertEquals(ProxyState.NO_PROBLEM, check.state)
+        check.reportUnknownProxy(InetAddress.getByName("203.0.113.1"))
+        assertEquals(ProxyState.NO_PROBLEM, check.state)
+        check.reportMissingClient()
+        assertEquals(ProxyState.CLIENT_NOT_NAMED, check.state)
+        check.reportUnknownProxy(InetAddress.getByName("10.0.0.1"))
+        assertEquals(ProxyState.NOT_TRUSTED, check.state)
+        // A request that is too early for a log line counts too.
+        time += 5.minutes
+        check.reportUnknownProxy(InetAddress.getByName("10.0.0.1"))
+        time += 59.minutes
+        assertEquals(ProxyState.NOT_TRUSTED, check.state)
+        time += 1.minutes
+        assertEquals(ProxyState.NO_PROBLEM, check.state)
     }
 
     @Test

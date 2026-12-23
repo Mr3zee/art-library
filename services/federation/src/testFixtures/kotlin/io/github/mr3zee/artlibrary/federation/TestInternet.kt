@@ -58,7 +58,7 @@ class TestInternet(domains: List<String>) {
     }
 
     internal fun network(telemetry: OpenTelemetry): InstanceNetwork = object : InstanceNetwork {
-        private val loader = addresses.createLoader { sites.getValue(it.toString()).documentPort }
+        private val loader = addresses.createLoader { sites[it.toString()]?.documentPort ?: 443 }
         override fun createLoader() = loader
         override suspend fun loadOwnDocument(domain: FederationDomain): DocumentLoad = loader.load(domain)
         override fun createProbes(domain: FederationDomain, endpoint: PublicEndpoint, signer: RequestSigner, ownCalls: OwnCalls) =
