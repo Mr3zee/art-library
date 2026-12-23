@@ -66,6 +66,7 @@ test('the line "Not finished" is written, changed, crossed out, and taken back',
   await book.getByRole('button', { name: '7 of 10', exact: true }).click()
   await book.getByRole('button', { name: 'Write it down' }).click()
   await expect(item(page, 'Neuromancer')).toContainText('rated 7 of 10')
+  await expect(line).toBeEnabled()
 
   // The rating of a later read takes the place of this one on the sticker, and the line stays below the read.
   await book.getByRole('button', { name: 'Write a line' }).click()
