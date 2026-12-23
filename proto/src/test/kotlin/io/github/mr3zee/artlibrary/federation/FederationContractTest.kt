@@ -46,7 +46,8 @@ class FederationContractTest {
         val comments = files.flatMap(::comments).toMap()
         for ((element, limits) in FROZEN_LIMITS) {
             val comment = checkNotNull(comments[element]) { "$element has no comment" }
-            for (limit in limits) assertContains(comment, limit, message = element)
+            // The number must end with the text. Otherwise "At most 100" also accepts "At most 1000".
+            for (limit in limits) assertContains(comment, Regex(Regex.escape(limit) + "(?![0-9,]*[0-9])"), message = element)
         }
     }
 
