@@ -41,14 +41,15 @@ class InstanceDocumentTest {
         val signed = keys.mapIndexed { index, key ->
             InstanceDocument.SignedKey(key.publicKey, keys.getOrNull(index - 1)?.let { KeyRotation.sign(RECEIVER, it, key.publicKey) })
         }
-        fun write(list: List<InstanceDocument.SignedKey>, port: Int = 443, signer: InstanceKey = keys.last()) =
-            InstanceDocument.write(RECEIVER, list, domain("books.b.example"), port, signer)
+        fun write(list: List<InstanceDocument.SignedKey>, port: Int = 443, signer: InstanceKey = keys.last(), version: Long = 7) =
+            InstanceDocument.write(RECEIVER, list, domain("books.b.example"), port, version, signer)
         for (list in listOf(signed, signed.drop(1))) {
             val document = checkNotNull(InstanceDocument.parse(write(list).encodeToByteArray(), RECEIVER))
             assertEquals(list.map { it.key }, document.provenOlderKeys + document.currentKey)
             assertEquals("books.b.example" to 443, document.endpoints.single().let { it.host.toString() to it.port })
-            assertTrue(document.hasSignedEndpoints)
+            assertEquals(7, document.endpointsVersion)
         }
+        for (version in listOf(0, -1, Long.MAX_VALUE)) assertFailsWith<IllegalArgumentException> { write(signed, version = version) }
         assertFailsWith<IllegalArgumentException> { write(signed, signer = keys[0]) }
         assertFailsWith<IllegalArgumentException> { write(listOf(signed[0], signed[2])) }
         assertFailsWith<IllegalArgumentException> { write(signed, port = 80) }
@@ -77,17 +78,21 @@ class InstanceDocumentTest {
         val endpoints = """[{ "host": "books.b.example", "port": 443 }, { "host": "b.example", "port": 8443 }]"""
         val listed = listOf("books.b.example:443", "b.example:8443")
         val (old, current) = keys
-        fun hasSigned(signature: String?, list: String = endpoints): Boolean {
-            val more = signature?.let { """, "endpoints_signature": "$it"""" }.orEmpty()
+        fun hasSigned(signature: String?, list: String = endpoints, version: String? = "7"): Boolean {
+            val more = signature?.let { """, "endpoints_signature": "$it"""" }.orEmpty() +
+                version?.let { """, "endpoints_version": $it""" }.orEmpty()
             val document = assertNotNull(parse(text(chain(old, current), endpoints = list, more = more)))
             assertEquals(current.publicKey, document.currentKey)
-            return document.hasSignedEndpoints
+            return document.endpointsVersion != null
         }
-        fun sign(key: InstanceKey = current, of: FederationDomain = domain, list: List<String> = listed) =
-            encodeBase64Url(EndpointsSignature.sign(of, key, list))
+        fun sign(key: InstanceKey = current, of: FederationDomain = domain, version: Long = 7, list: List<String> = listed) =
+            encodeBase64Url(EndpointsSignature.sign(of, key, version, list))
 
         assertTrue(hasSigned(sign()))
         assertFalse(hasSigned(null))
+        // The number is a part of the signed text.
+        for (version in listOf(null, "6", "8")) assertFalse(hasSigned(sign(), version = version))
+        for (version in listOf(0, -1, Long.MAX_VALUE)) assertFalse(hasSigned(sign(version = version), version = "$version"))
         assertFalse(hasSigned("no signature"))
         assertFalse(hasSigned(sign(key = old)))
         assertFalse(hasSigned(sign(of = domain("a.example"))))

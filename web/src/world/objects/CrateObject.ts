@@ -1,5 +1,5 @@
 import type { BookView } from 'art-library-client'
-import { Box3, CylinderGeometry, Group, Mesh, TorusGeometry, Vector3, type MeshStandardMaterial } from 'three'
+import { Box3, CatmullRomCurve3, Group, Mesh, SphereGeometry, TorusGeometry, TubeGeometry, Vector3, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { createPose, type Pose } from '../books/pose.ts'
@@ -99,9 +99,14 @@ export class CrateObject implements Body {
       const breadth = (width - 2 * BOARD) / 3
       wood.block({ x: -width / 2 + BOARD + part * breadth, y: 2, z: BOARD, width: breadth - 1.5, height: BOARD, depth: DEPTH - 2 * BOARD, bevel: 0.8, grain: 'z', seed: 690 + part, tint: 0.8 })
     }
+    // The nail that holds the tag.
+    nails.add(new SphereGeometry(1.9, 18, 10), at(0, height - 14 + 4.6, DEPTH + 2.6))
     const twine = new SolidBuilder()
-    twine.add(new TorusGeometry(3.2, 0.5, 8, 24), at(0, 1.6, 0))
-    twine.add(new CylinderGeometry(0.5, 0.5, 5, 8), at(0, -3, 0))
+    // A loop of twine goes from the nail through the eyelet of the tag.
+    const loop = [[0, 5.2], [1.5, 4], [1.9, 1], [1.3, -3], [0.4, -8], [-0.6, -8], [-1.4, -3], [-1.8, 1], [-1.3, 4]].map(([x = 0, y = 0]) => new Vector3(x, y, 0.9))
+    twine.add(new TubeGeometry(new CatmullRomCurve3(loop, true), 40, 0.72, 7, true), at(0, 0, 0))
+    twine.add(new SphereGeometry(1.5, 14, 10), at(0.2, -4.6, 1.3))
+    twine.add(new TorusGeometry(1.9, 0.6, 8, 24), at(0, -8.2, 0.5), 0.7)
     this.tag.add(new Mesh(twine.build(), materials.twine))
     this.tag.position.set(0, height - 14, DEPTH + 2.2)
     this.group.add(new Mesh(wood.build(), materials.crate), new Mesh(nails.build(), materials.darkBrass), this.tag)

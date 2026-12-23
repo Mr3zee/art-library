@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverResponse
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
+import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryService
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.grpc.CallOptions
@@ -133,10 +134,10 @@ internal class TestServices(
 
     companion object {
         fun message(index: Int, padding: Int = 0) = ReadSharedLibraryResponse {
-            part = ReadSharedLibraryResponse.Part.Header(
-                SharedLibraryHeader {
-                    itemCount = index
-                    ownerDisplayName = "a".repeat(padding)
+            part = ReadSharedLibraryResponse.Part.Start(
+                SharedPageStart {
+                    firstItem = index
+                    library = SharedLibraryHeader { ownerDisplayName = "a".repeat(padding) }
                 },
             )
         }
@@ -319,7 +320,7 @@ internal fun testClient(
     port: Int,
     root: X509Certificate? = endpointCertificate.certificate,
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
-    memory: MemoryBudget = MemoryBudget(FederationLimits.HELD_ANSWER_BYTES),
+    memory: MemoryBudget = MemoryBudget(256L * 1024 * 1024),
     clock: FederationClock = FederationClock.System,
     limits: (String) -> CallLimits = FederationLimits::of,
 ): GrpcClient = FederationClients(telemetry, listOfNotNull(root), limits, memory, clock).create(testEndpoint(port))

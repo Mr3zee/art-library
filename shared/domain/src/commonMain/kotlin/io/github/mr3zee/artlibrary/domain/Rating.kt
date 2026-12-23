@@ -2,20 +2,34 @@ package io.github.mr3zee.artlibrary.domain
 
 import kotlin.jvm.JvmInline
 
-/** An integer from 1 to 10. */
+/**
+ * A number from 1 to 10 in steps of 0.25.
+ *
+ * @property quarters the number times 4, so each integer from [MIN_QUARTERS] to [MAX_QUARTERS] is a valid rating
+ */
 @JvmInline
-value class Rating private constructor(val value: Int) : Comparable<Rating> {
-    override fun compareTo(other: Rating): Int = value.compareTo(other.value)
+value class Rating private constructor(val quarters: Int) : Comparable<Rating> {
+    /** The rating for the user: `8`, `8.25`, `8.5`, or `8.75`. */
+    val text: String get() = "${quarters / 4}" + when (quarters % 4) {
+        1 -> ".25"
+        2 -> ".5"
+        3 -> ".75"
+        else -> ""
+    }
 
-    override fun toString(): String = value.toString()
+    override fun compareTo(other: Rating): Int = quarters.compareTo(other.quarters)
+
+    override fun toString(): String = text
 
     companion object {
-        const val MIN = 1
-        const val MAX = 10
+        const val MIN_QUARTERS = 4
+        const val MAX_QUARTERS = 40
 
-        fun of(value: Int): Validation<Rating> = when (val result = validateNumber("The rating", value, MIN..MAX)) {
-            is Validation.Valid -> Validation.Valid(Rating(value))
-            is Validation.Invalid -> result
-        }
+        fun ofQuarters(quarters: Int): Validation<Rating> =
+            if (quarters in MIN_QUARTERS..MAX_QUARTERS) Validation.Valid(Rating(quarters))
+            else Validation.Invalid(
+                ValidationError.OUT_OF_RANGE,
+                "The rating must be from 1 to 10 in steps of 0.25, which is $MIN_QUARTERS to $MAX_QUARTERS quarters.",
+            )
     }
 }

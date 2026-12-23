@@ -22,7 +22,7 @@ class RestartTest {
         val manual = ann.books.createManual(ManualBookRequest("Mine", coverKey = cover.key))
         val fox = ann.books.lookup(FOX_ISBN)
         val item = ann.library.addItem(manual.id, ItemTarget(shelf, 0)).itemId
-        ann.library.addRead(item, ReadRequest("2020", 8, "Good."))
+        ann.library.addRead(item, ReadRequest("2020", 32, "Good."))
         ann.library.addItem(fox.id, ItemTarget(ItemPlace.Cart, 0))
         val library = ann.library.getLibrary()
 

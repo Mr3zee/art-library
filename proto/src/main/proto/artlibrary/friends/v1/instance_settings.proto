@@ -63,9 +63,11 @@ service InstanceSettingsService {
   // it and deletes the old key. A call during this time makes no other key and checks the document at once.
   //
   // Errors:
+  // - ABORTED: `key_id` isn't the ID of the current key, for example because another call ended a rotation. Nothing changed.
   // - FAILED_PRECONDITION: the instance has no domain, or the mode is OFF.
   // - FAILED_PRECONDITION: the service can't load the published document, or the document has another key than the current one.
   //   No other instance could check the new key. The description has the reason, for the administrator. Nothing changed.
+  // - FAILED_PRECONDITION: the key file doesn't have the current key. The service can't write the file.
   rpc StartKeyRotation(StartKeyRotationRequest) returns (StartKeyRotationResponse);
 
   // Finishes a rotation that waits, without a check of the published document. The administrator confirms that other instances can
@@ -81,15 +83,16 @@ service InstanceSettingsService {
   //
   // Errors:
   // - FAILED_PRECONDITION: the instance has no domain.
+  // - FAILED_PRECONDITION: the key file doesn't have the current key. The service can't write the file.
   // - ABORTED: `key_id` isn't the ID of the current key, for example after a rotation.
   rpc ConfirmKeyBackup(ConfirmKeyBackupRequest) returns (ConfirmKeyBackupResponse);
 
   // Checks if other instances can reach this one. "Self-test" in docs/federation.md has the checks. The call ends after at
-  // most 25 seconds. A check that didn't finish is NOT_CHECKED.
+  // most 25 seconds. A check that didn't finish is NOT_CHECKED. The target is always the configured own domain and endpoint.
   //
   // Errors:
   // - FAILED_PRECONDITION: the instance has no domain.
-  // - RESOURCE_EXHAUSTED: another self-test runs.
+  // - RESOURCE_EXHAUSTED: another self-test runs, or 5 self-tests started in 10 minutes.
   rpc RunSelfTest(RunSelfTestRequest) returns (RunSelfTestResponse);
 }
 
@@ -104,6 +107,10 @@ message InstanceSettings {
   // The domains for which some account has an active friendship, also a paused one, in alphabetical order. A domain with only
   // requests or accepted requests that wait isn't in the list.
   repeated KnownInstance known_instances = 5;
+  // `host:port` of the interface for other instances, as the document has it. Absent without a domain.
+  optional string endpoint = 6;
+  // The number of the endpoint in the document (T-100). It only rises. Absent without a domain.
+  optional int64 endpoints_version = 7;
 }
 
 enum FederationMode {
@@ -236,7 +243,10 @@ message SetAccountFederationRequest {
 
 message SetAccountFederationResponse {}
 
-message StartKeyRotationRequest {}
+message StartKeyRotationRequest {
+  // `InstanceKey.id`, the current key. So a second click or a second administrator makes no second key.
+  string key_id = 1;
+}
 
 message StartKeyRotationResponse {
   InstanceSettings settings = 1;
@@ -272,9 +282,8 @@ message RunSelfTestResponse {
 message SelfTestResult {
   SelfTestCheck check = 1;
   SelfTestOutcome outcome = 2;
-  // A technical detail in English, for example the address in DNS. The app shows its own text for the check and the
-  // outcome, and this text next to it.
-  optional string detail = 3;
+  // Absent for OK, and for PRIVATE_ADDRESS. The result has no text from the network.
+  optional SelfTestReason reason = 3;
 }
 
 enum SelfTestCheck {
@@ -284,6 +293,8 @@ enum SelfTestCheck {
   SELF_TEST_CHECK_CERTIFICATE = 3;
   SELF_TEST_CHECK_HTTP2 = 4;
   SELF_TEST_CHECK_SIGNED_CALL = 5;
+  // OK: no internal service answers on the host and the port of the endpoint. It says nothing about other ports of the host and about the
+  // host of the document.
   SELF_TEST_CHECK_INTERNAL_PORT_CLOSED = 6;
   SELF_TEST_CHECK_SOURCE_ADDRESS = 7;
   SELF_TEST_CHECK_CLOCK = 8;
@@ -300,4 +311,66 @@ enum SelfTestOutcome {
   SELF_TEST_OUTCOME_NOT_CHECKED = 4;
   // The own network answers with a private address (split DNS). The check says nothing about the outside.
   SELF_TEST_OUTCOME_PRIVATE_ADDRESS = 5;
+}
+
+// Unknown: the app shows a general text.
+enum SelfTestReason {
+  SELF_TEST_REASON_UNSPECIFIED = 0;
+  // DNS has no address for the host, or it didn't answer.
+  SELF_TEST_REASON_NO_ADDRESS = 1;
+  // DNS has an address that no other instance calls, for example `127.0.0.1`.
+  SELF_TEST_REASON_FORBIDDEN_ADDRESS = 2;
+  // The host has more than 64 addresses.
+  SELF_TEST_REASON_TOO_MANY_ADDRESSES = 3;
+  // No connection from inside. Many home routers don't connect the own public address.
+  SELF_TEST_REASON_NO_CONNECTION = 4;
+  // The check didn't finish in time.
+  SELF_TEST_REASON_TIMEOUT = 5;
+  // The check needs the address, and DNS has none that it can use.
+  SELF_TEST_REASON_DNS_NOT_OK = 6;
+  // In the mode OFF, the instance has no public document.
+  SELF_TEST_REASON_MODE_OFF = 7;
+  // The status isn't 200, for example for a redirect.
+  SELF_TEST_REASON_HTTP_STATUS = 8;
+  // The content isn't a document of this domain.
+  SELF_TEST_REASON_DOCUMENT_NOT_VALID = 9;
+  // The document has another key than this instance, for example an old static file.
+  SELF_TEST_REASON_OTHER_KEY = 10;
+  // The document has another endpoint than this instance.
+  SELF_TEST_REASON_OTHER_ENDPOINT = 11;
+  // The endpoints have no valid signature of the current key.
+  SELF_TEST_REASON_ENDPOINT_NOT_SIGNED = 12;
+  // The certificate ended, or it isn't valid yet.
+  SELF_TEST_REASON_CERTIFICATE_EXPIRED = 13;
+  // The certificate has another name, or no known authority signed it.
+  SELF_TEST_REASON_CERTIFICATE_NOT_VALID = 14;
+  // The other end doesn't speak TLS 1.2 or 1.3.
+  SELF_TEST_REASON_TLS_FAILED = 15;
+  // The endpoint doesn't accept `h2`.
+  SELF_TEST_REASON_NO_HTTP2 = 16;
+  // The call didn't reach the port for other instances of this service.
+  SELF_TEST_REASON_WRONG_SERVICE = 17;
+  // The call reached this service, but its answer came back without the valid signature in the trailers.
+  SELF_TEST_REASON_ANSWER_NOT_SIGNED = 18;
+  // A service answers that trusts its callers. Close this path at once.
+  SELF_TEST_REASON_INTERNAL_INTERFACE_PUBLIC = 19;
+  // `FEDERATION_TRUSTED_PROXIES` doesn't have the address of the reverse proxy.
+  SELF_TEST_REASON_PROXY_NOT_TRUSTED = 20;
+  // The reverse proxy doesn't send the address of its client in `X-Forwarded-For`.
+  SELF_TEST_REASON_CLIENT_NOT_NAMED = 21;
+  // All other instances have one source address, for example the one of a tunnel.
+  SELF_TEST_REASON_SHARED_SOURCE = 22;
+  // `FEDERATION_SOURCE_LIMITS` is `off`.
+  SELF_TEST_REASON_SOURCE_LIMITS_OFF = 23;
+  // Another instance answered that the clocks differ by more than 5 minutes. The clock of this instance or the one of the other instance
+  // is wrong. The answer has no signature.
+  SELF_TEST_REASON_CLOCK_SKEW = 24;
+  // A host has no CAA record.
+  SELF_TEST_REASON_NO_CAA_RECORD = 25;
+  // The CAA record of a host names no ACME account, or it allows no authority.
+  SELF_TEST_REASON_CAA_WITHOUT_ACCOUNT = 26;
+  // The API of the web app answers on the public address.
+  SELF_TEST_REASON_WEB_APP_PUBLIC = 27;
+  // The answer is `UNAUTHENTICATED`. Most likely, the reverse proxy changed a header or the message.
+  SELF_TEST_REASON_REQUEST_REJECTED = 28;
 }

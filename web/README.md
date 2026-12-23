@@ -23,9 +23,20 @@ With demo data, the parameter `books` of the address creates a large library wit
 |---|---|
 | `pnpm lint` | ESLint |
 | `pnpm typecheck` | TypeScript |
+| `pnpm test:quick` | The most important tests of the room in one browser, Firefox by default. With names of specs, it runs all tests of these specs: `pnpm test:quick papers editing`. `--browser=webkit` selects another browser. |
 | `pnpm test:scale` | The room with 2,000 difficult books, in Firefox, WebKit, and Chromium: the places of the books, the inputs, the budgets, and no frames at rest. It makes no sound. Run `pnpm exec playwright install` one time first. For one browser, add `--project=firefox`. |
 | `pnpm test:scale:full` | The same with all sizes of the window and each stop of the shelves. The CI doesn't run it. In a pull request, the CI runs only a part of `pnpm test:scale`: the tests without the tag `@nightly`, in Chromium. |
+| `pnpm test:repeat <spec> -g <title>` | The same tests 10 times, or `--times <n>`. It prints how often each test passed. Use it for a new test and for a test that failed one time. |
 | `pnpm test` | The default design, the bounds of the tokens, the contrast of the spines, and that the code has no visual values outside of the tokens |
+
+The browser tests:
+
+- `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure times or frames, and they run one
+  after the other. All others run at the same time, 6 by default. `SCALE_WORKERS` changes the number.
+- Each run builds the app and serves it on its own free port. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that
+  runs already.
+- `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.
+- There are no retries. A test that fails sometimes is a failure: find the cause with `pnpm test:repeat`.
 
 ## Adding an object to the room
 

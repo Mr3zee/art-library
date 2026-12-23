@@ -42,10 +42,10 @@ class OpenBookViewModelTest {
         val state get() = model.state.value
         val entry get() = state.entry
 
-        fun write(date: String, rating: Int? = null, review: String = "") {
+        fun write(date: String, quarters: Int? = null, review: String = "") {
             model.writeEntry()
             model.typeDate(date)
-            model.stampRating(rating)
+            model.stampRating(quarters)
             model.typeReview(review)
         }
     }
@@ -76,7 +76,7 @@ class OpenBookViewModelTest {
     fun addsARead() = runTest {
         val id = itemWith(BuiltInStatus.UNREAD)
         val room = open(id)
-        room.write("march 2015", 9, " Good. ")
+        room.write("march 2015", 35, " Good. ")
         assertEquals("March 2015", room.entry?.understoodDate)
         val gate = api.stop("addRead")
         room.model.saveEntry()
@@ -97,7 +97,7 @@ class OpenBookViewModelTest {
         assertNull(room.entry)
         assertNull(room.state.problem)
         val read = saved(id).reads.single()
-        assertEquals(ReadRequest("2015-03", 9, "Good."), ReadRequest(read.date, read.rating, read.review))
+        assertEquals(ReadRequest("2015-03", 35, "Good."), ReadRequest(read.date, read.ratingQuarters, read.review))
         assertEquals(read, room.state.book?.reads?.single())
         assertEquals(1, api.count("addRead"))
     }
@@ -158,10 +158,11 @@ class OpenBookViewModelTest {
         assertEquals("Write a date.", room.entry?.dateProblem)
 
         room.model.typeDate("2015")
-        room.model.stampRating(10)
-        room.model.stampRating(11)
-        room.model.stampRating(0)
-        assertEquals(10, room.entry?.rating)
+        room.model.stampRating(39)
+        assertEquals("9.75", room.entry?.rating?.text)
+        room.model.stampRating(40)
+        for (quarters in listOf(41, 3, 0, -4)) room.model.stampRating(quarters)
+        assertEquals(40, room.entry?.rating?.quarters)
         room.model.stampRating(null)
         assertNull(room.entry?.rating)
 
@@ -202,11 +203,11 @@ class OpenBookViewModelTest {
         assertEquals(0, api.count("updateRead"))
 
         room.model.editEntry(read.id)
-        room.model.stampRating(3)
+        room.model.stampRating(12)
         room.model.typeReview("  ")
         room.model.saveEntry()
         assertNull(room.entry)
-        assertEquals(read.copy(rating = 3, review = null), saved(id).reads[0])
+        assertEquals(read.copy(ratingQuarters = 12, review = null), saved(id).reads[0])
         assertEquals(saved(id).reads, room.state.book?.reads)
         room.model.editEntry("unknown")
         assertNull(room.entry)
@@ -216,7 +217,7 @@ class OpenBookViewModelTest {
     fun keepsTheLineAfterARejection() = runTest {
         val id = itemWith(BuiltInStatus.UNREAD)
         val room = open(id)
-        room.write("2015", 5, "Text")
+        room.write("2015", 20, "Text")
         api.reject("addRead", apiError(400, ApiErrorCode.BAD_REQUEST))
         room.model.saveEntry()
         assertEquals("Text", room.entry?.review)
@@ -234,7 +235,7 @@ class OpenBookViewModelTest {
         val id = readItem()
         val room = open(id)
         for (failure in failures) {
-            room.write("2015", 5, "Same text")
+            room.write("2015", 20, "Same text")
             api.lose("addRead", failure)
             val before = saved(id).reads.size
             room.model.saveEntry()
@@ -244,7 +245,7 @@ class OpenBookViewModelTest {
             assertEquals(saved(id).reads, room.state.book?.reads)
 
             // The old line with the same values isn't the new one.
-            room.write("2015", 5, "Same text")
+            room.write("2015", 20, "Same text")
             api.reject("addRead", failure)
             room.model.saveEntry()
             assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
@@ -254,11 +255,11 @@ class OpenBookViewModelTest {
         }
         val read = saved(id).reads.first()
         room.model.editEntry(read.id)
-        room.model.stampRating(1)
+        room.model.stampRating(4)
         api.lose("updateRead")
         room.model.saveEntry()
         assertNull(room.entry)
-        assertEquals(1, room.state.book?.reads?.first()?.rating)
+        assertEquals(4, room.state.book?.reads?.first()?.ratingQuarters)
     }
 
     @Test
@@ -285,7 +286,7 @@ class OpenBookViewModelTest {
     }
 
     private suspend fun Room.loseEntry() {
-        write("2015", 5, "First text")
+        write("2015", 20, "First text")
         api.lose("addRead")
         api.reject("getLibrary", noConnection)
         model.saveEntry()
@@ -401,7 +402,7 @@ class OpenBookViewModelTest {
         val id = itemWith(BuiltInStatus.UNREAD)
         val room = open(id)
         val actions = listOf<OpenBookViewModel.() -> Unit>(
-            { typeDate("2015") }, { saveEntry() }, { cancelEntry() }, { typeReview("x") }, { stampRating(11) },
+            { typeDate("2015") }, { saveEntry() }, { cancelEntry() }, { typeReview("x") }, { stampRating(41) },
             { editEntry("unknown") }, { removeEntry("unknown") }, { setStatus(StatusRef.Custom("unknown")) },
             { editStatus("unknown") }, { removeStatus("unknown") }, { saveStatus() }, { typeStatusName("x") }, { cancelStatus() },
         )
@@ -432,7 +433,7 @@ class OpenBookViewModelTest {
         val first = itemWith(BuiltInStatus.UNREAD)
         val second = readItem()
         val room = open(first)
-        room.write("2015", 7, "Half a")
+        room.write("2015", 28, "Half a")
         room.model.putBack()
         assertNull(room.entry)
         room.model.pullOut(second)

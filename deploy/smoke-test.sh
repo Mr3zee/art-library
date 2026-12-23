@@ -1,6 +1,6 @@
 #!/bin/sh
-# Checks a new instance through the gateway: the first account, a manual edition on a shelf, a visit of a friend, and the
-# web app.
+# Checks a new instance through the gateway: the first account, a manual edition on a shelf, the settings of the administrator, a
+# visit of a friend, and the web app.
 # Usage: smoke-test.sh [URL of the gateway]. The instance must have no accounts.
 set -eu
 
@@ -53,16 +53,23 @@ expect "$(echo "$library" | jq --raw-output '.editions[0].title')" 'Smoke test'
 # The first account invites a friend, who uses the link and visits the library.
 code=$(request POST "$api/auth/invites" | jq --raw-output .code)
 link=$(request POST "$api/friends/invites" | jq --raw-output .link)
+
+# Only the administrator sees the contact with other instances. Without a domain, it is off.
+federation=$(request GET "$api/admin/federation")
+expect "$(echo "$federation" | jq --raw-output 'if .domain == null then .mode else "OFF" end')" OFF
+
 cookies=$friend
 account=$(jq --null-input --arg code "$code" \
   '{userName: "smoke-friend", password: "smoke-test-password", displayName: "Friend", inviteCode: $code}')
 request POST "$api/auth/register" "$account" > /dev/null
+status=$(curl --silent --max-time 20 --cookie "$friend" --output /dev/null --write-out '%{http_code}' "$api/admin/federation")
+expect "$status" 403
 ticket=$(jq --null-input --arg code "${link##*code=}" '{address: "smoke", invite: {code: $code}}')
 friends=$(request POST "$api/friends/requests" "$ticket")
 # An instance with a domain adds it to the address.
 expect "$(echo "$friends" | jq --raw-output '.friends[0].address | split("@")[0]')" smoke
 room=$(request GET "$api/friends/$(echo "$friends" | jq --raw-output '.friends[0].id')/library")
-expect "$(echo "$room" | jq --raw-output '.library.items[0].edition.title')" 'Smoke test'
+expect "$(echo "$room" | jq --raw-output '.items[0].edition.title')" 'Smoke test'
 
 page=$(request GET "$url/")
 script=$(echo "$page" | sed -n 's/.*<script[^>]* src="\([^"]*\)".*/\1/p')

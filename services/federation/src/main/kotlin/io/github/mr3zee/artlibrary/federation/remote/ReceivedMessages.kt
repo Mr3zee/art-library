@@ -41,8 +41,10 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.withContext
 import kotlinx.io.bytestring.ByteString
 import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 import org.slf4j.LoggerFactory
@@ -51,7 +53,7 @@ import org.slf4j.LoggerFactory
 internal data class Caller(val domain: FederationDomain, val key: InstancePublicKey)
 
 /** A read that the friendship allows. */
-internal class AllowedRead(val ownerId: Uuid)
+internal class AllowedRead(val ownerId: Uuid, val ownerName: String)
 
 /**
  * The messages from other instances. The signature is valid, and the administrator allows the instance.
@@ -94,15 +96,18 @@ internal class ReceivedMessages(
         )
         requestsOfOwner.tryAcquire(caller.domain.registrable)?.let { throw FederationException(FederationError.RATE_LIMITED, it) }
         val isStranger = !peers.isKnown(caller.domain)
-        database.write {
-            if (isStranger) countStranger(caller, received.receivedAt)
-            // The key must be in the database before a record needs it.
-            PeerStore.addIfAbsent(peers.strangers.toPeer(caller.domain, received.receivedAt))
-            PeerStore.setReceived(received.pair.domain, received.receivedAt)
-            add(received)
+        // The other instance can cancel its call at any time, and the copy of the peers must still follow the database.
+        withContext(NonCancellable) {
+            database.write {
+                if (isStranger) countStranger(caller, received.receivedAt)
+                // The key must be in the database before a record needs it.
+                PeerStore.addIfAbsent(peers.strangers.toPeer(caller.domain, received.receivedAt))
+                PeerStore.setReceived(received.pair.domain, received.receivedAt)
+                add(received)
+            }
+            peers.recordsChanged(caller.domain)
+            onReceived()
         }
-        peers.recordsChanged(caller.domain)
-        onReceived()
     }
 
     /** `EndFriendship`. The check of the key is before the answer, and the end is after it, in the order of the inbox. */
@@ -147,22 +152,21 @@ internal class ReceivedMessages(
         val superseded = if (message.presence.hasSupersededFriendshipId) message.supersededFriendshipId.toId() else null
         val account = accounts.findRecipient(pair.recipient)
         handle(pair, account)
-        val result = database.write {
-            lockPair(pair)
-            val now = clock.nowInMicros()
-            val accountId = accountIdOf(pair, account)
-            FriendStore.endExpired(accountId, now)
-            val records = FriendStore.records(accountId, pair.from, now)
-            records.receiveConfirm(id, superseded, currentKeyOf(pair.domain, caller.key), name, now)
-                .also { if (it is ConfirmResult.Active && it.rows.isNotEmpty()) FriendStore.save(records, it.rows) }
+        val result = withContext(NonCancellable) {
+            database.write {
+                lockPair(pair)
+                val now = clock.nowInMicros()
+                val accountId = accountIdOf(pair, account)
+                FriendStore.endExpired(accountId, now)
+                val records = FriendStore.records(accountId, pair.from, now)
+                records.receiveConfirm(id, superseded, currentKeyOf(pair.domain, caller.key), name, now)
+                    .also { if (it is ConfirmResult.Active && it.rows.isNotEmpty()) FriendStore.save(records, it.rows) }
+            }.also { if (it is ConfirmResult.Active) peers.recordsChanged(caller.domain) }
         }
         return when (result) {
             ConfirmResult.NotFound -> throw FederationException(FederationError.NO_REQUEST)
             ConfirmResult.Paused -> throw FederationException(FederationError.FRIENDSHIP_PAUSED)
-            is ConfirmResult.Active -> {
-                peers.recordsChanged(caller.domain)
-                ConfirmFriendshipResponse { friendshipId = ByteString(result.id.toByteArray()) }
-            }
+            is ConfirmResult.Active -> ConfirmFriendshipResponse { friendshipId = ByteString(result.id.toByteArray()) }
         }
     }
 
@@ -192,7 +196,7 @@ internal class ReceivedMessages(
         return when (received.result) {
             ReadResult.NotFriends -> notFriends()
             ReadResult.Paused -> throw FederationException(FederationError.FRIENDSHIP_PAUSED)
-            is ReadResult.Allowed -> AllowedRead(ownerId)
+            is ReadResult.Allowed -> AllowedRead(ownerId, owner.userName)
         }
     }
 
@@ -217,27 +221,30 @@ internal class ReceivedMessages(
     private suspend fun handle(pair: InboxPair, account: LocalAccount?) {
         while (true) {
             val message = database.query { Inbox.first(pair) } ?: return
-            try {
-                database.write {
-                    lockPair(pair)
-                    // Another call can have handled it before the lock.
-                    if (Inbox.first(pair)?.id != message.id) return@write
-                    // The row must live longer than a request that starts now.
-                    PeerStore.setReceived(pair.domain, clock.nowInMicros())
-                    when (message.kind) {
-                        InboxKind.REQUEST -> handleRequest(message, account)
-                        InboxKind.END -> handleEnd(message, account)
-                    }
-                    Inbox.remove(message.id)
-                }
-            } catch (e: Exception) {
-                // The timeout of a call is also a CancellationException.
-                currentCoroutineContext().ensureActive()
-                giveUpLater(message, e)
-            }
-            FederationDomain.parse(pair.domain)?.let { peers.recordsChanged(it) }
-            onNewMessage()
+            withContext(NonCancellable) { handle(message, account) }
         }
+    }
+
+    private suspend fun handle(message: InboxMessage, account: LocalAccount?) {
+        val pair = message.pair
+        try {
+            database.write {
+                lockPair(pair)
+                // Another call can have handled it before the lock.
+                if (Inbox.first(pair)?.id != message.id) return@write
+                // The row must live longer than a request that starts now.
+                PeerStore.setReceived(pair.domain, clock.nowInMicros())
+                when (message.kind) {
+                    InboxKind.REQUEST -> handleRequest(message, account)
+                    InboxKind.END -> handleEnd(message, account)
+                }
+                Inbox.remove(message.id)
+            }
+        } catch (e: Exception) {
+            giveUpLater(message, e)
+        }
+        FederationDomain.parse(pair.domain)?.let { peers.recordsChanged(it) }
+        onNewMessage()
     }
 
     /** One message that always fails must not stop the other ones of its pair for ever. */

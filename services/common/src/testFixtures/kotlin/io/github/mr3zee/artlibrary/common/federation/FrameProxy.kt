@@ -14,7 +14,7 @@ import java.util.Collections
 import kotlin.concurrent.thread
 
 /** @property type 0 for data, 1 for headers, 3 for a reset */
-internal class Frame(val type: Int, val flags: Int, val stream: Int, val payload: ByteArray) {
+class Frame(val type: Int, val flags: Int, val stream: Int, val payload: ByteArray) {
     fun with(payload: ByteArray = this.payload, flags: Int = this.flags) = Frame(type, flags, stream, payload)
 
     fun toByteArray(): ByteArray = ByteBuffer.allocate(9 + payload.size)
@@ -35,8 +35,11 @@ internal class Frame(val type: Int, val flags: Int, val stream: Int, val payload
     }
 }
 
-/** Forwards the frames of HTTP/2 without TLS to [backend] and changes them. An empty list removes a frame. */
-internal class FrameProxy(
+/**
+ * Forwards the frames of HTTP/2 without TLS to [backend] and changes them. An empty list removes a frame, and an [IOException] ends the
+ * connection.
+ */
+class FrameProxy(
     private val backend: Int,
     private val changeRequest: (Frame) -> List<Frame> = { listOf(it) },
     private val changeAnswer: (Frame) -> List<Frame> = { listOf(it) },
@@ -70,9 +73,13 @@ internal class FrameProxy(
 
     private fun forward(input: InputStream, output: OutputStream, change: (Frame) -> List<Frame>) {
         val frames = DataInputStream(input.buffered())
-        while (true) {
-            for (frame in change(Frame.read(frames))) output.write(frame.toByteArray())
-            output.flush()
+        input.use {
+            output.use {
+                while (true) {
+                    for (frame in change(Frame.read(frames))) output.write(frame.toByteArray())
+                    output.flush()
+                }
+            }
         }
     }
 
@@ -87,7 +94,7 @@ internal class FrameProxy(
 }
 
 /** The bytes of a client that ignores the limits which the server announces. */
-internal object Http2 {
+object Http2 {
     fun preface(): ByteArray = "PRI * HTTP/2.0\r\n\r\nSM\r\n\r\n".encodeToByteArray() + Frame(4, 0, 0, ByteArray(0)).toByteArray()
 
     /** The headers of a call, in one or more frames of at most 16 KiB. */

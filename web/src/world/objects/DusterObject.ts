@@ -1,20 +1,16 @@
 import {
   Box3,
-  BufferAttribute,
-  BufferGeometry,
-  Color,
   CylinderGeometry,
   Group,
-  LatheGeometry,
   MathUtils,
   Matrix4,
   Mesh,
   SphereGeometry,
   TorusGeometry,
   Vector3,
+  type BufferGeometry,
 } from 'three'
 import { tokens } from '../../design/design.ts'
-import { hash } from '../../design/noise.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { findBook } from '../library.ts'
@@ -22,11 +18,13 @@ import type { Materials } from '../materials/materials.ts'
 import { behind, type Box } from '../room.ts'
 import { CART } from '../sections.ts'
 import { Spring, type Motor } from '../springs.ts'
-import { at, lying, points, WALL_Z } from './furniture.ts'
+import { buildFeatherHead } from './featherHead.ts'
+import { at, lying, WALL_Z } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot, type RoomState } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
+import { turned } from './turned.ts'
 
 const SORTS = [
   { sort: 'AUTHOR', label: 'Author' },
@@ -95,8 +93,10 @@ export class DusterObject implements Body {
     this.x = new Spring(this.hook.x, 0.15, tokens['motion.follow'])
     this.y = new Spring(this.hook.y, 0.15, tokens['motion.follow'])
     this.z = new Spring(this.hook.z, 0.2, tokens['motion.settle'])
-    const { wood, brass, feathers } = buildDuster()
+    const { wood, brass, feathers, handle } = buildDuster()
     this.feathers = new Mesh(feathers, materials.feather)
+    this.feathers.customDepthMaterial = materials.featherShadow
+    this.feathers.position.y = -handle
     this.body.add(new Mesh(wood, materials.wood), new Mesh(brass, materials.brass), this.feathers)
     this.body.position.copy(this.hook)
     const peg = new Mesh(buildHook(), materials.brass)
@@ -106,6 +106,8 @@ export class DusterObject implements Body {
       object.castShadow = true
       object.receiveShadow = true
     })
+    // The plumes are transparent and close together, so a real shadow between them has hard steps. Their colors have it.
+    this.feathers.receiveShadow = false
     this.tags.visible = false
     this.hotspot = {
       order: 1,
@@ -308,7 +310,9 @@ export class DusterObject implements Body {
     isMoving = this.trail.step(seconds) || isMoving
     this.body.position.set(this.x.value, this.y.value, this.z.value)
     this.body.rotation.z = this.angle.value
-    this.feathers.rotation.z = this.trail.value
+    // The head turns a little around the ferrule, and the tips stay farther behind.
+    this.feathers.rotation.z = this.trail.value * 0.35
+    this.materials.featherBend.value = this.trail.value * 1.2
     this.tags.visible = this.shown.value > 0.01
     this.tags.children.forEach((tag, index) => {
       const swing = this.swings[index]
@@ -432,7 +436,7 @@ export const duster = defineObject({
 
 function buildHook(): BufferGeometry {
   const hook = new SolidBuilder()
-  hook.add(new LatheGeometry(points([[0, 0], [9, 0], [9.4, 1], [8.4, 2.2], [5.4, 2.8], [2.6, 3.4]]), 32), at(0, 2, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
+  hook.add(turned([[0, 0], [9, 0], [9.5, 0.9], [8.6, 2], [7.4, 2.2], [6.8, 3], [4.6, 3.6], [2.6, 5.4]], 36), at(0, 2, -34).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
   hook.add(new CylinderGeometry(1.7, 2.4, 32, 14), at(0, 0, -16).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
   hook.add(new SphereGeometry(3.6, 22, 14), at(0, 0.6, 0))
   return hook.build()
@@ -448,66 +452,17 @@ function buildDuster() {
     [0, 0], [3.2, -0.6], [4.8, -3], [4.9, -5.4], [3.6, -7.8], [2.6, -8.8], [2.6, -9.6], [4.2, -10.2], [4.4, -11.2], [3.4, -12], [3, -14], [3.6, -19], [4.8, -26], [5.3, -33],
     [5, -40], [4, -47], [3.2, -51], [3.2, -52], [4.8, -52.8], [5, -54.2], [4, -55.2], [4, -56], [5.2, -57], [5.2, -58.6], [3.8, -59.8], [3.4, -64],
   ] as const
-  wood.add(new LatheGeometry(points(profile.map(([x, y]) => [x, (y * handle) / 64] as const)).reverse(), 40), new Matrix4())
+  wood.addTurned(turned(profile.map(([x, y]) => [x, (y * handle) / 64] as const).reverse(), 32), new Matrix4(), 23)
   const brass = new SolidBuilder()
-  brass.add(new TorusGeometry(4.6, 0.9, 10, 32), at(0, 4, 0))
+  brass.add(new TorusGeometry(4.6, 0.9, 12, 36), at(0, 4, 0))
+  // The ferrule: a rolled rim that holds the feathers, two pressed rings, and a neck around the wood.
   brass.add(
-    new LatheGeometry(points([[6.2, -11], [6.8, -10], [6.4, -8.6], [6.9, -7.6], [6.3, -6.6], [6.6, -4], [5.6, -1.4], [4.6, -0.4], [3.6, 0]]), 36),
+    turned([[5.2, -11.6], [6.5, -12], [7.3, -11.2], [7.2, -10.2], [6.5, -9.7], [6.4, -8.6], [6.9, -8], [6.8, -7.2], [6.2, -6.8], [6.1, -5.8], [6.5, -5.2], [6.3, -4.4], [5.8, -3.8], [5, -1.6], [4.9, -0.6], [4.4, 0], [3.5, 0.2]], 36),
     at(0, -handle, 0),
   )
   brass.add(new CylinderGeometry(0.6, 0.6, 4, 8), lying(0, 0.6, 0))
-  return { wood: wood.build(), brass: brass.build(), feathers: buildFeathers(length - handle).translate(0, -handle - 6, 0) }
+  return { wood: wood.build(), brass: brass.build(), feathers: buildFeatherHead(length - handle - FERRULE).translate(0, -FERRULE, 0), handle }
 }
 
-/** Single feathers in layers. Each one bends out and down, and has its own color and turn. */
-function buildFeathers(length: number): BufferGeometry {
-  const positions: number[] = []
-  const normals: number[] = []
-  const uvs: number[] = []
-  const colors: number[] = []
-  const indices: number[] = []
-  const palette = [tokens['color.feather.dark'], tokens['color.feather.base'], tokens['color.feather.light']].map((color) => new Color(color))
-  const count = 74
-  const steps = 8
-  for (let feather = 0; feather < count; feather++) {
-    // The first feathers are long and inside, and the last ones are short and outside.
-    const layer = feather / count
-    const turn = feather * 2.399963 + hash(feather, 9, 3) * 0.5
-    const reach = length * (1.02 - 0.42 * layer) * (0.92 + hash(feather, 1, 3) * 0.14)
-    const spread = 0.2 + layer * 0.6 + hash(feather, 2, 3) * 0.12
-    const width = 11 + hash(feather, 3, 3) * 5
-    const color = palette[Math.min(2, Math.floor(hash(feather, 4, 3) * 1.6 + layer * 1.3))] ?? new Color()
-    const roll = (hash(feather, 5, 3) - 0.5) * 0.9
-    const outX = Math.cos(turn)
-    const outZ = Math.sin(turn)
-    const sideX = -Math.sin(turn + roll)
-    const sideZ = Math.cos(turn + roll)
-    const start = positions.length / 3
-    for (let step = 0; step <= steps; step++) {
-      const along = step / steps
-      // The shaft goes out first, and its end hangs down.
-      const out = 2.4 + reach * Math.sin(spread) * (along * 1.5 - along * along * 0.62)
-      const down = -reach * Math.cos(spread * 0.8) * along
-      for (const side of [-1, 0, 1]) {
-        const cup = side === 0 ? 0 : -2.4 * Math.sin(along * Math.PI)
-        positions.push(outX * (out + cup) + sideX * width * side, down, outZ * (out + cup) + sideZ * width * side)
-        const nx = outX * 0.9 + sideX * side * 0.42
-        const nz = outZ * 0.9 + sideZ * side * 0.42
-        normals.push(nx, 0.3, nz)
-        uvs.push((side + 1) / 2, 1 - along)
-        const tone = 0.9 + along * 0.6
-        colors.push(color.r * tone, color.g * tone, color.b * tone)
-      }
-      if (step === 0) continue
-      const at_ = start + step * 3
-      indices.push(at_ - 3, at_, at_ + 1, at_ - 3, at_ + 1, at_ - 2, at_ - 2, at_ + 1, at_ + 2, at_ - 2, at_ + 2, at_ - 1)
-    }
-  }
-  const geometry = new BufferGeometry()
-  geometry.setAttribute('position', new BufferAttribute(new Float32Array(positions), 3))
-  geometry.setAttribute('normal', new BufferAttribute(new Float32Array(normals), 3))
-  geometry.setAttribute('uv', new BufferAttribute(new Float32Array(uvs), 2))
-  geometry.setAttribute('color', new BufferAttribute(new Float32Array(colors), 3))
-  geometry.setIndex(indices)
-  return geometry
-}
+/** The feathers begin in the ferrule. */
+const FERRULE = 8

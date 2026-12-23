@@ -3,24 +3,23 @@ package io.github.mr3zee.artlibrary.library.grpc
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.invalid
 import io.github.mr3zee.artlibrary.library.sharing.SharedItem
-import io.github.mr3zee.artlibrary.library.sharing.SharedLibrary
-import io.github.mr3zee.artlibrary.library.sharing.SharedLibraryLimits
+import io.github.mr3zee.artlibrary.library.sharing.SharedOutline
 import io.github.mr3zee.artlibrary.library.sharing.SharedRead
 import io.github.mr3zee.artlibrary.library.sharing.Sharing
 import io.github.mr3zee.artlibrary.library.sharing.SharingSettings
 import io.github.mr3zee.artlibrary.library.sharing.SharingSwitches
-import io.github.mr3zee.artlibrary.library.sharing.tooLarge
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharedItemResponse
-import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryRequest
-import io.github.mr3zee.artlibrary.library.v1.GetSharedLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharedItemsResponse
+import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineRequest
+import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingCounterResponse
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsRequest
 import io.github.mr3zee.artlibrary.library.v1.GetSharingSettingsResponse
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenRequest
 import io.github.mr3zee.artlibrary.library.v1.SetItemHiddenResponse
-import io.github.mr3zee.artlibrary.library.v1.SharedCart
 import io.github.mr3zee.artlibrary.library.v1.SharedShelf
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
@@ -33,7 +32,7 @@ import kotlinx.io.readByteArray
 import kotlinx.rpc.grpc.marshaller.grpcMarshallerOf
 import kotlinx.rpc.internal.utils.ExperimentalRpcApi
 import io.github.mr3zee.artlibrary.library.v1.SharedItem as ProtoSharedItem
-import io.github.mr3zee.artlibrary.library.v1.SharedLibrary as ProtoSharedLibrary
+import io.github.mr3zee.artlibrary.library.v1.SharedOutline as ProtoSharedOutline
 import io.github.mr3zee.artlibrary.library.v1.SharedRead as ProtoSharedRead
 import io.github.mr3zee.artlibrary.library.v1.SharingSettings as ProtoSharingSettings
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches as ProtoSharingSwitches
@@ -56,15 +55,30 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
         SetItemHiddenResponse { change = changed.toProto() }
     }
 
-    override suspend fun getSharedLibrary(message: GetSharedLibraryRequest): GetSharedLibraryResponse = answer {
-        val snapshot = sharing.sharedLibrary(message.accountId)
-        val visible = snapshot.library.toProto()
-        val bytes = visible.toBytes()
-        if (bytes.size > SharedLibraryLimits.MAX_BYTES) tooLarge()
-        GetSharedLibraryResponse {
-            library = visible
-            version = ByteString(MessageDigest.getInstance("SHA-256").digest(bytes).copyOf(VERSION_BYTES))
+    override suspend fun getSharedOutline(message: GetSharedOutlineRequest): GetSharedOutlineResponse = answer {
+        val snapshot = sharing.sharedOutline(message.accountId)
+        val visible = snapshot.content.toProto()
+        GetSharedOutlineResponse {
+            outline = visible
+            version = ByteString(MessageDigest.getInstance("SHA-256").digest(visible.toBytes()).copyOf(VERSION_BYTES))
             sharingCounter = snapshot.sharingCounter
+        }
+    }
+
+    override suspend fun getSharedItems(message: GetSharedItemsRequest): GetSharedItemsResponse = answer {
+        val snapshot = sharing.sharedItems(
+            message.accountId,
+            afterItem = if (message.presence.hasAfterItemId) message.afterItemId else null,
+            readsOfItem = if (message.presence.hasReadsOfItem) message.readsOfItem.coerceAtLeast(0) else null,
+        )
+        GetSharedItemsResponse {
+            sharingCounter = snapshot.sharingCounter
+            val part = snapshot.content
+            if (part == null) unknownItem = true else {
+                continuedReads = part.continuedReads.map { it.toProto() }
+                items = part.items.map { it.toProto() }
+                hasMoreReads = part.hasMoreReads
+            }
         }
     }
 
@@ -84,8 +98,8 @@ internal class SharingServiceImpl(private val libraries: Libraries, private val 
 }
 
 @OptIn(ExperimentalRpcApi::class)
-private fun ProtoSharedLibrary.toBytes(): ByteArray =
-    grpcMarshallerOf<ProtoSharedLibrary>().encode(this).readByteArray()
+private fun ProtoSharedOutline.toBytes(): ByteArray =
+    grpcMarshallerOf<ProtoSharedOutline>().encode(this).readByteArray()
 
 private fun ProtoSharingSwitches.toCore() = SharingSwitches(
     showRatings = showRatings,
@@ -106,19 +120,21 @@ private fun SharingSettings.toProto() = ProtoSharingSettings {
     reviewCount = settings.reviewCount
 }
 
-private fun SharedLibrary.toProto() = ProtoSharedLibrary {
-    val library = this@toProto
-    ownerDisplayName = library.ownerDisplayName
-    shelves = library.shelves.map { shelf ->
+private fun SharedOutline.toProto() = ProtoSharedOutline {
+    val outline = this@toProto
+    ownerDisplayName = outline.ownerDisplayName
+    shelves = outline.shelves.map { shelf ->
         SharedShelf {
             id = shelf.id.toString()
             name = shelf.name
-            itemIds = shelf.items.map { it.id.toString() }
+            itemCount = shelf.itemCount
         }
     }
-    library.cart?.let { items -> cart = SharedCart { itemIds = items.map { it.id.toString() } } }
-    customStatuses = library.customStatuses.map { it.toProto() }
-    items = (library.shelves.flatMap { it.items } + library.cart.orEmpty()).map { it.toProto() }
+    outline.cartItemCount?.let { cartItemCount = it }
+    customStatuses = outline.customStatuses.map { it.toProto() }
+    editionIds = ByteString(outline.editionIds)
+    customStatusNumbers = ByteString(outline.customStatusNumbers)
+    itemHashes = ByteString(outline.itemHashes)
 }
 
 private fun SharedItem.toProto() = ProtoSharedItem {
@@ -133,6 +149,6 @@ private fun SharedItem.toProto() = ProtoSharedItem {
 private fun SharedRead.toProto() = ProtoSharedRead {
     val read = this@toProto
     read.date?.let { date = it }
-    read.rating?.let { rating = it }
+    read.ratingQuarters?.let { ratingQuarters = it }
     read.review?.let { review = it }
 }

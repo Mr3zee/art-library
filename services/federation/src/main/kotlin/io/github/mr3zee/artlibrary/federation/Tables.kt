@@ -25,6 +25,8 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 internal object InstanceTable : Table("instance") {
     val domain = text("domain").nullable()
     val mode = enumerationByName<FederationMode>("mode", 20)
+    val endpoint = text("endpoint").nullable()
+    val endpointsVersion = long("endpoints_version")
 }
 
 internal object InstanceKeyTable : Table("instance_key") {
@@ -45,6 +47,9 @@ internal object PeerTable : Table("peer") {
     val candidateChecks = integer("candidate_checks")
     val candidateCheckAt = timestampWithTimeZone("candidate_check_at").nullable()
     val endpoints = text("endpoints")
+    val endpointsVersion = long("endpoints_version").nullable()
+    val offeredEndpoints = text("offered_endpoints")
+    val offeredEndpointsVersion = long("offered_endpoints_version").nullable()
     val endpointChecks = integer("endpoint_checks").nullable()
     val features = text("features").nullable()
     val featuresAt = timestampWithTimeZone("features_at").nullable()

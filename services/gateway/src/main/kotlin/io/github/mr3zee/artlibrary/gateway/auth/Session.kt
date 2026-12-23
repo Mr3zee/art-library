@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.gateway.auth
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.Account
+import io.github.mr3zee.artlibrary.api.auth.AccountRole
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.defaultMessage
 import io.github.mr3zee.artlibrary.gateway.grpcCall
@@ -80,6 +81,24 @@ internal fun Route.withSession(accounts: AccountService, cookie: SessionCookie, 
     route.build()
 }
 
+/**
+ * Adds routes for administrators. Use it inside [withSession]. `library` returns the role with each session, so a changed role has an
+ * effect at once. Each other account gets the same error for each route and each body, before the gateway reads the body.
+ */
+internal fun Route.withAdministrator(build: Route.() -> Unit) {
+    val route = createChild(AdministratorRouteSelector())
+    route.install(
+        createRouteScopedPlugin("Administrator") {
+            onCall { call ->
+                if (call.session.account.role != AccountRole.ADMINISTRATOR) {
+                    throw ApiException(HttpStatusCode.Forbidden, ApiErrorCode.FORBIDDEN, defaultMessage(ApiErrorCode.FORBIDDEN))
+                }
+            }
+        },
+    )
+    route.build()
+}
+
 private suspend fun ApplicationCall.resolveSession(accounts: AccountService, token: String?): Session {
     if (token == null) {
         throw ApiException(
@@ -99,6 +118,13 @@ private suspend fun ApplicationCall.resolveSession(accounts: AccountService, tok
         }
     }
     return Session(token, response.account.toApi())
+}
+
+private class AdministratorRouteSelector : RouteSelector() {
+    override suspend fun evaluate(context: RoutingResolveContext, segmentIndex: Int) =
+        RouteSelectorEvaluation.Transparent
+
+    override fun toString() = "(administrator)"
 }
 
 private class SessionRouteSelector : RouteSelector() {

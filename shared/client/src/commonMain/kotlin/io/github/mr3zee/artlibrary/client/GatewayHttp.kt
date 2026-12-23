@@ -42,6 +42,7 @@ internal class GatewayHttp(
     private val timeout: Duration = 15.seconds,
     private val uploadTimeout: Duration = 60.seconds,
     private val visitTimeout: Duration = 35.seconds,
+    private val selfTestTimeout: Duration = 35.seconds,
 ) : AutoCloseable {
     private val client = if (engine == null) HttpClient { configure() } else HttpClient(engine) { configure() }
 
@@ -68,6 +69,11 @@ internal class GatewayHttp(
     suspend inline fun <reified T> visit(path: String, noinline configure: HttpRequestBuilder.() -> Unit): T = get(path) {
         timeout { requestTimeoutMillis = visitTimeout.inWholeMilliseconds }
         configure()
+    }
+
+    /** Starts the self-test of the instance, which takes longer than the other requests. */
+    suspend inline fun <reified T> selfTest(path: String): T = post(path) {
+        timeout { requestTimeoutMillis = selfTestTimeout.inWholeMilliseconds }
     }
 
     /** Sends a file, which can take longer than the other requests. */

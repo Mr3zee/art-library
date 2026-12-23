@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, press, rest, slip, test, WINDOWS } from './room.ts'
+import { ALONE, announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, press, rest, slip, test, WINDOWS } from './room.ts'
 
 const PAPER_TEXT = '.page-card *, .page-title *, .page-pocket *, .paper *'
 const READABLE = 4.5
@@ -231,7 +231,7 @@ for (const isOn of [true, false]) {
   })
 }
 
-test('the ink is on the picture of the page when the stamp lifts', { tag: NIGHTLY }, async ({ page }) => {
+test('the ink is on the picture of the page when the stamp lifts', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
   await book.getByRole('button', { name: 'Write a line' }).click()

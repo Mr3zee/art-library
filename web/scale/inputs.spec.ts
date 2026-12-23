@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
+import { ALONE, expectStill, findProblems, item, lift, NIGHTLY, open, openBook, places, pointOf, rest, rowOf, shelfOf, someBook, test, touch } from './room.ts'
 
 test('the keyboard reaches, opens, and moves each book', async ({ page }) => {
   await open(page, 0)
@@ -271,7 +271,7 @@ test('after a travel, the book under the resting pointer is the one that is out'
   await expectStill(page)
 })
 
-test('the shelves stay under a slow finger, and a flick goes on to a whole shelf', async ({ page }) => {
+test('the shelves stay under a slow finger, and a flick goes on to a whole shelf', { tag: ALONE }, async ({ page }) => {
   await open(page)
   const { x, y } = await someBook(page)
   // The middle of the bookcase front is 1 to 1 under the finger.

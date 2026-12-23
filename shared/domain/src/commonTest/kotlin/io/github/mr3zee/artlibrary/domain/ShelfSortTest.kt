@@ -9,22 +9,22 @@ class ShelfSortTest {
         title: String = "T",
         author: String? = "A",
         date: String? = null,
-        rating: Int? = null,
+        quarters: Int? = null,
         color: String = "#808080",
     ) = ShelfBook(
         itemId = id,
         title = title,
         authors = listOfNotNull(author),
         latestReadDate = date?.let { PartialDate.parse(it).valueOrNull() },
-        latestRating = rating?.let { Rating.of(it).valueOrNull() },
+        latestRating = quarters?.let { Rating.ofQuarters(it).valueOrNull() },
         spineColor = checkNotNull(RgbColor.parse(color).valueOrNull()),
     )
 
     /** The IDs of [books] show the expected order: `1`, `2`, and so on. */
     private fun assertOrder(sort: ShelfSort, vararg books: ShelfBook) {
         val expected = List(books.size) { "${it + 1}" }
-        assertEquals(expected, sort.order(books.sortedByDescending { it.itemId }))
-        assertEquals(expected, sort.order(books.sortedBy { it.itemId }))
+        assertEquals(expected, sort.order(books.reversed()))
+        assertEquals(expected, sort.order(books.toList()))
     }
 
     @Test
@@ -86,11 +86,16 @@ class ShelfSortTest {
     @Test
     fun sortsByHighestRatingFirst() = assertOrder(
         ShelfSort.RATING,
-        book("1", rating = 10),
-        book("2", rating = 9, title = "A"),
-        book("3", rating = 9, title = "B"),
-        book("4", rating = 1),
-        book("5", date = "2020"),
+        book("1", quarters = 40),
+        book("2", quarters = 39),
+        book("3", quarters = 36, title = "A"),
+        book("4", quarters = 36, title = "B"),
+        book("5", quarters = 35),
+        book("6", quarters = 34),
+        book("7", quarters = 33),
+        book("8", quarters = 32),
+        book("9", quarters = 4),
+        book("10", date = "2020"),
     )
 
     @Test

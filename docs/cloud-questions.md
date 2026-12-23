@@ -4,6 +4,9 @@ These answers change the plans in [Hosted instance](cloud.md) and [Observability
 first option of each question is the recommendation, and the plans use it until the stakeholder answers. Prices are without VAT,
 checked on 2026-12-23.
 
+On 2026-12-24 the stakeholder answered Q1 (P-078: the first public instance, much later), Q9 (P-079: option A), and
+Q11 (P-080: option A). The other questions wait until the work on the hosted instance starts.
+
 ## Q1. When does the hosted instance open?
 
 | Option | Consequence |
@@ -88,7 +91,7 @@ A self-hoster has no new limit by default.
 
 | Option | Consequence |
 |---|---|
-| **A. 20,000 books, 500 shelves, 1,000 own covers with 500 MB together** | The numbers fit the limits for friends. One account can't fill the disk. |
+| **A. 20,000 books, 500 shelves, 1,000 own covers with 500 MB together** | The numbers are far below the limits for friends (200,000 books, 2,000 shelves). One account can't fill the disk. |
 | B. Lower limits, for example 5,000 books and 100 MB | More accounts for the same money. Some collectors don't fit. |
 | C. No limits, and the administrator looks at the disk | No work now. One account can stop the instance. |
 

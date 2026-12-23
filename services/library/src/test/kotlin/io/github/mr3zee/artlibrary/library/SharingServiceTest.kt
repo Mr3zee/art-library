@@ -2,7 +2,6 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
-import io.github.mr3zee.artlibrary.library.v1.SharedLibrary
 import io.github.mr3zee.artlibrary.library.v1.SharingSwitches
 import io.github.mr3zee.artlibrary.library.v1.UpdateProfileRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateSharingSettingsRequest
@@ -58,8 +57,8 @@ class SharingServiceTest {
 
     private suspend fun room(): SharedLibrary = sharing.visit().library
 
-    private suspend fun add(rating: Int? = 7, review: String? = null): String =
-        calls.addItem(shelf(shelf), Int.MAX_VALUE).itemId.also { calls.addRead(it, content("2024-05", rating, review)) }
+    private suspend fun add(ratingQuarters: Int? = 29, review: String? = null): String =
+        calls.addItem(shelf(shelf), Int.MAX_VALUE).itemId.also { calls.addRead(it, content("2024-05", ratingQuarters, review)) }
 
     private suspend fun wish(): String = calls.addItem(CART, Int.MAX_VALUE).itemId
 
@@ -77,16 +76,16 @@ class SharingServiceTest {
     @Test
     fun showsTheRoom() = test {
         val first = add(review = "Good")
-        val second = add(rating = null)
+        val second = add(ratingQuarters = null)
         val wish = wish()
         calls.createShelf("Empty", 0)
         val room = room()
         assertEquals("Name", room.ownerDisplayName)
         assertEquals(listOf("Empty" to emptyList(), "My books" to listOf(first, second)), room.shelves.map { it.name to it.itemIds })
-        assertEquals(listOf(wish), room.cart.itemIds)
+        assertEquals(listOf(wish), room.cart?.itemIds)
         assertEquals(listOf(first, second, wish), room.items.map { it.id })
         assertEquals(listOf(true, true, false), room.items.map { it.presence.hasStatus })
-        assertFalse(room.items[1].reads.single().presence.hasRating)
+        assertFalse(room.items[1].reads.single().presence.hasRatingQuarters)
         assertFalse(room.items[1].reads.single().presence.hasReview)
     }
 
@@ -115,11 +114,12 @@ class SharingServiceTest {
 
         val withHidden = sharing.visit()
         assertEquals(listOf(listOf(items[0], items[2]), emptyList()), withHidden.library.shelves.map { it.itemIds })
-        assertEquals(listOf(wishes[1]), withHidden.library.cart.itemIds)
+        assertEquals(listOf(wishes[1]), withHidden.library.cart?.itemIds)
 
         for (id in hidden) calls.removeItem(id)
         val afterDelete = sharing.visit()
-        assertContentEquals(afterDelete.library.toBytes(), withHidden.library.toBytes())
+        assertEquals(afterDelete.library.itemBytes, withHidden.library.itemBytes)
+        assertEquals(afterDelete.outline.outline, withHidden.outline.outline)
         assertEquals(afterDelete.version, withHidden.version)
     }
 
@@ -130,20 +130,21 @@ class SharingServiceTest {
         val items = shelves.flatMap { id -> List(3) { calls.addItem(shelf(id), 0).itemId } } + wish()
         for (item in items.dropLast(1)) {
             calls.setStatus(item, custom(status))
-            calls.addRead(item, content("2020", rating = 5, review = "Good"))
+            calls.addRead(item, content("2020", ratingQuarters = 20, review = "Good"))
         }
         for (item in items) sharing.setHidden(item)
 
         val withHidden = sharing.visit()
         assertEquals(shelves, withHidden.library.shelves.map { it.id })
         assertTrue(withHidden.library.shelves.all { it.itemIds.isEmpty() })
-        assertTrue(withHidden.library.presence.hasCart)
+        assertTrue(withHidden.library.cart != null)
         assertEquals(0, withHidden.library.items.size + withHidden.library.customStatuses.size)
         assertEquals(0, sharing.settings().reviewCount)
 
         for (item in items) calls.removeItem(item)
         val afterDelete = sharing.visit()
-        assertContentEquals(afterDelete.library.toBytes(), withHidden.library.toBytes())
+        assertEquals(afterDelete.library.itemBytes, withHidden.library.itemBytes)
+        assertEquals(afterDelete.outline.outline, withHidden.outline.outline)
         assertEquals(afterDelete.version, withHidden.version)
     }
 
@@ -152,19 +153,19 @@ class SharingServiceTest {
         val wish = wish()
         sharing.setHidden(wish)
         val hidden = room()
-        assertTrue(hidden.presence.hasCart)
+        assertTrue(hidden.cart != null)
         assertEquals(emptyList(), hidden.cart.itemIds)
         calls.removeItem(wish)
         assertEquals(hidden, room())
 
         sharing.setSwitches(switches(wishlist = false))
-        assertFalse(room().presence.hasCart)
+        assertFalse(room().cart != null)
     }
 
     @Test
     fun eachSwitchRemovesItsData() = test {
         val item = add(review = "Good")
-        calls.addRead(item, content("2025", rating = 9))
+        calls.addRead(item, content("2025", ratingQuarters = 36))
         val wish = wish()
         suspend fun reads(switches: SharingSwitches): List<List<Any?>> {
             sharing.setSwitches(switches)
@@ -172,22 +173,35 @@ class SharingServiceTest {
             return room().items.first().reads.map {
                 listOf(
                     if (it.presence.hasDate) it.date else null,
-                    if (it.presence.hasRating) it.rating else null,
+                    if (it.presence.hasRatingQuarters) it.ratingQuarters else null,
                     if (it.presence.hasReview) it.review else null,
                 )
             }
         }
         assertEquals(listOf(listOf("2025", null, null), listOf("2024-05", null, "Good")), reads(switches(ratings = false)))
-        assertEquals(listOf(listOf("2025", 9, null), listOf("2024-05", 7, null)), reads(switches(reviews = false)))
+        assertEquals(listOf(listOf("2025", 36, null), listOf("2024-05", 29, null)), reads(switches(reviews = false)))
         // The reads keep their order.
-        assertEquals(listOf(listOf(null, 9, null), listOf(null, 7, "Good")), reads(switches(dates = false)))
+        assertEquals(listOf(listOf(null, 36, null), listOf(null, 29, "Good")), reads(switches(dates = false)))
         // The number of reads stays visible.
         val none = switches(ratings = false, dates = false, reviews = false, wishlist = false)
         assertEquals(List(2) { listOf(null, null, null) }, reads(none))
         assertEquals(listOf(item), room().items.map { it.id })
         assertEquals("Name", room().ownerDisplayName)
         sharing.setSwitches(switches())
-        assertEquals(listOf(wish), room().cart.itemIds)
+        assertEquals(listOf(wish), room().cart?.itemIds)
+    }
+
+    @Test
+    fun aQuarterChangesTheVersionOnlyWhenTheRatingsAreOn() = test {
+        val item = calls.addItem(shelf(shelf), 0).itemId
+        val read = calls.addRead(item, content("2025", ratingQuarters = 32)).readId
+        suspend fun versions() = listOf(32, 33, 34, 35).map { quarters ->
+            calls.updateRead(read, content("2025", quarters))
+            sharing.visit().version
+        }.distinct().size
+        assertEquals(4, versions())
+        sharing.setSwitches(switches(ratings = false))
+        assertEquals(1, versions())
     }
 
     @Test
@@ -200,6 +214,36 @@ class SharingServiceTest {
         assertEquals(version, sharing.visit().version)
     }
 
+    /** The caller can be in the middle of the library when the owner moves a hidden book. */
+    @Test
+    fun itemsContinueAfterAnyItem() = test {
+        val second = calls.createShelf("Second", 1).shelfId
+        val items = List(4) { add(review = "Review $it") }
+        repeat(2) { wish() }
+        calls.moveItem(items[3], shelf(second), 0)
+        val hidden = add()
+        sharing.setHidden(hidden)
+        repeat(3) { round ->
+            val all = sharing.visit().library.items
+            assertEquals(all, sharing.items().items)
+            for ((index, item) in all.withIndex()) assertEquals(all.drop(index + 1), sharing.items(item.id).items, "$round, $index")
+            calls.moveItem(hidden, shelf(if (round == 0) shelf else second), 0)
+        }
+        // Reads that the caller doesn't have yet.
+        calls.addRead(items[0], content("2025", ratingQuarters = 4))
+        val all = sharing.items().items
+        val part = sharing.items(all[0].id, reads = 1)
+        assertEquals(all[0].reads.drop(1), part.continuedReads)
+        assertEquals(all.drop(1), part.items)
+
+        for (id in listOf(hidden, Uuid.random().toString(), "x")) {
+            val answer = sharing.items(id)
+            assertTrue(answer.unknownItem, id)
+            assertEquals(0, answer.items.size)
+            assertEquals(sharing.counter(), answer.sharingCounter)
+        }
+    }
+
     // The version and the counter.
 
     @Test
@@ -210,7 +254,7 @@ class SharingServiceTest {
         val before = sharing.visit()
         assertEquals(16, before.version.size)
 
-        calls.addRead(book, content("2025", rating = 1, review = "No"))
+        calls.addRead(book, content("2025", ratingQuarters = 4, review = "No"))
         calls.moveItem(book, shelf(shelf), 1)
         calls.moveItem(book, shelf(shelf), 0)
         calls.setStatus(book, custom(calls.createStatus("Lent", "#aabbcc").statusId))
@@ -393,7 +437,8 @@ class SharingServiceTest {
                 { settings() },
                 { setSwitches(switches()) },
                 { setHidden("x") },
-                { visit() },
+                { outline() },
+                { items() },
                 { counter() },
             )
             assertEquals(1, calls.map { notFound(it) }.distinct().size)
@@ -455,15 +500,22 @@ class SharingServiceTest {
             }
             var reads = 0
             while (writes.isActive) {
-                val answer = sharing.visit()
                 // Each round has 4 changes. The first one hides or shows the item, and the status exists after the third one.
-                val changes = answer.sharingCounter - start
-                val isHidden = changes > 0 && (changes - 1) / 4 % 2 == 0L
-                assertEquals(if (isHidden) 1 else 2, answer.library.items.size)
-                val status = answer.library.items.last().status.kind
-                val used = listOfNotNull((status as? ItemStatus.Kind.CustomStatusId)?.value)
-                assertEquals(used, answer.library.customStatuses.map { it.id })
-                assertEquals(if (changes % 4 == 3L) 1 else 0, used.size)
+                fun changes(counter: Long) = counter - start
+                fun visibleItems(changes: Long) = if (changes > 0 && (changes - 1) / 4 % 2 == 0L) 1 else 2
+                fun usedStatuses(changes: Long) = if (changes % 4 == 3L) 1 else 0
+
+                val answer = sharing.outline()
+                val outline = answer.outline
+                val changes = changes(answer.sharingCounter)
+                assertEquals(visibleItems(changes), outline.itemHashes.size / 16)
+                assertEquals(usedStatuses(changes), outline.customStatuses.size)
+                assertEquals(usedStatuses(changes), outline.customStatusNumbers[outline.customStatusNumbers.size - 1].toInt())
+
+                val part = sharing.items()
+                assertEquals(visibleItems(changes(part.sharingCounter)), part.items.size)
+                val used = part.items.last().status.kind is ItemStatus.Kind.CustomStatusId
+                assertEquals(usedStatuses(changes(part.sharingCounter)), if (used) 1 else 0)
                 reads++
             }
             writes.await()

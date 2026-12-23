@@ -1,7 +1,8 @@
 # Questions about import and sync
 
-These answers change the design in [Import and sync](import-sync.md). The first option of each question is the
-recommendation, and the design uses it until the stakeholder answers.
+The stakeholder answered these questions on 2026-12-24. The answers are the rows P-067 to P-077 of the
+[decision log](DECISIONS.md). They differ from the first option in Q3 (ratings in steps of 0.25), Q7 (each owner
+registers an own app), Q8 (private notes become a private field), and Q9 (a rating without a read).
 
 ## Q1. Which services come first?
 

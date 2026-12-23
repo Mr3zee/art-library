@@ -32,7 +32,8 @@ import "google/protobuf/timestamp.proto";
 // "Messages and states" in docs/federation.md has the states of a friendship. An account sees them like this:
 // - SENT: a SentRequest.
 // - RECEIVED: a Letter.
-// - DECLINED: nothing. SendRequest to the address accepts the request later.
+// - DECLINED: nothing. SendRequest to the address accepts the request later when the other user is on this instance. For
+//   another instance, it sends a new request.
 // - CONFIRMING: a Friend with the condition WAITING.
 // - ACTIVE: a Friend.
 // - ENDED: nothing.
@@ -50,8 +51,10 @@ service FriendsService {
   // - A sent request, and the call has no invite: nothing changes. The old expiry stays. The rules of the administrator
   //   apply first, so this case can also be PERMISSION_DENIED.
   // - A sent request, and the call has an invite: a new request replaces it, with a new ID and a new expiry.
-  // - A received request that waits, or that the account declined: the call accepts it. The invite isn't used. When
-  //   the other user canceled a declined request, the call sends a new one.
+  // - A received request that waits: the call accepts it. The invite isn't used.
+  // - A received request that the account declined, from a user of this instance: the call accepts it. When the other
+  //   user canceled it, the call sends a new one.
+  // - A received request that the account declined, from another instance: the call sends a new one.
   // - A request that both users want, and that isn't confirmed yet: nothing changes.
   //
   // When the other user is on this instance, a valid invite makes a friendship in this call, and also a request

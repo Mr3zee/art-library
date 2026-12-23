@@ -45,7 +45,20 @@ export class Baker {
   }
 
   /** Draws the look of a surface and its normal map. One shader draws both, because a browser compiles it slowly. */
-  draw({ width, height, source, uniforms = {}, relief }: Bake): { look: Texture; normal: Texture } {
+  draw(bake: Bake): { look: Texture; normal: Texture } {
+    const [look, normal] = this.render(bake, [false, true])
+    if (!look || !normal) throw new Error('A surface has two pictures.')
+    return { look, normal }
+  }
+
+  /** Draws only the look, for a surface without a normal map. */
+  drawLook(bake: Omit<Bake, 'relief'>): Texture {
+    const [look] = this.render({ ...bake, relief: { widthMm: 1, heightMm: 1, strength: 0 } }, [false])
+    if (!look) throw new Error('A surface has a picture.')
+    return look
+  }
+
+  private render({ width, height, source, uniforms = {}, relief }: Bake, reliefs: readonly boolean[]): Texture[] {
     const size = [width, height] as const
     const material = new ShaderMaterial({
       glslVersion: GLSL3,
@@ -81,7 +94,7 @@ export class Baker {
     })
     this.quad.material = material
     const before = this.renderer.getRenderTarget()
-    const render = (isRelief: boolean) => {
+    const pictures = reliefs.map((isRelief) => {
       const target = new WebGLRenderTarget(size[0], size[1], {
         wrapS: RepeatWrapping,
         wrapT: RepeatWrapping,
@@ -97,8 +110,7 @@ export class Baker {
       this.renderer.render(this.scene, this.camera)
       this.targets.push(target)
       return target.texture
-    }
-    const pictures = { look: render(false), normal: render(true) }
+    })
     this.renderer.setRenderTarget(before)
     material.dispose()
     return pictures

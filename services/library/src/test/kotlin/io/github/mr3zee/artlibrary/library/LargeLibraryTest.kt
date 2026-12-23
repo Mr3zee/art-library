@@ -73,15 +73,23 @@ class LargeLibraryTest {
                 }
                 assertEquals(count, library.items.sumOf { it.reads.size })
                 val ownQueries = queries.size
-                val shared = database.query {
+                val visible = VisibleItems(account, SharingSwitches(true, true, true, true))
+                val outline = database.query {
                     addLogger(logger)
-                    VisibleItems(account, SharingSwitches(true, true, true, true)).library("Ann")
+                    visible.outline("Ann")
                 }
-                assertEquals(count, shared.shelves.single().items.sumOf { it.reads.size })
-                ownQueries to queries.size - ownQueries
+                assertEquals(count, outline.shelves.single().itemCount)
+                val outlineQueries = queries.size - ownQueries
+                val part = database.query {
+                    addLogger(logger)
+                    visible.items(after = null, readsOfItem = null)
+                }
+                assertEquals(minOf(count, 500), part?.items?.sumOf { it.reads.size })
+                Triple(ownQueries, outlineQueries, queries.size - ownQueries - outlineQueries)
             }
         }
-        assertEquals(listOf(4 to 5, 4 to 5), counts)
+        // The outline has one more query for each 1,000 items.
+        assertEquals(listOf(Triple(4, 5, 4), Triple(4, 7, 3)), counts)
     }
 
     @Test
@@ -91,26 +99,24 @@ class LargeLibraryTest {
             val account = server.register("ann").account.id
             val sharing = SharingCalls(server.sharing, account)
             val calls = AccountCalls(server.library, account)
-            // Together 40 MB of reviews.
-            server.execute(insertItems(account, SharedLibraryLimits.MAX_ITEMS, "repeat('ж', 1000)"))
+            // Together 100 MB of reviews.
+            server.execute(insertItems(account, SharedLibraryLimits.MAX_ITEMS, "repeat('ж', 250)"))
             repeat(3) {
-                val (answer, duration) = measureTimedValue { sharing.visit() }
-                val bytes = answer.library.toBytes().size
-                println("GetSharedLibrary with 20,000 items, ${bytes / 1_000} kB: $duration")
-                assertEquals(SharedLibraryLimits.MAX_ITEMS, answer.library.items.size)
+                val (answer, duration) = measureTimedValue { sharing.outline() }
+                println("GetSharedOutline with 200,000 items: $duration")
+                assertEquals(SharedLibraryLimits.MAX_ITEMS, answer.outline.itemHashes.size / 16)
                 assertTrue(duration < 10.seconds, "$duration")
             }
-            sharing.setSwitches(switches(reviews = false))
-            repeat(3) {
-                val (answer, duration) = measureTimedValue { sharing.visit() }
-                println("The same without reviews, ${answer.library.toBytes().size / 1_000} kB: $duration")
-            }
+            val (visit, duration) = measureTimedValue { sharing.visit() }
+            println("All ${visit.pages} parts with the outline: $duration")
+            val last = visit.library.items.let { it[it.size - 501].id }
+            println("GetSharedItems at the end: ${measureTime { assertEquals(500, sharing.items(last).items.size) }}")
             println("GetSharingCounter: ${measureTime { sharing.counter() }}")
 
             // The owner changes the library during the reads.
-            val item = calls.get().items.first().id
+            val item = visit.library.items.first().id
             coroutineScope {
-                val reads = List(4) { async { sharing.visit() } }
+                val reads = List(4) { async { sharing.outline() } }
                 var changes = 0
                 var slowest = Duration.ZERO
                 while (reads.any { it.isActive }) {
@@ -124,11 +130,11 @@ class LargeLibraryTest {
             calls.addItem(CART, 0)
             assertTooLarge(sharing)
             sharing.setSwitches(switches(wishlist = false))
-            assertEquals(SharedLibraryLimits.MAX_ITEMS, sharing.visit().library.items.size)
+            assertEquals(SharedLibraryLimits.MAX_ITEMS, sharing.outline().outline.itemHashes.size / 16)
             sharing.setSwitches(switches())
             assertTooLarge(sharing)
             sharing.setHidden(item)
-            assertEquals(SharedLibraryLimits.MAX_ITEMS, sharing.visit().library.items.size)
+            assertEquals(SharedLibraryLimits.MAX_ITEMS, sharing.outline().outline.itemHashes.size / 16)
         }
     }
 
@@ -155,16 +161,6 @@ class LargeLibraryTest {
             assertEquals(0, sharing.visit().library.items.size)
             calls.removeItem(item)
 
-            // The reviews are 48 kB smaller than 64 MiB. The IDs make the answer larger than the limit.
-            sharing.setSwitches(switches())
-            server.execute(insertItems(account, count = 3_353, "repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})"))
-            assertTooLarge(sharing)
-            sharing.setSwitches(switches(reviews = false))
-            assertEquals(3_353, sharing.visit().library.items.size)
-            sharing.setSwitches(switches())
-            server.execute("UPDATE item SET hidden = true WHERE position < 53")
-            assertEquals(3_300, sharing.visit().library.items.size)
-
             fun addShelves(from: Int, to: Int) = server.execute(
                 "INSERT INTO shelf SELECT gen_random_uuid(), '$account', 'S', n FROM generate_series($from, $to) n",
             )
@@ -175,8 +171,43 @@ class LargeLibraryTest {
         }
     }
 
+    /** 67 MB of reviews were too large for one message. Each part has a limit for its bytes and for its reads. */
+    @Test
+    fun longReviewsNeedMoreParts() = TestServer().use { server ->
+        runBlocking {
+            val account = server.register("ann").account.id
+            val sharing = SharingCalls(server.sharing, account)
+            server.execute(insertItems(account, count = 3_353, "repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})"))
+            val visit = sharing.visit()
+            assertEquals(3_353, visit.library.items.size)
+            // 19 reviews of 20 kB fit into one part.
+            assertEquals(3_353 / 19 + 1, visit.pages)
+            sharing.setSwitches(switches(reviews = false))
+            assertEquals(7, sharing.visit().pages)
+        }
+    }
+
+    @Test
+    fun oneItemWithManyReviewsNeedsMoreParts() = TestServer().use { server ->
+        runBlocking {
+            val account = server.register("ann").account.id
+            val sharing = SharingCalls(server.sharing, account)
+            val calls = AccountCalls(server.library, account)
+            val shelf = calls.get().shelves.single().id
+            val items = List(3) { calls.addItem(shelf(shelf), it).itemId }
+            server.execute(
+                "INSERT INTO read (id, item_id, date, review) SELECT gen_random_uuid(), '${items[1]}', '2020', n || repeat('ж', 5000) " +
+                    "FROM generate_series(1, 100) n",
+            )
+            val visit = sharing.visit()
+            assertEquals(items, visit.library.items.map { it.id })
+            assertEquals((100 downTo 1).toList(), visit.library.items[1].reads.map { it.review.trimEnd('ж').toInt() })
+            assertTrue(visit.pages in 3..5, "${visit.pages}")
+        }
+    }
+
     private suspend fun assertTooLarge(sharing: SharingCalls) {
-        val message = assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { sharing.visit() }
+        val message = assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED) { sharing.outline() }
         assertEquals("This library is too large for a visit.", message)
     }
 
@@ -188,7 +219,7 @@ class LargeLibraryTest {
             FROM generate_series(1, $count) number
             RETURNING id
         )
-        INSERT INTO read (id, item_id, date, rating, review)
-        SELECT gen_random_uuid(), id, '2020-03', 8, $review FROM new_item
+        INSERT INTO read (id, item_id, date, rating_quarters, review)
+        SELECT gen_random_uuid(), id, '2020-03', 32, $review FROM new_item
     """.trimIndent()
 }

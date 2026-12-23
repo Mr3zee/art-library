@@ -158,7 +158,7 @@ class HttpConformanceTest {
         for (status in BuiltInStatus.entries) same { this.library.setStatus(added.itemId, StatusRef.BuiltIn(status)) }
         for (format in BookFormat.entries + null) same { this.library.setFormat(added.itemId, format) }
 
-        val read = same { this.library.addRead(added.itemId, ReadRequest("2015-03", 7, " Line 1\nLine 2 ✓ ")) }
+        val read = same { this.library.addRead(added.itemId, ReadRequest("2015-03", 35, " Line 1\nLine 2 ✓ ")) }
         same { this.library.addRead(added.itemId, ReadRequest("2016")) }
         same { this.library.updateRead(read.readId, ReadRequest("2017-01-31", review = " ")) }
         same { this.library.deleteRead(read.readId) }
@@ -247,7 +247,7 @@ class HttpConformanceTest {
         wrong { library.addItem("no", ItemTarget(ItemPlace.Cart, -1)) }
         wrong { library.moveItem("no", ItemTarget(ItemPlace.Cart, -1)) }
         wrong { library.addRead("no", ReadRequest("2015-02-30")) }
-        wrong { library.updateRead("no", ReadRequest("2015", rating = 0)) }
+        wrong { library.updateRead("no", ReadRequest("2015", ratingQuarters = 0)) }
         wrong { library.createShelf("", 0) }
         wrong { library.renameShelf("no", "a\nb") }
         wrong { library.moveShelf("no", -1) }

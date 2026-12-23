@@ -5,8 +5,11 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationSettings
+import io.github.mr3zee.artlibrary.api.federation.ProxyState
 import io.github.mr3zee.artlibrary.api.federation.RuleList
 import io.github.mr3zee.artlibrary.api.federation.SelfTestCheck
+import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
+import io.github.mr3zee.artlibrary.api.federation.SelfTestReason
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,6 +17,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.minutes
 
 /** The rules of the administrator (P-052). The tests need no other instance. */
 abstract class FederationAdminApiSuite : GatewaySuite() {
@@ -48,7 +52,8 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
             { federation.removeRule(before.rules.single().id) },
             { federation.getAccounts() },
             { federation.setAccountEnabled(ann, false) },
-            { federation.rotateKey() },
+            { federation.rotateKey(before.key?.id.orEmpty()) },
+            { federation.finishKeyRotation(before.key?.id.orEmpty()) },
             { federation.confirmKeyBackup(before.key?.id.orEmpty()) },
             { federation.runSelfTest() },
         )
@@ -62,9 +67,11 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
     fun instanceWithoutDomainStaysOff() = run {
         val gateway = newGateway()
         register("ann", gateway)
-        assertEquals(FederationSettings(mode = FederationMode.OFF), gateway.federation.getSettings())
+        assertEquals(FederationSettings(mode = FederationMode.OFF, proxy = ProxyState.NO_PROBLEM), gateway.federation.getSettings())
         assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.setMode(FederationMode.OPEN) }
-        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.rotateKey() }
+        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.rotateKey("wrong") }
+        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.finishKeyRotation("wrong") }
+        assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.confirmKeyBackup("wrong") }
         assertError(409, ApiErrorCode.CONFLICT) { gateway.federation.runSelfTest() }
         assertEquals(FederationMode.OFF, gateway.federation.setMode(FederationMode.OFF).mode)
     }
@@ -141,15 +148,60 @@ abstract class FederationAdminApiSuite : GatewaySuite() {
         assertTrue(assertNotNull(federation.confirmKeyBackup(old.id).key).backupConfirmed)
 
         // A real instance finishes the rotation later, when its document has the new key.
-        val new = assertNotNull(federation.rotateKey().key)
+        val new = assertNotNull(federation.rotateKey(old.id).key)
         assertTrue(new.rotationWaits || new.id != old.id && !new.backupConfirmed)
         if (!new.rotationWaits) assertError(409, ApiErrorCode.CONFLICT) { federation.confirmKeyBackup(old.id) }
         assertNotEquals("", new.document)
     }
 
     @Test
+    fun rotatesOnlyFromTheCurrentKey() = test {
+        val old = assertNotNull(federation.getSettings().key)
+        assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey("wrong") }
+        federation.setMode(FederationMode.OFF)
+        assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey(old.id) }
+        assertEquals(old, federation.setMode(FederationMode.OPEN).key)
+
+        val new = assertNotNull(federation.rotateKey(old.id).key)
+        // A second click makes no second key.
+        if (!new.rotationWaits) assertError(409, ApiErrorCode.CONFLICT) { federation.rotateKey(old.id) }
+        assertEquals(new.id to new.nextKeyId, assertNotNull(federation.getSettings().key).let { it.id to it.nextKeyId })
+    }
+
+    @Test
     fun selfTestHasEachCheck() = test {
-        val checks = federation.runSelfTest().results.map { it.check }
-        assertEquals(SelfTestCheck.entries - SelfTestCheck.UNKNOWN, checks)
+        val report = federation.runSelfTest()
+        assertEquals(SelfTestCheck.entries - SelfTestCheck.UNKNOWN, report.results.map { it.check })
+        for (result in report.results) {
+            assertNotEquals(SelfTestOutcome.UNKNOWN, result.outcome, "$result")
+            val hasReason = result.outcome != SelfTestOutcome.OK && result.outcome != SelfTestOutcome.PRIVATE_ADDRESS
+            assertEquals(hasReason, result.reason != null && result.reason != SelfTestReason.UNKNOWN, "$result")
+        }
+        assertTrue("https://a.example/.well-known/art-library" in report.outsideCommand)
+    }
+
+    @Test
+    fun selfTestHasALimit() = test {
+        repeat(5) { federation.runSelfTest() }
+        assertError(429, ApiErrorCode.TOO_MANY_REQUESTS) { federation.runSelfTest() }
+        clock.advance(10.minutes)
+        federation.runSelfTest()
+    }
+
+    @Test
+    fun finishesNoRotationThatDoesNotWait() = test {
+        val key = assertNotNull(federation.getSettings().key)
+        assertEquals(null, key.nextKeyId)
+        assertError(409, ApiErrorCode.CONFLICT) { federation.finishKeyRotation("wrong") }
+        assertEquals(key, federation.finishKeyRotation(key.id).key)
+    }
+
+    @Test
+    fun showsTheEndpoint() = test {
+        val settings = federation.getSettings()
+        assertEquals("a.example", settings.domain)
+        assertTrue(assertNotNull(settings.endpoint).substringBefore(':').endsWith("a.example"))
+        assertTrue(assertNotNull(settings.endpointsVersion) > 0)
+        assertEquals(ProxyState.NO_PROBLEM, settings.proxy)
     }
 }

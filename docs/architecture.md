@@ -168,15 +168,15 @@ account is one message. The default of grpc-java is 4 MiB. The interface for oth
 | Call | Limit |
 |---|---|
 | Browser to gateway | 15 seconds, or 60 seconds for the upload of a cover |
-| All calls to the services in one request | 13 seconds after the start of the request, or 55 seconds for the upload of a cover |
+| All calls to the services in one request | 13 seconds after the start of the request, 55 seconds for the upload of a cover, or 32 seconds for a page of a visit |
 | Gateway to a service, one call | 10 seconds, or the time that the request has left |
-| Browser to gateway, for a visit | 35 seconds |
-| Gateway to `federation`, for a visit | 32 seconds |
+| Browser to gateway, for one page of a visit | 35 seconds |
+| Gateway to `federation`, for one page of a visit | 32 seconds |
 | Gateway to `federation`, for a cover of a friend | 17 seconds |
 | Gateway to a service, to connect | 3 seconds |
 | Gateway to a service, for the readiness check | 2 seconds |
 | Gateway, for the body of a request | 10 seconds, or 40 seconds for the image of a cover |
-| Gateway, until the browser read a complete library, the own one or one of a friend | 30 seconds after the last call to a service |
+| Gateway, until the browser read a complete own library or one page of a friend's library | 30 seconds after the last call to a service |
 | Gateway, for a connection without traffic | 75 seconds |
 | Catalog to the sources, all requests of one call together | 8 seconds |
 
@@ -187,12 +187,11 @@ change after the browser stopped waiting. These calls return a stream:
 |---|---|
 | Own cover | Each message: 10 seconds |
 | Cover of a friend | The first message: 17 seconds after the start of the request. Each other message: 17 seconds. |
-| Library of a friend | The complete stream, with the second read after a change: 32 seconds after the start of the request |
 
 ### Memory for libraries
 
-The gateway holds the JSON of a complete library until the browser read it. These limits apply to `GET /library`, and
-separately to the libraries of friends:
+The gateway holds the JSON of a complete library, or of one page of a friend's library, until the browser read it. These limits apply to
+`GET /library`, and separately to the pages of friends:
 
 | Limit | Value | Then |
 |---|---|---|
@@ -415,7 +414,7 @@ All these routes need a session.
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND` |
-| `POST /library/items/{itemId}/reads` | `ReadRequest` | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
+| `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND` |
 | `POST /library/shelves` | `CreateShelfRequest` | 201 `CreateShelfResponse` | |
@@ -484,7 +483,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `POST /friends/invites` | | 201 `FriendInvite` | 429 `TOO_MANY_REQUESTS` |
 | `POST /friends/blocks` | `AddBlockRequest` | `Friends` | 400 `INVALID_ADDRESS`, 429 `TOO_MANY_REQUESTS` |
 | `DELETE /friends/blocks/{blockId}` | | `Friends` | 404 `NOT_FOUND` |
-| `GET /friends/{friendId}/library` | Query: `version`, optional | `VisitResponse` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
+| `GET /friends/{friendId}/library` | Query: `version` or `page`, both optional | `VisitPage` | 404 `NOT_FRIENDS`, 409 `FRIEND_PAUSED`, 409 `FRIEND_LOCK_CHECK`, 409 `FRIEND_INCOMPATIBLE`, 409 `FRIEND_LIBRARY_CHANGED`, 409 `FRIEND_LIBRARY_TOO_LARGE`, 503 `FRIEND_OFFLINE` |
 | `GET /friends/{friendId}/items/{itemId}/cover` | Query: `size`, as for `GET /covers/{key}` | The bytes of the image | 404 `NOT_FOUND`, 409 `FRIEND_PAUSED`, 503 `FRIEND_OFFLINE` |
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
@@ -496,12 +495,14 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
   request. `SentRequest` has no field for a reason. Each error comes from the data or the rules of the own side.
 - `{id}` in `PUT /friends/{id}/lock` is the ID of a friend or of a sent request.
 - The body of a request has the secret code of an invite, never the URL. The gateway doesn't log it.
-- `VisitResponse.library` is absent when `version` is the current one. A `version` that the gateway can't read is an unknown
-  version, not an error. `GET /friends/{friendId}/library` returns
-  `Cache-Control: no-store`.
-- For a visit, the gateway holds the answer of `federation` until the stream ends with OK. `closed` can come after the header.
-  Then the gateway discards everything before it.
+- The first page has `room`: the shelves with their numbers of items. `room` is absent when `version` is the current one. A `version` that the
+  gateway can't read is an unknown version, not an error. `GET /friends/{friendId}/library` returns `Cache-Control: no-store`.
+- Each page except the last one has `nextPage`, the value of `page` for the next request. After 409 `FRIEND_LIBRARY_CHANGED`, start again without
+  `page`. A `page` that the gateway can't read has this answer too. `VisitApi.visit` in `shared/client` does all of this. See
+  [The pages of a visit](federation.md#the-pages-of-a-visit).
 - When the browser closes the connection during a visit or during the cover of a friend, the gateway stops the call at once.
+- A friend on another instance uses the same routes. `federation` makes the call, checks the answer, and stores nothing of it. The browser never
+  contacts the other instance.
 - A visit answer has only addresses of the route for the covers of a friend, never `/covers/{key}`.
 - An item without an edition in the catalog is absent from a visit. The own library shows a placeholder for it.
 - An accepted request keeps its ID: the ID of a sent request or of a letter becomes the ID of the friend.
@@ -536,8 +537,8 @@ routes. Ktor logs the complete path of a failure after the start of an answer, s
 
 ### Federation settings
 
-All these routes need the session of an administrator. Another account gets 403 `FORBIDDEN`. The types are in
-`api.federation`. The routes exist in the contract only, until F11.
+All these routes need the session of an administrator. Another account gets 403 `FORBIDDEN` with the same text for each route and
+each body. The types are in `api.federation`.
 
 | Method and path | Request | Response | Errors |
 |---|---|---|---|
@@ -547,11 +548,16 @@ All these routes need the session of an administrator. Another account gets 403 
 | `DELETE /admin/federation/rules/{ruleId}` | | `FederationSettings` | 404 `NOT_FOUND` |
 | `GET /admin/federation/accounts` | | `AccountFederationList` | |
 | `PUT /admin/federation/accounts/{accountId}` | `SetAccountFederationRequest` | `AccountFederationList` | 404 `NOT_FOUND` |
-| `POST /admin/federation/key/rotation` | | `FederationSettings` | 409 `CONFLICT` (no domain, the mode `OFF`, or the published document doesn't have the current key) |
-| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, or another key) |
-| `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` |
+| `POST /admin/federation/key/rotation` | `StartKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, the mode `OFF`, `keyId` isn't the current key, the published document doesn't have the current key, or the key file doesn't have it) |
+| `POST /admin/federation/key/rotation/finish` | `FinishKeyRotationRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, no rotation waits, or another key) |
+| `PUT /admin/federation/key/backup` | `ConfirmKeyBackupRequest` | `FederationSettings` | 409 `CONFLICT` (no domain, another key, or the key file doesn't have the current key) |
+| `POST /admin/federation/self-test` | | `SelfTestReport` | 409 `CONFLICT` (no domain), 429 `TOO_MANY_REQUESTS` (another one runs, or 5 started in 10 minutes) |
 
-The self-test needs its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`.
+- `StartKeyRotationRequest.keyId` is the current key that the administrator sees. So a second click makes no second key.
+- The self-test has its own time limits: 35 seconds for the browser and 30 seconds for the call to `federation`. It has no
+  parameter for a target.
+- `FederationSettings.proxy` comes from the gateway: what it saw in the last hour about the reverse proxy in front of the web app.
+- `federation` doesn't know the roles. Only `withAdministrator` in the gateway checks them.
 
 No answer has a friendship, a user of another instance, or the time of a contact (P-049, P-052).
 
@@ -766,15 +772,15 @@ Rules for the modules:
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
 | `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends |
-| `read` | Item, date, rating, review, order of creation |
+| `read` | Item, date, rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 
 - An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status.
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
   the library, of the switches, and of the display name. For the filter, see [Hidden data](federation.md#hidden-data).
-- `library` checks the limits of the contract between instances for the visible library: 500 shelves, 20,000 items, 1,000
-  reads for one item, and 64 MiB. Above a limit, `GetSharedLibrary` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
+- `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,
+  100 own statuses, and 1,000 reads for one item. Above a limit, `GetSharedOutline` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
 - The tables have no column for the art form. It comes with the second art form.
 
 `catalog` database:
@@ -794,9 +800,9 @@ Rules for the modules:
 
 | Table | Holds |
 |---|---|
-| `instance` | One row: the own domain and the mode for other instances |
+| `instance` | One row: the own domain, the mode for other instances, and the own endpoint with its number |
 | `instance_key` | The public keys of this instance in their order: signature by the key before, state (`OLD`, `CURRENT`, `NEXT`), backup confirmed or not. The private key is only in the key file. |
-| `peer` | Another instance that an own user has contact with, or that sent a message in the last 31 days: pinned key and its older keys, new key without a proof, key in the recheck, endpoints, number of loads with endpoints without a proof, features, times of the loads and the calls, reachable or not, last error and its day, time of its last message |
+| `peer` | Another instance that an own user has contact with, or that sent a message in the last 31 days: pinned key and its older keys, new key without a proof, key in the recheck, endpoints with a proof and their number for each key, number of loads with endpoints without a proof, features, times of the loads and the calls, reachable or not, last error and its day, time of its last message |
 | `peer_rule` | The block list and the allowlist of the administrator |
 | `account_rule` | The accounts with federation turned off |
 | `friendship` | The record of one account for one address: ID for the account, ID of the friendship, superseded ID, address and account ID of the friend, key of the other instance, display name, state, own request or not, canceled or not, waiting next to another record or not, answer to the last visit, times |

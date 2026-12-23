@@ -32,7 +32,7 @@ private val softwareVersion: String by lazy {
     properties.getProperty("version").take(50)
 }
 
-private fun VerifiedCaller.toCaller() = Caller(domain, key)
+internal fun VerifiedCaller.toCaller() = Caller(domain, key)
 
 /**
  * Checks a call before its handler. The messages about a friendship compare the key in the transaction of their change, because the

@@ -1,31 +1,21 @@
 package io.github.mr3zee.artlibrary.federation
 
+import ch.qos.logback.classic.Logger as LogbackLogger
 import ch.qos.logback.classic.spi.ILoggingEvent
 import ch.qos.logback.core.read.ListAppender
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
-import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.presence
+import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
+import io.github.mr3zee.artlibrary.friends.v1.presence
+import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.opentelemetry.sdk.OpenTelemetrySdk
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Semaphore
-import kotlinx.coroutines.sync.withPermit
-import kotlinx.coroutines.withTimeout
-import kotlinx.io.bytestring.ByteString
-import kotlinx.rpc.grpc.GrpcStatusCode
-import org.slf4j.Logger
-import org.slf4j.LoggerFactory
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -38,7 +28,20 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.measureTime
 import kotlin.uuid.Uuid
-import ch.qos.logback.classic.Logger as LogbackLogger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.withTimeout
+import kotlinx.io.bytestring.ByteString
+import kotlinx.io.bytestring.toHexString
+import kotlinx.rpc.grpc.GrpcStatusCode
+import org.slf4j.Logger
+import org.slf4j.LoggerFactory
 
 /** Bob visits Ann. Cat isn't a friend. */
 class VisitServiceTest {
@@ -47,8 +50,8 @@ class VisitServiceTest {
 
         suspend fun visit(version: ByteString? = null) = bob.visit(friendId, version)
 
-        /** Runs [action] when the service checks the access before the message [number]. The end of the stream counts too. */
-        fun beforeMessage(number: Int, action: suspend () -> Unit) {
+        /** Runs [action] when the service checks the access after it read the page [number]. */
+        fun beforePage(number: Int, action: suspend () -> Unit) {
             app.library.restartCounts()
             app.library.beforeCounter = { if (it == number) action() }
         }
@@ -63,54 +66,46 @@ class VisitServiceTest {
         Visit(this, ann, bob, cat, bob.friendId("ann")).block()
     }
 
-    private fun List<ReadFriendLibraryResponse.Part>.header(): SharedLibraryHeader =
-        assertIs<ReadFriendLibraryResponse.Part.Header>(first()).value
-
-    private fun List<ReadFriendLibraryResponse.Part>.items() =
-        filterIsInstance<ReadFriendLibraryResponse.Part.Batch>().flatMap { it.value.items }
-
-    private fun List<ReadFriendLibraryResponse.Part>.closed(): RoomClosedReason? =
-        (last() as? ReadFriendLibraryResponse.Part.Closed)?.value?.reason
-
-    /** About 600 KB, so a batch has one of them. */
-    private fun largeBook() = FakeBook(reviews = List(60) { "x".repeat(10_000) })
+    /** About 300 KB, so a page has one of them. */
+    private fun largeBook() = FakeBook(reviews = List(30) { "x".repeat(10_000) })
 
     // The room.
 
     @Test
     fun showsTheRoom() = test {
         val status = owner.statuses.first()
-        val shelf = FakeBook(statusId = status, rating = 7, reviews = listOf("Good"))
+        val shelf = FakeBook(statusId = status, ratingQuarters = 28, reviews = listOf("Good"))
         val cart = FakeBook(isOnCart = true)
         owner.setBooks { listOf(shelf, cart) }
         val room = visit()
         val header = room.header()
         assertEquals("ANN", header.ownerDisplayName)
-        assertEquals(listOf(shelf.id), header.shelves.single().itemIds)
-        assertEquals(listOf(cart.id), header.cart.itemIds)
+        assertEquals(1, header.shelves.single().itemCount)
+        assertEquals(1, header.cart.itemCount)
         assertEquals(listOf(status), header.customStatuses.map { it.id })
         assertEquals(2, header.itemCount)
-        assertEquals(16, header.version.size)
-        assertFalse(header.unchanged)
+        assertEquals(16, room.version.size)
+        assertFalse(room.pages.single().unchanged)
+        assertEquals(listOf(shelf.id, cart.id), room.items().map { it.id })
 
         val (first, second) = room.items()
         assertEquals(SharedStatus.Kind.CustomStatusId(status), first.status.kind)
-        assertEquals("Good" to 7, first.reads.single().let { it.review to it.rating })
+        assertEquals("Good" to 28, first.reads.single().let { it.review to it.ratingQuarters })
         assertFalse(second.presence.hasStatus)
         assertEquals("Author", first.edition.authors.single())
         // A manual edition has no key: it is the ID of the edition.
         assertFalse(first.edition.presence.hasSourceKey)
         assertTrue(first.edition.presence.hasCover)
-        val text = room.toString()
+        val text = room.content
         for (secret in listOf(shelf.editionId, cart.editionId, owner.id, "key-")) assertFalse(secret in text)
-        assertFalse(owner.shared().version == header.version)
+        assertFalse(owner.outline().version == room.version)
     }
 
     @Test
     fun emptyRoomHasOnlyHeader() = test {
         val room = visit()
         assertEquals(0, room.header().itemCount)
-        assertEquals(1, room.size)
+        assertEquals(1, room.pages.size)
     }
 
     @Test
@@ -119,7 +114,7 @@ class VisitServiceTest {
         val request = cat.send("ann").sentRequests.single().id
         val letter = ann.view().letters.single().id
         for ((person, id) in listOf(bob to "wrong", bob to Uuid.random().toString(), cat to request, ann to letter)) {
-            assertEquals(RoomClosedReason.NOT_FRIENDS, person.visit(id).also { assertEquals(1, it.size) }.closed())
+            assertEquals(RoomClosedReason.NOT_FRIENDS, person.visit(id).closed())
         }
         ann.removeFriend("bob")
         assertEquals(RoomClosedReason.NOT_FRIENDS, visit(ByteString(ByteArray(16))).closed())
@@ -129,12 +124,11 @@ class VisitServiceTest {
     fun confirmsOpenRoom() = test {
         val book = FakeBook()
         owner.setBooks { listOf(book) }
-        val version = visit().header().version
+        val version = visit().version
         val same = visit(version)
-        assertEquals(1, same.size)
-        assertTrue(same.header().unchanged)
-        assertEquals(version, same.header().version)
-        assertEquals("" to 0, same.header().ownerDisplayName to same.header().shelves.size)
+        assertTrue(same.isUnchanged)
+        assertEquals(version, same.version)
+        assertFalse(same.pages.single().presence.hasLibrary)
         assertEquals(1, visit(ByteString(1, 2)).items().size)
         owner.setBooks { it + FakeBook() }
         assertEquals(2, visit(version).items().size)
@@ -148,19 +142,20 @@ class VisitServiceTest {
         owner.hide(second)
         val hidden = visit()
         owner.setBooks { listOf(first) }
-        assertEquals(visit(), hidden)
+        assertEquals(visit().content, hidden.content)
+        assertEquals(visit().version, hidden.version)
         assertEquals(listOf(owner.statuses[0]), hidden.header().customStatuses.map { it.id })
     }
 
     @Test
     fun switchesChangeTheRoom() = test {
-        owner.setBooks { listOf(FakeBook(rating = 7, reviews = listOf("Good")), FakeBook(isOnCart = true)) }
-        val version = visit().header().version
+        owner.setBooks { listOf(FakeBook(ratingQuarters = 28, reviews = listOf("Good")), FakeBook(isOnCart = true)) }
+        val version = visit().version
         owner.setSwitches(ratings = false, cart = false)
         val room = visit(version)
         assertFalse(room.header().presence.hasCart)
         assertEquals(1, room.items().size)
-        assertFalse(room.items().single().reads.single().presence.hasRating)
+        assertFalse(room.items().single().reads.single().presence.hasRatingQuarters)
     }
 
     @Test
@@ -172,23 +167,23 @@ class VisitServiceTest {
         app.catalog.missing += listOf(lost.editionId, lostWish.editionId)
         val room = visit()
         val header = room.header()
-        assertEquals(listOf(shown.id), header.shelves.single().itemIds)
+        assertEquals(1, header.shelves.single().itemCount)
         assertTrue(header.presence.hasCart)
-        assertEquals(0, header.cart.itemIds.size + header.customStatuses.size)
+        assertEquals(0, header.cart.itemCount + header.customStatuses.size)
         assertEquals(1, header.itemCount)
         assertEquals(listOf(shown.id), room.items().map { it.id })
         assertStatus(GrpcStatusCode.NOT_FOUND) { bob.cover(friendId, lost.id) }
 
         app.catalog.missing.clear()
-        assertEquals(3, visit(header.version).items().size)
+        assertEquals(3, visit(room.version).items().size)
     }
 
     @Test
     fun versionCoversTheEditions() = test {
         owner.setBooks { listOf(FakeBook()) }
-        val version = visit().header().version
+        val version = visit().version
         app.catalog.padding = "new"
-        assertNotEquals(version, visit(version).header().version)
+        assertNotEquals(version, visit(version).version)
     }
 
     @Test
@@ -200,129 +195,226 @@ class VisitServiceTest {
         assertEquals("Ann B.", bob.view().friends.single().displayName)
     }
 
+    /** The rule for a name of another instance also applies to a user of this one (T-101). */
+    @Test
+    fun cleansTheNameOfTheOwner() = test {
+        for ((name, shown) in listOf("\u202EAnn\u200B" to "Ann", "\u200B" to "ann", "علی\u200Cرضا" to "علی\u200Cرضا")) {
+            owner.rename(name)
+            assertEquals(shown, visit().header().ownerDisplayName)
+            assertEquals(shown, bob.view().friends.single().displayName)
+        }
+        val carl = app.person("carl").also { it.owner.rename("\u202ECarl\u2066") }
+        carl.send("bob")
+        assertEquals("Carl", bob.view().letters.single().displayName)
+    }
+
     // The limits.
 
     @Test
-    fun splitsTheRoomIntoBatches() = test {
-        val books = List(3) { largeBook() } + List(600) { FakeBook() }
+    fun splitsTheRoomIntoPages() = test {
+        val books = List(3) { largeBook() } + List(600) { FakeBook() } + FakeBook(reviews = List(1_000) { "$it".padEnd(2_000, 'x') })
         owner.setBooks { books }
         val room = visit()
-        assertTrue(room.size >= 4)
+        assertTrue(room.pages.size >= 8, "${room.pages.size}")
+        assertTrue(room.pages.drop(1).none { it.presence.hasLibrary })
         assertEquals(books.map { it.id }, room.items().map { it.id })
-        assertTrue(room.drop(1).all { part ->
-            val batch = assertIs<ReadFriendLibraryResponse.Part.Batch>(part).value
-            batch.moreReads.isEmpty() && batch.items.sumOf { item -> item.reads.sumOf { it.review.length } } <= 1024 * 1024
-        })
-    }
-
-    @Test
-    fun closesTooLargeRoom() = test {
-        owner.extraShelves = 499
-        assertEquals(500, visit().header().shelves.size)
-        owner.extraShelves = 500
-        assertEquals(RoomClosedReason.TOO_LARGE, visit().also { assertEquals(1, it.size) }.closed())
-    }
-
-    /** The library alone fits into 64 MiB, but the editions don't. */
-    @Test
-    fun countsTheEditionsForTheLimit() = test {
-        owner.setBooks { List(500) { FakeBook() } }
-        app.catalog.padding = "x".repeat(100_000)
-        assertEquals(null, visit().closed())
-        app.catalog.padding = "x".repeat(120_000)
-        owner.setBooks { it + List(80) { FakeBook() } }
-        assertEquals(RoomClosedReason.TOO_LARGE, visit().also { assertEquals(1, it.size) }.closed())
-    }
-
-    // "Takes effect at once".
-
-    private fun endsInStream(end: suspend Visit.() -> Unit) = test {
-        owner.setBooks { List(3) { largeBook() } }
-        for ((message, sent) in listOf(1 to 0, 3 to 2, 5 to 4)) {
-            beforeMessage(message) { end() }
-            val room = visit()
-            assertEquals(RoomClosedReason.NOT_FRIENDS, room.closed())
-            assertEquals(sent + 1, room.size)
-            app.library.beforeCounter = {}
-            // A new friendship has a new ID, so the next pass needs the row of the old ID.
-            ann.unblockAll()
-            app.clock.advance(1.days)
-            befriend(ann, bob)
-            assertEquals(RoomClosedReason.NOT_FRIENDS, visit().closed())
-            app.execute("UPDATE friendship SET id = gen_random_uuid() WHERE id = '$friendId'")
-            app.execute("UPDATE friendship SET id = '$friendId' WHERE state = 'ACTIVE' AND account_id = '${bob.owner.id}'")
+        assertEquals(books.last().reviews, room.items().last().reads.map { it.review })
+        for (page in room.pages) {
+            assertTrue(page.items.size <= 500 && page.continuedReads.size + page.items.sumOf { it.reads.size } <= 2_500)
+            assertTrue((page.continuedReads + page.items.flatMap { it.reads }).sumOf { it.review.length } <= 384 * 1024)
         }
     }
 
     @Test
-    fun removalEndsTheStream() = endsInStream { ann.removeFriend("bob") }
+    fun closesTooLargeRoom() = test {
+        owner.extraShelves = 1_999
+        assertEquals(2_000, visit().header().shelves.size)
+        owner.extraShelves = 2_000
+        assertEquals(RoomClosedReason.TOO_LARGE, visit().closed())
+    }
+
+    /** The editions aren't in the size of a part of `library`, so the page counts them again. */
+    @Test
+    fun countsTheEditionsForTheSizeOfAPage() = test {
+        owner.setBooks { List(20) { FakeBook() } }
+        app.catalog.padding = "x".repeat(100_000)
+        val room = visit()
+        assertEquals(20, room.items().size)
+        assertTrue(room.pages.all { it.items.size <= 3 })
+    }
+
+    // "Takes effect at once".
+
+    /** The friendship ends before the last check of a page, or between two pages. */
+    private fun endsTheVisit(end: suspend Visit.() -> Unit) = test {
+        owner.setBooks { List(3) { largeBook() } }
+        for (page in 1..3) {
+            for (isDuringPage in listOf(true, false)) {
+                val token = if (page == 1) null else pagesOf(bob.page(friendId), page - 1).last().nextPageToken
+                app.library.restartCounts()
+                if (isDuringPage) beforePage(1) { end() } else end()
+                assertEquals(RoomClosedReason.NOT_FRIENDS, bob.page(friendId, token = token).closed(), "Page $page, $isDuringPage")
+                app.library.beforeCounter = {}
+                // A new friendship has a new ID, so the next pass needs the row of the old ID.
+                ann.unblockAll()
+                app.clock.advance(1.days)
+                befriend(ann, bob)
+                assertEquals(RoomClosedReason.NOT_FRIENDS, visit().closed())
+                app.execute("UPDATE friendship SET id = gen_random_uuid() WHERE id = '$friendId'")
+                app.execute("UPDATE friendship SET id = '$friendId' WHERE state = 'ACTIVE' AND account_id = '${bob.owner.id}'")
+            }
+        }
+    }
+
+    private suspend fun Visit.pagesOf(first: ReadFriendLibraryResponse.Result, count: Int): List<FriendLibraryPage> {
+        val pages = mutableListOf(first.page())
+        while (pages.size < count) pages += bob.page(friendId, token = pages.last().nextPageToken).page()
+        return pages
+    }
 
     @Test
-    fun blockEndsTheStream() = endsInStream { ann.block("bob") }
+    fun removalEndsTheVisit() = endsTheVisit { ann.removeFriend("bob") }
+
+    @Test
+    fun blockEndsTheVisit() = endsTheVisit { ann.block("bob") }
 
     /** The end of a friendship wins, so a visitor who isn't a friend learns nothing about a change. */
     @Test
     fun endWinsOverChange() = test {
         val books = List(3) { largeBook() }
         owner.setBooks { books }
-        beforeMessage(2) {
+        beforePage(2) {
             owner.hide(books.last())
             ann.removeFriend("bob")
         }
         assertEquals(RoomClosedReason.NOT_FRIENDS, visit().closed())
     }
 
+    /** All pages of one visit belong to one version. */
     @Test
-    fun visibleChangeEndsTheStream() = test {
+    fun visibleChangeEndsTheVisit() = test {
         val books = List(3) { largeBook() }
         owner.setBooks { books }
-        for (message in 2..5) {
-            beforeMessage(message) { owner.hide(books.last()) }
+        for (page in 1..3) {
+            beforePage(page) { owner.hide(books.last()) }
             val room = visit()
-            assertEquals(RoomClosedReason.CHANGED, room.closed(), "Message $message")
-            assertEquals(message, room.size)
+            assertEquals(RoomClosedReason.CHANGED, room.closed(), "Page $page")
+            assertEquals(page - 1, room.pages.size)
             app.library.beforeCounter = {}
             assertEquals(2, visit().items().size)
             owner.hide(books.last(), isHidden = false)
         }
-    }
-
-    /** Nothing was sent, so the service reads again by itself. */
-    @Test
-    fun changeBeforeTheHeaderIsInvisible() = test {
-        val books = List(2) { FakeBook() }
-        owner.setBooks { books }
-        beforeMessage(1) { owner.hide(books.last()) }
-        val room = visit()
-        assertEquals(null, room.closed())
-        assertEquals(listOf(books.first().id), room.items().map { it.id })
+        // Between two pages.
+        val token = bob.page(friendId).page().nextPageToken
+        owner.setSwitches(ratings = false, cart = false)
+        assertEquals(RoomClosedReason.CHANGED, bob.page(friendId, token = token).closed())
+        // The old version is back.
+        owner.setSwitches()
+        assertEquals(1, bob.page(friendId, token = token).page().items.size)
     }
 
     @Test
-    fun invisibleChangeKeepsTheStream() = test {
+    fun invisibleChangeKeepsTheVisit() = test {
         val hidden = FakeBook(isHidden = true)
         owner.setBooks { List(3) { largeBook() } + hidden }
         val quiet = visit()
-        beforeMessage(3) {
-            repeat(3) { owner.setBooks { books -> books.map { if (it.id == hidden.id) it.copy(rating = 5) else it } } }
+        beforePage(2) {
+            repeat(3) { owner.setBooks { books -> books.map { if (it.id == hidden.id) it.copy(ratingQuarters = 20) else it } } }
             owner.setBooks { it + FakeBook(isHidden = true) }
         }
-        assertEquals(quiet, visit())
-        // One read at the start and one for all changes. The later messages compare with the new counter.
-        assertEquals(2, app.library.libraryReads.get())
+        assertEquals(quiet.content, visit().content)
+        // One read for the first page, one after the change, and one for the next page. Its token has the new counter.
+        assertEquals(3, app.library.outlineReads.get())
     }
 
     @Test
     fun comparesAgainAfterAChangeDuringTheRead() = test {
         val books = List(3) { largeBook() }
         owner.setBooks { books }
-        beforeMessage(2) { owner.setBooks { it + FakeBook(isHidden = true) } }
+        beforePage(2) { owner.setBooks { it + FakeBook(isHidden = true) } }
         app.library.aroundRead = { read ->
-            read().also { if (app.library.libraryReads.get() == 2) owner.hide(books.first()) }
+            read().also { if (it is GetSharedOutlineResponse && app.library.outlineReads.get() == 2) owner.hide(books.first()) }
         }
-        val room = visit()
-        assertEquals(RoomClosedReason.CHANGED, room.closed())
-        assertEquals(3, app.library.libraryReads.get())
+        assertEquals(RoomClosedReason.CHANGED, visit().closed())
+        assertEquals(3, app.library.outlineReads.get())
+    }
+
+    /** The owner hides a book for a moment, and a page has the items of this moment. The version is the same before and after it. */
+    @Test
+    fun aPageNeverHasTheItemsOfAnotherVersion() = test {
+        val books = List(3) { FakeBook() }
+        owner.setBooks { books }
+        var reads = 0
+        app.library.aroundRead = { read ->
+            if (app.library.outlineReads.get() == 1 && reads++ == 1) {
+                owner.hide(books[1])
+                read().also { owner.hide(books[1], isHidden = false) }
+            } else read()
+        }
+        assertEquals(books.map { it.id }, visit().items().map { it.id })
+        assertTrue(reads > 1)
+        assertTrue(app.library.outlineReads.get() > 1)
+    }
+
+    /** The catalog has no counter. The last page finds a change of an edition in any page. */
+    @Test
+    fun aChangeInTheCatalogEndsTheVisit() = test {
+        app.library.maxItemsOfPart = 1
+        val books = List(4) { FakeBook() }
+        owner.setBooks { books }
+        beforePage(2) { app.catalog.padding = "new" }
+        assertEquals(RoomClosedReason.CHANGED, visit().also { assertEquals(3, it.pages.size) }.closed())
+        app.library.beforeCounter = {}
+        assertEquals(4, visit().items().size)
+        // An edition disappears after its page, and before it.
+        for (book in listOf(books.first(), books.last())) {
+            beforePage(2) { app.catalog.missing += book.editionId }
+            val room = visit()
+            if (book == books.last()) assertEquals(RoomClosedReason.CHANGED, room.closed())
+            else assertEquals(4, room.items().size)
+            app.library.beforeCounter = {}
+            app.catalog.missing.clear()
+        }
+    }
+
+    // The token of a page.
+
+    @Test
+    fun aTokenWorksOnlyForItsVisit() = test {
+        app.library.maxItemsOfPart = 1
+        owner.setBooks { List(3) { FakeBook() } }
+        val token = bob.page(friendId).page().nextPageToken
+        assertEquals(1, bob.page(friendId, token = token).page().firstItem)
+
+        // Another visitor of the same owner, and another owner with the same visitor.
+        befriend(ann, cat)
+        befriend(cat, bob)
+        cat.owner.setBooks { owner.books }
+        assertEquals(RoomClosedReason.CHANGED, cat.page(cat.friendId("ann"), token = token).closed())
+        assertEquals(RoomClosedReason.CHANGED, bob.page(bob.friendId("cat"), token = token).closed())
+        // Without a friendship, a valid token and a wrong one have the same answer.
+        val stranger = app.person("stranger")
+        for (value in listOf(token, ByteString(1))) assertEquals(RoomClosedReason.NOT_FRIENDS, stranger.page(friendId, token = value).closed())
+
+        val bytes = token.toByteArray()
+        val wrong = bytes.indices.map { index -> bytes.copyOf().also { it[index]++ } } + bytes.copyOf(bytes.size - 1) +
+            listOf(ByteArray(0), ByteArray(28), ByteArray(100), ByteArray(10_000))
+        for (value in wrong) assertEquals(RoomClosedReason.CHANGED, bob.page(friendId, token = ByteString(value)).closed())
+        // The token isn't used up, so a retry of the browser works.
+        assertEquals(1, bob.page(friendId, token = token).page().firstItem)
+    }
+
+    /** The place in the token has the sharing counter, and it changes with a hidden book. */
+    @Test
+    fun aTokenShowsNothingAboutHiddenBooks() = test {
+        app.library.maxItemsOfPart = 1
+        owner.setBooks { List(2) { FakeBook() } }
+        val tokens = List(2) { bob.page(friendId).page().nextPageToken }
+        assertNotEquals(tokens[0], tokens[1])
+        repeat(300) { owner.setBooks { it + FakeBook(isHidden = true) } }
+        val later = bob.page(friendId).page()
+        assertEquals(tokens[0].size, later.nextPageToken.size)
+        assertFalse(later.version.toHexString() in later.nextPageToken.toHexString())
     }
 
     // The database of the owners.
@@ -365,7 +457,7 @@ class VisitServiceTest {
         return person to person.friendId("ann")
     }
 
-    /** Stops each visit before its header, until [release]. Then its room is ready and holds its memory. */
+    /** Stops each visit before its first page leaves, until [release]. Then the page is ready and holds its memory. */
     private class Gate(private val app: TestFederation) {
         private val isOpen = CompletableDeferred<Unit>()
         val waiting = AtomicInteger()
@@ -385,19 +477,17 @@ class VisitServiceTest {
         }
     }
 
-    /** A budget of 100 MiB. A visit reserves 64 MiB, and a room of about 30 MiB keeps its part. */
+    /** A budget of 16 MiB. Each page reserves 8 MiB. */
     @Test
-    fun visitsShareTheMemory() = test({ it.copy(visitMemoryMib = 100, visitMaxWait = 500.milliseconds) }) {
-        owner.setBooks { List(50) { largeBook() } }
+    fun visitsShareTheMemory() = test({ it.copy(visitMemoryMib = 16, visitMaxWait = 500.milliseconds) }) {
+        owner.setBooks { List(3) { largeBook() } }
         val (first, second, third) = List(3) { newVisitor("visitor$it") }
         val gate = Gate(app)
         coroutineScope {
             val running = mutableListOf(async { first.first.visit(first.second) })
             gate.awaitVisits(1)
-            // 30 MiB and 64 MiB fit.
             running += async { second.first.visit(second.second) }
             gate.awaitVisits(2)
-            // 60 MiB and 64 MiB don't.
             assertStatus(GrpcStatusCode.UNAVAILABLE) { third.first.visit(third.second) }
             assertEquals(2, gate.waiting.get())
 
@@ -409,41 +499,24 @@ class VisitServiceTest {
             }
             assertTrue(time < 2.seconds, "$time")
             gate.release()
-            assertTrue(running.awaitAll().all { it.closed() == null && it.items().size == 50 })
+            assertTrue(running.awaitAll().all { it.closed() == null && it.items().size == 3 })
         }
         // All memory is back, also the one of the visit that gave up.
         repeat(3) { assertEquals(null, third.first.visit(third.second).closed()) }
     }
 
-    /** The room needs more than the whole budget: 200,000 short reads of 400 bytes. It still opens, alone. */
     @Test
-    fun largestRoomGetsAllMemory() = test({ it.copy(visitMemoryMib = 64, visitMaxWait = 300.milliseconds) }) {
+    fun visitWaitsForMemory() = test({ it.copy(visitMemoryMib = 16) }) {
         val (other, id) = newVisitor("visitor")
-        owner.setBooks { List(200) { FakeBook(reviews = List(1_000) { "x" }) } }
         val gate = Gate(app)
         coroutineScope {
-            val first = async { visit() }
-            gate.awaitVisits(1)
-            assertStatus(GrpcStatusCode.UNAVAILABLE) { other.visit(id) }
-            gate.release()
-            assertEquals(200, first.await().items().size)
-        }
-        assertEquals(null, other.visit(id).closed())
-    }
-
-    @Test
-    fun visitWaitsForMemory() = test({ it.copy(visitMemoryMib = 64) }) {
-        val (other, id) = newVisitor("visitor")
-        owner.setBooks { List(20) { largeBook() } }
-        val gate = Gate(app)
-        coroutineScope {
-            val first = async { visit() }
-            gate.awaitVisits(1)
+            val first = List(2) { async { visit() } }
+            gate.awaitVisits(2)
             val second = async { other.visit(id) }
             delay(300.milliseconds)
-            assertEquals(1, gate.waiting.get())
+            assertEquals(2, gate.waiting.get())
             gate.release()
-            assertTrue(listOf(first, second).awaitAll().all { it.closed() == null })
+            assertTrue((first + second).awaitAll().all { it.closed() == null })
         }
     }
 
@@ -467,7 +540,7 @@ class VisitServiceTest {
 
     /** A visitor who closes the browser gives back the place and the memory. */
     @Test
-    fun canceledVisitGivesBackItsPlace() = test({ it.copy(visitMemoryMib = 64, visitMaxWait = 5.seconds) }) {
+    fun canceledVisitGivesBackItsPlace() = test({ it.copy(visitMemoryMib = 16, visitMaxWait = 5.seconds) }) {
         repeat(3) {
             val gate = Gate(app)
             coroutineScope {
@@ -562,7 +635,7 @@ class VisitServiceTest {
                 val friendId = bob.friendId("ann")
                 val before = app.dump()
                 val view = ann.view()
-                val version = bob.visit(friendId).header().version
+                val version = bob.visit(friendId).version
                 bob.visit(friendId, version)
                 bob.cover(friendId, book.id)
                 // `xmin` changes with each write of a row, also with an equal value.
@@ -595,6 +668,6 @@ class VisitServiceTest {
     @Test
     fun givesUpWhenTheLibraryNeverStopsChanging() = test {
         app.library.beforeCounter = { owner.setBooks { it + FakeBook() } }
-        assertEquals(RoomClosedReason.OFFLINE, visit().also { assertEquals(1, it.size) }.closed())
+        assertEquals(RoomClosedReason.CHANGED, visit().closed())
     }
 }

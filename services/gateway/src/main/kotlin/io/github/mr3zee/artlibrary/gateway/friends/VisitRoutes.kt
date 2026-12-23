@@ -1,10 +1,8 @@
 package io.github.mr3zee.artlibrary.gateway.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.friends.VisitResponse
-import io.github.mr3zee.artlibrary.api.friends.VisitedItem
+import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
-import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
@@ -12,6 +10,7 @@ import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryResponse
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.friends.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.presence
 import io.github.mr3zee.artlibrary.gateway.AnswerLimits
 import io.github.mr3zee.artlibrary.gateway.ApiException
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
@@ -34,12 +33,12 @@ import io.ktor.server.routing.Route
 import io.ktor.server.routing.get
 import io.ktor.server.routing.route
 import io.ktor.server.util.getOrFail
-import kotlinx.coroutines.flow.Flow
-import kotlinx.io.bytestring.ByteString
-import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlin.io.encoding.Base64
 import kotlin.time.Duration
+import kotlinx.io.bytestring.ByteString
+import kotlinx.rpc.grpc.GrpcStatusCode
 
+/** The format of a version and of a page. */
 private val VERSION_FORMAT = Base64.UrlSafe.withPadding(Base64.PaddingOption.ABSENT)
 
 private val COVER_SIZES =
@@ -57,13 +56,17 @@ internal fun Route.visitRoutes(visits: VisitService, answers: AnswerLimits) {
         get {
             setRequestLimit(call.application.timeLimits.visit)
             val friend = call.parameters.getOrFail("friendId")
-            val version = call.request.queryParameters["version"]?.let(::parseVersion)
+            val parameters = call.request.queryParameters
+            val page = parameters["page"]
+            val version = parameters["version"]?.let(::parseBytes)
             val request = ReadFriendLibraryRequest {
                 accountId = call.accountId
                 friendId = friend
-                version?.let { knownVersion = it }
+                // The federation service answers a wrong page as one of an old version.
+                if (page != null) from = ReadFriendLibraryRequest.From.PageToken(parseBytes(page) ?: ByteString())
+                else version?.let { from = ReadFriendLibraryRequest.From.KnownVersion(it) }
             }
-            call.respondLibrary(answers) { visits.readRoom(friend, request) }
+            call.respondLibrary(answers) { visits.readPage(friend, request) }
         }
     }
     route("/friends/{friendId}/items/{itemId}/cover") {
@@ -84,53 +87,27 @@ internal fun Route.visitRoutes(visits: VisitService, answers: AnswerLimits) {
 /** An account has only a few visits at the same time, so a visit without a visitor must end at once. */
 private fun Route.stopWhenBrowserLeaves() = install(HttpRequestLifecycle) { cancelCallOnClose = true }
 
-/** An unreadable version is an unknown version. */
-private fun parseVersion(text: String): ByteString? = try {
+/** Returns `null` for an unreadable text. An unreadable version is an unknown one. */
+private fun parseBytes(text: String): ByteString? = try {
     ByteString(VERSION_FORMAT.decode(text))
 } catch (_: IllegalArgumentException) {
     null
 }
 
-private suspend fun VisitService.readRoom(friendId: String, request: ReadFriendLibraryRequest): VisitResponse {
-    // The limit is for the complete stream, because the browser gets nothing before its end.
-    suspend fun read() = grpcCall(timeout = Duration.INFINITE) { Room(friendId).apply { read(readFriendLibrary(request)) } }
-
-    val first = read()
-    val room = if (first.closedReason != RoomClosedReason.CHANGED) first else try {
-        read()
-    } catch (e: ApiException) {
-        // The library changed, and the request has no time for a complete second read.
-        throw if (e.status == HttpStatusCode.GatewayTimeout) closedRoom(RoomClosedReason.CHANGED) else e
+private suspend fun VisitService.readPage(friendId: String, request: ReadFriendLibraryRequest): VisitPage {
+    val page = when (val result = grpcCall(timeout = Duration.INFINITE) { readFriendLibrary(request) }.result) {
+        is ReadFriendLibraryResponse.Result.Page -> result.value
+        is ReadFriendLibraryResponse.Result.Closed -> throw closedRoom(result.value.reason)
+        null -> error("A visit has an answer without a result.")
     }
-    room.closedReason?.let { throw closedRoom(it) }
-    return room.toApi()
-}
-
-/** The messages of one visit. */
-private class Room(private val friendId: String) {
-    private var header: SharedLibraryHeader? = null
-    private val items = mutableListOf<VisitedItem>()
-
-    /** Not `null`: the other messages don't count. */
-    var closedReason: RoomClosedReason? = null
-        private set
-
-    suspend fun read(messages: Flow<ReadFriendLibraryResponse>) = messages.collect { message ->
-        when (val part = message.part) {
-            is ReadFriendLibraryResponse.Part.Header -> header = part.value
-            is ReadFriendLibraryResponse.Part.Batch -> part.value.items.mapTo(items) { it.toApi(friendId) }
-            is ReadFriendLibraryResponse.Part.Closed -> closedReason = part.value.reason
-            null -> error("A visit has a message without a part.")
-        }
-    }
-
-    fun toApi(): VisitResponse {
-        val header = checkNotNull(header) { "A visit has no header." }
-        val version = VERSION_FORMAT.encode(header.version.toByteArray())
-        if (header.unchanged) return VisitResponse(version)
-        check(items.size == header.itemCount) { "A visit has ${items.size} of ${header.itemCount} items." }
-        return VisitResponse(version, header.toApi(items))
-    }
+    return VisitPage(
+        version = VERSION_FORMAT.encode(page.version.toByteArray()),
+        room = if (page.presence.hasLibrary) page.library.toApi() else null,
+        firstItem = page.firstItem,
+        continuedReads = page.continuedReads.map { it.toApi() },
+        items = page.items.map { it.toApi(friendId) },
+        nextPage = if (page.presence.hasNextPageToken) VERSION_FORMAT.encode(page.nextPageToken.toByteArray()) else null,
+    )
 }
 
 private fun closedRoom(reason: RoomClosedReason): ApiException {
@@ -139,7 +116,9 @@ private fun closedRoom(reason: RoomClosedReason): ApiException {
         RoomClosedReason.PAUSED -> HttpStatusCode.Conflict to ApiErrorCode.FRIEND_PAUSED
         RoomClosedReason.INCOMPATIBLE -> HttpStatusCode.Conflict to ApiErrorCode.FRIEND_INCOMPATIBLE
         RoomClosedReason.TOO_LARGE -> HttpStatusCode.Conflict to ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE
-        RoomClosedReason.OFFLINE, RoomClosedReason.CHANGED, RoomClosedReason.UNSPECIFIED, is RoomClosedReason.UNRECOGNIZED ->
+        RoomClosedReason.CHANGED -> HttpStatusCode.Conflict to ApiErrorCode.FRIEND_LIBRARY_CHANGED
+        RoomClosedReason.CHECKING_KEY -> HttpStatusCode.Conflict to ApiErrorCode.FRIEND_LOCK_CHECK
+        RoomClosedReason.OFFLINE, RoomClosedReason.UNSPECIFIED, is RoomClosedReason.UNRECOGNIZED ->
             HttpStatusCode.ServiceUnavailable to ApiErrorCode.FRIEND_OFFLINE
     }
     return ApiException(status, code, defaultMessage(code))

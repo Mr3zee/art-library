@@ -59,8 +59,16 @@ class RulesTest {
 
     @Test
     fun checksRating() {
-        assertEquals((1..10).toList(), (-1..12).mapNotNull { (Rating.of(it) as? Validation.Valid)?.value?.value })
-        assertInvalid(ValidationError.OUT_OF_RANGE, Rating.of(11))
+        assertEquals((4..40).toList(), (-40..50).mapNotNull { Rating.ofQuarters(it).valueOrNull()?.quarters })
+        for (quarters in listOf(Int.MIN_VALUE, -4, 0, 3, 41, Int.MAX_VALUE)) {
+            assertInvalid(ValidationError.OUT_OF_RANGE, Rating.ofQuarters(quarters))
+        }
+    }
+
+    @Test
+    fun writesRatingWithoutZerosAtTheEnd() {
+        val texts = (1..9).flatMap { listOf("$it", "$it.25", "$it.5", "$it.75") } + "10"
+        assertEquals(texts, (4..40).map { Rating.ofQuarters(it).valueOrNull()?.text })
     }
 
     @Test

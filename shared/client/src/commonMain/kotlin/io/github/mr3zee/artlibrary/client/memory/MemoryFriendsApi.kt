@@ -11,7 +11,7 @@ import io.github.mr3zee.artlibrary.api.friends.Friends
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
-import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
@@ -69,19 +69,39 @@ internal class MemoryVisitApi(
     private val friends: MemoryFriends,
     private val call: MemoryCalls,
 ) : VisitApi {
-    override suspend fun visit(friendId: String, knownVersion: String?): VisitResponse = call {
+    override suspend fun firstPage(friendId: String, knownVersion: String?): VisitPage = call {
+        val library = read(friendId)
+        val version = library.version()
+        if (version == knownVersion) VisitPage(version) else library.page(friendId, version, MemoryPlace())
+    }
+
+    override suspend fun nextPage(friendId: String, page: String): VisitPage = call {
+        val library = read(friendId)
+        val version = library.version()
+        val place = MemoryPlace.parse(page, state.session().account.id, friendId, version) ?: changed()
+        library.page(friendId, version, place)
+    }
+
+    private fun VisitedLibrary.page(friendId: String, version: String, place: MemoryPlace): VisitPage =
+        page(version, place) { it.toText(state.session().account.id, friendId, version) }
+
+    private fun changed(): Nothing =
+        conflict(ApiErrorCode.FRIEND_LIBRARY_CHANGED, "This library changed during the visit. Open it again.")
+
+    /** Checks the friendship for each page. */
+    private fun read(friendId: String): VisitedLibrary {
         val accountId = state.session().account.id
         friends.update()
         val record = friends.records.find { it.accountId == accountId && it.id == friendId }
             ?.takeIf { it.state == FriendshipState.ACTIVE } ?: notFriends()
         val library = if (record.address.domain == null) {
-            state.visibleLibrary(state.accounts.getValue(record.address.userName), friends).also { it.checkLimits() }
+            state.visibleLibrary(state.accounts.getValue(record.address.userName), friends)
         } else {
             readRemote(record)
         }
+        library.checkLimits()
         record.displayName = library.ownerDisplayName
-        val version = library.version()
-        VisitResponse(version, library.takeIf { version != knownVersion })
+        return library
     }
 
     private fun readRemote(record: FriendRecord): VisitedLibrary {
@@ -126,7 +146,7 @@ internal class MemoryVisitApi(
 
 /** The limits of `artlibrary.federation.v1`. They count only the visible data, also for a friend on this instance. */
 private fun VisitedLibrary.checkLimits() {
-    if (shelves.size > 500 || items.size > 20_000 || customStatuses.size > 100 || items.any { it.reads.size > 1_000 }) {
+    if (shelves.size > 2_000 || items.size > 200_000 || customStatuses.size > 100 || items.any { it.reads.size > 1_000 }) {
         conflict(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, "This library is too large for a visit.")
     }
 }
@@ -191,7 +211,7 @@ private fun LibraryItem.toVisited(edition: BookEdition, switches: SharingSwitche
     reads = reads.map { read ->
         VisitedRead(
             date = read.date.takeIf { switches.showDates },
-            rating = read.rating.takeIf { switches.showRatings },
+            ratingQuarters = read.ratingQuarters.takeIf { switches.showRatings },
             review = read.review.takeIf { switches.showReviews },
         )
     },

@@ -43,7 +43,7 @@ internal suspend fun LibraryStore.save(
 }
 
 internal fun BookRead.matches(request: ReadRequest): Boolean =
-    date == request.date && rating == request.rating && review == request.review
+    date == request.date && ratingQuarters == request.ratingQuarters && review == request.review
 
 private fun Library.withItem(id: String, change: (LibraryItem) -> LibraryItem): Library =
     copy(items = items.map { if (it.id == id) change(it) else it })
@@ -76,7 +76,7 @@ internal fun Library.withoutRead(readId: String): Library {
     return withItem(item.id) { it.copy(reads = it.reads.filter { read -> read.id != readId }) }
 }
 
-private fun ReadRequest.toRead(id: String) = BookRead(id, date, rating, review)
+private fun ReadRequest.toRead(id: String) = BookRead(id, date, ratingQuarters, review)
 
 private fun List<BookRead>.withRead(read: BookRead): List<BookRead> {
     val date = PartialDate.parse(read.date).valueOrNull() ?: return listOf(read) + this

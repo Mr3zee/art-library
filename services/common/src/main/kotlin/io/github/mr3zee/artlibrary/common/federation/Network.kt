@@ -54,6 +54,9 @@ internal data class Source(val address: String, val site: String)
  * [trustedProxies].
  */
 internal class SourceAddresses(private val trustedProxies: List<Network>) {
+    /** For the self-test. */
+    fun stateOf(headers: Metadata, connection: SocketAddress?): SourceState = sourceState(trustedProxies, headers, connection)
+
     fun of(headers: Metadata, connection: SocketAddress?): Source {
         var source = (connection as? InetSocketAddress)?.address ?: return Source("unknown", "unknown")
         val forwarded = headers.getAll(FORWARDED_FOR)?.flatMap { it.split(',') }.orEmpty()
@@ -67,7 +70,7 @@ internal class SourceAddresses(private val trustedProxies: List<Network>) {
         return Source("${network(8)}/64", "${network(6)}/48")
     }
 
-    private companion object {
+    companion object {
         val FORWARDED_FOR: Metadata.Key<String> = Metadata.Key.of("x-forwarded-for", Metadata.ASCII_STRING_MARSHALLER)
     }
 }
