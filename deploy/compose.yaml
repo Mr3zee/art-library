@@ -14,6 +14,7 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
       CATALOG_DB_PASSWORD: ${CATALOG_DB_PASSWORD:-catalog}
       LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
+      FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-federation}
     ports:
       - "127.0.0.1:${POSTGRES_PORT:-15432}:5432"
     volumes:
@@ -62,6 +63,24 @@ services:
       <<: *healthcheck
       test: ["CMD", "grpc-health-probe", "-addr=127.0.0.1:8482", "-service=readiness"]
 
+  federation:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+      target: federation
+    environment:
+      FEDERATION_DB_URL: jdbc:postgresql://postgres:5432/federation
+      FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-federation}
+      CATALOG_ADDRESS: catalog:8481
+      LIBRARY_ADDRESS: library:8482
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "grpc-health-probe", "-addr=127.0.0.1:8483", "-service=readiness"]
+
   gateway:
     build:
       context: ..
@@ -83,7 +102,7 @@ services:
       <<: *healthcheck
       test: ["CMD", "curl", "--fail", "--silent", "http://127.0.0.1:8480/api/v1/ready"]
 
-  # The three services in one container. It replaces catalog, library, and gateway, so don't start them together.
+  # The four services in one container. It replaces catalog, library, federation, and gateway, so don't start them together.
   all-in-one:
     profiles: [all-in-one]
     build:
@@ -99,6 +118,8 @@ services:
       LIBRARY_DB_PASSWORD: ${LIBRARY_DB_PASSWORD:-library}
       INSTANCE_NAME: ${INSTANCE_NAME:-}
       REGISTRATION_MODE: ${REGISTRATION_MODE:-}
+      FEDERATION_DB_URL: jdbc:postgresql://postgres:5432/federation
+      FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-federation}
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     volumes:

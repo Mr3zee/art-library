@@ -10,6 +10,7 @@ application {
 dependencies {
     implementation(projects.services.catalog)
     implementation(projects.services.library)
+    implementation(projects.services.federation)
     implementation(projects.services.gateway)
 
     testImplementation(testFixtures(projects.services.common))
@@ -17,4 +18,8 @@ dependencies {
     testImplementation(projects.shared.clientTesting)
     testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.opentelemetry.sdk.testing)
+}
+
+tasks.named<JavaExec>("run") {
+    environment("FEDERATION_DB_PASSWORD", providers.environmentVariable("FEDERATION_DB_PASSWORD").getOrElse("federation"))
 }
