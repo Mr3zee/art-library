@@ -1,0 +1,302 @@
+package io.github.mr3zee.artlibrary.client.suite
+
+import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.friends.BlockTarget
+import io.github.mr3zee.artlibrary.api.friends.SharingSettings
+import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
+import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.friends.VisitedRead
+import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
+import io.github.mr3zee.artlibrary.api.library.ReadRequest
+import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.friends.CopyResult
+import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+/** What a friend sees, with a friendship on one instance: the visit, hidden books, the switches, and the copy. */
+abstract class VisitApiSuite : FriendsSuite() {
+    /** Ann owns the library, and Bob visits it. Cat isn't a friend. */
+    private fun test(block: suspend () -> Unit) = run {
+        register("ann", "bob", "cat")
+        befriend("ann", "bob")
+        block()
+    }
+
+    private suspend fun visit(knownVersion: String? = null): VisitResponse =
+        friend("bob", "ann").id.let { person("bob") { visits.visit(it, knownVersion) } }
+
+    private suspend fun room(): VisitedLibrary = assertNotNull(visit().library)
+
+    /** Adds a manual edition for Ann. Returns the item ID. */
+    private suspend fun add(title: String, isOnCart: Boolean = false, review: String? = null): String = person("ann") {
+        val edition = books.createManual(ManualBookRequest(title, authors = listOf("Author")))
+        val place = if (isOnCart) ItemPlace.Cart else ItemPlace.OnShelf(library.getLibrary().shelves.first().id)
+        val id = library.addItem(edition.id, ItemTarget(place, Int.MAX_VALUE)).itemId
+        if (!isOnCart) library.addRead(id, ReadRequest("2024-05", rating = 7, review = review))
+        id
+    }
+
+    private suspend fun hide(itemId: String, hidden: Boolean = true) = person("ann") { sharing.setHidden(itemId, hidden) }
+    private suspend fun switches(switches: SharingSwitches) = person("ann") { sharing.setSwitches(switches) }
+
+    // The visit.
+
+    @Test
+    fun showsTheRoom() = test {
+        val first = add("First", review = "Good")
+        val second = add("Second")
+        val wish = add("Wish", isOnCart = true)
+        val own = person("ann") { library.getLibrary() }
+
+        val room = room()
+        assertEquals("ANN", room.ownerDisplayName)
+        assertEquals(own.shelves, room.shelves)
+        assertEquals(listOf(wish), room.cart)
+        assertEquals(listOf(first, second, wish), room.items.map { it.id })
+        assertEquals(listOf("First", "Second", "Wish"), room.items.map { it.edition.title })
+        assertEquals(listOf(VisitedRead("2024-05", 7, "Good")), room.items.first().reads)
+        assertEquals(own.items.first { it.id == first }.status, room.items.first().status)
+        assertNull(room.items.last().status)
+        assertNull(room.items.first().edition.sourceKey)
+    }
+
+    @Test
+    fun onlyActiveFriendsVisit() = test {
+        val friend = friend("bob", "ann").id
+        // The ID belongs to Bob.
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("cat") { visits.visit(friend) } }
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("bob") { visits.visit("wrong") } }
+
+        val request = send("cat", "ann").sentRequests.single().id
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("cat") { visits.visit(request) } }
+        val letter = letter("ann").id
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("ann") { visits.visit(letter) } }
+    }
+
+    @Test
+    fun endTakesEffectAtOnce() = test {
+        val friend = friend("bob", "ann").id
+        val version = visit().version
+        val own = friend("ann", "bob").id
+        person("ann") { friends.removeFriend(own) }
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("bob") { visits.visit(friend, version) } }
+
+        befriend("ann", "bob")
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("bob") { visits.visit(friend) } }
+        val next = friend("bob", "ann").id
+        person("ann") { friends.addBlock(BlockTarget.Address("bob")) }
+        assertError(404, ApiErrorCode.NOT_FRIENDS) { person("bob") { visits.visit(next) } }
+    }
+
+    @Test
+    fun confirmsOpenRoom() = test {
+        val book = add("First")
+        val version = visit().version
+        assertEquals(VisitResponse(version), visit(version))
+        assertNotNull(visit("wrong").library)
+
+        add("Second")
+        val changed = visit(version)
+        assertNotEquals(version, changed.version)
+        assertEquals(2, changed.library?.items?.size)
+
+        hide(book)
+        assertEquals(1, visit(changed.version).library?.items?.size)
+    }
+
+    @Test
+    fun visitLeavesNoTraceForTheOwner() = test {
+        add("First")
+        val library = person("ann") { library.getLibrary() }
+        val friends = friendsOf("ann")
+        room()
+        assertEquals(library, person("ann") { this.library.getLibrary() })
+        assertEquals(friends, friendsOf("ann"))
+    }
+
+    // Hidden books.
+
+    /** The most important rule: a hidden book and a deleted book give the same answer. */
+    @Test
+    fun hiddenBookLooksLikeDeletedBook() = test {
+        val items = listOf("A", "B", "C", "D").map { add(it, review = "Review of $it") }
+        val wishes = listOf("X", "Y").map { add(it, isOnCart = true) }
+        val status = person("ann") {
+            val shelf = library.createShelf("Secret", index = 1).shelfId
+            library.moveItem(items[3], ItemTarget(ItemPlace.OnShelf(shelf), 0))
+            library.createCustomStatus(CustomStatusRequest("Lent", "#112233")).statusId
+        }
+        val hidden = listOf(items[1], items[3], wishes[0])
+        person("ann") { library.setStatus(items[1], StatusRef.Custom(status)) }
+        for (id in hidden) hide(id)
+        val withHidden = visit()
+
+        for (id in hidden) person("ann") { library.removeItem(id) }
+        assertEquals(visit(), withHidden)
+
+        val room = assertNotNull(withHidden.library)
+        assertEquals(listOf(listOf(items[0], items[2]), emptyList()), room.shelves.map { it.itemIds })
+        assertEquals(listOf("My books", "Secret"), room.shelves.map { it.name })
+        assertEquals(listOf(wishes[1]), room.cart)
+        assertEquals(emptyList(), room.customStatuses)
+        assertEquals(listOf("A", "C", "Y"), room.items.map { it.edition.title })
+    }
+
+    @Test
+    fun changeOfHiddenBookIsInvisible() = test {
+        val book = add("Hidden")
+        val other = add("Visible")
+        hide(book)
+        val before = visit()
+        person("ann") {
+            val shelf = library.getLibrary().shelves.first().id
+            library.addRead(book, ReadRequest("2025", rating = 1, review = "No"))
+            library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 1))
+            library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 0))
+        }
+        hide(add("Added and hidden"))
+        assertEquals(before, visit())
+        assertEquals(VisitResponse(before.version), visit(before.version))
+        assertEquals(listOf(other), before.library?.items?.map { it.id })
+    }
+
+    @Test
+    fun hidesAndShowsOneBook() = test {
+        val book = add("Book")
+        val before = person("ann") { library.getLibrary() }
+        val change = hide(book)
+        assertEquals(before.revision + 1, change.revision)
+        assertTrue(change.items.single().hidden)
+        val item = person("ann") { library.getLibrary() }.items.single()
+        assertEquals(before.items.single().copy(hidden = true), item)
+
+        assertEquals(emptyList(), room().items)
+        assertEquals(false, hide(book, hidden = false).items.single().hidden)
+        assertEquals(1, room().items.size)
+        assertError(404, ApiErrorCode.NOT_FOUND) { person("bob") { sharing.setHidden(book, true) } }
+        assertError(404, ApiErrorCode.NOT_FOUND) { hide("wrong") }
+    }
+
+    @Test
+    fun hiddenBookStaysHiddenAfterMove() = test {
+        val wish = add("Wish", isOnCart = true)
+        hide(wish)
+        person("ann") {
+            val shelf = library.getLibrary().shelves.first().id
+            library.moveItem(wish, ItemTarget(ItemPlace.OnShelf(shelf), 0))
+        }
+        assertEquals(emptyList(), room().items)
+    }
+
+    // The switches.
+
+    @Test
+    fun switchesStartOnAndUnreviewed() = test {
+        add("A", review = "Good")
+        hide(add("B", review = "Hidden"))
+        val start = person("ann") { sharing.getSharing() }
+        assertEquals(SharingSettings(SharingSwitches.DEFAULT, reviewed = false, reviewCount = 1), start)
+
+        val revision = person("ann") { library.getLibrary() }.revision
+        val saved = switches(SharingSwitches.DEFAULT)
+        assertEquals(start.copy(reviewed = true), saved)
+        assertEquals(saved, person("ann") { sharing.getSharing() })
+        assertEquals(revision, person("ann") { library.getLibrary() }.revision)
+        assertEquals(false, person("bob") { sharing.getSharing() }.reviewed)
+    }
+
+    @Test
+    fun eachSwitchRemovesItsData() = test {
+        val book = add("A", review = "Good")
+        person("ann") { library.addRead(book, ReadRequest("2025", rating = 9)) }
+        add("Wish", isOnCart = true)
+        val all = SharingSwitches.DEFAULT
+        suspend fun reads() = room().items.first().reads
+
+        switches(all.copy(showRatings = false))
+        assertEquals(listOf(VisitedRead("2025"), VisitedRead("2024-05", review = "Good")), reads())
+        switches(all.copy(showReviews = false))
+        assertEquals(listOf(VisitedRead("2025", 9), VisitedRead("2024-05", 7)), reads())
+        // The reads keep their order.
+        switches(all.copy(showDates = false))
+        assertEquals(listOf(VisitedRead(rating = 9), VisitedRead(rating = 7, review = "Good")), reads())
+
+        switches(all.copy(showWishlist = false))
+        val room = room()
+        assertNull(room.cart)
+        assertEquals(listOf("A"), room.items.map { it.edition.title })
+        switches(all)
+        assertEquals(1, room().cart?.size)
+    }
+
+    @Test
+    fun invisibleSwitchKeepsVersion() = test {
+        add("A")
+        val version = visit().version
+        // No review exists, so the friend can't see the change.
+        switches(SharingSwitches.DEFAULT.copy(showReviews = false))
+        assertEquals(VisitResponse(version), visit(version))
+    }
+
+    // The copy to the own wishlist.
+
+    private suspend fun copy(book: VisitedEdition): CopyResult =
+        person("bob") { WishlistCopy(books, library).copy(book, library.getLibrary()) }
+
+    @Test
+    fun copiesManualBookAsText() = test {
+        add("Family recipes", review = "Private")
+        val before = person("ann") { library.getLibrary() }
+        val added = assertIs<CopyResult.Added>(copy(room().items.single().edition)).response
+
+        val own = person("bob") { library.getLibrary() }
+        assertEquals(listOf(added.itemId), own.cart)
+        assertEquals("Family recipes" to listOf("Author"), own.editions.single().let { it.title to it.authors })
+        assertNull(own.editions.single().cover)
+        assertEquals(0, own.items.single().reads.size)
+        assertNotEquals(before.editions.single().id, own.editions.single().id)
+        assertEquals(before, person("ann") { library.getLibrary() })
+
+        assertEquals(CopyResult.AlreadyInLibrary, copy(room().items.single().edition))
+        assertEquals(1, person("bob") { library.getLibrary() }.items.size)
+    }
+
+    @Test
+    fun copiesPublicBookFromItsSource() = test {
+        val edition = person("ann") {
+            books.lookup(PUBLIC_ISBN).also {
+                library.addItem(it.id, ItemTarget(ItemPlace.OnShelf(library.getLibrary().shelves.first().id), 0))
+            }
+        }
+        val visited = room().items.single().edition
+        assertEquals(edition.sourceKey, visited.sourceKey?.key)
+        assertIs<CopyResult.Added>(copy(visited))
+        assertEquals(edition, person("bob") { library.getLibrary() }.editions.single())
+        assertEquals(CopyResult.AlreadyInLibrary, copy(visited))
+    }
+
+    @Test
+    fun copyOutlivesFriendship() = test {
+        add("Family recipes")
+        copy(room().items.single().edition)
+        val friend = friend("bob", "ann").id
+        person("bob") { friends.removeFriend(friend) }
+        assertEquals(1, person("bob") { library.getLibrary() }.cart.size)
+    }
+
+    private companion object {
+        /** A book that the sources of each implementation have. */
+        const val PUBLIC_ISBN = "9780140328721"
+    }
+}

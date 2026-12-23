@@ -61,6 +61,8 @@ service FriendsService {
   //   is OFF, the instance is blocked or not on the allowlist, or federation is off for the account.
   // - ALREADY_EXISTS: the two users are friends, also when the friendship is paused or not available.
   // - FAILED_PRECONDITION: the account blocks the address or its domain.
+  // - ABORTED: the call would accept a request, and the address has a new lock. The user must see the lock first: the
+  //   account calls AcceptLetter. After a decline, the user waits for the next letter.
   // - RESOURCE_EXHAUSTED: the account sent 20 requests in the last 24 hours, or it has 500 friends and sent requests. An
   //   accepted request isn't a sent one.
   rpc SendRequest(SendRequestRequest) returns (SendRequestResponse);

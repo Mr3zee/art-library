@@ -28,6 +28,9 @@ object VisitRules {
     /** The time between the first failure and the second try. */
     val RETRY_DELAY: Duration = 30.seconds
 
+    /** The longest time that a room stays open after the last confirmation, also while a request runs. */
+    val MAX_UNCONFIRMED: Duration = 6.minutes
+
     /** The number of failures in a row that closes the room. */
     const val MAX_FAILURES = 2
 }
