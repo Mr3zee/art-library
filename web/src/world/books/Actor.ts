@@ -303,10 +303,14 @@ export class Actor {
     if (this.flight) this.flight.duration = tokens['motion.sink'] / 1000
   }
 
-  /** The book comes out of a drawer and goes to its place. The place can change on the way. */
-  emerge(load: Load) {
+  /**
+   * The book comes out of a drawer and goes to its place. The place can change on the way.
+   *
+   * @param frame the seconds of the current frame. The book starts at its end, otherwise a slow frame brings it near the last one.
+   */
+  emerge(load: Load, frame: number) {
     this.load = load
-    this.way = 0
+    this.way = (-frame * 1000) / tokens['motion.emerge']
     this.hasEmerged = true
     this.readGoal(0)
     load.readPose(this.pose, this, this.goal, 0)

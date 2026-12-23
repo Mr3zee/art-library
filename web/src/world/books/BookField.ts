@@ -165,7 +165,8 @@ export class BookField {
           this.wake(actor)
           continue
         }
-        if (stored.includes(actor)) continue
+        // The library can change again while a book is on its way back into the drawer.
+        if (stored.includes(actor) || actor.isStored) continue
         if (this.boards.isNearView(actor.place) && !isFirst) {
           actor.fly('leave')
           actor.isCut = !this.boards.isInView(actor.place)
@@ -283,7 +284,7 @@ export class BookField {
   }
 
   /** The next books leave the drawer when the way is free: the first ones of a list alone, and then small stacks. */
-  private readonly release = () => {
+  private readonly release = (seconds: number) => {
     const now = performance.now()
     let hasChanged = false
     while (this.queue.size > 0 && (this.clock >= this.nextStart || prefersReducedMotion())) {
@@ -309,7 +310,7 @@ export class BookField {
       const actors = next.map(({ place }) => this.add(place))
       const load = new Load(first.drawer, actors)
       for (const actor of actors) {
-        actor.emerge(load)
+        actor.emerge(load, seconds)
         actor.isSilent = first.isMany
         this.wake(actor)
       }
@@ -529,7 +530,7 @@ export class BookField {
 
   private readonly step = (seconds: number): boolean => {
     this.clock += seconds
-    this.release()
+    this.release(seconds)
     let isGone = false
     for (const actor of this.moving) {
       const state = actor.step(seconds, this.floorOf(actor.place))
