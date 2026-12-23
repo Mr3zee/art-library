@@ -49,8 +49,8 @@ The design is [Friends and federation](federation.md).
 | F7 | Web: visit, copy to the wishlist | F5 | Planned |
 | F8 | Remote friendships, keys, recheck, rotation | F2, F4 | Done |
 | F9 | Security review 1: verifier and state machine | F8 | Done |
-| F10 | Library and covers from another instance | F6, F9 | In progress |
-| F11 | Administrator routes, web UI, self-test | F5, F8 | Planned |
+| F10 | Library and covers from another instance, in signed pages | F6, F9 | Done |
+| F11 | Administrator routes, web UI, self-test | F5, F8 | The routes and the self-test are done. The web UI waits for F5. |
 | F12 | Key backup and restore, upgrade of existing instances | F5, F8 | Planned |
 | F13 | Deployment, two public paths, draft guides | F10, F11, F12 | Planned |
 | F14 | Security review 2: exposed deployment, and F10 to F12 | F13 | Planned |
@@ -76,7 +76,7 @@ that adds an object or a motion passes the collision tests of V1 before its merg
 | ID | Package | Needs | State |
 |---|---|---|---|
 | V1 | Collision checker for tests, the first scenarios (put back, drag, full board, tidy-up, crate, papers, interruptions), and the fixes for the faults that they find | WP5b-2 | In progress |
-| V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | In progress |
+| V2 | Detail pass for the small objects: duster, bell, lever, lamp, crate, cart, fittings | WP5b-2 | Done |
 | V3 | One planner for the paths of books: lanes in depth, the order of motions, interruptions. The motions of all packages use it. | V1 | Planned |
 | V4 | The collision scenarios run in CI for each change of the scene, with the pictures of the worst frames as build output | V1, WP6b | Planned |
 | V5 | Review of the whole room by an independent agent after each milestone: clipping, detail, sharpness, cost at rest. The stakeholder gets the list before the demo. | V1, V2 | Planned |
@@ -101,4 +101,5 @@ A round does these tasks:
 |---|---|---|
 | M1 | WP2, WP3, WP4, WP6a | Done |
 | M2 | S2, F1 to F6 | Backend part done. The web part waits for WP5b-2: D-005, D-007, D-016, and the `ws` override in `web`. |
+| M3 | The development process: a quick and a full tier of the browser tests, free ports, one command for a new worktree, unique debt IDs with a check, cleanup of Docker resources of one project, `CLAUDE.md` with the rules for agents | Done. Open: the fixed waits in the browser specs that can hide races, and a nightly run of the three browsers (D-028). |
 

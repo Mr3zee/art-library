@@ -12,6 +12,8 @@ internal const val FEDERATION_PACKAGE = "artlibrary.federation.v1"
  * @property time the complete call at the caller, and also the call at the receiver
  * @property answerBytes all messages of the answer together, after the decompression
  * @property timeBetweenMessages the time of the caller for the next message after the first one, or `null` without this limit
+ * @property memoryOf the memory of one message at the caller with its parsed objects, or `null` for bytes that aren't a message
+ * @property answerMemory the result of [memoryOf] for all messages together
  * @property compressed the receiver compresses the answer when the caller accepts it
  */
 internal data class CallLimits(
@@ -20,6 +22,8 @@ internal data class CallLimits(
     val answerMessages: Int,
     val timeBetweenMessages: Duration? = null,
     val compressed: Boolean = false,
+    val answerMemory: Long = Long.MAX_VALUE,
+    val memoryOf: (message: ByteArray) -> Long? = { it.size.toLong() },
 )
 
 /**
@@ -42,22 +46,25 @@ internal object FederationLimits {
     const val TRANSPORT_HEADER_BYTES = 32 * 1024
     const val REQUEST_BYTES = 64 * 1024
     const val ANSWER_MESSAGE_BYTES = 1024 * 1024
+    const val PAGE_BYTES = 1024L * 1024
+
+    /** More than [memoryOfLibraryAnswer] gives for the largest page that an honest instance sends. A usual page of 500 books needs about 3 MiB. */
+    const val PAGE_MEMORY = 14L * 1024 * 1024
     const val COVER_BYTES = 8 * 1024 * 1024
     const val CALLS_PER_CONNECTION = 32
     const val READ_LIBRARY = "$FEDERATION_PACKAGE.SharedLibraryService/ReadSharedLibrary"
-
-    /** All answers together that the clients hold. */
-    const val HELD_ANSWER_BYTES = 256L * 1024 * 1024
 
     val CONNECTION = ConnectionLimits(idle = 5.minutes, age = 30.minutes, grace = 1.minutes)
     val UNCHECKED = UncheckedLimits(5.seconds, calls = 256)
 
     private val library = CallLimits(
         time = 30.seconds,
-        answerBytes = 64L * 1024 * 1024,
-        answerMessages = 4_096,
+        answerBytes = PAGE_BYTES,
+        answerMessages = 64,
         timeBetweenMessages = 10.seconds,
         compressed = true,
+        answerMemory = PAGE_MEMORY,
+        memoryOf = ::memoryOfLibraryAnswer,
     )
 
     /** The messages have some bytes in addition to the image. */

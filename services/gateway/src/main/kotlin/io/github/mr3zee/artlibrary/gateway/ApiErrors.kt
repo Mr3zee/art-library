@@ -163,5 +163,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.FRIEND_OFFLINE -> "Nobody answers the door. Try again later."
     ApiErrorCode.FRIEND_INCOMPATIBLE -> "This library speaks an older language. Its administrator must update it."
     ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE -> "This library is too large for a visit."
+    ApiErrorCode.FRIEND_LIBRARY_CHANGED -> "This library changed during the visit. Open it again."
+    ApiErrorCode.FRIEND_LOCK_CHECK -> "This library has a new lock. We check it now. Try again in some hours."
     ApiErrorCode.INTERNAL, ApiErrorCode.UNKNOWN -> "The server has an internal error."
 }

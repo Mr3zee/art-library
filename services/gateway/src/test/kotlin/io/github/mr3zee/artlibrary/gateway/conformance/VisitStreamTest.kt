@@ -9,15 +9,15 @@ import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TOKEN
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.ktor.http.encodeURLParameter
+import java.net.Socket
+import kotlin.test.Test
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import java.net.Socket
-import kotlin.test.Test
-import kotlin.time.Duration.Companion.seconds
 
 /** A visit on a real connection. */
 class VisitStreamTest {
@@ -26,7 +26,7 @@ class VisitStreamTest {
         val started = CompletableDeferred<Unit>()
         val stopped = CompletableDeferred<Unit>()
 
-        private fun <T> wait(): Flow<T> = flow {
+        private suspend fun waitForever(): Nothing {
             started.complete(Unit)
             try {
                 awaitCancellation()
@@ -35,8 +35,8 @@ class VisitStreamTest {
             }
         }
 
-        override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = wait()
-        override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = wait()
+        override suspend fun readFriendLibrary(message: ReadFriendLibraryRequest): ReadFriendLibraryResponse = waitForever()
+        override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = flow { waitForever() }
     }
 
     /** The federation service has only a few places for the visits of one account. */

@@ -15,6 +15,7 @@ dependencies {
 
     testImplementation(testFixtures(projects.services.common))
     testImplementation(testFixtures(projects.services.catalog))
+    testImplementation(testFixtures(projects.services.federation))
     testImplementation(projects.shared.clientTesting)
     testImplementation(libs.kotlinx.serialization.json)
     testImplementation(libs.opentelemetry.sdk.testing)
@@ -24,11 +25,12 @@ tasks.named<JavaExec>("run") {
     environment("FEDERATION_DB_PASSWORD", providers.environmentVariable("FEDERATION_DB_PASSWORD").getOrElse("federation"))
 }
 
-// Tests of the rules of `federation` with many accounts or requests. `services/federation` has the same tests, so `build` runs
-// only those. CI runs `slowTest` for each commit on `main`.
+// Tests of the rules of `federation` with many accounts, requests, or books. `services/federation` has the same tests, and
+// `build` runs only the short ones. CI runs `slowTest` for each commit on `main`.
 val slowTests = listOf(
     "*.RealFriendsApiTest.inviteOfFullMakerMakesNormalRequest",
     "*.RealFriendsApiTest.senderNeverLearnsWhyNothingHappens",
+    "*.TwoInstancesTest.visitsALargeLibrary",
 )
 
 tasks.test {

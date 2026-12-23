@@ -4,11 +4,11 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.friends.VisitedCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
-import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
 import io.github.mr3zee.artlibrary.api.friends.VisitedRead
+import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
+import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.friends.VisitedSourceKey
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
-import io.github.mr3zee.artlibrary.api.library.Shelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -25,11 +25,11 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.ktor.http.encodeURLPathPart
 
-internal fun SharedLibraryHeader.toApi(items: List<VisitedItem>) = VisitedLibrary(
+internal fun SharedLibraryHeader.toApi() = VisitedRoom(
     ownerDisplayName = ownerDisplayName,
-    shelves = shelves.map { Shelf(it.id, it.name, it.itemIds) },
-    cart = if (presence.hasCart) cart.itemIds else null,
-    items = items,
+    shelves = shelves.map { VisitedShelf(it.id, it.name, it.itemCount) },
+    cartItemCount = if (presence.hasCart) cart.itemCount else null,
+    itemCount = itemCount,
     customStatuses = customStatuses.map { CustomStatus(it.id, it.name, it.color) },
 )
 
@@ -46,9 +46,9 @@ internal fun SharedItem.toApi(friendId: String) = VisitedItem(
 private fun coverUrl(friendId: String, itemId: String): String =
     "/api/v1/friends/${friendId.encodeURLPathPart()}/items/${itemId.encodeURLPathPart()}/cover"
 
-private fun SharedRead.toApi() = VisitedRead(
+internal fun SharedRead.toApi() = VisitedRead(
     date = date.takeIf { presence.hasDate },
-    rating = rating.takeIf { presence.hasRating },
+    ratingQuarters = ratingQuarters.takeIf { presence.hasRatingQuarters },
     review = review.takeIf { presence.hasReview },
 )
 

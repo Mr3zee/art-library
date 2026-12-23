@@ -147,7 +147,8 @@ internal class WatchedGateway(
     }
 
     private inner class WatchedVisits(private val api: VisitApi) : VisitApi {
-        override suspend fun visit(friendId: String, knownVersion: String?) = watch { api.visit(friendId, knownVersion) }
+        override suspend fun firstPage(friendId: String, knownVersion: String?) = watch { api.firstPage(friendId, knownVersion) }
+        override suspend fun nextPage(friendId: String, page: String) = watch { api.nextPage(friendId, page) }
     }
 
     private inner class WatchedSharing(private val api: SharingApi) : SharingApi {
@@ -169,7 +170,8 @@ internal class WatchedGateway(
         override suspend fun setAccountEnabled(accountId: String, enabled: Boolean) =
             watch { api.setAccountEnabled(accountId, enabled) }
 
-        override suspend fun rotateKey() = watch { api.rotateKey() }
+        override suspend fun rotateKey(keyId: String) = watch { api.rotateKey(keyId) }
+        override suspend fun finishKeyRotation(keyId: String) = watch { api.finishKeyRotation(keyId) }
         override suspend fun confirmKeyBackup(keyId: String) = watch { api.confirmKeyBackup(keyId) }
         override suspend fun runSelfTest() = watch { api.runSelfTest() }
     }

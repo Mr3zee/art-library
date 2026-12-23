@@ -212,6 +212,36 @@ test('a book goes into the crate, comes back, and is gone after the time', { tag
   await expectSound(page)
 })
 
+test('a book that returns takes the focus only when the user is not somewhere else', { tag: NIGHTLY }, async ({ page }) => {
+  await open(page, 0)
+  const undo = slip(page).getByRole('button', { name: 'Take it back' })
+  const crossOut = async () => {
+    const book = await openBook(page, 'Foundation')
+    await book.getByRole('button', { name: /^Change the line of/ }).first().click()
+    await book.getByRole('button', { name: 'Cross out' }).click()
+    await expect(undo).toBeVisible()
+    return book
+  }
+  // The user goes to the slip while the book is on its way.
+  let book = await crossOut()
+  await page.keyboard.press('Escape')
+  await undo.focus()
+  await expect(book).toHaveCount(1)
+  await expect(book).toHaveCount(0)
+  await rest(page)
+  await expect(undo).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(slip(page)).toHaveCount(0)
+
+  // The slip had the focus before the book moved, and the user did nothing after that.
+  book = await crossOut()
+  await undo.focus()
+  await page.keyboard.press('Escape')
+  await expect(book).toHaveCount(0)
+  await expect(item(page, 'Foundation')).toBeFocused()
+  await expectSound(page)
+})
+
 test('the papers are in the window, and their texts are on them at each size', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const check = async (name: string) => {
@@ -258,8 +288,6 @@ test.describe('with a finger and calm motion', () => {
     await expect(book.getByRole('button', { name: 'Change the line of 2021' })).toHaveCount(1)
     await page.touchscreen.tap(12, 320)
     await expect(book).toHaveCount(0)
-    // The focus goes back to the book one frame after it lands.
-    await rest(page)
     const label = await objectOf(page, await labelOf(page, 'Classics'))
     await page.touchscreen.tap(label.x, label.y)
     await expect(page.getByRole('textbox', { name: 'Name of the shelf' })).toBeFocused()

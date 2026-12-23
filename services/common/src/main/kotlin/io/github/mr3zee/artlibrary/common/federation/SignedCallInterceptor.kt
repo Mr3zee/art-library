@@ -27,14 +27,33 @@ internal fun interface CallSigner {
 
 /**
  * @property headers the headers with the signature
+ * @property owner the registrable domain of the other instance, for its part of the memory
  * @property namesAnotherKey tells if the trailers have the ID of another key of the other instance
+ * @property held gets the memory of a verified answer. `null`: the memory is free at the end of the call.
  * @property verify tells if the trailers have a valid signature of the answer
  */
 internal class SignedRequest(
     val headers: Metadata,
+    val owner: String = "",
     val namesAnotherKey: (trailers: Metadata) -> Boolean = { false },
+    val held: HeldAnswer? = null,
     val verify: (answer: AnswerSummary, trailers: Metadata) -> Boolean,
 )
+
+/** The memory of an answer after its call. The code still uses the parsed objects, so the memory stays reserved until [release]. */
+internal class HeldAnswer {
+    private var releases: MutableList<() -> Unit>? = mutableListOf()
+
+    /** Calls [release] at the end, or now when the end is over. */
+    fun keep(release: () -> Unit) {
+        synchronized(this) { releases?.add(release) } ?: release()
+    }
+
+    fun release() {
+        val all = synchronized(this) { releases.orEmpty().also { releases = null } }
+        all.forEach { it() }
+    }
+}
 
 private val currentSigner = ThreadLocal<CallSigner?>()
 
@@ -105,8 +124,10 @@ private class SignedClientCall<Request, Response>(
     private var verified: VerifiedAnswer? = null
     private var isEnded = false
 
-    /** The part of [memory] that this call holds. */
+    /** The part of [memory] that this call holds for [owner]. */
     private var reserved = 0L
+    private var owner = ""
+    private var held: HeldAnswer? = null
 
     private class VerifiedAnswer(val messages: ArrayDeque<ByteArray>, val status: Status, val trailers: Metadata)
 
@@ -123,6 +144,8 @@ private class SignedClientCall<Request, Response>(
             check(!isStarted) { "A call between instances has one request message." }
             if (isEnded) return@execute
             isStarted = true
+            owner = request.owner
+            held = request.held
             headers.merge(request.headers)
             call.start(AnswerListener(request), headers)
             call.request(1)
@@ -149,7 +172,6 @@ private class SignedClientCall<Request, Response>(
         val answer = verified ?: return
         while (demand > 0 && !isEnded) {
             val message = answer.messages.removeFirstOrNull() ?: break
-            release(message.size.toLong())
             demand--
             val parsed = try {
                 method.parseResponse(message.inputStream())
@@ -166,16 +188,18 @@ private class SignedClientCall<Request, Response>(
         Status.UNAVAILABLE.withCause(UnverifiedAnswerException(status, trailers, namesAnotherKey)), Metadata(),
     )
 
-    private fun release(bytes: Long) {
-        reserved -= bytes
-        memory.release(bytes)
+    private fun releaseAll() {
+        val bytes = reserved
+        reserved = 0
+        val held = held
+        if (verified == null || held == null) memory.release(bytes, owner) else held.keep { memory.release(bytes, owner) }
     }
 
     private fun end(status: Status, trailers: Metadata) {
         if (isEnded) return
         isEnded = true
         try {
-            release(reserved)
+            releaseAll()
         } finally {
             // Without this call, the code of the caller waits forever.
             listener.onClose(status, trailers)
@@ -196,7 +220,7 @@ private class SignedClientCall<Request, Response>(
             failure = status
             cancelTimer()
             messages.clear()
-            release(reserved)
+            releaseAll()
             call.cancel("The answer breaks a limit: ${status.code}", null)
         }
 
@@ -207,8 +231,9 @@ private class SignedClientCall<Request, Response>(
             if (size > limit.answerBytes || messages.size == limit.answerMessages) {
                 return@execute fail(Status.RESOURCE_EXHAUSTED)
             }
-            if (!memory.tryReserve(message.size.toLong())) return@execute fail(Status.RESOURCE_EXHAUSTED)
-            reserved += message.size
+            val needed = limit.memoryOf(message) ?: return@execute fail(Status.INTERNAL)
+            if (reserved + needed > limit.answerMemory || !memory.tryReserve(needed, owner)) return@execute fail(Status.RESOURCE_EXHAUSTED)
+            reserved += needed
             digest.add(message)
             messages += message
             limit.timeBetweenMessages?.let { time ->

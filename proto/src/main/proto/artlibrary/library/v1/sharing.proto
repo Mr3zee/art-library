@@ -45,14 +45,23 @@ service SharingService {
   // - NOT_FOUND: no item of the account has the ID.
   rpc SetItemHidden(SetItemHiddenRequest) returns (SetItemHiddenResponse);
 
-  // Returns the visible library, from one transaction. The caller adds the editions.
+  // Returns the bookcase of the visible library, and a short entry for each item, from one transaction. The caller makes the
+  // version of the room from it, without the complete library in memory.
   //
   // Errors:
   // - NOT_FOUND: no account has the ID.
-  // - RESOURCE_EXHAUSTED: the visible library has more than 500 shelves, 20,000 items, or 1,000 reads of one item, or
-  //   `library` has more than 67,107,840 bytes (64 MiB without 1 KiB). The limits count only visible data. A retry doesn't
-  //   help.
-  rpc GetSharedLibrary(GetSharedLibraryRequest) returns (GetSharedLibraryResponse);
+  // - RESOURCE_EXHAUSTED: the visible library has more than 2,000 shelves, 200,000 items, or 1,000 reads of one item. The limits
+  //   count only visible data. A retry doesn't help.
+  rpc GetSharedOutline(GetSharedOutlineRequest) returns (GetSharedOutlineResponse);
+
+  // Returns the next visible items after one item, from one transaction: at most 500 items, 2,500 reads, and about 384 KiB. The
+  // answer has at least one item or one read, except at the end of the library.
+  //
+  // The caller compares `sharing_counter` with the one of the outline. With the same value, the items belong to this outline.
+  //
+  // Errors:
+  // - NOT_FOUND: no account has the ID.
+  rpc GetSharedItems(GetSharedItemsRequest) returns (GetSharedItemsResponse);
 
   // Returns the edition of a visible item, for its cover.
   //
@@ -61,8 +70,8 @@ service SharingService {
   //   on a cart that is off, and an unknown account.
   rpc GetSharedItem(GetSharedItemRequest) returns (GetSharedItemResponse);
 
-  // Returns the sharing counter. The caller reads it before each message of a stream. When it changed, the caller calls
-  // GetSharedLibrary again and compares `version`.
+  // Returns the sharing counter. The caller reads it before the end of an answer. When it changed, the caller calls
+  // GetSharedOutline again and compares `version`.
   //
   // Errors:
   // - NOT_FOUND: no account has the ID.
@@ -86,30 +95,32 @@ message SharingSettings {
   int32 review_count = 3;
 }
 
-// The visible library. The type has no field for "hidden", a number of hidden items, a stored position, the time of
-// AddItem, a revision, an account ID, or the ID of a read. Don't add one.
-message SharedLibrary {
+// The visible library without its items. This type and `SharedItem` have no field for "hidden", a number of hidden items, a stored
+// position, the time of AddItem, a revision, an account ID, or the ID of a read. Don't add one.
+//
+// All items have one order: the items of the first shelf from left to right, then of the second shelf, and so on, and then of the
+// cart.
+message SharedOutline {
   string owner_display_name = 1;
   // All shelves in the order of the bookcase. A shelf with only hidden items is an empty shelf.
   repeated SharedShelf shelves = 2;
-  // Absent: the switch for the wishlist is off. An empty cart is present.
-  optional SharedCart cart = 3;
-  // The oldest is first.
+  // The number of visible items on the cart. Absent: the switch for the wishlist is off.
+  optional int32 cart_item_count = 3;
+  // Only the statuses that a visible item has. The oldest is first.
   repeated CustomStatus custom_statuses = 4;
-  // In the order of the shelves, then of the cart. An item is in exactly one list.
-  repeated SharedItem items = 5;
+  // 16 bytes for each item: the UUID of its edition.
+  bytes edition_ids = 5;
+  // 1 byte for each item: 0, or the index of its custom status plus 1.
+  bytes custom_status_numbers = 6;
+  // 16 bytes for each item: a hash of the `SharedItem` without `edition_id`, with all its reads.
+  bytes item_hashes = 7;
 }
 
 message SharedShelf {
   // UUID.
   string id = 1;
   string name = 2;
-  // From left to right. The index is the position, so there is no gap.
-  repeated string item_ids = 3;
-}
-
-message SharedCart {
-  repeated string item_ids = 1;
+  int32 item_count = 3;
 }
 
 message SharedItem {
@@ -127,8 +138,8 @@ message SharedItem {
 message SharedRead {
   // Absent: the switch for the dates is off.
   optional string date = 1;
-  // Absent: no rating, or the switch is off.
-  optional int32 rating = 2;
+  // 4 to 40: the rating times 4. Absent: no rating, or the switch is off.
+  optional int32 rating_quarters = 2;
   // Absent: no review, or the switch is off.
   optional string review = 3;
 }
@@ -160,19 +171,39 @@ message SetItemHiddenResponse {
   LibraryChange change = 1;
 }
 
-message GetSharedLibraryRequest {
+message GetSharedOutlineRequest {
   // The owner of the library.
   string account_id = 1;
 }
 
-message GetSharedLibraryResponse {
-  SharedLibrary library = 1;
-  // 16 bytes. A hash of `library`, so it changes exactly when `library` changes. A change of a hidden item doesn't change
+message GetSharedOutlineResponse {
+  SharedOutline outline = 1;
+  // 16 bytes. A hash of `outline`, so it changes exactly when the visible library changes. A change of a hidden item doesn't change
   // it. The version that a friend gets also covers the editions: the caller hashes both.
   bytes version = 2;
   // The value at the same moment. For the `federation` service only: it changes also for changes that the friend can't see,
-  // so it never leaves the instance.
+  // so it never leaves the instance in a readable form.
   int64 sharing_counter = 3;
+}
+
+message GetSharedItemsRequest {
+  // The owner of the library.
+  string account_id = 1;
+  // The last item that the caller has. Absent: from the start.
+  optional string after_item_id = 2;
+  // The number of reads of `after_item_id` that the caller has. Absent: all of them.
+  optional int32 reads_of_item = 3;
+}
+
+message GetSharedItemsResponse {
+  // The next reads of `after_item_id`, when the request has `reads_of_item`.
+  repeated SharedRead continued_reads = 1;
+  repeated SharedItem items = 2;
+  // The last item has more reads. Without an item in this answer, it is about `after_item_id`.
+  bool has_more_reads = 3;
+  int64 sharing_counter = 4;
+  // The account doesn't show `after_item_id` (any more). Then the other fields except `sharing_counter` aren't set.
+  bool unknown_item = 5;
 }
 
 message GetSharedItemRequest {

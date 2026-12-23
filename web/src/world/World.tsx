@@ -130,6 +130,12 @@ export default function World() {
     engine?.look(desk.view)
   }, [engine, desk.view])
   useSession({ card, cardModel, failure: view.failure ?? null, announce, onSignedIn: focus.focusRoom })
+  const { isClosing, setIsReading } = openBook
+  /** The element that had the focus when the book started to return. */
+  const focusAtClose = useRef<Element | null>(null)
+  useLayoutEffect(() => {
+    if (isClosing) focusAtClose.current = document.activeElement
+  }, [isClosing])
   const { onReturned, onLanded, onLabelClosed } = useLatest({
     onLabelClosed: (item: string) => {
       // The item of a new shelf comes with the next render.
@@ -141,14 +147,15 @@ export default function World() {
       openBook.forget()
       // The session ended, and the pen goes to the card.
       if (isOut) return
-      // The mirror is active again after the next render.
+      // The mirror is active again after the next render. The user can already be in a label or on the slip then.
       requestAnimationFrame(() => {
-        focus.focusBook(itemId)
+        focus.offerFocus(itemId, focusAtClose.current)
       })
     },
-    onLanded: focus.offerFocus,
+    onLanded: (itemId: string) => {
+      focus.offerFocus(itemId)
+    },
   })
-  const { setIsReading } = openBook
   useEffect(() => {
     engine?.listen({
       onRead: setIsReading,
@@ -334,7 +341,7 @@ export default function World() {
           engine={engine}
           book={shown}
           view={shownView}
-          isClosing={openBook.isClosing}
+          isClosing={isClosing}
           model={openBook.model}
           spread={spread}
           pixelRatio={settledRatio}

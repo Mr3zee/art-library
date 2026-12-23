@@ -529,7 +529,7 @@ The columns show the limits in the code and the proposal for the hosted instance
 
 | Limit | Today | Proposal |
 |---|---|---|
-| Books | None. Friends can't load a library above 20,000 (D-024). | 20,000 |
+| Books | None. Friends can't load a library above 200,000 (D-024). | 20,000 |
 | Shelves | None. The same with 500. | 500 |
 | Uploaded covers | None | 1,000 covers and 500 MB |
 | Uploads in 1 hour | None | 60 |

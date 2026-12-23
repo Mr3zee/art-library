@@ -222,17 +222,65 @@ class PeerKeysTest {
         assertEquals(listOf("b.example"), hosts())
         assertTrue(!peer.holdsMessages)
 
-        for (next in listOf(1.hours, 2.hours, 3.hours, 24.hours, 24.hours)) {
+        for (next in listOf(1.hours, 2.hours, 3.hours, 1.hours, 1.hours)) {
             load("evil.example", isSigned = false)
             assertEquals(listOf("b.example"), hosts())
-            assertTrue(peer.holdsMessages)
+            assertTrue(!peer.holdsMessages)
             assertEquals(now + next, peer.loadAt)
             assertEquals(PeerError.NO_DOCUMENT, peer.lastError)
         }
         // A document with the known endpoints needs no proof for them.
         load("b.example", isSigned = false)
-        assertTrue(!peer.holdsMessages)
+        assertNull(peer.endpointChecks)
+        assertNull(peer.lastError)
         assertEquals(now + 24.hours, peer.loadAt)
+    }
+
+    /** Somebody controls the document of a domain and the host that the instance left. */
+    @Test
+    fun anOldSignedEndpointIsNotFollowed() {
+        val key = InstanceKey.generate()
+        fun load(host: String, version: Long, vararg keys: InstanceKey = arrayOf(key)) {
+            peer = peer.withLoad(DocumentLoad.Loaded(documentOf("b.example", *keys, host = host, version = version)), now).peer
+        }
+        fun host() = peer.endpoints.single().host.toString()
+        load("old.example", 10)
+        load("new.example", 11)
+        assertEquals("new.example", host())
+        for (version in listOf(10L, 11L)) {
+            load("old.example", version)
+            assertEquals("new.example", host())
+            assertEquals(PeerError.NO_DOCUMENT, peer.lastError)
+        }
+        // An old document with the same endpoint is harmless, but the number doesn't fall.
+        load("new.example", 5)
+        assertNull(peer.lastError)
+        load("old.example", 10)
+        assertEquals("new.example", host())
+
+        // The numbers of a new key start again, and its document without a proof changes no endpoint.
+        val next = InstanceKey.generate()
+        peer = peer.withLoad(DocumentLoad.Loaded(documentOf("b.example", key, next, host = "evil.example", isSigned = false)), now).peer
+        assertEquals(next.publicKey, keys.current)
+        assertEquals("new.example", host())
+        load("third.example", 3, key, next)
+        assertEquals("third.example", host())
+        load("new.example", 2, key, next)
+        assertEquals("third.example", host())
+    }
+
+    /** The owner of an offered key can't leave an endpoint or a number behind. */
+    @Test
+    fun eachKeyHasItsOwnEndpoints() {
+        load(documentOf("b.example", real, host = "real.example", version = 10))
+        val other = documentOf("b.example", new, host = "evil.example", version = 20)
+        for (after in listOf(Duration.ZERO, 1.hours, 2.hours, 3.hours)) load(other, after)
+        assertEquals("evil.example", peer.endpoints.single().host.toString())
+        load(documentOf("b.example", real, host = "old.example", version = 9))
+        assertEquals(real.publicKey, keys.current)
+        assertEquals("real.example", peer.endpoints.single().host.toString())
+        load(documentOf("b.example", real, host = "later.example", version = 11))
+        assertEquals("later.example", peer.endpoints.single().host.toString())
     }
 
     @Test

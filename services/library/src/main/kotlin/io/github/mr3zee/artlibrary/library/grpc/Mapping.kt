@@ -97,7 +97,7 @@ internal fun ProtoBookFormat.toCore(): BookFormat = when (this) {
 
 internal fun ReadContent.toCore() = ReadValues(
     date = date,
-    rating = if (presence.hasRating) rating else null,
+    ratingQuarters = if (presence.hasRatingQuarters) ratingQuarters else null,
     review = if (presence.hasReview) review else null,
 )
 
@@ -175,7 +175,7 @@ private fun Read.toProto() = ProtoRead {
     id = read.id.toString()
     content = ReadContent {
         date = read.date
-        read.rating?.let { rating = it }
+        read.ratingQuarters?.let { ratingQuarters = it }
         read.review?.let { review = it }
     }
 }

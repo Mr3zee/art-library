@@ -131,7 +131,7 @@ class TelemetryPrivacyTest {
             """{"editionId":"$matilda","target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""",
         ).also(::mark).text("itemId")
         secrets += "review" to "Canaryreview"
-        ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","rating":7,"review":"Canaryreview"}""").also(::mark)
+        ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","ratingQuarters":28,"review":"Canaryreview"}""").also(::mark)
         ann.send("GET", "/api/v1/library").also(::mark)
 
         val link = ann.send("POST", "/api/v1/friends/invites").also(::mark).text("link")
@@ -140,16 +140,22 @@ class TelemetryPrivacyTest {
         val friend = kim.send("POST", "/api/v1/friends/requests", """{"address":"canaryann","invite":{"code":"$code"}}""")
             .also(::mark).text("friends", "0", "id")
         val room = kim.send("GET", "/api/v1/friends/$friend/library").also(::mark)
-        val version = checkNotNull(room).jsonObject.getValue("library").jsonObject["version"]?.jsonPrimitive?.content ?: "AAECAwQFBgcICQoLDA0ODw"
+        val version = room.text("version")
         kim.send("GET", "/api/v1/friends/$friend/library?version=$version")
+        val page = "Q2FuYXJ5cGFnZQ"
+        secrets += "page of a visit" to page
+        kim.send("GET", "/api/v1/friends/$friend/library?page=$page", expected = 409..409)
         kim.send("GET", "/api/v1/friends/$friend/items/$item/cover?size=small", expected = 200..404)
+        val account = ann.send("GET", "/api/v1/admin/federation/accounts").also(::mark).text("accounts", "0", "accountId")
+        ann.send("PUT", "/api/v1/admin/federation/accounts/$account", """{"enabled":true}""")
         ann.send("GET", "/canarypath/unknown?canaryquery=1", expected = 200..404)
         secrets += "unknown path" to "canarypath"
         secrets += "query" to "canaryquery"
         return listOf(
             "GET" to "/api/v1/library", "GET" to "/api/v1/books/lookup?isbn=$MATILDA_ISBN", "GET" to "/api/v1/books/search?query=$SEARCH",
             "GET" to "/api/v1/covers/$key?size=small", "DELETE" to "/api/v1/library/items/$item",
-            "GET" to "/api/v1/friends/$friend/library?version=$version", "GET" to "/api/v1/friends/$friend/items/$item/cover",
+            "GET" to "/api/v1/friends/$friend/library?version=$version", "GET" to "/api/v1/friends/$friend/library?page=$page",
+            "GET" to "/api/v1/friends/$friend/items/$item/cover",
             "DELETE" to "/api/v1/friends/$friend",
         )
     }

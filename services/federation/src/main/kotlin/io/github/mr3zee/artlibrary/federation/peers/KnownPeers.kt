@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
 import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
 import io.github.mr3zee.artlibrary.common.federation.Peers
+import io.github.mr3zee.artlibrary.federation.ChangeLock
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.lockDomain
@@ -16,8 +17,6 @@ import kotlin.time.Clock
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Instant
 import kotlin.time.toJavaInstant
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import org.slf4j.LoggerFactory
 
 /** What the administrator sees about another instance. It has no user, no number, and no time of a contact (P-049, P-052). */
@@ -47,8 +46,7 @@ internal class KnownPeers(
     private val stored = ConcurrentHashMap<FederationDomain, Copy>()
     val strangers = StrangerKeys()
 
-    /** One change of the keys at a time. */
-    private val changes = Mutex()
+    private val changes = ChangeLock()
 
     override fun key(domain: FederationDomain, keyId: String): InstancePublicKey? =
         clock.now().let { now -> (stored[domain]?.keysAt(now) ?: strangers.find(domain, now))?.find(keyId) }
@@ -88,14 +86,22 @@ internal class KnownPeers(
         }
     }
 
-    /** Uses the result of a loaded document. The database decides, also when many loads end at the same time. */
-    suspend fun update(domain: FederationDomain, load: DocumentLoad) = changes.withLock {
+    /**
+     * Uses the result of a loaded document. The database decides, also when many loads end at the same time.
+     *
+     * @param showsError `false`: an error of this load isn't stored. The next daily load finds it again.
+     */
+    suspend fun update(domain: FederationDomain, load: DocumentLoad, showsError: Boolean = true) = changes.withLock {
         val now = clock.nowInMicros()
         val isStored = database.write {
             lockDomain(domain.toString())
             val peer = PeerStore.get(domain) ?: return@write false
             val update = peer.withLoad(load, now)
-            PeerStore.save(update.peer)
+            val hasNewError = update.peer.lastError != null && update.peer.lastErrorDay != peer.lastErrorDay
+            PeerStore.save(
+                if (showsError || !hasNewError) update.peer
+                else update.peer.copy(lastError = peer.lastError, lastErrorDay = peer.lastErrorDay),
+            )
             val keys = update.peer.keys
             if (keys != null) {
                 if (peer.keys == null) PeerStore.setFirstKey(domain, keys.pin.key)
@@ -143,9 +149,9 @@ internal class KnownPeers(
      */
     private fun acceptUnusedOffer(peer: Peer, now: Instant) {
         val keys = peer.keys ?: return
-        val offered = keys.offered ?: return
+        if (keys.offered == null) return
         if (PeerStore.hasRecord(peer.domain, OWN_DECISION, now, keys.pin.key)) return
-        PeerStore.save(peer.copy(keys = PeerKeys(offered, candidate = keys.candidate)))
+        PeerStore.save(peer.acceptOffer())
     }
 
     private suspend fun refresh(domain: FederationDomain, now: Instant) {

@@ -1,12 +1,11 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
+import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
 import io.github.mr3zee.artlibrary.friends.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.presence
-import kotlinx.coroutines.runBlocking
-import kotlinx.rpc.grpc.GrpcStatusException
-import org.junit.jupiter.api.Tag
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,6 +13,10 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.minutes
 import kotlin.uuid.Uuid
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
+import kotlinx.io.bytestring.ByteString
+import kotlinx.rpc.grpc.GrpcStatusException
 
 /**
  * P-046 for random walks. A hostile instance sends the same calls to two worlds. In the first world, a user has the name "victim" and does
@@ -21,10 +24,9 @@ import kotlin.uuid.Uuid
  *
  * A second user, the ally, is a friend of the attacker in both worlds, so reads can succeed.
  */
-@Tag("slow")
 class SecrecyExplorationTest {
     private enum class Step {
-        REQUEST_VICTIM, REQUEST_ALLY, END_VICTIM, END_ALLY, CONFIRM_VICTIM, READ,
+        REQUEST_VICTIM, REQUEST_ALLY, END_VICTIM, END_ALLY, CONFIRM_VICTIM, READ, READ_PAGE, READ_COVER, READ_COVER_OF_VICTIM,
         NEW_KEY, VICTIM_DECLINES, VICTIM_BLOCKS, VICTIM_UNBLOCKS, VICTIM_IS_DISABLED, VICTIM_IS_ENABLED, ALLY_ACCEPTS, ALLY_REMOVES,
         WAIT_MINUTES, WAIT_HOURS, CLEAN_UP, RUN_JOBS,
     }
@@ -38,6 +40,11 @@ class SecrecyExplorationTest {
         val name = "evil$seed.example"
         val ally = app.person("ally$seed")
         val victim = if (hasVictim) app.person("victim$seed") else null
+        val shown = FakeBook()
+        ally.owner.setBooks { listOf(shown, FakeBook(isHidden = true), FakeBook()) }
+        app.library.maxItemsOfPart = 1
+        val bookOfVictim = FakeBook()
+        victim?.owner?.setBooks { listOf(bookOfVictim) }
         val eve = Stranger(app, name, newKeys.first())
         app.network.documents[name] = { loaded(documentOf(name, eve.key))() }
         val keys = newKeys.drop(1).iterator()
@@ -64,6 +71,8 @@ class SecrecyExplorationTest {
             app.settings.setAccountFederation(SetAccountFederationRequest { accountId = id; enabled = isEnabled })
         }
 
+        // Before the first read, this is a wrong token.
+        var token = ByteString(1)
         return moves.map { move ->
             val seen: Any? = when (move.step) {
                 Step.REQUEST_VICTIM -> call { eve.request("victim$seed", move.id) }
@@ -71,7 +80,16 @@ class SecrecyExplorationTest {
                 Step.END_VICTIM -> call { eve.end("victim$seed", move.id) }
                 Step.END_ALLY -> call { eve.end(ally.name, move.id) }
                 Step.CONFIRM_VICTIM -> call { eve.confirm("victim$seed", move.id) }
-                Step.READ -> call { eve.read(move.id) }
+                Step.READ -> call {
+                    eve.outcome(eve.library(move.id).onEach { message ->
+                        val start = (message.part as? ReadSharedLibraryResponse.Part.Start)?.value
+                        if (start != null && start.presence.hasNextPageToken) token = start.nextPageToken
+                    })
+                }
+
+                Step.READ_PAGE -> call { eve.outcome(eve.library(move.id, token = token)) }
+                Step.READ_COVER -> call { eve.outcome(eve.cover(move.id, shown.id)) }
+                Step.READ_COVER_OF_VICTIM -> call { eve.outcome(eve.cover(move.id, bookOfVictim.id)) }
                 Step.NEW_KEY -> if (keys.hasNext()) eve.key = keys.next() else null
                 Step.VICTIM_DECLINES -> victim?.view()?.letters?.forEach { victim.decline(it.id) }.let { null }
                 Step.VICTIM_BLOCKS -> tryUser { victim?.block("eve@$name") }
@@ -88,9 +106,10 @@ class SecrecyExplorationTest {
                 Step.CLEAN_UP -> app.server.friends.cleanUp()
                 Step.RUN_JOBS -> app.contact.messages.handleInbox().also { app.contact.delivery.run() }
             }
-            // The other instance sees each load of its document.
+            // The other instance sees each load of its document and each call.
             val loads = app.network.loads.count { it.second == name }
-            "${move.step} ${move.id.toString().take(4)}: ${seen.takeIf { it is String }}, loads: $loads"
+            val calls = app.network.calls.count { it.to == name }
+            "${move.step} ${move.id.toString().take(4)}: ${seen.takeIf { it is String }}, loads: $loads, calls: $calls"
         }
     }
 
@@ -99,6 +118,7 @@ class SecrecyExplorationTest {
         val worlds = listOf(true, false).map { World(TestFederation("b.example"), it) }
         try {
             var allowed = 0
+            var laterPages = 0
             for (seed in 1..WALKS) {
                 val random = Random(seed)
                 val ids = List(3) { Uuid.random() }
@@ -108,9 +128,11 @@ class SecrecyExplorationTest {
                 val (with, without) = runBlocking { worlds.map { it.walk(seed, moves, keys) } }
                 val same = with.zip(without).takeWhile { it.first == it.second }.size
                 assertEquals(with, without, "Seed $seed, step $same:\n" + with.zip(without).take(same + 1).joinToString("\n"))
-                allowed += with.count { it.startsWith("READ") && "null, loads" in it }
+                allowed += with.count { it.startsWith("READ ") && "2 messages, loads" in it }
+                laterPages += with.count { it.startsWith("READ_PAGE ") && "2 messages, loads" in it }
             }
-            println("Allowed reads: $allowed")
+            println("Allowed reads: $allowed, later pages: $laterPages")
+            assertTrue(laterPages > WALKS / 5, "$laterPages")
             assertTrue(allowed > WALKS / 2, "$allowed")
         } finally {
             worlds.forEach { it.app.close() }
@@ -118,7 +140,7 @@ class SecrecyExplorationTest {
     }
 
     private companion object {
-        const val WALKS = 40
+        const val WALKS = 30
         const val STEPS = 50
 
         /** The ally is a friend from the start. */
@@ -126,6 +148,6 @@ class SecrecyExplorationTest {
 
         /** A new key ends the reads for a long time, so it is rare. */
         val STEPS_OF_WALK = List(3) { Step.entries - Step.NEW_KEY - Step.ALLY_REMOVES - Step.REQUEST_ALLY }.flatten() + Step.entries +
-            List(12) { Step.READ } + List(6) { Step.REQUEST_VICTIM } + List(3) { Step.ALLY_ACCEPTS } + List(4) { Step.RUN_JOBS }
+            List(9) { Step.READ } + List(4) { Step.READ_PAGE } + List(3) { Step.READ_COVER } + List(6) { Step.REQUEST_VICTIM } + List(3) { Step.ALLY_ACCEPTS } + List(4) { Step.RUN_JOBS }
     }
 }

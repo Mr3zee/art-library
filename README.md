@@ -48,7 +48,8 @@ To change the ports, the passwords, and the other settings, copy [`deploy/.env.e
 | Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
 | Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
 | Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
-| Check a new instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the accounts `smoke` and `smoke-friend`. |
+| Build the images, check a new instance on free ports, and remove it | `tools/smoke-stack.sh` |
+| Check a running instance without accounts | `deploy/smoke-test.sh`, which needs `curl` and `jq`. It registers the accounts `smoke` and `smoke-friend`. |
 
 Postgres creates the databases only for a new data volume. When the volume has no database for `federation`, create it:
 
@@ -71,6 +72,9 @@ Before you start a new version, read the changes that need a step:
 ## Development
 
 You need JDK 21, Docker, Node.js 26, and pnpm 12. The tests start Postgres in Docker.
+
+In a new clone or worktree, run `tools/setup-worktree.sh` first. [CLAUDE.md](CLAUDE.md) has the rules for AI agents and all
+commands for tests. The Gradle build cache in your home directory is common to all worktrees.
 
 | Task | Command |
 |---|---|
@@ -100,8 +104,8 @@ Run these commands in `web`:
 | Start the dev server on `http://localhost:5173` | `pnpm dev` |
 | Lint, check types, test, build | `pnpm lint`, `pnpm typecheck`, `pnpm test`, `pnpm build` |
 
-Run `pnpm kotlin` first, and again after each change in `shared/*`. Then restart `pnpm dev`. The dev
-server sends `/api` to the gateway on port 8480. Set `GATEWAY_URL` to use another gateway.
+`tools/setup-worktree.sh` does the first build. Run `pnpm kotlin` again after each change in `shared/*`, and restart
+`pnpm dev`. The dev server and the browser tests stop with a message when the package is missing or old. The dev server sends `/api` to the gateway on port 8480. Set `GATEWAY_URL` to use another gateway.
 
 `pnpm dev` uses demo data in memory, and `pnpm build` uses the gateway on the origin of the page. Set
 `VITE_GATEWAY` to `demo` or `http` to select another one, see [web/README.md](web/README.md).
@@ -109,7 +113,7 @@ server sends `/api` to the gateway on port 8480. Set `GATEWAY_URL` to use anothe
 `shared/client` compiles to an npm package with TypeScript definitions in
 `shared/client/build/dist/js/productionLibrary`. `web/package.json` has this directory as the `file:`
 dependency `art-library-client`. Each `pnpm install` copies the current build of the package.
-`pnpm kotlin` also deletes the cache of the dev server, which has the old build.
+The dev server sees a new build of the package at its next start, so the option `--force` isn't necessary.
 
 ### Configuration
 
@@ -150,7 +154,7 @@ The services read environment variables:
 | `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |
-| `FEDERATION_VISIT_MEMORY_MIB`: the memory for all visits together, 64 or more | `256` | federation, all-in-one |
+| `FEDERATION_VISIT_MEMORY_MIB`: the memory for the visits of all own users together, 16 or more. A visit loads a library in pages, so a large library needs no higher value. With a domain, the service also uses up to a quarter of its heap for the visits between instances. | `64` | federation, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |

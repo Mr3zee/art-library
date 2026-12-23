@@ -12,7 +12,7 @@ import io.github.mr3zee.artlibrary.client.library.StatusOption
 class EntryView internal constructor(draft: ReadDraft) {
     val readId: String? = draft.readId
     val date: String = draft.date
-    val rating: Int? = draft.rating
+    val rating: RatingView? = draft.rating?.let(::RatingView)
     val review: String = draft.review
     val understoodDate: String? = draft.understoodDate
     val dateProblem: String? = draft.dateProblem

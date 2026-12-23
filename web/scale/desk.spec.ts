@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
-import { announced, expectStill, NIGHTLY, objectOf, open, openBook, press, rest, test, WINDOWS } from './room.ts'
+import { ALONE, announced, expectStill, NIGHTLY, objectOf, open, openBook, press, rest, test, WINDOWS } from './room.ts'
 
 declare global {
   interface Window {
@@ -100,7 +100,7 @@ test('without a session, the reader is at the desk with an empty card, and the b
   await expectStill(page)
 })
 
-test('the keyboard hands in the card, and the library opens', async ({ page }) => {
+test('the keyboard hands in the card, and the library opens', { tag: ALONE }, async ({ page }) => {
   await arrive(page)
   await watchParts(page)
   await page.keyboard.type('reader')
@@ -304,7 +304,7 @@ test('the session ends while a book is open: the book goes back first, and the s
   await openLibrary(page)
 })
 
-test('quick hands never push one part of the desk through another one', async ({ page }) => {
+test('quick hands never push one part of the desk through another one', { tag: ALONE }, async ({ page }) => {
   await open(page, 0)
   await watchParts(page)
   const click = (selector: string, text = '') => page.locator(selector, { hasText: text }).first().dispatchEvent('click')
@@ -312,21 +312,22 @@ test('quick hands never push one part of the desk through another one', async ({
   await click('.reader-card button', 'Another name')
   await expect(line(page, 'Your name')).toBeVisible()
   await page.keyboard.press('Escape')
-  await page.waitForTimeout(150)
+  await page.waitForFunction(() => window.desk.parts.turn !== 0)
   await page.keyboard.press('Escape')
   await rest(page)
   await click('[data-object="desk-drawer"]')
   await click('[data-object="desk-bell"]')
-  await page.waitForTimeout(900)
+  await rest(page)
   await click('[data-object="desk-bell"]')
-  await page.waitForTimeout(120)
+  // The cap is in the air.
+  await page.waitForFunction(() => (window.desk.parts.cap.min[1] ?? 0) > -36)
   await page.keyboard.press('Escape')
   await rest(page)
   expect((await findCrossings(page)).problems).toEqual([])
   await expectStill(page)
 })
 
-test('the drawer has the bell and the slide, and the next visit remembers them', async ({ page }) => {
+test('the drawer has the bell and the slide, and the next visit remembers them', { tag: ALONE }, async ({ page }) => {
   await open(page, 0)
   await watchParts(page)
   const audio = () => page.evaluate(() => (Reflect.get(window, 'audioContexts') as AudioContext[]).map((context) => context.state))

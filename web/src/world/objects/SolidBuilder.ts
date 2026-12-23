@@ -18,10 +18,26 @@ export interface Block {
   seed: number
   /** The brightness of the piece, around 1. */
   tint?: number
+  /** How much the light turns from the middle of a face to its edges. Real sheet brass is never flat. */
+  crown?: number
 }
+
+/** A flat piece with round corners. Its front looks to the reader. */
+export interface Plate extends Omit<Block, 'grain' | 'seed'> {
+  /** The radius of the corners. */
+  round: number
+  /** The parts of a round corner. A tiny plate needs only a few. */
+  corners?: number
+}
+
+/** The pores of the end grain are dots, so the texture is this much shorter there. */
+const END_GRAIN = 14
 
 /** The tile of the wood texture in millimeters. The other materials scale the coordinates. */
 export const GRAIN_TILE = { length: 1300, width: 325 }
+
+/** A small turned piece is from wood with a fine grain. */
+const FINE_GRAIN = { length: 520, width: 95 }
 
 /** The cosine of the largest angle between two facets that look like one curve. */
 const SOFT_CORNER = 0.55
@@ -55,6 +71,7 @@ export class SolidBuilder {
     const tint = (block.tint ?? 1) * (0.93 + hash(seed, 1, 5) * 0.14)
     const offset = [hash(seed, 2, 5), hash(seed, 3, 5)] as const
     const along = 'xyz'.indexOf(grain)
+    const crown = block.crown ?? 0
     for (const { normal, right, up } of FACES) {
       for (const [a, b] of [[-1, -1], [1, -1], [1, 1], [-1, 1]] as const) {
         const local = [0, 1, 2].map((axis) => {
@@ -62,14 +79,15 @@ export class SolidBuilder {
           return (normal[axis] ?? 0) * half + ((right[axis] ?? 0) * a + (up[axis] ?? 0) * b) * (half - bevel)
         })
         this.positions.push(x + width / 2 + (local[0] ?? 0), y + height / 2 + (local[1] ?? 0), z + depth / 2 + (local[2] ?? 0))
-        this.normals.push(...normal)
+        const tilted = new Vector3(...normal).addScaledVector(new Vector3(...right), a * crown).addScaledVector(new Vector3(...up), b * crown).normalize()
+        this.normals.push(tilted.x, tilted.y, tilted.z)
         // The end grain has no axis along the grain, so it takes the two others.
         const across = [0, 1, 2].filter((axis) => axis !== along && normal[axis] === 0)
         const isEnd = normal[along] !== 0
         const v = (local[across[0] ?? 0] ?? 0) / GRAIN_TILE.width + offset[1]
-        const u = (local[isEnd ? (across[1] ?? 0) : along] ?? 0) / GRAIN_TILE.length + offset[0]
+        const u = (isEnd ? (local[across[1] ?? 0] ?? 0) * END_GRAIN : (local[along] ?? 0)) / GRAIN_TILE.length + offset[0]
         this.uvs.push(u, v)
-        this.tints.push(isEnd ? tint * 0.8 : tint)
+        this.tints.push(isEnd ? tint * 0.7 : tint)
       }
     }
     for (let face = 0; face < 6; face++) {
@@ -118,6 +136,43 @@ export class SolidBuilder {
     }
   }
 
+  /** Adds a brass plate: a round outline, a bevel around the front, and a face that is a little crowned. */
+  plate({ x, y, z, width, height, depth, bevel, round, tint = 1, crown = 0.16, corners = 4 }: Plate) {
+    const middle = [x + width / 2, y + height / 2] as const
+    const outline = [[1, 1], [-1, 1], [-1, -1], [1, -1]].flatMap(([sideX = 1, sideY = 1], corner) =>
+      Array.from({ length: corners + 1 }, (_, step) => {
+        const angle = ((corner + step / corners) * Math.PI) / 2
+        return { outX: Math.cos(angle), outY: Math.sin(angle), centerX: sideX * (width / 2 - round), centerY: sideY * (height / 2 - round) }
+      }),
+    )
+    const start = this.positions.length / 3
+    const push = (localX: number, localY: number, localZ: number, normal: Vector3) => {
+      this.positions.push(middle[0] + localX, middle[1] + localY, z + localZ)
+      this.normals.push(normal.x, normal.y, normal.z)
+      this.uvs.push(localY / GRAIN_TILE.length, localX / GRAIN_TILE.width)
+      this.tints.push(tint)
+    }
+    const face = (localX: number, localY: number) => new Vector3((localX / width) * 2 * crown, (localY / height) * 2 * crown, 1).normalize()
+    const back = new Vector3(0, 0, -1)
+    push(0, 0, 0, back)
+    push(0, 0, depth, face(0, 0))
+    for (const { outX, outY, centerX, centerY } of outline) {
+      const [edgeX, edgeY] = [centerX + outX * round, centerY + outY * round]
+      const [innerX, innerY] = [edgeX - outX * bevel, edgeY - outY * bevel]
+      const out = new Vector3(outX, outY, 0)
+      push(edgeX, edgeY, 0, back)
+      push(edgeX, edgeY, 0, out)
+      push(edgeX, edgeY, depth - bevel, out)
+      push(innerX, innerY, depth, face(innerX, innerY))
+    }
+    const at = (point: number, ring: number) => start + 2 + (point % outline.length) * 4 + ring
+    outline.forEach((_, point) => {
+      const next = point + 1
+      this.indices.push(start, at(next, 0), at(point, 0), start + 1, at(point, 3), at(next, 3))
+      for (const ring of [1, 2]) this.indices.push(at(point, ring), at(next, ring), at(next, ring + 1), at(point, ring), at(next, ring + 1), at(point, ring + 1))
+    })
+  }
+
   /** Adds another geometry of three.js. The grain goes along the first texture coordinate. */
   add(geometry: BufferGeometry, matrix: Matrix4, tint = 1, seed = 0) {
     const source = geometry.clone().applyMatrix4(matrix)
@@ -137,6 +192,25 @@ export class SolidBuilder {
     }
     source.dispose()
     geometry.dispose()
+  }
+
+  /**
+   * Adds a piece of wood from the lathe. Its axis is the Y axis of the geometry. The texture goes through the piece as the
+   * grain goes through a real one: along the axis, with the rings cut open where the piece gets thinner.
+   */
+  addTurned(geometry: BufferGeometry, matrix: Matrix4, seed: number, tint = 1) {
+    const start = this.positions.length / 3
+    const position = geometry.getAttribute('position')
+    const angle = hash(seed, 7, 5) * Math.PI
+    const places = Array.from({ length: position.count }, (_, index) => {
+      const across = position.getX(index) * Math.cos(angle) + position.getZ(index) * Math.sin(angle)
+      return [position.getY(index) / FINE_GRAIN.length + hash(seed, 2, 5), across / FINE_GRAIN.width + hash(seed, 3, 5)] as const
+    })
+    this.add(geometry, matrix, tint)
+    places.forEach(([u, v], index) => {
+      this.uvs[(start + index) * 2] = u
+      this.uvs[(start + index) * 2 + 1] = v
+    })
   }
 
   /**

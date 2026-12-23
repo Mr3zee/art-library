@@ -2,9 +2,9 @@ package io.github.mr3zee.artlibrary.common
 
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverHeader
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
-import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
 import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryHeader
 import io.github.mr3zee.artlibrary.federation.v1.invoke
+import io.github.mr3zee.artlibrary.friends.v1.FriendLibraryPage
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverRequest
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendCoverResponse
 import io.github.mr3zee.artlibrary.friends.v1.ReadFriendLibraryRequest
@@ -30,22 +30,18 @@ import kotlin.test.assertTrue
 /** `artlibrary.friends.v1` uses message types of `artlibrary.federation.v1`. The test sends both over a connection. */
 class FriendsContractTest {
     private class OneRoom : VisitService {
-        override fun readFriendLibrary(message: ReadFriendLibraryRequest): Flow<ReadFriendLibraryResponse> = flow {
-            if (message.presence.hasKnownVersion) {
-                emit(closed(RoomClosedReason.PAUSED))
-                return@flow
+        override suspend fun readFriendLibrary(message: ReadFriendLibraryRequest) = ReadFriendLibraryResponse {
+            result = if (message.from is ReadFriendLibraryRequest.From.KnownVersion) {
+                ReadFriendLibraryResponse.Result.Closed(RoomClosed { reason = RoomClosedReason.PAUSED })
+            } else {
+                ReadFriendLibraryResponse.Result.Page(FriendLibraryPage { library = SharedLibraryHeader { itemCount = 3 } })
             }
-            emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Header(SharedLibraryHeader { itemCount = 3 }) })
-            emit(ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Batch(SharedLibraryBatch {}) })
         }
 
         override fun readFriendCover(message: ReadFriendCoverRequest): Flow<ReadFriendCoverResponse> = flow {
             val isSmall = message.presence.hasSize && message.size == SharedCoverSize.SMALL
             emit(ReadFriendCoverResponse { part = ReadFriendCoverResponse.Part.Header(SharedCoverHeader { fallback = isSmall }) })
         }
-
-        private fun closed(value: RoomClosedReason) =
-            ReadFriendLibraryResponse { part = ReadFriendLibraryResponse.Part.Closed(RoomClosed { reason = value }) }
     }
 
     @Test
@@ -58,12 +54,11 @@ class FriendsContractTest {
         try {
             runBlocking {
                 val visits = client.withService<VisitService>()
-                val room = visits.readFriendLibrary(ReadFriendLibraryRequest { friendId = "f" }).toList().map { it.part }
-                assertEquals(3, assertIs<ReadFriendLibraryResponse.Part.Header>(room.first()).value.itemCount)
-                assertIs<ReadFriendLibraryResponse.Part.Batch>(room.last())
+                val room = visits.readFriendLibrary(ReadFriendLibraryRequest { friendId = "f" }).result
+                assertEquals(3, assertIs<ReadFriendLibraryResponse.Result.Page>(room).value.library.itemCount)
 
-                val known = ReadFriendLibraryRequest { knownVersion = ByteString(1) }
-                val closed = assertIs<ReadFriendLibraryResponse.Part.Closed>(visits.readFriendLibrary(known).toList().single().part)
+                val known = ReadFriendLibraryRequest { from = ReadFriendLibraryRequest.From.KnownVersion(ByteString(1)) }
+                val closed = assertIs<ReadFriendLibraryResponse.Result.Closed>(visits.readFriendLibrary(known).result)
                 assertEquals(RoomClosedReason.PAUSED, closed.value.reason)
 
                 val cover = visits.readFriendCover(ReadFriendCoverRequest { size = SharedCoverSize.SMALL }).toList().single().part

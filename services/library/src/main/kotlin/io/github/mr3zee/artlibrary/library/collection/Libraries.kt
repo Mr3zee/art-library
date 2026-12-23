@@ -307,12 +307,12 @@ private fun List<Uuid>.inserted(id: Uuid, index: Int): List<Uuid> {
 
 private fun ReadValues.checked() = ReadValues(
     date = PartialDate.parse(date).orInvalid().toString(),
-    rating = rating?.let { Rating.of(it).orInvalid().value },
+    ratingQuarters = ratingQuarters?.let { Rating.ofQuarters(it).orInvalid().quarters },
     review = validateReview(review).orInvalid().ifEmpty { null },
 )
 
 private fun UpdateBuilder<*>.setRead(values: ReadValues) {
     this[ReadTable.date] = values.date
-    this[ReadTable.rating] = values.rating?.toShort()
+    this[ReadTable.ratingQuarters] = values.ratingQuarters?.toShort()
     this[ReadTable.review] = values.review
 }

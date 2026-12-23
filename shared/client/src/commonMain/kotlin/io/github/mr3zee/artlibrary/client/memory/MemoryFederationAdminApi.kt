@@ -8,14 +8,18 @@ import io.github.mr3zee.artlibrary.api.federation.FederationSettings
 import io.github.mr3zee.artlibrary.api.federation.InstanceKey
 import io.github.mr3zee.artlibrary.api.federation.InstanceRule
 import io.github.mr3zee.artlibrary.api.federation.KnownInstance
+import io.github.mr3zee.artlibrary.api.federation.ProxyState
 import io.github.mr3zee.artlibrary.api.federation.Reachability
 import io.github.mr3zee.artlibrary.api.federation.RuleList
 import io.github.mr3zee.artlibrary.api.federation.SelfTestCheck
 import io.github.mr3zee.artlibrary.api.federation.SelfTestOutcome
+import io.github.mr3zee.artlibrary.api.federation.SelfTestReason
 import io.github.mr3zee.artlibrary.api.federation.SelfTestReport
 import io.github.mr3zee.artlibrary.api.federation.SelfTestResult
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
 import io.github.mr3zee.artlibrary.domain.DomainPattern
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
 
 /** A rotation finishes at once, because the gateway serves its own document. The self-test has fixed results. */
 internal class MemoryFederationAdminApi(
@@ -24,6 +28,9 @@ internal class MemoryFederationAdminApi(
     private val call: MemoryCalls,
 ) : FederationAdminApi {
     private var savedKeyId: String? = null
+
+    /** The starts of the last self-tests, for their limit. */
+    private val selfTests = ArrayDeque<Instant>()
 
     private suspend fun <T> administrator(action: () -> T): T = call {
         if (state.session().account.role != AccountRole.ADMINISTRATOR) {
@@ -65,9 +72,17 @@ internal class MemoryFederationAdminApi(
         accounts()
     }
 
-    override suspend fun rotateKey(): FederationSettings = administrator {
+    override suspend fun rotateKey(keyId: String): FederationSettings = administrator {
         domain()
+        if (friends.mode == FederationMode.OFF) conflict(ApiErrorCode.CONFLICT, "In the mode \"off\", the key can't change.")
+        if (keyId != friends.ownKeyId) conflict(ApiErrorCode.CONFLICT, "This isn't the current key. Load the settings again.")
         friends.ownKeyNumber++
+        settings()
+    }
+
+    override suspend fun finishKeyRotation(keyId: String): FederationSettings = administrator {
+        domain()
+        if (keyId != friends.ownKeyId) conflict(ApiErrorCode.CONFLICT, "No new key waits.")
         settings()
     }
 
@@ -80,17 +95,23 @@ internal class MemoryFederationAdminApi(
 
     override suspend fun runSelfTest(): SelfTestReport = administrator {
         val domain = domain()
+        val now = state.clock.now()
+        while (selfTests.firstOrNull()?.let { now - it >= SELF_TEST_WINDOW } == true) selfTests.removeFirst()
+        if (selfTests.size >= SELF_TESTS) fail(429, ApiErrorCode.TOO_MANY_REQUESTS, "Too many self-tests. Try again later.")
+        selfTests += now
         SelfTestReport(
             results = SelfTestCheck.entries.filter { it != SelfTestCheck.UNKNOWN }.map { check ->
                 when (check) {
                     SelfTestCheck.CAA_RECORD ->
-                        SelfTestResult(check, SelfTestOutcome.WARNING, "$domain has no CAA record with an ACME account.")
+                        SelfTestResult(check, SelfTestOutcome.WARNING, SelfTestReason.NO_CAA_RECORD)
 
-                    SelfTestCheck.SOURCE_ADDRESS -> SelfTestResult(check, SelfTestOutcome.NOT_CHECKED)
+                    SelfTestCheck.SOURCE_ADDRESS ->
+                        SelfTestResult(check, SelfTestOutcome.NOT_CHECKED, SelfTestReason.NO_CONNECTION)
+
                     else -> SelfTestResult(check, SelfTestOutcome.OK)
                 }
             },
-            outsideCommand = "curl https://$domain/.well-known/art-library",
+            outsideCommand = "curl --fail https://$domain/.well-known/art-library",
         )
     }
 
@@ -110,10 +131,25 @@ internal class MemoryFederationAdminApi(
                 newLock = active.any { it.address.domain == domain && it.keyId != friends.instances.keyId(domain) },
             )
         }
-        return FederationSettings(friends.ownDomain, friends.mode, key, friends.rules.toList(), known)
+        return FederationSettings(
+            domain = friends.ownDomain,
+            mode = friends.mode,
+            key = key,
+            rules = friends.rules.toList(),
+            knownInstances = known,
+            endpoint = friends.ownDomain?.let { "$it:443" },
+            endpointsVersion = friends.ownDomain?.let { 1 },
+            proxy = ProxyState.NO_PROBLEM,
+        )
     }
 
     private fun accounts(): List<AccountFederation> = state.accounts.values.map { it.account }.map {
         AccountFederation(it.id, it.userName, it.displayName, enabled = it.id !in friends.disabledAccounts)
+    }
+
+    private companion object {
+        /** The limit of the real service. */
+        const val SELF_TESTS = 5
+        val SELF_TEST_WINDOW = 10.minutes
     }
 }
