@@ -11,8 +11,9 @@ import { createRandom, describe, newIsbns, playRound, seedsFrom, type Player, ty
  * run, so a contact can need more than one try. `node headless/run.ts 2000 7 4` plays the same seed without a browser, and
  * its result is the same each time.
  */
-const SEEDS = seedsFrom(process.env['STRESS_SEEDS'], IS_FULL ? [1, 2, 3, 4] : [1])
-const ROUNDS = Number(process.env['STRESS_ROUNDS'] ?? (IS_FULL ? 8 : 3))
+const ASKED = process.env['STRESS_SEEDS']
+const SEEDS = seedsFrom(ASKED, IS_FULL ? [1, 2, 3, 4] : [1, 2])
+const ROUNDS = Number(process.env['STRESS_ROUNDS'] ?? (IS_FULL ? 8 : 2))
 /** The time that a user waits for a card before they give up, in milliseconds. */
 const PATIENCE = 4000
 
@@ -59,11 +60,12 @@ function createPlayer(page: Page, books: number): Player {
       const bell = await object('desk-call')
       if (bell) await page.mouse.click(bell.x, bell.y)
     },
-    changeReader: async () => {
+    changeReader: async (isFast) => {
       await page.evaluate(() => {
         window.desk.endSession()
         document.dispatchEvent(new Event('visibilitychange'))
       })
+      if (!isFast) await page.waitForFunction(() => window.desk.isAway && window.room.books.length === 0)
       const card = page.locator('.reader-card:not(.card-behind)')
       await card.getByLabel('User name', { exact: true }).fill('reader')
       await card.getByLabel('Password', { exact: true }).fill('art-library-demo')
@@ -77,15 +79,17 @@ function createPlayer(page: Page, books: number): Player {
 for (const books of [0, 2000]) {
   for (const seed of SEEDS) {
     test(`random actions never bring two things into each other: ${books > 0 ? `${String(books)} books` : 'the small library'}, seed ${String(seed)}`, { tag: NIGHTLY }, async ({ page, browserName }) => {
-      test.skip(browserName === 'webkit' || (!IS_FULL && browserName !== 'firefox'), 'The long form runs in Chromium and Firefox, and the short one in Firefox.')
+      test.skip(!ASKED && (browserName === 'webkit' || (!IS_FULL && browserName !== 'firefox')), 'The long form runs in Chromium and Firefox, and the short one in Firefox. STRESS_SEEDS runs it in each browser.')
       test.setTimeout(60_000 + ROUNDS * 60_000)
       await open(page, books)
       const player = createPlayer(page, books)
       const random = createRandom(seed)
       const problems: string[] = []
+      const actions: Record<string, number> = {}
       for (let round = 0; round < ROUNDS; round++) {
         await page.evaluate(() => { window.room.watchCollisions() })
         const trail = await playRound(player, random)
+        for (const action of trail) actions[action] = (actions[action] ?? 0) + 1
         const isStill = await rest(page).then(() => true, () => false)
         const report = await page.evaluate(() => window.room.stopCollisions())
         problems.push(...describe(books, seed, round, trail, report?.collisions ?? []))
@@ -94,6 +98,8 @@ for (const books of [0, 2000]) {
           break
         }
       }
+      // A long run shows with these numbers that it reached each kind of action.
+      test.info().annotations.push({ type: 'actions', description: JSON.stringify(actions) })
       expect(problems).toEqual([])
     })
   }

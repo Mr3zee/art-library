@@ -42,6 +42,8 @@ export interface EngineListeners {
   onShown: () => void
   /** The last new book left its drawer, or a book is back in it. */
   onDrawerFree: () => void
+  /** The room waits for the shelves of the last reader, or not anymore. See `Engine.isSwitching`. */
+  onSwitch: (isSwitching: boolean) => void
 }
 
 /** Where new books come from, and which books go back into a drawer. */
@@ -101,6 +103,10 @@ export class Engine {
   private readonly absence = new Spring(0, 0.0006, { ...tokens['motion.shelf'], duration: tokens['motion.arrival'] / 1000 })
   /** The books on the shelves belong to a reader who left. */
   private isStale = false
+  /** A reader signed in before the shelves of the last one were gone. The new library waits for that. */
+  private isReturnWaiting = false
+  private newLibrary: BookcaseView | null = null
+  private onSwitch: EngineListeners['onSwitch'] = () => undefined
   /** The floor of the room ends at the desk. Without it, the floor would lie in front of the lower part of the desk. */
   private readonly floorEnd = new Plane(new Vector3(0, 0, -1), FAR)
   private deskPlan: DeskPlan | null = null
@@ -227,7 +233,7 @@ export class Engine {
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning
     this.field.areLabelsStill = () => !labels.isCrossing
-    this.field.isStill = (area) => !this.travels[area].isMoving && this.absence.isAtRest
+    this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     this.objects.desk.project = (x, y, z) => this.project(x, y, z)
     for (const [name, body] of Object.entries(this.objects) as [string, Body][]) {
@@ -267,7 +273,7 @@ export class Engine {
       this.detours.set(area, { back, at: travel.shelf })
       return false
     }
-    this.field.isPaused = () => this.next.length > 0 || this.wanted !== null || !this.absence.isAtRest
+    this.field.isPaused = () => this.next.length > 0 || this.wanted !== null || !(this.absence.isAtRest || this.isLeaving)
     this.buildFurniture()
     this.focusLine = this.add(new PlaneGeometry(1, 1), materials.focus, false)
     this.focusLine.visible = false
@@ -410,7 +416,7 @@ export class Engine {
   }
 
   private move(seconds: number, frameMs: number) {
-    this.pace += ((this.next.length > 0 || this.isLeaving || this.papers.isWaiting || AREAS.some((area) => this.travels[area].isWaiting) ? HURRY : 1) - this.pace) * Math.min(1, seconds / HURRY_SECONDS)
+    this.pace += ((this.next.length > 0 || this.isLeaving || this.isReturnWaiting || this.papers.isWaiting || AREAS.some((area) => this.travels[area].isWaiting) ? HURRY : 1) - this.pace) * Math.min(1, seconds / HURRY_SECONDS)
     this.field.pace = this.pace
     this.motor.tick(seconds * this.pace, frameMs)
     for (const [area, { back, at }] of this.detours) {
@@ -428,7 +434,8 @@ export class Engine {
   }
 
   /** Sets the listeners for the ends of the motions. */
-  listen({ onRead, onReturned, onLanded, onShown, onDrawerFree }: EngineListeners) {
+  listen({ onRead, onReturned, onLanded, onShown, onDrawerFree, onSwitch }: EngineListeners) {
+    this.onSwitch = onSwitch
     this.onShown = onShown
     // An engine that is on the screen already doesn't tell it again.
     if (this.frames >= SHOWN_FRAMES) onShown()
@@ -494,7 +501,16 @@ export class Engine {
    * with other books.
    */
   setAway(isAway: boolean) {
+    if (isAway) {
+      this.setReturnWaiting(false)
+      this.newLibrary = null
+    }
     if (this.absence.target > 0 === isAway) return
+    if (!isAway && this.isGoing) {
+      this.setReturnWaiting(true)
+      return
+    }
+    if (this.newLibrary) this.arrange(this.newLibrary)
     if (isAway) {
       this.isStale = true
       this.field.sinkAll()
@@ -514,6 +530,17 @@ export class Engine {
     return this.absence.target > 0 && this.absence.value === 0 && this.isStale
   }
 
+  /** The shelves of the last reader are on their way out, or they wait for it. */
+  private get isGoing(): boolean {
+    return this.isStale && this.absence.target > 0 && !(this.absence.isAtRest && this.absence.value === 1 && this.field.inCrate.length === 0)
+  }
+
+  private setReturnWaiting(isWaiting: boolean) {
+    if (this.isReturnWaiting === isWaiting) return
+    this.isReturnWaiting = isWaiting
+    this.onSwitch(isWaiting)
+  }
+
   private readonly stepAway = (seconds: number): boolean => {
     // The shelves take their books with them, so each book is at its place first.
     if (this.isLeaving && (this.next.length > 0 || this.field.isInMotion)) return true
@@ -521,8 +548,14 @@ export class Engine {
     for (const { mesh } of this.spares) mesh.visible = this.absence.value > 0
     for (const area of AREAS) this.applyScroll(area)
     const isGone = !isMoving && this.absence.value === 1
-    if (isGone) this.forgetReader()
-    return isMoving
+    if (!isGone) return isMoving
+    // The next library can have the book that goes down in the crate now.
+    if (this.isStale && this.field.inCrate.length > 0) return true
+    this.forgetReader()
+    if (!this.isReturnWaiting) return false
+    this.setReturnWaiting(false)
+    this.setAway(false)
+    return true
   }
 
   private forgetReader() {
@@ -552,6 +585,11 @@ export class Engine {
     this.motor.isHurried = isHidden
   }
 
+  /** A reader is here, but the shelves of the last one are still in the case. Nobody can use the room then. */
+  get isSwitching(): boolean {
+    return this.isReturnWaiting
+  }
+
   /** For the tests. */
   get isAway(): boolean {
     return this.absence.value > 0
@@ -577,7 +615,12 @@ export class Engine {
 
   /** Shows a new state of the library. It waits when a motion that is on its way is in the way of a new one. */
   arrange(view: BookcaseView) {
-    if (view.isLoaded && this.absence.target > 0) this.forgetReader()
+    if (this.isGoing) {
+      this.newLibrary = view
+      return
+    }
+    this.newLibrary = null
+    if (this.absence.target > 0) this.forgetReader()
     this.view = view
     if (this.density === 0) return
     const last = this.next.at(-1)
@@ -799,7 +842,7 @@ export class Engine {
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
     // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
-    if (this.next.length > 0 || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
+    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
     if (!place) return true
     this.revealBoard(place)
     return !this.travels[place.area].isMoving
@@ -836,6 +879,7 @@ export class Engine {
 
   /** The item or the book at a point of the canvas, from 0 to 1. */
   pick(x: number, y: number): Target | null {
+    if (this.isReturnWaiting) return null
     const ray = this.aim(x, y)
     let found: Item | null = null
     let order = -1

@@ -22,8 +22,8 @@ export interface Player {
   takeNewBack: () => Promise<void>
   /** The bell of the front desk: the desk comes, or it goes away. */
   ring: () => Promise<void>
-  /** The reader signs out, and then the same reader signs in again. */
-  changeReader: () => Promise<void>
+  /** The reader signs out, and then the same reader signs in again. @param isFast before the shelves of the last one are gone */
+  changeReader: (isFast: boolean) => Promise<void>
   wait: (seconds: number) => Promise<void>
 }
 
@@ -103,7 +103,7 @@ export async function playRound(player: Player, random: () => number, haste?: nu
       await player.wait(random() * 1.5 * pace)
       await player.ring()
     } else if (action === 'sign out') {
-      await player.changeReader()
+      await player.changeReader(random() < 0.5)
     } else if (action === 'wheel') {
       await player.move(from)
       await player.wheel(random() < 0.5 ? 240 : -240)
@@ -120,7 +120,7 @@ export async function playRound(player: Player, random: () => number, haste?: nu
       if (next < 0.2) {
         trail.push('(sign out)')
         await player.wait(random() * pace)
-        await player.changeReader()
+        await player.changeReader(random() < 0.5)
       } else if (next < 0.4) {
         trail.push('(desk)')
         await player.ring()

@@ -66,7 +66,7 @@ export function createPlayer(room: HeadlessRoom, books: number): Player {
       room.ring()
       await room.run(0.05)
     },
-    changeReader: () => room.changeReader(),
+    changeReader: (isFast) => room.changeReader(isFast),
     wait: (seconds) => room.run(seconds),
   }
 }

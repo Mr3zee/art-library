@@ -135,7 +135,7 @@ export async function createHeadlessRoom(books: number) {
     if (view.isDusterInHand) closeCard()
     if (!pointer.isDragging) engine.holdInFront(view.heldItemId ?? null)
   }
-  engine.listen({ onRead: none, onReturned: () => { reading = null }, onLanded: none, onShown: none, onDrawerFree: () => {
+  engine.listen({ onRead: none, onReturned: () => { reading = null }, onLanded: none, onShown: none, onSwitch: none, onDrawerFree: () => {
     isDrawerInUse = isListRunning
     hasNews = true
   } })
@@ -200,6 +200,7 @@ export async function createHeadlessRoom(books: number) {
     get isReading() { return reading !== null },
     /** Puts a new book into the hand of the reader of the card. It goes nowhere when the library doesn't find it. @param rowId a shelf, or `null` for the cart */
     addBook: async (isbn: string, rowId: string | null) => {
+      if (engine.isSwitching) return false
       await openCard()
       catalogModel.type(isbn)
       for (let count = 0; count < 60 && !catalogModel.getSnapshot().inHand; count++) await run(0.05)
@@ -212,26 +213,32 @@ export async function createHeadlessRoom(books: number) {
     },
     /** The card of the list stays until Escape. */
     addList: async (isbns: readonly string[], rowId: string) => {
+      if (engine.isSwitching) return
       await openCard()
       if (!isListRunning) catalogModel.addList(isbns.join('\n'), rowId)
     },
     ring,
-    /** The reader leaves with the shelves of the library, and comes again. */
-    changeReader: async () => {
+    /** The reader leaves with the shelves of the library, and comes again. @param isFast before the shelves are gone */
+    changeReader: async (isFast: boolean) => {
       if (reading) return
       closeCard()
       if (isAtDesk) ring()
       if (state.view.heldItemId) { pointer.cancel(); model.putBack() } else if (state.view.isDusterInHand) model.hangDuster()
       await run(0.2)
+      // The end of a session ends the slip too.
+      undoModel.finish()
       isOut = true
       engine.setAway(true)
-      for (let time = 0; time < 60 && (engine.motor.isMoving || engine.hasWaitingChange); time += 0.1) await run(0.1)
+      if (isFast) await run(0.3)
+      else for (let time = 0; time < 60 && (engine.motor.isMoving || engine.hasWaitingChange); time += 0.1) await run(0.1)
       isOut = false
+      hasNews = false
+      render()
       engine.setAway(false)
-      hasNews = true
       await run(0.1)
     },
     takeNewBack: () => {
+      if (engine.isSwitching) return false
       const { view } = state
       const there = new Set([view.cart, ...view.shelves].flatMap(({ books }) => books.map(({ book }) => book.itemId)))
       const itemIds = added.filter((itemId) => there.has(itemId))

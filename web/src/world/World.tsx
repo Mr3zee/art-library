@@ -126,6 +126,7 @@ export default function World() {
     })
   }, [])
   const [isShown, setIsShown] = useState(false)
+  const [isSwitching, setIsSwitching] = useState(false)
   const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
   const { isOpen, isLifted } = useShutter({
     engine, hasScene: canDraw && !isLost, isShown, hasFonts,
@@ -175,6 +176,7 @@ export default function World() {
       onReturned,
       onLanded,
       onDrawerFree,
+      onSwitch: setIsSwitching,
       onShown: () => {
         setIsShown(true)
       },
@@ -366,7 +368,7 @@ export default function World() {
         isInert={shown !== null}
         isVisible={!hasScene}
         isAtDesk={isAtDesk}
-        isClosed={isOut}
+        isClosed={isOut || isSwitching}
         awayId={shown?.itemId ?? null}
         onOpen={(itemId) => {
           if (!isBusy) openOnly(itemId)
