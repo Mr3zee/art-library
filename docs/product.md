@@ -60,7 +60,9 @@ Every function of the app is an object in the room (P-006, P-021):
 | Reads | Library card in the pocket of the book | Write a date and a review on a new line. Stamp the rating. |
 | Latest rating | Sticker at the foot of the spine | The sticker shows the rating of the latest read (P-027). |
 | Status | Ribbon bookmark of the book | The color of the ribbon is the status. Pull the ribbon to change the status. |
-| Add a book | Card catalog drawer | Type an ISBN or a title on an index card. The book comes out of the drawer. |
+| Add a book | Card catalog drawer | Pull a drawer and type an ISBN, a title, or an author on its index card. Choose the cart or a shelf, and the book comes out of the drawer. The slip can take it back. |
+| Add a book by hand | The card "By hand" in the drawer | Write the title and the details on the two sides of the card. Glue a picture of the cover to it. |
+| Add many books | The card "A list" in the drawer | Write one ISBN on each line. One slip takes the whole list back. The books will arrive in the delivery crate (P-095). Until the crate exists, they go to their places one by one. |
 | Shelf name | Brass label holder on the shelf | Type on the paper label. |
 | Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. The slip can take the move back. |
 | New shelf | Spare label holders on the wall | Take one and type the name. |
