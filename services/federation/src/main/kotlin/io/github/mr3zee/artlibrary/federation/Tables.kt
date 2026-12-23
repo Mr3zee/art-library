@@ -1,8 +1,13 @@
 package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.federation.friends.FriendshipState
+import io.github.mr3zee.artlibrary.federation.friends.VisitMark
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
+import io.github.mr3zee.artlibrary.federation.instance.OwnKeyState
 import io.github.mr3zee.artlibrary.federation.instance.RuleList
+import io.github.mr3zee.artlibrary.federation.peers.PeerError
+import io.github.mr3zee.artlibrary.federation.remote.InboxKind
+import io.github.mr3zee.artlibrary.federation.remote.OutboxKind
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
@@ -12,6 +17,7 @@ import kotlin.time.toJavaInstant
 import kotlin.time.toKotlinInstant
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.Table
+import org.jetbrains.exposed.v1.javatime.date
 import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 
 // The migrations in `db/federation` create the tables and their constraints.
@@ -19,6 +25,38 @@ import org.jetbrains.exposed.v1.javatime.timestampWithTimeZone
 internal object InstanceTable : Table("instance") {
     val domain = text("domain").nullable()
     val mode = enumerationByName<FederationMode>("mode", 20)
+}
+
+internal object InstanceKeyTable : Table("instance_key") {
+    val position = long("position").databaseGenerated()
+    val publicKey = binary("public_key")
+    val signature = binary("signature").nullable()
+    val state = enumerationByName<OwnKeyState>("state", 20)
+    val isSaved = bool("is_saved").databaseGenerated()
+}
+
+internal object PeerTable : Table("peer") {
+    val domain = text("domain")
+    val pinnedKey = binary("pinned_key").nullable()
+    val olderKeys = binary("older_keys")
+    val offeredKey = binary("offered_key").nullable()
+    val offeredOlderKeys = binary("offered_older_keys").nullable()
+    val candidateKey = binary("candidate_key").nullable()
+    val candidateChecks = integer("candidate_checks")
+    val candidateCheckAt = timestampWithTimeZone("candidate_check_at").nullable()
+    val endpoints = text("endpoints")
+    val features = text("features").nullable()
+    val featuresAt = timestampWithTimeZone("features_at").nullable()
+    val loadedAt = timestampWithTimeZone("loaded_at").nullable()
+    val loadAt = timestampWithTimeZone("load_at")
+    val loadFailures = integer("load_failures")
+    val callFailures = integer("call_failures")
+    val callAt = timestampWithTimeZone("call_at").nullable()
+    val isReachable = bool("is_reachable").nullable()
+    val lastError = enumerationByName<PeerError>("last_error", 40).nullable()
+    val lastErrorDay = date("last_error_day").nullable()
+
+    override val primaryKey = PrimaryKey(domain)
 }
 
 internal object PeerRuleTable : Table("peer_rule") {
@@ -40,6 +78,10 @@ internal object FriendshipTable : Table("friendship") {
     val friendDomain = text("friend_domain").nullable()
     val friendAccountId = uuid("friend_account_id").nullable()
     val displayName = text("display_name").nullable()
+    val supersededId = uuid("superseded_id").nullable()
+    val friendKey = binary("friend_key").nullable()
+    val isWaiting = bool("is_waiting")
+    val mark = enumerationByName<VisitMark>("mark", 20).nullable()
     val state = enumerationByName<FriendshipState>("state", 20)
     val isOwnRequest = bool("is_own_request")
     val isCanceled = bool("is_canceled")
@@ -49,6 +91,44 @@ internal object FriendshipTable : Table("friendship") {
     val sequence = long("sequence").databaseGenerated()
 
     override val primaryKey = PrimaryKey(id)
+}
+
+internal object SeenRequestTable : Table("seen_request") {
+    val accountId = uuid("account_id")
+    val friendDomain = text("friend_domain")
+    val friendUserName = text("friend_user_name")
+    val friendshipId = uuid("friendship_id")
+    val seenAt = timestampWithTimeZone("seen_at")
+}
+
+internal object InboxTable : Table("inbox") {
+    val id = long("id").databaseGenerated()
+    val domain = text("domain")
+    val senderUserName = text("sender_user_name")
+    val recipientUserName = text("recipient_user_name")
+    val kind = enumerationByName<InboxKind>("kind", 20)
+    val friendshipId = uuid("friendship_id")
+    val displayName = text("display_name").nullable()
+    val inviteProof = binary("invite_proof").nullable()
+    val key = binary("key")
+    val receivedAt = timestampWithTimeZone("received_at")
+    val failures = integer("failures").databaseGenerated()
+}
+
+internal object OutboxTable : Table("outbox") {
+    val id = long("id").databaseGenerated()
+    val recordId = uuid("record_id")
+    val accountId = uuid("account_id")
+    val friendUserName = text("friend_user_name")
+    val friendDomain = text("friend_domain")
+    val kind = enumerationByName<OutboxKind>("kind", 20)
+    val friendshipId = uuid("friendship_id")
+    val supersededId = uuid("superseded_id").nullable()
+    val inviteProof = binary("invite_proof").nullable()
+    val inviteKeyId = text("invite_key_id").nullable()
+    val nextTryAt = timestampWithTimeZone("next_try_at")
+    val failures = integer("failures").databaseGenerated()
+    val expiresAt = timestampWithTimeZone("expires_at")
 }
 
 internal object LetterTable : Table("letter") {

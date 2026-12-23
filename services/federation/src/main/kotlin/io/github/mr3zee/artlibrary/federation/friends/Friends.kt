@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.federation.friends
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.common.federation.FederationDomain
 import io.github.mr3zee.artlibrary.domain.DomainPattern
 import io.github.mr3zee.artlibrary.domain.FriendAddress
 import io.github.mr3zee.artlibrary.domain.FriendLimits
@@ -9,13 +10,21 @@ import io.github.mr3zee.artlibrary.domain.validateInstanceDomain
 import io.github.mr3zee.artlibrary.domain.validateUserName
 import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.fail
-import io.github.mr3zee.artlibrary.federation.friends.FriendStore.lockAccounts
 import io.github.mr3zee.artlibrary.federation.instance.Instance
+import io.github.mr3zee.artlibrary.federation.instance.OwnKeys
 import io.github.mr3zee.artlibrary.federation.invalid
+import io.github.mr3zee.artlibrary.federation.lockAccounts
 import io.github.mr3zee.artlibrary.federation.notFound
 import io.github.mr3zee.artlibrary.federation.nowInMicros
 import io.github.mr3zee.artlibrary.federation.orInvalid
 import io.github.mr3zee.artlibrary.federation.parseId
+import io.github.mr3zee.artlibrary.federation.peers.KnownPeers
+import io.github.mr3zee.artlibrary.federation.peers.PeerKeys
+import io.github.mr3zee.artlibrary.federation.peers.PeerStore
+import io.github.mr3zee.artlibrary.federation.remote.InviteProof
+import io.github.mr3zee.artlibrary.federation.remote.Outbox
+import io.github.mr3zee.artlibrary.federation.remote.OutboxKind
+import io.github.mr3zee.artlibrary.federation.shareDomains
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
@@ -24,15 +33,34 @@ import kotlin.uuid.Uuid
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import org.jetbrains.exposed.v1.jdbc.JdbcTransaction
 
 /** Longer than a normal lookup, and too short for a user to see. */
 private val LOOKUP_TIME = 20.milliseconds
+
+/**
+ * Finds the recipient of a request. It takes [LOOKUP_TIME] with and without an account (P-046). The answer NOT_FOUND of `library`
+ * alone is about 0.1 ms slower than an account. The timer starts before the call, because a delay after it rounds the time and
+ * keeps a part of the difference.
+ */
+internal suspend fun AccountDirectory.findRecipient(userName: String): LocalAccount? = coroutineScope {
+    launch { delay(LOOKUP_TIME) }
+    byUserName(userName)
+}
 
 /** A friend on this instance whose library the account can visit. */
 internal class VisitedFriend(val recordId: Uuid, val ownerId: Uuid, val displayName: String)
 
 /**
- * The friendships of the accounts. `friends.proto` has the rules and the order of the errors.
+ * What the friendships need for other instances.
+ *
+ * @property ownKeys `null` for an instance without a domain
+ * @property onNewMessage the outbox has a new message
+ */
+internal class OtherInstances(val peers: KnownPeers, val ownKeys: OwnKeys?, val onNewMessage: () -> Unit)
+
+/**
+ * The actions of the users. `friends.proto` has the rules and the order of the errors.
  *
  * A call to [accounts] never runs inside a transaction. The transaction after it checks everything again.
  */
@@ -40,6 +68,7 @@ internal class Friends(
     private val database: ServiceDatabase,
     private val accounts: AccountDirectory,
     private val instance: Instance,
+    private val others: OtherInstances,
     private val clock: Clock,
 ) {
     suspend fun get(accountId: String): FriendsView {
@@ -49,69 +78,75 @@ internal class Friends(
 
     suspend fun sendRequest(accountId: String, to: FriendAddress, invite: InviteTicket?): FriendsView {
         val address = localForm(to)
-        if (invite != null && !(isInviteCode(invite.code) && invite.keyId?.let(::isInviteCode) != false)) {
-            invalid("The invite link isn't complete. Copy it again.")
-        }
+        if (invite != null && !(isInviteCode(invite.code) && invite.keyId?.let(::isInviteCode) != false)) incompleteLink()
+        // Without the key ID, a false certificate at the first contact could confirm the friendship.
+        if (invite != null && invite.keyId == null && address.domain != null) incompleteLink()
         val me = account(accountId)
         if (address == me.address) invalid("This is your own address.")
-        if (address.domain != null) return sendToOtherInstance(me, address, hasInvite = invite != null)
+        if (address.domain != null) return sendToOtherInstance(me, address, invite)
 
         val first = database.query { nextStep(me, address, invite != null, clock.nowInMicros()) }
         if (first is NextStep.Nothing) return database.query { view(me, clock.nowInMicros()) }
         // Only now, after all checks of the sender: neither an error nor its time can tell anything about the recipient.
-        val friend = findRecipient(address.userName)
-        return change(me, address.userName) { now ->
+        val friend = accounts.findRecipient(address.userName)
+        return change(me, address) { now ->
             when (val step = nextStep(me, address, invite != null, now)) {
                 NextStep.Nothing -> Unit
-                is NextStep.Accept -> accept(me, step.request, checkNotNull(friend))
+                is NextStep.Accept -> acceptHere(me, step.request, checkNotNull(friend))
                 is NextStep.Send -> {
-                    FriendStore.endExpired(me.id, now)
                     step.replaced?.let { FriendStore.save(it.end(now)) }
-                    deliver(me, newRequest(me, address, friend?.id, now), friend, invite, now)
+                    deliver(me, newRequest(me, address, friend?.id, key = null, now), friend, invite, now)
                 }
             }
         }
     }
 
-    /**
-     * Takes [LOOKUP_TIME] with and without an account (P-046). The answer NOT_FOUND of `library` alone is about 0.1 ms slower
-     * than an account. The timer starts before the call, because a delay after it rounds the time and keeps a part of the
-     * difference.
-     */
-    private suspend fun findRecipient(userName: String): LocalAccount? = coroutineScope {
-        launch { delay(LOOKUP_TIME) }
-        accounts.byUserName(userName)
-    }
-
-    /** The request waits until it expires. No code sends it to the other instance, and the invite isn't stored. */
-    private suspend fun sendToOtherInstance(me: LocalAccount, address: FriendAddress, hasInvite: Boolean): FriendsView =
-        change(me) { now ->
-            val step = nextStep(me, address, hasInvite, now)
-            if (step !is NextStep.Send) return@change
-            FriendStore.endExpired(me.id, now)
-            step.replaced?.let { FriendStore.save(it.end(now)) }
-            FriendStore.save(newRequest(me, address, recipientId = null, now))
+    /** The answer never depends on the other instance, because this call doesn't contact it. */
+    private suspend fun sendToOtherInstance(me: LocalAccount, address: FriendAddress, invite: InviteTicket?): FriendsView =
+        change(me, address) { now ->
+            when (val step = nextStep(me, address, invite != null, now)) {
+                NextStep.Nothing -> Unit
+                is NextStep.Accept -> acceptOther(me, step.records, step.request, now)
+                is NextStep.Send -> {
+                    val domain = domainOf(address)
+                    PeerStore.addIfAbsent(others.peers.strangers.toPeer(domain, now))
+                    val request = newRequest(me, address, recipientId = null, PeerStore.get(domain)?.keys?.pin?.key, now)
+                    val records = FriendStore.records(me.id, address, now)
+                    FriendStore.save(records, listOfNotNull(step.replaced?.end(now), request))
+                    Outbox.add(OutboxKind.REQUEST, request, now, invite?.let { proofOf(it, request, me) })
+                }
+            }
         }
+
+    private fun proofOf(invite: InviteTicket, request: Friendship, me: LocalAccount): InviteProof {
+        val key = InviteCodes.key(request.friend, invite.code)
+        return InviteProof(InviteCodes.proof(key, request.friendshipId, fullAddress(me.address), request.friend), checkNotNull(invite.keyId))
+    }
 
     private sealed interface NextStep {
         data object Nothing : NextStep
-        class Accept(val request: Friendship) : NextStep
+        class Accept(val records: Records, val request: Friendship) : NextStep
         class Send(val replaced: Friendship?) : NextStep
     }
 
     /** Checks a new request with the data of the sender only. The order is the one in `friends.proto`. */
     private fun nextStep(me: LocalAccount, to: FriendAddress, hasInvite: Boolean, now: Instant): NextStep {
-        val own = FriendStore.live(me.id, to, now)
+        val records = FriendStore.records(me.id, to, now)
+        val own = records.main
         if (own?.state == FriendshipState.ACTIVE) {
             fail(ErrorKind.ALREADY_EXISTS, "You are friends with ${complete(to)} already.")
         }
+        if (own?.state == FriendshipState.CONFIRMING) return NextStep.Nothing
         if (FriendStore.isBlocked(me.id, to)) {
             fail(ErrorKind.WRONG_STATE, "You block ${complete(to)}. Remove the block first.")
         }
         checkContact(me, to)
-        if (own != null && own.isOpenRequest) {
+        val open = own?.takeIf { it.isOpenRequest } ?: records.waiting?.takeIf { it.isOpenRequest }
+        if (open != null) {
+            // The user must see the new key in the letter first.
+            if (newLock(records, open, keysOf(to)) != null) lockChanged()
             checkFriendLimit(me, now)
-            return NextStep.Accept(own)
+            return NextStep.Accept(records, open)
         }
         if (own?.state == FriendshipState.SENT) {
             if (!hasInvite) return NextStep.Nothing
@@ -126,8 +161,8 @@ internal class Friends(
     }
 
     /**
-     * Stores the request, and gives it to the recipient. The statements are the same for each [friend], also for none,
-     * until both users agree (P-046).
+     * Stores the request, and gives it to the recipient on this instance. The statements are the same for each [friend], also for
+     * none, until both users agree (P-046).
      */
     private fun deliver(me: LocalAccount, request: Friendship, friend: LocalAccount?, invite: InviteTicket?, now: Instant) {
         val friendId = friend?.id ?: NOBODY
@@ -135,78 +170,94 @@ internal class Friends(
         FriendStore.endExpired(friendId, now)
         val recipient = Recipient(
             accountId = friendId,
-            record = FriendStore.live(friendId, me.address, now),
+            records = FriendStore.records(friendId, me.address, now),
             isBlocking = FriendStore.isBlocked(friendId, me.address),
+            isSeen = false,
             hasInvite = inviteKey != null && FriendStore.hasInvite(friendId, inviteKey, now),
             friends = FriendStore.countFriends(friendId, now),
-            waiting = FriendStore.countWaiting(friendId, now),
+            waiting = FriendStore.waitingDomains(friendId, now).size,
+            waitingOfOwner = 0,
         )
-        val theirs = recipient.receive(FriendRequest(request.friendshipId, me, now))
-        val isActive = friend != null && theirs.state == FriendshipState.ACTIVE
-        FriendStore.save(if (isActive) request.activate(request.friendshipId, friend) else request)
-        FriendStore.save(theirs)
-        if (isActive && recipient.hasInvite) {
+        val received = recipient.receive(FriendRequest(request.friendshipId, me.address, me.displayName, me.id, key = null, now))
+        val isActive = friend != null && received.agreed != null
+        FriendStore.save(if (isActive) request.activate(request.friendshipId, friend.id, friend.displayName) else request)
+        received.rows.forEach(FriendStore::save)
+        if (isActive && received.usesInvite) {
             FriendStore.removeInvite(checkNotNull(inviteKey))
-            FriendStore.addInviteUsedLetter(friendId, me, now)
+            FriendStore.addInviteUsedLetter(friendId, me.address, me.displayName, now)
         }
     }
 
     suspend fun cancelRequest(accountId: String, requestId: String): FriendsView =
-        changeRecord(accountId, requestId, "This request doesn't exist.") { record, now ->
-            if (record.state == FriendshipState.ACTIVE && record.isOwnRequest) {
+        changeRecord(accountId, requestId, "This request doesn't exist.") { me, records, now ->
+            val record = checkNotNull(records.main)
+            val isFriend = record.state == FriendshipState.ACTIVE || record.state == FriendshipState.CONFIRMING
+            if (isFriend && record.isOwnRequest) {
                 fail(ErrorKind.ALREADY_EXISTS, "${complete(record.friend)} accepted your request.")
             }
             if (record.state != FriendshipState.SENT) notFound("This request doesn't exist.")
-            endBoth(record, now)
+            endBoth(me, records, now)
         }
 
     suspend fun removeFriend(accountId: String, friendId: String): FriendsView =
-        changeRecord(accountId, friendId, "This friend doesn't exist.") { record, now ->
-            if (record.state != FriendshipState.ACTIVE) notFound("This friend doesn't exist.")
-            endBoth(record, now)
+        changeRecord(accountId, friendId, "This friend doesn't exist.") { me, records, now ->
+            if (!checkNotNull(records.main).isFriend) notFound("This friend doesn't exist.")
+            endBoth(me, records, now)
         }
 
     suspend fun acceptLetter(accountId: String, letterId: String, confirmedKeyId: String?): FriendsView {
         val me = account(accountId)
         val id = parseId(letterId) ?: letterNotFound()
-        val first = database.query { letterRequest(me, id, confirmedKeyId, clock.nowInMicros()) }
+        val first = database.query { letterRequest(me, id, confirmedKeyId, clock.nowInMicros()).second }
+        if (first.friend.domain != null) {
+            return change(me, first.friend) { now ->
+                val (records, request) = letterRequest(me, id, confirmedKeyId, now)
+                checkContact(me, request.friend)
+                // A friend who asks again has a place already.
+                if (records.main?.isFriend != true && records.main?.state != FriendshipState.SENT) checkFriendLimit(me, now)
+                acceptOther(me, records, request, now)
+            }
+        }
         val friend = first.friendAccountId?.let { accounts.byId(it) } ?: letterNotFound()
-        return change(me, friend.userName) { now ->
-            val request = letterRequest(me, id, confirmedKeyId, now)
-            checkContact(me, request.friend)
+        return change(me, FriendAddress(friend.userName, domain = null)) { now ->
+            val request = letterRequest(me, id, confirmedKeyId, now).second
             checkFriendLimit(me, now)
-            accept(me, request, friend)
+            acceptHere(me, request, friend)
         }
     }
 
-    private fun letterRequest(me: LocalAccount, id: Uuid, confirmedKeyId: String?, now: Instant): Friendship {
-        val record = FriendStore.liveById(me.id, id, now)?.takeIf { it.state == FriendshipState.RECEIVED }
-        if (record == null) {
+    private fun letterRequest(me: LocalAccount, id: Uuid, confirmedKeyId: String?, now: Instant): Pair<Records, Friendship> {
+        val record = FriendStore.liveById(me.id, id, now)
+        val records = record?.let { FriendStore.records(me.id, it.friend, now) }
+        val request = listOfNotNull(records?.main, records?.waiting).find { it.id == id && it.state == FriendshipState.RECEIVED }
+        if (records == null || request == null) {
             if (FriendStore.hasLetter(me.id, id)) fail(ErrorKind.WRONG_STATE, "This letter isn't a request.")
             letterNotFound()
         }
-        // A user of this instance has no lock, so the letter has no key to confirm.
-        if (confirmedKeyId != null) lockChanged()
-        return record
+        if (newLock(records, request, keysOf(request.friend))?.offered != confirmedKeyId) lockChanged()
+        return records to request
     }
 
     suspend fun declineLetter(accountId: String, letterId: String): FriendsView {
         val me = account(accountId)
         val id = parseId(letterId) ?: letterNotFound()
-        return change(me) { now ->
+        val address = database.query { FriendStore.liveById(me.id, id, clock.nowInMicros()) }?.friend
+        return change(me, address?.takeIf { it.domain != null }) { now ->
             val record = FriendStore.liveById(me.id, id, now)?.takeIf { it.state == FriendshipState.RECEIVED }
             if (record != null) FriendStore.save(record.decline())
             else if (!FriendStore.removeLetter(me.id, id)) letterNotFound()
         }
     }
 
-    /** No record has a key, so no entry has a new lock. */
-    suspend fun confirmNewLock(accountId: String, id: String): FriendsView =
-        changeRecord(accountId, id, "This friend doesn't exist.") { record, _ ->
-            if (record.state != FriendshipState.ACTIVE && record.state != FriendshipState.SENT) {
-                notFound("This friend doesn't exist.")
-            }
-            lockChanged()
+    suspend fun confirmNewLock(accountId: String, id: String, confirmedKeyId: String): FriendsView =
+        changeRecord(accountId, id, "This friend doesn't exist.") { _, records, now ->
+            val record = checkNotNull(records.main)
+            if (!record.isFriend && record.state != FriendshipState.SENT) notFound("This friend doesn't exist.")
+            if (record.key != null && record.key.id == confirmedKeyId) return@changeRecord
+            val keys = keysOf(record.friend)
+            if (keys == null || newLock(records, record, keys)?.offered != confirmedKeyId) lockChanged()
+            FriendStore.save(record.copy(key = keys.current))
+            Outbox.retryNow(record.id, now)
         }
 
     suspend fun createInvite(accountId: String): NewInvite {
@@ -220,7 +271,7 @@ internal class Friends(
             }
             val expiresAt = now + FriendLimits.INVITE_LIFETIME
             FriendStore.addInvite(me.id, InviteCodes.key(fullAddress(me.address), code), expiresAt)
-            NewInvite(me.userName, code, expiresAt)
+            NewInvite(me.userName, code, others.ownKeys?.current?.publicKey?.id, expiresAt)
         }
     }
 
@@ -228,12 +279,10 @@ internal class Friends(
         val address = localForm(target)
         val me = account(accountId)
         if (address == me.address) invalid("This is your own address.")
-        return change(me, address.userName.takeIf { address.domain == null }) { now ->
-            val isNew = addBlock(me, BlockTarget(address.userName, address.domain))
-            if (!isNew) return@change
-            // Only a user of this instance can have sent a letter.
-            if (address.domain == null) FriendStore.removeLettersFrom(me.id, address.userName)
-            FriendStore.live(me.id, address, now)?.let { endForBlock(it, now) }
+        return change(me, address) { now ->
+            if (!addBlock(me, BlockTarget(address.userName, address.domain))) return@change
+            FriendStore.removeLettersFrom(me.id) { it == address }
+            endForBlock(me, FriendStore.records(me.id, address, now), now)
         }
     }
 
@@ -242,11 +291,17 @@ internal class Friends(
         if (domain == instance.domain) invalid("This is the domain of your own instance.")
         val me = account(accountId)
         val pattern = DomainPattern(domain, withSubdomains = true)
-        return change(me) { now ->
+        fun matching(now: Instant) =
+            FriendStore.allLive(me.id, now).filter { it.main?.friend?.domain?.let(pattern::matches) == true }
+
+        // Under the lock of the account, no record of another domain appears. The first lookup finds the domains to lock.
+        val domains = database.query { matching(clock.nowInMicros()) }.mapNotNull { it.main?.friend?.domain }.toSet()
+        return change(me, friend = null, domains) { now ->
             if (!addBlock(me, BlockTarget(userName = null, domain))) return@change
-            FriendStore.allLive(me.id, now)
-                .filter { it.friend.domain?.let(pattern::matches) == true }
-                .forEach { endForBlock(it, now) }
+            FriendStore.removeLettersFrom(me.id) { it.domain?.let(pattern::matches) == true }
+            val records = matching(now)
+            shareDomains(records.mapNotNull { it.main?.friend?.domain }.toSet() - domains)
+            records.forEach { endForBlock(me, it, now) }
         }
     }
 
@@ -261,15 +316,17 @@ internal class Friends(
         return true
     }
 
-    private fun endForBlock(record: Friendship, now: Instant) = when (record.state) {
-        FriendshipState.SENT, FriendshipState.ACTIVE -> endBoth(record, now)
+    private fun endForBlock(me: LocalAccount, records: Records, now: Instant) {
+        val main = records.main ?: return
+        // First, so it doesn't take the place of the main record.
+        records.waiting?.let { FriendStore.save(it.end(now)) }
         // The sender of a waiting request must not learn about the block.
-        else -> FriendStore.save(record.end(now))
+        if (main.needsEndMessage) endBoth(me, Records(main), now) else FriendStore.save(main.end(now))
     }
 
     suspend fun removeBlock(accountId: String, blockId: String): FriendsView {
         val me = account(accountId)
-        return change(me) {
+        return change(me, friend = null) {
             val id = parseId(blockId)
             if (id == null || !FriendStore.removeBlock(me.id, id)) notFound("This block doesn't exist.")
         }
@@ -277,7 +334,7 @@ internal class Friends(
 
     // Visits.
 
-    /** Returns `null` when the account has no active friendship with this ID. */
+    /** Returns `null` when the account has no active friendship with this ID, and for a friend on another instance. */
     suspend fun visitedFriend(accountId: String, friendId: String): VisitedFriend? {
         val account = parseId(accountId) ?: return null
         val id = parseId(friendId) ?: return null
@@ -297,60 +354,122 @@ internal class Friends(
         do {
             val hasMore = database.write { FriendStore.cleanUp(now) }
         } while (hasMore)
+        others.peers.cleanUp()
     }
 
     // Parts of the actions.
 
-    /** Runs [action] with the locks of the account and of the user [friendUserName] on this instance. */
-    private suspend fun change(me: LocalAccount, friendUserName: String? = null, action: (now: Instant) -> Unit): FriendsView =
-        database.write {
-            lockAccounts(setOfNotNull(me.userName, friendUserName))
+    /**
+     * Runs [action] with the locks of the account and of [friend], or of [domains]. The end of an expired record is stored first,
+     * so that a new record has its place.
+     */
+    private suspend fun change(
+        me: LocalAccount,
+        friend: FriendAddress?,
+        domains: Set<String> = setOfNotNull(friend?.domain),
+        action: JdbcTransaction.(now: Instant) -> Unit,
+    ): FriendsView {
+        val view = database.write {
+            lockAccounts(setOfNotNull(me.userName, friend?.userName?.takeIf { friend.domain == null }))
+            shareDomains(domains)
             // After the lock: the time never goes back between two changes of one record.
             val now = clock.nowInMicros()
+            FriendStore.endExpired(me.id, now)
             action(now)
             view(me, now)
         }
+        for (domain in domains) others.peers.recordsChanged(checkNotNull(FederationDomain.parse(domain)))
+        if (domains.isNotEmpty()) others.onNewMessage()
+        return view
+    }
 
     private suspend fun changeRecord(
         accountId: String,
         recordId: String,
         notFound: String,
-        action: (record: Friendship, now: Instant) -> Unit,
+        action: (me: LocalAccount, records: Records, now: Instant) -> Unit,
     ): FriendsView {
         val me = account(accountId)
         val id = parseId(recordId) ?: notFound(notFound)
         // The address of a record never changes. The transaction needs it for the lock.
         val address = database.query { FriendStore.liveById(me.id, id, clock.nowInMicros()) }?.friend ?: notFound(notFound)
-        return change(me, address.userName.takeIf { address.domain == null }) { now ->
-            action(FriendStore.liveById(me.id, id, now) ?: notFound(notFound), now)
+        return change(me, address) { now ->
+            val records = FriendStore.records(me.id, address, now)
+            if (records.main?.id != id) notFound(notFound)
+            action(me, records, now)
         }
     }
 
-    private fun accept(me: LocalAccount, request: Friendship, friend: LocalAccount) {
-        val theirs = checkNotNull(FriendStore.byFriendshipId(friend.id, request.friendshipId)) { "The sender has no request" }
+    /** Both users are on this instance. */
+    private fun acceptHere(me: LocalAccount, request: Friendship, friend: LocalAccount) {
+        val theirs = checkNotNull(FriendStore.byFriendshipId(friend.id, me.address, request.friendshipId)) { "The sender has no request" }
         check(theirs.state == FriendshipState.SENT) { "The request of the sender is ${theirs.state}" }
-        FriendStore.save(request.activate(request.friendshipId, friend))
-        FriendStore.save(theirs.activate(request.friendshipId, me))
+        FriendStore.save(request.activate(request.friendshipId, friend.id, friend.displayName))
+        FriendStore.save(theirs.activate(request.friendshipId, me.id, me.displayName))
+    }
+
+    /** The user saw the current key of the other instance, or it is the key of the request. */
+    private fun acceptOther(me: LocalAccount, records: Records, request: Friendship, now: Instant) {
+        check(request.accountId == me.id)
+        val rows = records.accept(request, keysOf(request.friend)?.current ?: request.key, now)
+        FriendStore.save(records, rows)
+        Outbox.add(OutboxKind.CONFIRM, rows.last(), now)
     }
 
     /** Ends the own record, and the other user gets the message. The work is the same for each recipient of a request (P-046). */
-    private fun endBoth(record: Friendship, now: Instant) {
+    private fun endBoth(me: LocalAccount, records: Records, now: Instant) {
+        val record = checkNotNull(records.main)
+        if (record.friend.domain != null) {
+            FriendStore.save(records, records.endMain(now))
+            Outbox.add(OutboxKind.END, record, now)
+            return
+        }
         FriendStore.save(record.end(now))
-        if (record.friend.domain != null) return
-        FriendStore.byFriendshipId(record.friendAccountId ?: NOBODY, record.friendshipId)
+        FriendStore.byFriendshipId(record.friendAccountId ?: NOBODY, me.address, record.friendshipId)
             ?.let { FriendStore.save(it.receiveEnd(now)) }
     }
 
     private fun view(me: LocalAccount, now: Instant): FriendsView {
-        val (records, letters) = FriendStore.entries(me.id, now)
+        val entries = FriendStore.allLive(me.id, now)
+        val peers = PeerStore.keysOf(entries.mapNotNull { it.main?.friend?.domain }.toSet())
+        val isAllowed = instance.contactRules(me.id)
+        val sequences = FriendStore.sequences(me.id)
+        fun lock(records: Records, record: Friendship) = newLock(records, record, record.friend.domain?.let(peers::get))
+        fun <T> select(isSelected: (Friendship) -> Boolean, map: (Records, Friendship) -> T): List<T> = entries
+            .flatMap { records -> listOfNotNull(records.main, records.waiting).filter(isSelected).map { records to it } }
+            .sortedBy { sequences.getValue(it.second.id) }
+            .map { (records, record) -> map(records, record) }
+
+        val requests = select({ it.state == FriendshipState.RECEIVED }) { records, request ->
+            val isFriend = request.isWaiting && records.main?.state == FriendshipState.ACTIVE
+            sequences.getValue(request.id) to Letter(
+                id = request.id,
+                kind = if (isFriend) LetterKind.ASKS_AGAIN else LetterKind.FRIEND_REQUEST,
+                from = request.friend,
+                displayName = checkNotNull(request.displayName),
+                receivedAt = request.startedAt,
+                newLock = lock(records, request),
+            )
+        }
         return FriendsView(
             ownUserName = me.userName,
             otherInstancesAllowed = instance.allowsOtherInstances(me.id),
-            friends = records.filter { it.state == FriendshipState.ACTIVE },
-            sentRequests = records.filter { it.state == FriendshipState.SENT },
-            letters = letters,
+            friends = select({ it.isFriend }) { records, record ->
+                val lock = lock(records, record)
+                Friend(record, conditionOf(record, lock, record.friend.domain?.let(isAllowed) ?: true), lock)
+            },
+            sentRequests = select({ it.state == FriendshipState.SENT }) { records, record -> SentRequest(record, lock(records, record)) },
+            letters = (requests + FriendStore.usedInvites(me.id)).sortedBy { it.first }.map { it.second },
             blocks = FriendStore.blocks(me.id),
         )
+    }
+
+    private fun conditionOf(record: Friendship, lock: NewLock?, isAllowed: Boolean): FriendCondition = when {
+        lock != null -> FriendCondition.NEW_LOCK
+        !isAllowed || record.mark == VisitMark.PAUSED -> FriendCondition.PAUSED
+        record.state == FriendshipState.CONFIRMING -> FriendCondition.WAITING
+        record.mark == VisitMark.NOT_AVAILABLE -> FriendCondition.NOT_AVAILABLE
+        else -> FriendCondition.OPEN
     }
 
     private fun checkFriendLimit(me: LocalAccount, now: Instant) {
@@ -368,21 +487,43 @@ internal class Friends(
     /** Checks the address. The result has no domain for a user of this instance. */
     private fun localForm(address: FriendAddress): FriendAddress {
         val name = validateUserName(address.userName).orInvalid()
-        val domain = address.domain?.let { validateInstanceDomain(it).orInvalid() }
-        return FriendAddress(name, domain.takeIf { it != instance.domain })
+        val domain = address.domain?.let { validateInstanceDomain(it).orInvalid() }?.takeIf { it != instance.domain }
+        if (domain != null && FederationDomain.parse(domain) == null) invalid("This domain can't have an instance.")
+        return FriendAddress(name, domain)
     }
+
+    private fun domainOf(address: FriendAddress) = checkNotNull(address.domain?.let(FederationDomain::parse))
+
+    private fun keysOf(address: FriendAddress): PeerKeys? = address.domain?.let { PeerStore.get(it)?.keys }
 
     private fun fullAddress(address: FriendAddress) = address.copy(domain = address.domain ?: instance.domain)
 
     private fun complete(address: FriendAddress): String = fullAddress(address).toString()
 
-    private val LocalAccount.address get() = FriendAddress(userName, domain = null)
-
     private suspend fun account(accountId: String): LocalAccount =
         parseId(accountId)?.let { accounts.byId(it) } ?: notFound("This account doesn't exist.")
+
+    private fun incompleteLink(): Nothing = invalid("The invite link isn't complete. Copy it again.")
 
     private fun letterNotFound(): Nothing = notFound("This letter doesn't exist.")
 
     private fun lockChanged(): Nothing =
         fail(ErrorKind.LOCK_CHANGED, "The lock changed again. Compare the new key before you continue.")
+}
+
+/**
+ * The question about a new key, or `null` when the user has nothing to confirm.
+ *
+ * @param record a record of [records]
+ */
+internal fun newLock(records: Records, record: Friendship, keys: PeerKeys?): NewLock? {
+    val current = keys?.current ?: return null
+    val known = when {
+        record.isWaiting && records.main?.isPausedByKey(current) == true -> records.main.key
+        record.isPausedByKey(current) -> record.key
+        // The user never saw this address with the key that the request has.
+        record.isOpenRequest && keys.pin.key != current -> keys.pin.key
+        else -> null
+    }
+    return known?.let { NewLock(it.id, current.id) }
 }

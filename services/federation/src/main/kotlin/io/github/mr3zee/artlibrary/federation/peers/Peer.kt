@@ -1,0 +1,138 @@
+package io.github.mr3zee.artlibrary.federation.peers
+
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
+import io.github.mr3zee.artlibrary.common.federation.FederationDomain
+import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
+import io.github.mr3zee.artlibrary.common.federation.InstanceDocument.KeyChange
+import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
+import io.github.mr3zee.artlibrary.common.federation.PinnedKey
+import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
+import java.time.LocalDate
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Instant
+
+/** The time before each load of the recheck: the loads are 1, 3, and 6 hours after the first document with the new key. */
+private val RECHECK_GAPS = listOf(1.hours, 2.hours, 3.hours)
+
+internal val DOCUMENT_LIFETIME = 24.hours
+private val FIRST_LOAD_RETRY = 5.minutes
+private val LAST_LOAD_RETRY = 1.hours
+
+/** The least time between two loads that a failed call causes. An attacker on the network can cause such calls. */
+internal val LEAST_LOAD_GAP = 5.minutes
+
+/**
+ * The keys of another instance. See "Pinning a key" in `docs/federation.md`.
+ *
+ * @property pin the trusted key
+ * @property offered a new key without a proof. The recheck is over, and each user decides about it.
+ * @property candidate a new key without a proof during the recheck. It gives no access and pauses nothing.
+ */
+internal data class PeerKeys(val pin: PinnedKey, val offered: PinnedKey? = null, val candidate: Candidate? = null) {
+    /** @property checks the number of later documents with the same key */
+    data class Candidate(val key: InstancePublicKey, val checks: Int, val nextCheck: Instant)
+
+    /** The key that the instance has now. A friendship with another key is paused. */
+    val current: InstancePublicKey get() = (offered ?: pin).key
+
+    /** The keys that can sign a call. */
+    fun find(keyId: String): InstancePublicKey? = listOfNotNull(pin.key, offered?.key).find { it.id == keyId }
+
+    /** The key ID is in the key list of the current document. */
+    fun hasInList(keyId: String): Boolean = (offered ?: pin).let { pinned -> pinned.key.id == keyId || pinned.olderKeys.any { it.id == keyId } }
+
+    /** @property replaced each friendship with one of these keys gets the current key: a proof connects them */
+    class Update(val keys: PeerKeys, val replaced: Set<InstancePublicKey>)
+
+    /** Returns `null` for old data. It counts as a failed load. */
+    fun update(document: InstanceDocument, now: Instant): Update? = when (document.compareWith(pin)) {
+        KeyChange.NONE -> Update(PeerKeys(pin), emptySet())
+        KeyChange.PROVEN -> Update(PeerKeys(pin.replaceWith(document)), document.provenOlderKeys.toSet())
+        KeyChange.OUTDATED -> null
+        KeyChange.UNPROVEN -> when (offered?.let(document::compareWith)) {
+            KeyChange.NONE -> Update(copy(candidate = null), emptySet())
+            KeyChange.PROVEN -> Update(PeerKeys(pin, offered.replaceWith(document)), document.provenOlderKeys.toSet())
+            KeyChange.OUTDATED -> null
+            KeyChange.UNPROVEN, null -> Update(recheck(document, now), emptySet())
+        }
+    }
+
+    private fun recheck(document: InstanceDocument, now: Instant): PeerKeys {
+        val key = document.currentKey
+        if (candidate?.key != key) return copy(candidate = Candidate(key, checks = 0, now + RECHECK_GAPS[0]))
+        if (now < candidate.nextCheck) return this
+        val checks = candidate.checks + 1
+        if (checks < RECHECK_GAPS.size) return copy(candidate = Candidate(key, checks, now + RECHECK_GAPS[checks]))
+        return PeerKeys(pin, offered = pin.replaceWith(document))
+    }
+
+    companion object {
+        fun first(document: InstanceDocument) = PeerKeys(PinnedKey.first(document))
+    }
+}
+
+/** What the administrator sees about a failed call. */
+internal enum class PeerError { NO_CONNECTION, NO_DOCUMENT, NO_VALID_SIGNATURE, CLOCK_SKEW, NOT_ALLOWED, INCOMPATIBLE }
+
+/**
+ * Another instance that a live friendship or a message needs.
+ *
+ * @property keys `null` when no document arrived yet
+ * @property endpoints from the document with the current key
+ * @property features `null` when they aren't known
+ * @property featuresAt the last answer to `GetCapabilities`, or `null` when the next call is due
+ * @property loadedAt the last try to load the document
+ * @property callFailures the failed calls in a row
+ * @property callAt the next call, when [isOffline]
+ * @property isReachable `null` before the first call
+ */
+internal data class Peer(
+    val domain: FederationDomain,
+    val loadAt: Instant,
+    val keys: PeerKeys? = null,
+    val endpoints: List<PublicEndpoint> = emptyList(),
+    val features: Set<String>? = null,
+    val featuresAt: Instant? = null,
+    val loadedAt: Instant? = null,
+    val loadFailures: Int = 0,
+    val callFailures: Int = 0,
+    val callAt: Instant? = null,
+    val isReachable: Boolean? = null,
+    val lastError: PeerError? = null,
+    val lastErrorDay: LocalDate? = null,
+) {
+    val isOffline: Boolean get() = callFailures >= FAILURES_OF_OFFLINE
+
+    /** No message leaves during a recheck: a short attack on DNS must not get the names and the IDs in it. */
+    val holdsMessages: Boolean get() = keys?.candidate != null
+
+    private companion object {
+        const val FAILURES_OF_OFFLINE = 5
+    }
+}
+
+/** @property replaced as in [PeerKeys.Update] */
+internal class PeerUpdate(val peer: Peer, val replaced: Set<InstancePublicKey>)
+
+/** A failed load is never a change of a key. */
+internal fun Peer.withLoad(load: DocumentLoad, now: Instant): PeerUpdate {
+    val document = (load as? DocumentLoad.Loaded)?.document
+    val update = document?.let { keys?.update(it, now) ?: if (keys == null) PeerKeys.Update(PeerKeys.first(it), emptySet()) else null }
+    if (document == null || update == null) {
+        val delay = (FIRST_LOAD_RETRY * (1 shl loadFailures.coerceAtMost(10))).coerceAtMost(LAST_LOAD_RETRY)
+        return PeerUpdate(copy(loadedAt = now, loadAt = now + delay, loadFailures = loadFailures + 1), emptySet())
+    }
+    val loaded = copy(
+        keys = update.keys,
+        loadedAt = now,
+        loadAt = update.keys.candidate?.nextCheck ?: (now + DOCUMENT_LIFETIME),
+        loadFailures = 0,
+    )
+    // The endpoints of a key that nobody trusts yet have no effect.
+    val isTrusted = document.currentKey == update.keys.current
+    return PeerUpdate(
+        if (isTrusted) loaded.copy(endpoints = document.endpoints.map { PublicEndpoint(it.host, it.port) }) else loaded,
+        update.replaced,
+    )
+}

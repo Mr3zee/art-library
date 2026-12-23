@@ -19,3 +19,9 @@ dependencies {
 tasks.named<JavaExec>("run") {
     environment("FEDERATION_DB_PASSWORD", providers.environmentVariable("FEDERATION_DB_PASSWORD").getOrElse("federation"))
 }
+
+tasks.processResources {
+    val properties = mapOf("version" to version.toString())
+    inputs.properties(properties)
+    filesMatching("federation.properties") { expand(properties) }
+}

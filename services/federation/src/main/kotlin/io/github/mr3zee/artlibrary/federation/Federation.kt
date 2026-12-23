@@ -2,61 +2,109 @@ package io.github.mr3zee.artlibrary.federation
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.common.GrpcService
+import io.github.mr3zee.artlibrary.common.ServiceDatabase
+import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.common.closeAll
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoadScheduler
+import io.github.mr3zee.artlibrary.common.federation.FederationDomain
+import io.github.mr3zee.artlibrary.common.federation.FederationServerConfiguration
+import io.github.mr3zee.artlibrary.common.federation.RequestSigner
+import io.github.mr3zee.artlibrary.common.federation.federationServer
 import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.friends.Friends
+import io.github.mr3zee.artlibrary.federation.friends.OtherInstances
 import io.github.mr3zee.artlibrary.federation.grpc.FriendsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.InstanceSettingsServiceImpl
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryAccounts
 import io.github.mr3zee.artlibrary.federation.grpc.VisitLimits
 import io.github.mr3zee.artlibrary.federation.grpc.VisitServiceImpl
 import io.github.mr3zee.artlibrary.federation.instance.Instance
+import io.github.mr3zee.artlibrary.federation.instance.KeyFile
+import io.github.mr3zee.artlibrary.federation.instance.OwnKeys
+import io.github.mr3zee.artlibrary.federation.instance.PublicEndpoint
+import io.github.mr3zee.artlibrary.federation.peers.KnownPeers
+import io.github.mr3zee.artlibrary.federation.remote.Delivery
+import io.github.mr3zee.artlibrary.federation.remote.FriendshipAuthorization
+import io.github.mr3zee.artlibrary.federation.remote.FriendshipServiceImpl
+import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
+import io.github.mr3zee.artlibrary.federation.remote.InstanceServiceImpl
+import io.github.mr3zee.artlibrary.federation.remote.PublicNetwork
+import io.github.mr3zee.artlibrary.federation.remote.ReceivedMessages
+import io.github.mr3zee.artlibrary.federation.v1.FriendshipService
+import io.github.mr3zee.artlibrary.federation.v1.InstanceService
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
 import io.github.mr3zee.artlibrary.friends.v1.VisitService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.SharingService
 import io.opentelemetry.api.OpenTelemetry
+import java.io.IOException
 import kotlin.time.Clock
 import kotlin.time.Duration.Companion.hours
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelAndJoin
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.grpc.server.GrpcServer
 import kotlinx.rpc.registerService
 import kotlinx.rpc.withService
 import org.slf4j.LoggerFactory
 
-private val CLEANUP_INTERVAL = 1.hours
+private const val HTTPS_PORT = 443
 
 /** The running federation service. */
 class Federation internal constructor(
     private val grpc: GrpcService,
-    private val backends: List<AutoCloseable>,
-    private val cleanup: Job,
+    private val resources: List<AutoCloseable>,
     internal val friends: Friends,
+    internal val contact: InstanceContact?,
 ) : AutoCloseable {
     val port: Int get() = grpc.port
 
-    // The cleanup uses the database of the server, and the calls of the server use the backends.
-    override fun close() = closeAll(backends + grpc + AutoCloseable { runBlocking { cleanup.cancelAndJoin() } })
+    /** The port for other instances, or `null` for an instance without a domain. */
+    val externalPort: Int? get() = contact?.port
+
+    override fun close() = closeAll(resources)
 }
 
 fun startFederation(config: FederationConfig, telemetry: OpenTelemetry, clock: Clock = Clock.System): Federation {
-    // They connect on the first call, so `library` and `catalog` can start after this service.
-    val library = grpcClient(config.libraryAddress, telemetry)
-    val catalog = grpcClient(config.catalogAddress, telemetry)
-    val backends = listOf(AutoCloseable { library.shutdownNow() }, AutoCloseable { catalog.shutdownNow() })
+    val hosts = setOfNotNull(config.domain?.let(::domainOf), config.publicEndpoint?.host)
+    return startFederation(config, telemetry, clock, PublicNetwork(config, hosts, telemetry))
+}
+
+/**
+ * @param hasJobs a test runs the jobs itself
+ * @param hasLoadLimit the limit for the loads of own users uses the real time, also with another [clock]
+ */
+internal fun startFederation(
+    config: FederationConfig,
+    telemetry: OpenTelemetry,
+    clock: Clock,
+    network: InstanceNetwork,
+    hasJobs: Boolean = true,
+    hasLoadLimit: Boolean = true,
+): Federation {
+    // Each resource uses only the ones before it.
+    val resources = mutableListOf<AutoCloseable>()
     try {
+        // They connect on the first call, so `library` and `catalog` can start after this service.
+        val library = grpcClient(config.libraryAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
+        val catalog = grpcClient(config.catalogAddress, telemetry).also { resources += AutoCloseable { it.shutdownNow() } }
         lateinit var friends: Friends
+        var contact: InstanceContact? = null
         val grpc = GrpcService.start("federation", config.grpc, telemetry) { database ->
             val instance = runBlocking { Instance.open(database, config.domain, config.firstMode) }
             val accounts = LibraryAccounts(library.withService<AccountService>())
-            friends = Friends(database, accounts, instance, clock)
+            val peers = KnownPeers(database, instance, clock)
+            contact = config.domain?.let { 
+                InstanceContact.open(config, domainOf(it), database, accounts, instance, peers, clock, network, hasLoadLimit)
+            }
+            friends = Friends(
+                database, accounts, instance,
+                OtherInstances(peers, contact?.keys, onNewMessage = { contact?.onNewMessage?.send() }),
+                clock,
+            )
             // One object for all calls, because it limits the reads of all visits together.
             val visits = VisitServiceImpl(
                 friends, library.withService<SharingService>(), catalog.withService<CatalogService>(),
@@ -64,25 +112,116 @@ fun startFederation(config: FederationConfig, telemetry: OpenTelemetry, clock: C
             )
             registerService<FriendsService> { FriendsServiceImpl(friends, instance.domain) }
             registerService<VisitService> { visits }
-            registerService<InstanceSettingsService> { InstanceSettingsServiceImpl(instance, accounts) }
+            registerService<InstanceSettingsService> {
+                InstanceSettingsServiceImpl(instance, accounts, contact?.keys, peers::knownInstances) { contact?.checkRotation() }
+            }
+        }.also { resources += it }
+        contact?.start(config, telemetry)?.let { resources += it }
+        if (hasJobs) {
+            val jobs = Background().also { resources += it }
+            jobs.repeat("Cleanup", 1.hours) { friends.cleanUp() }
+            contact?.repeatJobs(jobs)
         }
-        val cleanup = CoroutineScope(Dispatchers.Default).launch { cleanUpForever(friends) }
-        return Federation(grpc, backends, cleanup, friends)
+        return Federation(grpc, resources, friends, contact)
     } catch (e: Throwable) {
-        closeAll(backends)
+        closeAll(resources)
         throw e
     }
 }
 
-private suspend fun cleanUpForever(friends: Friends) {
-    while (true) {
-        try {
-            friends.cleanUp()
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            LoggerFactory.getLogger(Federation::class.java).warn("The cleanup failed. The next one starts in {}.", CLEANUP_INTERVAL, e)
+private fun domainOf(text: String): FederationDomain =
+    FederationDomain.parse(text) ?: throw StartupException("FEDERATION_DOMAIN isn't valid: \"$text\".")
+
+/** The part of the service that has contact with other instances. It exists only with a domain. */
+internal class InstanceContact private constructor(
+    private val domain: FederationDomain,
+    val keys: OwnKeys,
+    val peers: KnownPeers,
+    private val network: InstanceNetwork,
+    accounts: AccountDirectory,
+    instance: Instance,
+    database: ServiceDatabase,
+    clock: Clock,
+    hasLoadLimit: Boolean,
+) {
+    val onNewMessage = Background.Signal()
+    private val onReceived = Background.Signal()
+    private val loads = DocumentLoadScheduler(peers, network::createLoader) { domain, load -> peers.update(domain, load) }
+    val messages = ReceivedMessages(database, accounts, instance, peers, clock, onReceived::send, onNewMessage::send)
+    val capabilities = InstanceServiceImpl(database, clock)
+    val delivery = Delivery(
+        database, accounts, instance, peers, network.createCalls(RequestSigner(domain) { keys.current }), clock,
+        load = if (hasLoadLimit) loads::loadForUser else network.createLoader()::load,
+    )
+    private var server: GrpcServer? = null
+    val port: Int? get() = server?.port
+
+    /** Opens the port for other instances. It has only the services of `artlibrary.federation.v1`. */
+    fun start(config: FederationConfig, telemetry: OpenTelemetry): AutoCloseable {
+        val server = federationServer(
+            config.externalHost, config.externalPort, telemetry,
+            FederationServerConfiguration(
+                domain, key = { keys.current }, peers, loads, FriendshipAuthorization(messages), config.trustedProxies,
+                config.hasSourceLimits,
+            ),
+        ) {
+            registerService<InstanceService> { capabilities }
+            registerService<FriendshipService> { FriendshipServiceImpl(messages) }
         }
-        delay(CLEANUP_INTERVAL)
+        try {
+            server.start()
+        } catch (e: IOException) {
+            loads.close()
+            throw StartupException("Can't listen on ${config.externalHost}:${config.externalPort}: ${e.cause?.message ?: e.message}", e)
+        }
+        this.server = server
+        log.info("The instance {} listens for other instances on {}:{}", domain, config.externalHost, server.port)
+        return AutoCloseable { closeAll(listOf(loads, AutoCloseable { stop(server) })) }
+    }
+
+    private fun stop(server: GrpcServer) = runBlocking {
+        server.shutdown()
+        server.awaitTermination(5.seconds)
+        server.shutdownNow()
+    }
+
+    fun repeatJobs(jobs: Background) {
+        jobs.repeat("Received messages", 10.seconds, onReceived) { messages.handleInbox() }
+        // A slow instance keeps its own run busy, and the next runs skip it.
+        jobs.repeat("Messages to other instances", 5.seconds, onNewMessage, canOverlap = true) { delivery.run() }
+        jobs.repeat("Own addresses", 1.minutes) { network.refreshOwnAddresses() }
+        jobs.repeat("Key rotation", 1.minutes) { checkRotation() }
+    }
+
+    /** Signs with the next key when the published document has it, and tells it to the friends. */
+    suspend fun checkRotation() {
+        if (!keys.isRotationWaiting) return
+        val document = (network.loadOwnDocument(domain) as? DocumentLoad.Loaded)?.document ?: return
+        if (!keys.finishRotation(document)) return
+        peers.greetAll()
+        onNewMessage.send()
+    }
+
+    companion object {
+        private val log = LoggerFactory.getLogger(InstanceContact::class.java)
+
+        /** Fills the copy of the keys in memory, so the port can open after it. */
+        fun open(
+            config: FederationConfig,
+            domain: FederationDomain,
+            database: ServiceDatabase,
+            accounts: AccountDirectory,
+            instance: Instance,
+            peers: KnownPeers,
+            clock: Clock,
+            network: InstanceNetwork,
+            hasLoadLimit: Boolean,
+        ): InstanceContact = runBlocking {
+            val endpoint = config.publicEndpoint ?: PublicEndpoint(domain, HTTPS_PORT)
+            val keys = OwnKeys.open(database, domain, endpoint, KeyFile(config.keyFile))
+            peers.open()
+            network.refreshOwnAddresses()
+            InstanceContact(domain, keys, peers, network, accounts, instance, database, clock, hasLoadLimit)
+        }
     }
 }

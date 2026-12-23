@@ -27,6 +27,7 @@ import io.grpc.health.v1.invoke
 import kotlinx.coroutines.runBlocking
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.withService
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -63,12 +64,8 @@ class InstanceSettingsServiceTest {
     }
 
     @Test
-    fun callsForTheKeyAreNotImplemented() = federationTest(domain = "a.example") {
-        assertStatus(GrpcStatusCode.UNIMPLEMENTED) { settings.startKeyRotation(StartKeyRotationRequest {}) }
-        assertStatus(GrpcStatusCode.UNIMPLEMENTED) { settings.confirmKeyBackup(ConfirmKeyBackupRequest { keyId = "x" }) }
+    fun selfTestIsNotImplemented() = federationTest(domain = "a.example") {
         assertStatus(GrpcStatusCode.UNIMPLEMENTED) { settings.runSelfTest(RunSelfTestRequest {}) }
-        assertStatus(GrpcStatusCode.NOT_FOUND) { settings.getInstanceDocument(GetInstanceDocumentRequest {}) }
-        assertFalse(get().presence.hasKey)
     }
 
     @Test
@@ -148,10 +145,11 @@ class InstanceSettingsServiceTest {
         val database = TestPostgres.createDatabase()
         TestFederation(database = database).close()
         // The first start with a domain sets the mode.
-        TestFederation("a.example", FirstMode.ALLOWLIST, database = database).use {
+        val keyFile = createTempDirectory("federation-test").resolve("instance.key")
+        TestFederation("a.example", FirstMode.ALLOWLIST, database = database, keyFile = keyFile).use {
             runBlocking { assertEquals(FederationMode.ALLOWLIST, it.get().mode) }
         }
-        TestFederation("a.example", FirstMode.OPEN, database = database).use {
+        TestFederation("a.example", FirstMode.OPEN, database = database, keyFile = keyFile).use {
             runBlocking { assertEquals(FederationMode.ALLOWLIST, it.get().mode) }
         }
         for (domain in listOf("b.example", null)) {

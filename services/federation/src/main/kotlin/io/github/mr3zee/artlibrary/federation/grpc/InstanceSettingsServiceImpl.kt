@@ -4,10 +4,13 @@ import io.github.mr3zee.artlibrary.federation.friends.AccountDirectory
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.instance.InstanceState
+import io.github.mr3zee.artlibrary.federation.instance.OwnKeys
 import io.github.mr3zee.artlibrary.federation.instance.RuleList
 import io.github.mr3zee.artlibrary.federation.invalid
 import io.github.mr3zee.artlibrary.federation.notFound
 import io.github.mr3zee.artlibrary.federation.parseId
+import io.github.mr3zee.artlibrary.federation.peers.KnownInstanceView
+import io.github.mr3zee.artlibrary.federation.peers.PeerError
 import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleRequest
 import io.github.mr3zee.artlibrary.friends.v1.AddInstanceRuleResponse
 import io.github.mr3zee.artlibrary.friends.v1.ConfirmKeyBackupRequest
@@ -16,9 +19,14 @@ import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceDocumentResponse
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsRequest
 import io.github.mr3zee.artlibrary.friends.v1.GetInstanceSettingsResponse
+import io.github.mr3zee.artlibrary.friends.v1.InstanceError
+import io.github.mr3zee.artlibrary.friends.v1.InstanceErrorKind
+import io.github.mr3zee.artlibrary.friends.v1.InstanceKey
+import io.github.mr3zee.artlibrary.friends.v1.InstanceReachability
 import io.github.mr3zee.artlibrary.friends.v1.InstanceRule
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettings
 import io.github.mr3zee.artlibrary.friends.v1.InstanceSettingsService
+import io.github.mr3zee.artlibrary.friends.v1.KnownInstance
 import io.github.mr3zee.artlibrary.friends.v1.ListAccountRulesRequest
 import io.github.mr3zee.artlibrary.friends.v1.ListAccountRulesResponse
 import io.github.mr3zee.artlibrary.friends.v1.RemoveInstanceRuleRequest
@@ -37,13 +45,23 @@ import kotlinx.rpc.grpc.asException
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode as ProtoFederationMode
 import io.github.mr3zee.artlibrary.friends.v1.RuleList as ProtoRuleList
 
+/**
+ * @param ownKeys `null` for an instance without a domain
+ * @param knownInstances the domains with an active friendship of some account
+ * @param checkRotation looks for the next key in the published document
+ */
 internal class InstanceSettingsServiceImpl(
     private val instance: Instance,
     private val accounts: AccountDirectory,
+    private val ownKeys: OwnKeys?,
+    private val knownInstances: suspend () -> List<KnownInstanceView>,
+    private val checkRotation: suspend () -> Unit,
 ) : InstanceSettingsService {
-    /** The document has the keys of the instance, and the instance has none. */
-    override suspend fun getInstanceDocument(message: GetInstanceDocumentRequest): GetInstanceDocumentResponse =
-        answer { notFound("This instance has no document.") }
+    override suspend fun getInstanceDocument(message: GetInstanceDocumentRequest): GetInstanceDocumentResponse = answer {
+        if (ownKeys == null || instance.state().mode == FederationMode.OFF) notFound("This instance has no document.")
+        val text = ownKeys.view().document
+        GetInstanceDocumentResponse { document = text }
+    }
 
     override suspend fun getInstanceSettings(message: GetInstanceSettingsRequest): GetInstanceSettingsResponse =
         settings { instance.state() }.let { GetInstanceSettingsResponse { settings = it } }
@@ -68,30 +86,43 @@ internal class InstanceSettingsServiceImpl(
         SetAccountFederationResponse {}
     }
 
-    // The three calls below need the key of the instance.
+    override suspend fun startKeyRotation(message: StartKeyRotationRequest): StartKeyRotationResponse = settings {
+        requireKeys().startRotation()
+        checkRotation()
+        instance.state()
+    }.let { StartKeyRotationResponse { settings = it } }
 
-    override suspend fun startKeyRotation(message: StartKeyRotationRequest): StartKeyRotationResponse =
-        notImplementedYet("StartKeyRotation")
+    override suspend fun confirmKeyBackup(message: ConfirmKeyBackupRequest): ConfirmKeyBackupResponse = settings {
+        requireKeys().confirmBackup(message.keyId)
+        instance.state()
+    }.let { ConfirmKeyBackupResponse { settings = it } }
 
-    override suspend fun confirmKeyBackup(message: ConfirmKeyBackupRequest): ConfirmKeyBackupResponse =
-        notImplementedYet("ConfirmKeyBackup")
-
-    override suspend fun runSelfTest(message: RunSelfTestRequest): RunSelfTestResponse = notImplementedYet("RunSelfTest")
-
-    private suspend fun notImplementedYet(call: String): Nothing = answer {
-        instance.requireDomain()
-        throw GrpcStatusCode.UNIMPLEMENTED.asException("$call isn't implemented yet.")
+    override suspend fun runSelfTest(message: RunSelfTestRequest): RunSelfTestResponse = answer {
+        requireKeys()
+        throw GrpcStatusCode.UNIMPLEMENTED.asException("RunSelfTest isn't implemented yet.")
     }
 
-    /**
-     * An instance without a key has no key in the settings. No friendship with another instance exists, so no instance is
-     * known.
-     */
+    private fun requireKeys(): OwnKeys {
+        instance.requireDomain()
+        return checkNotNull(ownKeys)
+    }
+
     private suspend fun settings(call: suspend () -> InstanceState): InstanceSettings = answer {
         val state = call()
+        val ownKey = ownKeys?.view()
+        val known = knownInstances()
         InstanceSettings {
             instance.domain?.let { domain = it }
             mode = state.mode.toProto()
+            ownKey?.let {
+                key = InstanceKey {
+                    id = it.id
+                    backupConfirmed = it.isSaved
+                    rotationWaits = it.isRotationWaiting
+                    document = it.document
+                }
+            }
+            knownInstances = known.map { it.toProto() }
             rules = state.rules.map { rule ->
                 InstanceRule {
                     id = rule.id.toString()
@@ -101,6 +132,32 @@ internal class InstanceSettingsServiceImpl(
             }
         }
     }
+}
+
+private fun KnownInstanceView.toProto() = KnownInstance {
+    val view = this@toProto
+    domain = view.domain
+    reachability = when (view.isReachable) {
+        null -> InstanceReachability.UNKNOWN
+        true -> InstanceReachability.REACHABLE
+        false -> InstanceReachability.NOT_REACHABLE
+    }
+    view.lastError?.let { (error, errorDay) ->
+        lastError = InstanceError {
+            kind = error.toProto()
+            day = errorDay.toString()
+        }
+    }
+    newLock = view.hasNewLock
+}
+
+private fun PeerError.toProto(): InstanceErrorKind = when (this) {
+    PeerError.NO_CONNECTION -> InstanceErrorKind.NO_CONNECTION
+    PeerError.NO_DOCUMENT -> InstanceErrorKind.NO_DOCUMENT
+    PeerError.NO_VALID_SIGNATURE -> InstanceErrorKind.NO_VALID_SIGNATURE
+    PeerError.CLOCK_SKEW -> InstanceErrorKind.CLOCK_SKEW
+    PeerError.NOT_ALLOWED -> InstanceErrorKind.NOT_ALLOWED
+    PeerError.INCOMPATIBLE -> InstanceErrorKind.INCOMPATIBLE
 }
 
 private fun ProtoFederationMode.toCore(): FederationMode = when (this) {

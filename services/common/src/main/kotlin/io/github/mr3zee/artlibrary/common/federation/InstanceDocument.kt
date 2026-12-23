@@ -12,6 +12,12 @@ import kotlinx.serialization.encoding.CompositeDecoder
 import kotlinx.serialization.encoding.Decoder
 import kotlinx.serialization.encoding.decodeStructure
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.add
+import kotlinx.serialization.json.addJsonObject
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import java.nio.ByteBuffer
 import java.nio.charset.CharacterCodingException
 import java.util.Base64
@@ -31,6 +37,9 @@ class InstanceDocument private constructor(
     val protocols: List<String>,
 ) {
     class Endpoint internal constructor(val host: FederationDomain, val port: Int)
+
+    /** @property signature [KeyRotation.sign] of the key before it, or `null` for the first key of an instance */
+    class SignedKey(val key: InstancePublicKey, val signature: ByteArray?)
 
     /** @property signature the signature by the key before it, or `null` when the document has none */
     internal class ListedKey(val key: InstancePublicKey, val signature: ByteArray?)
@@ -72,6 +81,38 @@ class InstanceDocument private constructor(
         // Unknown names are for later releases. A second value for a known name isn't valid.
         private val JSON = Json { ignoreUnknownKeys = true }
         private val PROTOCOL = Regex("[a-z0-9_.]{1,100}")
+
+        /**
+         * Returns the text of the document of [domain].
+         *
+         * @param keys the oldest key is first. Each key after the first one needs its signature by the key before it.
+         * @throws IllegalArgumentException when [parse] doesn't accept the text
+         */
+        fun write(domain: FederationDomain, keys: List<SignedKey>, host: FederationDomain, port: Int): String {
+            val document = buildJsonObject {
+                put("version", VERSION)
+                put("domain", domain.toString())
+                putJsonArray("keys") {
+                    keys.forEachIndexed { index, entry ->
+                        addJsonObject {
+                            put("public_key", encodeBase64Url(entry.key.toByteArray()))
+                            // The key before the first one isn't in the list, so nobody can check this signature.
+                            if (index > 0) entry.signature?.let { put("signature", encodeBase64Url(it)) }
+                        }
+                    }
+                }
+                putJsonArray("endpoints") {
+                    addJsonObject {
+                        put("host", host.toString())
+                        put("port", port)
+                    }
+                }
+                putJsonArray("protocols") { add(FEDERATION_PACKAGE) }
+            }
+            val text = JSON.encodeToString(JsonObject.serializer(), document)
+            requireNotNull(parse(text.encodeToByteArray(), domain)) { "The own document isn't valid." }
+            return text
+        }
 
         /** Returns `null` when [bytes] isn't a valid document of [domain]. */
         fun parse(bytes: ByteArray, domain: FederationDomain): InstanceDocument? {

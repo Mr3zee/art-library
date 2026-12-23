@@ -620,7 +620,7 @@ class FriendsServiceTest {
     @Test
     fun requestToOtherInstanceWaits() = federationTest(domain = "a.example") {
         val ann = person("ann")
-        val sent = ann.send("kim@b.example", invite = "a".repeat(26)).sentRequests.single()
+        val sent = ann.send("kim@b.example", invite = "a".repeat(26), keyId = "b".repeat(26)).sentRequests.single()
         assertEquals("kim@b.example", sent.address.text)
         assertStatus(GrpcStatusCode.ABORTED) {
             friends.confirmNewLock(ConfirmNewLockRequest { accountId = ann.owner.id; id = sent.id; confirmedKeyId = "x" })

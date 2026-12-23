@@ -1,0 +1,200 @@
+package io.github.mr3zee.artlibrary.federation
+
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoad
+import io.github.mr3zee.artlibrary.common.federation.DocumentLoader
+import io.github.mr3zee.artlibrary.common.federation.FederationDomain
+import io.github.mr3zee.artlibrary.common.federation.FederationError
+import io.github.mr3zee.artlibrary.common.federation.FederationException
+import io.github.mr3zee.artlibrary.common.federation.FederationReason
+import io.github.mr3zee.artlibrary.common.federation.InstanceDocument
+import io.github.mr3zee.artlibrary.common.federation.InstanceKey
+import io.github.mr3zee.artlibrary.common.federation.InstancePublicKey
+import io.github.mr3zee.artlibrary.common.federation.KeyRotation
+import io.github.mr3zee.artlibrary.common.federation.RequestSigner
+import io.github.mr3zee.artlibrary.federation.remote.CallFailure
+import io.github.mr3zee.artlibrary.federation.remote.Caller
+import io.github.mr3zee.artlibrary.federation.remote.Destination
+import io.github.mr3zee.artlibrary.federation.remote.InstanceCalls
+import io.github.mr3zee.artlibrary.federation.remote.InstanceNetwork
+import io.github.mr3zee.artlibrary.federation.v1.ConfirmFriendshipRequest
+import io.github.mr3zee.artlibrary.federation.v1.ConfirmFriendshipResponse
+import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
+import io.github.mr3zee.artlibrary.federation.v1.GetCapabilitiesResponse
+import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
+import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.runBlocking
+import kotlinx.rpc.grpc.GrpcStatusCode
+
+internal fun domain(text: String): FederationDomain = checkNotNull(FederationDomain.parse(text)) { text }
+
+/** What the network does with one call. */
+internal enum class Fate { ARRIVES, REQUEST_LOST, ANSWER_LOST }
+
+/** @property request the message, or `null` for `GetCapabilities` */
+internal class SentCall(val from: String, val to: String, val request: Any?)
+
+/**
+ * The network between the services of a test. It has the rules of the real transport: the receiver knows the key of the caller or
+ * loads its document after an answer without a signature, and the caller accepts only an answer of the expected key.
+ */
+internal class TestNetwork {
+    val instances = ConcurrentHashMap<String, TestFederation>()
+
+    /** A document in place of the one of the instance: another owner of the domain, a cache, or a failure. */
+    val documents = ConcurrentHashMap<String, () -> DocumentLoad>()
+
+    /** The instance signs with this key: another owner of the domain. */
+    val keys = ConcurrentHashMap<String, InstanceKey>()
+
+    val offline: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    val calls: MutableList<SentCall> = java.util.Collections.synchronizedList(mutableListOf())
+    val loads: MutableList<Pair<String, String>> = java.util.Collections.synchronizedList(mutableListOf())
+    var fate: (SentCall) -> Fate = { Fate.ARRIVES }
+
+    /** Runs after the handler of the receiver and before the caller gets the answer. */
+    var beforeAnswer: suspend (SentCall) -> Unit = {}
+
+    fun of(own: String): InstanceNetwork = object : InstanceNetwork {
+        override fun createLoader() = DocumentLoader { load(own, it.toString()) }
+        override suspend fun loadOwnDocument(domain: FederationDomain) = load(own, domain.toString())
+        override fun createCalls(signer: RequestSigner) = Calls(own)
+        override suspend fun refreshOwnAddresses() = true
+    }
+
+    private suspend fun load(from: String, domain: String): DocumentLoad {
+        loads += from to domain
+        documents[domain]?.let { return it() }
+        val instance = instances[domain]
+        if (instance == null || domain in offline) return DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION)
+        val document = InstanceDocument.parse(instance.contact.keys.view().document.encodeToByteArray(), domain(domain))
+        return DocumentLoad.Loaded(checkNotNull(document))
+    }
+
+    private inner class Calls(private val own: String) : InstanceCalls {
+        override suspend fun getCapabilities(to: Destination): GetCapabilitiesResponse =
+            call(to, null) { receiver, caller -> receiver.contact.capabilities.capabilities(caller) }
+
+        override suspend fun requestFriendship(to: Destination, request: RequestFriendshipRequest) =
+            call(to, request) { receiver, caller -> receiver.contact.messages.request(caller, request) }
+
+        override suspend fun confirmFriendship(to: Destination, request: ConfirmFriendshipRequest): ConfirmFriendshipResponse =
+            call(to, request) { receiver, caller -> receiver.contact.messages.confirm(caller, request) }
+
+        override suspend fun endFriendship(to: Destination, request: EndFriendshipRequest) =
+            call(to, request) { receiver, caller -> receiver.contact.messages.end(caller, request) }
+
+        private suspend fun <T> call(to: Destination, request: Any?, handle: suspend (TestFederation, Caller) -> T): T {
+            val sent = SentCall(own, to.domain.toString(), request).also { calls += it }
+            val fate = fate(sent)
+            if (fate == Fate.REQUEST_LOST) throw unsigned(GrpcStatusCode.UNAVAILABLE)
+            val answer = runCatching { receive(own, to, handle) }
+            beforeAnswer(sent)
+            if (fate == Fate.ANSWER_LOST) throw unsigned(GrpcStatusCode.UNAVAILABLE)
+            return answer.getOrThrow()
+        }
+    }
+
+    private suspend fun <T> receive(from: String, to: Destination, handle: suspend (TestFederation, Caller) -> T): T {
+        val name = to.domain.toString()
+        val receiver = instances[name]
+        if (receiver == null || name in offline) throw unsigned(GrpcStatusCode.UNAVAILABLE)
+        val callerKey = keys[from]?.publicKey ?: instances.getValue(from).key
+        val receiverKey = keys[name]?.publicKey ?: receiver.key
+        val peers = receiver.contact.peers
+        val known = peers.key(domain(from), callerKey.id)
+        if (known == null) {
+            peers.update(domain(from), load(name, from))
+            throw unsigned(GrpcStatusCode.UNAUTHENTICATED)
+        }
+        if (receiverKey != to.key) throw unsigned(GrpcStatusCode.UNAVAILABLE, hasUnknownKey = true)
+        if (!peers.isAllowed(domain(from))) throw FederationException(FederationError.INSTANCE_NOT_ALLOWED).toFailure()
+        return try {
+            handle(receiver, Caller(domain(from), known))
+        } catch (e: FederationException) {
+            throw e.toFailure()
+        }
+    }
+
+    /** Runs the jobs of all instances until nothing changes. */
+    suspend fun settle() {
+        do {
+            val before = calls.size + loads.size
+            for (instance in instances.values) {
+                instance.contact.messages.handleInbox()
+                instance.contact.delivery.run()
+                instance.contact.messages.handleInbox()
+            }
+        } while (calls.size + loads.size != before)
+    }
+}
+
+internal fun unsigned(code: GrpcStatusCode, hasUnknownKey: Boolean = false) =
+    CallFailure(isSigned = false, code, hasUnknownKey = hasUnknownKey)
+
+internal fun FederationException.toFailure(): CallFailure {
+    val (code, reason) = when (error) {
+        FederationError.NOT_FRIENDS -> GrpcStatusCode.NOT_FOUND to FederationReason.NOT_FRIENDS
+        FederationError.NO_REQUEST -> GrpcStatusCode.NOT_FOUND to null
+        FederationError.FRIENDSHIP_PAUSED -> GrpcStatusCode.FAILED_PRECONDITION to FederationReason.FRIENDSHIP_PAUSED
+        FederationError.INSTANCE_NOT_ALLOWED -> GrpcStatusCode.PERMISSION_DENIED to FederationReason.INSTANCE_NOT_ALLOWED
+        FederationError.RATE_LIMITED -> GrpcStatusCode.RESOURCE_EXHAUSTED to FederationReason.RATE_LIMITED
+        FederationError.INVALID_ARGUMENT -> GrpcStatusCode.INVALID_ARGUMENT to null
+        else -> error("$error isn't an answer to these calls")
+    }
+    return CallFailure(isSigned = true, code, reason, retryAfter)
+}
+
+/** A document of [domain]. Each key signs the next one. */
+internal fun documentOf(domain: String, vararg keys: InstanceKey, host: String = domain): InstanceDocument {
+    val signed = keys.mapIndexed { index, key ->
+        InstanceDocument.SignedKey(key.publicKey, keys.getOrNull(index - 1)?.let { KeyRotation.sign(domain(domain), it, key.publicKey) })
+    }
+    val text = InstanceDocument.write(domain(domain), signed, domain(host), 443)
+    return checkNotNull(InstanceDocument.parse(text.encodeToByteArray(), domain(domain)))
+}
+
+internal fun loaded(document: InstanceDocument): () -> DocumentLoad = { DocumentLoad.Loaded(document) }
+
+internal val FAILED_LOAD: () -> DocumentLoad = { DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) }
+
+/** Two instances with one clock. */
+internal class TwoInstances(val clock: TestClock = TestClock()) : AutoCloseable {
+    val network = TestNetwork()
+    val a = TestFederation("a.example", clock = clock, network = network)
+    val b = TestFederation("b.example", clock = clock, network = network)
+
+    val ann = a.person("ann")
+    val kim = b.person("kim")
+
+    suspend fun settle() = network.settle()
+
+    suspend fun befriend() {
+        ann.send("kim@b.example")
+        settle()
+        kim.accept(kim.view().letters.single().id)
+        settle()
+    }
+
+    /** The other owner of a domain signs with [key] and shows it in the document. */
+    fun takeOver(domain: String, key: InstanceKey) {
+        network.keys[domain] = key
+        network.documents[domain] = loaded(documentOf(domain, key))
+    }
+
+    fun giveBack(domain: String) {
+        network.keys.remove(domain)
+        network.documents.remove(domain)
+    }
+
+    override fun close() {
+        a.close()
+        b.close()
+    }
+}
+
+internal fun twoInstances(test: suspend TwoInstances.() -> Unit) = TwoInstances().use { runBlocking { it.test() } }
+
+internal fun TestFederation.states(): List<String> =
+    select("SELECT state FROM friendship WHERE friend_domain IS NOT NULL AND state <> 'ENDED' ORDER BY sequence") { it.getString(1) }
+
+internal val InstancePublicKey.caller: (String) -> Caller get() = { Caller(domain(it), this) }
