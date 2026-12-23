@@ -44,6 +44,8 @@ class RealStack(
     private val telemetry: OpenTelemetry = OpenTelemetry.noop(),
     private val urlParameters: String = "",
     trustedProxies: TrustedProxies = TrustedProxies.NONE,
+    configureFederation: (FederationConfig) -> FederationConfig = { it },
+    private val startsFederation: (FederationConfig) -> Federation = { startFederation(it, telemetry, clock) },
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
 ) : AutoCloseable {
     private val coverDir = Files.createTempDirectory("art-library-covers")
@@ -53,7 +55,7 @@ class RealStack(
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name)),
-        federation = FederationConfig(grpc(federationDatabase)),
+        federation = configureFederation(FederationConfig(grpc(federationDatabase))),
         gateway = GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused", trustedProxies = trustedProxies),
     )
     private val clients = mutableListOf<GatewayClient>()
@@ -69,6 +71,9 @@ class RealStack(
     lateinit var web: FakeWeb
         private set
 
+    /** The port of `federation` for other instances. */
+    val externalPort: Int get() = checkNotNull(federation.externalPort)
+    val port: Int get() = app.port
     val url get() = "http://$LOOPBACK:${app.port}"
 
     init {
@@ -101,7 +106,7 @@ class RealStack(
     }
 
     private fun runFederation(config: FederationConfig): Federation {
-        federation = startFederation(config, telemetry, clock)
+        federation = startsFederation(config)
         federationConfig = config.copy(grpc = config.grpc.copy(port = federation.port))
         return federation
     }
@@ -139,6 +144,10 @@ class RealStack(
 
     /** Runs [sql] in the database of the library. */
     fun changeLibrary(sql: String): Unit = libraryDatabase.connect { it.createStatement().execute(sql) }
+
+    /** Returns the paths of all stored covers. */
+    fun storedCovers(): Set<String> =
+        Files.walk(coverDir).use { files -> files.filter(Files::isRegularFile).map { it.toString() }.toList().toSet() }
 
     /** Returns all rows of all tables in the three databases. */
     fun storedData(): Map<String, List<String>> =

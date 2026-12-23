@@ -80,9 +80,9 @@ class TlsVisitTest {
         assertEquals(3, room.items().size)
         assertTrue(visit(room.header().version).header().unchanged)
         // The covers and the visits use one connection.
-        val before = b.connections.get()
+        val before = b.site.connections.get()
         coroutineScope { List(20) { async { cover(book.id) } }.awaitAll() }.forEach { assertTrue(it.size > 1) }
-        assertTrue(b.connections.get() - before <= 1, "${b.connections.get() - before}")
+        assertTrue(b.site.connections.get() - before <= 1, "${b.site.connections.get() - before}")
 
         // After a restart of the way to the other instance, the next visit connects again.
         kim.block("ann@a.example")
@@ -110,14 +110,14 @@ class TlsVisitTest {
                 else change(frame).also { changed.incrementAndGet() }
             })
             proxy.use {
-                b.otherPort = it.port
+                b.site.otherPort = it.port
                 a.service.contact.closeConnections()
                 assertEquals(RoomClosedReason.OFFLINE, visit().single().let { part -> listOf(part).closed() }, name)
                 assertStatus(GrpcStatusCode.UNAVAILABLE) { cover(book) }
                 assertTrue(changed.get() > 0 || name == "cut connection", name)
             }
         }
-        b.otherPort = null
+        b.site.otherPort = null
         a.service.contact.closeConnections()
         assertEquals(rows, rows())
         assertEquals(2, visit().items().size)
@@ -135,11 +135,11 @@ class TlsVisitTest {
             FederationServerConfiguration(domain("b.example"), { contact.keys.current }, contact.peers, loads, { _, _ -> }, emptyList(), sourceLimits = false),
         ) { registerService<SharedLibraryService> { hostile } }.start()
         try {
-            b.otherPort = server.port
+            b.site.otherPort = server.port
             a.service.contact.closeConnections()
             action()
         } finally {
-            b.otherPort = null
+            b.site.otherPort = null
             server.shutdownNow()
             loads.close()
         }
@@ -206,13 +206,13 @@ class TlsVisitTest {
             changeRequest = { if (it.type == WINDOW_UPDATE || it.type == RESET) emptyList() else listOf(it) },
         )
         proxy.use {
-            b.otherPort = it.port
+            b.site.otherPort = it.port
             a.service.contact.closeConnections()
             assertEquals(RoomClosedReason.OFFLINE, visit().closed())
             assertTrue(b.service.contact.sharedLibraries.heldMemoryMib > 0)
             withTimeout(40.seconds) { while (b.service.contact.sharedLibraries.heldMemoryMib > 0) delay(200.milliseconds) }
         }
-        b.otherPort = null
+        b.site.otherPort = null
         a.service.contact.closeConnections()
         assertEquals(6, visit().items().size)
     }

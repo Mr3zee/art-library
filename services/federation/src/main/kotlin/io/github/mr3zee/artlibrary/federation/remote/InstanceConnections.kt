@@ -19,6 +19,13 @@ internal class InstanceConnections(private val nanoTime: () -> Long = System::na
         internal var usedAt = createdAt
         internal var users = 1
         internal var isKept = false
+        internal var isOpen = true
+            private set
+
+        internal fun close() {
+            isOpen = false
+            client.shutdownNow()
+        }
     }
 
     private val kept = HashMap<Target, Connection>()
@@ -80,7 +87,7 @@ internal class InstanceConnections(private val nanoTime: () -> Long = System::na
 
     @Synchronized
     fun closeAll() {
-        kept.values.forEach { it.client.shutdownNow() }
+        kept.values.forEach { it.close() }
         kept.clear()
     }
 
@@ -91,7 +98,7 @@ internal class InstanceConnections(private val nanoTime: () -> Long = System::na
     }
 
     private fun Connection.closeWhenFree() {
-        if (!isKept && users == 0) client.shutdownNow()
+        if (!isKept && users == 0) close()
     }
 
     @get:Synchronized

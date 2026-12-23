@@ -1,6 +1,7 @@
 plugins {
     id("artlibrary.service")
     id("artlibrary.timing-tests")
+    `java-test-fixtures`
 }
 
 application {
@@ -11,6 +12,9 @@ application {
 dependencies {
     implementation(projects.shared.domain)
     implementation(libs.exposed.java.time)
+
+    testFixturesApi(testFixtures(projects.services.common))
+    testFixturesApi(projects.services.common)
 
     testImplementation(testFixtures(projects.services.common))
     testImplementation(libs.logback.classic)
