@@ -57,12 +57,13 @@ class UpgradeTest {
 
     private fun <T> run(
         domain: String?, federationDatabase: DatabaseConfig = federation, libraryDatabase: DatabaseConfig = library,
-        firstMode: FirstMode = FirstMode.OPEN, test: suspend (GatewayClient) -> T,
+        firstMode: FirstMode? = null, test: suspend (GatewayClient) -> T,
     ): T {
         fun grpc(database: DatabaseConfig) = GrpcServiceConfig(LOOPBACK, port = 0, database)
         val config = AllInOneConfig(
             CatalogConfig(grpc(catalog), directory.resolve("covers")), LibraryConfig(grpc(libraryDatabase)),
-            FederationConfig(grpc(federationDatabase), domain = domain, firstMode = firstMode, keyFile = keyFile, externalPort = 0),
+            FederationConfig(grpc(federationDatabase), domain = domain, keyFile = keyFile, externalPort = 0)
+                .let { if (firstMode == null) it else it.copy(firstMode = firstMode) },
             GatewayConfig(LOOPBACK, port = 0, catalogAddress = "unused", libraryAddress = "unused"),
         )
         return AllInOne.start(config, OpenTelemetry.noop()).use { app ->
@@ -119,16 +120,17 @@ class UpgradeTest {
         assertFalse(keyFile.exists())
         assertEquals(listOf("0"), federation.read("SELECT count(*) FROM instance_key"))
 
-        // The administrator sets the domain, and the mode for the first start with it.
-        val key = run(domain = "a.invalid", firstMode = FirstMode.OFF) { client ->
+        // The administrator sets only the domain. This prepares the instance and turns nothing on.
+        val key = run(domain = "a.invalid") { client ->
             client.auth.login(LoginRequest("ann", password))
             assertFalse(client.sharing.getSharing().friendsLetter)
             val settings = client.federation.getSettings()
             assertEquals("a.invalid" to FederationMode.OFF, settings.domain to settings.mode)
+            assertFalse(client.friends.getFriends().otherInstancesAllowed)
             checkNotNull(settings.key).also { assertFalse(it.backupConfirmed) }.id
         }
         assertTrue(keyFile.exists())
-        // The mode is in the database now.
+        // The mode is in the database now, so the variable changes nothing.
         run(domain = "a.invalid", firstMode = FirstMode.OPEN) { client ->
             client.auth.login(LoginRequest("bob", password))
             assertTrue(client.sharing.getSharing().friendsLetter)

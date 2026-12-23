@@ -214,6 +214,7 @@ class RestoredFriendsTest {
             val known = settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.knownInstances.single()
             assertTrue(known.presence.hasLastError)
             assertEquals(InstanceErrorKind.NO_VALID_SIGNATURE, known.lastError.kind)
+            assertTrue(settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.ownKeyRejected)
             key
         }
         assertEquals(0, command("new-identity", "b.example", "--confirm", old.id))
@@ -224,6 +225,47 @@ class RestoredFriendsTest {
             ann.confirmLock(ann.friendId("kim"), key.id)
             settle()
             assertEquals(1, ann.visit(ann.friendId("kim")).items().size)
+            repeat(3) {
+                clock.advance(1.days)
+                settle()
+            }
+            assertFalse(settings.getInstanceSettings(GetInstanceSettingsRequest {}).settings.ownKeyRejected)
+        }
+    }
+
+    /** The guide says it: a clock far in the future gives a number that a later restore can't pass. A new key counts from the start. */
+    @Test
+    fun aRotationRepairsTheNumberOfAWrongClock() = withA {
+        val ann = person("ann")
+        val kimOwner = libraryOfB.add("kim").also { kim -> kim.setBooks { listOf(FakeBook()) } }
+        endpointOfB = PublicEndpoint(domain("first.b.example"), 443)
+        b { befriend(ann, Person(this, kimOwner), "b.example") }
+        val backup = backUp()
+        b {
+            // One start with a clock in the year 2099.
+            execute("UPDATE instance SET endpoints_version = 4070908800")
+        }
+        clock.advance(2.days)
+        b {
+            clock.advance(1.days)
+            settle()
+        }
+        restore(backup)
+        endpointOfB = PublicEndpoint(domain("second.b.example"), 443)
+        suspend fun endpointOfVisit(): List<String> {
+            ann.visit(ann.friendId("kim"))
+            return network.calls.last { it.request is ReadSharedLibraryRequest }.endpoints
+        }
+        b {
+            repeat(3) {
+                clock.advance(1.days)
+                settle()
+            }
+            assertEquals(listOf("first.b.example:443"), endpointOfVisit())
+            startRotation()
+            clock.advance(1.days)
+            settle()
+            assertEquals(listOf("second.b.example:443"), endpointOfVisit())
         }
     }
 

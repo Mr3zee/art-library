@@ -157,7 +157,15 @@ internal class OwnKeys private constructor(
         requireFile()
         val key = InstanceKey.generate()
         val signature = KeyRotation.sign(domain, current, key.publicKey)
-        file.writeNext(key)
+        val unknownId = file.readAnyNext()?.publicKey?.id ?: "that isn't valid"
+        file.writeNext(key)?.let { copy ->
+            log.warn(
+                "The file {}.next had the key {}, and the database doesn't have it. The file is now {}. When the database is from an old backup, " +
+                    "the friends can know this key, and they reject the new one. Then read \"The second file has an unknown key\" in docs/backup.md. " +
+                    "Otherwise delete the file.",
+                file.path, unknownId, copy,
+            )
+        }
         isUnclear = true
         database.write { StoredKeys.insert(key.publicKey, signature, OwnKeyState.NEXT) }
         next = key
@@ -196,6 +204,7 @@ internal class OwnKeys private constructor(
     private suspend fun useNext(key: InstanceKey) {
         isUnclear = true
         database.write {
+            StoredKeys.endForGood(listOf(current.publicKey))
             InstanceKeyTable.update({ InstanceKeyTable.state eq OwnKeyState.CURRENT }) { it[state] = OwnKeyState.OLD }
             val changed = InstanceKeyTable.update({
                 (InstanceKeyTable.state eq OwnKeyState.NEXT) and (InstanceKeyTable.publicKey eq key.publicKey.toByteArray())
@@ -254,11 +263,11 @@ internal class OwnKeys private constructor(
 
         /** Returns the current key and the next one, or `null` when the database has no key. */
         private suspend fun read(database: ServiceDatabase, file: KeyFile): Pair<InstanceKey, InstanceKey?>? {
-            val stored = database.query { StoredKeys.read() }
+            val (stored, replaced) = database.query { StoredKeys.read() to StoredKeys.readReplaced() }
             val publicKey = stored.current ?: return null
             // The second file has the current key when the service stopped after the change in the database and before the change of the file.
             val current = file.read(publicKey) ?: file.readNext(publicKey)?.also { file.promoteOrLog() }
-                ?: throw InstanceKeyException(problemOf(stored, publicKey, file))
+                ?: throw InstanceKeyException(problemOf(stored, replaced, publicKey, file))
             if (!stored.hasMark) {
                 database.write {
                     InstanceKeyTable.update({ InstanceKeyTable.publicKey eq publicKey.toByteArray() }) { it[state] = OwnKeyState.CURRENT }
@@ -266,28 +275,33 @@ internal class OwnKeys private constructor(
                 log.warn("The database had no current key. The service uses the newest key that signed.")
             }
             val next = stored.next?.let { nextKey ->
-                file.readNext(nextKey) ?: throw InstanceKeyException(
-                    "A rotation waits, and the file ${file.path}.next doesn't have the next key ${nextKey.id}. Other instances can " +
-                        "know this key already. Restore the file from the backup. $LAST_WAY",
-                )
+                file.readNext(nextKey) ?: throw InstanceKeyException(lostNext(nextKey, file))
             }
             val unknown = if (next == null) file.readAnyNext()?.publicKey?.takeIf { it != publicKey } else null
-            if (unknown != null) {
+            if (unknown != null && unknown in replaced) {
+                log.warn("The file {}.next has the key {}, which this instance replaced. Delete the file.", file.path, unknown.id)
+            } else if (unknown != null) {
                 log.warn(
                     "The file {}.next has the key {}, and the database doesn't know it. After the restore of an older database, use the command " +
-                        "\"accept-key\" before the next rotation deletes the file. Otherwise you can delete it.",
+                        "\"accept-key\" before you start a rotation. Otherwise you can delete the file.",
                     file.path, unknown.id,
                 )
             }
             return current to next
         }
 
+        /** The service doesn't start without the next key, because other instances can know it already. */
+        internal fun lostNext(next: InstancePublicKey, file: KeyFile): String =
+            "A rotation waits, and the file ${file.path}.next doesn't have the next key ${next.id}. " +
+                (file.findCopy(next)?.let { "The file $it has this key. Copy it to ${file.path}.next. " } ?: "Restore the file from the backup. ") +
+                "When the key is lost, use the command \"cancel-rotation\" to keep the current key."
+
         /** Why the key [expected] isn't in the files, and the repair. "Restore" in `docs/backup.md` has the same cases. */
-        private fun problemOf(stored: StoredKeys, expected: InstancePublicKey, file: KeyFile): String {
+        private fun problemOf(stored: StoredKeys, replaced: Set<InstancePublicKey>, expected: InstancePublicKey, file: KeyFile): String {
             val expectation = "the database expects the instance key ${expected.id}, which the friends on other instances know"
             val found = file.readAny()?.publicKey
             val next = stored.next
-            return when {
+            val problem = when {
                 // The database has the proof for the next key.
                 next != null && (next == found || file.readNext(next) != null) ->
                     "The current key is lost, and $expectation. The key ${next.id} of the waiting rotation is there. Restore the file " +
@@ -295,12 +309,14 @@ internal class OwnKeys private constructor(
                 found == null ->
                     "The file ${file.path} is missing or has no valid key, and $expectation. Restore the file from the backup, or check " +
                         "FEDERATION_KEY_FILE. $LAST_WAY"
-                stored.isReplaced(found) ->
-                    "The file ${file.path} has the key ${found.id}, which a rotation replaced, and $expectation. Restore a newer file. $LAST_WAY"
+                found in replaced ->
+                    "The file ${file.path} has the key ${found.id}, which this instance replaced, and $expectation. Other instances never " +
+                        "accept a replaced key again. Restore a newer file. $LAST_WAY"
                 else ->
                     "The file ${file.path} has the key ${found.id}, and $expectation. When the database is older than the file, use the " +
                         "command \"accept-key\". Otherwise restore the file that belongs to the database. $LAST_WAY"
             }
+            return problem + file.findCopy(expected)?.let { " The file $it has the key ${expected.id}." }.orEmpty()
         }
 
         private const val LAST_WAY =

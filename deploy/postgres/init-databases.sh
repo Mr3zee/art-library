@@ -10,18 +10,20 @@ run() {
 }
 
 create_database() {
-  if [ "$(run --tuples-only --no-align --command "SELECT count(*) FROM pg_database WHERE datname = '$1'")" = 1 ]; then
-    echo "The database $1 exists already."
-    return
-  fi
-  # A stop between the two statements can leave the role without the database.
+  # A stop between two statements can leave the role without the database, or the database with the default rights.
   if [ "$(run --tuples-only --no-align --command "SELECT count(*) FROM pg_roles WHERE rolname = '$1'")" = 0 ]; then
     run -v name="$1" -v password="$2" <<'SQL'
 CREATE ROLE :"name" LOGIN PASSWORD :'password';
 SQL
   fi
-  run -v name="$1" <<'SQL'
+  if [ "$(run --tuples-only --no-align --command "SELECT count(*) FROM pg_database WHERE datname = '$1'")" = 0 ]; then
+    run -v name="$1" <<'SQL'
 CREATE DATABASE :"name" OWNER :"name";
+SQL
+  else
+    echo "The database $1 exists already."
+  fi
+  run -v name="$1" <<'SQL'
 REVOKE CONNECT ON DATABASE :"name" FROM PUBLIC;
 SQL
 }

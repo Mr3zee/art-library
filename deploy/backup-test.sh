@@ -1,15 +1,92 @@
 #!/bin/sh
-# Checks a backup and a restore. It copies the instance of smoke-test.sh to a second Compose project and removes this project at the end.
-# Usage: backup-test.sh [all-in-one], after a successful smoke-test.sh. The instance needs FEDERATION_DOMAIN.
-# The ports of the second project are RESTORED_GATEWAY_PORT and RESTORED_POSTGRES_PORT.
+# Checks a backup, a restore, the commands for the key, and the upgrade of an instance without friends. See --help.
 set -eu
 
-deploy=$(dirname "$0")
-project=${COMPOSE_PROJECT_NAME:-art-library}
+root=$(cd "$(dirname "$0")/.." && pwd)
+name=$(basename "$root" | tr 'A-Z_.' 'a-z--')
+project=al-$name-backup
+
+usage() {
+  cat <<TEXT
+Usage: deploy/backup-test.sh [--project NAME] [--all-in-one]
+
+Builds the images and starts two new instances on free ports: NAME, and NAME-restored with the backup of the first one. It removes
+their containers, volumes, and images, also after a failure. With separate services, it first makes the instance as an upgrade from
+the version without friends.
+
+  --project NAME  The name of the Compose project. The default for this worktree is $project.
+                  Use a name that starts with "al-", so that tools/compose-remove.sh accepts it.
+  --all-in-one    One container for all services instead of one for each service.
+TEXT
+}
+
+service=gateway keys=federation mode=
+while [ $# -gt 0 ]; do
+  case $1 in
+    --project | -p) project=${2:?"--project needs a name"}; shift 2 ;;
+    --all-in-one) service=all-in-one keys=all-in-one mode=all-in-one; shift ;;
+    --help | -h) usage; exit 0 ;;
+    *) usage >&2; exit 2 ;;
+  esac
+done
 restored=$project-restored
+
+# This script removes both projects at the end, so it never uses one that exists already.
+for name in "$project" "$restored"; do
+  label=label=com.docker.compose.project=$name
+  if [ -n "$(docker ps --all --quiet --filter "$label")$(docker volume ls --quiet --filter "$label")" ]; then
+    echo "The project $name exists already. Remove it with tools/compose-remove.sh, or select another name." >&2
+    exit 1
+  fi
+done
+
+free_port() {
+  node -e 'const s = require("net").createServer(); s.listen(0, "127.0.0.1", () => { console.log(s.address().port); s.close() })'
+}
+# The variables win over deploy/.env. The domain has no address, so the copy never calls a friend of a real instance.
+export FEDERATION_DOMAIN='' FEDERATION_MODE='' FEDERATION_PUBLIC_ENDPOINT='' GATEWAY_PORT POSTGRES_PORT COMPOSE_PROJECT_NAME
+domain=backup-test.invalid
+first_port=$(free_port) first_database_port=$(free_port) second_port=$(free_port) second_database_port=$(free_port)
+
+compose() {
+  docker compose --file "$root/deploy/compose.yaml" "$@"
+}
+# Selects the instance for all later commands.
+use_first() {
+  COMPOSE_PROJECT_NAME=$project GATEWAY_PORT=$first_port POSTGRES_PORT=$first_database_port
+  api=http://127.0.0.1:$GATEWAY_PORT/api/v1
+}
+use_second() {
+  COMPOSE_PROJECT_NAME=$restored GATEWAY_PORT=$second_port POSTGRES_PORT=$second_database_port
+  api=http://127.0.0.1:$GATEWAY_PORT/api/v1
+}
+
 directory=$(mktemp -d)
-cookies=$(mktemp)
-port=${RESTORED_GATEWAY_PORT:-18490}
+cookies=$directory/cookies output=$directory/output
+finish() {
+  code=$?
+  trap - EXIT
+  trap '' INT TERM HUP
+  for select in use_first use_second; do
+    $select
+    if [ $code -ne 0 ]; then compose --profile all-in-one logs --tail 40 >&2 || true; fi
+    compose --profile all-in-one down --volumes --rmi local || code=1
+  done
+  # The backups have a private key and hashes of passwords.
+  for backup in old stopped backup; do
+    for file in catalog.dump library.dump federation.dump covers.tar keys/instance.key keys/instance.key.next; do
+      rm -f "$directory/$backup/$file"
+    done
+    for part in "$directory/$backup/keys" "$directory/$backup"; do [ ! -d "$part" ] || rmdir "$part" || code=1; done
+  done
+  rm -f "$cookies" "$output"
+  rmdir "$directory" || code=1
+  exit $code
+}
+trap finish EXIT
+trap 'exit 130' INT
+trap 'exit 143' TERM
+trap 'exit 129' HUP
 
 expect() {
   if [ "$1" != "$2" ]; then
@@ -17,50 +94,108 @@ expect() {
     exit 1
   fi
 }
-second() {
-  COMPOSE_PROJECT_NAME=$restored GATEWAY_PORT=$port POSTGRES_PORT=${RESTORED_POSTGRES_PORT:-18491} "$@"
+expect_text() {
+  grep -q "$1" "$output" || { echo "The output has no \"$1\":" >&2; cat "$output" >&2; exit 1; }
+}
+# Usage: expect_status STATUS COMMAND...
+expect_status() {
+  expected=$1 status=0
+  shift
+  "$@" > "$output" 2>&1 || status=$?
+  if [ "$status" != "$expected" ]; then cat "$output" >&2; fi
+  expect "$status" "$expected"
 }
 get() {
   curl --fail-with-body --silent --show-error --max-time 20 --cookie "$cookies" --cookie-jar "$cookies" "$@"
 }
+sign_in() {
+  : > "$cookies"
+  get --header 'Content-Type: application/json' --data '{"userName":"smoke","password":"smoke-test-password"}' "$api/auth/login" > /dev/null
+}
 # Prints the ID of the key, the names of the shelves, and the first book.
 state() {
-  : > "$cookies"
-  get --header 'Content-Type: application/json' --data '{"userName":"smoke","password":"smoke-test-password"}' "$1/auth/login" > /dev/null
-  get "$1/admin/federation" | jq --raw-output '.key.id'
-  get "$1/library" | jq --compact-output '[.shelves, .items]'
+  sign_in
+  get "$api/admin/federation" | jq --raw-output '.key.id'
+  get "$api/library" | jq --compact-output '[.shelves, .items]'
 }
-# `down` finds the container of the profile only with its name.
-trap 'rm -f "$cookies"; second docker compose --profile all-in-one --file "$deploy/compose.yaml" down --rmi local --volumes' EXIT
+key_command() {
+  compose run --rm --no-deps -T "$keys" "$@"
+}
+backup() {
+  # `mode` is empty for separate services.
+  "$root/deploy/backup.sh" "$1" ${mode:+"$mode"}
+}
+is_running() {
+  [ -n "$(compose ps --quiet --status running "$service")" ]
+}
 
-COMPOSE_PROJECT_NAME=$project "$deploy/backup.sh" "$directory/backup" "$@"
-[ -s "$directory/backup/keys/instance.key" ] || { echo 'The backup has no key. Set FEDERATION_DOMAIN.' >&2; exit 1; }
-docker compose --project-name "$project" --file "$deploy/compose.yaml" up --detach --wait --no-build "$@"
-before=$(state "http://127.0.0.1:${GATEWAY_PORT:-8480}/api/v1")
+echo "Projects $project and $restored, gateways on the ports $first_port and $second_port"
+use_first
 
-second docker compose --file "$deploy/compose.yaml" build --quiet "$@"
-second "$deploy/restore.sh" "$directory/backup" "$@"
-if second "$deploy/restore.sh" "$directory/backup" "$@" 2> /dev/null; then
-  echo 'A second restore replaced data.' >&2
-  exit 1
+if [ -z "$mode" ]; then
+  echo 'An instance of the version without friends: no image and no database for federation.'
+  compose up --build --detach --wait --wait-timeout 180 --no-deps postgres catalog library gateway
+  compose exec -T postgres psql --quiet --username postgres --command 'DROP DATABASE federation' --command 'DROP ROLE federation'
+  expect_status 0 backup "$directory/old"
+  expect_text 'The backup is complete'
+  is_running || { echo 'The backup did not start the services again.' >&2; exit 1; }
+
+  echo 'The upgrade script runs two times.'
+  for _ in 1 2; do compose exec -T postgres sh /docker-entrypoint-initdb.d/init-databases.sh; done
+  rights=$(compose exec -T postgres psql --username postgres --tuples-only --no-align \
+    --command "SELECT has_database_privilege('library', 'federation', 'CONNECT')")
+  expect "$rights" f
 fi
-second docker compose --file "$deploy/compose.yaml" up --detach --wait "$@"
-expect "$(state "http://127.0.0.1:$port/api/v1")" "$before"
+
+echo 'A new domain prepares the instance and turns nothing on.'
+FEDERATION_DOMAIN=$domain
+compose up --build --detach --wait --wait-timeout 180 "$service"
+"$root/deploy/smoke-test.sh" "http://127.0.0.1:$GATEWAY_PORT"
+sign_in
+expect "$(get "$api/admin/federation" | jq --raw-output '.domain + " " + .mode')" "$domain OFF"
+status=$(curl --silent --max-time 20 --output /dev/null --write-out '%{http_code}' "http://127.0.0.1:$GATEWAY_PORT/.well-known/art-library")
+expect "$status" 404
+
+echo 'A stopped backup starts the services again.'
+# Not with the function: the signal would only reach its shell.
+"$root/deploy/backup.sh" "$directory/stopped" ${mode:+"$mode"} > "$output" 2>&1 &
+running=$!
+tries=0
+while is_running; do
+  tries=$((tries + 1))
+  [ $tries -lt 300 ] || { echo 'The backup did not stop the services.' >&2; exit 1; }
+done
+kill -TERM $running
+status=0
+wait $running || status=$?
+expect "$status" 143
+expect_text 'NOT complete'
+is_running || { echo 'The stopped backup did not start the services again.' >&2; exit 1; }
+
+expect_status 0 backup "$directory/backup"
+expect_text 'The backup is complete'
+[ -s "$directory/backup/keys/instance.key" ] || { echo 'The backup has no key.' >&2; exit 1; }
+compose up --detach --wait --no-build "$service"
+before=$(state)
+
+use_second
+compose build --quiet "$service" "$keys"
+"$root/deploy/restore.sh" "$directory/backup" ${mode:+"$mode"}
+expect_status 1 "$root/deploy/restore.sh" "$directory/backup" ${mode:+"$mode"}
+expect_text 'has data already'
+compose up --build --detach --wait --wait-timeout 180 "$service"
+expect "$(state)" "$before"
 
 # A command that needs a stopped service refuses. Without the confirmation, it changes nothing.
-domain=$(get "http://127.0.0.1:$port/api/v1/admin/federation" | jq --raw-output .domain)
-service=${1:-federation}
-status=0
-second docker compose --file "$deploy/compose.yaml" run --rm --no-deps -T "$service" new-identity "$domain" > /dev/null || status=$?
-expect "$status" 1
-second docker compose --file "$deploy/compose.yaml" stop "$service"
-second docker compose --file "$deploy/compose.yaml" run --rm --no-deps -T "$service" new-identity "$domain" > /dev/null || status=$?
-expect "$status" 2
+expect_status 1 key_command new-identity "$domain"
+compose stop "$keys"
+expect_status 2 key_command new-identity "$domain"
 key=$(echo "$before" | head -n 1)
-second docker compose --file "$deploy/compose.yaml" run --rm --no-deps -T "$service" new-identity "$domain" --confirm "$key"
-second docker compose --file "$deploy/compose.yaml" up --detach --wait "$@"
-new=$(state "http://127.0.0.1:$port/api/v1")
+key_command new-identity "$domain" --confirm "$key"
+compose up --detach --wait "$service"
+# The gateway doesn't wait for federation.
+compose up --detach --wait "$keys"
+new=$(state)
 [ "$(echo "$new" | head -n 1)" != "$key" ] || { echo 'The key is still the old one.' >&2; exit 1; }
 expect "$(echo "$new" | tail -n 1)" "$(echo "$before" | tail -n 1)"
-rm -f "$directory/backup/keys/instance.key"
 echo 'The backup and the restore work.'

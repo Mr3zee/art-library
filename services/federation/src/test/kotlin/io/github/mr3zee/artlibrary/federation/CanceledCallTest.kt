@@ -12,6 +12,7 @@ import io.github.mr3zee.artlibrary.federation.friends.LocalAccount
 import io.github.mr3zee.artlibrary.federation.friends.OtherInstances
 import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.github.mr3zee.artlibrary.federation.instance.Instance
+import io.github.mr3zee.artlibrary.federation.instance.InstanceKeyException
 import io.github.mr3zee.artlibrary.federation.instance.InstanceState
 import io.github.mr3zee.artlibrary.federation.instance.KeyFile
 import io.github.mr3zee.artlibrary.federation.instance.KeyRepair
@@ -30,6 +31,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.CoroutineDispatcher
@@ -199,9 +201,31 @@ class CanceledCallTest {
             execute("DROP TRIGGER fail ON instance_key")
             // The rows are complete, and the next key is in its copy. The same command works again.
             assertEquals(2, count("instance_key"))
+            val next = assertFailsWith<InstanceKeyException> { keys() }.message.orEmpty()
+            assertTrue("instance.key.next.replaced-1 has this key" in next, next)
             assertTrue(checkNotNull(steps.run { repair.newIdentity(old) }) is KeyRepair.Result.Done)
             assertTrue(assertUsable(keys(), 0).first != old)
         }
+    }
+
+    @Test
+    fun cancelRotation() {
+        val canceled = forEachStep { step ->
+            val before = keys()
+            val old = before.current.publicKey.id
+            checkNotNull(steps.run { before.startRotation(old) })
+            val next = checkNotNull(assertUsable(before, step).second)
+            // The file of the next key is lost.
+            file.promoteNext()
+            file.writeNext(before.current)
+            file.promoteNext()
+            suspend fun cancel() = repair.cancelRotation(next) { DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) }
+            val isDone = steps.run(step) { cancel() } != null
+            if (count("instance_key") == 2) checkNotNull(steps.run { cancel() })
+            assertEquals(old to null, assertUsable(keys(), step))
+            isDone
+        }
+        assertTrue(canceled >= 2, "$canceled")
     }
 
     /** The key is in the first file, or only in the second one. */
@@ -214,7 +238,7 @@ class CanceledCallTest {
                 file.writeNext(key)
                 if (!isNext) file.promoteNext()
                 val id = key.publicKey.id
-                suspend fun accept() = repair.acceptKey(id) { DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) }
+                suspend fun accept() = repair.acceptKey(endpoint.host, id) { DocumentLoad.Failed(DocumentLoad.Problem.CONNECTION) }
                 val isDone = steps.run(step) { accept() } != null
                 checkNotNull(steps.run { accept() })
                 assertEquals(id to null, assertUsable(keys(), step))

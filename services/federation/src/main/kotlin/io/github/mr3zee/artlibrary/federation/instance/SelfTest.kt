@@ -110,11 +110,12 @@ internal class SelfTest(
         }
 
         private suspend fun document(): CheckResult {
-            if (mode() == FederationMode.OFF) return CheckResult(Outcome.NOT_CHECKED, Reason.MODE_OFF)
+            val isOff = mode() == FederationMode.OFF
             return when (val load = probes.document()) {
                 is DocumentLoad.Loaded -> keys.problemOf(load.document)?.let { CheckResult(Outcome.FAILED, it) } ?: CheckResult(Outcome.OK)
                 is DocumentLoad.Failed -> when (load.problem) {
-                    DocumentLoad.Problem.STATUS -> CheckResult(Outcome.FAILED, Reason.HTTP_STATUS)
+                    // In the mode OFF, the gateway answers 404. The connection and the certificate work, and nobody can check the content yet.
+                    DocumentLoad.Problem.STATUS -> if (isOff) CheckResult(Outcome.NOT_CHECKED, Reason.MODE_OFF) else CheckResult(Outcome.FAILED, Reason.HTTP_STATUS)
                     DocumentLoad.Problem.CONTENT -> CheckResult(Outcome.FAILED, Reason.DOCUMENT_NOT_VALID)
                     DocumentLoad.Problem.TIMEOUT -> CheckResult(Outcome.NOT_CHECKED, Reason.TIMEOUT)
                     // The loader has one problem for the connection and for TLS.

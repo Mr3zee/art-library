@@ -219,7 +219,7 @@ object KeyRotation {
     fun sign(domain: FederationDomain, oldKey: SigningKey, newKey: InstancePublicKey): ByteArray =
         oldKey.sign(text(domain, oldKey.publicKey, newKey))
 
-    internal fun isSigned(
+    fun isSigned(
         domain: FederationDomain,
         oldKey: InstancePublicKey,
         newKey: InstancePublicKey,

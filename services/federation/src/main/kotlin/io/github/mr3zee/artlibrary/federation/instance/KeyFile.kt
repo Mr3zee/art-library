@@ -15,6 +15,7 @@ import java.nio.file.attribute.FileAttribute
 import java.nio.file.attribute.PosixFilePermissions
 import kotlin.io.path.absolute
 import kotlin.io.path.exists
+import kotlin.io.path.listDirectoryEntries
 
 /** The key of the instance isn't usable. The all-in-one launcher starts the other services without `federation`. */
 class InstanceKeyException(message: String, cause: Throwable? = null) : StartupException(message, cause)
@@ -49,19 +50,27 @@ internal class KeyFile(path: Path) {
         }
     }
 
-    /**
-     * Copies the files to new names in the same directory, so a repair destroys no key. Returns the new files.
-     *
-     * @param withNext `false` when the next key becomes the current one, so that its file isn't lost
-     */
-    fun keepCopies(withNext: Boolean): List<Path> = listOfNotNull(path, next.takeIf { withNext }).mapNotNull { file ->
-        bytes(file)?.let { content ->
-            access("write") {
-                val copy = generateSequence(1) { it + 1 }.map { file.resolveSibling("${file.fileName}.replaced-$it") }.first { !it.exists() }
-                create(copy, content)
-                copy
-            }
-        }
+    /** `name.replaced-1`, `name.replaced-2`, and so on. The first name without a file is the last one. */
+    private fun copyNames(file: Path): Sequence<Path> = generateSequence(1) { it + 1 }.map { file.resolveSibling("${file.fileName}.replaced-$it") }
+
+    /** The administrator can delete some of the copies, so the numbers can have gaps. */
+    private fun copies(): List<Path> = access("read") {
+        if (path.parent.exists()) path.parent.listDirectoryEntries("${path.fileName}*.replaced-*").sorted() else emptyList()
+    }
+
+    /** Finds the copy that a repair or a rotation made of the file with [publicKey]. */
+    fun findCopy(publicKey: InstancePublicKey): Path? = copies().find { read(it, publicKey) != null }
+
+    /** Copies the first file to a new name in the same directory, so a repair destroys no key. Returns the copy, also when it exists already. */
+    fun keepCopy(): Path? = bytes(path)?.let { content ->
+        copies().find { content.contentEquals(bytes(it)) } ?: access("write") { copyNames(path).first { !it.exists() }.also { create(it, content) } }
+    }
+
+    /** Moves the second file to a new name. It can have the only copy of a key that other instances know. Returns `null` without a file. */
+    private fun moveNextAside(): Path? {
+        if (!next.exists()) return null
+        // Without REPLACE_EXISTING, the move never destroys another file.
+        return copyNames(next).first { !it.exists() }.also { Files.move(next, it) }
     }
 
     /**
@@ -79,10 +88,10 @@ internal class KeyFile(path: Path) {
         files.map { (file, key) -> file.also { create(it, key.toPkcs8()) } }
     }
 
-    fun writeNext(key: InstanceKey) = access("write") {
+    /** Returns the new name of the file that was there before. */
+    fun writeNext(key: InstanceKey): Path? = access("write") {
         Files.createDirectories(path.parent)
-        Files.deleteIfExists(next)
-        create(next, key.toPkcs8())
+        moveNextAside().also { create(next, key.toPkcs8()) }
     }
 
     private fun create(file: Path, bytes: ByteArray) {

@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.client.suite.assertError
 import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.federation.TestInternet
+import io.github.mr3zee.artlibrary.federation.instance.FederationMode
 import io.opentelemetry.api.OpenTelemetry
 import java.awt.Color
 import java.nio.file.Files
@@ -44,7 +45,7 @@ class TwoInstancesTest {
         val stack: RealStack = RealStack(
             configureFederation = { config ->
                 config.copy(
-                    domain = domain, publicEndpoint = site.endpoint, externalPort = 0,
+                    domain = domain, firstMode = FederationMode.OPEN, publicEndpoint = site.endpoint, externalPort = 0,
                     keyFile = Files.createTempDirectory("federation-key").resolve("instance.key"),
                 )
             },

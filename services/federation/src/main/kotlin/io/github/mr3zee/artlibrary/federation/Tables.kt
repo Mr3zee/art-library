@@ -37,6 +37,11 @@ internal object InstanceKeyTable : Table("instance_key") {
     val isSaved = bool("is_saved").databaseGenerated()
 }
 
+/** The own keys that ended for good, also after `new-identity` and `accept-key`. */
+internal object ReplacedKeyTable : Table("replaced_key") {
+    val publicKey = binary("public_key")
+}
+
 internal object PeerTable : Table("peer") {
     val domain = text("domain")
     val pinnedKey = binary("pinned_key").nullable()

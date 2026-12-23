@@ -17,6 +17,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import org.jetbrains.exposed.v1.jdbc.exists
 import org.jetbrains.exposed.v1.jdbc.selectAll
 
 private const val DONE = 0
@@ -31,12 +32,14 @@ private const val USAGE = """Commands for the instance key. Without a command, t
       Makes a new key when the old one is lost. Each friend on another instance must confirm it.
   accept-key <domain> [--confirm <ID of the key in the file>]
       Stores the key of the key file in a database that is older than the file.
+  cancel-rotation <domain> [--confirm <ID of the next key>]
+      Keeps the current key when the next key of a waiting rotation is lost.
 
-Stop the service before new-identity and accept-key. docs/backup.md has the complete steps."""
+Stop the service before each command except backup-keys. docs/backup.md has the complete steps."""
 
 /**
  * Runs a command for the instance key. It returns the exit code of the process: 0 after a success, 1 after a failure, and 2 when it changed
- * nothing because the confirmation or an argument is missing.
+ * nothing because the confirmation or an argument is missing. After 0, the service starts.
  *
  * @param args the arguments of the process
  * @param config reads the configuration of the service
@@ -69,6 +72,7 @@ private sealed interface KeyCommand {
     class Backup(val directory: Path) : KeyCommand
     class NewIdentity(val domain: String, val confirmedKeyId: String?) : KeyCommand
     class AcceptKey(val domain: String, val confirmedKeyId: String?) : KeyCommand
+    class CancelRotation(val domain: String, val confirmedKeyId: String?) : KeyCommand
 }
 
 private fun parseCommand(args: List<String>): KeyCommand? {
@@ -83,6 +87,7 @@ private fun parseCommand(args: List<String>): KeyCommand? {
         "backup-keys" -> KeyCommand.Backup(Path.of(target))
         "new-identity" -> KeyCommand.NewIdentity(target, confirmed)
         "accept-key" -> KeyCommand.AcceptKey(target, confirmed)
+        "cancel-rotation" -> KeyCommand.CancelRotation(target, confirmed)
         else -> null
     }
 }
@@ -93,7 +98,7 @@ private class KeyCommands(
     private val network: (FederationConfig, FederationDomain) -> InstanceNetwork,
 ) {
     suspend fun run(command: KeyCommand): Int = when (command) {
-        is KeyCommand.Backup -> repair { backUp(command.directory) }.let { (key, files) ->
+        is KeyCommand.Backup -> backUp(command.directory).let { (key, files) ->
             print("The key ${key.id} is saved in ${files.joinToString(" and ")}. Everybody with these files can act as this instance.")
             print("Save the databases and the covers too. Then confirm the backup in the settings of the administrator.")
             DONE
@@ -101,16 +106,25 @@ private class KeyCommands(
         is KeyCommand.NewIdentity -> {
             val domain = checkDomain(command.domain)
             show(domain, repair(domain) { newIdentity(command.confirmedKeyId) }, "new-identity", command.confirmedKeyId) {
-                "This gives $domain a new identity. The key $it ends for good. All friendships with other instances pause until each friend " +
+                "This gives $domain a new identity. The key $it ends for good, also when you find its file later. All friendships with other instances pause until each friend " +
                     "confirms the new key. The friends see the question after about 6 hours. Friends on this instance notice nothing."
             }
         }
         is KeyCommand.AcceptKey -> {
             val domain = checkDomain(command.domain)
-            val result = repair(domain) { acceptKey(command.confirmedKeyId) { network(config, domain).loadOwnDocument(domain) } }
+            val result = repair(domain) { acceptKey(domain, command.confirmedKeyId) { network(config, domain).loadOwnDocument(domain) } }
             show(domain, result, "accept-key", command.confirmedKeyId) {
-                "The database of $domain doesn't know the key $it of the file. Accept it only when this instance used it before. Friends who " +
-                    "know this key notice nothing. The other friends must confirm it."
+                "Nothing proves that the key $it of the file belongs to $domain. Accept it only when you know that this instance used it before. " +
+                    "Friends on other instances who know this key notice nothing. For all others, the friendship pauses, and each of them decides " +
+                    "if they trust the key. The key of the database ends for good."
+            }
+        }
+        is KeyCommand.CancelRotation -> {
+            val domain = checkDomain(command.domain)
+            val result = repair(domain) { cancelRotation(command.confirmedKeyId) { network(config, domain).loadOwnDocument(domain) } }
+            show(domain, result, "cancel-rotation", command.confirmedKeyId) {
+                "This ends the rotation to the key $it, and $domain keeps its current key. Did a static web server ever have the document with " +
+                    "the key $it? Then other instances can know this key and reject the current one for good, and only \"new-identity\" helps."
             }
         }
     }
@@ -144,12 +158,18 @@ private class KeyCommands(
         return domainOf(own)
     }
 
-    private suspend fun <T> repair(domain: FederationDomain? = null, action: suspend KeyRepair.() -> T): T {
+    /** The service can run, also in an older version, so this command never changes the database. */
+    private suspend fun backUp(directory: Path) = ServiceDatabase.openWithoutMigration("federation", config.grpc.database).use { database ->
+        if (!database.query { InstanceKeyTable.exists() }) throw StartupException("The database has no table for an instance key, so there is nothing to save.")
+        KeyRepair(database, KeyFile(config.keyFile)).backUp(directory)
+    }
+
+    private suspend fun <T> repair(domain: FederationDomain, action: suspend KeyRepair.() -> T): T {
         // The service has the keys in memory, and it doesn't see a change of the database.
-        if (domain != null) requireStoppedService(config.grpc.database)
+        requireStoppedService(config.grpc.database)
         return ServiceDatabase.open("federation", config.grpc.database).use { database ->
             val stored = database.query { InstanceTable.selectAll().singleOrNull()?.get(InstanceTable.domain) }
-            if (domain != null && stored != null && stored != domain.toString()) {
+            if (stored != null && stored != domain.toString()) {
                 throw StartupException("The database belongs to the domain $stored, and FEDERATION_DOMAIN is $domain.")
             }
             KeyRepair(database, KeyFile(config.keyFile)).action()
