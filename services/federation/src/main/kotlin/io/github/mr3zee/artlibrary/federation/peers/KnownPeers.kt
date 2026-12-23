@@ -74,6 +74,9 @@ internal class KnownPeers(
             if (keys != null) {
                 if (peer.keys == null) PeerStore.setFirstKey(domain, keys.pin.key)
                 if (update.replaced.isNotEmpty()) PeerStore.replaceKeys(domain, update.replaced, keys.current)
+                if (keys.offered?.key != peer.keys?.offered?.key || keys.pin.key != peer.keys?.pin?.key) {
+                    PeerStore.endInvalidRequests(domain, keys, now)
+                }
                 acceptUnusedOffer(update.peer, now)
                 if (keys.offered != null && peer.keys?.offered?.key != keys.offered.key) {
                     log.warn("The instance {} has the new key {} without a proof. Its friendships pause.", domain, keys.offered.key.id)

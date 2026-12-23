@@ -328,7 +328,7 @@ class RemoteFriendsTest {
         network.offline += "b.example"
         ann.cancelTo("kim")
         val delays = List(12) {
-            settle()
+            network.settle()
             val next = a.select("SELECT next_try_at FROM outbox") { it.getTimestamp(1).toInstant().epochSecond }.single()
             val delay = (next - clock.now().epochSeconds).seconds
             clock.advance(6.hours + 75.minutes)

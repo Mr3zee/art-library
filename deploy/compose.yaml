@@ -71,9 +71,16 @@ services:
     environment:
       FEDERATION_DB_URL: jdbc:postgresql://postgres:5432/federation
       FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-federation}
+      FEDERATION_DOMAIN: ${FEDERATION_DOMAIN:-}
+      FEDERATION_MODE: ${FEDERATION_MODE:-}
+      FEDERATION_PUBLIC_ENDPOINT: ${FEDERATION_PUBLIC_ENDPOINT:-}
+      FEDERATION_TRUSTED_PROXIES: ${FEDERATION_TRUSTED_PROXIES:-}
+      FEDERATION_SOURCE_LIMITS: ${FEDERATION_SOURCE_LIMITS:-}
       CATALOG_ADDRESS: catalog:8481
       LIBRARY_ADDRESS: library:8482
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    volumes:
+      - federation-key:/data/federation
     depends_on:
       postgres:
         condition: service_healthy
@@ -120,10 +127,16 @@ services:
       REGISTRATION_MODE: ${REGISTRATION_MODE:-}
       FEDERATION_DB_URL: jdbc:postgresql://postgres:5432/federation
       FEDERATION_DB_PASSWORD: ${FEDERATION_DB_PASSWORD:-federation}
+      FEDERATION_DOMAIN: ${FEDERATION_DOMAIN:-}
+      FEDERATION_MODE: ${FEDERATION_MODE:-}
+      FEDERATION_PUBLIC_ENDPOINT: ${FEDERATION_PUBLIC_ENDPOINT:-}
+      FEDERATION_TRUSTED_PROXIES: ${FEDERATION_TRUSTED_PROXIES:-}
+      FEDERATION_SOURCE_LIMITS: ${FEDERATION_SOURCE_LIMITS:-}
       GATEWAY_PUBLIC_URL: ${GATEWAY_PUBLIC_URL:-}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
     volumes:
       - catalog-covers:/data/covers
+      - federation-key:/data/federation
     ports:
       - "127.0.0.1:${GATEWAY_PORT:-8480}:8480"
     depends_on:
@@ -143,3 +156,5 @@ services:
 volumes:
   postgres-data:
   catalog-covers:
+  # The private key of the instance. Without it, the friends on other instances must confirm a new key.
+  federation-key:

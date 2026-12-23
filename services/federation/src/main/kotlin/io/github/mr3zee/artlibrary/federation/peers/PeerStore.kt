@@ -21,6 +21,7 @@ import org.jetbrains.exposed.v1.core.inList
 import org.jetbrains.exposed.v1.core.isNull
 import org.jetbrains.exposed.v1.core.neq
 import org.jetbrains.exposed.v1.core.notExists
+import org.jetbrains.exposed.v1.core.notInList
 import org.jetbrains.exposed.v1.core.or
 import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
@@ -98,6 +99,25 @@ internal object PeerStore {
         FriendshipTable.update({
             (FriendshipTable.friendDomain eq domain.toString()) and (FriendshipTable.friendKey inList old.map { it.toByteArray() })
         }) { it[friendKey] = new.toByteArray() }
+    }
+
+    /**
+     * Ends the requests next to a live record that have a key which isn't valid any more. The user can't accept them: the acceptance would
+     * end the record next to them.
+     */
+    fun endInvalidRequests(domain: FederationDomain, keys: PeerKeys, now: Instant) {
+        val valid = listOfNotNull(keys.pin.key, keys.offered?.key).map { it.toByteArray() }
+        FriendshipTable.update({
+            (FriendshipTable.friendDomain eq domain.toString()) and (FriendshipTable.isWaiting eq true) and
+                (FriendshipTable.friendKey notInList valid)
+        }) {
+            it[state] = FriendshipState.ENDED
+            it[isWaiting] = false
+            it[isCanceled] = false
+            it[displayName] = null
+            it[expiresAt] = null
+            it[endedAt] = now.toSql()
+        }
     }
 
     fun hasLiveRecord(domain: FederationDomain, key: InstancePublicKey, now: Instant): Boolean = FriendshipTable.selectAll().where {

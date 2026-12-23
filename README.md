@@ -123,8 +123,15 @@ The services read environment variables:
 | `CATALOG_DB_PASSWORD` | None, required | catalog, all-in-one |
 | `LIBRARY_DB_PASSWORD` | None, required | library, all-in-one |
 | `FEDERATION_DB_PASSWORD` | None, required | federation, all-in-one |
-| `FEDERATION_DOMAIN`: the domain of this instance. Don't set it: contact with other instances isn't ready, and the database keeps the first value. | None, federation is off | federation, all-in-one |
+| `FEDERATION_DOMAIN`: the domain of this instance. Don't set it on a public server before the security reviews are complete. The database keeps the first value. | None, federation is off | federation, all-in-one |
 | `FEDERATION_MODE`: `open`, `allowlist`, or `off`. Only for the first start with a domain. | `open` | federation, all-in-one |
+| `FEDERATION_KEY_FILE`: the private key of the instance. The first start with a domain creates it. Save it with each backup: without it, `federation` doesn't start. | `./data/federation/instance.key` | federation, all-in-one |
+| `FEDERATION_PUBLIC_ENDPOINT`: the host and the port that other instances call, `443` or from 1024 to 65535 | `<FEDERATION_DOMAIN>:443` | federation, all-in-one |
+| `FEDERATION_EXTERNAL_HOST`, `FEDERATION_EXTERNAL_PORT`: the address to listen on for other instances, behind a reverse proxy with TLS. The port is open only with a domain. | `127.0.0.1`, `8484` | federation, all-in-one |
+| `FEDERATION_TRUSTED_PROXIES`: the addresses of the reverse proxy, separated by commas. Don't add a complete container network. | None | federation, all-in-one |
+| `FEDERATION_SOURCE_LIMITS`: `on` or `off`. Set `off` only for a tunnel that hides the addresses of the callers. | `on` | federation, all-in-one |
+| `FEDERATION_ALLOW_PRIVATE_ADDRESSES`: `true` or `false`. For tests and private networks. | `false` | federation, all-in-one |
+| `FEDERATION_CA_FILE`: a PEM file with more certificate authorities, for tests and private networks | None | federation, all-in-one |
 | `CATALOG_COVER_DIR` | `./data/covers` | catalog, all-in-one |
 | `CATALOG_USER_AGENT` | `ArtLibrary/<version>` | catalog, all-in-one |
 | `CATALOG_GOOGLE_BOOKS_API_KEY` | None, no Google Books | catalog, all-in-one |

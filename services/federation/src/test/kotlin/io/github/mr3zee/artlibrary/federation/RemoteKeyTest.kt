@@ -193,6 +193,22 @@ class RemoteKeyTest {
         assertEquals(FriendCondition.OPEN, bob.friend().condition)
     }
 
+    /** The acceptance of this letter would end the real friendship. */
+    @Test
+    fun returnOfTheRealKeyRemovesTheLettersOfTheOtherOne() = twoInstances {
+        befriend()
+        takeOver("b.example", newKey)
+        finishRecheck()
+        assertNull(Stranger(a, "b.example", newKey).request("ann", from = "kim"))
+        a.contact.messages.handleInbox()
+        assertEquals(LetterKind.ASKS_AGAIN, ann.view().letters.single().kind)
+        giveBack("b.example")
+        clock.advance(24.hours)
+        settle()
+        assertEquals(emptyList(), ann.view().letters)
+        assertEquals(FriendCondition.OPEN, ann.friend().condition)
+    }
+
     /** The finding R1: all users accepted the key of an attacker. */
     @Test
     fun realKeyComesBackAfterEachUserAcceptedAnotherOne() = twoInstances {

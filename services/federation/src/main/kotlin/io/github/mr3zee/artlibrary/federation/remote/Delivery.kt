@@ -35,12 +35,13 @@ import kotlin.time.Instant
 import kotlin.time.toJavaInstant
 import kotlin.uuid.Uuid
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.io.bytestring.ByteString
 import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.GrpcStatusException
 import org.slf4j.LoggerFactory
 
 /** The name in `GetCapabilitiesResponse.features`: the instance understands the proof of an invite. */
@@ -77,8 +78,10 @@ internal class Delivery(
             launch {
                 try {
                     places.withPermit { work(peer.domain) }
-                } catch (e: GrpcStatusException) {
-                    log.warn("The messages to {} wait, because a service of this instance isn't available", peer.domain, e)
+                } catch (e: Exception) {
+                    // The timeout of a call is also a CancellationException. One domain must not stop the other ones.
+                    currentCoroutineContext().ensureActive()
+                    log.warn("The messages to {} wait, because this instance can't send them now", peer.domain, e)
                 } finally {
                     busy.remove(peer.domain)
                 }

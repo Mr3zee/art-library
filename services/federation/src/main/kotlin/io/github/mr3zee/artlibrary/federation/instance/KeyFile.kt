@@ -53,6 +53,8 @@ internal class KeyFile(path: Path) {
             while (content.hasRemaining()) channel.write(content)
             channel.force(true)
         }
+        // The name of the new file must survive a power failure too, because the database gets the public key next.
+        if (isPosix) FileChannel.open(path.parent, StandardOpenOption.READ).use { it.force(true) }
     }
 
     /** Replaces the key with the next one. */

@@ -39,8 +39,9 @@ RUN pnpm build
 
 FROM eclipse-temurin:21-jre AS runtime
 RUN useradd --system --no-create-home app \
-    # A new volume on this directory gets its owner.
-    && install --directory --owner=app /data/covers
+    # A new volume on one of these directories gets its owner.
+    && install --directory --owner=app /data/covers \
+    && install --directory --owner=app --mode=0700 /data/federation
 USER app
 ENV JAVA_OPTS="-XX:MaxRAMPercentage=75"
 
@@ -63,8 +64,10 @@ ENTRYPOINT ["/app/bin/library"]
 
 FROM grpc-runtime AS federation
 ENV FEDERATION_GRPC_HOST=0.0.0.0
+ENV FEDERATION_EXTERNAL_HOST=0.0.0.0
+ENV FEDERATION_KEY_FILE=/data/federation/instance.key
 COPY --from=build /src/services/federation/build/install/federation /app
-EXPOSE 8483
+EXPOSE 8483 8484
 ENTRYPOINT ["/app/bin/federation"]
 
 FROM runtime AS gateway
@@ -78,8 +81,10 @@ ENTRYPOINT ["/app/bin/gateway"]
 FROM runtime AS all-in-one
 ENV GATEWAY_HTTP_HOST=0.0.0.0
 ENV CATALOG_COVER_DIR=/data/covers
+ENV FEDERATION_EXTERNAL_HOST=0.0.0.0
+ENV FEDERATION_KEY_FILE=/data/federation/instance.key
 ENV GATEWAY_WEB_DIR=/web
 COPY --from=build /src/services/all-in-one/build/install/all-in-one /app
 COPY --from=web /src/web/dist /web
-EXPOSE 8480
+EXPOSE 8480 8484
 ENTRYPOINT ["/app/bin/all-in-one"]

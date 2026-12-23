@@ -69,9 +69,10 @@ internal object FriendStore {
         .map { it.toFriendship() }
         .groupBy { it.friend }.values.map { it.toRecords() }
 
-    /** The numbers of the common order of records and letters. */
+    /** The numbers of the live records in the common order of records and letters. */
     fun sequences(accountId: Uuid): Map<Uuid, Long> =
-        FriendshipTable.select(FriendshipTable.id, FriendshipTable.sequence).where { FriendshipTable.accountId eq accountId }
+        FriendshipTable.select(FriendshipTable.id, FriendshipTable.sequence)
+            .where { (FriendshipTable.accountId eq accountId) and (FriendshipTable.state neq FriendshipState.ENDED) }
             .associate { it[FriendshipTable.id] to it[FriendshipTable.sequence] }
 
     /** Returns the letters about used invites with their number in the common order. */

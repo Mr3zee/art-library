@@ -1,7 +1,7 @@
 # Friends and federation
 
-This document is the design of milestone 2. The stakeholder approved it (P-055). The contracts, the in-memory client, and the
-signed transport in `services/common` exist, and no service uses them yet. The IDs in parentheses point to the
+This document is the design of milestone 2. The stakeholder approved it (P-055). [Notes for
+implementation](#notes-for-implementation) says which parts the services have. The IDs in parentheses point to the
 [decision log](DECISIONS.md). The product decisions for this design are P-009, P-010, P-012, and P-042 to P-055.
 
 | Contract | Between |
@@ -1724,27 +1724,32 @@ Other facts:
   in the list, the last label is the suffix.
 - The log has at most 10 entries in 1 minute for the errors that a stranger can cause.
 
-Checklist for F8:
+Checklist for F8, with the test for each item:
 
-- [ ] Store the pin with `PinnedKey`: the key and its older keys. Change it only with `replaceWith`. An older key needs a proof:
+- [x] Store the pin with `PinnedKey`: the key and its older keys. Change it only with `replaceWith`. An older key needs a proof:
   it is in `provenOlderKeys`, or it was the pin before a `PROVEN` change. After an `UNPROVEN` change, the replaced pin isn't
   an older key. The new key can belong to an attacker, and the return of the real key must start the recheck.
-- [ ] A document alone never changes a pin. Only `NONE` and `PROVEN` apply at once. `UNPROVEN` needs the loads after 1, 3,
-  and 6 hours with the same key each time.
-- [ ] `Peers` answers from memory. Load the data before the port opens.
-- [ ] The new key of a recheck is valid only for `GetCapabilities` and new requests. Compare `caller.key` with the key of the
-  friendship for all other calls.
-- [ ] Find the own addresses with `OwnAddresses.lookUp` for the own domain and the own endpoint, at the start and then again
+  `theRealKeyCanComeBackAfterAnAcceptedOne`, `realKeyComesBackAfterEachUserAcceptedAnotherOne`
+- [x] A document alone never changes a pin. Only `NONE` and `PROVEN` apply at once. `UNPROVEN` needs the loads after 1, 3,
+  and 6 hours with the same key each time. `aNewKeyNeedsSixHours`, `lateRechecksKeepTheirDistance`, `anotherNewKeyStartsAgain`
+- [x] `Peers` answers from memory. Load the data before the port opens. `outboxAndInboxSurviveARestart`
+- [x] The new key of a recheck is valid only for `GetCapabilities` and new requests. Compare `caller.key` with the key of the
+  friendship for all other calls. `aNewKeyPausesAndGivesNoPower`
+- [x] Find the own addresses with `OwnAddresses.lookUp` for the own domain and the own endpoint, at the start and then again
   from time to time. It allows a private address, because the own network can have split DNS. Keep the last `Known` value when
-  a later lookup fails. In the state `NotKnown`, no contact is possible, and the log has a warning.
-- [ ] Limit the number of stored keys for strangers.
-- [ ] Limit the friend requests by `FederationDomain.registrable`, and the reads of each friendship.
-- [ ] Limit the loads because of `hasUnknownKey`. An attacker on the network can set it.
-- [ ] Only an error with `isSigned` changes a record. A signed `UNAUTHENTICATED`, `INTERNAL`, `RATE_LIMITED`, or
-  `INSTANCE_NOT_ALLOWED` never does. The outbox tries again.
-- [ ] A trusted proxy is the address of the proxy, not a complete container network. Show a warning when all callers have one
-  address.
-- [ ] Resolve the endpoint again after a failed connection. A client always connects to the same address.
+  a later lookup fails. In the state `NotKnown`, no contact is possible, and the log has a warning. `PublicNetwork` does it each
+  minute. No test covers the lookup with real DNS.
+- [x] Limit the number of stored keys for strangers. `boundsTheKeysOfStrangers`, `strangersLeaveNoRows`
+- [x] Limit the friend requests by `FederationDomain.registrable`: `countsTheRequestsOfOneOwner`, `oneOwnerHasFewPlacesInTheList`.
+  The limit for the reads of each friendship is a part of F10.
+- [x] Limit the loads because of `hasUnknownKey`. An attacker on the network can set it. `answersWithAnUnknownKeyCauseFewLoads`
+- [x] Only an error with `isSigned` changes a record. A signed `UNAUTHENTICATED`, `INTERNAL`, `RATE_LIMITED`, or
+  `INSTANCE_NOT_ALLOWED` never does. The outbox tries again. `onlySignedAnswersChangeRecords`,
+  `blockOfAnInstancePausesInBothDirections`
+- [x] A trusted proxy is the address of the proxy, not a complete container network. Show a warning when all callers have one
+  address. `warnsWhenAllInstancesHaveOneSource`. The warning is in the log. F11 shows it in the self-test.
+- [x] Resolve the endpoint again after a failed connection. A client always connects to the same address. Each call of
+  `SignedInstanceCalls` resolves the name.
 
 Checklist for F10:
 
@@ -1783,18 +1788,13 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
 
 | Part | State |
 |---|---|
-| `FriendsService` for two users of one instance | Complete |
-| `FriendsService` for another instance | A request waits for 30 days, and nothing sends it. The code of an invite isn't stored. No request, no letter, and no friend comes from another instance. |
-| `VisitService` for a friend on the same instance | Complete |
-| `GetInstanceDocument` | `NOT_FOUND`, because the instance has no key |
-| `StartKeyRotation`, `ConfirmKeyBackup`, `RunSelfTest` | `FAILED_PRECONDITION` without a domain, `UNIMPLEMENTED` with one |
-| All other calls of `InstanceSettingsService` | Complete. `key` and `known_instances` are always empty. |
+| `FriendsService` for two users of one instance, and for other instances | Complete |
+| `VisitService` for a friend on the same instance | Complete. For a friend on another instance, the room is closed with `NOT_FRIENDS` until F10. |
+| `InstanceSettingsService` | Complete except for `RunSelfTest`: `FAILED_PRECONDITION` without a domain, `UNIMPLEMENTED` with one, until F11 |
 
-- `Transitions.kt` is the only code that changes a state. It has the rows and messages that two users of one instance can
-  reach. F8 adds `CONFIRMING`, the superseded ID, the key of the record, the pause, and the letter "asks again", also to the
-  constraints of the table `friendship`.
-- The search in `ExplorationTest` uses two users of one instance with the real service. The search with two instances needs
-  the inbox and the outbox, so F8 writes it.
+- `Transitions.kt` is the only code that changes a state. It has the complete table [Messages and states](#messages-and-states).
+- The search in `ExplorationTest` uses two users of one instance with the real service. For two instances, see
+  [F8](#f8-friends-on-other-instances).
 - P-046 needs the same work and not only the same answer. `EqualWorkTest` compares the SQL statements and the time. Three
   rules keep the work equal:
   - The service looks for the recipient after all checks of the sender, and the lookup takes 20 ms in each case. Without this
@@ -1816,12 +1816,71 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
 |---|---|
 | F6 | `federation` isn't part of the readiness of the gateway. The Compose file has no `FEDERATION_ADDRESS` for the gateway yet. |
 | F6 | An address from the user needs a trim before the call. The service rejects spaces. |
-| F6 | `CreateInvite` has no `key_id` until F8. With a domain, the link isn't complete, so `InviteLink.parse` rejects it. |
+| F6 | `CreateInvite` has a `key_id` when the instance has a domain. `SendRequest` rejects an invite without a key ID for an address on another instance. |
 | F6, F11 | The gateway also trims the pattern of `AddInstanceRule`. |
 | F6 | An unknown `account_id` is `NOT_FOUND` in each call of `FriendsService`. |
-| F8 | A request to another instance from before F8 is a row in the state `SENT` without a message in the outbox. |
-| F8 | `friend_invite.key` is the SHA-256 hash of the three lines, joined with a line feed and without one at the end. |
-| F8, F10 | The lock of an account is `FriendStore.lockAccounts` with its user name. Take it before each change of a record. |
+| F10 | The lock of an account is `lockAccounts` with its user name. Take it before each change of a record, and then `shareDomains` for a record with another instance. |
+
+### F8: friends on other instances
+
+The `federation` service opens the port 8484 only with a domain. The port has `InstanceService` and `FriendshipService`. A call of
+`SharedLibraryService` gets a signed `UNIMPLEMENTED`.
+
+| Part | Code |
+|---|---|
+| Own key, key file, rotation | `instance/OwnKeys.kt`, `instance/KeyFile.kt` |
+| Pins, recheck, and `Peers` | `peers/Peer.kt` (the rules, without a database), `peers/KnownPeers.kt` (the copy in memory), `peers/StrangerKeys.kt` |
+| The state table | `friends/Transitions.kt` |
+| Messages from other instances | `remote/ReceivedMessages.kt`, `remote/Inbox.kt` |
+| Messages to other instances | `remote/Delivery.kt`, `remote/Outbox.kt`, `remote/InstanceCalls.kt` |
+
+Rules of this implementation:
+
+- **A pause because of the key** isn't stored. A record is paused when its key isn't the current key of the domain. The current key is
+  the pinned key, or after the recheck the new key. So a pause ends in the moment when the pinned key returns.
+- **A letter next to a live record** (asks again, or a request with another key) is a second row in `friendship` with `is_waiting`. When
+  the first row ends, this row is the record.
+- **After a decline of such a letter**, the next requests with the same key make no letter until the request expires, as for each
+  other declined request.
+- **The `ENDED` markers** for replaced IDs are the rows of `seen_request`: each received request ID, and each ID of an end without a record. A
+  request with such an ID has no effect.
+- **An ID belongs to an address.** Two instances can select the same ID. When two users have a record with one ID and one friend, a read
+  with this ID gets `NOT_FRIENDS`.
+- **A held message stops nobody.** A message for an old key waits, and the messages of a later friendship go out before it.
+- **No message leaves during a recheck.** Otherwise a short attack on DNS gets the names and the IDs in a message, before any pause.
+- **Order of the locks:** the accounts, then the domains. A change of a key locks the domain and no account.
+- **Keys of the database** go through a cache. The check of a key takes about 1 ms, so a record with a key made an answer slower than no
+  record. The timing test found it.
+
+| Case | Test |
+|---|---|
+| Each cell of the table | `TransitionsTest` |
+| Each order of the messages between two instances, with the real transition functions | `ModelExplorationTest`: about 1 million states. It has a fixed list of the unequal end states, and proves the recovery from each one. |
+| Random walks of two services with their databases: lost and late messages, actions during a call, blocks, pauses, rotations | `RemoteExplorationTest` |
+| Key changes: a proven rotation, a new key, the return of the real key, a lost key | `RemoteKeyTest`, `PeerKeysTest` |
+| Delivery, restart, invites, rules of the administrator | `RemoteFriendsTest` |
+| Hostile instances | `RemoteLimitsTest` |
+| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request with the confirmation after it |
+| Two services over TLS with real signatures | `TlsTest` |
+| The key file, also after a stop in the middle of a rotation | `InstanceKeyTest`, and `InstanceKeyFileTest` in `services/all-in-one` |
+
+`ModelExplorationTest` finds no state with two active friendships under different IDs. The unequal end states without an expiry and a
+block are a letter whose sender has no request any more, and declined requests, which nobody sees.
+
+| For | Note |
+|---|---|
+| F10 | Register `SharedLibraryService` in `InstanceContact.start`. `FriendshipAuthorization` already checks each read with `ReceivedMessages.authorizeRead`, which returns the account of the owner. Call it again for each check during a stream. |
+| F10 | `Friends.visitedFriend` returns `null` for a friend on another instance. The key for the call is `Friendship.key`, and a visit is possible only with the condition `OPEN` or `NOT_AVAILABLE`. Store the result with `FriendStore.setMark`: `NOT_AVAILABLE`, `PAUSED`, or `null` after a success. |
+| F10 | `SignedInstanceCalls` makes a connection for each call. A visit with many covers needs a connection that stays open. |
+| F10 | A call because of a visit must not use `KnownPeers.change` for the reachability or the last error (P-049). After an answer with `hasUnknownKey`, load the document with the limit of `Delivery.loadAfterFailure`. |
+| F10 | The gateway serves the text of `GetInstanceDocument` without a change. |
+| F11 | `RunSelfTest` needs its implementation. `PublicNetwork.loadOwnDocument` loads the document of the own domain with `EndpointResolver.forSelfTest`. |
+| F11 | `StartKeyRotation` checks the document one time in the call, for at most 5 seconds. Then the service checks each minute. |
+| F11 | A home network that can't reach its own public address from inside can't load its own document. Then a rotation waits without an end. |
+| F12 | `accept-key` and `new-identity` change the table `instance_key` and the key file. `KeyFile` writes a new key to `instance.key.next` first. During a rotation, a backup needs both files. |
+| F12 | A new identity must delete the rows `OLD` and `NEXT` in `instance_key`, so that the document has only the new key. |
+| F13 | The images have a volume at `/data/federation` and open the port 8484. The Compose file doesn't publish it, and it passes the variables `FEDERATION_*`. |
+| F13 | One process of `federation` for one database. A second process doesn't see the changes of the keys and of the rules in its memory. |
 
 ### F8 and F10: limits
 
@@ -1846,7 +1905,7 @@ The suites in `shared/client-testing` are the specification for F3, F4, F6, and 
 - The suites use one client and change the account with a sign-in. The first two need an instance without a domain.
 - They can't measure the time of an answer. F4 needs its own test for the rule that the time is equal too (P-046).
 - `SimulatedInstancesTest` in `shared/client` has the cases with another instance: the pause, "not available", and the new lock.
-  F8 and F10 test the same cases with two real services.
+  F8 tests the same cases with two real services, and F10 adds the visit.
 - The HTTP client for friends throws a `GatewayException` in each function until F6.
 
 ### Other packages
@@ -1857,10 +1916,7 @@ The suites in `shared/client-testing` are the specification for F3, F4, F6, and 
 | F6 | The browser gets no hash of a friend's cover, also for two friends on one instance. `GET /covers/{key}` would skip the check of the friendship and has a cache time of one year. |
 | F6 | A test checks that a visit answer never has `/covers/{key}` of the own catalog. The in-memory gateway has no routes, so the suites can't check it. |
 | F6 | `senderNeverLearnsWhyNothingHappens` creates 100 accounts, and each one hashes a password. |
-| F8 | A new request to a domain with a new lock must show the lock too. The in-memory gateway uses the newest key for it. |
 | F7 | Compare the titles also after an import with a source key. |
-| F8 | Port 8484 uses `federationServer` and not `GrpcService.start`, which adds the health service. |
-| F8 | `software_version` is only for instances with an active friendship. |
 | F11 | The self-test has its own result for split DNS. |
 | F12 | A restored database can bring back an ended friendship. The guide says it. |
 

@@ -90,6 +90,20 @@ class FederationPartsTest {
     }
 
     @Test
+    fun warnsWhenAllInstancesHaveOneSource() {
+        fun warnings(vararg calls: Pair<String, String>): Int {
+            var count = 0
+            val warning = SharedSourceWarning { count++ }
+            for ((name, address) in calls) warning.add(domain(name), Source(address, address))
+            return count
+        }
+        assertEquals(1, warnings("a.example" to "1", "b.example" to "1", "c.example" to "1", "d.example" to "1"))
+        // One owner with many names, and callers with their own addresses.
+        assertEquals(0, warnings("x.a.example" to "1", "y.a.example" to "1", "z.a.example" to "1", "b.example" to "1"))
+        assertEquals(0, warnings("a.example" to "1", "b.example" to "2", "c.example" to "1", "d.example" to "1"))
+    }
+
+    @Test
     fun limitsEachKeyInAWindow() {
         val limiter = RateLimiter<String>(2, 1.minutes, clock, maxKeys = 2)
         assertNull(limiter.tryAcquire("a"))

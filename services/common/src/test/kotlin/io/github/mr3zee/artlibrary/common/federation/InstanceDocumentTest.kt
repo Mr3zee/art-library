@@ -34,6 +34,22 @@ class InstanceDocumentTest {
     private fun document(vararg keys: InstanceKey) = assertNotNull(parse(text(chain(*keys))))
 
     @Test
+    fun writesADocumentThatEachInstanceAccepts() {
+        val keys = List(3) { InstanceKey.generate() }
+        val signed = keys.mapIndexed { index, key ->
+            InstanceDocument.SignedKey(key.publicKey, keys.getOrNull(index - 1)?.let { KeyRotation.sign(RECEIVER, it, key.publicKey) })
+        }
+        fun write(list: List<InstanceDocument.SignedKey>, port: Int = 443) = InstanceDocument.write(RECEIVER, list, domain("books.b.example"), port)
+        for (list in listOf(signed, signed.drop(1))) {
+            val document = checkNotNull(InstanceDocument.parse(write(list).encodeToByteArray(), RECEIVER))
+            assertEquals(list.map { it.key }, document.provenOlderKeys + document.currentKey)
+            assertEquals("books.b.example" to 443, document.endpoints.single().let { it.host.toString() to it.port })
+        }
+        assertFailsWith<IllegalArgumentException> { write(listOf(signed[0], signed[2])) }
+        assertFailsWith<IllegalArgumentException> { write(signed, port = 80) }
+    }
+
+    @Test
     fun readsADocument() {
         val document = assertNotNull(
             parse(
