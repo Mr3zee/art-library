@@ -1,7 +1,7 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { Plugin } from 'vite'
+import { loadEnv, type Plugin } from 'vite'
 import { readCatalog, readTexts, toModule, toTestModule, type Message } from './catalog.ts'
 
 const SOURCE = fileURLToPath(new URL('../../shared/messages', import.meta.url))
@@ -29,9 +29,12 @@ export function messages(): Plugin {
   let isDemo = false
   return {
     name: 'art-library:messages',
-    config: writeMessages,
-    configResolved({ env, command }) {
-      isDemo = command === 'serve' || (env['VITE_GATEWAY'] ?? process.env['VITE_GATEWAY']) === 'demo'
+    config: (config, { mode, command }) => {
+      writeMessages()
+      // A constant, so a build for a real library has no code that loads the test language.
+      const gateway = loadEnv(mode, config.root ?? process.cwd(), 'VITE_')['VITE_GATEWAY'] ?? (command === 'serve' ? 'demo' : 'http')
+      isDemo = gateway === 'demo'
+      return { define: { HAS_TEST_LANGUAGE: String(isDemo) } }
     },
     configureServer({ watcher, config }) {
       watcher.add(FILES.map((file) => join(SOURCE, file)))
