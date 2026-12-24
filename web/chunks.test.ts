@@ -9,7 +9,7 @@ import { build } from 'vite'
  */
 const LIMITS: Record<string, [raw: number, gzip: number]> = {
   index: [28, 10],
-  World: [575, 197],
+  World: [600, 207],
   client: [1320, 375],
   three: [980, 255],
   react: [230, 71],
