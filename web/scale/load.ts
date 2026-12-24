@@ -34,6 +34,11 @@ const { values } = parseArgs({
 
 const seconds = (milliseconds: number | null | undefined) => (typeof milliseconds === 'number' ? (milliseconds / 1000).toFixed(2) : '-')
 
+/** Each shader moves the progress, so this leaves out most of the steps. */
+function steps(stages: LoadRecording['stages']) {
+  return stages.filter(({ share }, index) => index === stages.length - 1 || share - (stages[index - 1]?.share ?? 0) > 0.04).map(({ share, at }) => `${String(Math.round(share * 100))}% ${seconds(at)}`).join(', ')
+}
+
 async function launch(profile: string): Promise<BrowserContext> {
   const options = { headless: !values.headed, viewport: { width: 1440, height: 900 }, deviceScaleFactor: values.software ? 1 : 2 }
   if (values.browser === 'webkit') return webkit.launchPersistentContext(profile, options)
@@ -60,9 +65,9 @@ async function waitForLift(page: Page): Promise<LoadRecording> {
   return page.evaluate(() => (Reflect.get(window, 'loadRecording') as () => LoadRecording)())
 }
 
-function print(name: string, { stages, lift, gone, block, blocks, gl, programs, calls }: LoadRecording) {
+function print(name: string, { stages, lift, gone, block, blocks, gl, programs, calls, marks }: LoadRecording) {
   const [load = 0] = loadavg()
-  console.log(`${name.padEnd(5)} lift ${seconds(lift)} gone ${seconds(gone)} | longest block ${block.toFixed(0)} ms | programs ${String(programs.length)} | WebGL calls ${seconds(gl)} | ${stages.map(({ share, at }) => `${String(Math.round(share * 100))}% ${seconds(at)}`).join(', ')} | load ${load.toFixed(1)}`)
+  console.log(`${name.padEnd(5)} lift ${seconds(lift)} gone ${seconds(gone)} | longest block ${block.toFixed(0)} ms | programs ${String(programs.length)} | WebGL calls ${seconds(gl)} | ${steps(stages)} | ${marks.map(({ name, at }) => `${name} ${seconds(at)}`).join(', ')} | load ${load.toFixed(1)}`)
   if (!values.steps) return
   console.log(`  blocks over 100 ms: ${blocks.map(({ at, time }) => `${seconds(at)}+${time.toFixed(0)}`).join(', ')}`)
   for (const { name, count, time } of calls.slice(0, 14)) console.log(`  ${name.padEnd(28)} ${String(count).padStart(6)} calls ${time.toFixed(0).padStart(6)} ms`)

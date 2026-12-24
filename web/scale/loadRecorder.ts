@@ -23,6 +23,8 @@ export interface LoadRecording {
   gl: number
   programs: ProgramRecord[]
   calls: { name: string; count: number; time: number }[]
+  /** The marks of the app, see `Engine.prepare`. */
+  marks: { name: string; at: number }[]
 }
 
 /**
@@ -107,6 +109,7 @@ export function installLoadRecorder(salt: number) {
   Object.assign(window, {
     loadRecording: (): LoadRecording => ({
       stages, lift, gone, block, blocks, gl, programs: [...programs.values()],
+      marks: performance.getEntriesByType('mark').map(({ name, startTime }) => ({ name, at: startTime })),
       calls: [...calls].map(([name, call]) => ({ name, ...call })).sort((a, b) => b.time - a.time),
     }),
   })

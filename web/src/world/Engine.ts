@@ -1,5 +1,5 @@
 import type { BookcaseView, BookView } from 'art-library-client'
-import { Box3, Group, Mesh, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, type BufferGeometry, type Material, type WebGLRenderer } from 'three'
+import { BackSide, Box3, DoubleSide, FrontSide, Group, Mesh, MeshDepthMaterial, PlaneGeometry, Raycaster, Scene, Vector2, Vector3, WebGLRenderTarget, type BufferGeometry, type Material, type MeshStandardMaterial, type WebGLRenderer } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../design/design.ts'
 import { playSound } from '../sound/player.ts'
@@ -17,6 +17,7 @@ import { planDesk, type DeskPlan, type DeskView } from './deskPlan.ts'
 import type { Framing } from './framing.ts'
 import { DRAW_ORDER } from './drawOrder.ts'
 import { createMaterials } from './materials/materials.ts'
+import { graphicsDone, PatientCompiler } from './materials/patience.ts'
 import { NO_END } from './materials/solidMaterial.ts'
 import { buildBoards, buildCart, buildCartBoards, buildCase, buildFootShades, buildRoom, planCart, type CartPlan } from './objects/furniture.ts'
 import { createBodies, type Bodies } from './objects/index.ts'
@@ -67,6 +68,8 @@ const TEXT_DENSITY = 1.6
 /** The boards of the bookcase are built in groups, so a new board doesn't build them all again each time. */
 const BOARDS_STEP = 8
 const FOCUS_MARGIN = 5
+/** The side of a closed thing that casts its shadow is the one that the light doesn't reach. */
+const SHADOW_SIDES = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
 /** The frames of one measurement. One frame alone would mostly measure the wait for the answer. */
@@ -126,6 +129,7 @@ export class Engine {
   private density = 0
   /** The keyboard has a book in the hand. It waits in front of its place. */
   private waitingId: string | null = null
+  private onPrepared: (share: number) => void = () => undefined
   /** Called when the room is complete on the screen. */
   onShown: () => void = () => undefined
   /** Called in each frame in which the boards or the camera move, and when they come to rest. */
@@ -144,6 +148,15 @@ export class Engine {
   private isInFrame = false
   private isCardAwake = false
   private hasOldShadows = false
+  private readonly compiler: PatientCompiler
+  /** The scene of the canvas, also while the room isn't in it yet. */
+  private scene: Scene | null = null
+  private preparation: Promise<void> | null = null
+  /** All shaders and textures are there, so the room is in the scene. */
+  private isReady = false
+  private isDisposed = false
+  /** The graphics card did all the work of the first frames, and the next one isn't late. */
+  private isCalm = false
   /** The number of the frames since the start. */
   frames = 0
   /** The number of the geometries and pictures that the engine made, for the tests. */
@@ -153,7 +166,8 @@ export class Engine {
   constructor(renderer: WebGLRenderer, room: Room, isSlow: boolean) {
     this.renderer = renderer
     this.room = room
-    const materials = createMaterials(renderer, tokens, isSlow)
+    this.compiler = new PatientCompiler(renderer)
+    const materials = createMaterials(renderer, tokens, isSlow, this.compiler)
     this.materials = materials
     this.atlas = new SpineAtlas(renderer)
     this.covers = new CoverShelf(renderer)
@@ -330,48 +344,81 @@ export class Engine {
     this.motor.redraw()
   }
 
-  /** Puts the room into the scene of the canvas. Returns the function that takes it out. */
+  /** Puts the room into the scene of the canvas when it is ready. Returns the function that takes it out. */
   attach(scene: Scene, requestFrame: () => void): () => void {
-    scene.add(this.root)
+    this.scene = scene
     this.objects.lamp.attach(scene)
     this.motor.requestFrame = requestFrame
-    this.compile(scene)
-    this.changeShadows()
-    const first = () => {
-      // The scene has no motion yet, so it asks for its first frames itself.
-      if (this.frames >= SHOWN_FRAMES) return
-      requestFrame()
-      requestAnimationFrame(first)
-    }
-    first()
+    this.preparation ??= this.prepare()
+    void this.preparation.then(() => {
+      if (this.scene !== scene || this.isDisposed) return
+      scene.add(this.root)
+      // three.js draws the shadows before it counts the lights of a new scene, and another number of lights means other shaders.
+      this.renderer.compile(this.focusLine, this.rig.camera, scene)
+      this.isReady = true
+      this.changeShadows()
+      const first = () => {
+        // The scene has no motion yet, so it asks for its first frames itself.
+        if (this.frames >= SHOWN_FRAMES) return
+        requestFrame()
+        requestAnimationFrame(first)
+      }
+      first()
+    })
     return () => {
+      this.scene = null
+      this.isReady = false
       scene.remove(this.root)
       this.motor.requestFrame = () => undefined
     }
   }
 
   /**
-   * Compiles all shaders before the first frame, also the ones of the objects that come later. Safari needs up to a
-   * second for them the first time, and later a compile would stop the first motion of an object.
+   * Compiles all shaders and draws the textures before the first frame. Firefox needs seconds for the shaders the first time. The page doesn't
+   * wait for them: the library comes and the texts of the books are painted meanwhile.
    */
-  private compile(scene: Scene) {
-    const group = new Group()
-    const { endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = this.materials
+  private async prepare() {
+    this.compile()
+    await this.compiler.finish((share) => { this.onPrepared(share) })
+    if (this.isDisposed) return
+    performance.mark('room shaders')
+    this.materials.finish()
+    await graphicsDone(this.renderer)
+    performance.mark('room textures')
+  }
+
+  /** Names the shaders of the room, also the ones of the objects that come later. Otherwise a compile would stop the first motion of an object. */
+  private compile() {
+    const { compiler, materials, root } = this
+    const { camera } = this.rig
+    // The shaders depend on the lights. The scene of the canvas gets the room only when it is ready.
+    const scene = new Scene()
+    scene.add(root)
+    this.objects.lamp.attach(scene)
+    // The picture of a shadow has other colors than the screen.
+    const target = new WebGLRenderTarget(1, 1)
+    const plain = new MeshDepthMaterial()
+    root.traverse((object) => {
+      if (!(object instanceof Mesh)) return
+      const mesh = object as Mesh<BufferGeometry, MeshStandardMaterial>
+      const { material } = mesh
+      compiler.add(mesh, camera, { scene })
+      if (!mesh.castShadow) return
+      // three.js makes the material of a shadow from the material of its thing, see `getDepthMaterial` there, and it draws the shadows before it
+      // counts the lights. The same values give the same shader.
+      const shadow = (mesh.customDepthMaterial as MeshDepthMaterial | undefined) ?? plain
+      const prepared = () => Object.assign(shadow, { side: material.shadowSide ?? SHADOW_SIDES[material.side], map: material.map })
+      compiler.add(mesh, camera, { material: prepared, scene, target })
+    })
+    const { endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = materials
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
-      const mesh = new Mesh(this.focusLine.geometry, material)
-      mesh.receiveShadow = true
-      group.add(mesh)
+      compiler.add(this.focusLine, camera, { material, scene })
     }
-    scene.add(group)
-    this.renderer.compile(scene, this.rig.camera)
-    // A browser compiles lazily. The first question about a program waits until it is ready.
-    for (const program of this.renderer.info.programs ?? []) program.getUniforms()
-    scene.remove(group)
   }
 
   tick(seconds: number) {
-    this.frames++
-    if (this.frames === SHOWN_FRAMES) this.onShown()
+    if (this.isReady) this.frames++
+    if (this.frames === SHOWN_FRAMES && !this.isCalm) this.showWhenCalm()
     if (this.wasMoving && !this.motor.isHurried) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
     const time = this.wasMoving ? seconds : 1 / 60
@@ -389,6 +436,16 @@ export class Engine {
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
+  }
+
+  /** The first frames give the graphics card much work. The shutter waits for it, and the page stays alive. */
+  private showWhenCalm() {
+    void graphicsDone(this.renderer).then(() => {
+      if (this.isDisposed || this.isCalm) return
+      this.isCalm = true
+      performance.mark('room drawn')
+      this.onShown()
+    })
   }
 
   /**
@@ -415,7 +472,9 @@ export class Engine {
 
   /** The room is ready, but nobody sees it. The quality for this computer is chosen now. */
   prepareToShow() {
+    performance.mark('room still')
     this.watcher?.onReady()
+    performance.mark('room measured')
   }
 
   /** Leaves out what a slow graphics card can't draw in time. The user must not see the change. */
@@ -472,11 +531,16 @@ export class Engine {
     return !this.motor.isMoving && !this.watcher?.isPending()
   }
 
+  /** @param onPrepared gets the part of the shaders that are ready, from 0 to 1 */
+  watchPreparation(onPrepared: (share: number) => void) {
+    this.onPrepared = onPrepared
+  }
+
   /** Sets the listeners for the ends of the motions. */
   listen({ onRead, onReturned, onLanded, onShown, onDrawerFree }: EngineListeners) {
     this.onShown = onShown
     // An engine that is on the screen already doesn't tell it again.
-    if (this.frames >= SHOWN_FRAMES) onShown()
+    if (this.isCalm) onShown()
     this.pulled.onRead = onRead
     this.pulled.onReturned = (itemId) => {
       this.markGap(false)
@@ -598,7 +662,7 @@ export class Engine {
 
   /** Draws a frame now. A canvas with a new size is empty until then. */
   renderNow() {
-    if (!(this.root.parent instanceof Scene)) return
+    if (!this.isReady || !(this.root.parent instanceof Scene)) return
     if (this.ratio > 0) this.applyRatio()
     this.pulled.showText(this.renderer.getPixelRatio())
     this.renderer.render(this.root.parent, this.rig.camera)
@@ -948,6 +1012,7 @@ export class Engine {
   }
 
   dispose() {
+    this.isDisposed = true
     this.linesAhead.stop()
     for (const each of [...Object.values(this.travels), ...this.bodies, this.rig, this.papers, this.stamp, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()

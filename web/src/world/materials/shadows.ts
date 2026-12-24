@@ -1,4 +1,4 @@
-import { ShaderChunk, ShaderLib } from 'three'
+import { MeshDepthMaterial, ShaderChunk, ShaderLib, type WebGLProgramParametersWithUniforms } from 'three'
 
 /**
  * The five places in the picture of a shadow that give the light of one pixel, in steps. In each direction along the picture, they are at -2, -1, 0,
@@ -40,4 +40,16 @@ export function shortenShadows() {
       #include <alphatest_fragment>
       gl_FragColor = vec4(1.0);
     }`
+  // three.js has its own material for the shadows of most things.
+  MeshDepthMaterial.prototype.onBeforeCompile = (shader) => { shareShadow(shader) }
+}
+
+/**
+ * Gives all shadows the same source, so the browser compiles it one time. The shadow of a thing doesn't depend on its picture, its color, or
+ * its visible side, and it has no shadow on itself.
+ *
+ * @param hasPicture the pixels of the picture decide which light goes through
+ */
+export function shareShadow(shader: WebGLProgramParametersWithUniforms, hasPicture = false) {
+  Object.assign(shader, { doubleSided: true, flipSided: false, shadowMapEnabled: false, instancingColor: false, vertexColors: false }, hasPicture ? { map: true, mapUv: 'uv' } : { map: false, mapUv: false })
 }

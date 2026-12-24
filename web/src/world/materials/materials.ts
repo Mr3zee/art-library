@@ -8,6 +8,7 @@ import { createEnvironment } from './environment.ts'
 import { createEye } from './eye.ts'
 import { createFeatherMaterials } from './featherMaterial.ts'
 import { skipDarkLights } from './lights.ts'
+import type { PatientCompiler } from './patience.ts'
 import { createFocusMaterial, createHaloMaterial, createShadeMaterial } from './softMaterials.ts'
 import { shortenShadows, smoothShadows } from './shadows.ts'
 import { blank, createPlainMaterial, createShelfShadow, createSolidMaterial, NO_END, shareSides, type InkUniforms, type NightUniforms, type ShelfUniforms } from './solidMaterial.ts'
@@ -27,16 +28,16 @@ function nightPage(tokens: Tokens): Color {
 }
 
 /**
- * Creates all materials of the room and draws their textures.
+ * Creates all materials of the room and starts the shaders of their textures. `finish` draws the textures, when the shaders are ready.
  *
  * @param isSlow the computer has no graphics card
  */
-export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow: boolean) {
+export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow: boolean, compiler: PatientCompiler) {
   smoothShadows()
   shortenShadows()
   const baker = new Baker(renderer)
   const surfaces = bakeSurfaces(baker, tokens)
-  const environment = createEnvironment(renderer, tokens)
+  const environment = createEnvironment(renderer, tokens, compiler)
   skipDarkLights()
   const eye = createEye(renderer, tokens)
   const shelves: Record<'bookcase' | 'cart', ShelfUniforms> = {
@@ -58,6 +59,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
   /** The floor of the room ends at the desk. Without it, the floor would lie in front of the lower part of the desk. */
   const floorEnd: IUniform<number> = { value: NO_END }
   const feathers = createFeatherMaterials(baker, tokens)
+  baker.compile(compiler)
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }
   const wood = (shelf?: ShelfUniforms, isOnDesk = false) =>
@@ -263,6 +265,10 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     featherBend: feathers.bend,
     shelves,
     floorEnd,
+    finish: () => {
+      baker.finish()
+      environment.finish()
+    },
     dispose: () => {
       baker.dispose()
       environment.dispose()

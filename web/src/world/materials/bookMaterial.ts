@@ -4,13 +4,13 @@ import {
   MeshDepthMaterial,
   MeshPhysicalMaterial,
   MeshStandardMaterial,
-  RGBADepthPacking,
   type IUniform,
   type Texture,
   type WebGLProgramParametersWithUniforms,
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { Binding } from '../books/caseGeometry.ts'
+import { shareShadow } from './shadows.ts'
 import type { Surface } from './surfaces.ts'
 
 /** The values that all book materials share. */
@@ -105,8 +105,9 @@ function patchVertex(shader: WebGLProgramParametersWithUniforms, pars: string, s
 
 /** The shadow of a book has the same size and the same limits as the book. */
 export function createBookShadow(uniforms: BookUniforms): MeshDepthMaterial {
-  const material = new MeshDepthMaterial({ depthPacking: RGBADepthPacking, side: DoubleSide })
+  const material = new MeshDepthMaterial({ side: DoubleSide })
   material.onBeforeCompile = (shader) => {
+    shareShadow(shader)
     Object.assign(shader.uniforms, uniforms)
     patchVertex(shader, '', '')
     shader.fragmentShader = shader.fragmentShader

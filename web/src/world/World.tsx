@@ -120,7 +120,7 @@ export default function World() {
     [bays, boardMm, visibleBoards, spaceMm, cartBoardMm],
   )
 
-  // The empty room is there before the fonts and the library.
+  // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
   const [hasFonts, setHasFonts] = useState(false)
   useEffect(() => {
     void fonts.then(() => {
@@ -128,7 +128,7 @@ export default function World() {
     })
   }, [])
   const [isShown, setIsShown] = useState(false)
-  const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
+  const isReady = hasFonts && (engine !== null || !canDraw) && view.isLoaded
   const { isOpen, isLifted } = useShutter({
     engine, hasScene: canDraw && !isLost, isShown, hasFonts,
     isSessionKnown: card.phase !== 'UNKNOWN', hasLibrary: view.isLoaded, isWithoutBooks: isOut || !!view.failure,

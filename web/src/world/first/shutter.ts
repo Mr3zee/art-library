@@ -36,8 +36,9 @@ export function startShutter() {
   progress.reach('script')
 }
 
-export function reachStage(stage: Stage) {
-  progress.reach(stage)
+/** @param part the part of the stage that is done, from 0 to 1 */
+export function reachStage(stage: Stage, part?: number) {
+  progress.reach(stage, part)
 }
 
 /** The app stopped before the room was there. A paper on the shutter says it. */

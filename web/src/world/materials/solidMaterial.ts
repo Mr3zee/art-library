@@ -1,5 +1,6 @@
 import { BackSide, Color, DataTexture, DoubleSide, MeshDepthMaterial, MeshStandardMaterial, Vector4, type IUniform, type MeshStandardMaterialParameters, type Texture, type WebGLProgramParametersWithUniforms } from 'three'
 import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
+import { shareShadow } from './shadows.ts'
 
 /** The furniture that a piece scrolls in. */
 export interface ShelfUniforms extends Record<string, IUniform> {
@@ -259,7 +260,7 @@ export function createShelfShadow(shelf: ShelfUniforms): MeshDepthMaterial {
   const material = new MeshDepthMaterial({ side: DoubleSide })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, shelf)
-    shareSides(shader)
+    shareShadow(shader)
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nvarying float vHeight;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${place}\nvHeight = (modelMatrix * inShelf).y;`)
