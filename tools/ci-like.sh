@@ -19,7 +19,7 @@ All $parts parts need about an hour. Run it before you push a change of the room
   --name NAME  The name of the container and of its volume. It starts with "al-".
 
 It checks the free space of Docker first, and it waits until no other heavy run uses the machine, see tools/heavy-run.sh.
-Then it takes 2 slots of the budget of test workers, see tools/slots.sh.
+Then it takes 2 slots of the budget of test workers, before all other runs that wait, see tools/slots.sh.
 Don't change files in web/ during the run: the container reads them. The traces of failed tests and the logs stay in a new
 directory in web/node_modules/.scale. SCALE_WORKERS changes the number of tests at the same time. The default is 2.
 TEXT
