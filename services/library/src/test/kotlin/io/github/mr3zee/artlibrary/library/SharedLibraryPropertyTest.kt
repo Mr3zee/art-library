@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.library
 
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.GetSharedOutlineResponse
 import io.github.mr3zee.artlibrary.library.v1.SharedOutline
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -103,11 +104,35 @@ class SharedLibraryPropertyTest {
         assertTrue(cratedItems > 50 && reviews > 5, "$cratedItems, $reviews")
     }
 
+    /** The answers for a friend are the same bytes with a crossed-out line and after it is rubbed out. Not even the counter tells `federation` about it (P-125). */
+    @Test
+    fun answerWithCrossedOutLinesEqualsAnswerAfterTheirDelete() = runBlocking {
+        val rubbedOut = mutableMapOf<CrossedOutKind, Int>()
+        for (seed in 1..25) with(owner("lines", seed)) {
+            repeat(60) { actions.act() }
+            for (item in calls.get().itemsInOrder()) {
+                for (read in item.reads) if (random.nextBoolean()) calls.crossOutRead(read.id)
+                if (item.presence.hasOpinion && random.nextBoolean()) calls.setOpinion(item.id, null)
+                if (item.presence.hasPrivateNotes && random.nextBoolean()) calls.setPrivateNotes(item.id, null)
+            }
+            val before = sharing.answers()
+            val counter = sharing.counter()
+            assertEquals(calls.get().visible("Name", sharing.settings().switches), sharing.visit().library, "seed $seed")
+            for (line in calls.get().itemsInOrder().flatMap { it.crossedOut }.shuffled(random)) {
+                calls.rubOutLine(line.id)
+                rubbedOut.merge(line.kind, 1, Int::plus)
+                assertEquals(counter, sharing.counter(), "seed $seed")
+            }
+            assertEquals(before, sharing.answers(), "seed $seed")
+        }
+        assertTrue(CrossedOutKind.entries.all { it.number == 0 || rubbedOut.getOrDefault(it, 0) > 10 }, "$rubbedOut")
+    }
+
     /** The order of the reads comes from the hidden dates, so this test changes only the reads that are alone. */
     @Test
     fun answerWithoutDatesDoesNotShowAMissingDate() = runBlocking {
         var changed = 0
-        for (seed in 1..10) with(owner("dates", seed)) {
+        for (seed in 1..15) with(owner("dates", seed)) {
             repeat(60) { actions.act() }
             sharing.setSwitches(switches(dates = false))
             val before = sharing.visit()
@@ -166,6 +191,7 @@ class SharedLibraryPropertyTest {
 
     @Test
     fun versionChangesExactlyWhenTheVisibleLibraryChanges() = runBlocking {
+        val onlyForOwner = listOf("private notes", "empty", "rub out", "write notes again")
         val counts = mutableMapOf<Pair<String, Boolean>, Int>()
         for (seed in 1..10) with(owner("version", seed)) {
             val seen = mutableMapOf<ByteString, SharedLibrary>()
@@ -180,11 +206,11 @@ class SharedLibraryPropertyTest {
                 assertEquals(expected, after.library, message)
                 assertEquals(before.library == after.library, before.version == after.version, message)
                 assertEquals(after.library, seen.getOrPut(after.version) { after.library }, message)
-                // The switches are the only change here that keeps the revision, and a change of the private notes and emptying the crate
+                // The switches are the only change here that keeps the revision, and the changes of data that only the owner sees
                 // the only ones that keep the counter.
                 val changes = when (action) {
                     "switch" -> 1
-                    "private notes", "empty" -> 0
+                    in onlyForOwner -> 0
                     else -> library.revision - revision
                 }
                 assertEquals(before.sharingCounter + changes, after.sharingCounter, message)
@@ -195,11 +221,11 @@ class SharedLibraryPropertyTest {
             assertEquals(seen.size, seen.values.toSet().size)
         }
         println("Changes by the action and by \"the friend sees no difference\": ${counts.toSortedMap(compareBy { "$it" })}")
-        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back")) {
+        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back", "cross out", "write again")) {
             assertTrue(action to false in counts, action)
         }
-        // No friend sees the private notes or a book in the crate, so this change never has another version.
-        for (action in listOf("private notes", "empty")) assertTrue(action to true in counts && action to false !in counts, action)
+        // No friend sees the private notes, a book in the crate, or a crossed-out line, so this change never has another version.
+        for (action in onlyForOwner) assertTrue(action to true in counts && action to false !in counts, action)
         for (action in listOf("move", "hide", "switch", "remove", "read", "opinion")) assertTrue(action to true in counts, action)
     }
 }

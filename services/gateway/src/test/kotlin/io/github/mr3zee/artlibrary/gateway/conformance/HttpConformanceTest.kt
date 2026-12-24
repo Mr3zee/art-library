@@ -7,22 +7,23 @@ import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest
-import io.github.mr3zee.artlibrary.domain.PasswordLink
-import io.github.mr3zee.artlibrary.domain.valueOrNull
 import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.Opinion
 import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
 import io.github.mr3zee.artlibrary.client.GatewayException
@@ -30,13 +31,15 @@ import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
-import kotlinx.coroutines.runBlocking
+import io.github.mr3zee.artlibrary.domain.PasswordLink
+import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.test.fail
 import kotlin.time.Clock
 import kotlin.time.Instant
+import kotlinx.coroutines.runBlocking
 
 /**
  * Sends the same calls to [InMemoryGateway] and to the HTTP client. The HTTP client talks to the real gateway, whose
@@ -226,13 +229,22 @@ class HttpConformanceTest {
 
         val read = same { this.library.addRead(added.itemId, ReadRequest("2015-03", 35, " Line 1\nLine 2 ✓ ")) }
         same { this.library.addRead(added.itemId, ReadRequest("2016")) }
-        same { this.library.updateRead(read.readId, ReadRequest("2017-01-31", review = " ")) }
+        same { this.library.updateRead(read.readId, UpdateReadRequest(ReadRequest("2017-01-31", review = " "), ReadRequest())) }
         val undated = same { this.library.addRead(added.itemId, ReadRequest(review = "Long ago")) }
         same { this.library.addRead(added.itemId, ReadRequest()) }
-        same { this.library.updateRead(read.readId, ReadRequest()) }
-        same { this.library.updateRead(undated.readId, ReadRequest("2014")) }
-        same { this.library.deleteRead(read.readId) }
-        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.deleteRead(read.readId) }
+        same { this.library.updateRead(read.readId, UpdateReadRequest(ReadRequest(), ReadRequest("2017-01-31"))) }
+        same { this.library.updateRead(undated.readId, UpdateReadRequest(ReadRequest("2014"), ReadRequest(review = "Long ago"))) }
+        same { this.library.crossOutRead(read.readId) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.crossOutRead(read.readId) }
+        same { this.library.setOpinion(added.itemId, OpinionRequest(8, shown = Opinion(9, "Other"))) }
+        same { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest("Text", shown = "Other")) }
+        same { this.library.setPrivateNotes(added.itemId, PrivateNotesRequest(null, shown = "Other")) }
+        val lines = same { this.library.getLibrary() }.items.single { it.id == added.itemId }.crossedOut
+        assertEquals(CrossedOutKind.entries.toSet(), lines.map { it.kind }.toSet())
+        for (line in lines.dropLast(1)) same { this.library.restoreLine(line.id) }
+        same { this.library.rubOutLine(lines.last().id) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.rubOutLine(lines.last().id) }
+        sameError(404, ApiErrorCode.NOT_FOUND) { this.library.restoreLine("a/b") }
         same { this.library.removeItem(added.itemId) }
         sameError(404, ApiErrorCode.NOT_FOUND) { this.library.removeItem("a/b?c#d ü") }
         same { this.library.getLibrary() }
@@ -362,8 +374,10 @@ class HttpConformanceTest {
             { library.setStatus("no", StatusRef.Custom("no")) },
             { library.setFormat("no", null) },
             { library.addRead("no", ReadRequest("")) },
-            { library.updateRead("no", ReadRequest("")) },
-            { library.deleteRead("no") },
+            { library.updateRead("no", UpdateReadRequest(ReadRequest(""), ReadRequest())) },
+            { library.crossOutRead("no") },
+            { library.restoreLine("no") },
+            { library.rubOutLine("no") },
             { library.createShelf("", 0) },
             { library.renameShelf("no", "") },
             { library.moveShelf("no", 0) },

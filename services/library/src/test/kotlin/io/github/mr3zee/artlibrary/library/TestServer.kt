@@ -57,6 +57,7 @@ class TestServer(
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
     passwordLinkLimits: AttemptLimits = limits,
     maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
+    maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
 ) : AutoCloseable {
     val database = TestPostgres.createDatabase("library")
     private val server = startLibrary(
@@ -67,6 +68,7 @@ class TestServer(
             registrationLimits = registrationLimits,
             passwordLinkLimits = passwordLinkLimits,
             maxCrateItems = maxCrateItems,
+            maxCrossedOutLines = maxCrossedOutLines,
         ),
         telemetry,
         clock,
