@@ -442,7 +442,8 @@ test('the invisible button puts the book back, and its focus mark goes around th
 /** From the next Escape, the page gets no animation frame until `releaseFrames`. So the test shows what a key finds that comes before the next picture. */
 const holdFrames = (page: Page) =>
   page.evaluate(() => {
-    const { requestAnimationFrame: request, cancelAnimationFrame: cancel } = window
+    const request = window.requestAnimationFrame.bind(window)
+    const cancel = window.cancelAnimationFrame.bind(window)
     const held = new Map<number, FrameRequestCallback>()
     let last = 0
     const hold = ({ key }: KeyboardEvent) => {
