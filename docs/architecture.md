@@ -1384,6 +1384,9 @@ tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
 | `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
 | Commits of React | 30 | One motion |
 
+A visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
+while the room is at rest, before it moves.
+
 The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured".
 
 To raise a budget on purpose:

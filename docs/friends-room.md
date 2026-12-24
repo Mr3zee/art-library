@@ -1,7 +1,7 @@
 # Friends in the room
 
-This note is a design proposal for the objects of friends, visits, and the administration. Nothing of it is built. The services and the client API
-exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
+This note is the design of the objects of friends, visits, and the administration. Steps 4 and 5 of the [build steps](#6-build-steps) are built: the room
+of a friend and the sliding door. The services and the client API exist, see [Friends and federation](federation.md). Sections 1 and 2 are for the stakeholder, and the rest is for the builders. The IDs in
 parentheses point to the [decision log](DECISIONS.md).
 
 ## 1. The idea in one page
@@ -294,7 +294,7 @@ The four states of P-090 are the first four rows. "Knock again" is a press on th
 without a confirmation. When the room must close, an open book goes back first, the door closes, and the paper has the reason. The user takes the
 card back and is at home. Nothing on the way depends on the reason.
 
-**What the web app has now** (package FW4, before the answer of the stakeholder). The room and the door exist, without the bag. These parts differ from
+**What the web app has now** (package FW4). The stakeholder confirmed the door and the blue room. They exist, without the bag. These parts differ from
 the text above:
 
 | Part | In the app | Reason |
@@ -304,6 +304,8 @@ the text above:
 | A change of the library after an early entry | The door closes and opens again. | The same picture as before the entry. No shelf moves in front of the reader. |
 | Card of the friend | It is in the holder when the door comes, and it stays there on the way home. | The hand that moves it belongs to the address book. |
 | Duster in the hand | It hangs on its hook before the door closes. | A visit has no duster. |
+| Name card | It is as wide and as high as its texts need, up to 236 x 88 mm, with letters of 15 mm and more. | The words of a visit have at least 11 px in a window of 820x600. |
+| Edge of the door in a visit | 28 px, and the last place of the camera is 21 px further to the right. | The way home covers nothing of the cart. |
 | Holder after a resize | It is at its new place at once. | The size of the window changes the camera at the same moment. |
 
 | Part | Files in `web/src/world/visit/` |
@@ -312,6 +314,13 @@ the text above:
 | The logic of a visit, without any door | `useVisit.ts`, `passage.ts`, `useVisitManners.ts` |
 | The door | `SlidingDoor.ts`, `useSlidingDoor.ts`, `doorPlan.ts`, `doorParts.ts`, `DoorPapers.tsx`, `door.css`, and `materials/doorMaterials.ts` |
 | The room of a friend | `friendRoom.ts`, `FriendPage.tsx`, `NameCard.ts`, `useNameCard.ts`, `fitText.ts` |
+
+Behind the shut door, no frame may get long:
+
+- `SpineAtlas` gets its final size for the fullest boards when the first page arrives. So a later page doesn't draw all titles again.
+- One sheet of titles and 8 covers go to the graphics card in each frame, see `isPaintedInFrame` in `BookField.ts`.
+- The mirror gets its rows in parts of about 100 books. The door waits until all rows are there, so the reader never has a part of the mirror.
+- `CoverShelf.drop` lets the graphics card empty the cells of the friend's covers.
 
 Another transition gets `goal` from `useVisit` and calls `onPlace`. The library in the room changes only while the place is `shut`.
 
@@ -444,8 +453,8 @@ The services enforce these rules. The room must not break them. Each line is a c
 | 1. Address book | The rack with the book, the pages with 0, 1, 12, 200, and 500 friends, all states of a card, the removal, the last leaf with the blocks, the card "What friends see" | `FriendsApi.getFriends`, `removeFriend`, `addBlock`, `removeBlock`. `SharingApi.getSharing`, `setSwitches` | View models. The book in 3 windows, collisions with the note and the bell, the mirror with 500 friends. | Nothing |
 | 2. Empty card and calling cards | Address, invite link in, invite link out, stubs, pencil cards | `sendRequest`, `cancelRequest`, `createInvite`, `revokeInvite` | Each error code. The same picture and the same time for each result of a request. The link is never in the test hook. | 1 |
 | 3. Letters | The chute, the envelopes, all kinds of letters, the time of the requests | `acceptLetter`, `declineLetter`, `confirmNewLock`, `cancelRequest`, `removeFriendsLetter`, `removePasswordLetter` | Each row of the table of letters. No number and no sound. `LOCK_CHANGED`. | 1 |
-| 4. Room of a friend | The view model of a visit, the read-only bookcase and book, the other wallpaper, the name card. A demo address opens the room directly, without the door. | `VisitApi.visit` | No action of the own room is possible. No private note in the DOM. A friend with 2,000 books. | Nothing |
-| 5. Sliding door | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
+| 4. Room of a friend. **Done.** | The view model of a visit, the read-only bookcase and book, the other wallpaper, the name card. A demo address opens the room directly, without the door. | `VisitApi.visit` | No action of the own room is possible. No private note in the DOM. A friend with 2,000 books. | Nothing |
+| 5. Sliding door. **Done**, and the visit still starts from the address of the page. | The door, the progress, the notes with the reasons, going home, `VisitRefresh` | `VisitApi.visit`, `getFriends` | Each error code, slow pages, a change during the load, the end during a visit, a sign-out during a visit, collisions, zero frames between two pages | 1, 4 |
 | 6. Bag and copy | The bag, the slip in the pocket, the way home onto the cart, the undo | `WishlistCopy`, `VisitApi.copyCover`, `LibraryApi` | Each `CopyResult`. The end of the friendship during a copy. 1, 3, and 30 copies. | 5 |
 | 7. Early entry and large libraries | Entry through the gap, the limit of the lever, the number on its plate, cost with two libraries of 2,000 books | `VisitApi.firstPage`, `nextPage` | A library of 20,000 books with slow pages. The rows don't move when a page arrives. Memory after 20 visits. | 5 |
 | 8. Bookplate | The hidden book in the open book | `SharingApi.setHidden` | The undo, the cart, a friend's view without the book | Nothing. Best after 1, because the card there explains it. |

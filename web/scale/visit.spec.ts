@@ -403,14 +403,38 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
   })
 }
 
-test('the work for a large library comes in parts, and the texture of the titles keeps its size', async ({ page }) => {
+test('the rows of a large library come into the mirror in parts, and at home the same book has the focus', async ({ page }) => {
   await openHome(page, 'books=2000')
-  const own = await page.locator('.mirror [data-item]').count()
+  const books = page.locator('.mirror [data-item]')
+  const own = await books.count()
   const last = page.locator(`.mirror [data-item="${(await someBook(page)).itemId}"]`)
   await last.focus()
   await page.evaluate(() => {
+    const parts: number[][] = []
+    // React makes all changes of one commit together, so one call has the rows of one part.
+    new MutationObserver((changes) => {
+      const rows = changes.flatMap(({ addedNodes }) => [...addedNodes]).flatMap((node) => (node instanceof Element ? [...(node.matches('[data-row]') ? [node] : node.querySelectorAll('[data-row]'))] : []))
+      if (rows.length > 0) parts.push(rows.map((row) => row.querySelectorAll('[data-item]').length))
+    }).observe(document.querySelector('main') ?? document.body, { childList: true, subtree: true })
+    Object.assign(window, { parts })
+  })
+  await visit(page, 'bea', 'Bea')
+  await expect(books).toHaveCount(2105)
+  await goHome(page)
+  await expect(books).toHaveCount(own)
+  await expect(last).toBeFocused()
+  const parts = await page.evaluate(() => (window as unknown as { parts: number[][] }).parts)
+  expect(parts.length).toBeGreaterThan(2)
+  // A part has at most 100 books, or one row.
+  for (const rows of parts) if (rows.length > 1) expect(rows.reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(100)
+})
+
+test('the pages of a large library never draw all titles again in one frame', async ({ page }) => {
+  // The own library is small, so the friend needs another texture. Each page arrives on its own, and the fourth one fills more boards than the first.
+  await openHome(page, 'delay=900')
+  await page.evaluate(() => {
     const { atlas } = window.room.engine
-    const work = { complete: 0, textures: 0, most: 0, last: 0 }
+    const work = { complete: 0, textures: 0, arrangements: 0 }
     const [paint, prepare] = [atlas.paint.bind(atlas), atlas.prepare.bind(atlas)]
     atlas.paint = (seconds) => {
       if (seconds === Infinity) work.complete++
@@ -418,37 +442,17 @@ test('the work for a large library comes in parts, and the texture of the titles
     }
     atlas.prepare = (...values) => {
       const isNew = prepare(...values)
+      work.arrangements++
       if (isNew) work.textures++
       return isNew
     }
-    const count = () => {
-      const now = document.querySelectorAll('.mirror [data-item]').length
-      work.most = Math.max(work.most, now - work.last)
-      work.last = now
-      requestAnimationFrame(count)
-    }
-    work.last = document.querySelectorAll('.mirror [data-item]').length
-    requestAnimationFrame(count)
     Object.assign(window, { work })
   })
-  const work = () => page.evaluate(() => (window as unknown as { work: { complete: number; textures: number; most: number } }).work)
-  const longest = () => page.evaluate(() => Math.max(...[...document.querySelectorAll('.mirror [data-row]')].map((row) => row.querySelectorAll('[data-item]').length)))
-  const rows = [await longest()]
   await visit(page, 'bea', 'Bea')
-  await expect(page.locator('.mirror [data-item]')).toHaveCount(2105)
-  rows.push(await longest())
-  const there = await work()
-  expect(there.complete, 'All visible titles were drawn in one frame.').toBe(0)
-  expect(there.textures).toBeLessThanOrEqual(1)
-  await goHome(page)
-  await expect(page.locator('.mirror [data-item]')).toHaveCount(own)
-  // The rows come in parts, and the book has the focus again.
-  await expect(last).toBeFocused()
-  const { complete, textures, most } = await work()
+  const { complete, textures, arrangements } = await page.evaluate(() => (window as unknown as { work: { complete: number; textures: number; arrangements: number } }).work)
+  expect(arrangements).toBeGreaterThan(3)
   expect(complete).toBe(0)
-  expect(textures).toBeLessThanOrEqual(2)
-  // A part has at most 100 books, or one long row.
-  expect(most).toBeLessThanOrEqual(100 + Math.max(...rows))
+  expect(textures).toBe(1)
 })
 
 test('behind the shut door, the labels and the doors of the shelves start at their places', async ({ page }) => {

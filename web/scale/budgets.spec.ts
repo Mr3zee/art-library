@@ -68,7 +68,7 @@ test('no frame of a visit goes over the budgets', { tag: NIGHTLY }, async ({ pag
     const { frames } = await record(page, start, rest)
     const { drawCalls, triangles, shadows, bufferBytes, textureBytes, programs } = Object.fromEntries(KEYS.map((key) => [key, Math.max(...frames.map((frame) => frame[key]))])) as Record<Budget, number>
     const stats = await page.evaluate(() => window.room.stats)
-    if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
+    if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, commits: frames.reduce((sum, { commits }) => sum + commits, 0), drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
     // The first door compiles its shaders while the room is at rest. No frame of a motion compiles one.
     const moving = frames.filter(({ interval }) => interval !== null)
     for (const key of KEYS) expect.soft(Math.max(...(key === 'programs' ? moving : frames).map((frame) => frame[key])), `A frame of the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
