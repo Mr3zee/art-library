@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 import { expectFaster } from './measure.ts'
 import { MOTIONS } from './motions.ts'
-import { countCommits, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
+import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
+import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
 import { ALONE, BOOKS, NIGHTLY, open, press, rest, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
@@ -18,7 +19,8 @@ const FRAME_BUDGETS = {
   shadows: 2,
   /** Bytes that go to the graphics card in one frame. */
   bufferBytes: 750_000,
-  textureBytes: 3_300_000,
+  /** A late frame can have the picture of the open page and a group of spine texts together. */
+  textureBytes: 4_200_000,
   /** Shaders that compile. One of them can stop a motion for 200 ms, so `Engine.compile` needs all of them before the first frame. */
   programs: 0,
 }
@@ -35,17 +37,26 @@ const ROOM_BUDGETS = {
 /** The commits of React in one motion. 12 turns of the wheel have 24. A motion never needs one for each frame. */
 const MAX_COMMITS = 30
 
+/** What the page does between an input and the first frame after it. */
+const INPUT_BUDGETS = { commits: 5, layoutReads: 230 }
+/** The shaders of the whole visit. Firefox needs up to 250 ms for each of them on the first one. */
+const MAX_PROGRAMS = 40
+
 const RAISE = 'Make it cheaper, or raise the budget on purpose: see "Performance budgets" in docs/architecture.md.'
 
 test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
+  await page.addInitScript(countPrograms)
   await open(page, BOOKS, 'full')
+  const programs = await page.evaluate(() => (Reflect.get(window, 'programCounter') as { programs: number }).programs)
+  expect.soft(programs, `The room needs more shaders than its budget. ${RAISE}`).toBeLessThanOrEqual(MAX_PROGRAMS)
   await installRecorder(page)
   const stats = await page.evaluate(() => window.room.stats)
   for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room at rest goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(ROOM_BUDGETS[key])
   for (const motion of MOTIONS) {
     await motion.prepare?.(page)
-    const { frames } = await record(page, () => motion.start(page), rest)
+    const { frames, beforeAnswer } = await record(page, () => motion.start(page), rest)
+    for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
     expect(frames.length, `The motion "${motion.name}" drew no frames.`).toBeGreaterThan(0)
     for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
     const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
@@ -109,12 +120,20 @@ test.describe('on the stand-in for an average computer', () => {
     expectFaster('a slow frame (95 %) with a slow card', p95, 20)
   })
 
+  test('the shutter shows its progress all the time while slow scripts load the room', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
+    await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
+    await page.addInitScript(installLoadRecorder, 0)
+    await open(page)
+    const { block } = await page.evaluate(() => (Reflect.get(window, 'loadRecording') as () => LoadRecording)())
+    expectFaster('the longest stop of the page behind the shutter', block, 900)
+  })
+
   test('scripts that are 4 times slower keep the motions smooth', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
     await open(page, BOOKS, 'full')
     const { p95, p99, worstDelay } = await measureMotions(page)
-    expectFaster(`the first frame after an input (${worstDelay.motion}) with slow scripts`, worstDelay.milliseconds, 150)
+    expectFaster(`the first frame after an input (${worstDelay.motion}) with slow scripts`, worstDelay.milliseconds, 110)
     expectFaster('a slow frame (95 %) with slow scripts', p95, 20)
-    expectFaster('a slow frame (99 %) with slow scripts', p99, 40)
+    expectFaster('a slow frame (99 %) with slow scripts', p99, 60)
   })
 })

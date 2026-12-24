@@ -2,7 +2,7 @@ import { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewMod
 import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
-import { chooseReducedMotion } from '../design/reducedMotion.ts'
+import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
 import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
 import { chooseRegion } from '../texts/region.ts'
 import { formats, say, t, writeDate } from '../texts/texts.ts'
@@ -51,6 +51,7 @@ import { useCratedBook } from './useCratedBook.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
 import { useSameLibrary } from './useSameLibrary.ts'
+import { useSecondFrame } from './useSecondFrame.ts'
 import { useSession } from './useSession.ts'
 import { useScreen, useSettledRatio } from './useScreen.ts'
 import { useEntrance } from './visit/entrance.ts'
@@ -111,6 +112,10 @@ export default function World() {
   const shownView = openBook.shown
   /** The own book in front of the reader, from a shelf or from the crate. */
   const shown = shownView?.book ?? cratedBook.shown
+  const isAfterStart = useSecondFrame(shown?.itemId ?? null)
+  // The browser computes the style of each book in the lists when they stop being active, so it waits until the book is open.
+  const [isRoomInert, setIsRoomInert] = useState(false)
+  if (isRoomInert !== (shown !== null && (isRoomInert || openBook.isReading || cratedBook.shown !== null))) setIsRoomInert(!isRoomInert)
   const catalog = useCatalog({ engine, view: ownView, catalog: catalogView, model: catalogModel, undo, undoModel }, focus)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
@@ -154,7 +159,7 @@ export default function World() {
     [bays, boardMm, visibleBoards, spaceMm, cartBoardMm],
   )
 
-  // The empty room is there before the fonts and the library.
+  // The books go to their places as soon as they are there. The shaders of the room can still need seconds, and the shutter hides both.
   const [hasFonts, setHasFonts] = useState(false)
   useEffect(() => {
     void fonts.then(() => {
@@ -163,7 +168,7 @@ export default function World() {
   }, [])
   const [isShown, setIsShown] = useState(false)
   const [isSwitching, setIsSwitching] = useState(false)
-  const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
+  const isReady = hasFonts && (engine !== null || !canDraw) && view.isLoaded
   const { isOpen, isLifted } = useShutter({
     engine, hasScene: canDraw && !isLost, isShown, hasFonts,
     isSessionKnown: card.phase !== 'UNKNOWN', hasLibrary: ownView.isLoaded, isWithoutBooks: isOut || !!ownView.failure,
@@ -520,7 +525,7 @@ export default function World() {
         items={items.filter(({ name }) => name !== POINTER_ONLY)}
         owner={owner}
         tabStops={focus.tabStops}
-        isInert={isReadingBook}
+        isInert={visit.book !== null || (shown !== null && (isRoomInert || !hasScene))}
         isVisible={!hasScene}
         isAtDesk={isAtDesk || isBlocked}
         isClosed={(isOut || isSwitching) && !isFriendRoom}
@@ -544,7 +549,7 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {shownView && shown && (
+      {shownView && shown && (isAfterStart || !hasScene || prefersReducedMotion()) && (
         <Page
           key={shown.itemId}
           ref={page}

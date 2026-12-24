@@ -27,6 +27,8 @@ export interface Recording {
   frames: FrameRecord[]
   /** The time from the first input event to the end of the first frame after it, or `null` without an input. */
   inputDelay: number | null
+  /** What the page did between the input and that frame. The numbers don't depend on the speed of the computer. */
+  beforeAnswer: { commits: number; layoutReads: number } | null
   /** The times of the graphics card for the frames that it answered, in milliseconds. */
   graphics: number[]
 }
@@ -35,6 +37,18 @@ export interface Recording {
 export function countCommits() {
   const hook = { commits: 0, supportsFiber: true, isDisabled: false, inject: () => 1, onCommitFiberUnmount: () => undefined, onPostCommitFiberRoot: () => undefined, onCommitFiberRoot: () => { hook.commits++ } }
   Object.assign(window, { __REACT_DEVTOOLS_GLOBAL_HOOK__: hook })
+}
+
+/** Counts the programs that the page gives to the graphics card, also the ones that it throws away. Add it before the page opens. */
+export function countPrograms() {
+  const counter = { programs: 0 }
+  const proto = WebGL2RenderingContext.prototype as unknown as Record<string, unknown>
+  const link = proto['linkProgram'] as (program: WebGLProgram) => void
+  proto['linkProgram'] = function (this: WebGL2RenderingContext, program: WebGLProgram) {
+    counter.programs++
+    link.call(this, program)
+  }
+  Object.assign(window, { programCounter: counter })
 }
 
 /**
@@ -96,6 +110,19 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
     let commits = hook.commits
     let input: number | null = null
     let inputDelay: number | null = null
+    let beforeAnswer: Recording['beforeAnswer'] = null
+    let layoutReads = 0
+    let atInput = { commits: 0, layoutReads: 0 }
+    // Each of these questions makes the browser compute the layout when something changed before it.
+    for (const [owner, names] of [[Element.prototype, ['clientWidth', 'clientHeight', 'scrollWidth', 'scrollHeight', 'scrollTop', 'scrollLeft']], [HTMLElement.prototype, ['offsetWidth', 'offsetHeight', 'offsetTop', 'offsetLeft']]] as const) {
+      for (const name of names) {
+        const own = Object.getOwnPropertyDescriptor(owner, name)
+        if (own?.get) Object.defineProperty(owner, name, { ...own, get(this: Element) { layoutReads++; return own.get?.call(this) as unknown } })
+      }
+    }
+    const element = Element.prototype as unknown as Record<string, unknown>
+    const measure = element['getBoundingClientRect'] as () => DOMRect
+    element['getBoundingClientRect'] = function (this: Element) { layoutReads++; return measure.call(this) }
 
     const wrap = (name: string, before: (...values: unknown[]) => void) => {
       const own = Reflect.get(gl, name) as (...values: unknown[]) => unknown
@@ -162,7 +189,10 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       if (timer && query) gl.endQuery(timer.TIME_ELAPSED_EXT)
       if (query) queries.push(query)
       const end = performance.now()
-      if (input !== null) inputDelay ??= end - input
+      if (input !== null && inputDelay === null) {
+        inputDelay = end - input
+        beforeAnswer = { commits: hook.commits - atInput.commits, layoutReads: layoutReads - atInput.layoutReads }
+      }
       if (start === 0) return
       const { info } = renderer
       frames.push({ interval: last === null ? null : time - last, script: end - start, drawCalls: info.render.calls, triangles: info.render.triangles, shadows, bufferBytes, textureBytes, commits: hook.commits - commits, programs, ratio: renderer.getPixelRatio() })
@@ -172,20 +202,24 @@ export async function installRecorder(page: Page, { hasTimer = false } = {}) {
       start = 0
       readQueries()
     }
-    for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, (event) => { input ??= event.timeStamp }, { capture: true, passive: true })
+    for (const type of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(type, (event) => {
+      if (input !== null) return
+      input = event.timeStamp
+      atInput = { commits: hook.commits, layoutReads }
+    }, { capture: true, passive: true })
     Object.assign(window, {
       recorder: {
         start: () => {
           readQueries()
           frames = []
           graphics = []
-          input = inputDelay = last = null
+          input = inputDelay = last = beforeAnswer = null
           commits = hook.commits
           bufferBytes = textureBytes = programs = 0
         },
         stop: () => {
           readQueries()
-          return { frames, graphics, inputDelay }
+          return { frames, graphics, inputDelay, beforeAnswer }
         },
       },
     })

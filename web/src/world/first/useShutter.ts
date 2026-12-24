@@ -22,6 +22,9 @@ const hasMotion = () => document.getAnimations().some(({ effect }) => effect ins
 /** The room is still for this number of frames before the shutter opens. */
 const STILL_FRAMES = 3
 
+/** The part of the stage `room` until all shaders are ready. The first frames follow. */
+const SHADERS_SHARE = 0.8
+
 /**
  * Moves the sign of progress on the shutter, and opens the shutter when the room is ready and at rest (P-102).
  *
@@ -36,6 +39,11 @@ export function useShutter({ engine, hasScene, isShown, hasFonts, isSessionKnown
       setIsHeld(false)
     })
   }, [])
+  useEffect(() => {
+    engine?.watchPreparation((share) => {
+      reachStage('room', share * SHADERS_SHARE)
+    })
+  }, [engine])
   const isDrawn = isShown || !hasScene
   useEffect(() => {
     if (isDrawn) reachStage('room')

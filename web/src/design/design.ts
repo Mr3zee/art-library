@@ -23,12 +23,16 @@ export function applyDesign() {
 /** Latin, Latin Extended, and Cyrillic letters. A font has one file for each group of letters. */
 const SAMPLE_TEXT = 'Aé ŁőŞ Яжї'
 const FONT_TIMEOUT_MS = 2500
+const faces = () => Object.keys(fontFamilies).map((name) => `600 16px "${name}"`)
+
+/** All fonts for the texts in the pictures are there. */
+export const areFontsLoaded = () => faces().every((face) => document.fonts.check(face, SAMPLE_TEXT))
 
 /**
  * Loads the fonts for the texts in the pictures. A slow font doesn't stop the app: the texts are drawn again when it
  * arrives.
  */
 export async function loadFonts(): Promise<void> {
-  const fonts = Object.keys(fontFamilies).map((name) => document.fonts.load(`600 16px "${name}"`, SAMPLE_TEXT))
+  const fonts = faces().map((face) => document.fonts.load(face, SAMPLE_TEXT))
   await Promise.race([Promise.allSettled(fonts), new Promise((resolve) => setTimeout(resolve, FONT_TIMEOUT_MS))])
 }
