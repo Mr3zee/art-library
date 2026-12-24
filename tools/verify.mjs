@@ -30,7 +30,7 @@ const PARTS = [
   { id: 'ci-like', stage: 8, tier: 'nightly', what: 'Room as the CI runs it, without a graphics card', needs: 'tools/ci-like.sh', commands: [['tools/ci-like.sh', '--name', `${name}-ci`]] },
 ]
 
-const HELP = `Usage: tools/verify.sh [--nightly] [--only PART[,PART...]] [--one-by-one]
+const HELP = `Usage: tools/verify.sh [--nightly] [--only PART[,PART...]] [--fresh] [--one-by-one]
 
 Checks everything that a merge can break. The coordinator runs it on \`main\` one time after a batch of merges. It needs about 10 to 25
 minutes. At the end, it prints each part with its result and its time, the failed tests, and the log files. It ends with code 1 when a
@@ -38,6 +38,8 @@ part fails.
 
   --nightly      All tests of the repository. It needs some hours. Start it when nobody else uses the machine.
   --only PARTS   Only these parts of both lists below.
+  --fresh        Gradle runs all tests again. Without it, a module whose code has the same inputs as an earlier run takes the result from
+                 the build cache. --nightly does it too.
   --one-by-one   Not two parts at the same time.
   --help         This text.
 
@@ -59,6 +61,7 @@ const args = process.argv.slice(2)
 let only = null
 let isNightly = false
 let isOneByOne = false
+let isFresh = false
 while (args.length > 0) {
   const arg = args.shift()
   if (arg === '--help' || arg === '-h') {
@@ -66,6 +69,7 @@ while (args.length > 0) {
     process.exit(0)
   } else if (arg === '--nightly') isNightly = true
   else if (arg === '--one-by-one') isOneByOne = true
+  else if (arg === '--fresh') isFresh = true
   else if (arg === '--only') only = (args.shift() ?? '').split(',').filter(Boolean)
   else {
     process.stderr.write(HELP)
@@ -159,7 +163,8 @@ async function check(part) {
   console.log(`${part.id}: started, load ${load()}`)
   let code = 0
   // A failure of one command doesn't hide the results of the next one.
-  for (const command of part.commands) code = Math.max(code, await run(command, part.cwd ?? root, log))
+  const commands = part.commands.map((command) => (command.includes('./gradlew') && (isFresh || isNightly) ? [...command, '--no-build-cache', '--rerun-tasks'] : command))
+  for (const command of commands) code = Math.max(code, await run(command, part.cwd ?? root, log))
   await new Promise((resolve) => log.end(resolve))
   const { failed, notMeasured } = readLog(file)
   if (part.commands.some((command) => command.includes('./gradlew'))) {
