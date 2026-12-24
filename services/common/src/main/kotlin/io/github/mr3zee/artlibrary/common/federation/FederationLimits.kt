@@ -35,6 +35,17 @@ internal data class CallLimits(
  */
 internal data class ConnectionLimits(val idle: Duration, val age: Duration, val grace: Duration)
 
+/** The kinds of calls between instances that wait for other work of the receiver. */
+enum class CallKind(private val method: String) {
+    /** A request, a confirmation, or an end. */
+    MESSAGE("$FEDERATION_PACKAGE.FriendshipService/ConfirmFriendship"),
+    LIBRARY(FederationLimits.READ_LIBRARY),
+    COVER(FederationLimits.READ_COVER);
+
+    /** After this time without a message of the answer, the caller gives up. */
+    val patience: Duration get() = FederationLimits.of(method).let { minOf(it.time, it.timeBetweenMessages ?: it.time) }
+}
+
 /** The limits of `artlibrary.federation.v1`. The contract has the same numbers. */
 internal object FederationLimits {
     const val REQUEST_HEADER_BYTES = 8 * 1024
@@ -53,6 +64,7 @@ internal object FederationLimits {
     const val COVER_BYTES = 8 * 1024 * 1024
     const val CALLS_PER_CONNECTION = 32
     const val READ_LIBRARY = "$FEDERATION_PACKAGE.SharedLibraryService/ReadSharedLibrary"
+    const val READ_COVER = "$FEDERATION_PACKAGE.SharedLibraryService/ReadSharedCover"
 
     val CONNECTION = ConnectionLimits(idle = 5.minutes, age = 30.minutes, grace = 1.minutes)
     val UNCHECKED = UncheckedLimits(5.seconds, calls = 256)
@@ -74,7 +86,7 @@ internal object FederationLimits {
     /** [method] is the full name, for example `artlibrary.federation.v1.InstanceService/GetCapabilities`. */
     fun of(method: String): CallLimits = when (method) {
         READ_LIBRARY -> library
-        "$FEDERATION_PACKAGE.SharedLibraryService/ReadSharedCover" -> cover
+        READ_COVER -> cover
         else -> other
     }
 }

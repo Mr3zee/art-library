@@ -115,7 +115,7 @@ jobs:
       # The web build below uses the Kotlin/JS package that this step creates.
       # The runner has 4 processors and 16 GB. The limits are for Gradle, for its two Kotlin daemons, which get the
       # same heap, and for the tests, with 512 MB for each worker. The heaps together have at most 8 GB.
-      # The job `timing` runs the tests that measure real time.
+      # The job `timing-tests` runs the tests that measure real time.
       # Without `--continue`, Gradle starts no other test task after a failure, and the log doesn't show which ones are missing.
       - name: Build and test Kotlin
         run: ./gradlew build -x timingTest --continue --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
@@ -165,7 +165,8 @@ jobs:
   # The tests that measure real time. Here, nothing else uses the processors at the same time, and a failure doesn't hide the
   # results of the job `build`. `EqualWorkTest` in `federation` takes about 23 minutes, because it waits for the fixed time in each
   # measurement. So it has its own runner.
-  timing:
+  timing-tests:
+    name: timing tests (${{ matrix.part }})
     needs: dependencies
     strategy:
       fail-fast: false
@@ -210,6 +211,22 @@ jobs:
         with:
           name: timing-test-reports-${{ matrix.part }}
           path: '**/build/reports/tests/timingTest/'
+
+  # One check with a fixed name for both parts, for the branch protection. A skipped job counts as a success there, so this one always runs, and
+  # it fails when a part failed, was canceled, or didn't run.
+  timing:
+    needs: timing-tests
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Check both parts of the timing tests
+        env:
+          RESULT: ${{ needs.timing-tests.result }}
+        run: |
+          echo "The timing tests: $RESULT"
+          [ "$RESULT" = success ]
 
   # The browser tests of the room. A runner has no graphics card, so Chromium draws with the processors, and each page needs
   # about 20 seconds to start. Each runner has a sixth of the tests.
