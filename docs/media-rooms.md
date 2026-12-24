@@ -16,35 +16,51 @@ the depth, and a better cabinet. The pictures are in [media-sketches/round-4](me
 | Shelves B, C, and D | Not chosen. B stays as the way back if A is too slow on a weak graphics card. |
 | The console for two players, with memory cards in a card case | Decided |
 | Face-out: an item with its front cover to the reader, and nothing behind it | Decided |
-| The view | Decided: one view without a step down, see "The one view of the games room" |
+| The view | Decided: the frame of view 3, 800 mm high, without a step down. The place of the wishlist and the crate is open, see "The one view of the games room". |
+| The status of a game | Decided: the cloth, as in all rooms, see "The status of a game: the cloth" |
+| The shutters | Decided: films get the cinema curtain, games the red steel roller door |
 | The wall and the floor | Decided: white roller paint, cool white, pale ash boards |
 
 ### The one view of the games room
 
-You chose view 3, but without the step down: "Yes, but one step. Fit the whole wishlist and give away crate into this frame". So one view shows three rows of boxes, the complete cabinet, the complete cart, and the crate.
-[Day](media-sketches/round-4/games-room-final.jpg), [night](media-sketches/round-4/games-room-final-night.jpg), [one row up](media-sketches/round-4/games-room-final-scroll.jpg)
+You chose the frame of view 3: "This one is the target, just that the whole withlist and the give away crate must fit into it". So the frame stays: 800 mm high, three complete rows, and the lid of the cabinet as the lower edge. The wishlist and
+the crate come into this frame at their real size. The tall frame of the pictures `games-room-final*` is not chosen.
 
-**The codes on the spines don't keep 11 px.** The view must be 1,424 mm high, not 800 mm: the cabinet has 630 mm, and three rows have 730 mm. A wider view doesn't change this, because the height is the limit.
+[Three placements](media-sketches/round-4/games-frame-placements.jpg)
 
-| Window | Codes on the spines | Labels of the shelves, the doors, the cart, and the crate |
-|---|---|---|
-| 1150 × 650 | 6.4 px | 11.0 px |
-| 1366 × 768 | 7.5 px | 13.0 px |
-| 1920 × 1080 | 10.6 px | 18.3 px |
+| | 1 Rack on the wall, crate on the lid (recommended) | 2 Black column with a red edge, wire basket | 3 One red unit |
+|---|---|---|---|
+| Wishlist | A rack of red steel with three trays at the height of the rows | Three more floating boxes with a red edge | A rack with two trays |
+| Games in view | 51 | 48 | 34 |
+| "Give away" | A steel crate on the right end of the lid, about 14 cases | A wire basket on the wall, about 10 cases | A crate below the rack, about 11 cases |
+| How the crate opens | The bottom and a flap in the lid open. The cases fall into the cabinet. | The bottom opens. The cases fall down behind the cabinet. | The bottom opens. The cases fall down beside the cabinet. |
+| A large cardboard box | Fits | Fits only with its wide side to you | Too high below the rack |
+| What is tight | The wall between the boxes and the rack is full. The duster has no place in view. | The same. You can take the column for a part of the library. | A game goes into the crate only when it comes forward as a drawer |
+| What collides | Nothing | Nothing | The trays can't come up from below, because the crate is there |
 
-[The same place in the three windows, pixel by pixel](media-sketches/round-4/games-room-final-sizes.jpg)
+The recommended one: [day](media-sketches/round-4/games-room-target.jpg), [night](media-sketches/round-4/games-room-target-night.jpg), [one row up](media-sketches/round-4/games-room-target-scroll.jpg)
 
-- **How to read a spine:** the game under the pointer comes forward, and a paper tag shows its name and its platform. The text of the tag has the size of the labels. The keyboard focus does the same.
-- **What still works from far away:** the color of the plate shows the group of the platform, and the shelf label often has its name.
-- **What is larger now:** the letters on all labels are 24.6 mm high. The terminal is 1.8 times as large, the panel of the cart 1.75 times, and the bell, the sign, and the spare label 1.7 times. All furniture, boxes, and cases keep their real size.
-- **The name "Friends" on the card case** is about 6 px high at 1150 × 650. It needs the same tag.
-- **The labels of the lid are gone.** The four functions are on the two doors, with two labels on each door.
-- **About 175 games** are in the three rows, as in view 3.
-- **Two rows, not three,** would give about 7.7 px at 1150 × 650. This is still less than 11 px, so we keep three rows.
+- **Why 1:** the open red trays are clearly not the library, all sizes of cases fit into the crate, and the rack holds the most games.
+- **What moved:** the cabinet stands 130 mm farther to the right, so its lid has a free end. The lamp hangs above the terminal. The console stands 65 mm nearer to you, so a game from the lowest row comes out behind it and then goes over it.
+- **The small panel "1/4"** moves the trays of the wishlist up or down on their two rails, as the large terminal moves the rows.
+- **The way of a game** that you drag: out of its box, up by 14 mm, forward in front of all things, then to the rack or down into the crate. By calculation it touches nothing, also with a case of 44 × 190 × 190 mm.
+- **The four labels on the lid** open the catalog, a new game, and the light table directly.
+- **Scale:** the terminal and the small panel are 1.1 times as large as before, the lamp 0.9 times. All other things keep their size.
+
+| Text at 1150 × 650, by calculation | Size |
+|---|---|
+| Codes on the spines | 11.2 px |
+| "Front desk" on the bell, the smallest label | 11.1 px |
+| Sign "Films" | 11.2 px |
+| "+ New shelf" | 11.4 px |
+| "Wishlist" | 12.1 px |
+| "Friends" | 12.6 px |
+| "Give away" | 13.3 px |
+| Labels on the lid | 12.9 px |
 
 ### The second pass
 
-This part has the reasons for the view, the wall, and the colors. The step down in view 3 is not valid anymore.
+This part has the reasons for the view, the wall, and the colors. The step down in view 3 is not valid anymore, but its frame is the target.
 
 
 | Your comment | What changed | Picture |
@@ -281,20 +297,26 @@ The way back is the same in the opposite order.
 
 **Cost:** a face-out item needs its cover as a picture of about 220 × 310 px. A view has space for about 12 of them. The spines need no change.
 
-### The status of a game: two ways
+### The status of a game: the cloth
 
-You asked for renders to compare. [Both ways, side by side](media-sketches/round-4/game-status-options.jpg)
+You chose A, the cloth: "Ok, just make sure the cloth is well fitted into the app's world". [The cloth and its parts](media-sketches/round-4/game-status-cloth-close.jpg). The way with a printed row on the play card is not chosen
+([both ways](media-sketches/round-4/game-status-options.jpg)).
 
-| | A One way in all rooms | B Printed row |
-|---|---|---|
-| How you set the status | Pull the cloth at the case. The status card comes out. Draw a ring around a word, and the card goes back. | Draw a ring around a printed word on the play card. The old ring goes away. |
-| Your own statuses | On the same card, below the six printed ones, with "New status" | On a second small card with a paper clip |
-| "Finished everything" | A small stamp "Story" or "Everything" on the line of a finished play. The status is "Completed". | A status, "All done". It is a seventh word that the model doesn't have. |
-| Good | The same gesture for books, films, series, and games. The play card keeps its space for reviews. | You see all words without a pull |
-| Weak | One pull more | The row takes the space of about three lines, and only games work this way |
+| | Game | Film | Series |
+|---|---|---|---|
+| What it is | A woven ribbon, 10 mm wide | The colored leader of the film, and cloth tape on the rim | The cloth strap around the case |
+| On the shelf | The end at the spine stands 5 mm above the case | The tape on the rim shows the color | The strap shows the color |
+| What you pull | The other end. It is folded, stitched, and has the word of the status. | The head of the leader | The end of the strap |
+| Where the status card comes from | From behind the play card, to the left | From below the can, to the left | From behind the case, to the right |
+| How the card is fixed | A silver rivet | Two rivets | Two rivets |
 
-We recommend A. Both use the six statuses of the model for games: Not played, Playing, Completed, Postponed, Abandoned, and No end. The violet of "No end" is a proposal.
-
+- **One ribbon, two ends.** In the case of a game, the ribbon lies behind the play card. At the right it turns up in the spine, goes below a steel guide, and leaves through a notch in the upper edge. At the left it leaves through a slot in the
+  side wall. So the mark on the shelf and the end for the hand are the same thing.
+- **With the cover to the reader,** the end for the hand shows at the right edge of the cover. The older pictures show a ribbon that hangs from the upper edge, and this is not valid anymore.
+- **The pull:** the card comes out, and the end at the spine goes in. Draw a ring around a word. The card goes back, and the whole ribbon goes into the case for a moment. Both ends come out with the new color, so you never see a color change.
+- **The words** are those of the model. The six statuses of a game are Not played, Playing, Completed, Postponed, Abandoned, and No end. The violet of "No end" and of "Waiting" is a proposal.
+- **Your own statuses** are on the same card, below the printed ones, with "New status".
+- **"Finished everything"** is a small stamp "Story" or "Everything" on the line of a finished play. The status is "Completed".
 - **One game on two platforms is one case.** Its card has a stamp for each copy, for example "PS2 disc" and "PS5 digital".
 - **No card has a purchase line,** so there is no "Bought" and no name of a shop.
 - **A face-out item keeps its status cloth and its rating sticker** at the edge of the cover. The picture of the games shows it. The pictures of the books and the films don't show it yet.
@@ -311,28 +333,41 @@ styles and other pictures for the plate and the pull. The parts, the drum, and t
 | Shutter | Look | Where the progress is |
 |---|---|---|
 | Books, as today | Oak slats, a brass plate | A brass knob runs in the slot of the rail |
-| **Films A, recommended** | Walnut tambour with thin round slats, an oval brass plate, a brass bar as the pull | An orange knob runs in the slot. Orange is the color for the hand in this room. |
-| Films B | Dark red velvet curtain with a gold hem | Twelve lamps on the hem light up, one after the other, and each one lights the cloth above it |
-| **Games A, recommended** | Red steel roller door with vents, a white label, a silver rail with the round lock | A clear blue knob runs in the slot of the silver rail |
-| Games B | White painted door in wide panels, with the screen of the terminal | Twelve green blocks on the screen |
+| Films A, not chosen | Walnut tambour with thin round slats, an oval brass plate, a brass bar as the pull | An orange knob runs in the slot. Orange is the color for the hand in this room. |
+| **Films B, decided** | Dark red velvet curtain with a gold hem | Twelve lamps on the hem light up, one after the other, and each one lights the cloth above it |
+| **Games A, decided** | Red steel roller door with vents, a white label, a silver rail with the round lock | A clear blue knob runs in the slot of the silver rail |
+| Games B, not chosen | White painted door in wide panels, with the screen of the terminal | Twelve green blocks on the screen |
 
-- **Why Films A:** it is the same thing as the shutter of the book room, in the wood of the film room. The curtain is the stronger picture, but the film room is a home with a projector and not a cinema. Cloth that rolls over a drum also looks
-  less natural than slats.
-- **Why Games A:** the steel is known from the cabinet, and it is the strongest sign of which room comes. The white door before a white room says less, and it is very bright at night.
-- **What the build must add:** the page must know the room before the scripts run, for example from the address. Films B and Games B also need a progress in twelve steps. The shutter of today has only a continuous one.
+You chose the cinema curtain for the films and the red steel roller door for the games. The sheet still has the names "recommended" from before your choice.
+
+**How the curtain moves as cloth.** This is a proposal. It is not built or measured. The shutter of today is one flat picture that rolls over a drum, and velvet that does this looks like a board. So the curtain needs its own parts:
+
+| Part | Proposal |
+|---|---|
+| Folds | 12 vertical strips, one for each fold, each with its own still gradient. Each strip is a little wider than its place, so no gap opens. |
+| The lift | All strips go up with `translateY`. The middle strip starts first, and each next one starts 12 ms later, so the hem becomes a soft wave. The hem is level again at the end. |
+| The cloth | While it moves, each strip gets narrower by up to 4% (`scaleX`) and leans by up to 0.5 degrees (`skewX`), one to the left and the next one to the right. So the folds close and open. |
+| The upper edge | No drum. The curtain goes up behind a still wooden pelmet. |
+| The hem | Each strip has its part of the gold hem and one lamp. So 12 strips give the 12 lamps. |
+| The progress | Lamp number `n`, counted from 0, has the opacity `clamp(0, var(--first-progress) * 12 - n, 1)`. The light on the cloth above it uses the same number. No script is necessary. |
+| Calm motion | All strips move together, without a wave and without a lean |
+
+- **Cost:** only `transform` and `opacity` change, so the browser doesn't paint the folds again.
+- **Not a sprite of folds:** a picture that scales has the same phase in all folds, so it looks like one sheet of rubber. It is also one more file before the first paint.
+- **When you pull the shutter by hand,** the strips follow the pointer with the same small difference in height, but no more than 14 px.
+- **What the build must add:** the page must know the room before the scripts run, for example from the address.
 
 ### Open choices
 
 | # | Question | Default |
 |---|---|---|
-| 1 | How do you set the status of a game? | A, pull the cloth, as in all rooms |
-| 2 | Which shutter has the film room, and which one has the games room? | Films A, walnut tambour. Games A, red steel roller door. |
-| 3 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
+| 1 | Where are the wishlist and the "Give away" crate in the frame? | 1, a red rack on the wall and a steel crate on the lid |
+| 2 | Do the book room and the film room keep their own objects for friends? | Yes: the address book and the list finder |
 
 ### The sketch code of this round
 
-The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, and `wall5.js` the surfaces, palettes, and floors, and `status5.js` the two ways to set a status. `node sketches/shutters.mjs` draws the shutters.
-`?scene=5/check-a` finds parts that touch.
+The second pass has names that start with `5/`, for example `?scene=5/games-shelves-a-2`. `games5.js` has the scenes, `room5.js` the room at its real size, `steel5.js` the cabinet, `wall5.js` the surfaces, palettes, and floors, `status5.js` the two ways to set a status, `cloth5.js` the cloth, and `target5.js` the three placements. `node sketches/shutters.mjs` draws the shutters.
+`?scene=5/check-a` finds parts that touch. `?scene=5/check-rack`, `check-column`, and `check-hook` do this for the three placements, and also test the way of a game that you drag.
 
 The names start with `4/`, for example `?scene=4/games-shelves-a`. `games4.js` has the scenes, `shelves4.js` the concepts, `steel4.js` and `gloss4.js` the cabinet and its surface, `wall4.js` the walls, `lamp4.js` the lamp,
 `friends4.js` the console, and `face4.js` the face-out items. These are the files of the first pass. `?scene=4/check-a` finds parts that touch.

@@ -63,7 +63,7 @@ export function box5(b, y, name, m = black(), big = false) {
   put(g, solid(60, 150, 5.3, steel(), 1), x0 + w / 2 - 30, y + 24, WALL_Z + 18); if (name && big) { const t = Math.max(120, name.length * 12.6 + 8); put(g, strip3(name, t, 26, BIG), b.left + 4, y - 23, FRONT + 0.6) } else if (name) put(g, strip3(name, 146, 17, 14.3), x0 + w / 2 - 73, y - 17.2, FRONT + 0.6); put(g, smudge(w - 20, 208, 26, 0.42), x0 + 10, y - 16, WALL_Z + 1.2); return g
 }
 /** The screen gives only a weak light to a white wall. */
-const calm = (g) => { g.traverse((o) => { if (o.isPointLight) o.intensity *= 0.05 }); return g }
+export const calm = (g) => { g.traverse((o) => { if (o.isPointLight) o.intensity *= 0.05 }); return g }
 /** The lift: two rails on the wall, and the rows. `top` is the place of the first row, counted from the cabinet. */
 export function lift5({ plan = PLAN5, top = 2, moments = [0], terminal = true, big = false } = {}) {
   const g = new Group(); const st = silver5(); for (const b of COLS) { const x = (b.left + b.right) / 2; for (const e of [-22, 10]) put(g, solid(12, 3200, 12.6, st, 1), x + e, F - 240, WALL_Z + 12.6); put(g, solid(20, 3200, 2, soft({ color: '#3b4044', rough: 0.9 }), 0), x - 10, F - 240, WALL_Z + 2.4) }
@@ -81,12 +81,12 @@ export function cabinetAt(x = CAB, { labels = true, sills = true, big = false } 
   put(g, smudge(940, 30, 17, 0.72), 16, LID5 - 26, back - 9); return g
 }
 /** The lamp: a red box on a silver arm. */
-export function lamp5(x, y, on) {
+export function lamp5(x, y, on, cord = -84) {
   const g = new Group(); const m = lacquer5(); const st = silver5(); const [w, h, d] = [230, 92, 170]; const z = WALL_Z + 400; const glow = new MeshBasicMaterial({ color: on ? '#ffe9c8' : '#17120f' }); if (on) glow.color.multiplyScalar(1.3)
   put(g, solid(w, h, d, m, 1.5, 6), x - w / 2, y, z); put(g, solid(w + 5, 13, d + 5, m, 1.5, 6), x - w / 2 - 2.5, y + h, z + 2.5); put(g, solid(w - 14, 2, d - 14, glow, 0), x - w / 2 + 7, y - 1.4, z - 7)
   for (const a of [34, 130]) { const v = new Group(); put(g, v, x - w / 2 + a, y + 24, z); vents5(v, 0, 0, 0, 66, 5, 11, m, 0.6); v.children.forEach((c, i) => { if (i % 2 === 0) c.material = glow }) }
   put(g, solid(16, 16, z - d - WALL_Z - 8, st, 1.4), x - 8, y + 40, z - d); put(g, solid(70, 90, 8, m, 1.5, 6), x - 35, y + 3, WALL_Z + 8.4); for (const a of [-24, 24]) for (const b of [16, 80]) put(g, cyl(3.4, 2, steel(), 'z', 3.4, 6), x + a, y + b, WALL_Z + 9.2)
-  const e = pull4(); e.scale.setScalar(1.3); put(g, e, x - 84, y - 86, z - 30); g.traverse((o) => { if (o.isMesh) o.castShadow = false }); put(g, smudge(66, 84, 9, 0.4), x - 33, y + 2, WALL_Z + 1); return g
+  const e = pull4(); e.scale.setScalar(1.3); put(g, e, x + cord, y - 86, z - 30); g.traverse((o) => { if (o.isMesh) o.castShadow = false }); put(g, smudge(66, 84, 9, 0.4), x - 33, y + 2, WALL_Z + 1); return g
 }
 /** The wishlist cart: 236 wide, 300 deep, 940 high. */
 export function cart5(x, z, big = false) {

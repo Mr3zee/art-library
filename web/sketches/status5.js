@@ -21,7 +21,7 @@ const pen = (x, t, a, b, size = 7.6) => P.text(x, t, a, b, size, P.F.hand, PEN, 
 const ringOf = (x, a, b, rx, ry, alpha = 0.95) => { x.save(); x.globalAlpha = alpha; x.strokeStyle = '#33343a'; x.lineWidth = 1.1; x.beginPath(); x.ellipse(a, b, rx, ry, -0.04, 0.3, 6.5); x.stroke(); x.beginPath(); x.ellipse(a + 0.8, b - 0.5, rx * 0.985, ry * 1.06, -0.02, 0.1, 3.4); x.stroke(); x.restore() }
 const stamp = (x, t, a, b) => { x.save(); x.font = `700 6.2px "${SANS}"`; const w = x.measureText(t).width + 6; x.strokeStyle = RED; x.lineWidth = 0.7; x.strokeRect(a, b - 5, w, 10); x.restore(); text(x, t, a + 3, b + 0.4, 6.2, { ink: RED, w: 700 }); return w }
 /** The play record. `marks`: the rings on the printed row, as pairs of a word and its strength. Without it, the row isn't there. */
-const record = (marks) => (x, w, h) => {
+export const record = (marks) => (x, w, h) => {
   P.paper(x, w, h, '#f4f0e6', 7); P.rect(x, 0, 0, w, 16, f.on.c); sign(x, f.on.sign, 11, 8, 4.8, f.on.ink); text(x, 'Play record', w - 7, 8.4, 6.6, { ink: f.on.ink, to: 'right', w: 700 })
   const q = P.words(x, f.title, w - 14, 10, SANS, { max: 1, upper: false, weight: 700 }); text(x, q.lines[0], 7, 26, q.size, { w: 700 }); text(x, `${f.year} · ${f.by}`, 7, 36, 6.2, { ink: '#55555c', w: 500 }); const c = stamp(x, 'PS2 disc', 7, 47); stamp(x, 'PS5 digital', 11 + c, 47); let y = 71; P.rect(x, 6, 56, w - 12, 0.6, f.on.c)
   if (marks) { const cw = (w - 12) / 3; [...STATUSES.map(([t]) => t), 'All done'].forEach((t, i) => { const [a, b] = [6 + (i % 3) * cw, 60 + Math.floor(i / 3) * 12]; x.strokeStyle = '#77777e'; x.lineWidth = 0.35; x.strokeRect(a + 0.8, b, cw - 1.6, 10.4); const m = marks.find(([k]) => k === t); text(x, t, a + cw / 2, b + 5.6, 6.2, { to: 'center', w: m?.[1] === 1 ? 700 : 500 }); if (m) ringOf(x, a + cw / 2, b + 5.2, cw * 0.54, 7, m[1]) }); P.rect(x, 6, 98, w - 12, 0.6, f.on.c); y = 110 }
@@ -32,10 +32,10 @@ const row = (x, t, color, a, b, w, own) => { P.rect(x, a, b, 6, 12, color); if (
 const add = (x, a, b) => { P.rect(x, a, b, 12, 12, '#5fd6e0'); text(x, '+', a + 6, b + 6.2, 11, { to: 'center', w: 700 }); text(x, 'New status', a + 17, b + 6.4, 7.4) }
 export const CARD5 = { w: 124, h: 168 }
 /** The status card: six printed statuses, and the own ones below them. */
-const statusCard = (chosen) => (x, w, h) => {
-  P.paper(x, w, h, '#f4f0e6', 4); text(x, 'Status', 8, 13, 10, { w: 700 }); P.rect(x, 6, 22, w - 12, 0.6, f.on.c)
-  STATUSES.forEach(([t, c], i) => { const [a, b] = [8 + (i % 2) * 56, 28 + Math.floor(i / 2) * 18]; row(x, t, c, a, b, 52); if (t === chosen) ringOf(x, a + 27, b + 6, 30, 9.4) })
-  text(x, 'Your own', 8, 92, 7, { ink: FADED }); OWN.forEach(([t, c], i) => row(x, t, c, 8, 100 + i * 18, w - 16, true)); add(x, 8, 142)
+export const statusCard = (chosen, { list = STATUSES, own = OWN, tint = f.on.c } = {}) => (x, w, h) => {
+  P.paper(x, w, h, '#f4f0e6', 4); text(x, 'Status', 8, 13, 10, { w: 700 }); P.rect(x, 6, 22, w - 12, 0.6, tint)
+  list.forEach(([t, c], i) => { const [a, b] = [8 + (i % 2) * 56, 28 + Math.floor(i / 2) * 18]; row(x, t, c, a, b, 52); if (t === chosen) ringOf(x, a + 27, b + 6, 30, 9.4) })
+  text(x, 'Your own', 8, 92, 7, { ink: FADED }); own.forEach(([t, c], i) => row(x, t, c, 8, 100 + i * 18, w - 16, true)); add(x, 8, 142)
 }
 const colorOf = (t) => STATUSES.find(([k]) => k === t)[1]
 /** The cloth with the word of the status. Its left end hangs over the edge of the case. */

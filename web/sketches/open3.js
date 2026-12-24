@@ -13,7 +13,7 @@ import { matter, measured, mesh, solid, statusColor, texture } from './things.js
 
 const { PEN, RED, INK, FADED, RULE } = P.INKS
 /** The strip that hangs out of the reel: the head with the name, the countdown from 8 to 3, two black frames, and the film. */
-function leader(f, points, center, from = 74) {
+export function leader(f, points, center, from = 74) {
   const w = 21; const fr = 23; const curve = new CatmullRomCurve3(points.map(([a, b]) => new Vector3(a, b, 0))); const L = curve.getLength(); const N = 200
   const c = P.canvas(L, w, 11, (x) => {
     P.rect(x, 0, 0, L, w, '#17100c'); const lead = 96; P.rect(x, 0, 0, lead, w, statusColor(f.status ?? 'read')); P.text(x, f.title, lead / 2, w / 2 + 0.4, 9, P.F.hand, '#fff8e4', 'center', 700)
