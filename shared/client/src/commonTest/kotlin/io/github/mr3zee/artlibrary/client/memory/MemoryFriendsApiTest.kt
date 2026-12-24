@@ -1,17 +1,20 @@
 package io.github.mr3zee.artlibrary.client.memory
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
+import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.api.federation.FederationMode
 import io.github.mr3zee.artlibrary.api.federation.RuleList
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.Friend
 import io.github.mr3zee.artlibrary.api.friends.FriendCondition
+import io.github.mr3zee.artlibrary.api.friends.InviteState
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.LetterKind
 import io.github.mr3zee.artlibrary.api.friends.SentRequestState
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.library.Shelf
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.suite.AccountAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FederationAdminApiSuite
 import io.github.mr3zee.artlibrary.client.suite.FriendsApiSuite
@@ -22,8 +25,10 @@ import io.github.mr3zee.artlibrary.domain.InviteLink
 import io.github.mr3zee.artlibrary.domain.valueOrNull
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlinx.coroutines.test.runTest
 
@@ -65,11 +70,15 @@ class SimulatedInstancesTest {
 
     private suspend fun friend(): Friend = gateway.friends.getFriends().friends.single()
 
+    private suspend fun befriend(address: String): String {
+        gateway.friends.sendRequest(address)
+        others.acceptRequest(address, me)
+        return friend().id
+    }
+
     private suspend fun befriendKim(): String {
         others.addUser(kim, "Kim")
-        gateway.friends.sendRequest(kim)
-        others.acceptRequest(kim, me)
-        return friend().id
+        return befriend(kim)
     }
 
     /** P-058. */
@@ -309,15 +318,85 @@ class SimulatedInstancesTest {
     }
 
     @Test
+    fun aChangeDuringAVisitIsOverAfterSomeTimes() = runTest {
+        others.addUser(kim, "Kim", largeRoom("Kim", 700))
+        val id = befriend(kim)
+        others.changeDuringVisits("b.example", times = 2)
+        assertNotNull(gateway.visits.visit(id).library)
+        others.changeDuringVisits("b.example", times = 3)
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { gateway.visits.visit(id) }
+    }
+
+    /** P-046: the account of Olga blocks the reader, and nobody has the other name. */
+    @Test
+    fun aBlockIsInvisibleFromTheOtherSide() = runTest {
+        gateway.addDemoFriends()
+        val requests = gateway.friends.getFriends().sentRequests.filter { it.address in setOf("olga@a.example", "nobody@b.example") }
+        assertEquals(2, requests.size)
+        assertEquals(1, requests.map { it.copy(id = "", address = "") }.distinct().size)
+        gateway.auth.login(LoginRequest("olga", InMemoryGateway.DEMO_PASSWORD))
+        val olga = gateway.friends.getFriends()
+        assertEquals(emptyList(), olga.letters)
+        assertEquals(listOf("$me@a.example"), olga.blocks.map { (it.target as BlockTarget.Address).address })
+    }
+
+    @Test
+    fun hasAFriendForEachCombinationOfTheSwitches() = runTest {
+        val gateway = InMemoryGateway(domain = "a.example", demoFriends = DemoFriends.EACH_SWITCH, friendCount = 3)
+        val friends = gateway.friends.getFriends().friends
+        assertEquals(3, friends.count { it.address.endsWith("@many.example") })
+        val rooms = friends.filter { it.address.startsWith("see-") }.map { gateway.visits.visit(it.id).library!! }
+        assertEquals(16, rooms.size)
+        assertEquals(16, rooms.map { it.copy(ownerDisplayName = "", shelves = emptyList(), items = it.items.map { item -> item.copy(id = "") }, cart = it.cart?.map { "" }) }.distinct().size)
+        assertEquals(8, rooms.count { it.cart == null })
+    }
+
+    @Test
     fun demoHasEachCase() = runTest {
         gateway.addDemoFriends()
         val state = gateway.friends.getFriends()
+        val conditions = state.friends.associate { it.address to it.condition }
         assertEquals(
-            listOf("mila@a.example", "kim@b.example", "lee@offline.example", "noor@newlock.example", "sam@gone.example"),
-            state.friends.map { it.address },
+            mapOf(
+                "mila@a.example" to FriendCondition.OPEN, "kim@b.example" to FriendCondition.OPEN, "lee@offline.example" to FriendCondition.OPEN,
+                "noor@newlock.example" to FriendCondition.NEW_LOCK, "sam@gone.example" to FriendCondition.OPEN,
+                "bea@large.example" to FriendCondition.OPEN, "ivo@changing.example" to FriendCondition.OPEN,
+                "uma@lockcheck.example" to FriendCondition.OPEN, "max@toolarge.example" to FriendCondition.OPEN,
+                "zoe@paused.example" to FriendCondition.OPEN, "pia@old.example" to FriendCondition.OPEN,
+                "ron@waiting.example" to FriendCondition.WAITING, "asta@again.example" to FriendCondition.OPEN,
+                "liv@invited.example" to FriendCondition.OPEN,
+            ),
+            conditions,
         )
-        assertEquals(listOf("ada@b.example"), state.sentRequests.map { it.address })
-        assertEquals(listOf("oskar@a.example"), state.letters.map { it.address })
+        assertEquals(
+            listOf("finn@cross.example", "ada@b.example", "olga@a.example", "nobody@b.example", "eve@b.example"),
+            state.sentRequests.map { it.address },
+        )
+        assertEquals(listOf("eve@b.example"), state.sentRequests.filter { it.state == SentRequestState.INVITE_NOT_VALID }.map { it.address })
+        assertEquals(
+            listOf(
+                "oskar@a.example" to LetterKind.FRIEND_REQUEST, "gus@newkey.example" to LetterKind.FRIEND_REQUEST,
+                "finn@cross.example" to LetterKind.FRIEND_REQUEST, "asta@again.example" to LetterKind.ASKS_AGAIN,
+                "liv@invited.example" to LetterKind.INVITE_USED,
+            ),
+            state.letters.map { it.address to it.kind },
+        )
+        assertNotNull(state.letters[1].newLock)
+        assertEquals(listOf(InviteState.USED, InviteState.OPEN), state.invites.map { it.state })
+        assertEquals(2, state.blocks.size)
+        val codes = mapOf(
+            "lee@offline.example" to ApiErrorCode.FRIEND_OFFLINE, "sam@gone.example" to ApiErrorCode.NOT_FRIENDS,
+            "ivo@changing.example" to ApiErrorCode.FRIEND_LIBRARY_CHANGED, "uma@lockcheck.example" to ApiErrorCode.FRIEND_LOCK_CHECK,
+            "max@toolarge.example" to ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, "zoe@paused.example" to ApiErrorCode.FRIEND_PAUSED,
+            "pia@old.example" to ApiErrorCode.FRIEND_INCOMPATIBLE, "noor@newlock.example" to ApiErrorCode.FRIEND_PAUSED,
+        )
+        for ((address, code) in codes) {
+            val id = state.friends.single { it.address == address }.id
+            assertEquals(code, assertFailsWith<GatewayException>(address) { gateway.visits.visit(id) }.error?.code, address)
+        }
+        val large = state.friends.single { it.address == "bea@large.example" }.id
+        assertNotNull(gateway.visits.firstPage(large).nextPage)
+        assertTrue(assertNotNull(gateway.visits.visit(large).library).items.size > 2_000)
         val room = assertNotNull(gateway.visits.visit(state.friends.first().id).library)
         assertEquals(7, room.items.size)
         // A missing edition is absent everywhere, also from the shelf.

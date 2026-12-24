@@ -81,6 +81,8 @@ internal class MemoryVisitApi(
 
     override suspend fun nextPage(friendId: String, page: String): VisitPage = call {
         val library = read(friendId)
+        val domain = friends.records.first { it.id == friendId }.address.domain
+        if (domain != null && friends.instances.changesNow(domain)) changed()
         val version = library.version()
         val place = MemoryPlace.parse(page, state.session().account.id, friendId, version) ?: changed()
         library.page(friendId, version, place)
@@ -92,7 +94,7 @@ internal class MemoryVisitApi(
         } catch (e: GatewayException) {
             when (e.error?.code) {
                 ApiErrorCode.NOT_FRIENDS -> noCover()
-                ApiErrorCode.FRIEND_INCOMPATIBLE -> offline()
+                ApiErrorCode.FRIEND_INCOMPATIBLE, ApiErrorCode.FRIEND_LOCK_CHECK, ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE -> offline()
                 else -> throw e
             }
         }
@@ -154,6 +156,10 @@ internal class MemoryVisitApi(
             }
 
             SimulatedInstances.Answer.Offline -> offline()
+            SimulatedInstances.Answer.TooLarge -> tooLarge()
+            SimulatedInstances.Answer.LockCheck ->
+                conflict(ApiErrorCode.FRIEND_LOCK_CHECK, "The lock of this library is being checked. Try again later.")
+
             SimulatedInstances.Answer.Incompatible -> conflict(
                 ApiErrorCode.FRIEND_INCOMPATIBLE,
                 "This library speaks an older language. Its administrator must update it.",
@@ -170,10 +176,10 @@ internal class MemoryVisitApi(
 
 /** The limits of `artlibrary.federation.v1`. They count only the visible data, also for a friend on this instance. */
 private fun VisitedLibrary.checkLimits() {
-    if (shelves.size > 2_000 || items.size > 200_000 || customStatuses.size > 100 || items.any { it.reads.size > 1_000 }) {
-        conflict(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, "This library is too large for a visit.")
-    }
+    if (shelves.size > 2_000 || items.size > 200_000 || customStatuses.size > 100 || items.any { it.reads.size > 1_000 }) tooLarge()
 }
+
+private fun tooLarge(): Nothing = conflict(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, "This library is too large for a visit.")
 
 /** Depends on all data that the visitor sees, and on nothing else. */
 private fun VisitedLibrary.version(): String = toString().let { "${it.hashCode()}-${it.reversed().hashCode()}-${it.length}" }
@@ -191,8 +197,11 @@ internal class MemorySharingApi(
         settings(session)
     }
 
-    /** All accounts of this gateway are new, so none has the letter. */
-    override suspend fun removeFriendsLetter(): SharingSettings = getSharing()
+    override suspend fun removeFriendsLetter(): SharingSettings = call {
+        val session = state.session()
+        friends.friendsLetters -= session.account.id
+        settings(session)
+    }
 
     override suspend fun setHidden(itemId: String, hidden: Boolean): LibraryChange = call {
         val session = state.session()
@@ -206,6 +215,7 @@ internal class MemorySharingApi(
         reviewCount = account.library.items.filter { !it.hidden }.sumOf { item ->
             item.reads.count { it.review != null } + if (item.opinion?.review != null) 1 else 0
         },
+        friendsLetter = account.account.id in friends.friendsLetters,
     )
 }
 

@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayClient
+import io.github.mr3zee.artlibrary.client.memory.DemoFriends
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.session.SessionStore
@@ -36,6 +37,9 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param generatedBooks more than 0 creates a large library with this number of difficult books on the shelves
  * @param registrationMode `OPEN`, `INVITE`, or `CLOSED`
  * @param isNew the library has no accounts yet. The other parameters for the account have no effect then.
+ * @param domain the domain of the instance, or `null` when only friends on this instance are possible
+ * @param demoFriends `NONE`, `EACH_STATE`, or `EACH_SWITCH`. See `DemoFriends` and `addDemoFriends` in `shared/client`. They need a [domain].
+ * @param friendCount the number of more friends, for a large address book. They need a [domain].
  */
 @JsExport
 fun createInMemoryGateway(
@@ -44,6 +48,9 @@ fun createInMemoryGateway(
     generatedBooks: Int = 0,
     registrationMode: String = RegistrationMode.OPEN.name,
     isNew: Boolean = false,
+    domain: String? = null,
+    demoFriends: String = DemoFriends.NONE.name,
+    friendCount: Int = 0,
 ): JsGateway = JsGateway(
     InMemoryGateway(
         seed = if (isNew) MemorySeed.EMPTY else MemorySeed.DEMO,
@@ -52,6 +59,9 @@ fun createInMemoryGateway(
         delay = delayMillis.milliseconds,
         batchDelay = delayMillis.milliseconds,
         generatedBooks = generatedBooks,
+        domain = domain,
+        demoFriends = DemoFriends.valueOf(demoFriends),
+        friendCount = friendCount,
     ),
 )
 
