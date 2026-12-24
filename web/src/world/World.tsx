@@ -12,7 +12,8 @@ import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
 import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
-import { firstRoom } from './rooms/rooms.ts'
+import { createLateScript } from './lateScript.ts'
+import { firstRoom, ROOMS } from './rooms/rooms.ts'
 import { frameRoom } from './framing.ts'
 import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
@@ -42,6 +43,7 @@ import { useCatalog } from './useCatalog.ts'
 import { useDesk } from './useDesk.ts'
 import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
+import { useLateScripts } from './useLateScripts.ts'
 import { useLabels } from './useLabels.ts'
 import { useNotices } from './useNotices.ts'
 import { useOldLabels } from './useOldLabels.ts'
@@ -65,6 +67,9 @@ import './world.css'
 
 /** The fonts load at the same time as the first picture of the room. */
 const fonts = loadFonts()
+
+/** The other rooms load one after the other while the first one is at rest. */
+const LATE = ROOMS.slice(1).map(({ load }) => createLateScript(load))
 
 chooseRegion()
 
@@ -249,6 +254,7 @@ export default function World() {
     })
   }, [engine, onReturned, onLanded, onDrawerFree, onRead])
 
+  useLateScripts(engine, isLifted, LATE)
   useEffect(startAudio, [])
   useLayoutEffect(() => chooseReducedMotion({ REDUCED: true, FULL: false }[settings.motion] ?? null), [settings.motion])
   useEffect(() => {

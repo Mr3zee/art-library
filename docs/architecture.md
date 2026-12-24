@@ -1325,6 +1325,7 @@ Scripts:
 | `index`, `design` | The entry, the shutter, and the design tokens | First |
 | `World`, `three`, `react`, `client`, `texts` | The engine, the papers, the desk, and what they need | Together with the entry |
 | `bookRoom` | The first room: its furniture, its objects, and its items | Together with the entry |
+| Each further room (none today) | Its own furniture and objects | One after the other, while the first room is at rest after the lift (`useLateScripts.ts`) |
 | `NoCard` | The note for a browser without a graphics card | Only there |
 
 - `World` imports no code of a room. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.
