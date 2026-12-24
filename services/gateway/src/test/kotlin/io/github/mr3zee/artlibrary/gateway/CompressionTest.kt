@@ -93,7 +93,7 @@ class CompressionTest {
                     source = EditionSource.MANUAL
                     sourceKey = it
                 }
-            }.let { if (isReversed) it.reversed() else it }
+            }.let { all -> if (isReversed) all.sortedByDescending { it.id } else all }
         }
     }
 

@@ -28,7 +28,15 @@ test('a tab shows the changes of another one when the reader comes back to it', 
   await enter(page)
   await api.addBook('From the phone', null)
   // A test browser shows all tabs all the time, so the page gets only the event.
-  await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  const comeBack = async () => {
+    const answer = page.waitForResponse((response) => response.url().endsWith('/api/v1/library'))
+    await page.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
+    return (await answer).status()
+  }
+  expect(await comeBack()).toBe(200)
+  await expect(item(page, 'From the phone')).toBeAttached()
+  // Nothing changed since then, so the gateway doesn't send the library again.
+  expect(await comeBack()).toBe(304)
   await expect(item(page, 'From the phone')).toBeAttached()
 })
 
