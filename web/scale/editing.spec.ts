@@ -39,6 +39,33 @@ test('a read is written, stamped, changed, crossed out, and written again', asyn
   await expectSound(page)
 })
 
+test('the buttons of a new line are at their place from the first moment', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  await expect(book.getByRole('button', { name: 'Write a line' })).toBeVisible()
+  const tops = await page.evaluate(async () => {
+    document.querySelector<HTMLElement>('.page-card li .page-free')?.click()
+    const frame = () => new Promise((resolve) => { requestAnimationFrame(resolve) })
+    while (!document.querySelector('.entry-actions button')) await frame()
+    const button = document.querySelector('.entry-actions button')
+    const seen: number[] = []
+    // The form opens in this time. A browser scrolls to a button in the same way before a click, or for a screen reader.
+    while (document.querySelector('.entry')?.closest('li')?.getAnimations().length !== 0 || seen.length < 5) {
+      button?.scrollIntoView({ block: 'nearest' })
+      seen.push(Math.round(button?.getBoundingClientRect().top ?? 0))
+      await frame()
+    }
+    return seen
+  })
+  expect(new Set(tops).size, tops.join(' ')).toBe(1)
+  // The click comes while the form opens.
+  await book.getByRole('button', { name: /^Leave it/ }).click()
+  await book.getByRole('button', { name: 'Write a line' }).click()
+  await book.getByRole('textbox', { name: 'Date read' }).fill('May 2024')
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(editOf(book, 'May 2024')).toBeEnabled()
+})
+
 test('a long card stands still under a press, and the press counts', async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')

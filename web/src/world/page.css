@@ -205,7 +205,8 @@
 
 .page-card li > * {
   min-height: 0;
-  overflow: hidden;
+  /* Not `hidden`: the browser scrolls such a box to a button that isn't visible yet, and the button then moves under the pointer while the box opens. */
+  overflow: clip;
 }
 
 .page-card li[data-state='new'] {
@@ -284,7 +285,7 @@
 
 .crossed > .crossed-place {
   min-height: 0;
-  overflow: hidden;
+  overflow: clip;
 }
 
 .crossed[data-state='new'] {

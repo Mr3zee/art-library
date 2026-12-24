@@ -166,8 +166,7 @@ for (const [region, written, until, rating] of [
     const field = page.getByRole('textbox', { name: 'Date read' })
     await field.fill('3/4/2015')
     await expect(book.locator('.entry-date-note')).toHaveText(`= ${written}`)
-    // Not a click on "Write it down": in WebKit, the card slides under the pointer when the date loses the focus (D-I18N-6).
-    await field.press('Enter')
+    await page.getByRole('button', { name: 'Write it down' }).click()
     await expect(page.locator('.entry')).toHaveCount(0)
     const line = page.getByRole('button', { name: `Change the line of ${written}` })
     await expect(line).toHaveCount(1)
