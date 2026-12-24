@@ -1,5 +1,7 @@
 import { defineConfig } from '@playwright/test'
 import { ENGINES } from './scale/engines.ts'
+import { NOT_IN_CI } from './scale/notInCi.ts'
+import { patternOf } from './scale/titles.ts'
 import { CARD_ARGS, SOFTWARE_ARGS, SOFTWARE_DENSITY } from './scripts/browserArgs.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
 import { within } from './scripts/limits.ts'
@@ -16,7 +18,7 @@ const PORT = Number((process.env['SCALE_PORT'] ??= String(await freePort())))
 const part = process.env['SCALE_PART']
 const ALONE = /@alone/
 /** In the merge tier, only Firefox has all tests. */
-const subset = process.env['SCALE_TIER'] === 'merge' ? { grep: ENGINES } : {}
+const subset = process.env['SCALE_TIER'] === 'merge' ? { grep: patternOf(ENGINES) } : {}
 const isSoftware = Boolean(process.env['CI'])
 const nightly = isSoftware && !process.env['SCALE_FULL'] ? [/@nightly/] : []
 
@@ -38,8 +40,8 @@ export default defineConfig({
   // A flaky test is a failure. Find its cause, see `pnpm test:repeat`.
   retries: 0,
   failOnFlakyTests: true,
-  // A pull request has only the most important tests, see `scale/room.ts`.
-  grepInvert: [...nightly, ...(part === 'parallel' ? [ALONE] : [])],
+  // The CI has only the most important tests, see `NIGHTLY` in `scale/room.ts`, and none about the look of the room.
+  grepInvert: [...nightly, ...(isSoftware ? [patternOf(NOT_IN_CI)] : []), ...(part === 'parallel' ? [ALONE] : [])],
   ...(part === 'alone' ? { grep: ALONE } : {}),
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',

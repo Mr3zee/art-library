@@ -610,6 +610,8 @@ test('one book comes while a list is on its way, and one more after lines withou
   await line(page).fill(isbnOf(201))
   await word(page, CART).click()
   await expect(slip(page)).toContainText('On the wishlist cart: ')
+  // The slip can come before the book is at its place.
+  await rest(page)
   expect(await findProblems(page)).toEqual([])
 })
 

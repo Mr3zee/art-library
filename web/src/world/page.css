@@ -183,13 +183,15 @@
   line-height: var(--line);
   white-space: nowrap;
   cursor: pointer;
-  transition: opacity var(--motion-write), visibility var(--motion-write), color var(--motion-write);
+  /* The words get the focus when they come back, and a hidden element takes none. So only the way out has a transition of the visibility. */
+  transition: opacity var(--motion-write), color var(--motion-write);
   animation: appear var(--motion-write) backwards;
 }
 
 .page-foot-words[data-shown='false'] {
   visibility: hidden;
   opacity: 0;
+  transition: opacity var(--motion-write), visibility var(--motion-write);
 }
 
 .page-foot-words[data-stopped='true'] {

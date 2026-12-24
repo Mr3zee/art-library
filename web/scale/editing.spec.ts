@@ -49,6 +49,8 @@ test('the line "Not finished" is written, changed, crossed out, and taken back',
   const review = book.getByRole('textbox', { name: 'Review' })
   await expect(review).toBeFocused()
   await expect(book.getByRole('textbox', { name: 'Date read' })).toHaveCount(0)
+  // The words take the focus also when they are completely gone before the user presses Escape.
+  await expect(book.locator('.page-foot-words')).toBeHidden()
   await page.keyboard.press('Escape')
   await expect(words).toBeFocused()
   await page.keyboard.press('Enter')

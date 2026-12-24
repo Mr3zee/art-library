@@ -303,7 +303,8 @@ test('a fast load has the same whole lift in less time', async ({ page }) => {
 
 test('the room gets no input and says nothing while the shutter is closed', async ({ page }) => {
   await openWithHold(page, '&signedOut=1')
-  await page.waitForFunction(() => 'room' in window && window.room.frames > 3)
+  // A slow computer has the room at rest after two or three frames.
+  await page.waitForFunction(() => 'room' in window && window.room.frames > 0 && window.room.isSettled)
   await expect(page.locator('.world')).toHaveAttribute('inert')
   for (const key of ['Tab', 'Enter', 'PageDown', 'a']) await page.keyboard.press(key)
   await page.mouse.click(575, 330)
