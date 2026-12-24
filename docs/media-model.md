@@ -52,7 +52,7 @@ The work can start with the defaults.
 | 4 | Does each library have its own list of own statuses? | Yes | One common list: a change to a status loads all libraries again |
 | 5 | Do the switches for ratings, dates, reviews, and the wishlist stay common for all libraries? | Yes, with one more switch for each library | Switches for each library: the filter gets more cases, and the page has 12 switches |
 | 6 | Is a new library closed to friends until the owner answers one question? | Yes | Open at once: a friend sees the films before the owner thinks about it |
-| 7 | Do friends see the hours in a game? | No. Friends see the platform, but not the store or the hours. | One more switch and one more line in the filter |
+| 7 | Do friends see the hours in a game and the progress in a series? | No. Friends see the status and the platform, but not the hours, the episodes seen, or the store. | One more switch and one more line in the filter |
 | 8 | What does the app store about the progress in a series? | The number of episodes seen in each season | A date for each episode: one row for each episode instead of one for each season, and a mark for each episode on the card |
 | 9 | Which rating does the shelf show for a series? | The rating of the whole show. A rating of a season is only on the card. | The latest rating of any kind: one bad season then becomes the rating of the show |
 | 10 | Is an expansion (DLC) of a game an item of its own? | No. It is a line in the game. A remaster or a collection is an item when the source lists it as a game. | An item for each DLC: many small objects on the shelf |
@@ -444,7 +444,7 @@ Paths: L is `services/library`, F is `services/federation`, G is `services/gatew
 | 2 | Only a confirmed friend reads a shared library. | F `remote/ReceivedMessages.kt`, `authorizeRead` | None. It runs before the wing is read. | `InboxTest`, `SharedLibraryServiceTest` |
 | 3 | A friend sees only items that aren't hidden, aren't in the crate, and are in a shared wing. | L `sharing/VisibleItems.kt`, `isVisible` | Two conditions more: the wing and the known kinds | `SharedLibraryPropertyTest` |
 | 4 | A switch that is off removes its column from the query. | L `sharing/VisibleItems.kt`, `visibleColumns` | New visible columns: season, venue, extent, start date, platform | The same |
-| 5 | Hours, stores, and private notes have no field in a message for friends. | `proto`, `PrivateNotesContractTest` | The test also covers `minutes` and `store` | The same |
+| 5 | Hours, stores, the progress in a series, and private notes have no field in a message for friends. | `proto`, `PrivateNotesContractTest` | The test also covers `minutes`, `store`, and `season_progress` | The same |
 | 6 | A change that friends can't see doesn't look like a change. | L `collection/Libraries.kt`, `change` | It increases the counter of one wing | `SharedLibraryPropertyTest` |
 | 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, new | New, one short file | New: compare the bytes of both answers |
 | 8 | The token of a page is valid only for its reader, owner, friendship, and wing. | F `grpc/PageTokens.kt`, `Reader.visitTo` | One field more | `VisitServiceTest` |
