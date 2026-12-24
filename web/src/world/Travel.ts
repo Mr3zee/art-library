@@ -86,6 +86,11 @@ export class Travel {
     return !this.isStopped
   }
 
+  /** A finger is on the shelves, so they can stay between two stops. */
+  get isUnderFinger(): boolean {
+    return this.finger !== null
+  }
+
   /** The user wants other shelves, but they are held. */
   get isWaiting(): boolean {
     return !this.isStopped && !this.finger && this.spring.velocity === 0 && !(this.spring.isAtRest && this.pull === 0) && this.isHeld()

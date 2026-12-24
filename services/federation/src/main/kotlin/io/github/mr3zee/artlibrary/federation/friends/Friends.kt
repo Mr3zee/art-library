@@ -8,10 +8,9 @@ import io.github.mr3zee.artlibrary.domain.FriendLimits
 import io.github.mr3zee.artlibrary.domain.isInviteCode
 import io.github.mr3zee.artlibrary.domain.validateInstanceDomain
 import io.github.mr3zee.artlibrary.domain.validateUserName
-import io.github.mr3zee.artlibrary.federation.EQUAL_TIME
+import io.github.mr3zee.artlibrary.federation.EqualTime
 import io.github.mr3zee.artlibrary.federation.ErrorKind
 import io.github.mr3zee.artlibrary.federation.fail
-import io.github.mr3zee.artlibrary.federation.inEqualTime
 import io.github.mr3zee.artlibrary.federation.instance.Instance
 import io.github.mr3zee.artlibrary.federation.instance.OwnKeys
 import io.github.mr3zee.artlibrary.federation.invalid
@@ -58,7 +57,7 @@ internal class Friends(
     private val instance: Instance,
     private val others: OtherInstances,
     private val clock: Clock,
-    private val equalTime: Duration = EQUAL_TIME,
+    private val inEqualTime: EqualTime = EqualTime(),
 ) {
     suspend fun get(accountId: String): FriendsView {
         val me = account(accountId)
@@ -78,7 +77,7 @@ internal class Friends(
         val first = database.query { nextStep(me, address, invite, clock.nowInMicros()) }
         if (first is NextStep.Nothing) return get(accountId)
         // Only now, after all checks of the sender: neither an error nor its time can tell anything about the recipient.
-        return inEqualTime(equalTime) {
+        return inEqualTime {
             val friend = accounts.byUserName(address.userName)
             change(me, address) { now ->
                 when (val step = nextStep(me, address, invite, now)) {
@@ -210,7 +209,7 @@ internal class Friends(
         val id = parseId(requestId)
         // A request with an invalid invite never went to the other instance, so nobody gets a message.
         if (id != null && database.write { FriendStore.removeInvalidInvite(me.id, id) }) return get(accountId)
-        return inEqualTime(equalTime) {
+        return inEqualTime {
             changeRecord(accountId, requestId, "This request doesn't exist.") { _, records, now ->
                 val record = checkNotNull(records.main)
                 val isFriend = record.state == FriendshipState.ACTIVE || record.state == FriendshipState.CONFIRMING
@@ -322,7 +321,7 @@ internal class Friends(
         val me = account(accountId)
         if (address == me.address) invalid("This is your own address.")
         // The block also cancels a sent request, so it has the time of [cancelRequest].
-        return inEqualTime(equalTime) {
+        return inEqualTime {
             change(me, address) { now ->
                 if (!addBlock(me, BlockTarget(address.userName, address.domain))) return@change
                 FriendStore.removeLettersFrom(me.id) { it == address }

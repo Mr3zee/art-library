@@ -2073,7 +2073,12 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
 - P-046 needs the same work and not only the same answer. `EqualWorkTest` compares the SQL statements and the time. These
   rules keep the work equal:
   - The service looks for the recipient after all checks of the sender. The lookup and all transactions after it take 50 ms together
-    in each case (`inEqualTime`). This is also true for a cancel and for the block of an address, because the block ends a sent request.
+    in each case (`EqualTime`). This is also true for a cancel and for the block of an address, because the block ends a sent request.
+  - The 50 ms have an exact end (`EqualTime.kt`). A timer alone wakes 0.3 to 0.8 ms late, and this delay depends on the length of the work. So the
+    timer ends 2 ms early, and a loop waits for the rest. One thread does this for all calls, in turns, so it needs one processor core at most. One
+    instance can send 600 calls in 1 minute. With one waiting message for each call, these are 20 waits in 1 second, or 4% of a core.
+  - The delay of 100 ms after a failed signature (T-138) needs no exact end. The answer is already sent, and the timer starts before the first
+    look at the domain, so no work can change its delay.
   - For another instance, a request, a confirmation, an end, and each waiting message have this time. A burst of messages to one name
     needs one time for each of them. With one time for all, the sum of the small differences would be visible.
   - The messages of one sender have turns, and a turn ends with the fixed time, not with the work. So a read or a confirmation at the same
@@ -2161,7 +2166,7 @@ Rules of this implementation:
 | Delivery, restart, invites, rules of the administrator | `RemoteFriendsTest` |
 | Hostile instances | `RemoteLimitsTest`, and `InboxTest` for the places in the inbox and the turns of the senders |
 | Attacks that look for a user (P-046) | `RecipientSecrecyTest`: known sequences. `SecrecyExplorationTest`: the same random calls to a service with the user and to one without. All answers and loads must be equal. |
-| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, the lookup and each change of a row take 4 ms more for an existing account, so a small leak becomes a large one. The recipients also include an account that is off, a deleted account, and an open invite link of a user who is off or blocks the sender. Tests with only a lower limit check that each action and each waiting message has the fixed time. `EqualTimeTest` checks the rules of the fixed time with virtual time, also after an exception. |
+| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, the lookup and each change of a row take 4 ms more for an existing account, so a small leak becomes a large one. The recipients also include an account that is off, a deleted account, and an open invite link of a user who is off or blocks the sender. Tests with only a lower limit check that each action and each waiting message has the fixed time. `EqualTimeTest` checks the rules of the fixed time with virtual time, also after an exception, and measures its end for work of 1 to 21 ms. |
 | The log, the traces, and the metrics | `TelemetryPrivacyTest` |
 | Two services over TLS with real signatures | `TlsTest` |
 | The key file, also after a stop in the middle of a rotation | `InstanceKeyTest`, and `InstanceKeyFileTest` in `services/all-in-one` |

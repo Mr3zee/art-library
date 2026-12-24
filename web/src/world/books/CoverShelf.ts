@@ -16,6 +16,8 @@ interface Entry extends CoverCell {
   /** The number of its cell. */
   index: number
   usedAt: number
+  /** A motion waits for this picture, so it loads also while something moves. */
+  isAwaited: boolean
   state: 'waiting' | 'loading' | 'ready' | 'missing'
 }
 
@@ -79,14 +81,20 @@ export class CoverShelf {
     this.clock++
   }
 
-  /** A book is near the view. The first call starts to load its cover. */
-  request(book: BookView) {
+  /**
+   * A book is near the view. The first call starts to load its cover.
+   *
+   * @param isAwaited a motion waits for the picture, for example a new book in the drawer
+   */
+  request(book: BookView, isAwaited = false) {
     const url = book.smallCoverUrl
     if (url && !this.entries.has(url)) {
       const entry = this.create(url, null)
       if (entry) this.queue.add(entry)
-      this.load()
     }
+    const own = url ? this.entries.get(url) : undefined
+    if (own && isAwaited) own.isAwaited = true
+    if (own && this.queue.has(own)) this.load()
     for (const key of [url, titleKey(book)]) {
       const known = key ? this.entries.get(key) : undefined
       if (known) known.usedAt = this.clock
@@ -144,6 +152,7 @@ export class CoverShelf {
       title,
       index,
       usedAt: this.clock,
+      isAwaited: false,
       state: 'waiting',
       image: null,
       rect: [
@@ -235,7 +244,7 @@ export class CoverShelf {
 
   /**
    * While something moves, no new image starts to load. Each arrival takes time from the frames, a scroll passes many books that nobody pulls out,
-   * and the room draws an image only at rest.
+   * and the room draws an image only at rest. A picture that the motion waits for still loads.
    */
   wait(isWaiting: boolean) {
     if (this.isWaiting === isWaiting) return
@@ -244,8 +253,8 @@ export class CoverShelf {
   }
 
   private load() {
-    if (this.isWaiting) return
     for (const entry of this.queue) {
+      if (this.isWaiting && !entry.isAwaited) continue
       if (this.requests >= MAX_REQUESTS) return
       this.queue.delete(entry)
       this.requests++

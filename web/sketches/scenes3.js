@@ -23,7 +23,7 @@ import { SolidBuilder } from '../src/world/objects/SolidBuilder.ts'
 import { plastic } from './cases.js'
 import { S, book, matter, mesh, ratingOf, ribbon, row, solid, statusOf, texture } from './things.js'
 
-const bare = (make) => { S.bare = true; const r = make(); S.bare = false; return r }
+export const bare = (make) => { S.bare = true; const r = make(); S.bare = false; return r }
 const NAMES = ['Rainy Sundays', 'Old and loud', 'Watched with Mira', 'Night shift']
 /** Fills one bay from a plan: a number is so many standing cans between two separators, `{ lie }` is a stack, `{ show }` is a series. */
 let next = 0
@@ -81,7 +81,7 @@ const BOOK_ROWS = [[{ n: 16 }], [{ n: 16 }], [{ n: 16 }], [{ n: 11 }]]
 /** A lying book: the same spine, but the rating is upright. */
 function bookFlat(i) { const o = bare(() => book(i, { status: undefined })); const seed = 700 + i; const status = statusOf(seed); const { w, h } = o.userData; if (status) o.add(ribbon(w, h, status, 18)); const rating = ratingOf(seed); if (rating) { const s = solid(13, 13, 0.3, matter({ map: texture(P.canvas(13, 13, 10, (x) => P.sticker(x, 6.5, 13, 13.8, rating, seed))), rough: 0.9 }), 0); s.rotation.z = -Math.PI / 2; s.position.set(w / 2 - 6.5, 18, 0.4); o.add(s) } return lie(o) }
 const fillBooks = (plan = BOOK_ROWS) => (g) => { let i = 0; const { bays } = ROOMS.books; plan.forEach((p, n) => { const b = bays[n % 2]; const y = boardY('books', Math.floor(n / 2)); let x = b.left + 0.5; p.forEach((q, k) => { if (q.lie) { const s = pile(range(q.lie, i, bookFlat)); put(g, s, x + 3, y, -9); x += s.userData.w + 8 } else x = row(g, range(q.n, i, book), x, b.right - 0.5, y, { lean: k === p.length - 1 }); i += q.lie ?? q.n }) }) }
-const bookRoom3 = (all, o = {}) => { const g = room3('books', { motor: all.motor, night: all.night, wishes: bare(() => [range(4, 130, book), range(3, 136, book)]), fill: fillBooks(o.plan), signs: [null, 'Films'], ...o }); all.scene.add(g); return g }
+export const bookRoom3 = (all, o = {}) => { const g = room3('books', { motor: all.motor, night: all.night, wishes: bare(() => [range(4, 130, book), range(3, 136, book)]), fill: fillBooks(o.plan), signs: [null, 'Films'], ...o }); all.scene.add(g); return g }
 /** Two rooms, their extensions, and the column between them. The first room starts at 0. */
 function way(all, a, b, night) {
   const q = { ...all, night }; const make = { books: bookRoom3, films: filmRoom, games: gameRoom }; const names = { books: 'Books', films: 'Films', games: 'Games' }
@@ -122,7 +122,7 @@ const cropAt = (kind, flat) => ({ r2: true, k: 12, shots: (all) => {
   return { list: [{ x: kind === 'films' ? (flat ? 566 : 540) : 540, y: 418, z: NEAR, height: 300, size: [1600, 900] }], sheet: single }
 } })
 const cropRest = { r2: true, k: 8, view: { x: 700, y: 205, height: 300 }, build: (all) => { filmRoom(all, { door: 0.26 }); ground(all); put(all.scene, tableAtRest('films'), 794, F + 54 + 16 + 27, -58) } }
-const oakTop = (w, d, y) => { const b = new SolidBuilder(); b.block({ x: -w / 2, y: y - 22, z: -d + 150, width: w, height: 22, depth: d, bevel: 6, grain: 'x', seed: 5 }); b.block({ x: -w / 2, y: y - 400, z: -d + 130, width: w, height: 380, depth: d - 30, bevel: 3, grain: 'x', seed: 8, tint: 0.8 }); return mesh(b.build(), M.materials.wood) }
+export const oakTop = (w, d, y) => { const b = new SolidBuilder(); b.block({ x: -w / 2, y: y - 22, z: -d + 150, width: w, height: 22, depth: d, bevel: 6, grain: 'x', seed: 5 }); b.block({ x: -w / 2, y: y - 400, z: -d + 130, width: w, height: 380, depth: d - 30, bevel: 3, grain: 'x', seed: 8, tint: 0.8 }); return mesh(b.build(), M.materials.wood) }
 const NAMES3 = ['Books', 'Films', 'Games']
 const roomsOf = (all) => [bookRoom3(all, { signs: [null, null] }), filmRoom(all, { signs: [null, null] }), gameRoom(all, { signs: [null, null] })]
 /** The first sign-in: a board with three keys at the front desk. */
