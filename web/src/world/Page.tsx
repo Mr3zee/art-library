@@ -1,6 +1,6 @@
 import type { BookView, OpenBookView, OpenBookViewModel } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
-import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
+import { RULE_SHARE } from './books/inkPainter.ts'
 import { noteSheets } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, statusName } from './books/text.ts'
@@ -99,8 +99,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
 
   const paint = () => {
     if (!ink.current || !engine) return
-    const canvas = document.createElement('canvas')
-    engine.pulled.setInk(canvas, paintInk(ink.current, canvas, pixelRatio))
+    engine.pulled.paintInk(ink.current, pixelRatio)
     isPainted.current = true
   }
   const closeCard = () => {

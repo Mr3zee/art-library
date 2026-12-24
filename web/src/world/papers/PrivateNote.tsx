@@ -4,7 +4,6 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
-import { paintInk } from '../books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
 import type { pagesOf, Sheet } from '../books/spread.ts'
 import type { Engine } from '../Engine.ts'
@@ -78,10 +77,9 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
   const paint = () => {
     const { current } = root
     if (!engine || !current) return
-    const canvas = document.createElement('canvas')
     // The picture has the words of the corner and the text of the sheet, because the folds show both.
     current.dataset['painting'] = ''
-    engine.pulled.note.setInk(canvas, paintInk(current, canvas, pixelRatio))
+    engine.pulled.note.paintInk(current, pixelRatio)
     delete current.dataset['painting']
   }
   const latest = useRef({ paint, change })
