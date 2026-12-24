@@ -23,7 +23,7 @@ const looks = (s, own, shelf) => ({ fibre: matter({ color: FIBRE[s.seed % 5], su
 const front = (s, from, to, lw, lh) => (x) => {
   const { base, ink } = look(s); const back = tone(base, 0.17); const n = to - from + 1; P.rect(x, 0, 0, lw, lh, back); const c = cover(s, 2 / 3, false); const q = FOCUS[s.scene]; const wide = lw > 170; const pw = wide ? lw * 0.46 : lw; const ph = wide ? lh : lw > 60 ? lh * 0.5 : lh * 0.3; const sw = Math.min(c.width, (c.height * 0.6 * pw) / ph); const sh = (sw * ph) / pw
   x.drawImage(c, Math.max(0, Math.min(c.width - sw, q.u * c.width - sw / 2)), Math.max(0, Math.min(c.height - sh, q.v * c.height - (wide ? 0.1 * c.height : 0))), sw, sh, 0, 0, pw, ph); const gr = wide ? x.createLinearGradient(pw * 0.72, 0, pw, 0) : x.createLinearGradient(0, ph * 0.72, 0, ph); gr.addColorStop(0, `${back}00`); gr.addColorStop(1, back); x.fillStyle = gr; if (wide) x.fillRect(pw * 0.72, 0, pw * 0.29, lh); else x.fillRect(0, ph * 0.72, lw, ph * 0.29)
-  const words = s.n > MOST ? `Seasons ${from} – ${to}` : `${n} season${n > 1 ? 's' : ''}`; const color = ink === '#241a12' ? '#f7edd8' : ink
+  const words = s.n > MOST ? `Seasons ${from} – ${to}` : `${n} season${n > 1 ? 's' : ''}`; void ink; const color = '#f7edd8'
   if (lw < 60) { P.down(x, lw, ph + 4, lh - 21, s.title, 13.6, 'Avenir Next Condensed', color, { max: 2, weight: 700 }); P.text(x, String(n), lw / 2, lh - 10, 13.6, 'Avenir Next', color, 'center', 700); return }
   const [a, w] = wide ? [pw + 4, lw - pw - 12] : [4, lw - 8]; const t = P.words(x, s.title, w, wide ? 30 : 17, 'Avenir Next', { max: 2, weight: 700, upper: false }); const y0 = wide ? lh * 0.36 : ph + 11; t.lines.forEach((l, j) => P.text(x, l, wide ? a : lw / 2, y0 + j * t.size * 1.05, t.size, 'Avenir Next', color, wide ? 'left' : 'center', 700))
   const y1 = wide ? y0 + t.lines.length * t.size + 6 : lh - 30; P.text(x, words, wide ? a : lw / 2, y1, 13.6, 'Avenir Next', color, wide ? 'left' : 'center', 600)
@@ -42,8 +42,6 @@ export function travelCase(s, { from = 1, to = Math.min(s.n, MOST), shelf = true
 }
 /** A place in the punch card. The ring, the size, and the grid are the same for both states. */
 function place(x, a, b, r, seen) { x.strokeStyle = '#8a7a5e'; x.lineWidth = r * 0.15; x.beginPath(); x.arc(a, b, r, 0, 7); x.stroke(); if (!seen) return; const g = x.createRadialGradient(a + r * 0.2, b + r * 0.28, r * 0.1, a, b, r * 0.86); g.addColorStop(0, '#3a1712'); g.addColorStop(1, '#0c0403'); x.fillStyle = g; x.beginPath(); x.arc(a, b, r * 0.86, 0, 7); x.fill(); x.strokeStyle = 'rgba(255,252,238,.95)'; x.lineWidth = r * 0.12; x.beginPath(); x.arc(a, b, r * 0.88, 0.3, 2.3); x.stroke() }
-/** All text on the paper and on the stickers is at least this large. In a view of 440 mm, it is 11.2 px at 650 px. */
-export const TEXT = 7.6
 const rate = (x, a, b, v) => { const R = 7.6; x.strokeStyle = RED; x.lineWidth = 0.45; x.beginPath(); x.arc(a, b, R, 0, 7); x.stroke(); const z = Math.round((v % 1) * 4); if (z) { x.lineWidth = 1.9; x.beginPath(); x.arc(a, b, R, -1.571, -1.571 + (z * Math.PI) / 2); x.stroke() } P.text(x, String(Math.floor(v)), a, b + 0.5, 9.4, P.F.type, INK, 'center') }
 /** A part of the strip: `n` seasons from `first`. One row is 20 mm high. The paper has a fold after each four seasons. */
 const rowsOf = (seasons, first, n, row, chosen, top = 0) => (x, w, h) => {
@@ -60,7 +58,7 @@ const near = { shelf: false, own: true }
 /** The rims of the seasons with their stickers. One picture goes over all rims. */
 function seasonCan(s, i, n, q, base) {
   return can(i, { f: { ...s, seed: s.seed + i + 1, status: undefined }, t: SEASON.t, own: true, shelf: false, tinOf: [0, 1, 6][i % 3], k: 11, paint: (p, w, L) => {
-    const mid = L / 2; const back = tone(base, 0.17); P.rect(p, 0, 0, w, L, back); const pic = cover(s, 2 / 3, false); const sh = pic.height * 0.4; const total = pic.width * 0.9; const sw = total / n; p.drawImage(pic, pic.width * 0.05 + (i % n) * sw, Math.min(pic.height - sh, FOCUS[s.scene].v * pic.height), sw, sh, 0, mid - 84, w, 84); const g = p.createLinearGradient(0, mid - 26, 0, mid); g.addColorStop(0, `${back}00`); g.addColorStop(1, back); p.fillStyle = g; p.fillRect(0, mid - 26, w, 27)
+    const mid = L / 2; const back = tone(base, 0.17); P.rect(p, 0, 0, w, L, back); const pic = cover(s, 2 / 3, false); const total = pic.width * Math.min(0.96, (n * w) / 90); const sw = total / n; const sh = (sw * 84) / w; p.drawImage(pic, (pic.width - total) / 2 + (i % n) * sw, Math.min(pic.height - sh, FOCUS[s.scene].v * pic.height), sw, sh, 0, mid - 84, w, 84); const g = p.createLinearGradient(0, mid - 26, 0, mid); g.addColorStop(0, `${back}00`); g.addColorStop(1, back); p.fillStyle = g; p.fillRect(0, mid - 26, w, 27)
     sticker(p, w / 2, mid + 16, 7.8, i + 1, false); const r = 5; p.strokeStyle = '#f7edd8'; p.lineWidth = 0.8; p.beginPath(); p.arc(w / 2, mid + 40, r, 0, 7); p.stroke(); const seen = q.seen / q.count; if (seen) { p.fillStyle = '#f7edd8'; p.beginPath(); p.moveTo(w / 2, mid + 40); p.arc(w / 2, mid + 40, r, -1.571, -1.571 + seen * 6.283); p.fill() } if (q.rating) { P.disc(p, w / 2, mid + 62, 7.8, '#fbf3dc'); P.text(p, String(Math.floor(q.rating)), w / 2, mid + 62.5, 9.4, P.F.type, INK, 'center') }
   } })
 }

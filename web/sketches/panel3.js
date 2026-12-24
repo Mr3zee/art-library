@@ -2,9 +2,11 @@
 import { MeshBasicMaterial, MeshPhysicalMaterial, PointLight } from 'three'
 import * as P from './paint.js'
 import { Group, chrome, clear, cyl, gloss, lathe, put, range, ring, slab, soft, steel, tube } from './kit3.js'
-import { lacquer, reflect } from './gloss3.js'
+import { reflect } from './gloss3.js'
 import { S, solid, texture } from './things.js'
 
+/** A light part keeps its brightness in the dark. */
+const bright = (c, k) => { const m = new MeshBasicMaterial({ color: c }); m.color.multiplyScalar(k); return m }
 const GREEN = '#7dffa6'
 const AQUA = '#17a9b8'
 const MONO = 'Menlo'
@@ -27,22 +29,22 @@ export const screen3 = ({ row = 4, total = 53, small = false, moving = 0 } = {})
 }
 const hex = (g, x, y, z, m, r = 2.7) => { put(g, cyl(r, 1.8, m, 'z', r, 6), x, y, z + 0.8); put(g, cyl(r * 0.5, 0.4, soft({ color: '#101416', rough: 1 }), 'z', r * 0.5, 6), x, y, z + 1.8) }
 /** A key of clear plastic with a lamp below it. `dir`: 1 is up, and -1 is down. */
-function key(g, x, y, z, w, h, dir, dark) { put(g, slab(w + 3, h + 3, 2, dark, 4.4), x - 1.5, y - 1.5, z + 0.6); const m = clear(AQUA, { opacity: 0.96 }); m.emissive.set('#23d4e6'); m.emissiveIntensity = S.night ? 0.42 : 0.3; put(g, slab(w, h, 6, m, 3.6, { bevel: 2, seg: 6 }), x, y, z + 5.4); const t = cyl(h * 0.3, 0.5, new MeshBasicMaterial({ color: '#f2ffff' }), 'z', h * 0.3, 3); t.rotation.z = dir > 0 ? Math.PI : 0; t.castShadow = false; put(g, t, x + w / 2, y + h / 2 - dir * h * 0.05, z + 5.8, t.rotation.z) }
+function key(g, x, y, z, w, h, dir, dark) { put(g, slab(w + 3, h + 3, 2, dark, 4.4), x - 1.5, y - 1.5, z + 0.6); const m = clear(AQUA, { opacity: 0.96 }); m.emissive.set('#23d4e6'); m.emissiveIntensity = S.night ? 2.4 : 0.3; put(g, slab(w, h, 6, m, 3.6, { bevel: 2, seg: 6 }), x, y, z + 5.4); const t = cyl(h * 0.3, 0.5, bright('#f2ffff', S.night ? 4 : 1), 'z', h * 0.3, 3); t.rotation.z = dir > 0 ? Math.PI : 0; t.castShadow = false; put(g, t, x + w / 2, y + h / 2 - dir * h * 0.05, z + 5.8, t.rotation.z) }
 /** The panel. Its origin is its lower left front corner. */
 export function panel3({ small = false, row = 4, total = 53, moving = 0 } = {}) {
   const g = new Group(); const w = small ? 48 : 64; const h = small ? 88 : 196; const T = small ? 18 : 26; const silver = reflect(gloss('#c3c9cc', { rough: 0.34, coat: 0.8 }), { power: 0.9, key: 'silver' }); const dark = gloss('#15191b', { rough: 0.32 }); const st = steel()
   // The body of silver sheet steel, a dark front plate, and a frame around the glass.
   put(g, slab(w, h, T, silver, 9, { bevel: 4, seg: 8 }), 0, 0, 0); put(g, slab(w - 7, h - 7, 1.6, dark, 6.4, { bevel: 0.7 }), 3.5, 3.5, 1); const e = small ? 5 : 6.4; for (const [a, b] of small ? [] : [[e + 1, e + 1], [w - e - 1, e + 1], [e + 1, h - e - 1], [w - e - 1, h - e - 1]]) hex(g, a, b, 1, st)
   const sw = small ? 40 : 53; const sh = small ? 23 : 102; const sx = (w - sw) / 2; const sy = h - sh - (small ? 7 : 14); put(g, slab(sw + 4, sh + 4, 3.4, silver, 5, { bevel: 1.4, holes: [] }), sx - 2, sy - 2, 3); put(g, slab(sw, sh, 1, dark, 3.4, { bevel: 0.3 }), sx, sy, 3.6)
-  const pic = texture(P.canvas(sw, sh, small ? 16 : 14, screen3({ row, total, small, moving }))); const glass = new MeshPhysicalMaterial({ color: '#04110a', roughness: 0.16, clearcoat: 1, clearcoatRoughness: 0.03, emissive: '#ffffff', emissiveMap: pic, emissiveIntensity: S.night ? 0.62 : 0.95 }); glass.envMap = lacquer().envMap; glass.envMapIntensity = S.night ? 0.3 : 0.55
+  const pic = texture(P.canvas(sw, sh, small ? 16 : 14, screen3({ row, total, small, moving }))); const glass = reflect(new MeshPhysicalMaterial({ color: '#020805', roughness: 1, specularIntensity: 0, clearcoat: S.night ? 1 : 0.35, clearcoatRoughness: 0.03, emissive: '#ffffff', emissiveMap: pic, emissiveIntensity: S.night ? 5 : 2.4 }), { power: S.night ? 0.2 : 0.05, wave: 0, key: 'glass' })
   const f = put(g, slab(sw - 1, sh - 1, 1, glass, 3, { bevel: 0.3 }), sx + 0.5, sy + 0.5, 4.2); f.castShadow = false
   if (small) { key(g, 5, 10, 1, 17, 26, 1, dark); key(g, 26, 10, 1, 17, 26, -1, dark) } else {
     // The dial at the left moves row by row with a click. The keys at the right move while the finger is on them.
-    const c = [21.4, 38]; put(g, lathe([[0, 0.8], [16, 0.8], [17, 0]], silver, 'z', 96), ...c, 1); put(g, ring(15.6, 0.7, new MeshBasicMaterial({ color: '#23d4e6' })), ...c, 2).castShadow = false; put(g, lathe([[0, 10.4], [9.4, 10.4], [11.6, 9.4], [12.6, 7.4], [13, 1], [13.4, 0]], chrome({ rough: 0.3 }), 'z', 96), ...c, 1.8)
+    const c = [21.4, 38]; put(g, lathe([[0, 0.8], [16, 0.8], [17, 0]], silver, 'z', 96), ...c, 1); put(g, ring(15.6, 0.7, bright('#23d4e6', S.night ? 4 : 1)), ...c, 2).castShadow = false; put(g, lathe([[0, 10.4], [9.4, 10.4], [11.6, 9.4], [12.6, 7.4], [13, 1], [13.4, 0]], chrome({ rough: 0.3 }), 'z', 96), ...c, 1.8)
     for (let i = 0; i < 40; i++) { const a = (i / 40) * 6.283; put(g, solid(1.1, 1.1, 7, st, 0.3, 1), c[0] + Math.cos(a) * 12.9 - 0.55, c[1] + Math.sin(a) * 12.9 - 0.55, 9.6, 0) } put(g, lathe([[0, 0], [2.6, 0.3], [3, 0.9], [3.4, 0.9]], dark, 'z', 40), c[0] + 5.2, c[1] + 5, 12.2)
     key(g, 41, 41, 1, 16.6, 21, 1, dark); key(g, 41, 15, 1, 16.6, 21, -1, dark)
   }
-  const l = new PointLight('#5dffa0', S.night ? (small ? 900 : 5200) : (small ? 120 : 700), small ? 160 : 420, 2); l.position.set(w / 2, sy + sh / 2, small ? 26 : 46); g.add(l); g.userData = { w, h, T }; return g
+  const l = new PointLight('#5dffa0', S.night ? (small ? 9000 : 60000) : (small ? 300 : 2200), small ? 300 : 700, 2); l.position.set(w / 2, sy + sh / 2, 3.4); g.add(l); g.userData = { w, h, T }; return g
 }
 /** A steel tube with rings for a cable, as at a public telephone. */
 function conduit(pts, r) { const g = new Group(); const m = steel({ rough: 0.3 }); const t = tube(pts, r, m, 18); g.add(t); const curve = t.geometry.parameters?.path; if (curve) { const n = Math.floor(curve.getLength() / 2.6); for (let i = 1; i < n; i++) { const p = curve.getPointAt(i / n); const d = curve.getTangentAt(i / n); const k = ring(r, 0.75, m); k.position.copy(p); k.lookAt(p.x + d.x, p.y + d.y, p.z + d.z); g.add(k) } } return g }

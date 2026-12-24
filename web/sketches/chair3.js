@@ -8,9 +8,9 @@ import { M, bookRoom } from './rooms.js'
 import { measured, mesh, texture } from './things.js'
 
 const F = bookRoom.floor
-const HIDE = '#6a2616'
+const HIDE = '#571d12'
 /** Worn leather: darker in the folds, and pale where people sit and hold the arms. */
-const worn = (w, h, light = 0.5) => texture(P.canvas(w, h, 5, (x) => { P.rect(x, 0, 0, w, h, HIDE); const g = x.createRadialGradient(w / 2, h * 0.55, 8, w / 2, h * 0.55, w * 0.62); g.addColorStop(0, `rgba(186,104,58,${light})`); g.addColorStop(1, 'rgba(60,14,6,.25)'); x.fillStyle = g; x.fillRect(0, 0, w, h); for (let i = 0; i < 240; i++) { const [a, b, l] = [hash(i, 1, 51) * w, hash(i, 2, 51) * h, 4 + 16 * hash(i, 3, 51)]; const t = (hash(i, 4, 51) - 0.5) * 2.4; x.strokeStyle = i % 3 ? 'rgba(40,8,4,.20)' : 'rgba(224,150,100,.14)'; x.lineWidth = 0.25 + hash(i, 5, 51) * 0.4; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + l * 0.5, b + t * 5, a + l, b + t * 3); x.stroke() } }))
+const worn = (w, h, light = 0.5) => texture(P.canvas(w, h, 5, (x) => { P.rect(x, 0, 0, w, h, HIDE); const g = x.createRadialGradient(w / 2, h * 0.55, 8, w / 2, h * 0.55, w * 0.62); g.addColorStop(0, `rgba(158,78,42,${light})`); g.addColorStop(1, 'rgba(60,14,6,.25)'); x.fillStyle = g; x.fillRect(0, 0, w, h); for (let i = 0; i < 240; i++) { const [a, b, l] = [hash(i, 1, 51) * w, hash(i, 2, 51) * h, 4 + 16 * hash(i, 3, 51)]; const t = (hash(i, 4, 51) - 0.5) * 2.4; x.strokeStyle = i % 3 ? 'rgba(40,8,4,.20)' : 'rgba(224,150,100,.14)'; x.lineWidth = 0.25 + hash(i, 5, 51) * 0.4; x.beginPath(); x.moveTo(a, b); x.quadraticCurveTo(a + l * 0.5, b + t * 5, a + l, b + t * 3); x.stroke() } }))
 const leather = (o = {}) => soft({ color: HIDE, surface: 'leather', rough: 0.44, relief: 1.1, coat: 0.22, ...o })
 /** A soft cushion. `e` near 0 is a box, and 1 is an egg. The leather has shallow folds that come from the edges. */
 function pillow(w, h, d, e, m, fold = 1.4, seed = 1) {
@@ -21,9 +21,9 @@ function pillow(w, h, d, e, m, fold = 1.4, seed = 1) {
 /** The tufted back: a diamond net of buttons, deep folds between them, and round leather in each diamond. */
 function tufts(w, h, m) {
   const g = new Group(); const [sx, sy] = [47, 42]; const geo = new PlaneGeometry(w, h, 260, 220); const p = geo.attributes.position
-  const at = (x, y) => { const u = x / sx + (y + 4) / sy; const v = x / sx - (y + 4) / sy; const puff = Math.abs(Math.sin((Math.PI * u) / 1) * Math.sin((Math.PI * v) / 1)) ** 0.38; const [ex, ey] = [Math.min(1, (w / 2 - Math.abs(x)) / 20), Math.min(1, (h / 2 - Math.abs(y)) / 20)]; const side = Math.sqrt(Math.max(0, 1 - (1 - ex) ** 2)) * Math.sqrt(Math.max(0, 1 - (1 - ey) ** 2)); return side * (14 + puff * 11 + Math.sin(x * 0.4 + y * 0.23) * 0.35) }
+  const at = (x, y) => { const u = x / sx + (y + 4) / sy; const v = x / sx - (y + 4) / sy; const puff = Math.abs(Math.sin((Math.PI * u) / 1) * Math.sin((Math.PI * v) / 1)) ** 0.38; const r = y > 0 ? 46 : 10; const [qx, qy] = [Math.abs(x) - w / 2 + r, Math.abs(y) - h / 2 + r]; const d = r - Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) - Math.min(Math.max(qx, qy), 0); if (d <= 0) return -16; const e = Math.min(1, d / 18); return -4 + Math.sqrt(1 - (1 - e) ** 2) * (17 + puff * 11 + Math.sin(x * 0.4 + y * 0.23) * 0.35) }
   for (let i = 0; i < p.count; i++) p.setZ(i, at(p.getX(i), p.getY(i))); geo.computeVertexNormals(); g.add(mesh(measured(geo), m)); const b = leather({ rough: 0.36 })
-  for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) { if ((i + j) % 2) continue; const [x, y] = [(i * sx) / 2, (j * sy) / 2 - 4]; if (Math.abs(x) > w / 2 - 17 || Math.abs(y) > h / 2 - 15) continue; put(g, lathe([[0, 3.4], [2.6, 2.8], [4, 1], [4.2, 0]], b, 'z', 28), x, y, at(x, y) - 0.6) }
+  for (let i = -8; i <= 8; i++) for (let j = -8; j <= 8; j++) { if ((i + j) % 2) continue; const [x, y] = [(i * sx) / 2, (j * sy) / 2 - 4]; if (at(x, y) < 11 || Math.abs(x) > w / 2 - 17 || Math.abs(y) > h / 2 - 15) continue; put(g, lathe([[0, 3.4], [2.6, 2.8], [4, 1], [4.2, 0]], b, 'z', 28), x, y, at(x, y) - 0.6) }
   return g
 }
 /** The front of an arm: a round scroll above a narrow post. */
@@ -39,10 +39,10 @@ export function chair3(x) {
   // The arms are round rolls. Brass nails follow the scroll at the front.
   for (const s of [-1, 1]) {
     const r = 29; const h = 136; const e = new ExtrudeGeometry(scroll(r - 5, h - 5, 13), { depth: 150, bevelEnabled: true, bevelSize: 5, bevelThickness: 5, bevelSegments: 7, curveSegments: 40 }); const arm = put(g, mesh(measured(e), m), s * (W / 2 - 12), low, -70); void arm
-    const pts = scroll(r - 7, h - 9, 11).getSpacedPoints(46); pts.forEach((q) => { if (q.y > 6) nail(g, s * (W / 2 - 12) + q.x, low + q.y + 2, 84.6) }); const k = put(g, pillow(47, 15, 148, 0.5, soft({ map: null, color: '#8a3d22', surface: 'leather', rough: 0.36, relief: 0.9, coat: 0.3 }), 0.8, s), s * (W / 2 - 12), low + h - 4, 2); k.castShadow = false
+    const pts = scroll(r - 7, h - 9, 11).getSpacedPoints(46); pts.forEach((q) => { if (q.y > 6) nail(g, s * (W / 2 - 12) + q.x, low + q.y + 2, 84.6) }); 
   }
   // One loose cushion with a seam, and the low front with a row of nails.
-  const c = put(g, pillow(190, 50, 168, 0.3, soft({ color: '#7c321c', surface: 'leather', rough: 0.4, relief: 1, coat: 0.26 }), 2.4, 3), 0, low + 80, 16); c.rotation.x = 0.03; const seam = []; for (let i = 0; i <= 40; i++) { const a = (i / 40) * 6.283; const q = (v) => Math.sign(v) * Math.abs(v) ** 0.3; seam.push([q(Math.cos(a)) * 95.4, low + 88 + Math.sin(a * 6) * 0.5, 16 + q(Math.sin(a)) * 84.4]) } g.add(tube(seam, 1.7, m, 6))
+  const c = put(g, pillow(190, 50, 168, 0.3, soft({ color: '#66271a', surface: 'leather', rough: 0.4, relief: 1, coat: 0.26 }), 2.4, 3), 0, low + 80, 16); c.rotation.x = 0.03; const seam = []; for (let i = 0; i <= 40; i++) { const a = (i / 40) * 6.283; const q = (v) => Math.sign(v) * Math.abs(v) ** 0.3; seam.push([q(Math.cos(a)) * 95.4, low + 88 + Math.sin(a * 6) * 0.5, 16 + q(Math.sin(a)) * 84.4]) } g.add(tube(seam, 1.7, m, 6))
   put(g, slab(192, 40, 8, m, 6, { bevel: 3 }), -96, low + 4, 84); for (let i = 0; i <= 30; i++) nail(g, -90 + i * 6, low + 9, 84.4)
   // Turned oak feet on brass wheels.
   const turned = (list) => new LatheGeometry(list.map(([a, b]) => new Vector2(a, b)), 48); for (const [a, b] of [[-W / 2 + 24, 66], [W / 2 - 24, 66], [-W / 2 + 34, -66], [W / 2 - 34, -66]]) { wood.add(turned([[0, 13], [6, 13], [8, 18], [6.4, 22], [11, 30], [13, 39], [11, 48], [0, 48]]), new Matrix4().makeTranslation(a, 0, b), 0.95, a + 200); put(g, lathe([[0, 9], [7.4, 9], [7.8, 14], [0, 14]], brass), a, 0, b); const q = new CylinderGeometry(6.4, 6.4, 6, 32); q.rotateX(Math.PI / 2); put(g, mesh(measured(q), brass), a, 6.4, b) } g.add(mesh(wood.build(), M.materials.wood))

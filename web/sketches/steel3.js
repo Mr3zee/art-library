@@ -1,7 +1,7 @@
 // Sketch code, not product code. The furniture of the games room: red high-gloss sheet steel for a home of about 2000.
 import { ExtrudeGeometry, Path, Shape } from 'three'
 import * as P from './paint.js'
-import { Group, card, chrome, lathe, put, range, slab, soft, steel } from './kit3.js'
+import { Group, card, chrome, gloss, lathe, put, range, slab, soft, steel } from './kit3.js'
 import { RED, lacquer } from './gloss3.js'
 import { measured, mesh, solid } from './things.js'
 
@@ -26,7 +26,7 @@ export function door3(w, h, { lockAt = 1, vents = 5, step = h * 0.066, text } = 
 }
 /** The low cabinet of the photo: a body with two flush doors, a thin top with a small overhang, and a low silver frame with slim square legs. */
 export function lowCabinet(w, floor, h, { d = 208, words = [], front = 14, leg = 40 } = {}) {
-  const g = new Group(); const m = red(); const st = steel({ rough: 0.3 }); const low = floor + leg; const H = h - leg - 11; const f = 10; const gap = 1.7; const dw = (w - 3 * f - 4 * gap) / 2; const dh = H - 6 - 2 * gap
+  const g = new Group(); const m = red(); const st = gloss('#c3c8ca', { rough: 0.4, coat: 0.4, relief: 0.1 }); const low = floor + leg; const H = h - leg - 11; const f = 10; const gap = 1.7; const dw = (w - 3 * f - 4 * gap) / 2; const dh = H - 6 - 2 * gap
   put(g, slab(w, 8, 10, st, 1.4, { bevel: 1 }), 0, low - 8, front); put(g, slab(w, 8, 10, st, 1.4, { bevel: 1 }), 0, low - 8, front - d + 10); for (const x of [0, w - 10]) { put(g, solid(10, 8, d - 20, st, 1), x, low - 8, front - 10); for (const z of [front, front - d + 10]) put(g, slab(10, leg - 8, 10, st, 1.4, { bevel: 1 }), x, floor, z) }
   put(g, shell(w, H, d - 2, range(2, 0, (q) => [f + q * (dw + 2 * gap + f), 3, dw + 2 * gap, dh + 2 * gap]), m, { r: 4, inner: 2.4, fold: 1.4 }), 0, low, front - 0.6); put(g, solid(w - 8, H - 8, 3, black(), 0), 4, low + 4, front - 13)
   range(2, 0, (q) => put(g, door3(dw, dh, { lockAt: q ? -1 : 1, text: words[q] }), f + gap + q * (dw + 2 * gap + f), low + 3 + gap, front - 0.4))

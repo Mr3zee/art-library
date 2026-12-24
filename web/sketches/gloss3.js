@@ -3,7 +3,7 @@ import { BackSide, Color, Mesh, MeshBasicMaterial, PMREMGenerator, PlaneGeometry
 import * as P from './paint.js'
 import { S, matter, texture } from './things.js'
 
-export const RED = '#a80a1c'
+export const RED = '#9c0718'
 /** The reflected room, in millimeters: the floor, the wall behind the reader, and the wall behind the furniture. */
 const BOX = { min: [-900, 34, -262], max: [2300, 1500, 1500] }
 const MID = [700, 420, 500]
@@ -21,7 +21,9 @@ function reflected(night) {
   face(x1 - x0, z1 - z0, plain(floor), 1, (p) => { p.position.set(mx, y0, mz); p.rotation.x = -Math.PI / 2 }); face(x1 - x0, z1 - z0, plain(night ? wall : ['#e0c090', '#a07848']), 1, (p) => { p.position.set(mx, y1, mz); p.rotation.x = Math.PI / 2 })
   // A window has soft sides, so its reflection is a clear shape with a soft edge.
   const pane = (x) => { x.fillStyle = '#000'; x.fillRect(0, 0, 256, 256); const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#fff'); g.addColorStop(0.75, '#d8c8a8'); g.addColorStop(1, '#6a5030'); x.fillStyle = g; x.fillRect(10, 4, 236, 248); x.fillStyle = '#20140c'; for (const a of [90, 172]) x.fillRect(a, 0, 5, 256); x.fillRect(0, 96, 256, 5) }
-  const windows = night ? [[-560, 210, 0.55]] : [[-520, 260, 3.4], [150, 300, 3], [820, 190, 1.8]]; for (const [a, w, bright] of windows) face(w, 700, pane, bright, (p) => { p.position.set(a, 260, z1 - 4); p.rotation.y = Math.PI; if (night) p.material.color.multiply(new Color('#7f9ad8')) })
+  const windows = night ? [[-560, 250, 5]] : [[-560, 330, 22], [180, 360, 19], [900, 260, 13]]; for (const [a, w, bright] of windows) { face(w, 1000, pane, bright, (p) => { p.position.set(a, y0 + 530, z1 - 4); p.rotation.y = Math.PI; if (night) p.material.color.multiply(new Color('#7f9ad8')) })
+    // The light of the window lies on the polished floor. The low doors reflect it.
+    face(w * 1.15, 1240, (x) => { const g = x.createLinearGradient(0, 0, 0, 256); g.addColorStop(0, '#fff'); g.addColorStop(1, '#000'); x.fillStyle = g; x.fillRect(0, 0, 256, 256); for (const q of [0, 1]) { const e = x.createLinearGradient(q * 256, 0, q ? 206 : 50, 0); e.addColorStop(0, '#000'); e.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = e; x.fillRect(q * 206, 0, 50, 256) } }, bright * 0.4, (p) => { p.position.set(a, y0 + 2, z1 - 622); p.rotation.x = -Math.PI / 2; p.rotation.z = Math.PI; if (night) p.material.color.multiply(new Color('#7f9ad8')) }) }
   if (!night) { const l = new Mesh(new SphereGeometry(60, 24, 16), new MeshBasicMaterial({ color: new Color(16, 11, 6) })); l.position.set(1219 - MID[0], 735 - MID[1], 24 - MID[2]); scene.add(l) }
   const g = new PMREMGenerator(S.renderer); const t = g.fromScene(scene, 0.004, 1, 5000).texture; rooms.set(night, t); return t
 }
@@ -31,14 +33,14 @@ export function reflect(m, { power = 1, wave = 0.006, key = 'gloss' } = {}) {
   m.onBeforeCompile = (shader, r) => {
     before(shader, r); const v = (a) => `vec3(${a.map((n) => n.toFixed(1)).join(', ')})`
     shader.vertexShader = shader.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <project_vertex>', '#include <project_vertex>\nvPlace = (modelMatrix * vec4(transformed, 1.0)).xyz;')
-    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('#include <envmap_physical_pars_fragment>', ENV.replaceAll('LOW', v(BOX.min)).replaceAll('HIGH', v(BOX.max)).replaceAll('MIDDLE', v(MID)).replaceAll('WAVE', wave.toFixed(4)))
+    shader.fragmentShader = shader.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vPlace;').replace('diffuseColor.rgb *= 0.5 + detail.r;', 'diffuseColor.rgb *= 0.92 + 0.16 * detail.r;').replace('float roughnessFactor = min(1.0, roughness * (0.35 + 0.65 * detail.g));', 'float roughnessFactor = roughness;').replace('#include <envmap_physical_pars_fragment>', ENV.replaceAll('LOW', v(BOX.min)).replaceAll('HIGH', v(BOX.max)).replaceAll('MIDDLE', v(MID)).replaceAll('WAVE', wave.toFixed(4)))
   }
   m.customProgramCacheKey = () => `${old}${key}${wave}`; return m
 }
 const ENV = `
 #ifdef USE_ENVMAP
 vec3 placed(vec3 dir) { vec3 at = clamp(vPlace, LOW + 1.0, HIGH - 1.0); dir += WAVE * vec3(sin(at.y * 0.035 + at.x * 0.011) + 0.6 * sin(at.x * 0.05), sin(at.x * 0.028 + at.y * 0.02), 0.0); vec3 far = max((HIGH - at) / dir, (LOW - at) / dir); return normalize(at + dir * min(min(far.x, far.y), far.z) - MIDDLE); }
-vec3 getIBLIrradiance(const in vec3 normal) { vec3 n = transformNormalByInverseViewMatrix(normal, viewMatrix); return PI * textureLod(envMap, envMapRotation * n, ENVMAP_MAX_LOD).rgb * envMapIntensity; }
+vec3 getIBLIrradiance(const in vec3 normal) { vec3 n = transformNormalByInverseViewMatrix(normal, viewMatrix); return PI * textureLod(envMap, envMapRotation * n, ENVMAP_MAX_LOD).rgb * envMapIntensity * 0.16; }
 vec3 getIBLRadiance(const in vec3 viewDir, const in vec3 normal, const in float roughness) {
   vec3 r = reflect(-viewDir, normal); r = normalize(mix(r, normal, pow4(roughness))); r = placed(transformDirectionByInverseViewMatrix(r, viewMatrix));
   return textureLod(envMap, envMapRotation * r, roughnessToMip(roughness)).rgb * envMapIntensity; }

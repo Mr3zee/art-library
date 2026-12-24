@@ -8,7 +8,7 @@ import { Group, brassy, card, cyl, gloss, lathe, put, range, slab, steel, tape }
 import { race } from './race3.js'
 import { M } from './rooms.js'
 import { pad3, projector3, walnutWood } from './rooms3.js'
-import { lowCabinet } from './steel3.js'
+import { RED, lowCabinet, red } from './steel3.js'
 import { S, book, solid, texture } from './things.js'
 
 const own = { own: true }
@@ -34,7 +34,7 @@ function films() {
 }
 /** Games: the low red cabinet, and on it a television, two cases, and a controller. */
 function games() {
-  const g = new Group(); const c = lowCabinet(462, 0, 190.6); c.scale.setScalar(0.244); put(g, c, -56.4, 0, -4); const y = 46.8; const silver = gloss('#c9ced1', { ...own, rough: 0.35 }); const dark = gloss('#1d2225', own)
+  const g = new Group(); const c = lowCabinet(462, 0, 190.6); const near = gloss(RED, { ...own, rough: 0.3 }); c.traverse((k) => { if (k.material === red()) k.material = near }); c.scale.setScalar(0.244); put(g, c, -56.4, 0, -4); const y = 46.8; const silver = gloss('#c9ced1', { ...own, rough: 0.35 }); const dark = gloss('#1d2225', own)
   put(g, slab(58, 47, 6, silver, 5, { bevel: 2 }), -46, y + 1.4, -9); put(g, slab(50, 41, 20, gloss('#aeb5b9', own), 5, { bevel: 3 }), -42, y + 3, -14); put(g, slab(36, 2, 18, dark, 1), -35, y, -12); put(g, slab(48, 34, 1, dark, 2.6), -41, y + 10.4, -8.2)
   const m = new MeshStandardMaterial({ color: '#0a0c0e', roughness: 0.2, emissive: '#ffffff', emissiveIntensity: 0.9, emissiveMap: texture(P.canvas(232, 168, 4, (x) => race(x, 232, 168, 0.12))) }); put(g, slab(44, 30, 0.6, m, 1.8), -39, y + 12.4, -7.8).castShadow = false; put(g, cyl(1.5, 0.8, gloss('#17a9b8', own), 'z'), -17, y + 6, -8.6)
   let x = 18; for (const [i, on] of [[4, 'ps2'], [9, 'x360'], [14, 'switch'], [20, 'wii'], [7, 'ps4'], [11, 'xone'], [2, 'other']]) { const k = bare(() => case3(i, { platform: on, own: true })); k.scale.setScalar(0.235); put(g, k, x, y, -10); x += k.userData.w * 0.235 + 0.15 }
