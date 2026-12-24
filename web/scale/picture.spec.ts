@@ -209,6 +209,8 @@ test('no book shows above the bookcase while the shelves move', async ({ page })
       onMove()
       return engine.takePicture().read(x, y, width, tall)
     }
+    // The shadow of a shelf board can change a few pixels of the cornice. This test is about the books.
+    engine.field.group.parent?.parent?.traverse((each) => { each.castShadow = false })
     const wall = wallAt(0)
     const seen: number[] = []
     // An edge of a book shows only in a few positions, about 20 mm in a row.
@@ -223,11 +225,24 @@ test('the frames of the address book are the same as complete new pictures', { t
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await rest(page)
   await compareFrames(page)
+  const word = (name: string) => page.locator('.friend-card:not([inert])').getByRole('button', { name, exact: true }).click()
   const steps = [
     ['the book comes', async () => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill) }],
     ['a page turns', () => page.keyboard.press('ArrowRight')],
     ['a card comes', () => page.keyboard.press('Enter')],
     ['the card goes', () => page.keyboard.press('Escape')],
+    ['the empty card comes', () => page.locator('.book-side:not([inert]) [data-card="empty"]').click()],
+    ['the card turns over', async () => { await page.locator('.friend-card input').fill('zoe@b.example'); await word('Turn the card over') }],
+    ['the card is sent', async () => { await word('Send the card'); await page.locator('.book-side:not([inert]) .book-card:not([data-empty])', { hasText: 'zoe@b.example' }).waitFor() }],
+    ['the pencil card comes', () => page.keyboard.press('Enter')],
+    ['the rubber comes', () => word('Rub it out')],
+    ['the rubber takes the request away', () => word('Rub it all out')],
+    ['the pages turn to the pocket', () => page.keyboard.press('Home')],
+    ['a calling card comes', () => page.locator('.book-side:not([inert]) [data-card="calling"]').click()],
+    ['the calling card goes', async () => { await word('Write a link'); await word('Put away') }],
+    ['a card of the list comes', () => page.locator('.book-side:not([inert]) .stub').first().click()],
+    ['the first pull', () => word('Tear it up')],
+    ['the second pull', () => word('Tear the card')],
     ['the book goes', () => page.keyboard.press('Escape')],
   ] as const
   for (const [name, start] of steps) {

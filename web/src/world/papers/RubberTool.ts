@@ -56,6 +56,10 @@ export interface RubbingJob {
   rest: Point | null
   /** The place where the rubber waits is the place of the ink pad. */
   holdsPad: boolean
+  /** The depth of the paper in the room. Without it, the rubber is on the page of an open book. */
+  z?: number
+  /** Tells where the rubber is on the window, for the words of a paper that are over the 3D scene. `null`: it is away. */
+  onPlace?: (outline: readonly Point[] | null) => void
   /** @param rubbed the finished strokes, with a part of the present one */
   onRub: (rubbed: number) => void
   /** The rubber is away from the text. It isn't called when another job or [withdraw] ends this one. */
@@ -81,6 +85,8 @@ export class RubberTool {
   private onState: (state: RubberState) => void = () => undefined
   private holdsPad = false
   private homeX = 0
+  private z = PAGE_Z
+  private onPlace: RubbingJob['onPlace']
 
   constructor(stage: PaperStage) {
     this.stage = stage
@@ -127,6 +133,8 @@ export class RubberTool {
   rub(job: RubbingJob) {
     this.unit = job.unit
     this.holdsPad = job.holdsPad
+    this.z = job.z ?? PAGE_Z
+    this.onPlace = job.onPlace
     if (prefersReducedMotion()) {
       playSound('rub')
       job.onRub(job.strokes.length)
@@ -248,6 +256,7 @@ export class RubberTool {
     this.phase = 'away'
     this.rubber.visible = false
     this.group.visible = false
+    this.onPlace?.(null)
     for (const { mesh } of this.crumbs) mesh.visible = false
   }
 
@@ -260,23 +269,32 @@ export class RubberTool {
     mesh.visible = at !== null
     if (!at || !mesh.parent) return
     // The hand blows them off the paper: a little to the reader, and then down.
-    placeOnScreen(mesh.parent, this.stage, at.x, at.y + (FALL * seconds ** 2) / 2, PAGE_Z + 0.4 + Math.min(1, seconds * 8) * 8, this.unit)
+    placeOnScreen(mesh.parent, this.stage, at.x, at.y + (FALL * seconds ** 2) / 2, this.z + 0.4 + Math.min(1, seconds * 8) * 8, this.unit)
   }
 
   readonly place = () => {
     if (!this.rubber.visible) return
     const { x, y, height, lean } = this.now
-    placeOnScreen(this.rubber, this.stage, x, y, PAGE_Z, this.unit)
+    placeOnScreen(this.rubber, this.stage, x, y, this.z, this.unit)
     // A rubber that leans stands on its edge.
     const edge = (RUBBER.width / 2) * Math.sin(Math.abs(lean) * LEAN) + 0.1
-    placeOnScreen(this.rubber, this.stage, x, y, PAGE_Z + (height + edge) * this.rubber.scale.x, this.unit)
+    placeOnScreen(this.rubber, this.stage, x, y, this.z + (height + edge) * this.rubber.scale.x, this.unit)
     this.body.rotation.set(0, lean * LEAN, TURN)
     const soft = SHADE.beside + height * SHADE.wider
     this.shade.scale.set(RUBBER.width + 2 * soft, RUBBER.height + 2 * soft, 1)
     this.shade.rotation.z = TURN
     this.shade.position.set(-0.4 * (1 + height * 0.35), -0.4 * (1 + height * 0.35), -height - edge + 0.12)
+    this.onPlace?.(this.outline())
     const strength = this.shade.material.uniforms['uStrength']
     if (strength) strength.value = SHADE.strength / (1 + height / SHADE.fades)
+  }
+
+  /** The rubber with its sleeve on the window. */
+  private outline(): Point[] {
+    const { x, y } = this.now
+    const [wide, high] = [(RUBBER.width / 2) * this.unit, (RUBBER.height / 2 + SLEEVE.thick) * this.unit]
+    const [cos, sin] = [Math.cos(-TURN), Math.sin(-TURN)]
+    return [[-wide, -high], [wide, -high], [wide, high], [-wide, high]].map(([dx = 0, dy = 0]) => ({ x: x + dx * cos - dy * sin, y: y + dx * sin + dy * cos }))
   }
 
   dispose() {

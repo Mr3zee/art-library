@@ -1492,12 +1492,18 @@ Address book:
 - The shut book is one mesh, and the wires of the rack throw no shadow. So both things need 5 draw calls while the book is in its rack.
 - The front desk waits until the book is in its rack (`isBookLeaving` in `useDesk`), because the camera moves down with it.
 - `useAddressBook` has the phases `none`, `open`, and `leaving`. The visit of a card waits in it until the book is in the rack.
+- `BookPages` and everything below it is a late script (`bookScript.ts`). The rack and the shut book are in the script of the room. When the reader presses the
+  book before the script is there, `OpenBook` brings the shut book to the reader, and it waits there without a frame. The cover opens after the first
+  `setPages`. When the script doesn't load, the book goes back, and `ClaspSlip` has the reason and "Try again".
 - `BookPages` has the words. They are HTML on the pages, and `quad.ts` puts them into the perspective of a page that turns. In front of the reader,
   the pages have no perspective, so the letters lie on whole pixels. The cards, the tabs, and the pocket are parts of one mesh for each side.
 - `layOutPages` fills the pages once for each opening. So a torn card leaves its slits empty, and no card jumps below the pointer. Only the open pages
   are in the HTML. A hidden list for the screen reader has the friends of the other pages, and it is there only while the book is open.
-- `FriendCard` is a card in front of the pages. Each press except the second pull puts it back. `tearLine` gives the torn edge, and `TornCard3D` moves
-  the halves.
+- `CardInHand` is a card in front of the pages, with its way out of the slits and back. `FriendCard`, `EmptyCard`, and `CallingCard` are its contents.
+  Each press except the second one puts the card back. `tearLine` gives the torn edge, and `TornCard3D` moves the halves. The words of the pages are
+  HTML over the canvas, so `AddressBook.setCovered` cuts a hole into them below each card.
+- A sent card gets its place while a leaf turns: `BookPages` keeps the old layout for the pages that the leaf doesn't uncover yet, and `followCards`
+  keeps the tabs.
 - When the friends didn't load, a clasp holds the cover (`setClasped`), and a press on the book shows a slip with the reason.
 - `Engine` hides the rack and the book in the room of a friend (`PRIVATE_THINGS`).
 
@@ -1538,7 +1544,8 @@ Test hook:
   pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail, and
   `failNextLookup` makes the next lookup or search fail.
 - `room.addressBook` has the state of the address book, `room.friendsOnServer` the addresses on the server of the demo, and `room.seenByFriends` what a
-  friend gets. `failFriends` makes the friends fail.
+  friend gets. `failFriends` makes the friends fail. `requestsOnServer` has the addresses of the sent requests, `openInvitesOnServer` only the number
+  of the open invite links, and `declineRequest` declines a request on the other side.
 - `window.desk` has the moving parts of the front desk. `failNextEntry` makes the next sign-in or registration fail, and
   `endSession` ends the session.
 - `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
@@ -1610,7 +1617,7 @@ pnpm frames --graphics 36 --size 1920x1080 --density 1
 | `triangles` | 760,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
 | `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
-| `WHOLE_PICTURE` | 7 motions | Only these draw the whole picture again. All others draw the parts that changed. |
+| `WHOLE_PICTURE` | 9 motions | Only these draw the whole picture again. All others draw the parts that changed. |
 | `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
 | `programs` | 0 | Shaders that compile in a motion |
 | `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
@@ -1621,7 +1628,13 @@ pnpm frames --graphics 36 --size 1920x1080 --density 1
 The address book with 200 friends, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
 
-`web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip.
+`web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip. It has two lists:
+
+- The scripts of the first view. The page names all of them, so they load at the same time.
+- The late scripts, for example `BookPages` with the open address book. `useLateScripts` loads them one after the other when the shutter is gone and the
+  room is at rest. The page doesn't name them, and no script of the first view needs them at once.
+
+A new late script is a `createLateScript` in the list `LATE` of `World.tsx`. Its object must have a way to wait without it.
 
 The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured":
 

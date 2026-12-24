@@ -132,7 +132,7 @@ fun changeCrateElsewhere(gateway: JsGateway, event: String, itemId: String?): Pr
 /**
  * Something happens on another instance. The app finds it with its next request. Only a gateway of [createInMemoryGateway] with a domain can do it.
  *
- * @param event `REQUEST` and `ACCEPT` need a user of the demo, and `END` a friend. `OFFLINE`, `ONLINE`, `PAUSED`, and `NEW_LOCK` are about the
+ * @param event `REQUEST` and `ACCEPT` need a user of the demo, and `END` a friend. `DECLINE` needs a user of the own instance. `OFFLINE`, `ONLINE`, `PAUSED`, and `NEW_LOCK` are about the
  *   complete instance.
  * @param address the complete address of the user, for example `kim@b.example`
  */
@@ -143,6 +143,7 @@ fun simulateFriend(gateway: JsGateway, event: String, address: String) {
     when (event) {
         "REQUEST" -> instances.sendRequest(address, InMemoryGateway.DEMO_USER_NAME)
         "ACCEPT" -> instances.acceptRequest(address, InMemoryGateway.DEMO_USER_NAME)
+        "DECLINE" -> gateway.api.declineRequest(address.substringBefore('@'))
         "END" -> instances.end(address, InMemoryGateway.DEMO_USER_NAME)
         "OFFLINE" -> instances.setOnline(domain, isOnline = false)
         "ONLINE" -> instances.setOnline(domain, isOnline = true)
@@ -177,6 +178,14 @@ fun seeAsFriend(gateway: JsGateway): SeenLibrary? = (gateway.api as? InMemoryGat
 /** The addresses of the friends that the demo server has. */
 @JsExport
 fun friendsOnServer(gateway: JsGateway): Array<String> = (gateway.api as? InMemoryGateway)?.friendAddresses().orEmpty().toTypedArray()
+
+/** The addresses of the sent requests that the demo server has. */
+@JsExport
+fun requestsOnServer(gateway: JsGateway): Array<String> = (gateway.api as? InMemoryGateway)?.requestAddresses().orEmpty().toTypedArray()
+
+/** The number of the open invite links that the demo server has. */
+@JsExport
+fun openInvitesOnServer(gateway: JsGateway): Int = (gateway.api as? InMemoryGateway)?.openInviteCount() ?: 0
 
 /** Which data of the own library a friend sees. For the tests. */
 @JsExport

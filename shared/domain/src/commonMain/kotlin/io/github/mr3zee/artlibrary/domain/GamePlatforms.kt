@@ -37,11 +37,11 @@ enum class GameCase {
  * @property usualCase the case that most of its games have
  */
 enum class GamePlatform(val code: String?, val title: String, val group: PlatformGroup, val usualCase: GameCase) {
-    PLAYSTATION("P1", "PlayStation", PlatformGroup.PLAYSTATION, GameCase.CD_CASE),
-    PLAYSTATION_2("P2", "PlayStation 2", PlatformGroup.PLAYSTATION, GameCase.DVD_CASE),
-    PLAYSTATION_3("P3", "PlayStation 3", PlatformGroup.PLAYSTATION, GameCase.BLU_RAY_CASE),
-    PLAYSTATION_4("P4", "PlayStation 4", PlatformGroup.PLAYSTATION, GameCase.BLU_RAY_CASE),
-    PLAYSTATION_5("P5", "PlayStation 5", PlatformGroup.PLAYSTATION, GameCase.BLU_RAY_CASE),
+    PLAYSTATION("PS1", "PlayStation", PlatformGroup.PLAYSTATION, GameCase.CD_CASE),
+    PLAYSTATION_2("PS2", "PlayStation 2", PlatformGroup.PLAYSTATION, GameCase.DVD_CASE),
+    PLAYSTATION_3("PS3", "PlayStation 3", PlatformGroup.PLAYSTATION, GameCase.BLU_RAY_CASE),
+    PLAYSTATION_4("PS4", "PlayStation 4", PlatformGroup.PLAYSTATION, GameCase.BLU_RAY_CASE),
+    PLAYSTATION_5("PS5", "PlayStation 5", PlatformGroup.PLAYSTATION, GameCase.BLU_RAY_CASE),
     PSP("PSP", "PSP", PlatformGroup.PLAYSTATION, GameCase.HANDHELD_CASE),
     PS_VITA("PSV", "PS Vita", PlatformGroup.PLAYSTATION, GameCase.HANDHELD_CASE),
 

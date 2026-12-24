@@ -130,4 +130,10 @@ export const MOTIONS: readonly Motion[] = [
   { name: 'drawer in', start: async (page) => { await press(page, 'drawer-2'); await expect(page.locator('.catalog-card')).toHaveCount(0) } },
   { name: 'desk', start: (page) => press(page, 'desk-call') },
   { name: 'desk away', start: (page) => page.keyboard.press('Escape') },
+  {
+    name: 'address book',
+    prepare: async (page) => { await page.mouse.move(3, 3); await rest(page) },
+    start: async (page) => { await press(page, 'address-book'); await page.waitForFunction(() => window.room.addressBook.isStill) },
+  },
+  { name: 'address book away', start: (page) => page.keyboard.press('Escape') },
 ]
