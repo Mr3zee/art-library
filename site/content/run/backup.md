@@ -107,7 +107,7 @@ If `federation` doesn't start after a restore, the key and the database don't be
 docker compose logs federation
 ```
 
-Your own library works in the meantime. The two most common repairs, with your own domain:
+Your own library works in the meantime. Stop the service, run the command of the log, and start the service again. For example, with your own domain:
 
 ```sh
 docker compose stop federation
@@ -117,10 +117,10 @@ docker compose up --detach --wait federation
 
 | Command | Use it when |
 |---|---|
-| `accept-key` | The key is newer than the database. |
-| `new-identity` | No backup has the key. **You can't undo it.** |
+| `accept-key library.example` | The key is newer than the database. |
+| `new-identity library.example` | No backup has the key. **You can't undo it.** |
 
-Each command first explains what will happen, and it changes nothing without your confirmation.
+When something has to change, the command first explains it. It changes nothing until you run it again with your confirmation.
 
 To save only the key while the instance runs:
 

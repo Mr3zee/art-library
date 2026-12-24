@@ -30,16 +30,21 @@ Without the name of a service, the command shows all of them. Docker keeps at mo
 `metrics.yaml` starts Prometheus on the same computer. Add it to the files in `deploy/.env`, and start the instance again:
 
 ```ini
-COMPOSE_FILE=compose.yaml:compose.server.yaml:metrics.yaml
+COMPOSE_FILE=compose.yaml:metrics.yaml
 ```
 
-Open `http://localhost:9090` on the computer of the instance. Some useful queries:
+With a reverse proxy, `COMPOSE_FILE` has more files already. Then put `:metrics.yaml` at the end of the line.
+
+Open `http://localhost:9090` on the computer of the instance. The first numbers arrive after about a minute. Some useful queries:
 
 | Question | Query |
 |---|---|
+| How many requests did the web app make, for each path? | `sum by (http_route) (http_server_request_duration_seconds_count)` |
 | Do messages wait for another instance? In seconds. | `artlibrary_federation_outbox_age_seconds` |
 | Which friendships pause, and why? | `artlibrary_federation_paused` |
 | Does somebody send forged calls? | `sum by (step) (increase(artlibrary_federation_rejected_requests_total[1h]))` |
+
+The last three have an answer only on an instance with a domain. The last one stays empty until a call is refused.
 
 Prometheus has no password, so its port stays on this computer.
 
