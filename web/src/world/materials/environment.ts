@@ -1,13 +1,37 @@
-import { BackSide, BoxGeometry, Color, Mesh, MeshBasicMaterial, PMREMGenerator, Scene, type Texture, type WebGLRenderer } from 'three'
+import {
+  BackSide,
+  BoxGeometry,
+  Color,
+  Mesh,
+  MeshBasicMaterial,
+  NoBlending,
+  OrthographicCamera,
+  PlaneGeometry,
+  PMREMGenerator,
+  Scene,
+  ShaderMaterial,
+  type Texture,
+  type WebGLCubeRenderTarget,
+  type WebGLRenderer,
+} from 'three'
 import type { Tokens } from '../../design/schema.ts'
 
 export interface Environment {
   day: Texture
-  night: Texture
+  /** The light around the furniture now. */
+  now: Texture
+  /** Adds the light of the lamp to the light of the night. */
+  mix: (lamp: Color, night: number) => void
   dispose: () => void
 }
 
-/** The light of the room with the lamp, and the light of the night through a window at the left. */
+/** The direction of a point of each face, from its place on the face. The graphics card has this order. */
+const FACES = ['1.0, -at.y, -at.x', '-1.0, -at.y, at.x', 'at.x, 1.0, at.y', 'at.x, -1.0, -at.y', 'at.x, -at.y, 1.0', '-at.x, -at.y, -1.0']
+
+/**
+ * The light of the room with the lamp, and the light of the night through a window at the left. The sum of both is a third
+ * picture. The graphics card draws it only while the light changes, so a frame reads one picture, as with one light.
+ */
 export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens): Environment {
   const day = drawRoom(renderer, (add) => {
     lightRoom(add, tokens)
@@ -15,12 +39,66 @@ export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens): Envi
   const night = drawRoom(renderer, (add) => {
     lightNight(add, tokens)
   })
+  const now = drawRoom(renderer, () => undefined)
+  const uniforms = {
+    uDay: { value: day.texture },
+    uNight: { value: night.texture },
+    uLamp: { value: new Color(-1, -1, -1) },
+    uMoon: { value: 0 },
+    uFace: { value: 0 },
+    uLevel: { value: 0 },
+  }
+  const sum = new ShaderMaterial({
+    uniforms,
+    blending: NoBlending,
+    depthTest: false,
+    depthWrite: false,
+    vertexShader: 'varying vec2 at; void main() { at = position.xy; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+    fragmentShader: `
+      varying vec2 at;
+      uniform samplerCube uDay;
+      uniform samplerCube uNight;
+      uniform vec3 uLamp;
+      uniform float uMoon;
+      uniform int uFace;
+      uniform float uLevel;
+      void main() {
+        vec3 to = ${FACES.map((direction, face) => (face < 5 ? `uFace == ${String(face)} ? vec3(${direction}) : ` : `vec3(${direction})`)).join('')};
+        gl_FragColor = vec4(textureLod(uDay, to, uLevel).rgb * uLamp + textureLod(uNight, to, uLevel).rgb * uMoon, 1.0);
+      }`,
+  })
+  const quad = new Mesh(new PlaneGeometry(2, 2), sum)
+  const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  /** Each level is the light for one roughness of a material. */
+  const levels = now.texture.mipmaps.length
   return {
     day: day.texture,
-    night: night.texture,
+    now: now.texture,
+    mix: (lamp, moon) => {
+      if (uniforms.uLamp.value.equals(lamp) && uniforms.uMoon.value === moon) return
+      uniforms.uLamp.value.copy(lamp)
+      uniforms.uMoon.value = moon
+      const before = renderer.getRenderTarget()
+      const { needsUpdate } = renderer.shadowMap
+      renderer.shadowMap.needsUpdate = false
+      for (let level = 0; level < levels; level++) {
+        // The renderer doesn't make the view smaller for a smaller level.
+        now.viewport.set(0, 0, now.width >> level, now.height >> level)
+        for (let face = 0; face < FACES.length; face++) {
+          uniforms.uFace.value = face
+          uniforms.uLevel.value = level
+          renderer.setRenderTarget(now, face, level)
+          renderer.render(quad, camera)
+        }
+      }
+      now.viewport.set(0, 0, now.width, now.height)
+      renderer.setRenderTarget(before)
+      renderer.shadowMap.needsUpdate = needsUpdate
+    },
     dispose: () => {
-      day.dispose()
-      night.dispose()
+      for (const target of [day, night, now]) target.dispose()
+      sum.dispose()
+      quad.geometry.dispose()
     },
   }
 }
@@ -48,7 +126,7 @@ function lightNight(add: Add, tokens: Tokens) {
   add(tokens['color.moon'], 0.7, [7, 3, 0.2], [-0.6, 1, 4.8])
 }
 
-function drawRoom(renderer: WebGLRenderer, light: (add: Add) => void) {
+function drawRoom(renderer: WebGLRenderer, light: (add: Add) => void): WebGLCubeRenderTarget {
   const scene = new Scene()
   const box = new BoxGeometry(1, 1, 1)
   const materials: MeshBasicMaterial[] = []

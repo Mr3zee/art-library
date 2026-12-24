@@ -4,13 +4,15 @@ export const MAX_PIXEL_RATIO = 2
 export interface Quality {
   pixelRatio: number
   shadowSize: number
+  /** While the lamp gets brighter or darker, the light around the furniture changes in each frame with this number. The usual value is 1. */
+  lightEvery?: number
 }
 
 export const LEVELS: readonly [Quality, ...Quality[]] = [
   { pixelRatio: 2, shadowSize: 2048 },
   { pixelRatio: 1.5, shadowSize: 2048 },
   { pixelRatio: 1.25, shadowSize: 1024 },
-  { pixelRatio: 1, shadowSize: 1024 },
+  { pixelRatio: 1, shadowSize: 1024, lightEvery: 3 },
 ]
 const SAMPLE = 24
 /** A frame of a motion that is longer than this looks rough. */
