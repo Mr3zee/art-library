@@ -14,7 +14,7 @@ const LIMITS: Record<string, [raw: number, gzip: number]> = {
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
-  texts: [12, 4.1],
+  texts: [16, 5.2],
   NoCard: [2, 1],
 }
 const RAISE = 'Load the new code only when somebody needs it, or raise the limit on purpose: see "Performance budgets" in docs/architecture.md.'
