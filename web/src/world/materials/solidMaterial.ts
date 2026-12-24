@@ -1,5 +1,6 @@
 import { BackSide, DoubleSide, type Color, MeshDepthMaterial, MeshStandardMaterial, type IUniform, type MeshStandardMaterialParameters, type Texture, type Vector4 } from 'three'
 import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
+import { OWN_LIGHT } from './eye.ts'
 
 /** The furniture that a piece scrolls in. */
 export interface ShelfUniforms extends Record<string, IUniform> {
@@ -41,6 +42,8 @@ interface SolidOptions {
   ink?: InkUniforms
   /** A paper that the user reads. */
   night?: NightUniforms
+  /** The light of the desk falls on it, see `OWN_LIGHT`. */
+  isOnDesk?: boolean
   /** Each instance shows its own part of the color texture (`pictureRect`). The coordinates go from 0 to 1. */
   hasPictures?: boolean
 }
@@ -58,7 +61,7 @@ const clip = /* glsl */ `
 const discardOutside = 'if (vHeight < uRange.x || vHeight > uRange.y) discard;'
 
 /** The part of the real light on a page with the lamp off. It keeps the shadows, and the rest is `light.night-page`. */
-const LIT_AT_NIGHT = '0.4'
+const LIT_AT_NIGHT = '0.15'
 
 /**
  * The text comes after the light, with the colors of the screen, as the browser draws the layer over the canvas. So the
@@ -78,9 +81,10 @@ const inkOnPage = /* glsl */ `
  */
 export function createSolidMaterial(
   parameters: MeshStandardMaterialParameters,
-  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false }: SolidOptions = {},
+  { detail, tile, shelf, hasRoots = false, wear = 0, ink, night, hasPictures = false, isOnDesk = false }: SolidOptions = {},
 ) {
   const material = new MeshStandardMaterial({ shadowSide: shelf ? DoubleSide : BackSide, ...parameters })
+  if (night || isOnDesk) material.defines = { ...material.defines, [OWN_LIGHT]: '' }
   const uniforms = {
     ...(detail ? { uDetail: { value: detail } } : {}),
     uRepeat: { value: tile ? [GRAIN_TILE.length / tile.width, GRAIN_TILE.width / tile.height] : [1, 1] },

@@ -1,12 +1,11 @@
 import {
   Box3,
   CatmullRomCurve3,
+  Color,
   Group,
   MathUtils,
   Mesh,
-  Object3D,
   PlaneGeometry,
-  PointLight,
   SphereGeometry,
   SpotLight,
   TubeGeometry,
@@ -20,6 +19,8 @@ import { playSound } from '../../sound/player.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { Room } from '../room.ts'
 import { Spring, type Motor } from '../springs.ts'
+import { lampBeam, moonBeam, type BeamLight } from './beams.ts'
+import { Filament } from './filament.ts'
 import { addScrew, at } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
@@ -37,34 +38,60 @@ const SWING_DAMPING = 0.2
 const CORD_SPEED = 26
 /** How far the light goes when the lamp is at its largest angle, in parts of `light.sway`. */
 const SWAY = 2.4
-const GLOW = 30_000
+const GLOW = 60_000
+/** The bulb is in the shade, so its light goes down in a wide cone. The angle is from the bulb to the rim. */
+const BULB = { y: -29, radius: 11 }
+const CONE = Math.atan2(SHADE.radius, SHADE.height + BULB.y)
 /** A page without a shadow is brighter than this, as a color of the screen from 0 to 1. */
 const INK_TONE = { lamp: 0.7, moon: 0.45 }
-/** The switch of the light: it goes out fast, and then the eye gets used to the night. */
-const SNAP = { duration: tokens['motion.light'] / 2600, bounce: 0 }
-const WARM_UP = { duration: tokens['motion.light'] / 1000, bounce: tokens['motion.settle'].bounce }
-const DAWN = { duration: tokens['motion.light'] / 550, bounce: 0 }
+/** The switch is at the lower end of the way of the cord. */
+const CLICK_SECONDS = 0.07
+/** The eye gets used to the night in this time. In the light of the lamp, it follows the light at once. */
+const EYE_SECONDS = tokens['motion.light'] / 2000
+/** The part of the light around the furniture that the eye sees beside the light of the lamp. */
+const NIGHT_BESIDE_LAMP = 0.4
+/** The opening of the shade looks at the dark floor, so at night its white side gets only this part of the light of the room. */
+const INSIDE_AT_NIGHT = 0.3
+/** With less light of the lamp than this, the papers have the inks of the night. */
+const NIGHT_INKS = 0.25
+
+const LIGHT = new Color(tokens['color.light'])
+const ENAMEL = new Color(tokens['color.paper.light'])
+/** The picture of the lit room has the color of the light already, so only its change counts. */
+const WHITE_OF_LIGHT = new Color(1 / LIGHT.r, 1 / LIGHT.g, 1 / LIGHT.b)
 
 /**
- * The pendant lamp and the light of the room. There is one light with shadows. With the lamp on, it is the warm light
- * of the lamp from the upper right. With the lamp off, it is the pale light of the night from the left.
+ * The pendant lamp and the light of the room. The room has two lights. The pale light of the night comes from the left and
+ * is always there. The lamp adds its warm light from the upper right:
+ *
+ * - The bulb throws a cone below the shade. The cone hangs on the lamp, so it swings with it.
+ * - A second light brings it to the fronts of the furniture, see `lampBeam`.
+ *
+ * Only the lights that are visible draw their shadows again.
  */
 export class LampObject implements Body {
   readonly group = new Group()
   readonly hotspot: Hotspot
   private readonly body = new Group()
   private readonly string = new Group()
-  private readonly key: SpotLight
-  private readonly glow: PointLight
+  private readonly key: BeamLight
+  private readonly moon: BeamLight
+  private readonly cone: SpotLight
   private readonly swing = new Spring(0, 0.0012, { duration: SWING_SECONDS, bounce: 1 - SWING_DAMPING })
   private readonly pull = new Spring(0, 0.1, tokens['motion.swing'])
-  private readonly light = new Spring(0, 0.005, WARM_UP)
+  private readonly filament = new Filament(tokens['motion.light'] / 700)
+  /** From 0 in the light of the lamp to 1 when the eye is used to the night. */
+  private eye = 1
+  /** The time until the cord moves the switch. */
+  private untilClick = 0
+  private lightEvery = 1
+  private lightFrames = 0
+  private isOn = false
+  private hasNightInks = true
+  private readonly warm = new Color()
+  private readonly around = new Color()
   private readonly materials: Materials
   private readonly motor: Motor
-  private readonly beams: Record<'lamp' | 'moon', Beam>
-  private mode: 'lamp' | 'moon' = 'moon'
-  private wanted: 'lamp' | 'moon' = 'moon'
-  private scene: Scene | null = null
   private readonly drop: number
   onMove: () => void = () => undefined
   private readonly listeners = new Set<() => void>()
@@ -74,17 +101,17 @@ export class LampObject implements Body {
     this.motor = motor
     const top = room.lamp.top
     this.drop = top - room.height + VISIBLE_MM - SHADE.height
-    this.beams = { lamp: aim(room, 'lamp'), moon: aim(room, 'moon') }
-
-    this.key = new SpotLight(tokens['color.light'], 0, 0, 0.8, 0.55, 2)
-    this.key.castShadow = true
-    this.key.shadow.bias = -0.0008
-    this.key.shadow.normalBias = 2.6
-    this.key.shadow.radius = tokens['light.shadow-softness']
-    this.key.target = new Object3D()
-    this.glow = new PointLight(tokens['color.light'], 0, room.height * 1.2, 2)
-    this.glow.position.set(room.lamp.x, top - this.drop - SHADE.height - 6, LAMP_Z + 8)
-    this.group.add(this.key, this.key.target, this.glow, this.body)
+    this.key = lampBeam(room, tokens, top - this.drop - SHADE.height)
+    this.moon = moonBeam(room, tokens)
+    for (const each of [this.key, this.moon]) {
+      each.shadow.radius = tokens['light.shadow-softness']
+      this.group.add(each, each.target)
+    }
+    this.cone = new SpotLight(tokens['color.light'], 0, room.height * 1.6, CONE, 0.3, 2)
+    this.cone.position.set(0, -this.drop + BULB.y, 0)
+    this.cone.target.position.set(0, -this.drop - room.height, 0)
+    this.body.add(this.cone, this.cone.target)
+    this.group.add(this.body)
 
     this.build(room)
     const y = top - this.drop
@@ -92,7 +119,6 @@ export class LampObject implements Body {
       order: 2,
       box: new Box3(new Vector3(room.lamp.x - SHADE.radius - 4, y - SHADE.height - CORD_MM - 4, LAMP_Z - 10), new Vector3(room.lamp.x + SHADE.radius + 4, y + 30, LAMP_Z + 20)),
     }
-    this.point()
     this.apply()
   }
 
@@ -101,18 +127,21 @@ export class LampObject implements Body {
     const { radius, height } = SHADE
     body.position.set(room.lamp.x, room.lamp.top, LAMP_Z)
     const shape = (profile: readonly (readonly [number, number])[]) => turned([...profile].reverse(), 96).translate(0, -drop, 0)
-    body.add(
-      new Mesh(
+    const shade = new Mesh(
         shape([[12, 0], [15.6, -1.6], [19, -5.4], [25, -9.4], [34, -14], [43.6, -20.6], [51.4, -28.6], [56.6, -36.4], [radius, -height]]),
         materials.enamel,
-      ),
+      )
+    // At night, the shade has a shadow on the wall.
+    shade.castShadow = true
+    body.add(
+      shade,
       // The white enamel shows at the rim.
       new Mesh(
         shape([[radius - 0.4, -height + 0.6], [radius + 1.5, -height - 0.3], [radius + 2.2, -height - 1.5], [radius + 1.5, -height - 2.7], [radius - 0.6, -height - 3]]),
         materials.enamelRim,
       ),
       new Mesh(shape([[radius - 0.4, -height - 2.4], [55, -37.4], [49.8, -29.8], [42.2, -22], [33, -15.6], [24, -11], [10, -8]]), materials.enamelInside),
-      new Mesh(new SphereGeometry(11, 32, 22).applyMatrix4(at(0, -drop - 29, 0)), materials.bulb),
+      new Mesh(new SphereGeometry(BULB.radius, 32, 22).applyMatrix4(at(0, -drop + BULB.y, 0)), materials.bulb),
     )
     const brass = new SolidBuilder()
     // The fitting: a ribbed cap, a gallery with three screws, and the socket.
@@ -150,37 +179,38 @@ export class LampObject implements Body {
   }
 
   setShadowSize(size: number) {
-    const { shadow } = this.key
-    if (shadow.mapSize.x === size) return
-    shadow.mapSize.set(size, size)
-    shadow.map?.dispose()
-    shadow.map = null
+    if (this.key.shadow.mapSize.x === size) return
+    this.key.setShadowSize(size)
+    // The shadows of the night are softer.
+    this.moon.setShadowSize(size / 2)
     this.onMove()
   }
 
-  attach(scene: Scene) {
-    this.scene = scene
-    this.apply()
+  /** See `Quality.lightEvery`. */
+  setLightEvery(frames: number) {
+    this.lightEvery = frames
   }
 
-  /** @param isOn the room has the light of the lamp. Otherwise it has the light of the night. */
+  /** The shadows are old. A light that nobody sees keeps its old picture until it is visible again. */
+  changeShadows() {
+    for (const each of [this.key, this.moon]) if (each.intensity > 0) each.shadow.needsUpdate = true
+  }
+
+  attach(scene: Scene) {
+    scene.environment = this.materials.environment.now
+  }
+
+  /** @param isOn the lamp gives light. Otherwise the room has only the light of the night. */
   setOn(isOn: boolean) {
-    const wanted = isOn ? 'lamp' : 'moon'
-    if (this.wanted === wanted && this.light.target === 1) return
-    this.wanted = wanted
-    if (this.mode === wanted) {
-      this.light.configure(isOn ? WARM_UP : DAWN)
-      this.light.aim(1)
-    } else {
-      this.light.configure(SNAP)
-      this.light.aim(0)
-    }
+    if (this.isOn === isOn) return
+    this.isOn = isOn
     this.motor.start(this.step)
   }
 
   /** The cord goes down, and the lamp swings. */
   pullCord() {
     playSound('cord')
+    if (!prefersReducedMotion()) this.untilClick = CLICK_SECONDS
     this.pull.push(tokens['motion.cord'] * CORD_SPEED)
     if (!prefersReducedMotion()) this.swing.push(MathUtils.degToRad(tokens['motion.lamp-angle']) * ((2 * Math.PI) / SWING_SECONDS))
     this.motor.start(this.step)
@@ -189,35 +219,32 @@ export class LampObject implements Body {
   private readonly step = (seconds: number): boolean => {
     const isSwinging = this.swing.step(seconds)
     const isPulled = this.pull.step(seconds)
-    let isChanging = this.light.step(seconds)
-    if (this.mode !== this.wanted && this.light.value < 0.03) {
-      // In the dark moment, the light of the lamp becomes the light of the night, or the other way round.
-      this.mode = this.wanted
-      this.light.configure(this.mode === 'lamp' ? WARM_UP : DAWN)
-      this.light.aim(1)
-      this.point()
-      for (const listener of this.listeners) listener()
-      isChanging = true
-    }
+    const isWaiting = this.untilClick > 0
+    this.untilClick = Math.max(0, this.untilClick - seconds)
+    const isChanging = !isWaiting && this.changeLight(seconds)
+    this.lightFrames = isChanging ? this.lightFrames + 1 : 0
     this.apply()
     this.onMove()
-    return isSwinging || isPulled || isChanging
+    return isSwinging || isPulled || isWaiting || isChanging
   }
 
-  /** Points the light at the furniture. */
-  private point() {
-    const { position, target, angle, near, far } = this.beams[this.mode]
-    this.key.position.copy(position)
-    this.key.target.position.copy(target)
-    this.key.target.updateMatrixWorld()
-    this.key.angle = angle
-    this.key.color.set(tokens[this.mode === 'lamp' ? 'color.light' : 'color.moon'])
-    this.key.shadow.camera.near = near
-    this.key.shadow.camera.far = far
-    this.key.shadow.camera.updateProjectionMatrix()
+  private changeLight(seconds: number): boolean {
+    this.filament.isOn = this.isOn
+    const night = Number(!this.isOn)
+    if (prefersReducedMotion()) {
+      this.filament.jump()
+      this.eye = night
+      return false
+    }
+    const isHeatChanging = this.filament.step(seconds)
+    if (this.eye === night) return isHeatChanging
+    if (this.isOn) this.eye = Math.min(this.eye, 1 - this.filament.light)
+    else this.eye = 1 - (1 - this.eye) * Math.exp(-seconds / EYE_SECONDS)
+    if (Math.abs(this.eye - night) < 0.004) this.eye = night
+    return true
   }
 
-  /** Calls the listener in the dark moment between the two lights. */
+  /** Calls the listener when the papers need other inks. */
   readonly listen = (listener: () => void) => {
     this.listeners.add(listener)
     return () => {
@@ -225,43 +252,61 @@ export class LampObject implements Body {
     }
   }
 
-  /** The room has the light of the night now, also when the lamp is about to turn on. */
+  /** The room has so little light of the lamp that the papers need the inks of the night. */
   get isNight(): boolean {
-    return this.mode === 'moon'
+    return this.hasNightInks
+  }
+
+  /** From 0 in the light of the lamp to 1 when the eye is used to the night. */
+  get night(): number {
+    return this.eye
   }
 
   private apply() {
-    const brightness = Math.max(0, this.light.value)
-    const isLamp = this.mode === 'lamp'
-    this.materials.night.uNight.value = isLamp ? 0 : Math.min(1, brightness)
-    this.materials.ink.uInkTone.value = INK_TONE[this.mode]
-    const lamp = isLamp ? brightness : 0
-    const beam = this.beams[this.mode]
-    this.key.intensity = beam.power * brightness
-    const share = this.swing.value / MathUtils.degToRad(tokens['motion.lamp-angle'])
-    this.key.position.x = beam.position.x + (isLamp ? share * tokens['light.sway'] * SWAY : 0)
-    this.glow.intensity = tokens['light.glow'] * lamp * GLOW
-    this.glow.position.x = this.body.position.x + Math.sin(this.swing.value) * this.drop
-    this.body.rotation.z = this.swing.value
+    const { filament, eye, warm, swing, materials } = this
+    const { light } = filament
+    // A cooler wire is more orange. The eye sees its glow for a longer time than the light on the furniture.
+    const glow = light ** 0.6
+    warm.set(tokens['color.ember']).lerp(LIGHT, glow)
+    materials.eye(eye)
+    materials.night.uNight.value = eye
+    materials.ink.uInkTone.value = MathUtils.lerp(INK_TONE.moon, INK_TONE.lamp, light)
+
+    this.key.intensity = this.key.full * light
+    this.key.color.copy(warm)
+    this.key.shift((swing.value / MathUtils.degToRad(tokens['motion.lamp-angle'])) * tokens['light.sway'] * SWAY)
+    this.moon.intensity = this.moon.full * eye
+    this.cone.intensity = tokens['light.glow'] * light * GLOW
+    this.cone.color.copy(warm)
+
+    this.body.rotation.z = swing.value
     // The cord is light, so it stays behind the shade.
-    this.string.rotation.z = -this.swing.value * 0.4 - this.swing.velocity * 0.12
+    this.string.rotation.z = -swing.value * 0.4 - swing.velocity * 0.12
     this.string.position.y = -this.drop - SHADE.height * 0.72 - this.pull.value
-    const { enamelInside, enamelRim, bulb, halo } = this.materials
-    enamelInside.emissiveIntensity = lamp * tokens['light.shade-inside']
-    enamelRim.emissiveIntensity = lamp * tokens['light.shade-rim']
-    bulb.emissiveIntensity = lamp * tokens['light.bulb']
+    const { enamelInside, enamelRim, bulb, halo } = materials
+    for (const each of [enamelInside, enamelRim, bulb]) each.emissive.copy(warm)
+    for (const each of [enamelInside, bulb]) each.color.copy(ENAMEL).multiplyScalar(MathUtils.lerp(INSIDE_AT_NIGHT, 1, light))
+    enamelInside.emissiveIntensity = light * tokens['light.shade-inside']
+    enamelRim.emissiveIntensity = light * tokens['light.shade-rim']
+    bulb.emissiveIntensity = glow * tokens['light.bulb']
     const strength = halo.uniforms['uStrength']
-    if (strength) strength.value = lamp * tokens['light.halo']
-    if (!this.scene) return
-    const { environment } = this.materials
-    this.scene.environment = isLamp ? environment.day : environment.night
-    // A part of the light of the room stays in the dark moment.
-    this.scene.environmentIntensity = tokens[isLamp ? 'light.environment' : 'light.night'] * (0.4 + 0.6 * brightness)
+    if (strength) strength.value = glow * tokens['light.halo']
+    // The last frame of a change always has the right light.
+    if (this.lightFrames % this.lightEvery === 0) materials.environment.mix(this.around.copy(warm).multiply(WHITE_OF_LIGHT).multiplyScalar(light * tokens['light.environment']), tokens['light.night'] * MathUtils.lerp(NIGHT_BESIDE_LAMP, 1, eye))
+
+    const hasNightInks = light < NIGHT_INKS
+    if (this.hasNightInks === hasNightInks) return
+    this.hasNightInks = hasNightInks
+    for (const listener of this.listeners) listener()
   }
 
-  /** The middle of the bulb, for the tests. */
+  /** For the tests. */
+  get swingAngle(): number {
+    return this.swing.value
+  }
+
   get isLampOn(): boolean {
-    return this.wanted === 'lamp'
+    return this.isOn
   }
 
   dispose() {
@@ -269,9 +314,7 @@ export class LampObject implements Body {
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
-    this.key.shadow.map?.dispose()
-    this.key.dispose()
-    this.glow.dispose()
+    for (const each of [this.key, this.moon, this.cone]) each.dispose()
   }
 }
 
@@ -318,38 +361,4 @@ function braid(length: number) {
   const merged = mergeGeometries(strands)
   for (const each of strands) each.dispose()
   return merged
-}
-
-interface Beam {
-  position: Vector3
-  target: Vector3
-  angle: number
-  near: number
-  far: number
-  power: number
-}
-
-/**
- * The light comes from a point in front of the furniture, because a light between the bookcase and the wall can't reach
- * the spines. The cone is a little wider than the furniture, so the corners of the room are darker.
- */
-function aim(room: Room, kind: 'lamp' | 'moon'): Beam {
-  const isLamp = kind === 'lamp'
-  const reach = room.width
-  const position = isLamp
-    ? new Vector3(room.lamp.x - 60, room.floor + room.height * tokens['light.lamp-height'], reach * tokens['light.lamp-distance'])
-    : new Vector3(-room.width * 0.34, room.height * 1.05, reach * 0.72)
-  const target = new Vector3(room.width * 0.5, room.height * 0.42, -60)
-  const forward = target.clone().sub(position).normalize()
-  const corners = [0, room.width].flatMap((x) => [0, room.height].flatMap((y) => [-270, 20].map((z) => new Vector3(x, y, z).sub(position))))
-  const depths = corners.map((corner) => corner.dot(forward))
-  const distance = target.distanceTo(position)
-  return {
-    position,
-    target,
-    angle: Math.min(1.25, Math.max(...corners.map((corner) => corner.angleTo(forward))) * 1.2),
-    near: Math.max(40, Math.min(...depths) * 0.4),
-    far: Math.max(...depths) * 1.25,
-    power: tokens[isLamp ? 'light.lamp' : 'light.moon'] * distance * distance,
-  }
 }

@@ -111,7 +111,7 @@ export class DeskObject implements Body {
     // A box below the slot holds the cards, so nobody sees them through the open drawer.
     wood.block({ x: -DRAWER.width / 2 - 20, y: -170, z: SLOT.depth + 4, width: DRAWER.width + 40, height: 170 - TOP, depth: 6, bevel: 0.8, grain: 'x', seed: 845, tint: 0.3 })
     const { furniture } = this
-    furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.brass), this.penHolder(materials.rubber))
+    furniture.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.penHolder(materials.rubber))
 
     this.cards = new DeskCards(materials)
     furniture.add(this.cards.shades, ...CARDS.map((name) => this.cards.groups[name]))
@@ -189,7 +189,7 @@ export class DeskObject implements Body {
     for (const x of [from + 1, from + long - 1]) addScrewOn(brass, this.platePose, x - from - long / 2, SLIDE.plate / 2)
     const knob = new SolidBuilder()
     knob.add(new LatheGeometry(points([[0, 0], [2.2, 0], [2.2, 2.4], [5.6, 3.2], [6.2, 5], [5.6, 7.6], [4, 9.4], [0, 10.2]]), 36), at(0, 0, 0))
-    this.knob.add(new Mesh(knob.build(), materials.brass))
+    this.knob.add(new Mesh(knob.build(), materials.deskBrass))
     this.knob.position.set(NOTCHES[1], rail + 0.6, z - 2.6)
 
     const { list } = this
@@ -197,7 +197,7 @@ export class DeskObject implements Body {
     list.position.set(LIST.x, LIST.bottom + (LIST.height / 2) * Math.cos(LIST.lean) + 0.8, LIST.z - (LIST.height / 2) * Math.sin(LIST.lean))
     this.inside.add(new Mesh(felt.build(), materials.padTin), new Mesh(dark.build(), materials.rubber), this.cap, this.knob, list)
     this.inside.add(this.capShade, flatShade(materials.footShade, BELL.x, FELT + 0.3, BELL.z - 3, 58, 54), flatShade(materials.shade, from + long / 2, FELT + 0.3, z - 8, long + 16, 44), flatShade(materials.shade, LIST.x, FELT + 0.3, LIST.z - 1, LIST.width + 6, 14))
-    drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.brass), this.inside)
+    drawer.add(new Mesh(fineGrain(wood.build()), materials.deskWood), new Mesh(brass.build(), materials.deskBrass), this.inside)
     this.furniture.add(drawer)
   }
 

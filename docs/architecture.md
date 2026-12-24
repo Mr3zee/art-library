@@ -953,7 +953,7 @@ The files are in `web/src/design`:
 | `color.*` | Materials, inks for the day and the night, ribbons, and lights | `world/materials`, the pictures of the texts, and CSS |
 | `material.*` | The roughness, the metalness, the sheen, and the clear coat | `world/materials/materials.ts` and `bookMaterial.ts` |
 | `texture.*` | The strength and the size of the patterns | `world/materials/surfaces.ts` |
-| `light.*`, `shadow.*` | The lamp, the night, the light from the room, the shadows, and the exposure | `world/objects/LampObject.ts` and `world/materials/environment.ts` |
+| `light.*`, `shadow.*` | The lamp, the night, the light from the room, the shadows, and the exposure | `world/objects/LampObject.ts`, `world/objects/beams.ts`, `world/materials/environment.ts`, and `world/materials/eye.ts` |
 | `font.*`, `size.*-text`, `size.page-*` | The texts | The pictures of the texts, and CSS |
 | `size.*`, `radius.*` | The shape of the furniture | `world/room.ts` and `world/objects/furniture.ts` |
 | `scene.*` | The lens of the camera and the smallest readable text | `world/framing.ts` and `world/CameraRig.ts` |
@@ -973,7 +973,18 @@ How the tokens become a room:
 
 - Materials: `surfaces.ts` draws the patterns one time on the graphics card. There are no image files. A length in `mm`
   is a millimeter of the room, so a pattern has the same size on each screen.
-- Light: the lamp is the only key light, at the upper right. With the lamp off, the same light is the moon at the left.
+- Light: the light of the night is always there, and the lamp adds its light to it. So a switch never goes through black.
+  - The moon shines from the left, through a window behind the reader. Its panes and bars are a patch of light on the wall,
+    the bookcase, and the floor. The eye needs `motion.light` to get used to it.
+  - The bulb throws a cone below the shade. The cone hangs on the lamp and swings with it. A second light at the height of
+    the rim brings the light to the fronts of the furniture (`beams.ts`). The wall above the shade stays dark.
+  - `Filament` gives the light of the bulb: about 200 ms to warm up, and a long orange glow after the switch.
+  - Each of the two lights with shadows draws its shadows only while it is visible.
+  - `environment.ts` adds the light around the furniture of the lamp and of the night into one picture, only while it changes.
+  - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
+    dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
+    with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
+  - At the levels 3 to 5 of `quality.ts`, the picture of the light around the furniture changes only in each third frame.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.
@@ -1025,14 +1036,14 @@ Frames:
 - `quality.ts` has six levels of the quality. It goes one level down after several slow phases in a row, and tries the higher
   one again later:
 
-  | Level | Density in a motion | Shadow picture | Shadows of a motion | For |
-  |---|---|---|---|---|
-  | 0 | 2 | 2048 | Each frame | The start with a graphics card |
-  | 1 | 1.5 | 2048 | Each frame | A slower graphics card |
-  | 2 | 1.25 | 1024 | Each frame | A slower graphics card |
-  | 3 | 1 | 1024 | Each frame | The last level that a graphics card reaches step by step |
-  | 4 | 0.75 | 1024 | Each third frame | The step up from level 5 |
-  | 5 | 0.5 | 1024 | Each third frame | No graphics card, or less than 10 frames in a second |
+  | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
+  |---|---|---|---|---|---|
+  | 0 | 2 | 2048 | Each frame | Each frame | The start with a graphics card |
+  | 1 | 1.5 | 2048 | Each frame | Each frame | A slower graphics card |
+  | 2 | 1.25 | 1024 | Each frame | Each frame | A slower graphics card |
+  | 3 | 1 | 1024 | Each frame | Each third frame | The last level that a graphics card reaches step by step |
+  | 4 | 0.75 | 1024 | Each third frame | Each third frame | The step up from level 5 |
+  | 5 | 0.5 | 1024 | Each third frame | Each third frame | No graphics card, or less than 10 frames in a second |
 
   A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
   sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
@@ -1096,7 +1107,7 @@ Papers in front of the reader:
 - The shader puts the picture on the page after the light, with the colors of the screen. On a book at rest, one pixel of
   the picture is one pixel of the canvas. So the picture looks the same as the elements.
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
-  read. The inks change in the dark moment between the two lights.
+  read. The inks change when the lamp has a quarter of its light.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
 - `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
   crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is

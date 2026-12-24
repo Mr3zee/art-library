@@ -1,9 +1,10 @@
 import { Canvas, useFrame, useThree } from '@react-three/fiber'
 import { useEffect, useLayoutEffect, useState } from 'react'
-import { NeutralToneMapping, PCFShadowMap } from 'three'
+import { PCFShadowMap } from 'three'
 import { tokens } from '../design/design.ts'
 import { Engine } from './Engine.ts'
 import { frameRoom } from './framing.ts'
+import { EYE_TONE_MAPPING } from './materials/eye.ts'
 import type { Room } from './room.ts'
 import { exposeForTests } from './testHook.ts'
 import { useQuality } from './useQuality.ts'
@@ -29,7 +30,7 @@ interface StageProps extends EngineOwnerProps {
 
 /** The canvas of the room. It draws a frame only when the engine asks for one. */
 export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) {
-  const { pixelRatio, shadowSize, shadowEvery } = useQuality(engine)
+  const { pixelRatio, shadowSize, shadowEvery, lightEvery } = useQuality(engine)
   return (
     <Canvas
       aria-hidden
@@ -41,10 +42,10 @@ export function Stage({ engine, maxPixelRatio, isShown, ...owner }: StageProps) 
       resize={{ scroll: false, debounce: 0 }}
       shadows={{ type: PCFShadowMap, autoUpdate: false }}
       // The smooth edges are more than a half of the time of a frame without a graphics card.
-      gl={{ antialias: !owner.isSlow, alpha: false, stencil: false, powerPreference: 'default', toneMapping: NeutralToneMapping, toneMappingExposure: tokens['light.exposure'] }}
+      gl={{ antialias: !owner.isSlow, alpha: false, stencil: false, powerPreference: 'default', toneMapping: EYE_TONE_MAPPING }}
     >
       <EngineOwner {...owner} />
-      {engine && <Frames engine={engine} room={owner.room} shadowSize={shadowSize} shadowEvery={shadowEvery} />}
+      {engine && <Frames engine={engine} room={owner.room} shadowSize={shadowSize} shadowEvery={shadowEvery} lightEvery={lightEvery} />}
     </Canvas>
   )
 }
@@ -87,7 +88,7 @@ function EngineOwner({ room, isSlow, onEngine, onLost }: EngineOwnerProps) {
 }
 
 /** Connects the engine to the canvas: its frames, its camera, and its size. */
-function Frames({ engine, room, shadowSize, shadowEvery }: { engine: Engine; room: Room; shadowSize: number; shadowEvery: number }) {
+function Frames({ engine, room, shadowSize, shadowEvery, lightEvery = 1 }: { engine: Engine; room: Room; shadowSize: number; shadowEvery: number; lightEvery: number | undefined }) {
   const scene = useThree((state) => state.scene)
   const set = useThree((state) => state.set)
   const invalidate = useThree((state) => state.invalidate)
@@ -103,6 +104,9 @@ function Frames({ engine, room, shadowSize, shadowEvery }: { engine: Engine; roo
   useLayoutEffect(() => {
     engine.setShadowEvery(shadowEvery)
   }, [engine, shadowEvery])
+  useLayoutEffect(() => {
+    engine.objects.lamp.setLightEvery(lightEvery)
+  }, [engine, lightEvery])
   // Another number of pixels doesn't move the camera. A motion would lower the quality again.
   useLayoutEffect(() => {
     engine.objects.lamp.setShadowSize(shadowSize)

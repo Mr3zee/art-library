@@ -55,7 +55,7 @@ export class DeskBell implements Body {
     }
     this.tent.position.set(beside, 0.2, 0)
     this.tent.rotation.y = 0.05
-    this.tent.add(new Mesh(paper.build(), materials.indexCard))
+    this.tent.add(new Mesh(paper.build(), materials.bellPaper))
     this.group.add(bell, this.tent)
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true

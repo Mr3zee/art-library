@@ -30,6 +30,9 @@ import { Travel } from './Travel.ts'
 
 export type Target = { kind: 'book'; place: Place } | { kind: 'item'; item: Item }
 
+/** The room is dark already at night, so the air behind an open book needs less of the veil. */
+const DIM_LESS_AT_NIGHT = 0.35
+
 export interface FrameWatcher {
   /** The time of a frame of a motion. */
   onTime: (milliseconds: number) => void
@@ -311,6 +314,7 @@ export class Engine {
   }
 
   readonly changeShadows = () => {
+    this.objects.lamp.changeShadows()
     this.renderer.shadowMap.needsUpdate = true
     this.motor.redraw()
   }
@@ -341,8 +345,8 @@ export class Engine {
    */
   private compile(scene: Scene) {
     const group = new Group()
-    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt } = this.materials
-    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt]) {
+    const { endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt, deskBrass } = this.materials
+    for (const material of [endpaper, pastedown, card, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskFelt, deskBrass]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)
@@ -366,7 +370,7 @@ export class Engine {
     this.wasMoving = this.motor.isMoving
     this.thinShadows()
     this.watcher?.onFrame(this.wasMoving)
-    const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8
+    const dim = this.pulled.progress ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())

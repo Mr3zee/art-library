@@ -6,16 +6,18 @@ export interface Quality {
   shadowSize: number
   /** The shadows of a motion are drawn again in each frame, or only in each third one. A still picture always has its own. */
   shadowEvery: number
+  /** While the lamp gets brighter or darker, the light around the furniture changes in each frame with this number. The usual value is 1. */
+  lightEvery?: number
 }
 
 export const LEVELS: readonly [Quality, ...Quality[]] = [
   { pixelRatio: 2, shadowSize: 2048, shadowEvery: 1 },
   { pixelRatio: 1.5, shadowSize: 2048, shadowEvery: 1 },
   { pixelRatio: 1.25, shadowSize: 1024, shadowEvery: 1 },
-  { pixelRatio: 1, shadowSize: 1024, shadowEvery: 1 },
+  { pixelRatio: 1, shadowSize: 1024, shadowEvery: 1, lightEvery: 3 },
   // Only a computer that draws less than 10 frames in a second gets the next two, for example one without a graphics card.
-  { pixelRatio: 0.75, shadowSize: 1024, shadowEvery: 3 },
-  { pixelRatio: 0.5, shadowSize: 1024, shadowEvery: 3 },
+  { pixelRatio: 0.75, shadowSize: 1024, shadowEvery: 3, lightEvery: 3 },
+  { pixelRatio: 0.5, shadowSize: 1024, shadowEvery: 3, lightEvery: 3 },
 ]
 /** The lowest level for a computer with a graphics card. Its picture has one pixel for one CSS pixel. */
 const LOWEST = 3
