@@ -1184,7 +1184,7 @@ How the tokens become a room:
   - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
     dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
     with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
-  - At the levels 1 to 5 of `quality.ts`, the picture of the light around the furniture changes only in some of the frames.
+  - In the tests without a graphics card, the picture of the light around the furniture changes only in some of the frames.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.
@@ -1231,40 +1231,34 @@ Frames:
 - A small motion, such as the tip of a book, has at most about 60 frames in a second, also on a faster screen.
 - Only the books near the view have an actor. All books are five draw calls.
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
+  - A frame of a motion draws only texts that come into the view, for about 5 ms. The boards next to the view get their texts at rest
+    (`LinesAhead`), without a new frame.
+  - The letters of the spines have a font size of 8 px, and the canvas scales them (`fontSizeOf` in `paintSpine.ts`). Chromium builds a
+    variable font again for each new size, and that needs up to 4 ms for one word on a fast computer. A text with an emoji keeps its own
+    size, and so do all texts in a browser where a scaled text has another width, such as Firefox.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
 - A cover picture that arrives late changes no book on its shelf (P-119). Behind the shutter, each picture goes onto its
   book. Later, a book that the reader saw without its picture gets it when the reader takes it, or when the room opens
-  again. The pictures go into their texture while the room is at rest, without a new frame.
-- `quality.ts` has six levels of the quality:
-
-  | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
-  |---|---|---|---|---|---|
-  | 0 | 2 | 2048 | Each frame | Each frame | A fast graphics card |
-  | 1 | 1.5 | 2048 | Each frame | Each second frame | A slower graphics card |
-  | 2 | 1.25 | 2048 | Each frame | Each second frame | A slower graphics card |
-  | 3 | 1 | 2048 | Each frame | Each third frame | The last level for a graphics card |
-  | 4 | 0.75 | 1024 | Each third frame | Each third frame | The step up from level 5 |
-  | 5 | 0.5 | 1024 | Each third frame | Each third frame | No graphics card, or less than 10 frames in a second |
-
-  A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
-  sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
-
-  On a screen with one pixel for one CSS pixel, the levels 1 to 3 have a density of 0.75.
-- The choice of the level:
-  - Before the shutter goes up, `Engine.measureFrame` draws some frames with all shadows and measures them. The room takes the
-    first level that needs 11 ms or less.
-  - When level 0 is too slow, the duster gets fewer and wider plumes before the first loss of pixels. It keeps them, so nobody
-    sees a change.
-  - Later, the level goes down after 4 groups of 24 frames with a mean time of more than 20 ms. When that doesn't help, the level
-    comes back. After a longer smooth time, the room tries the higher level again.
+  again. The pictures go into their texture while the room is at rest, without a new frame. While something moves, no new picture
+  starts to load.
+- When a book opens, React builds its page in parts between the frames, and `InkPicture` paints the text for the 3D pages while the cover
+  is still shut. The canvas of this picture stays in the memory of the graphics card where the browser can do that.
+- Each graphics card draws the full picture, in a motion too (P-123): up to two pixels for one CSS pixel, smooth edges, and all shadows in
+  each frame. A slow card never gets a worse picture. The room saves work that nobody sees instead:
+  - `picture/Picture.ts` keeps the last picture with its depth. `SceneWatch` compares the scene with the last frame, and only the rectangles
+    with a change are drawn again. A new size, a move of the camera, and a change of the light draw the whole picture.
+  - The shadow pictures are drawn again only when a light or a thing with a shadow changed.
+  - `drawOrder.ts` draws the near things first and the wall last, and `SolidBuilder` puts the near triangles of a thing first. So a card
+    computes no light for most of the hidden points.
+  - The result is the same as a complete new picture, except for a few points at thin edges. `scale/picture.spec.ts` compares them.
+- A change that `SceneWatch` can't see stays invisible. It sees matrices, attributes, uniforms, materials, and the versions of textures. When the
+  graphics card draws into a texture that a thing already shows, call `countDrawing` in `picture/reach.ts`.
 - All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
   computer shows a motion in fewer frames, and it still shows all of it (P-103).
-- A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
-  `findWebGl.ts` finds it by the name of the renderer. Then the canvas has no antialiasing, which is more than a half of the
-  time of a frame, the duster has fewer and wider plumes, the pictures of the materials are smaller, and the quality control
-  starts at level 5. A slow graphics card gets level 5 after 6 frames, and it keeps the antialiasing and the plumes.
-- `drawOrder.ts` draws the near things first, and the wall last, so a graphics card computes no light for a hidden wall.
+- In a browser without a graphics card, the processor needs about half a second for one frame. `findWebGl.ts` finds it by the name of the
+  renderer, and `NoCard.tsx` shows a note instead of the room, with the way to turn the graphics card on. Only the tests draw the room there:
+  `prepare` in `scale/silent.ts` sets the switch `roomWithoutCard`. They get the few pixels of `SOFTWARE_MOTION` and no antialiasing (P-122).
 
 First picture (P-102):
 
@@ -1273,8 +1267,8 @@ First picture (P-102):
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
   when one of them ends, and with each part of the shaders that is ready. It never goes back. With reduced motion, it moves only
   when a wait ends.
-- Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, at each
-  level of the quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
+- Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, in full
+  quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
 - A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
   without WebGL, the shutter fades. After that, it isn't in the page anymore.
 - The page names all scripts of the room, so the browser loads them at the same time (`scripts/preloadRoom.ts`). three.js,
@@ -1284,6 +1278,7 @@ First picture (P-102):
   later whether they are ready. A question that must wait would stop the page: Firefox compiles one program after the other.
 - Meanwhile, the library comes, and `BookField` draws the first texts of the spines in parts of about 30 ms. The shutter
   waits for the last part.
+- The shutter also waits for the cover pictures of the books in the view, but for at most 2 seconds (`COVERS_MS` in `useShutter.ts`).
 - All solid things have one shader, and all parts of a book have another one. A thing chooses its parts with uniforms and not
   with `#define`, because each new source is a new program. Put a new surface into `solidMaterial.ts` as a uniform.
 - When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
@@ -1333,7 +1328,7 @@ DOM mirror (T-075):
 - Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
   visible, and the scene shows the focus.
 - The mirror and the pointer use the same items, so an object has the same name and action for both.
-- Without WebGL, the mirror is a visible list.
+- Without WebGL 2, the mirror is a visible list.
 - A text that the user reads or types is a DOM layer over the 3D page, for example the library card (`Page.tsx`).
 
 Papers in front of the reader:

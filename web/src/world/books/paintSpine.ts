@@ -28,10 +28,30 @@ export function clearSpine(context: CanvasRenderingContext2D) {
 }
 
 /**
- * All letters have this size, and the canvas makes them smaller. Chromium builds a variable font again for each new size, also to measure one
- * word. That needs 4 ms on a fast computer and 20 ms on a slow one, and the room has about 100 sizes for each typeface.
+ * Most letters have this size, and the canvas scales them. Chromium builds a variable font again for each new size, also to measure one word:
+ * up to 4 ms on a fast computer and 24 ms on a slow one, and the room has about 100 sizes for each typeface. The size is near to the sizes on the
+ * spines, because macOS sets the letters of some fonts closer when they are large.
  */
-const FONT_PX = 100
+const FONT_PX = 8
+/** The widths of a scaled text can differ by this part: less than a pixel on the longest spine. */
+const SAME_WIDTH = 0.0035
+const SOME_SIZES = [3.3, 4.1, 4.5, 5.3, 6.7, 7.8, 9.1, 12.7]
+/** The widths of an emoji go up to whole pixels at each size, so a scaled one would have another place. */
+const EMOJI = /[\p{Extended_Pictographic}\p{Regional_Indicator}\uFE0F\u20E3]/u
+let isScaling: boolean | null = null
+
+/** The size of the font for a text of this size. Firefox rounds the sizes, so its texts keep their own ones. There, a new size costs little. */
+function fontSizeOf(context: CanvasRenderingContext2D, text: string, size: number): number {
+  isScaling ??= SOME_SIZES.every((each) => {
+    const widthAt = (px: number) => {
+      context.font = `600 ${String(px)}px "${tokens['font.spine.old-style']}"`
+      return context.measureText('Handgloves').width
+    }
+    return Math.abs(widthAt(each) / ((widthAt(FONT_PX) * each) / FONT_PX) - 1) < SAME_WIDTH
+  })
+  return isScaling && !EMOJI.test(text) ? FONT_PX : size
+}
+
 const LETTER_SPACING = 0.03
 const LINE = 1.12
 
@@ -54,6 +74,7 @@ export function planSpine(context: CanvasRenderingContext2D, book: BookView): bo
 /** A font arrived, so the letters have other widths. */
 export function forgetLines() {
   known = new WeakMap()
+  isScaling = null
 }
 
 /**
@@ -76,11 +97,11 @@ export function paintSpine(context: CanvasRenderingContext2D, book: BookView) {
     context.rotate(Math.PI / 2)
   }
   for (const { text, size, align, x, y } of lines) {
-    setFont(context, layout, text)
+    const px = setFont(context, layout, text, size)
     context.textAlign = align
     context.save()
     context.translate(x, y)
-    context.scale(size / FONT_PX, size / FONT_PX)
+    context.scale(size / px, size / px)
     context.fillText(text, 0, 0)
     context.restore()
   }
@@ -126,16 +147,19 @@ export interface SpineLine {
   width: number
 }
 
-function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: string) {
-  context.font = `600 ${String(FONT_PX)}px "${layout.font}", ${fontFamilies[layout.font]}`
+/** Returns the size of the font. The canvas must scale the text from it to `size`. */
+function setFont(context: CanvasRenderingContext2D, layout: SpineLayout, text: string, size: number): number {
+  const px = fontSizeOf(context, text, size)
+  context.font = `600 ${String(px)}px "${layout.font}", ${fontFamilies[layout.font]}`
   context.direction = directionOf(text)
-  context.letterSpacing = layout.isUppercase ? `${String(FONT_PX * LETTER_SPACING)}px` : '0px'
+  context.letterSpacing = layout.isUppercase ? `${String(px * LETTER_SPACING)}px` : '0px'
+  return px
 }
 
-/** Returns a function for the width of a text with this size, for texts in the direction of `text`. */
+/** Returns a function for the width of a text with this size, for the parts of `text`. */
 function measureWith(context: CanvasRenderingContext2D, layout: SpineLayout, text: string, size: number) {
-  setFont(context, layout, text)
-  return remember((value) => (context.measureText(value).width * size) / FONT_PX)
+  const px = setFont(context, layout, text, size)
+  return remember((value) => (context.measureText(value).width * size) / px)
 }
 
 const cased = (layout: SpineLayout, text: string) => (layout.isUppercase ? text.toUpperCase() : text)
