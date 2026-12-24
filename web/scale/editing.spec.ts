@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page } from '@playwright/test'
+import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
 import { announced, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, rowOf, slip, test, WINDOWS } from './room.ts'
 
@@ -403,29 +403,16 @@ test('a book goes into the crate, comes back, and is gone after the time', { tag
 test('a book that returns takes the focus only when the user is not somewhere else', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const undo = slip(page).getByRole('button', { name: 'Take it back' })
-  const wind = async (book: Locator, name: string) => {
-    await book.getByRole('button', { name: /^Status/ }).click()
-    await page.getByRole('button', { name: 'New ribbon' }).click()
-    await page.getByRole('textbox', { name: 'Name of the ribbon' }).fill(name)
-    await page.getByRole('button', { name: 'Write it down' }).click()
-    await expect(page.getByRole('button', { name: `Change the ribbon ${name}` })).toBeVisible()
-    await page.getByRole('button', { name: 'Put away' }).click()
-    await expect(page.locator('.ribbon-card')).toHaveCount(0)
-  }
-  const cutRibbon = async (name: string) => {
-    const book = await openBook(page, 'Foundation')
-    await wind(book, name)
-    await book.getByRole('button', { name: /^Status/ }).click()
-    await page.getByRole('button', { name: `Change the ribbon ${name}` }).click()
-    await page.getByRole('button', { name: 'Cut it off' }).click()
-    await page.getByRole('button', { name: 'Read', exact: true }).click()
+  /** Opens a book while the slip of another one is there. */
+  const openBesideSlip = async () => {
+    await item(page, 'Neuromancer').focus()
+    await page.keyboard.press('Space')
+    await page.keyboard.press('Delete')
     await expect(undo).toBeVisible()
-    await page.getByRole('button', { name: 'Put away' }).click()
-    await expect(page.locator('.ribbon-card')).toHaveCount(0)
-    return book
+    return openBook(page, 'Foundation')
   }
   // The user goes to the slip while the book is on its way.
-  let book = await cutRibbon('Reread')
+  let book = await openBesideSlip()
   await page.keyboard.press('Escape')
   await undo.focus()
   await expect(book).toHaveCount(1)
@@ -436,11 +423,13 @@ test('a book that returns takes the focus only when the user is not somewhere el
   await expect(slip(page)).toHaveCount(0)
 
   // The slip had the focus before the book moved, and the user did nothing after that.
-  book = await cutRibbon('On paper')
+  book = await openBesideSlip()
   await undo.focus()
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)
   await expect(item(page, 'Foundation')).toBeFocused()
+  await undo.press('Enter')
+  await expect(slip(page)).toHaveCount(0)
   await expectSound(page)
 })
 
