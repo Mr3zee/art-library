@@ -92,6 +92,7 @@ commands for tests. The Gradle build cache in your home directory is common to a
 
 | Task | Command |
 |---|---|
+| Check everything that a change can break, in the services and in the web app | `tools/verify.sh`. `--nightly` runs all tests of the repository. |
 | Build and test all Kotlin modules | `./gradlew build` |
 | Start Postgres | `docker compose -f deploy/compose.yaml up -d --wait postgres` |
 | Run all services in one process | `./gradlew :services:all-in-one:run` |

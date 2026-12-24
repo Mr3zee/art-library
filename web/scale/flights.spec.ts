@@ -115,7 +115,8 @@ test('the books of a list go through nothing on their way to the cart and back',
   await page.locator('.catalog-card:not([inert]) textarea').fill(Array.from({ length: 40 }, (_, index) => isbnOf(index)).join('\n'))
   const there = await watch(page)
   await choice(page, /on the (wishlist )?cart/i).click()
-  await expect(slip(page)).toContainText('40 new books', { timeout: 60_000 })
+  // The page looks in each frame, because the slip stays only for 8 seconds while the last books fly.
+  await page.waitForFunction(() => document.querySelector('.slip')?.textContent.includes('40 new books'), null, { timeout: 60_000 })
   expect((await there()).contacts).toEqual([])
   const back = await watch(page)
   await slip(page).getByRole('button', { name: 'Take the list back' }).click()

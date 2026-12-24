@@ -67,7 +67,7 @@ class AccountDataTest {
     lateinit var coverDir: Path
 
     private val web = FakeWeb()
-    private val database: DatabaseConfig by lazy { TestPostgres.createDatabase() }
+    private val database: DatabaseConfig by lazy { TestPostgres.createDatabase("catalog") }
 
     private fun image(color: Color) = stripes(1000, color to 700).encode("png")
 

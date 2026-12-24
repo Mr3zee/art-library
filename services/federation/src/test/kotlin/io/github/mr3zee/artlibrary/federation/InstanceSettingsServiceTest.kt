@@ -137,7 +137,7 @@ class InstanceSettingsServiceTest {
 
     @Test
     fun keepsTheFirstDomain() {
-        val database = TestPostgres.createDatabase()
+        val database = TestPostgres.createDatabase("federation")
         TestFederation(database = database).close()
         // The first start with a domain sets the mode.
         val keyFile = createTempDirectory("federation-test").resolve("instance.key")

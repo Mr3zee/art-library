@@ -79,7 +79,7 @@ class CatalogServiceTest {
     lateinit var coverDir: Path
 
     private val web = FakeWeb()
-    private val database: DatabaseConfig by lazy { TestPostgres.createDatabase() }
+    private val database: DatabaseConfig by lazy { TestPostgres.createDatabase("catalog") }
     private val png = stripes(40, Color.RED to 30, Color.BLUE to 20).encode("png")
 
     private fun withCatalog(

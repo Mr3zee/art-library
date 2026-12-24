@@ -51,9 +51,9 @@ class RealStack(
     private val sources: FakeWeb.() -> Unit = FakeWeb::addBooks,
 ) : AutoCloseable {
     private val coverDir = Files.createTempDirectory("art-library-covers")
-    private val catalogDatabase = postgres.createDatabase()
-    private val libraryDatabase = postgres.createDatabase()
-    private val federationDatabase = postgres.createDatabase()
+    private val catalogDatabase = postgres.createDatabase("catalog")
+    private val libraryDatabase = postgres.createDatabase("library")
+    private val federationDatabase = postgres.createDatabase("federation")
     private val config = AllInOneConfig(
         catalog = CatalogConfig(grpc(catalogDatabase), coverDir, googleBooksApiKey = "key"),
         library = LibraryConfig(grpc(libraryDatabase), registrationMode = LibraryRegistrationMode.valueOf(mode.name), registrationLimits = registrationLimits),

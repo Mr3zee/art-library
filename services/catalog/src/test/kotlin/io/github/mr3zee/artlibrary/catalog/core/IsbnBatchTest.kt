@@ -73,7 +73,7 @@ class IsbnBatchTest {
     @TempDir
     lateinit var coverDir: Path
 
-    private val config: DatabaseConfig by lazy { TestPostgres.createDatabase() }
+    private val config: DatabaseConfig by lazy { TestPostgres.createDatabase("catalog") }
 
     /** The virtual time of each request to Open Library in milliseconds. */
     private val requestTimes = mutableListOf<Long>()

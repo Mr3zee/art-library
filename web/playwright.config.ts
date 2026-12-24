@@ -1,12 +1,16 @@
 import { createServer, type AddressInfo } from 'node:net'
 import { defineConfig } from '@playwright/test'
+import { ENGINES } from './scale/engines.ts'
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
+
+/** `localhost` has two addresses. A test server of a Gradle build can have the same port on the other one, and then it gets the requests. */
+const HOST = '127.0.0.1'
 
 const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const server = createServer()
     server.once('error', reject)
-    server.listen(0, 'localhost', () => {
+    server.listen(0, HOST, () => {
       const { port } = server.address() as AddressInfo
       server.close(() => { resolve(port) })
     })
@@ -22,6 +26,8 @@ const PORT = Number((process.env['SCALE_PORT'] ??= String(await freePort())))
 /** `scripts/scale.ts` runs the tests in two parts. The tests with the tag `@alone` measure frames or times. */
 const part = process.env['SCALE_PART']
 const ALONE = /@alone/
+/** In the merge tier, only Firefox has all tests. */
+const subset = process.env['SCALE_TIER'] === 'merge' ? { grep: ENGINES } : {}
 const isSoftware = Boolean(process.env['CI'])
 const nightly = isSoftware && !process.env['SCALE_FULL'] ? [/@nightly/] : []
 
@@ -49,14 +55,15 @@ export default defineConfig({
   forbidOnly: Boolean(process.env['CI']),
   reporter: 'list',
   // Without a limit, a click on a missing element waits until the time of the whole test ends.
-  use: { actionTimeout: isSoftware ? 120_000 : 30_000, baseURL: url ?? `http://localhost:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
+  use: { actionTimeout: isSoftware ? 120_000 : 30_000, baseURL: url ?? `http://${HOST}:${String(PORT)}`, viewport: { width: 1150, height: 650 } },
   projects: [
     // The tests are silent, see `scale/silent.ts`. These options also mute the browsers themselves.
     { name: 'firefox', use: { browserName: 'firefox', launchOptions: { firefoxUserPrefs: { 'media.volume_scale': '0.0' } } } },
     // The engine of Safari. It has no option for the volume.
-    { name: 'webkit', use: { browserName: 'webkit' } },
+    { name: 'webkit', ...subset, use: { browserName: 'webkit' } },
     {
       name: 'chromium',
+      ...subset,
       // The machine of the CI has no graphics card, so it draws with the processor. A quarter of the pixels is enough there.
       use: {
         browserName: 'chromium',
@@ -70,9 +77,8 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: `node_modules/.bin/vite build --outDir node_modules/.scale/app --emptyOutDir && node_modules/.bin/vite preview --outDir node_modules/.scale/app --port ${String(PORT)} --strictPort`,
-          env: { VITE_GATEWAY: 'demo' },
-          port: PORT,
+          command: `node scripts/builtApp.ts ${String(PORT)}`,
+          url: `http://${HOST}:${String(PORT)}`,
           reuseExistingServer: false,
           timeout: 120_000,
         },
