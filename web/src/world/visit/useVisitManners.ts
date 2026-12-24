@@ -6,7 +6,7 @@ interface Manners {
   isVisiting: boolean
   isFriendRoom: boolean
   pointer: PointerControl | null
-  focus: { focusBook: (itemId: string) => void; focusItem: (name: string) => void; focusRoom: () => void }
+  focus: { focusBook: (itemId: string) => void; focusItem: (name: string) => void; focusRoom: () => void; forgetOwed: () => void }
   /** Puts away what is in front of the own room. */
   closeOwn: () => void
 }
@@ -16,6 +16,7 @@ export function useVisitManners({ isVisiting, isFriendRoom, pointer, focus, clos
   const last = useRef<{ book: string | null; item: string | null } | null>(null)
   const { begin, comeHome, arrive } = useLatest({
     begin: () => {
+      focus.forgetOwed()
       const { activeElement } = document
       last.current = { book: activeElement?.getAttribute('data-item') ?? null, item: activeElement?.getAttribute('data-object') ?? null }
       pointer?.cancel()
@@ -23,6 +24,8 @@ export function useVisitManners({ isVisiting, isFriendRoom, pointer, focus, clos
       focus.focusRoom()
     },
     comeHome: () => {
+      // A book of the friend that went back at the last moment never comes again.
+      focus.forgetOwed()
       const { book, item } = last.current ?? {}
       last.current = null
       if (book) focus.focusBook(book)

@@ -993,7 +993,7 @@ export class BookField {
 
   private readonly paintCovers = (): boolean => {
     if (this.isPaintedInFrame(this.paintCovers)) return this.covers.hasWork
-    if (this.covers.paint(this.isCovered ? COVERS_IN_A_FRAME : undefined)) {
+    if (this.covers.paint(this.motor.isHurried ? COVERS_IN_A_FRAME : undefined)) {
       for (const actor of this.actors.values()) {
         const { book } = actor.place
         if (!this.covers.isReady(book)) continue

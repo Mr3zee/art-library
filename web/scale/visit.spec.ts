@@ -406,6 +406,8 @@ for (const [width, height] of [[1150, 650], [820, 600]] as const) {
 test('the work for a large library comes in parts, and the texture of the titles keeps its size', async ({ page }) => {
   await openHome(page, 'books=2000')
   const own = await page.locator('.mirror [data-item]').count()
+  const last = page.locator(`.mirror [data-item="${(await someBook(page)).itemId}"]`)
+  await last.focus()
   await page.evaluate(() => {
     const { atlas } = window.room.engine
     const work = { complete: 0, textures: 0, most: 0, last: 0 }
@@ -440,6 +442,8 @@ test('the work for a large library comes in parts, and the texture of the titles
   expect(there.textures).toBeLessThanOrEqual(1)
   await goHome(page)
   await expect(page.locator('.mirror [data-item]')).toHaveCount(own)
+  // The rows come in parts, and the book has the focus again.
+  await expect(last).toBeFocused()
   const { complete, textures, most } = await work()
   expect(complete).toBe(0)
   expect(textures).toBeLessThanOrEqual(2)
@@ -495,4 +499,29 @@ test('Backspace never leaves the page during a visit', async ({ page }) => {
   await openBook(page, (await someBook(page)).title)
   await press()
   await expect(heading(page, 'Mila Stern')).toBeAttached()
+})
+
+test('a closed book of a friend has the focus, and the visit leaves no focus behind', async ({ page }) => {
+  await openHome(page)
+  const own = page.locator(`.mirror [data-item="${(await someBook(page)).itemId}"]`)
+  await own.focus()
+  await visit(page, 'mila', 'Mila Stern')
+  const { itemId, title } = await someBook(page)
+  await openBook(page, title)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.page')).toHaveCount(0)
+  await rest(page)
+  await expect(page.locator(`.mirror [data-item="${itemId}"]`)).toBeFocused()
+  // The reader leaves while the book is still on its way back.
+  await openBook(page, title)
+  await page.keyboard.press('Escape')
+  await expect(page.locator('.page')).toHaveCount(0)
+  await page.keyboard.press('Escape')
+  await isHome(page)
+  await expect(own).toBeFocused()
+  // Nothing takes the focus from a button that the reader goes to now.
+  await page.locator('.mirror [data-object="lamp"]').focus()
+  await page.keyboard.press('Enter')
+  await rest(page)
+  await expect(page.locator('.mirror [data-object="lamp"]')).toBeFocused()
 })
