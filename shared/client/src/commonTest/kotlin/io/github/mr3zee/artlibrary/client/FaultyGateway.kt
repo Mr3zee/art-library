@@ -17,6 +17,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
 import io.github.mr3zee.artlibrary.client.federation.FederationAdminApi
@@ -130,8 +131,10 @@ internal class FaultyGateway(private val api: GatewayApi) : GatewayApi by api {
             call("setPrivateNotes") { api.setPrivateNotes(itemId, request) }
 
         override suspend fun addRead(itemId: String, request: ReadRequest) = call("addRead") { api.addRead(itemId, request) }
-        override suspend fun updateRead(readId: String, request: ReadRequest) = call("updateRead") { api.updateRead(readId, request) }
-        override suspend fun deleteRead(readId: String) = call("deleteRead") { api.deleteRead(readId) }
+        override suspend fun updateRead(readId: String, request: UpdateReadRequest) = call("updateRead") { api.updateRead(readId, request) }
+        override suspend fun crossOutRead(readId: String) = call("crossOutRead") { api.crossOutRead(readId) }
+        override suspend fun restoreLine(lineId: String) = call("restoreLine") { api.restoreLine(lineId) }
+        override suspend fun rubOutLine(lineId: String) = call("rubOutLine") { api.rubOutLine(lineId) }
         override suspend fun createShelf(name: String, index: Int) = call("createShelf") { api.createShelf(name, index) }
         override suspend fun renameShelf(shelfId: String, name: String) = call("renameShelf") { api.renameShelf(shelfId, name) }
         override suspend fun moveShelf(shelfId: String, index: Int) = call("moveShelf") { api.moveShelf(shelfId, index) }

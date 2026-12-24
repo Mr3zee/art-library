@@ -28,7 +28,7 @@ internal data class ReadKey(val itemId: String, val readId: String?, val removed
  * @property showsDateProblem the user left the date field or tried to save
  * @property attempt the last try to save a new line when its result is unknown
  * @property start the saved values at the start of the change, or `null` for a new line
- * @property replaced the saved values that a try to save replaced, or can have replaced, and that this form never showed
+ * @property unconfirmed the values of the last try to save a change when its result is unknown
  */
 internal data class ReadInput(
     val date: String = "",
@@ -38,7 +38,7 @@ internal data class ReadInput(
     val showsDateProblem: Boolean = false,
     val attempt: Attempt<ReadRequest>? = null,
     val start: ReadRequest? = null,
-    val replaced: ReadRequest? = null,
+    val unconfirmed: ReadRequest? = null,
 ) {
     constructor(read: BookRead) : this(
         date = read.partialDate?.toWords() ?: read.date.orEmpty(),
@@ -52,6 +52,12 @@ internal data class ReadInput(
     /** The user wrote nothing in the new line. It has only the date that it started with. */
     val isUntouched: Boolean
         get() = startDate != null && date == startDate && rating == null && review.isBlank() && attempt == null
+
+    /** The form has only the saved values, or nothing. */
+    val isUnchanged: Boolean get() = isUntouched || (start != null && start == ReadRequest(date = null, rating?.quarters, validateReview(review).valueOrNull()?.ifEmpty { null }))
+
+    /** The values that the server compares with the [saved] ones. Other values stay as a crossed-out line, because this form never showed them. */
+    fun shown(saved: ReadRequest?): ReadRequest? = if (saved != null && (saved == unconfirmed || saved == attempt?.request)) saved else start
 
     /** Returns `null` when a value isn't valid. */
     fun toRequest(order: DateOrder): ReadRequest? {

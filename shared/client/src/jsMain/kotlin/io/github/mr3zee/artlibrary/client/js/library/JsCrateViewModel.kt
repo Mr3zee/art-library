@@ -114,6 +114,7 @@ class CrateBookView internal constructor(crated: CrateBook, val book: BookView) 
     val isOnTop: Boolean = crated.slot.isOnTop
     val origin: CrateOriginView? = crated.origin?.let(::CrateOriginView)
     val privateNotes: String? = crated.privateNotes
+    val crossedOutNotes: Array<CrossedOutLineView> = crated.crossedOutNotes.map(::CrossedOutLineView).toTypedArray()
 }
 
 /**
