@@ -5,12 +5,15 @@ import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.AttemptLimit
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 import io.github.mr3zee.artlibrary.library.account.SourceLimit
+import io.github.mr3zee.artlibrary.library.grpc.toCore
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
 import io.github.mr3zee.artlibrary.library.v1.AccountService
 import io.github.mr3zee.artlibrary.library.v1.AuthenticateRequest
@@ -21,6 +24,7 @@ import io.github.mr3zee.artlibrary.library.v1.RegisterResponse
 import io.github.mr3zee.artlibrary.library.v1.RequestSource
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
 import io.github.mr3zee.artlibrary.library.v1.SharingService
+import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import java.sql.DriverManager
@@ -58,6 +62,7 @@ class TestServer(
     passwordLinkLimits: AttemptLimits = limits,
     maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
+    releasedWings: Set<Wing> = OPEN_WINGS,
 ) : AutoCloseable {
     val database = TestPostgres.createDatabase("library")
     private val server = startLibrary(
@@ -69,6 +74,7 @@ class TestServer(
             passwordLinkLimits = passwordLinkLimits,
             maxCrateItems = maxCrateItems,
             maxCrossedOutLines = maxCrossedOutLines,
+            releasedWings = releasedWings,
         ),
         telemetry,
         clock,
@@ -135,6 +141,10 @@ class TestServer(
             statement.executeQuery(sql).use { rows -> buildList { while (rows.next()) add(read(rows)) } }
         }
     }
+
+    /** Saves the answer to "Can your friends see this room?". Step M6 of `docs/media-model.md` adds the call. */
+    fun share(account: String, wing: ProtoWing, isShared: Boolean?) =
+        execute("UPDATE wing_state SET is_shared = $isShared WHERE account_id = '$account' AND wing = '${wing.toCore()}'")
 
     fun count(table: String): Int = select("SELECT count(*) FROM $table") { it.getInt(1) }.single()
 

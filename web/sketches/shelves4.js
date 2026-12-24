@@ -1,6 +1,6 @@
 // Sketch code, not product code. The shelves of the games: four concepts. In each one, the rows move up and down as wholes.
 import { SolidBuilder } from '../src/world/objects/SolidBuilder.ts'
-import { WALL_Z } from '../src/world/objects/furniture.ts'
+import { WALL_Z } from '../src/world/objects/parts.ts'
 import { hash } from '../src/design/noise.ts'
 import * as P from './paint.js'
 import { Group, chrome, cyl, gloss, put, range, slab, soft, steel } from './kit3.js'

@@ -179,8 +179,8 @@ function createProbe(engine: Engine) {
       const ids = field.visible
         .filter(({ mode, place }) => mode === 'flight' && place.area === 'bookcase' && (isHidden(place.board) || isHidden(before.get(place.book.itemId))))
         .map(({ place }) => place.book.itemId)
-      const scene = field.group.parent?.parent
-      if (ids.length === 0 || !(scene instanceof Scene)) return { books: 0, pixels: 0 }
+      const scene = engine.stage
+      if (ids.length === 0 || !scene) return { books: 0, pixels: 0 }
       const { left, right, top, bottom } = boxOf(room.bookcase.left, room.opening.bottom, 0, room.bookcase.right - room.bookcase.left, room.opening.top - room.opening.bottom)
       const context = renderer.getContext()
       const ratio = renderer.getPixelRatio()
@@ -202,10 +202,10 @@ function createProbe(engine: Engine) {
     },
     /** Compares the feathers with ones that have all lights in each pixel. The numbers are the color values that are off by more than 2, and the most. */
     compareFeathers(): { drawn: number; count: number; most: number } {
-      const { materials, field } = engine
+      const { materials } = engine
       const { feather, featherBend } = materials
       const meshes: Mesh[] = []
-      field.group.parent?.traverse((thing) => { if (thing instanceof Mesh && thing.material === feather) meshes.push(thing as Mesh) })
+      engine.root.traverse((thing) => { if (thing instanceof Mesh && thing.material === feather) meshes.push(thing as Mesh) })
       const exact = createExactFeathers(feather, featherBend)
       const show = (material: Material, isVisible = true) => {
         for (const mesh of meshes) Object.assign(mesh, { material, visible: isVisible })
@@ -286,7 +286,7 @@ function createProbe(engine: Engine) {
      */
     findRibbonGaps(): { top: number; bottom: number; gaps: number[] } | null {
       const { renderer, pulled, materials } = engine
-      const scene = pulled.group.parent?.parent
+      const scene = engine.stage
       const ribbons = pulled.group.children.filter((each): each is InstancedMesh => each instanceof InstancedMesh && each.material === materials.ribbon && each.visible)
       // The first ribbon hangs over the head of the spine, and the last one lies on the page.
       const ribbon = ribbons.at(-1)

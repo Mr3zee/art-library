@@ -4,8 +4,7 @@ import { createHeadlessRoom } from './HeadlessRoom.ts'
 
 const { getCrateShape } = await import('art-library-client')
 const { tokens } = await import('../src/design/design.ts')
-const { CRATE_BOTTOM_MM } = await import('../src/world/objects/CrateObject.ts')
-const { CRATE, LEAN } = await import('../src/world/objects/crateLayout.ts')
+const { CRATE, CRATE_BOTTOM_MM, LEAN } = await import('../src/world/objects/crateForm.ts')
 
 /** The lower right corners of the counter and of the arm of the lever, from its axis. */
 const LEVER_PARTS = [{ x: 43, y: -65 }, { x: 62, y: -45 }] as const

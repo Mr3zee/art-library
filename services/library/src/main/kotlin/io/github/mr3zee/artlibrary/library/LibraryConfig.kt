@@ -4,6 +4,8 @@ import io.github.mr3zee.artlibrary.common.Environment
 import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.StartupException
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
+import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
 
@@ -12,6 +14,7 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
  * @property maxCrateItems the maximum number of books in the crate of one account. It only stops a wrong client: the app knows the size of the
  *   books and refuses a book much earlier.
  * @property maxCrossedOutLines the maximum number of crossed-out lines on the library card and the private note of one book
+ * @property releasedWings the wings that an account can open. Only a test has other ones than the release, so it has no environment variable.
  * @property attemptLimits the limits for sign-in and for changes of a password. Each of the two has its own count. The
  *   limits have no environment variable.
  */
@@ -24,6 +27,7 @@ data class LibraryConfig(
     val passwordLinkLimits: AttemptLimits = AttemptLimits.PASSWORD_LINK,
     val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
     val maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
+    val releasedWings: Set<Wing> = OPEN_WINGS,
 ) {
     companion object {
         /** The crate in the room has space for at most 24 books, with the thinnest ones. So a smaller limit refuses books that fit. */

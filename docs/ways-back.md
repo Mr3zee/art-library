@@ -288,7 +288,7 @@ Three existing constraints change in the same migration:
 | A list of ISBNs | The line ends as "In the crate". Nothing moves. |
 | The own copy of a friend's book | "You have this book. It is in the crate." |
 | The import | A crated book still counts as placed. It is "Removed here" after it fell. |
-| The deletion of an account | `FindUsedEditions` counts crated books, because it reads all rows |
+| The deletion of an account | `FindUsedRecords` counts crated books, because it reads all rows |
 
 **Deleting for good:** `EmptyCrate` deletes the item with its reads, notes, and crossed-out lines. The edition stays in `catalog`, also one by hand with its cover (P-128).
 

@@ -1,16 +1,21 @@
 package io.github.mr3zee.artlibrary.library.collection
 
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.CrossedOutLineTable
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
 import io.github.mr3zee.artlibrary.library.CutStatusItemTable
 import io.github.mr3zee.artlibrary.library.CutStatusTable
+import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.ItemTable
 import io.github.mr3zee.artlibrary.library.OldShelfItemTable
 import io.github.mr3zee.artlibrary.library.OldShelfTable
 import io.github.mr3zee.artlibrary.library.PrivateNotesTable
 import io.github.mr3zee.artlibrary.library.ReadTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
+import io.github.mr3zee.artlibrary.library.WingTable
+import io.github.mr3zee.artlibrary.library.fail
 import io.github.mr3zee.artlibrary.library.notFound
 import io.github.mr3zee.artlibrary.library.parseId
 import io.github.mr3zee.artlibrary.library.toKotlin
@@ -37,20 +42,23 @@ import org.jetbrains.exposed.v1.jdbc.update
 import org.jetbrains.exposed.v1.jdbc.upsert
 
 /**
- * The stored library of one account inside a transaction. It never returns an entity of another account.
+ * One wing of the stored library of an account, inside a transaction. It never returns an entity of another account or of another wing.
  *
  * The positions of a list are always 0, 1, 2, and so on. A change of a list writes only the positions
  * that differ.
  */
-internal class AccountLibrary(private val transaction: JdbcTransaction, private val accountId: Uuid) {
+internal class AccountLibrary(private val transaction: JdbcTransaction, private val accountId: Uuid, private val wing: Wing) {
+    private fun WingTable.isOwn(): Op<Boolean> = isIn(this@AccountLibrary.accountId, this@AccountLibrary.wing)
+
     // The library. The number of queries doesn't depend on the number of entities.
 
     fun load(revision: Long): Library {
-        val (crate, items) = items(ItemTable.accountId eq accountId).partition { it.place == Place.Crate }
+        val (crate, items) = items(ItemTable.isOwn()).partition { it.place == Place.Crate }
         val lists = items.groupBy({ it.place }, { it.id })
         val handOrders = handOrders()
         return Library(
             accountId = accountId,
+            wing = wing,
             shelves = shelfRows().map { row ->
                 val id = row[ShelfTable.id]
                 Shelf(id, row[ShelfTable.name], lists[Place.OnShelf(id)].orEmpty(), handOrders[id].orEmpty())
@@ -68,13 +76,13 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     // Items.
 
     fun item(id: String): Item =
-        parseId(id)?.let { items(listOf(it)).singleOrNull() } ?: notFound("This book isn't in your library.")
+        parseId(id)?.let { items(listOf(it)).singleOrNull() } ?: itemNotFound()
 
     fun items(ids: List<Uuid>): List<Item> =
-        items((ItemTable.accountId eq accountId) and (ItemTable.id eq anyFrom(ids)))
+        items(ItemTable.isOwn() and (ItemTable.id eq anyFrom(ids)))
 
     /** The items in the crate, the oldest one first. */
-    fun crate(): List<Item> = items((ItemTable.accountId eq accountId) and (ItemTable.crated eq true))
+    fun crate(): List<Item> = items(ItemTable.isOwn() and (ItemTable.crated eq true))
 
     /** Returns the items in the order of their positions. */
     private fun items(condition: Op<Boolean>): List<Item> {
@@ -99,25 +107,32 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         }
     }
 
-    /** The item with this edition, also in the crate, or `null`. */
-    fun itemWithEdition(editionId: Uuid): Item? =
-        items((ItemTable.accountId eq accountId) and (ItemTable.editionId eq editionId)).singleOrNull()
+    /** The item with this record, also in the crate, or `null`. */
+    fun itemWithRecord(kind: ItemKind, recordId: Uuid): Item? =
+        items(ItemTable.isOwn() and (ItemTable.kind eq kind) and (ItemTable.recordId eq recordId)).singleOrNull()
+
+    /** `null` when the item stands or isn't here. */
+    fun stackOf(itemId: Uuid): Uuid? =
+        ItemTable.select(ItemTable.stackId).where { ItemTable.isOwn() and (ItemTable.id eq itemId) }.singleOrNull()?.get(ItemTable.stackId)
 
     fun itemsWithStatus(customStatusId: Uuid): List<Uuid> = ItemTable.select(ItemTable.id)
-        .where { (ItemTable.accountId eq accountId) and (ItemTable.customStatusId eq customStatusId) }
+        .where { ItemTable.isOwn() and (ItemTable.customStatusId eq customStatusId) }
         .map { it[ItemTable.id] }
 
     fun insertItem(item: Item, position: Int) {
         ItemTable.insert {
             it[id] = item.id
             it[ItemTable.accountId] = this@AccountLibrary.accountId
-            it[editionId] = item.editionId
+            it[wing] = this@AccountLibrary.wing
+            it[kind] = item.kind
+            it[recordId] = item.recordId
             it[shelfId] = item.place.shelfId
             it[ItemTable.position] = position
             it.setStatus(item.status)
             it[format] = item.format
             it[addedAt] = item.addedAt.toSql()
             it[hidden] = item.hidden
+            it[stackId] = item.stackId
         }
     }
 
@@ -146,7 +161,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     }
 
     fun itemIds(place: Place): List<Uuid> = ItemTable.select(ItemTable.id)
-        .where { (ItemTable.accountId eq accountId) and (ItemTable.shelfId eq place.shelfId) and (ItemTable.crated eq (place == Place.Crate)) }
+        .where { ItemTable.isOwn() and (ItemTable.shelfId eq place.shelfId) and (ItemTable.crated eq (place == Place.Crate)) }
         .orderBy(ItemTable.position)
         .map { it[ItemTable.id] }
 
@@ -158,7 +173,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         val id = parseId(readId)
         val itemId = id?.let { ReadTable.select(ReadTable.itemId).where { ReadTable.id eq it }.singleOrNull() }
         val item = itemId?.let { items(listOf(it[ReadTable.itemId])).singleOrNull() }
-            ?: notFound("This read doesn't exist.")
+            ?: readNotFound()
         return item to item.reads.single { it.id == id }
     }
 
@@ -183,7 +198,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
             CrossedOutLineTable.select(CrossedOutLineTable.itemId).where { CrossedOutLineTable.id eq it }.singleOrNull()
         }
         val item = itemId?.let { items(listOf(it[CrossedOutLineTable.itemId])).singleOrNull() }
-            ?: notFound("This crossed-out line doesn't exist.")
+            ?: lineNotFound()
         return item to item.crossedOut.single { it.id == id }
     }
 
@@ -230,7 +245,17 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
     // Shelves.
 
-    fun shelf(id: String): Uuid = parseId(id)?.takeIf { it in shelfIds() } ?: notFound("This shelf doesn't exist.")
+    fun shelf(id: String): Uuid = ShelfTable.ownId(id, "This shelf is in another room.") { shelfNotFound() }
+
+    /** @param inOtherWing the message for an entity of the account in another wing */
+    private fun WingTable.ownId(text: String, inOtherWing: String, onMissing: () -> Nothing): Uuid {
+        val id = parseId(text) ?: onMissing()
+        return when (wingOf(this@AccountLibrary.accountId, id)) {
+            this@AccountLibrary.wing -> id
+            null -> onMissing()
+            else -> fail(ErrorKind.WRONG_STATE, inOtherWing)
+        }
+    }
 
     fun shelfIds(): List<Uuid> = shelfRows().map { it[ShelfTable.id] }
 
@@ -238,6 +263,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         ShelfTable.insert {
             it[ShelfTable.id] = id
             it[ShelfTable.accountId] = this@AccountLibrary.accountId
+            it[ShelfTable.wing] = this@AccountLibrary.wing
             it[ShelfTable.name] = name
             it[ShelfTable.position] = position
         }
@@ -246,13 +272,13 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun setShelfOrder(ids: List<Uuid>) = setPositions("shelf", ids)
 
     private fun shelfRows(): List<ResultRow> =
-        ShelfTable.selectAll().where { ShelfTable.accountId eq accountId }.orderBy(ShelfTable.position).toList()
+        ShelfTable.selectAll().where { ShelfTable.isOwn() }.orderBy(ShelfTable.position).toList()
 
     // The order that the user made by hand (P-126). All items of a shelf have a hand position, or none.
 
     /** The orders by the ID of the shelf. A shelf whose present order is the one of the user isn't there. */
     fun handOrders(): Map<Uuid, List<Uuid>> = ItemTable.select(ItemTable.shelfId, ItemTable.id)
-        .where { (ItemTable.accountId eq accountId) and ItemTable.handPosition.isNotNull() }
+        .where { ItemTable.isOwn() and ItemTable.handPosition.isNotNull() }
         .orderBy(ItemTable.handPosition)
         .groupBy({ checkNotNull(it[ItemTable.shelfId]) }, { it[ItemTable.id] })
 
@@ -262,7 +288,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun forgetHandOrder(vararg places: Place) {
         val shelfIds = places.mapNotNull { it.shelfId }
         ItemTable.update({
-            (ItemTable.accountId eq accountId) and (ItemTable.shelfId eq anyFrom(shelfIds)) and ItemTable.handPosition.isNotNull()
+            ItemTable.isOwn() and (ItemTable.shelfId eq anyFrom(shelfIds)) and ItemTable.handPosition.isNotNull()
         }) { it[handPosition] = null }
     }
 
@@ -275,10 +301,10 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun oldShelves(): List<OldShelf> {
         val books = OldShelfItemTable.join(ItemTable, JoinType.INNER, OldShelfItemTable.itemId, ItemTable.id)
             .select(OldShelfItemTable.oldShelfId, OldShelfItemTable.itemId)
-            .where { (ItemTable.accountId eq accountId) and (ItemTable.crated eq false) }
+            .where { ItemTable.isOwn() and (ItemTable.crated eq false) }
             .orderBy(OldShelfItemTable.position)
             .groupBy({ it[OldShelfItemTable.oldShelfId] }, { it[OldShelfItemTable.itemId] })
-        return OldShelfTable.selectAll().where { OldShelfTable.accountId eq accountId }.orderBy(OldShelfTable.sequence).map {
+        return OldShelfTable.selectAll().where { OldShelfTable.isOwn() }.orderBy(OldShelfTable.sequence).map {
             val id = it[OldShelfTable.id]
             OldShelf(id, it[OldShelfTable.name], books[id].orEmpty(), it[OldShelfTable.position])
         }
@@ -291,6 +317,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         OldShelfTable.insert {
             it[id] = shelfId
             it[accountId] = this@AccountLibrary.accountId
+            it[wing] = this@AccountLibrary.wing
             it[OldShelfTable.name] = name
             it[OldShelfTable.position] = position
         }
@@ -323,7 +350,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         hasNewOldShelves = true
         val sequence = OldShelfTable.select(OldShelfTable.sequence).where { OldShelfTable.id eq id }.single()[OldShelfTable.sequence]
         val later = OldShelfTable.select(OldShelfTable.id)
-            .where { (OldShelfTable.accountId eq accountId) and (OldShelfTable.sequence greaterEq sequence) }
+            .where { OldShelfTable.isOwn() and (OldShelfTable.sequence greaterEq sequence) }
             .map { it[OldShelfTable.id] }
         OldShelfItemTable.deleteWhere { (itemId eq anyFrom(books)) and (oldShelfId eq anyFrom(later)) }
         OldShelfTable.deleteWhere { OldShelfTable.id eq id }
@@ -337,10 +364,10 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     fun cutStatuses(): List<CutStatus> {
         val books = CutStatusItemTable.join(CutStatusTable, JoinType.INNER, CutStatusItemTable.cutStatusId, CutStatusTable.id)
             .select(CutStatusItemTable.cutStatusId, CutStatusItemTable.itemId)
-            .where { CutStatusTable.accountId eq accountId }
+            .where { CutStatusTable.isOwn() }
             .orderBy(CutStatusItemTable.itemId)
             .groupBy({ it[CutStatusItemTable.cutStatusId] }, { it[CutStatusItemTable.itemId] })
-        return CutStatusTable.selectAll().where { CutStatusTable.accountId eq accountId }.orderBy(CutStatusTable.sequence).map {
+        return CutStatusTable.selectAll().where { CutStatusTable.isOwn() }.orderBy(CutStatusTable.sequence).map {
             val id = it[CutStatusTable.id]
             CutStatus(id, it[CutStatusTable.name], it[CutStatusTable.color], books[id].orEmpty())
         }
@@ -354,6 +381,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         CutStatusTable.insert {
             it[id] = cutId
             it[accountId] = this@AccountLibrary.accountId
+            it[wing] = this@AccountLibrary.wing
             it[name] = status[CustomStatusTable.name]
             it[color] = status[CustomStatusTable.color]
             it[statusSequence] = status[CustomStatusTable.sequence]
@@ -370,6 +398,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         CustomStatusTable.insert {
             it[id] = cutStatusId
             it[accountId] = this@AccountLibrary.accountId
+            it[wing] = this@AccountLibrary.wing
             it[name] = cut[CutStatusTable.name]
             it[color] = cut[CutStatusTable.color]
             it[sequence] = cut[CutStatusTable.statusSequence]
@@ -388,11 +417,11 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
     // Custom statuses.
 
-    fun customStatus(id: String): Uuid = parseId(id)?.takeIf { status -> customStatuses().any { it.id == status } }
-        ?: notFound("This status doesn't exist.")
+    fun customStatus(id: String): Uuid =
+        CustomStatusTable.ownId(id, "This status is in another room.") { statusNotFound() }
 
     fun customStatuses(): List<CustomStatus> = CustomStatusTable.selectAll()
-        .where { CustomStatusTable.accountId eq accountId }
+        .where { CustomStatusTable.isOwn() }
         .orderBy(CustomStatusTable.sequence)
         .map { CustomStatus(it[CustomStatusTable.id], it[CustomStatusTable.name], it[CustomStatusTable.color]) }
 
@@ -400,6 +429,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         CustomStatusTable.insert {
             it[CustomStatusTable.id] = id
             it[CustomStatusTable.accountId] = this@AccountLibrary.accountId
+            it[CustomStatusTable.wing] = this@AccountLibrary.wing
             it[CustomStatusTable.name] = name
             it[CustomStatusTable.color] = color
         }
@@ -418,6 +448,7 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
                 Shelf(id, it[ShelfTable.name], itemIds(Place.OnShelf(id)), handOrders[id].orEmpty())
             }
         return LibraryChange(
+            wing = wing,
             revision = 0,
             items = items,
             shelves = shelves,
@@ -436,6 +467,16 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     }
 }
 
+internal fun itemNotFound(): Nothing = notFound("This book isn't in your library.")
+
+internal fun readNotFound(): Nothing = notFound("This read doesn't exist.")
+
+internal fun lineNotFound(): Nothing = notFound("This crossed-out line doesn't exist.")
+
+internal fun shelfNotFound(): Nothing = notFound("This shelf doesn't exist.")
+
+internal fun statusNotFound(): Nothing = notFound("This status doesn't exist.")
+
 internal val Place.shelfId: Uuid? get() = (this as? Place.OnShelf)?.shelfId
 
 internal fun UpdateBuilder<*>.setStatus(status: ItemStatus?) {
@@ -445,7 +486,8 @@ internal fun UpdateBuilder<*>.setStatus(status: ItemStatus?) {
 
 private fun ResultRow.toItem(reads: List<Read>, privateNotes: String?) = Item(
     id = this[ItemTable.id],
-    editionId = this[ItemTable.editionId],
+    kind = this[ItemTable.kind],
+    recordId = this[ItemTable.recordId],
     place = if (this[ItemTable.crated]) Place.Crate else this[ItemTable.shelfId]?.let(Place::OnShelf) ?: Place.Cart,
     status = this[ItemTable.builtInStatus]?.let(ItemStatus::BuiltIn)
         ?: this[ItemTable.customStatusId]?.let { ItemStatus.Custom(it.toString()) },
@@ -456,6 +498,7 @@ private fun ResultRow.toItem(reads: List<Read>, privateNotes: String?) = Item(
     opinion = opinionOf(this[ItemTable.opinionRatingQuarters]?.toInt(), this[ItemTable.opinionReview]),
     privateNotes = privateNotes,
     cratedFrom = this[ItemTable.cratedFromPosition]?.let { index -> oldPlace()?.let { OldPlace(it, index) } },
+    stackId = this[ItemTable.stackId],
 )
 
 /** Only an item from the cart has no status, so a status without a shelf means that the shelf is gone. */

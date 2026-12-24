@@ -78,8 +78,9 @@ service AccountAdministrationService {
   // starts again after a crash. Each step must work also when it ran before.
   rpc ListAccountDeletions(ListAccountDeletionsRequest) returns (ListAccountDeletionsResponse);
 
-  // Returns the editions of the request that an account has on a shelf or on the cart.
-  rpc FindUsedEditions(FindUsedEditionsRequest) returns (FindUsedEditionsResponse);
+  // Returns the records of the request that an account still has, on a shelf, on the cart, or in the crate. It looks at the items of all kinds. The
+  // caller deletes the other records from the catalog, so an absent ID can delete a film of another user.
+  rpc FindUsedRecords(FindUsedRecordsRequest) returns (FindUsedRecordsResponse);
 
   // Removes the deletion: `federation` and `catalog` have no data of the account any more. An unknown ID changes nothing.
   rpc FinishAccountDeletion(FinishAccountDeletionRequest) returns (FinishAccountDeletionResponse);
@@ -161,13 +162,13 @@ message AccountDeletion {
   string user_name = 2;
 }
 
-message FindUsedEditionsRequest {
+message FindUsedRecordsRequest {
   // UUIDs.
-  repeated string edition_ids = 1;
+  repeated string record_ids = 1;
 }
 
-message FindUsedEditionsResponse {
-  repeated string used_edition_ids = 1;
+message FindUsedRecordsResponse {
+  repeated string used_record_ids = 1;
 }
 
 message FinishAccountDeletionRequest {

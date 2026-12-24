@@ -22,7 +22,7 @@ class MigratedCopyTest {
     @Test
     fun aCopyHasNoDataOfAnotherTest() {
         val first = TestPostgres.createDatabase("library")
-        first.query("INSERT INTO account VALUES (gen_random_uuid(), 'ann', 'Ann', 'x', 'MEMBER', 0, now()) RETURNING user_name")
+        first.query("INSERT INTO account VALUES (gen_random_uuid(), 'ann', 'Ann', 'x', 'MEMBER', now()) RETURNING user_name")
         assertEquals("0", TestPostgres.createDatabase("library").query("SELECT count(*) FROM account"))
     }
 

@@ -13,7 +13,7 @@ export class Filament {
   isOn = false
   private readonly pace: number
   /** 1 is the temperature with the current. */
-  private heat = 0
+  heat = 0
 
   /** @param pace 1 is a usual bulb, and a larger number is a slower one */
   constructor(pace = 1) {

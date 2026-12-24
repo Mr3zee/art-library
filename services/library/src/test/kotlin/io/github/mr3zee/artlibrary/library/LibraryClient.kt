@@ -22,20 +22,27 @@ import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.LibraryService
+import io.github.mr3zee.artlibrary.library.v1.ListWingsRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.MoveShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.NewStack
 import io.github.mr3zee.artlibrary.library.v1.OldShelf
 import io.github.mr3zee.artlibrary.library.v1.OnCart
+import io.github.mr3zee.artlibrary.library.v1.OpenWingRequest
+import io.github.mr3zee.artlibrary.library.v1.OpenedWing
 import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.Pose
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.ReorderWingsRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
@@ -46,9 +53,11 @@ import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
 import io.github.mr3zee.artlibrary.library.v1.SetStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.Shelf
+import io.github.mr3zee.artlibrary.library.v1.Standing
 import io.github.mr3zee.artlibrary.library.v1.Target
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.test.assertEquals
@@ -74,27 +83,64 @@ fun opinion(ratingQuarters: Int? = null, review: String? = null) = Opinion {
     review?.let { this.review = it }
 }
 
-fun target(place: Place, index: Int) = Target {
+fun target(place: Place, index: Int, pose: Pose? = null) = Target {
     this.place = place
     this.index = index
+    pose?.let { this.pose = it }
 }
 
-/** The calls of one account. */
-class AccountCalls(private val service: LibraryService, private val account: String) {
-    suspend fun get(): GetLibraryResponse = service.getLibrary(GetLibraryRequest { accountId = account })
+val STANDING = Pose { kind = Pose.Kind.Standing(Standing {}) }
 
-    suspend fun addItem(place: Place, index: Int, edition: String = Uuid.random().toString()): AddItemResponse =
+val NEW_STACK = Pose { kind = Pose.Kind.NewStack(NewStack {}) }
+
+fun onStackOf(item: String) = Pose { kind = Pose.Kind.StackOfItemId(item) }
+
+/** The first kind of the wing. */
+fun kindOf(wing: Wing): ItemKind = when (wing) {
+    Wing.BOOKS -> ItemKind.BOOK
+    Wing.VIDEO -> ItemKind.FILM
+    Wing.GAMES -> ItemKind.GAME
+    else -> error("$wing")
+}
+
+/** The calls of one account in one wing. */
+class AccountCalls(private val service: LibraryService, private val account: String, private val ownWing: Wing = Wing.BOOKS) {
+    suspend fun wings(): List<OpenedWing> = service.listWings(ListWingsRequest { accountId = account }).wings
+
+    suspend fun openWing(opened: Wing = ownWing): List<OpenedWing> = service.openWing(OpenWingRequest {
+        accountId = account
+        wing = opened
+    }).wings
+
+    suspend fun reorderWings(order: List<Wing>): List<OpenedWing> = service.reorderWings(ReorderWingsRequest {
+        accountId = account
+        wings = order
+    }).wings
+
+    suspend fun get(): GetLibraryResponse = service.getLibrary(GetLibraryRequest {
+        accountId = account
+        wing = ownWing
+    })
+
+    suspend fun addItem(
+        place: Place,
+        index: Int,
+        record: String = Uuid.random().toString(),
+        itemKind: ItemKind = kindOf(ownWing),
+        pose: Pose? = null,
+    ): AddItemResponse =
         service.addItem(AddItemRequest {
             accountId = account
-            editionId = edition
-            target = target(place, index)
+            kind = itemKind
+            recordId = record
+            target = target(place, index, pose)
         })
 
-    suspend fun moveItem(item: String, place: Place, index: Int): LibraryChange =
+    suspend fun moveItem(item: String, place: Place, index: Int, pose: Pose? = null): LibraryChange =
         service.moveItem(MoveItemRequest {
             accountId = account
             itemId = item
-            target = target(place, index)
+            target = target(place, index, pose)
         }).change
 
     suspend fun removeItem(item: String): LibraryChange = service.removeItem(RemoveItemRequest {
@@ -188,6 +234,7 @@ class AccountCalls(private val service: LibraryService, private val account: Str
     suspend fun createShelf(shelfName: String, position: Int): CreateShelfResponse =
         service.createShelf(CreateShelfRequest {
             accountId = account
+            wing = ownWing
             name = shelfName
             index = position
         })
@@ -253,6 +300,7 @@ class AccountCalls(private val service: LibraryService, private val account: Str
     suspend fun createStatus(statusName: String, statusColor: String): CreateCustomStatusResponse =
         service.createCustomStatus(CreateCustomStatusRequest {
             accountId = account
+            wing = ownWing
             name = statusName
             color = statusColor
         })
@@ -295,8 +343,9 @@ class AccountCalls(private val service: LibraryService, private val account: Str
     }
 }
 
-/** The library that a client computes from the changes only. */
+/** The wing that a client computes from the changes only. */
 data class ClientLibrary(
+    val wing: Wing,
     val shelves: List<Shelf>,
     val cart: List<String>,
     val items: Map<String, Item>,
@@ -307,6 +356,7 @@ data class ClientLibrary(
     val cutStatuses: List<CutStatus>,
 ) {
     constructor(library: GetLibraryResponse) : this(
+        wing = library.wing,
         shelves = library.shelves,
         cart = library.cart.itemIds,
         items = library.items.associateBy { it.id },
@@ -322,11 +372,12 @@ data class ClientLibrary(
     }
 
     fun with(change: LibraryChange): ClientLibrary {
-        assertEquals(revision + 1, change.revision)
+        assertEquals(wing to revision + 1, change.wing to change.revision)
         val byId = (shelves + change.shelves).associateBy { it.id }
         val order = if (change.presence.hasShelfOrder) change.shelfOrder.shelfIds else shelves.map { it.id }
         assertTrue(change.shelves.all { it.id in order })
         return ClientLibrary(
+            wing = wing,
             shelves = order.map(byId::getValue),
             cart = if (change.presence.hasCart) change.cart.itemIds else cart,
             items = items - change.removedItemIds.toSet() + change.items.associateBy { it.id },

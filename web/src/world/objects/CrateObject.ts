@@ -10,16 +10,15 @@ import type { Place } from '../books/Actor.ts'
 import { formats, t } from '../../texts/texts.ts'
 import { writingOf, type CrateControls } from '../useCrate.ts'
 import { SOLID } from '../solids.ts'
-import { addScrew, at } from './furniture.ts'
-import { CRATE, isWide, LEAN, type PlacedInCrate } from './crateLayout.ts'
+import { addScrew, at } from './parts.ts'
+import { CRATE, CRATE_BOTTOM_MM, isWide, LEAN, type PlacedInCrate } from './crateForm.ts'
 import { GAP_MM, trapBoards, Trapdoor } from './trapdoor.ts'
-import { createPaper } from './PaperSigns.ts'
+import { createPaper } from './paperSheet.ts'
 import { defineObject, type Body, type BodyParts, type ButtonItem, type Hotspot, type RoomItem, type RoomState } from './RoomObject.ts'
 import type { Engine } from '../Engine.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { TextSheet } from './TextSheet.ts'
 
-/** The crate stands between the bookcase and the cart. Its front is behind the veil of an open book, so it gets dark too. */
 const { back: BACK, depth: DEPTH, board: BOARD, post: POST } = CRATE
 const TAG = { width: 62, height: 25, x: -34 }
 /** The tag comes this far to the reader before it turns, so its edges don't touch the boards. */
@@ -37,8 +36,6 @@ const REACH = { beside: 26, above: 210 }
 /** A pressed book stands this much higher. */
 const RAISED_MM = 60
 
-/** The upper side of the bottom, from the floor of the room. */
-export const CRATE_BOTTOM_MM = 0.8 + 2 + BOARD
 
 const REFUSAL_MILLIS = 2600
 /** More thin books don't fit. */
@@ -51,12 +48,6 @@ const tagTexts = () => [
   ...[t('crate.tag'), t('crate.tag.full')].map((text) => ({ text, share: 1 })),
   ...[t('crate.tag.no-space'), ...Array.from({ length: MOST_BOOKS }, (_, index) => willFall(index + 1))].map((text) => ({ text, share: 0.86 })),
 ]
-
-/** The front of the crate with its tag, for the papers that must not cover it. */
-export function crateFront({ crate, floor }: Room) {
-  const half = tokens['size.crate-width'] / 2
-  return { box: { left: crate.x - half, right: crate.x + half, bottom: floor, top: floor + tokens['size.crate-height'] }, z: BACK + DEPTH + 4 }
-}
 
 /** A wooden crate for the books that the user gives away. Its bottom is a trapdoor with a brass ring. */
 export class CrateObject implements Body {

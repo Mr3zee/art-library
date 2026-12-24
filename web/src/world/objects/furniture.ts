@@ -3,41 +3,22 @@ import {
   Matrix4,
   PlaneGeometry,
   SphereGeometry,
-  Vector2,
   type BufferGeometry,
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
 import { behind, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { cutHoles, FLOOR_MM, SHAFT, trapHoles, type FloorPart } from './trapdoor.ts'
+import { addFrame, addKnob, addScrew, at, facing, lying, WALL_Z } from './parts.ts'
+import { CASTER_HEIGHT, DRAWER_FREE_MM, DRAWER_GAP, drawersOf, type CartPlan, type DrawerPlace } from './plans.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
-/** The depth of the wall behind the furniture. */
-export const WALL_Z = -262
 /** The wall and the floor go on beyond the furniture, for a very wide or a very high window. */
 const BESIDE = 2600
 const ABOVE = 2600
 /** The height of the painted boards on the lower part of the wall. */
 const WAINSCOT = 300
-
-export const at = (x: number, y: number, z: number) => new Matrix4().makeTranslation(x, y, z)
-export const facing = (x: number, y: number, z: number) => at(x, y, z).multiply(new Matrix4().makeRotationX(Math.PI / 2))
-export const lying = (x: number, y: number, z: number) => at(x, y, z).multiply(new Matrix4().makeRotationZ(Math.PI / 2))
-export const points = (profile: readonly (readonly [number, number])[]) => profile.map(([x, y]) => new Vector2(x, y))
-
-/** A turned knob that looks to the reader. */
-export function addKnob(brass: SolidBuilder, x: number, y: number, z: number, radius: number) {
-  const profile = [[0, 0], [1.05, 0], [1.05, 0.12], [0.62, 0.2], [0.5, 0.35], [0.42, 0.75], [0.7, 1], [1, 1.35], [0.94, 1.75], [0.6, 2.05], [0, 2.15]] as const
-  brass.add(turned(profile.map(([r, h]) => [r * radius, h * radius] as const), 26, 1), facing(x, y, z))
-}
-
-/** A screw with a slot. */
-export function addScrew(brass: SolidBuilder, x: number, y: number, z: number, radius: number, angle: number) {
-  brass.add(new SphereGeometry(radius, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2), facing(x, y, z).multiply(new Matrix4().makeScale(1, 0.5, 1)), 0.95)
-  const slot = new PlaneGeometry(radius * 1.7, radius * 0.34)
-  brass.add(slot, at(x, y, z + radius * 0.52).multiply(new Matrix4().makeRotationZ(angle)), 0.12)
-}
 
 /** The parts of the bookcase that don't scroll: the uprights, the base, and the cornice. */
 export function buildCase(room: Room, tokens: Tokens) {
@@ -131,27 +112,7 @@ export function buildBoards(room: Room, rows: number, tokens: Tokens) {
 
 const LIP = [[-1, 0.02], [0.8, 0.03], [1.6, 0.08], [1.9, 0.16], [1.9, 0.72], [2.6, 0.78], [3.1, 0.85], [2.9, 0.93], [2, 0.985], [0, 1], [-3, 1]] as const
 
-const DRAWER_GAP = 4
-
-export interface DrawerPlace {
-  x: number
-  y: number
-  width: number
-  height: number
-}
-
-/** The drawers of the card catalog in the base of the bookcase. */
-export function drawersOf(room: Room, tokens: Tokens): DrawerPlace[] {
-  const y = room.bookcase.bottom + 15
-  const height = tokens['size.base'] - 15 - 10
-  const count = Math.max(2, Math.round(room.bayWidth / 110))
-  const width = (room.bayWidth - DRAWER_GAP * (count - 1)) / count
-  return room.bays.flatMap(({ left }) => Array.from({ length: count }, (_, index) => ({ x: left + index * (width + DRAWER_GAP), y, width, height })))
-}
-
 const DRAWER_DEPTH = 130
-/** The free space between the first index card of a drawer and its front, where a hand takes the cards out. */
-export const DRAWER_FREE_MM = 42
 const NEW_CARDS_MM = 14
 /** How far the brass of a post is in the space of the books. */
 const RIM_BESIDE_MM = 0.15
@@ -182,12 +143,6 @@ export function buildDrawer({ width, height }: DrawerPlace, tokens: Tokens) {
   addKnob(brass, w / 2, h * 0.27, 0, Math.min(3.6, tokens['size.base'] * 0.07))
   const label = { x: x + 0.6, y: y - 0.4, width: labelWidth - 1.2, height: h * 0.38 - 1.2 }
   return { wood: wood.build(), brass: brass.build(), paper: paper.build(), label }
-}
-
-/** Four thin bars around a paper label. */
-export function addFrame(brass: SolidBuilder, x: number, y: number, z: number, width: number, height: number, rim: number) {
-  for (const edge of [y, y + height - rim]) brass.block({ x, y: edge, z, width, height: rim, depth: 1.8, bevel: 0.5, grain: 'x', seed: 1 })
-  for (const edge of [x, x + width - rim]) brass.block({ x: edge, y, z, width: rim, height, depth: 1.8, bevel: 0.5, grain: 'y', seed: 2 })
 }
 
 /** The wallpaper, the painted boards below it, their rails, and the floor. The plain floor has no trapdoor: it is for a room without a crate. */
@@ -297,25 +252,6 @@ function wheelsOf({ cart }: Room, tokens: Tokens) {
   const post = tokens['size.cart-post']
   return [cart.left, cart.right - post].flatMap((x) => [-post, -tokens['size.board-depth']].map((z) => ({ x: x + post / 2, z: z + post / 2 })))
 }
-
-export interface CartPlan {
-  /** The visible boards. */
-  rows: number
-  boards: number
-  /** The top and the bottom of the space where the boards are. */
-  top: number
-  bottom: number
-}
-
-/** The cart always has the same boards, also when it has only a few books. */
-export function planCart(boards: number, room: Room, tokens: Tokens): CartPlan {
-  const { rows } = room.cart
-  const bottom = room.floor + tokens['size.caster'] * CASTER_HEIGHT
-  return { rows, boards: Math.max(rows, boards), bottom, top: bottom + rows * room.row }
-}
-
-/** The wheel and its fork, in parts of the diameter of the wheel. */
-const CASTER_HEIGHT = 1.42
 
 /** The profiles of a tire and of the disc in it, in parts of the radius of the wheel: a flat tread, and a dish with a rim. */
 const TIRE = [[0.5, -0.2], [0.62, -0.27], [0.76, -0.26], [0.79, -0.22], [0.83, -0.25], [0.94, -0.19], [1, -0.1], [1, 0.1], [0.94, 0.19], [0.83, 0.25], [0.79, 0.22], [0.76, 0.26], [0.62, 0.27], [0.5, 0.2]] as const

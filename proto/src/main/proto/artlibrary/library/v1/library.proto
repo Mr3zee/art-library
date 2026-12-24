@@ -12,7 +12,7 @@ import "google/protobuf/timestamp.proto";
 // - Each request has the `account_id` of the account that makes the call. An unknown account is NOT_FOUND.
 // - An entity of another account is NOT_FOUND, with the same description as an unknown ID.
 // - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT. One exception:
-//   `AddItemRequest.edition_id` is INVALID_ARGUMENT, because the service can't look for the edition.
+//   `AddItemRequest.record_id` is INVALID_ARGUMENT, because the service can't look for the record.
 // - A blank text in an `optional` field means "not set".
 // - The service checks the values with the rules in `shared/domain`. A wrong value is INVALID_ARGUMENT.
 // - The service checks the values first, then the IDs, then the state. So when several errors apply,
@@ -21,10 +21,19 @@ import "google/protobuf/timestamp.proto";
 //   INTERNAL, UNAVAILABLE, DEADLINE_EXCEEDED, or a lost connection, the result is unknown: the change can
 //   be stored.
 //
+// Rules for wings:
+// - A wing is one room of the library. It has its own shelves, cart, crate, custom statuses, old shelves, cut statuses, limits, revision, and sharing
+//   counter. A call reads or changes one wing, and it never touches another one.
+// - A call with the ID of an entity finds the wing from the entity. The other calls have a `wing`, or the kind of the item. An unspecified or unknown
+//   value is INVALID_ARGUMENT: it doesn't mean the books.
+// - A call for a wing that the account didn't open is FAILED_PRECONDITION. The same holds for a wing that this release doesn't have.
+// - Each kind belongs to one wing: a book to BOOKS, a film and a series to VIDEO, a game to GAMES. A call that brings an entity together with a shelf
+//   or a custom status of another wing is FAILED_PRECONDITION.
+//
 // Rules for the revision:
-// - The revision of a new account is 0. Each successful call that returns a LibraryChange increases it by
+// - The revision of a new wing is 0. Each successful call that returns a LibraryChange increases the one of its wing by
 //   1, also when the new value equals the old value.
-// - The changes of one account run one after the other. Two changes never have the same revision.
+// - The changes of one account run one after the other. Two changes of a wing never have the same revision.
 // - GetLibrary returns the revision and the data of the same moment.
 //
 // Rules for an index:
@@ -32,6 +41,12 @@ import "google/protobuf/timestamp.proto";
 // - For a move, the index refers to the list without the moved entity.
 // - An index larger than the size of the list means the end of the list.
 // - A negative index is INVALID_ARGUMENT.
+//
+// Rules for standing and lying:
+// - An item stands, or it lies in a stack. Items beside each other on a shelf with the same `stack_id` are one stack, and the first one is at the bottom.
+//   Two stacks can be beside each other.
+// - Only AddItem and MoveItem with a `Target.pose` change it. Each other step keeps it: the cart, the crate, a deleted shelf that comes back,
+//   ReorderShelf, and RestoreShelfOrder. When other items come between the items of a stack, each part is a stack.
 //
 // Rules for the crate:
 // - An item is on a shelf, on the cart, or in the crate. An item in the crate is out of the library: `items`, the shelves, the cart, and the
@@ -42,7 +57,7 @@ import "google/protobuf/timestamp.proto";
 //
 // Rules for old shelves:
 // - DeleteShelf keeps a shelf that had items as an OldShelf: its name, its place, and its items in their order. RestoreShelf brings it back, and
-//   DeleteOldShelf deletes it for good. An account has at most 10 old shelves.
+//   DeleteOldShelf deletes it for good. A wing has at most 10 old shelves.
 // - An item comes back with the shelf when it still stands where the deletion put it. MoveItem with another place or index, PutInCrate, and
 //   RemoveItem end this. ReorderShelf, and the deletion of the shelf that got the items, don't end it.
 // - An item in the crate that was on the shelf stays in the crate. After RestoreShelf, its old place is the shelf again.
@@ -52,7 +67,7 @@ import "google/protobuf/timestamp.proto";
 //
 // Rules for cut statuses:
 // - DeleteCustomStatus keeps the status as a CutStatus: its name, its color, and its items. RestoreCustomStatus brings it back, and
-//   DeleteCutStatus deletes it for good. An account has at most 20 cut statuses. They don't count for the limit of the custom statuses.
+//   DeleteCutStatus deletes it for good. A wing has at most 20 cut statuses. They don't count for the limit of the custom statuses.
 // - An item gets the status back when nobody changed its status since then: SetStatus, also with the same value, AddRead with a new status, and
 //   MoveItem to the cart end this. The crate doesn't end it.
 // - The three calls have the cut statuses that the client knows, with the same rule as for the old shelves.
@@ -70,22 +85,50 @@ import "google/protobuf/timestamp.proto";
 // - A crossed-out line never changes. Each crossing makes a line with a new ID. So a client that sends an ID names exactly the text that it showed.
 // - An item has a maximum number of crossed-out lines. A call that needs one more is RESOURCE_EXHAUSTED and changes nothing.
 service LibraryService {
-  // Returns everything that the room of the account needs.
+  // Returns the wings that the account opened, in the order of the rooms. At least one.
   //
   // Errors:
   // - NOT_FOUND: no account has the ID.
+  rpc ListWings(ListWingsRequest) returns (ListWingsResponse);
+
+  // Opens a wing as the last one. It gets an empty cart, an empty crate, and its first shelf. Friends don't see it until the owner agrees. A second
+  // call changes nothing.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the wing is unspecified or unknown.
+  // - NOT_FOUND: no account has the ID.
+  // - FAILED_PRECONDITION: this release doesn't have the wing.
+  rpc OpenWing(OpenWingRequest) returns (OpenWingResponse);
+
+  // Sets the order of the rooms. The revisions stay. The sharing counter of each wing increases, because a friend sees the rooms in this order.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: a wing is unspecified or unknown.
+  // - NOT_FOUND: no account has the ID.
+  // - FAILED_PRECONDITION: `wings` doesn't have each open wing exactly once.
+  rpc ReorderWings(ReorderWingsRequest) returns (ReorderWingsResponse);
+
+  // Returns everything that one room of the account needs.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the wing is unspecified or unknown.
+  // - NOT_FOUND: no account has the ID.
+  // - FAILED_PRECONDITION: the account didn't open the wing.
   rpc GetLibrary(GetLibraryRequest) returns (GetLibraryResponse);
 
-  // Adds an edition to the cart or to a shelf. On a shelf, the item gets the status UNREAD.
+  // Adds a record of the catalog to the cart or to a shelf. The kind gives the wing. On a shelf, the item gets the status UNREAD.
   //
-  // The service can't check that the edition exists. The caller checks it with the catalog first.
+  // The service can't check that the record exists. The caller checks it with the catalog first.
   //
   // Changes: the new item, and the shelf or the cart.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the target has no place, the target is the crate, the index is negative, or `edition_id` is not a UUID.
+  // - INVALID_ARGUMENT: the kind is unspecified or unknown, the target has no place, the target is the crate, the index is negative, the pose is empty
+  //   or belongs to the cart, or `record_id` is not a UUID.
   // - NOT_FOUND: no shelf of the account has the ID.
-  // - ALREADY_EXISTS: the account has an item with this edition, in the library, on the cart, or in the crate. The description says when it is in the
+  // - FAILED_PRECONDITION: the account didn't open the wing of the kind, the shelf is in another wing, or the pose names an item that doesn't lie
+  //   directly before or after the target.
+  // - ALREADY_EXISTS: the account has an item with this record, in the library, on the cart, or in the crate. The description says when it is in the
   //   crate.
   rpc AddItem(AddItemRequest) returns (AddItemResponse);
 
@@ -101,9 +144,10 @@ service LibraryService {
   // Changes: the item, and each list that lost or got the item, also the crate.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the target has no place, the target is the crate, or the index is negative.
+  // - INVALID_ARGUMENT: the target has no place, the target is the crate, the index is negative, or the pose is empty or belongs to the cart.
   // - NOT_FOUND: no item or no shelf of the account has the ID.
-  // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion. Crossed-out lines can go to the cart.
+  // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion. Crossed-out lines can go to the cart. Or the shelf is in
+  //   another wing, or the pose names an item that doesn't lie directly before or after the target.
   rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
 
   // Sets the order of all items on a shelf. The tidy-up action uses it.
@@ -148,7 +192,7 @@ service LibraryService {
   rpc PutInCrate(PutInCrateRequest) returns (PutInCrateResponse);
 
   // Deletes exactly these items of the crate, with their reads, opinions, private notes, and crossed-out lines. Nothing brings them back. The other items of
-  // the crate stay, so an item that the user didn't see is never deleted. The editions stay in the catalog.
+  // the crate stay, so an item that the user didn't see is never deleted. The records stay in the catalog.
   //
   // Changes: the crate. The sharing counter stays, because no friend can see a difference.
   //
@@ -164,16 +208,17 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the status is missing or unspecified.
   // - NOT_FOUND: no item or no custom status of the account has the ID.
-  // - FAILED_PRECONDITION: the item is on the cart.
+  // - FAILED_PRECONDITION: the item is on the cart, or the custom status is in another wing.
   rpc SetStatus(SetStatusRequest) returns (SetStatusResponse);
 
-  // Sets or deletes the format of an item. An item on the cart can have a format.
+  // Sets or deletes the format of a book. A book on the cart can have a format.
   //
   // Changes: the item.
   //
   // Errors:
   // - INVALID_ARGUMENT: the format is present and unspecified.
   // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item isn't a book.
   rpc SetFormat(SetFormatRequest) returns (SetFormatResponse);
 
   // Sets the rating and the review of a library item without a read, or crosses them out. The reads and the status stay, and an item with
@@ -252,8 +297,9 @@ service LibraryService {
   // Changes: the new shelf and the shelf order.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the name is not valid, or the index is negative.
+  // - INVALID_ARGUMENT: the name is not valid, the index is negative, or the wing is unspecified or unknown.
   // - NOT_FOUND: no account has the ID.
+  // - FAILED_PRECONDITION: the account didn't open the wing.
   rpc CreateShelf(CreateShelfRequest) returns (CreateShelfResponse);
 
   // Changes: the shelf.
@@ -281,10 +327,10 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the target is the deleted shelf.
   // - NOT_FOUND: no shelf of the account has one of the two IDs.
-  // - FAILED_PRECONDITION: the shelf is the only shelf of the account, or the shelf has items and the
+  // - FAILED_PRECONDITION: the shelf is the only shelf of its wing, the target is in another wing, or the shelf has items and the
   //   request has no target.
-  // - ABORTED: the shelf has items, and the account has other old shelves than `expected_old_shelf_ids`.
-  // - RESOURCE_EXHAUSTED: the shelf has items, and the account has 10 old shelves.
+  // - ABORTED: the shelf has items, and the wing has other old shelves than `expected_old_shelf_ids`.
+  // - RESOURCE_EXHAUSTED: the shelf has items, and the wing has 10 old shelves.
   rpc DeleteShelf(DeleteShelfRequest) returns (DeleteShelfResponse);
 
   // Brings an old shelf back, with its items that still stand where the deletion put them. The shelf has the ID of the old shelf.
@@ -294,7 +340,7 @@ service LibraryService {
   //
   // Errors:
   // - INVALID_ARGUMENT: the index is negative.
-  // - ABORTED: the account has other old shelves than `expected_old_shelf_ids`, or none with the ID.
+  // - ABORTED: the wing has other old shelves than `expected_old_shelf_ids`, or none with the ID.
   rpc RestoreShelf(RestoreShelfRequest) returns (RestoreShelfResponse);
 
   // Deletes an old shelf for good. Its items stay where they are.
@@ -302,7 +348,7 @@ service LibraryService {
   // Changes: the old shelves. The sharing counter stays, because no friend can see a difference.
   //
   // Errors:
-  // - ABORTED: the account has other old shelves than `expected_old_shelf_ids`, or none with the ID.
+  // - ABORTED: the wing has other old shelves than `expected_old_shelf_ids`, or none with the ID.
   rpc DeleteOldShelf(DeleteOldShelfRequest) returns (DeleteOldShelfResponse);
 
   // Creates a custom status. Two custom statuses can have the same name.
@@ -310,9 +356,10 @@ service LibraryService {
   // Changes: the custom statuses.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the name or the color is not valid.
+  // - INVALID_ARGUMENT: the name or the color is not valid, or the wing is unspecified or unknown.
   // - NOT_FOUND: no account has the ID.
-  // - RESOURCE_EXHAUSTED: the account has 20 custom statuses.
+  // - FAILED_PRECONDITION: the account didn't open the wing.
+  // - RESOURCE_EXHAUSTED: the wing has 20 custom statuses.
   rpc CreateCustomStatus(CreateCustomStatusRequest) returns (CreateCustomStatusResponse);
 
   // Replaces the name and the color of a custom status.
@@ -331,8 +378,8 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the replacement is unspecified.
   // - NOT_FOUND: no custom status of the account has the ID.
-  // - ABORTED: the account has other cut statuses than `expected_cut_status_ids`.
-  // - RESOURCE_EXHAUSTED: the account has 20 cut statuses.
+  // - ABORTED: the wing has other cut statuses than `expected_cut_status_ids`.
+  // - RESOURCE_EXHAUSTED: the wing has 20 cut statuses.
   rpc DeleteCustomStatus(DeleteCustomStatusRequest) returns (DeleteCustomStatusResponse);
 
   // Brings a cut status back, at its old place among the custom statuses. The status has the ID of the cut status.
@@ -340,8 +387,8 @@ service LibraryService {
   // Changes: the custom statuses, the cut statuses, and each item that got the status back. When one of them is in the crate: the crate.
   //
   // Errors:
-  // - ABORTED: the account has other cut statuses than `expected_cut_status_ids`, or none with the ID.
-  // - RESOURCE_EXHAUSTED: the account has 20 custom statuses.
+  // - ABORTED: the wing has other cut statuses than `expected_cut_status_ids`, or none with the ID.
+  // - RESOURCE_EXHAUSTED: the wing has 20 custom statuses.
   rpc RestoreCustomStatus(RestoreCustomStatusRequest) returns (RestoreCustomStatusResponse);
 
   // Deletes a cut status for good. Its items keep the status that they have.
@@ -349,7 +396,7 @@ service LibraryService {
   // Changes: the cut statuses. The sharing counter stays, because no friend can see a difference.
   //
   // Errors:
-  // - ABORTED: the account has other cut statuses than `expected_cut_status_ids`, or none with the ID.
+  // - ABORTED: the wing has other cut statuses than `expected_cut_status_ids`, or none with the ID.
   rpc DeleteCutStatus(DeleteCutStatusRequest) returns (DeleteCutStatusResponse);
 }
 
@@ -371,18 +418,51 @@ message LibraryChange {
   optional ShelfOrder shelf_order = 4;
   optional Cart cart = 5;
   optional CustomStatuses custom_statuses = 6;
-  // The revision of the library after the change.
+  // The revision of the wing after the change.
   int64 revision = 7;
   optional Crate crate = 8;
   optional OldShelves old_shelves = 9;
   optional CutStatuses cut_statuses = 10;
+  // The wing that changed. All fields above are about it.
+  Wing wing = 11;
+}
+
+// One room of a library. Each account opens the ones that it wants.
+enum Wing {
+  WING_UNSPECIFIED = 0;
+  WING_BOOKS = 1;
+  // Films and series.
+  WING_VIDEO = 2;
+  WING_GAMES = 3;
+}
+
+enum ItemKind {
+  ITEM_KIND_UNSPECIFIED = 0;
+  ITEM_KIND_BOOK = 1;
+  ITEM_KIND_FILM = 2;
+  ITEM_KIND_SERIES = 3;
+  ITEM_KIND_GAME = 4;
+}
+
+// The owner's answer to "Can your friends see this room?".
+enum WingSharing {
+  WING_SHARING_UNSPECIFIED = 0;
+  // Nobody asked the owner yet. Friends don't see the wing.
+  WING_SHARING_NOT_ASKED = 1;
+  WING_SHARING_CLOSED = 2;
+  WING_SHARING_SHARED = 3;
+}
+
+message OpenedWing {
+  Wing wing = 1;
+  WingSharing sharing = 2;
 }
 
 message Item {
   // UUID.
   string id = 1;
-  // UUID of the edition in the catalog.
-  string edition_id = 2;
+  // UUID in the catalog: of the edition for a book, and of the film, the show, or the game for the other kinds.
+  string record_id = 2;
   Place place = 3;
   // Present for each item on a shelf, and for an item in the crate that was on a shelf. Absent for all other items.
   optional ItemStatus status = 4;
@@ -404,6 +484,9 @@ message Item {
   // The reads in the order of the card, then the opinions and the private notes, the last crossed-out one first. Only the owner gets them. Don't add
   // them to a type in sharing.proto.
   repeated CrossedOutLine crossed_out = 11;
+  ItemKind kind = 12;
+  // UUID. Absent: the item stands. See the rules for standing and lying at LibraryService.
+  optional string stack_id = 13;
 }
 
 enum CrossedOutKind {
@@ -454,7 +537,23 @@ message Target {
   Place place = 1;
   // See the rules for an index at LibraryService.
   int32 index = 2;
+  // How the item stands or lies after the call. Absent: an item keeps it, and a new item stands. Only a target on a shelf can have one.
+  optional Pose pose = 3;
 }
+
+message Pose {
+  oneof kind {
+    Standing standing = 1;
+    // The item lies on the board and starts a stack, also beside another stack.
+    NewStack new_stack = 2;
+    // The item joins the stack of this lying item, which is directly before or after it.
+    string stack_of_item_id = 3;
+  }
+}
+
+message Standing {}
+
+message NewStack {}
 
 message ItemStatus {
   oneof kind {
@@ -505,7 +604,7 @@ message Shelf {
   repeated string hand_item_ids = 4;
 }
 
-// All old shelves of the account. The oldest is first.
+// All old shelves of the wing. The oldest is first.
 message OldShelves {
   repeated OldShelf shelves = 1;
 }
@@ -521,7 +620,7 @@ message OldShelf {
 }
 
 message ShelfOrder {
-  // All shelves of the account, in the order of the bookcase.
+  // All shelves of the wing, in the order of the bookcase.
   repeated string shelf_ids = 1;
 }
 
@@ -554,11 +653,11 @@ message CustomStatus {
 }
 
 message CustomStatuses {
-  // All custom statuses of the account. The oldest is first.
+  // All custom statuses of the wing. The oldest is first.
   repeated CustomStatus statuses = 1;
 }
 
-// All cut statuses of the account. The oldest is first.
+// All cut statuses of the wing. The oldest is first.
 message CutStatuses {
   repeated CutStatus statuses = 1;
 }
@@ -573,8 +672,38 @@ message CutStatus {
   repeated string item_ids = 4;
 }
 
+message ListWingsRequest {
+  string account_id = 1;
+}
+
+message ListWingsResponse {
+  repeated OpenedWing wings = 1;
+}
+
+message OpenWingRequest {
+  string account_id = 1;
+  Wing wing = 2;
+}
+
+message OpenWingResponse {
+  // As in ListWings, after the call.
+  repeated OpenedWing wings = 1;
+}
+
+message ReorderWingsRequest {
+  string account_id = 1;
+  // All open wings in the new order.
+  repeated Wing wings = 2;
+}
+
+message ReorderWingsResponse {
+  // As in ListWings, after the call.
+  repeated OpenedWing wings = 1;
+}
+
 message GetLibraryRequest {
   string account_id = 1;
+  Wing wing = 2;
 }
 
 message GetLibraryResponse {
@@ -590,12 +719,15 @@ message GetLibraryResponse {
   Crate crate = 7;
   OldShelves old_shelves = 8;
   CutStatuses cut_statuses = 9;
+  // The wing of the request.
+  Wing wing = 10;
 }
 
 message AddItemRequest {
   string account_id = 1;
-  string edition_id = 2;
+  string record_id = 2;
   Target target = 3;
+  ItemKind kind = 4;
 }
 
 message AddItemResponse {
@@ -767,6 +899,7 @@ message CreateShelfRequest {
   string name = 2;
   // The position in the bookcase. See the rules for an index at LibraryService.
   int32 index = 3;
+  Wing wing = 4;
 }
 
 message CreateShelfResponse {
@@ -839,6 +972,7 @@ message CreateCustomStatusRequest {
   string name = 2;
   // `#rrggbb`. The service changes uppercase letters to lowercase.
   string color = 3;
+  Wing wing = 4;
 }
 
 message CreateCustomStatusResponse {

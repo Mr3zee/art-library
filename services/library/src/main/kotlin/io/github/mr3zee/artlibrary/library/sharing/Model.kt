@@ -14,8 +14,8 @@ data class SharingSwitches(
 
 /**
  * @property isReviewed the owner saved the switches at least one time
- * @property reviewCount the reviews of all items that aren't hidden and not in the crate, in reads and in opinions, also when
- *   [SharingSwitches.showReviews] is off
+ * @property reviewCount the reviews of all items that aren't hidden and not in the crate, in reads and in opinions, in all wings that friends see,
+ *   also when [SharingSwitches.showReviews] is off
  * @property hasFriendsLetter the account is older than the friends of this app, and the owner didn't put the letter about them away
  */
 data class SharingSettings(
@@ -26,7 +26,7 @@ data class SharingSettings(
 )
 
 /**
- * The library as each friend sees it, without its items. This type and [SharedItem] have no place for hidden data. "Hidden data" in
+ * One wing as each friend sees it, without its items. This type and [SharedItem] have no place for hidden data. "Hidden data" in
  * `docs/federation.md` has the rules. `SharedOutline` in `sharing.proto` has the format of the last three values.
  *
  * @property cartItemCount `null` when the owner doesn't show the wishlist
@@ -37,7 +37,7 @@ class SharedOutline(
     val shelves: List<SharedShelf>,
     val cartItemCount: Int?,
     val customStatuses: List<CustomStatus>,
-    val editionIds: ByteArray,
+    val recordIds: ByteArray,
     val customStatusNumbers: ByteArray,
     val itemHashes: ByteArray,
 )
@@ -46,7 +46,7 @@ data class SharedShelf(val id: Uuid, val name: String, val itemCount: Int)
 
 data class SharedItem(
     val id: Uuid,
-    val editionId: Uuid,
+    val recordId: Uuid,
     val status: ItemStatus?,
     val format: BookFormat?,
     val reads: List<SharedRead>,

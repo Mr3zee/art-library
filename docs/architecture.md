@@ -849,7 +849,7 @@ lines, first the reads in the order of the card, and then the opinions and the n
 Each call that changes the library returns a `LibraryChange` with each changed entity and each changed
 list. The client applies it with `Library.with`.
 
-- The library of an account has a revision. It starts at 0, and each successful change increases it by 1.
+- Each wing of an account has a revision. It starts at 0, and each successful change of the wing increases it by 1.
 - `Library.with` applies only the change with the next revision. For all other changes it returns
   `ReloadNeeded`, for example when another device changed the library.
 - A view model sends the changes one at a time. It loads the library again after `ReloadNeeded`.
@@ -1097,22 +1097,26 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 
 | Table | Holds |
 |---|---|
-| `account` | User name, display name, password hash, role, revision of the library, time of creation, the four sharing switches, mark that the owner saved the switches, sharing counter, off or not, time of the last used password link, and the same time until the user puts the letter away |
+| `account` | User name, display name, password hash, role, time of creation, the four sharing switches, mark that the owner saved the switches, off or not, time of the last used password link, and the same time until the user puts the letter away |
 | `session` | Session token hash, account, expiry |
 | `invite` | Invite code hash, expiry, administrator who made it. A registration deletes the invite that it uses. |
 | `password_link` | The open link for a new password of an account: hash of the code, expiry. The use, a change of the password, and "off" delete it. |
 | `account_deletion` | The deleted accounts whose data in the other services isn't gone yet: ID, user name |
 | `reserved_user_name` | The hashes of the user names of deleted accounts |
-| `shelf` | Account, name, position in the bookcase |
-| `custom_status` | Account, name, color, order of creation |
-| `item` | Account, catalog edition ID, shelf, position, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion |
-| `old_shelf`, `old_shelf_item` | The labels of the deleted shelves that had books: account, name, position, order of deletion. The items that come back, with their old positions. |
-| `cut_status`, `cut_status_item` | The deleted own statuses: account, name, color, order of creation, order of deletion. The items that get the status back. |
+| `wing_state` | The wings that an account opened: account, wing, position in the order of the rooms, revision, sharing counter, shared with friends or not. An empty value for "shared" means that the owner has no answer yet. |
+| `shelf` | Account, wing, name, position in the bookcase |
+| `custom_status` | Account, wing, name, color, order of creation |
+| `item` | Account, wing, kind, ID of the record in the catalog, shelf, position, ID of its stack or null when it stands, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, position in the order by hand from before a tidy-up, rating and review of the opinion |
+| `old_shelf`, `old_shelf_item` | The labels of the deleted shelves that had books: account, wing, name, position, order of deletion. The items that come back, with their old positions. |
+| `cut_status`, `cut_status_item` | The deleted own statuses: account, wing, name, color, order of creation, order of deletion. The items that get the status back. |
 | `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 | `private_notes` | Item, text. The row goes away with its item. |
 | `crossed_out_line` | Item, kind (read, opinion, or notes), the values, the order of the read, the order of the crossings. A row never changes. It goes away with its item. |
 
-- An item without a shelf is on the cart (T-063), or in the crate when `crated` is true. The position is the place in its list.
+- A wing is a room of the library: books, films and series, or games. It has its own shelves, cart, crate, statuses, revision, and sharing counter. Only the
+  books are open. See [Films, series, and video games](media-model.md).
+- The kind of an item decides its wing. Foreign keys with the wing reject an item on a shelf of another wing.
+- An item without a shelf is on the cart of its wing (T-063), or in the crate when `crated` is true. The position is the place in its list.
 - An item in the crate has its old position, and its old shelf until somebody deletes the shelf. An item from a shelf has a status, and an item from the
   cart has none. So an item with a status and without an old shelf lost its shelf.
 - Each query for a friend, for a count, or for a list must have a condition on `crated`. Without it, an item in the crate looks like an item on the cart.
@@ -1123,13 +1127,12 @@ the demo friends. `simulateFriend` lets something happen on another instance.
   this table, and a change of the notes doesn't change the version of a visit. See
   [What a friend can read](federation.md#what-a-friend-can-read).
 - Only the calls of the owner read `crossed_out_line`. The package `library.sharing` must not name this table, and `SharingServiceTest` checks it.
-- An account has at most one item for each edition.
-- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
-  the library, of the switches, and of the display name, but not with a change of the private notes or when the user rubs a crossed-out line out, empties the crate, throws an old label away, or throws a cut
+- An account has at most one item for each kind and record. The record of a book is its edition.
+- The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter of a wing increases with each change of
+  the wing, of the switches, of the display name, and of the order of the rooms, but not with a change of the private notes or when the user rubs a crossed-out line out, empties the crate, throws an old label away, or throws a cut
   status away. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,
   100 own statuses, and 1,000 reads for one item. Above a limit, `GetSharedOutline` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
-- The tables have no column for the art form. It comes with the second art form.
 
 `catalog` database:
 
@@ -1216,7 +1219,7 @@ The files are in `web/src/design`:
 | Group | Sets | Used by |
 |---|---|---|
 | `color.*` | Materials, inks for the day and the night, ribbons, and lights | `world/materials`, the pictures of the texts, and CSS |
-| `material.*` | The roughness, the metalness, the sheen, and the clear coat | `world/materials/materials.ts` and `bookMaterial.ts` |
+| `material.*` | The roughness, the metalness, the sheen, and the clear coat | `world/materials/` |
 | `texture.*` | The strength and the size of the patterns | `world/materials/surfaces.ts` |
 | `light.*`, `shadow.*` | The lamp, the night, the light from the room, the shadows, and the exposure | `world/objects/LampObject.ts`, `world/objects/beams.ts`, `world/materials/environment.ts`, and `world/materials/eye.ts` |
 | `font.*`, `size.*-text`, `size.page-*` | The texts | The pictures of the texts, and CSS |
@@ -1278,9 +1281,11 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | Part | Does |
 |---|---|
 | `World.tsx` and its hooks | Give the state of the view models to the engine, and the inputs of the user to the view models |
-| `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
+| `Engine.ts` | Owns the 3D scene and what goes from room to room: the camera, the papers, the desk, and the shared materials. It finds the item under the pointer. |
+| `rooms/` | The type of a room (`RoomDescription.ts`), the list of the rooms (`rooms.ts`), and one folder for each room |
+| `StandingRoom.ts` | One room, built from its description. It releases everything that only this room has. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
-| `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
+| `objects/` | One file for each object of a room. `roles.ts` says what each object can do, whatever it looks like. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
 | `papers/` | The papers, the stamp, and the rubber in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `first/` | The shutter in front of the room during the first load |
@@ -1290,10 +1295,52 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Mirror.tsx` | The DOM mirror |
 | `testHook.ts` | The test hook |
 
+A room is a value:
+
+- `RoomDescription` has everything that differs between two rooms: the wall, the furniture, the objects and what holds them, the color for the hand,
+  the sounds, the light of the night, the differences in the room of a friend, and the budgets. The first one is `rooms/books/bookRoom.ts`.
+- One engine draws each description. It never asks which room it draws, and `rooms/rooms.test.ts` checks that. A new difference is a new member
+  of `RoomDescription`.
+- The materials have three sets. `materials.ts` has the shared ones, `furnitureMaterials.ts` the ones of the furniture and its objects, and
+  `itemMaterials.ts` the ones of the items. The last two live as long as their room.
+- All rooms have the same shaders with other values. So a new room compiles only the shaders that draw the
+  pictures of its wall.
+- `items` in the description names the kind of the items (`books/itemKind.ts`). Today, all kinds have the type of the books.
+- The front desk isn't in a description, because the reader takes it from room to room.
+- A piece of the furniture can be there only for the reader, or only for a guest (`onlyFor`). `StandingRoom.receiveGuest` shows the right ones. The floor
+  with the trapdoor of the crate is such a piece, and the plain floor for a guest is another one.
+- `headless/rooms.test.ts` checks that each object reaches the thing that holds it.
+
+`Engine.enterRoom` puts another room in place of the current one:
+
+1. It builds the new room outside of the scene, compiles its shaders, and draws its textures.
+2. It takes the old room out and connects the new one with the papers and the library. The lamp stays as it was.
+3. It releases the old room. `scale/rooms.spec.ts` counts what stays on the graphics card.
+4. React connects all its effects again (`onRoom`).
+
+Something must cover the room during the change. A room where a book, a paper, or a friend is in the view, or where
+something moves in the crate or its floor is open, refuses it (`canLeaveRoom`).
+Only the tests call `enterRoom` today.
+
+Scripts:
+
+| Script | Has | Loads |
+|---|---|---|
+| `index`, `design` | The entry, the shutter, and the design tokens | First |
+| `World`, `three`, `react`, `client`, `texts` | The engine, the papers, the desk, and what they need | Together with the entry |
+| `parts` | The modules that a room shares with the engine or with a late script (`scripts/sharedParts.ts`) | Together with the entry |
+| `bookRoom` | The first room: its furniture, its objects, and its items | Together with the entry |
+| Each further room (none today) | Its own furniture and objects | One after the other, while the first room is at rest after the lift (`useLateScripts.ts`) |
+| `BookPages` | The open address book | At rest after the lift |
+| `NoCard` | The note for a browser without a graphics card | Only there |
+
+- `World` imports no code of a room, and a room doesn't import `World`. So the browser loads both at the same time. A part that papers or two rooms need is in a file of its own, for example `objects/plans.ts`.
+- `scripts/preloadRoom.ts` names the scripts of the first view in the page. `chunks.test.ts` has a limit for each one.
+
 Engine and React:
 
 - React renders when the state of a view model changes. A motion doesn't go through React.
-- The engine lives as long as the shape of the room. A new size of the window changes only the camera (T-078).
+- The engine lives as long as the shape of the library. A new size of the window changes only the camera (T-078).
 - The view models own the places of the books. The engine shows a change of a place as one motion.
 
 Frames:
@@ -1342,7 +1389,7 @@ First picture (P-102):
   quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
 - A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
   without WebGL, the shutter fades. After that, it isn't in the page anymore.
-- The page names all scripts of the room, so the browser loads them at the same time (`scripts/preloadRoom.ts`). three.js,
+- The page names all scripts of the first view, so the browser loads them at the same time (`scripts/preloadRoom.ts`). three.js,
   React, and the Kotlin client have their own files. Their names change only with their content.
 - `Engine.prepare` compiles all shaders before the first frame, also the ones of the objects that come later, so no motion
   waits for a shader. `PatientCompiler` in `materials/patience.ts` gives three programs at a time to the graphics card and asks
@@ -1505,7 +1552,7 @@ Address book:
 - A sent card gets its place while a leaf turns: `BookPages` keeps the old layout for the pages that the leaf doesn't uncover yet, and `followCards`
   keeps the tabs.
 - When the friends didn't load, a clasp holds the cover (`setClasped`), and a press on the book shows a slip with the reason.
-- `Engine` hides the rack and the book in the room of a friend (`PRIVATE_THINGS`).
+- `Engine` hides the rack and the book in the room of a friend (`visit.hidden` in the description of the room).
 
 Front desk:
 
@@ -1609,19 +1656,20 @@ pnpm frames --slow 6
 pnpm frames --graphics 36 --size 1920x1080 --density 1
 ```
 
-`web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:
+`web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them. The ones with a star
+belong to the room, and they are in its description (`RoomBudgets`):
 
 | Budget | Bound | Counts |
 |---|---|---|
-| `drawCalls` | 195 | The most in one frame of a motion |
-| `triangles` | 760,000 | The most in one frame, with all shadows |
+| `drawCalls` * | 195 | The most in one frame of a motion |
+| `triangles` * | 760,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
 | `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
 | `WHOLE_PICTURE` | 9 motions | Only these draw the whole picture again. All others draw the parts that changed. |
 | `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
 | `programs` | 0 | Shaders that compile in a motion |
-| `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
-| `MAX_PROGRAMS` | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
+| `lights`, `textures`, `textBytes` * | 4, 40, 70 MB | The room at rest |
+| `programs` of the room * | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
@@ -1655,7 +1703,7 @@ node web/scale/load.ts --runs 5
 To raise a budget on purpose:
 
 1. Measure the motions before and after the change with both commands.
-2. Change the bound in `budgets.spec.ts` or `chunks.test.ts`, and in the table above.
+2. Change the bound in `budgets.spec.ts`, in the description of the room, or in `chunks.test.ts`, and in the table above.
 3. Write both measurements into the commit.
 
 ## Federation (milestone 2)

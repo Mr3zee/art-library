@@ -1,6 +1,6 @@
 import { tokens } from '../../design/design.ts'
 import { nearestStop, type Framing } from '../framing.ts'
-import { drawersOf } from '../objects/furniture.ts'
+import { drawersOf } from '../objects/plans.ts'
 import type { Room } from '../room.ts'
 import type { Rect } from './rect.ts'
 import { placeOnWindow } from './slipRect.ts'

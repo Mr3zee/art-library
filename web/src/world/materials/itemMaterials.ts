@@ -1,0 +1,43 @@
+import { Color, type IUniform, type Texture } from 'three'
+import type { Tokens } from '../../design/schema.ts'
+import type { Binding } from '../books/caseGeometry.ts'
+import { createBookShadow, createCoverMaterial, createPagesMaterial, createRibbonMaterial, type BookUniforms } from './bookMaterial.ts'
+import { disposeMaterials } from './furnitureMaterials.ts'
+import type { SharedMaterials } from './materials.ts'
+
+const SURFACE_OF = { CLOTH: 'cloth', LEATHER: 'leather', PAPER: 'paper' } as const
+
+export type ItemMaterials = ReturnType<typeof createItemMaterials>['materials']
+
+/** Creates the materials of the books in one room. Their values depend on the shelves of the room. */
+export function createItemMaterials({ surfaces }: SharedMaterials, tokens: Tokens) {
+  const book: BookUniforms = {
+    uAtlas: { value: null },
+    uAtlasTexel: { value: [0, 0] },
+    uClip: { value: [0, 0, 0, 0] },
+    uDrawer: { value: 0 },
+    uSpace: { value: 1 },
+    uFocus: { value: new Color(tokens['color.focus']).multiplyScalar(1.4) },
+  }
+  /** The covers of the books on the boards. */
+  const covers: IUniform<Texture | null> = { value: null }
+  const all = {
+    cover: {
+      CLOTH: createCoverMaterial('CLOTH', surfaces.cloth, book, tokens, covers),
+      LEATHER: createCoverMaterial('LEATHER', surfaces.leather, book, tokens, covers),
+      PAPER: createCoverMaterial('PAPER', surfaces.paper, book, tokens, covers),
+    },
+    pages: createPagesMaterial(surfaces.pages, book, tokens),
+    ribbon: createRibbonMaterial(book, tokens),
+    bookShadow: createBookShadow(book),
+  }
+  /** A cover for the book in front of the reader, which has its own picture. */
+  const createOwnCover = (binding: Binding, cover: IUniform<Texture | null>) =>
+    createCoverMaterial(binding, surfaces[SURFACE_OF[binding]], book, tokens, cover)
+  return {
+    materials: { ...all, book, covers, createOwnCover },
+    dispose: () => {
+      disposeMaterials(all)
+    },
+  }
+}

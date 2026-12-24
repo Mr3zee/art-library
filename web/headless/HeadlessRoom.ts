@@ -15,7 +15,8 @@ const { CARD_Z, placeCard } = await import('../src/world/papers/catalogRect.ts')
 const { standIn, UNIT } = await import('../src/world/papers/standIn.ts')
 const { SLIP_Z } = await import('../src/world/papers/slipRect.ts')
 const { PointerControl } = await import('../src/world/PointerControl.ts')
-const { createRoom } = await import('../src/world/room.ts')
+const { firstRoom } = await import('../src/world/rooms/rooms.ts')
+const description = await firstRoom
 
 const FRAME = 1 / 60
 const [WIDTH, HEIGHT] = [1150, 650]
@@ -41,8 +42,8 @@ export async function createHeadlessRoom(books: number, crated = 0) {
   const news = () => { hasNews = true }
   for (const each of [model, crateModel, undoModel, shelvesModel, oldLabelsModel, settingsModel, catalogModel]) each.subscribe(news)
   while (!model.getSnapshot().isLoaded) await advance(20)
-  const room = createRoom(model.getSnapshot().shape, tokens)
-  const engine = new Engine(createRenderer() as never, room, false)
+  const engine = new Engine(createRenderer() as never, description, model.getSnapshot().shape, false)
+  const { room } = engine
   const framing = frameRoom(WIDTH, HEIGHT, room, tokens)
   engine.frame(framing)
   engine.setPixelRatio(1)
@@ -51,7 +52,7 @@ export async function createHeadlessRoom(books: number, crated = 0) {
   slip.castShadow = true
   slip.position.z = SLIP_Z
   const paper = new Group().add(slip)
-  engine.field.group.parent?.add(paper)
+  engine.root.add(paper)
   const { papers } = engine
   Object.defineProperty(papers, 'all', { get: () => [{ element: { className: 'slip' }, group: paper }, ...(card ? [card] : [])] })
   /** The index card. It has no text here. */
@@ -159,8 +160,8 @@ export async function createHeadlessRoom(books: number, crated = 0) {
     }
     engine.arrange(view, crateModel.getSnapshot().books)
     followCatalog()
-    engine.setItems(describeItems(state))
-    updateBodies(engine.objects, state)
+    engine.setItems(describeItems(description, state))
+    updateBodies(engine, state)
     if (view.isDusterInHand) closeCard()
     if (!pointer.isDragging) engine.holdInFront(view.heldItemId ?? null)
   }

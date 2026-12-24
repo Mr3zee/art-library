@@ -1,0 +1,195 @@
+import { Group, Mesh, type BufferGeometry, type Object3D, type WebGLRenderer } from 'three'
+import { tokens } from '../design/design.ts'
+import type { Area } from './books/Actor.ts'
+import type { ItemsOnBoards } from './books/itemKind.ts'
+import type { CameraRig } from './CameraRig.ts'
+import { DRAW_ORDER } from './drawOrder.ts'
+import { createFurnitureMaterials } from './materials/furnitureMaterials.ts'
+import type { Materials, SharedMaterials } from './materials/materials.ts'
+import type { PatientCompiler } from './materials/patience.ts'
+import { planCart, type CartPlan } from './objects/plans.ts'
+import type { Bodies, Role } from './objects/roles.ts'
+import type { DeskObject } from './objects/DeskObject.ts'
+import type { Body, BodyParts } from './objects/RoomObject.ts'
+import type { Piece, RoomDescription } from './rooms/RoomDescription.ts'
+import type { Room, Shape } from './room.ts'
+import type { Shelving } from './sections.ts'
+import type { Motor } from './springs.ts'
+import type { Travel } from './Travel.ts'
+
+/** The boards of the bookcase are built in groups, so a new board doesn't build them all again each time. */
+const BOARDS_STEP = 8
+
+interface Parts {
+  renderer: WebGLRenderer
+  shared: SharedMaterials
+  motor: Motor
+  rig: CameraRig
+  compiler: PatientCompiler
+  desk: DeskObject
+  createTravel: (area: Area) => Travel
+  /** The room that leaves. The light goes on as it was there. */
+  before: StandingRoom | null
+}
+
+/**
+ * One room, built from its description: the furniture, the objects, the items on the boards, and all pictures and materials that only this room
+ * has. `dispose` releases them all. The engine connects the room with the reader, the papers, and the library.
+ */
+export class StandingRoom {
+  readonly group = new Group()
+  readonly description: RoomDescription
+  readonly shape: Shape
+  readonly room: Room
+  readonly materials: Materials
+  readonly items: ItemsOnBoards
+  /** The objects of the room and the desk, which goes from room to room. */
+  readonly objects: Bodies
+  readonly travels: Record<Area, Travel>
+  /** What scrolls. */
+  readonly contents: Record<Area, Group> = { bookcase: new Group(), cart: new Group() }
+  /** Empty boards above the first shelf. They are in the view while nobody is signed in. */
+  readonly spares: { mesh: Mesh; rows: number }[] = []
+  cart: CartPlan
+  plan: Shelving = { sections: [], ends: [], rows: 0 }
+  /** The number of the geometries that the room made, for the tests. */
+  builds = 0
+  private readonly cartParts: Mesh[] = []
+  /** The pieces that only one of the two kinds of readers sees. */
+  private readonly guarded: { mesh: Mesh; onlyFor: 'reader' | 'guest' }[] = []
+  private readonly geometries = new Set<BufferGeometry>()
+  private readonly sets: { finish?: () => void; dispose: () => void }[]
+  private boards: { mesh: Mesh; rows: number } | null = null
+  private cartBoards: { mesh: Mesh; rows: number } | null = null
+
+  constructor(description: RoomDescription, shape: Shape, { renderer, shared, motor, rig, compiler, desk, createTravel, before }: Parts) {
+    this.description = description
+    this.shape = shape
+    const room = description.layout(shape, tokens)
+    this.room = room
+    const furniture = createFurnitureMaterials(renderer, tokens, description.look, shared, compiler)
+    const items = description.items.createMaterials(shared, tokens)
+    this.sets = [furniture, items]
+    const materials: Materials = { ...shared, ...furniture.materials, ...items.materials }
+    this.materials = materials
+    this.items = description.items.create({ renderer, materials, motor, rig, room })
+    this.cart = planCart(1, room, tokens)
+    this.travels = { bookcase: createTravel('bookcase'), cart: createTravel('cart') }
+    const parts: BodyParts = { materials, room, look: description.look, cart: this.cart, motor, travels: this.travels, lampBefore: before?.objects.lamp ?? null }
+    const own = Object.entries(description.objects).map(([name, object]) => [name, object.create(parts)] as const)
+    this.objects = { ...(Object.fromEntries(own) as unknown as Omit<Bodies, 'desk'>), desk }
+    for (const [name, body] of own as unknown as [string, Body][]) {
+      body.group.name = name
+      ;(body.area ? this.contents[body.area] : this.group).add(body.group)
+    }
+    for (const { uRow } of Object.values(materials.shelves)) uRow.value = [room.row, room.plank]
+    materials.shelves.bookcase.uRange.value = [room.opening.bottom, room.opening.top]
+    // The board above the first visible one would show its cut.
+    materials.shelves.cart.uRange.value = [this.cart.bottom - 1, this.cart.top - 0.6]
+    this.buildFurniture()
+    this.group.add(this.contents.bookcase, this.contents.cart, this.items.field.group, this.items.pulled.group)
+  }
+
+  /** The objects without the desk. */
+  get bodies(): Body[] {
+    return this.roles.map((name) => this.objects[name])
+  }
+
+  private get roles(): Role[] {
+    return Object.keys(this.description.objects) as Role[]
+  }
+
+  private add({ geometry, material, name = '', order = 0, onlyFor, castsShadow = true, receivesShadow = true }: Piece, parent: Object3D = this.group): Mesh {
+    this.geometries.add(geometry)
+    this.builds++
+    const mesh = new Mesh(geometry, material)
+    mesh.name = name
+    mesh.renderOrder = order
+    mesh.castShadow = castsShadow
+    mesh.receiveShadow = receivesShadow
+    if (onlyFor) {
+      mesh.visible = onlyFor === 'reader'
+      this.guarded.push({ mesh, onlyFor })
+    }
+    parent.add(mesh)
+    return mesh
+  }
+
+  private buildFurniture() {
+    const { room, materials, cart, description: { furniture } } = this
+    for (const piece of [...furniture.walls(room, materials), ...furniture.cabinet(room, materials, tokens)]) this.add(piece)
+    this.cartParts.push(...furniture.cart(room, cart, materials, tokens).map((piece) => this.add(piece)))
+    this.addSpares('bookcase', furniture.boards(room, room.visibleRows, tokens), room.visibleRows)
+    this.addSpares('cart', furniture.cartBoards(room, cart.rows, tokens), cart.rows)
+    for (const piece of furniture.shades(room, materials, tokens)) this.add(piece)
+  }
+
+  private addBoards(area: Area, geometry: BufferGeometry, name = '', order = 0): Mesh {
+    const mesh = this.add({ geometry, material: this.materials.shelfWood[area], name, order }, this.contents[area])
+    mesh.customDepthMaterial = this.materials.shelfShadow[area]
+    return mesh
+  }
+
+  /** @param geometry the boards from the top of the first shelf down */
+  private addSpares(area: Area, geometry: BufferGeometry, rows: number) {
+    const mesh = this.addBoards(area, geometry)
+    // The board between the spare ones and the first shelf is there two times. The one of the shelf is in front.
+    mesh.position.set(0, rows * this.room.row - 0.3, -0.4)
+    mesh.visible = false
+    this.spares.push({ mesh, rows })
+  }
+
+  /** The boards depend only on their number. */
+  buildBoards() {
+    const { room, plan, cart, description: { furniture } } = this
+    const rows = Math.ceil(plan.rows / BOARDS_STEP) * BOARDS_STEP
+    if (rows > (this.boards?.rows ?? 0)) {
+      this.remove(this.boards?.mesh)
+      this.boards = { rows, mesh: this.addBoards('bookcase', furniture.boards(room, rows, tokens), 'bookcase boards', DRAW_ORDER.bookcase) }
+    }
+    if (cart.boards > (this.cartBoards?.rows ?? 0)) {
+      this.remove(this.cartBoards?.mesh)
+      this.cartBoards = { rows: cart.boards, mesh: this.addBoards('cart', furniture.cartBoards(room, cart.boards, tokens), 'cart boards') }
+    }
+  }
+
+  private remove(mesh: Mesh | undefined) {
+    if (!mesh) return
+    mesh.removeFromParent()
+    mesh.geometry.dispose()
+    this.geometries.delete(mesh.geometry)
+  }
+
+  /** @returns `false` when the cart was like this before */
+  showCart(isThere: boolean): boolean {
+    const { contents, objects, cartParts } = this
+    if (contents.cart.visible === isThere) return false
+    for (const part of [contents.cart, objects.cartLever.group, objects.sign.group, ...cartParts]) part.visible = isThere
+    return true
+  }
+
+  /** The room is the one of a friend now, or the own one again. */
+  receiveGuest(isFriend: boolean) {
+    const { description: { look, visit }, objects, materials } = this
+    materials.paintWalls(isFriend ? visit.colors : { wall: look.wall.color, lowerWall: look.lowerWall.color })
+    objects.drawers.setBlank(isFriend)
+    for (const { mesh, onlyFor } of this.guarded) mesh.visible = (onlyFor === 'guest') === isFriend
+    for (const { group } of visit.hidden.map((name) => objects[name])) {
+      if (isFriend) group.removeFromParent()
+      else this.group.add(group)
+    }
+  }
+
+  /** Draws the pictures of the materials. The shaders must be ready. */
+  finish() {
+    for (const set of this.sets) set.finish?.()
+  }
+
+  dispose() {
+    const { travels, items: { pulled, field, atlas, covers } } = this
+    this.group.removeFromParent()
+    for (const each of [...Object.values(travels), ...this.bodies, pulled, field, atlas, covers]) each.dispose()
+    for (const geometry of this.geometries) geometry.dispose()
+    for (const set of this.sets) set.dispose()
+  }
+}

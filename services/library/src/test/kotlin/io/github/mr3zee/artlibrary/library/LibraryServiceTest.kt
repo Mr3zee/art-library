@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.Item
+import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.MoveItemRequest
@@ -137,11 +138,14 @@ class LibraryServiceTest {
         val item = add()
         invalid { calls.addItem(CART, -1) }
         invalid { calls.addItem(shelf("x"), -1) }
-        invalid { calls.addItem(shelf("x"), 0, edition = "x") }
+        invalid { calls.addItem(shelf("x"), 0, record = "x") }
         invalid { calls.addItem(Place {}, 0) }
         invalid { calls.moveItem(item, CART, -1) }
         invalid { calls.moveItem("x", Place {}, 0) }
-        invalid { server.library.addItem(AddItemRequest { editionId = unknown }) }
+        invalid { server.library.addItem(AddItemRequest {
+            recordId = unknown
+            kind = ItemKind.BOOK
+        }) }
         invalid { server.library.moveItem(MoveItemRequest { itemId = item }) }
         for (id in listOf("x", "", unknown)) {
             notFound { calls.addItem(shelf(id), 0) }
@@ -709,7 +713,7 @@ class LibraryServiceTest {
         assertEquals(before, ClientLibrary(bob.get()))
 
         // The second ID of a call.
-        val bobsItem = bob.addItem(CART, 0, item(item).editionId).itemId
+        val bobsItem = bob.addItem(CART, 0, item(item).recordId).itemId
         notFound { bob.moveItem(bobsItem, onShelf(), 0) }
         bob.moveItem(bobsItem, shelf(before.shelves.single().id), 0)
         notFound { bob.setStatus(bobsItem, custom(status)) }
@@ -830,7 +834,7 @@ class LibraryServiceTest {
         val bob = newAccount()
         val bobsShelf = bob.get().shelves.single().id
         val statements = listOf(
-            "UPDATE item SET edition_id = (SELECT edition_id FROM item WHERE id = '$second') WHERE id = '$item'",
+            "UPDATE item SET record_id = (SELECT record_id FROM item WHERE id = '$second') WHERE id = '$item'",
             "UPDATE item SET position = 1 WHERE id = '$item'",
             "UPDATE item SET position = -1 WHERE id = '$item'",
             "UPDATE item SET shelf_id = NULL WHERE id = '$item'",

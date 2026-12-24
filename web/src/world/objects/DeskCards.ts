@@ -3,7 +3,7 @@ import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { DESK, NAME_LINE_MM, type DeskPlan } from '../deskPlan.ts'
 import { Spring } from '../springs.ts'
-import type { Materials } from '../materials/materials.ts'
+import type { SharedMaterials } from '../materials/materials.ts'
 
 /** The card of the reader, and the blank card of a new reader. */
 export const CARDS = ['reader', 'new'] as const
@@ -57,7 +57,7 @@ export class DeskCards {
   private isDragged = false
   private exit = 400
 
-  constructor(materials: Materials) {
+  constructor(materials: SharedMaterials) {
     for (const name of CARDS) {
       const body = new Mesh(roundedSheet(CARD), materials.deskCard)
       body.position.y = CARD.height / 2

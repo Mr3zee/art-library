@@ -13,8 +13,6 @@ import { goHome, goTo, openHome, refused, visit } from './visits.ts'
  * To raise a bound on purpose, see "Performance budgets" in `docs/architecture.md`.
  */
 const FRAME_BUDGETS = {
-  drawCalls: 195,
-  triangles: 760_000,
   /** Pictures of the shadows. Each one draws the things of the room again. */
   shadows: 2,
   /** Bytes that go to the graphics card in one frame. */
@@ -24,8 +22,11 @@ const FRAME_BUDGETS = {
   /** Shaders that compile. One of them can stop a motion for 200 ms, so `Engine.compile` needs all of them before the first frame. */
   programs: 0,
 }
-type Budget = keyof typeof FRAME_BUDGETS & keyof FrameRecord
-const KEYS = Object.keys(FRAME_BUDGETS) as Budget[]
+/** Each room has its own values for these numbers, see `RoomBudgets`. */
+const OF_ROOM = ['drawCalls', 'triangles'] as const
+type Budget = (keyof typeof FRAME_BUDGETS | (typeof OF_ROOM)[number]) & keyof FrameRecord
+const KEYS = [...OF_ROOM, ...(Object.keys(FRAME_BUDGETS) as (keyof typeof FRAME_BUDGETS)[])] satisfies Budget[]
+const budgetsOf = async (page: Page) => ({ ...FRAME_BUDGETS, ...(await page.evaluate(() => window.room.engine.description.budgets)) })
 
 /**
  * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
@@ -35,20 +36,11 @@ const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'crated book 
 /** Nothing with a shadow moves, so the pictures of the shadows stay. */
 const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
 
-const ROOM_BUDGETS = {
-  /** Each light costs time in each pixel, also a light without shadows. */
-  lights: 4,
-  textures: 40,
-  /** The pictures of the texts on the spines. */
-  textBytes: 70_000_000,
-}
 /** The commits of React in one motion. 12 turns of the wheel have 24. A motion never needs one for each frame. */
 const MAX_COMMITS = 30
 
 /** What the page does between an input and the first frame after it. */
 const INPUT_BUDGETS = { commits: 5, layoutReads: 230 }
-/** The shaders of the whole visit. Firefox needs up to 250 ms for each of them on the first one. */
-const MAX_PROGRAMS = 40
 
 const RAISE = 'Make it cheaper, or raise the budget on purpose: see "Performance budgets" in docs/architecture.md.'
 
@@ -56,17 +48,18 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
   await page.addInitScript(countCommits)
   await page.addInitScript(countPrograms)
   await open(page, BOOKS, 'full')
+  const budgets = await budgetsOf(page)
   const programs = await page.evaluate(() => (Reflect.get(window, 'programCounter') as { programs: number }).programs)
-  expect.soft(programs, `The room needs more shaders than its budget. ${RAISE}`).toBeLessThanOrEqual(MAX_PROGRAMS)
+  expect.soft(programs, `The room needs more shaders than its budget. ${RAISE}`).toBeLessThanOrEqual(budgets.programs)
   await installRecorder(page)
   const stats = await page.evaluate(() => window.room.stats)
-  for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room at rest goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(ROOM_BUDGETS[key])
+  for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room at rest goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
   for (const motion of MOTIONS) {
     await motion.prepare?.(page)
     const { frames, beforeAnswer } = await record(page, () => motion.start(page), rest)
     for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
     expect(frames.length, `The motion "${motion.name}" drew no frames.`).toBeGreaterThan(0)
-    for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
+    for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
     if (!WHOLE_PICTURE.has(motion.name)) expect.soft(frames.filter(({ share }) => share === 1).length, `The motion "${motion.name}" draws the whole picture again. ${RAISE}`).toBe(0)
     if (WITHOUT_SHADOWS.has(motion.name)) expect.soft(Math.max(...frames.map(({ shadows }) => shadows)), `The motion "${motion.name}" draws shadows again. ${RAISE}`).toBe(0)
     const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
@@ -84,12 +77,12 @@ async function expectInBudgets(page: Page, name: string, start: () => Promise<vo
   expect(frames.length, `The motion "${name}" drew no frames.`).toBeGreaterThan(0)
   const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
   const { drawCalls, triangles, shadows, bufferBytes, textureBytes, programs } = Object.fromEntries(KEYS.map((key) => [key, Math.max(...frames.map((frame) => frame[key]))])) as Record<Budget, number>
-  const stats = await page.evaluate(() => window.room.stats)
+  const [stats, budgets] = [await page.evaluate(() => window.room.stats), await budgetsOf(page)]
   if (process.env['BUDGET_LOG']) console.log(name, { frames: frames.length, commits, drawCalls, triangles, shadows, bufferBytes, textureBytes, programs, firstPrograms: frames[0]?.programs, lights: stats.lights, textures: stats.textures, textBytes: stats.textBytes })
   // The first door compiles its shaders while the room is at rest. No frame of a motion compiles one.
   const moving = frames.filter(({ interval }) => interval !== null)
-  for (const key of KEYS) expect.soft(Math.max(...(key === 'programs' ? moving : frames).map((frame) => frame[key])), `A frame of the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
-  for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(ROOM_BUDGETS[key])
+  for (const key of KEYS) expect.soft(Math.max(...(key === 'programs' ? moving : frames).map((frame) => frame[key])), `A frame of the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
+  for (const key of ['lights', 'textures', 'textBytes'] as const) expect.soft(stats[key], `The room after the motion "${name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(budgets[key])
   return commits
 }
 

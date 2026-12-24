@@ -1,7 +1,9 @@
 package io.github.mr3zee.artlibrary.library.collection
 
 import io.github.mr3zee.artlibrary.domain.BookFormat
+import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 
@@ -18,16 +20,19 @@ sealed interface Place {
 data class OldPlace(val place: Place, val index: Int)
 
 /**
+ * @property recordId the ID in the catalog: of an edition for a book
  * @property reads the newest read is first
  * @property hidden no friend sees the item
  * @property opinion always `null` for an item on the cart
  * @property privateNotes only the owner gets them
  * @property crossedOut only the owner gets them. The reads are in the order of the card, and the opinions and the notes follow.
  * @property cratedFrom `null` for an item that isn't in the crate, and after the delete of its shelf
+ * @property stackId `null`: the item stands. Items beside each other with the same value lie in one stack.
  */
 data class Item(
     val id: Uuid,
-    val editionId: Uuid,
+    val kind: ItemKind,
+    val recordId: Uuid,
     val place: Place,
     val status: ItemStatus?,
     val format: BookFormat?,
@@ -38,6 +43,7 @@ data class Item(
     val privateNotes: String? = null,
     val cratedFrom: OldPlace? = null,
     val crossedOut: List<CrossedOutLine> = emptyList(),
+    val stackId: Uuid? = null,
 )
 
 /** The rating and the review of a book that the user didn't finish. At least one of them isn't `null`. */
@@ -87,12 +93,15 @@ data class CustomStatus(val id: Uuid, val name: String, val color: String)
 data class CutStatus(val id: Uuid, val name: String, val color: String, val itemIds: List<Uuid>)
 
 /**
+ * One wing of an account.
+ *
  * @property crate the items in the crate, the oldest one first. [items] doesn't have them.
  * @property oldShelves the labels on the ring, the oldest one first
  * @property cutStatuses the oldest one is first
  */
 data class Library(
     val accountId: Uuid,
+    val wing: Wing,
     val shelves: List<Shelf>,
     val cart: List<Uuid>,
     val items: List<Item>,
@@ -105,6 +114,7 @@ data class Library(
 
 /** The entities and the lists that one call changed. Each one is complete. `null` means no change. */
 data class LibraryChange(
+    val wing: Wing,
     val revision: Long,
     val items: List<Item> = emptyList(),
     val removedItemIds: List<Uuid> = emptyList(),
@@ -126,7 +136,19 @@ sealed interface TargetPlace {
     data class OnShelf(val shelfId: String) : TargetPlace
 }
 
-data class Target(val place: TargetPlace, val index: Int)
+/** @property pose `null`: an item keeps how it stands or lies, and a new item stands */
+data class Target(val place: TargetPlace, val index: Int, val pose: Pose? = null)
+
+/** How the user puts an item on a shelf. */
+sealed interface Pose {
+    data object Standing : Pose
+
+    /** Flat on the board, also beside another stack. */
+    data object NewStack : Pose
+
+    /** @property itemId a lying item directly before or after the place. It isn't checked. */
+    data class InStackOf(val itemId: String) : Pose
+}
 
 data class ReadValues(val date: String?, val ratingQuarters: Int?, val review: String?)
 
