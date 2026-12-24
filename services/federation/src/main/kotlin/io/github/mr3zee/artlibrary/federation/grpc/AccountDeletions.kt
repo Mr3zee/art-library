@@ -2,7 +2,7 @@ package io.github.mr3zee.artlibrary.federation.grpc
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataRequest
-import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
 import io.github.mr3zee.artlibrary.federation.friends.Friends
 import io.github.mr3zee.artlibrary.library.v1.AccountAdministrationService
@@ -45,13 +45,13 @@ internal class AccountDeletions(
         val account = deletion.accountId
         friends.deleteAccount(Uuid.parse(account), deletion.userName)
 
-        val editions = callBackend { catalog.listManualEditions(ListManualEditionsRequest { accountId = account }) }.editionIds
-        // Another user can have a copy of a book.
-        val used = callBackend { library.findUsedEditions(FindUsedEditionsRequest { editionIds = editions }) }.usedEditionIds
+        val records = callBackend { catalog.listManualRecords(ListManualRecordsRequest { accountId = account }) }.recordIds
+        // Another user can have the same record.
+        val used = callBackend { library.findUsedEditions(FindUsedEditionsRequest { editionIds = records }) }.usedEditionIds
         callBackend(timeLimit = CATALOG_TIME_LIMIT) {
             catalog.deleteAccountData(DeleteAccountDataRequest {
                 accountId = account
-                keptEditionIds = used
+                keptRecordIds = used
             })
         }
 

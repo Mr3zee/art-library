@@ -4,7 +4,7 @@ import io.github.mr3zee.artlibrary.domain.Validation
 
 /** An error that the contract of the catalog names. */
 internal class CatalogException(val kind: Kind, override val message: String) : Exception(message) {
-    enum class Kind { INVALID, NOT_FOUND, FORBIDDEN, CONFLICT, BUSY, UNAVAILABLE }
+    enum class Kind { INVALID, NOT_FOUND, FORBIDDEN, CONFLICT, TAKEN, BUSY, UNAVAILABLE }
 }
 
 internal fun invalid(message: String): Nothing = throw CatalogException(CatalogException.Kind.INVALID, message)

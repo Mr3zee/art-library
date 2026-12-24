@@ -23,6 +23,7 @@ dependencies {
     testFixturesImplementation(projects.services.common)
 
     testImplementation(testFixtures(projects.services.common))
+    testImplementation(libs.flyway.core)
     testImplementation(libs.kotlinx.coroutines.test)
 }
 

@@ -21,15 +21,16 @@ import kotlin.time.Instant
 
 /** The data that belongs to one account. */
 internal class AccountDataRepository(private val database: ServiceDatabase, private val files: CoverFiles) {
-    suspend fun manualEditions(accountId: String): List<UUID> = database.query {
-        Editions.select(Editions.id).where { Editions.createdByAccountId eq accountId }.map { it[Editions.id] }
+    suspend fun manualRecords(accountId: String): List<UUID> = database.query {
+        Editions.select(Editions.id).where { Editions.createdByAccountId eq accountId }.map { it[Editions.id] } +
+            Records.select(Records.id).where { Records.createdByAccountId eq accountId }.map { it[Records.id] }
     }
 
     /**
-     * Deletes the jobs and the manual editions of the account, and stops its calls. The editions in [kept] stay without an account.
+     * Deletes the jobs and the manual records of the account, and stops its calls. The records in [kept] stay without an account.
      * After it, each cover that can go is in the uploads of the account, see [deleteCovers].
      */
-    suspend fun deleteEditions(accountId: String, kept: Set<UUID>, now: Instant) {
+    suspend fun deleteRecords(accountId: String, kept: Set<UUID>, now: Instant) {
         database.write {
             lockAccount(accountId)
             DeletedAccounts.insertIgnore {
@@ -41,7 +42,9 @@ internal class AccountDataRepository(private val database: ServiceDatabase, priv
 
             val editions = Editions.select(Editions.id, Editions.coverKey).where { Editions.createdByAccountId eq accountId }
                 .associate { it[Editions.id] to it[Editions.coverKey] }
-            for (cover in editions.values.filterNotNull().distinct()) {
+            val records = Records.select(Records.id, Records.coverKey).where { Records.createdByAccountId eq accountId }
+                .associate { it[Records.id] to it[Records.coverKey] }
+            for (cover in (editions.values + records.values).filterNotNull().distinct()) {
                 CoverUploads.insertIgnore {
                     it[CoverUploads.accountId] = accountId
                     it[coverKey] = cover
@@ -53,6 +56,9 @@ internal class AccountDataRepository(private val database: ServiceDatabase, priv
                 Works.deleteWhere { (bookSource eq EditionSource.MANUAL.name) and (sourceKey inList ids.map { it.toString() }) }
             }
             Editions.update({ Editions.createdByAccountId eq accountId }) { it[createdByAccountId] = NO_ACCOUNT }
+            // The rows of the other tables go with the record.
+            for (ids in (records.keys - kept).chunked(PART)) Records.deleteWhere { Records.id inList ids }
+            Records.update({ Records.createdByAccountId eq accountId }) { it[createdByAccountId] = NO_ACCOUNT }
         }
     }
 
@@ -68,7 +74,8 @@ internal class AccountDataRepository(private val database: ServiceDatabase, priv
         for (key in keys) {
             CoverUploads.deleteWhere { (CoverUploads.accountId eq accountId) and (coverKey eq key) }
             val isUsed = CoverUploads.selectAll().where { CoverUploads.coverKey eq key }.limit(1).any() ||
-                Editions.select(Editions.id).where { Editions.coverKey eq key }.limit(1).any()
+                Editions.select(Editions.id).where { Editions.coverKey eq key }.limit(1).any() ||
+                Records.select(Records.id).where { Records.coverKey eq key }.limit(1).any()
             if (!isUsed) {
                 coverFileNames(key).forEach(files::deleteNow)
                 Covers.deleteWhere { Covers.key eq key }
@@ -87,7 +94,7 @@ internal class AccountDataRepository(private val database: ServiceDatabase, priv
         /** Small, because all stores of covers wait for one part. */
         const val COVER_PART = 20
 
-        /** The creator of a manual edition that stays without its account. No account has this ID. */
+        /** The creator of a manual record that stays without its account. No account has this ID. */
         const val NO_ACCOUNT = "deleted"
     }
 }
@@ -104,6 +111,19 @@ private fun JdbcTransaction.lockAccount(id: String, function: String = "pg_advis
 /** Fails when the account is deleted, and lets a deletion wait for this transaction. Call it first in each transaction that stores data of an account. */
 internal fun JdbcTransaction.requireAccount(id: String) {
     lockAccount(id, "pg_advisory_xact_lock_shared")
+    checkNotDeleted(id)
+}
+
+/**
+ * As [requireAccount], and all other changes of the account wait for this transaction. For a rule that counts or compares what the account
+ * has: two calls at the same time can't pass it together.
+ */
+internal fun JdbcTransaction.requireAccountAlone(id: String) {
+    lockAccount(id)
+    checkNotDeleted(id)
+}
+
+private fun checkNotDeleted(id: String) {
     if (DeletedAccounts.selectAll().where { DeletedAccounts.accountId eq id }.any()) notFound("This account doesn't exist.")
 }
 

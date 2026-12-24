@@ -8,14 +8,14 @@ import kotlin.time.Duration.Companion.hours
 
 /** The deletion of the data of an account. `catalog.proto` has the rules. */
 internal class AccountData(private val repository: AccountDataRepository, private val clock: Clock = Clock.System) {
-    suspend fun manualEditions(accountId: String): List<UUID> {
+    suspend fun manualRecords(accountId: String): List<UUID> {
         checkAccount(accountId)
-        return repository.manualEditions(accountId)
+        return repository.manualRecords(accountId)
     }
 
-    suspend fun delete(accountId: String, keptEditions: List<String>) {
+    suspend fun delete(accountId: String, keptRecords: List<String>) {
         checkAccount(accountId)
-        repository.deleteEditions(accountId, keptEditions.mapNotNullTo(mutableSetOf(), ::parseUuid), clock.now())
+        repository.deleteRecords(accountId, keptRecords.mapNotNullTo(mutableSetOf(), ::parseUuid), clock.now())
         do {
             val hasMore = repository.deleteCovers(accountId)
         } while (hasMore)
