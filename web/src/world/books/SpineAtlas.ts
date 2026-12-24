@@ -1,7 +1,7 @@
 import type { BookView } from 'art-library-client'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 import { countDrawing } from '../picture/reach.ts'
-import { clearSpine, paintSpine } from './paintSpine.ts'
+import { clearSpine, paintSpine, planSpine } from './paintSpine.ts'
 
 export interface Cell {
   /** The place in the texture: the left upper corner and the size, from 0 to 1. */
@@ -27,14 +27,19 @@ const MAX_SIDE = 4096
 const SPARE = 1.35
 /** With less space than this, the texts need a new texture. */
 const LEAST_SPARE = 1.25
-/**
- * One text needs from 0.3 to 1.4 ms. The texts take this part of the time of a motion, so it stays smooth. In a slow frame
- * they have more time. Otherwise a slow computer would show the texts minutes later.
- */
-const PAINT_SHARE = 0.3
+/** The time for the texts in a frame of a motion. It doesn't grow with a late frame, because then the texts would make the next frame late too. */
 const PAINT_MS = 5
-/** The texts of one frame are side by side in a picture of this width, and they go to the graphics card together. */
-const DESK_PX = 1024
+/**
+ * Without a graphics card, a frame has this time or more. There, the texts take a part of the frame. Otherwise they would come minutes later.
+ */
+const CRAWL_SECONDS = 0.1
+const PAINT_SHARE = 0.3
+/**
+ * Some texts are side by side in a picture, and they go to the graphics card together. The picture has at least this width, and space for the
+ * thickest book. A wide one costs the same time for few texts as for many: 4 ms with 1024 pixels on a slow computer, and 0.5 ms with 256.
+ */
+const DESK_PX = 256
+const THICKEST_MM = 80
 
 /**
  * The texts of the spines near the view in one texture. The number of pixels depends only on the pixel density of the
@@ -115,10 +120,10 @@ export class SpineAtlas {
     this.renderer.initRenderTarget(this.target)
     this.clear(this.target)
     this.strips = Array.from({ length: Math.floor(height / stripHeight) }, () => [])
-    this.canvas.width = DESK_PX
+    this.canvas.width = Math.max(DESK_PX, Math.ceil(THICKEST_MM * fit) + GUTTER)
     this.canvas.height = stripHeight
     this.desk?.dispose()
-    this.desk = new WebGLRenderTarget(DESK_PX, stripHeight, { depthBuffer: false })
+    this.desk = new WebGLRenderTarget(this.canvas.width, stripHeight, { depthBuffer: false })
     this.desk.texture.premultiplyAlpha = true
     this.renderer.initRenderTarget(this.desk)
     this.slots.clear()
@@ -260,15 +265,35 @@ export class SpineAtlas {
    * slow, so they are computed only after the last visible text, and after the last text. Returns `true` when new texts
    * can be on their books.
    *
-   * @param seconds the time of the motion. It stops after a part of it. With `Infinity`, it draws all texts now.
+   * To find the lines of a new text is most of its work. So a frame of a motion finds lines, or it draws texts whose lines are known.
+   *
+   * @param seconds the time of the motion. With `Infinity`, it draws all texts now.
    */
   paint(seconds: number): boolean {
     const isComplete = seconds === Infinity
-    const end = performance.now() + Math.max(PAINT_MS, seconds * 1000 * PAINT_SHARE)
+    const end = performance.now() + (seconds < CRAWL_SECONDS ? PAINT_MS : seconds * 1000 * PAINT_SHARE)
+    if (seconds < CRAWL_SECONDS && this.findLines(end)) return false
     let hasNew = false
     do hasNew = this.paintDesk(end) || hasNew
-    while (isComplete && this.queue.size > 0)
+    while (this.queue.size > 0 && (isComplete || performance.now() + this.textMs < end))
     return hasNew
+  }
+
+  /** Finds the lines of the texts for the next picture. Returns `true` when the time of this frame is used. */
+  private findLines(end: number): boolean {
+    const { context, queue } = this
+    if (!context) return false
+    let used = 0
+    let hasFound = false
+    const isUrgent = [...queue][0]?.isUrgent
+    for (const slot of queue) {
+      used += slot.width
+      if (used > this.canvas.width || slot.isUrgent !== isUrgent) break
+      if (!planSpine(context, slot.book)) continue
+      hasFound = true
+      if (performance.now() >= end) break
+    }
+    return hasFound
   }
 
   private paintDesk(end: number): boolean {
@@ -283,7 +308,7 @@ export class SpineAtlas {
     clearSpine(context)
     // The books at the front of the queue come first.
     for (const slot of this.queue) {
-      if (used + slot.width > DESK_PX || (group.length > 0 && (performance.now() + this.textMs >= end || slot.isUrgent !== group[0]?.slot.isUrgent))) break
+      if (used + slot.width > this.canvas.width || (group.length > 0 && (performance.now() + this.textMs >= end || slot.isUrgent !== group[0]?.slot.isUrgent))) break
       this.queue.delete(slot)
       context.save()
       context.beginPath()
