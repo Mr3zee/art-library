@@ -267,7 +267,7 @@ void test('everything that starts browsers or test JVMs takes slots', { skip: !e
   })
   assert.deepEqual(problems, [])
   const read = (name: string) => readFileSync(join(root, name), 'utf8')
-  assert.match(read('web/scripts/scale.ts'), /if \(!process\.env\['TEST_SLOTS_GRANTED'\]\) \{\n\s+const again = \[slots, 'run'/)
+  assert.match(read('web/scripts/scale.ts'), /if \(!process\.env\['TEST_SLOTS_GRANTED'\]\) \{\n\s+await runInside\(slots, \['run'/)
   assert.match(read('build-logic/src/main/kotlin/artlibrary.base.gradle.kts'), /withType<AbstractTestTask>\(\)[\s\S]*acquire\(path, maxParallelForks/)
   for (const name of ['web/playwright.config.ts', 'web/e2e/playwright.config.ts']) assert.match(read(name), /grantedSlots\(\)/)
   // Each module gets the test tasks of `artlibrary.base` through one of its plugins.

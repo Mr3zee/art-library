@@ -27,7 +27,7 @@ SCALE_FULL=1 (all sizes of the window), SCALE_SPEED (how fast the clock of the p
 
 const web = fileURLToPath(new URL('..', import.meta.url))
 const heavyRun = fileURLToPath(new URL('../../tools/heavy-run.sh', import.meta.url))
-const slots = fileURLToPath(new URL('../../tools/slots.mjs', import.meta.url))
+const slots = fileURLToPath(new URL('../../tools/slots.sh', import.meta.url))
 const results = `${web}node_modules/.scale/results.json`
 const isSoftware = Boolean(process.env['CI'])
 // Without a graphics card, a browser draws with all processors, and two tests use the time in which the other one waits.
@@ -59,22 +59,35 @@ function takeCount(name: string, otherwise: number) {
 const specsOf = (suite: Suite): Spec[] => [...(suite.specs ?? []), ...(suite.suites ?? []).flatMap(specsOf)]
 
 let running: ChildProcess | null = null
+let isPlaywright = false
 // Without this, a stop of this script leaves the browsers running without slots.
 for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) {
   process.on(signal, () => {
     // A terminal sends its signal to the child too.
     if (running && signal === 'SIGINT' && process.stdin.isTTY) return
-    // Playwright closes its browsers only for this signal.
-    if (running) running.kill('SIGINT')
+    // Playwright closes its browsers only for SIGINT.
+    if (running) running.kill(isPlaywright ? 'SIGINT' : signal)
     process.exitCode = 130
     if (!running) process.exit()
   })
+}
+
+/** Starts this script again inside a command that waits for the machine, and ends as it ends. */
+async function runInside(command: string, args: string[]): Promise<never> {
+  const child = spawn(command, [...args, '--', process.execPath, fileURLToPath(import.meta.url), ...process.argv.slice(2)], { cwd: web, stdio: 'inherit' })
+  running = child
+  const code = await new Promise<number>((resolve, reject) => {
+    child.once('error', reject)
+    child.once('close', (each) => { resolve(each ?? 1) })
+  })
+  process.exit(code)
 }
 
 /** Runs Playwright without a package manager between, because that one doesn't pass each signal on. */
 async function playwright(options: string[], env: Record<string, string>, stdio: 'inherit' | 'pipe') {
   const child = spawn(process.execPath, [`${web}node_modules/@playwright/test/cli.js`, 'test', ...options], { cwd: web, env: { ...process.env, ...env }, stdio: ['ignore', stdio, 'inherit'] })
   running = child
+  isPlaywright = true
   let output = ''
   child.stdout?.setEncoding('utf8').on('data', (text: string) => { output += text })
   const status = await new Promise<number>((resolve, reject) => {
@@ -110,15 +123,11 @@ if (mode === 'repeat') {
 }
 
 if (mode === 'all' && !process.env['CI'] && !process.env['HEAVY_RUN'] && existsSync(heavyRun)) {
-  const again = [heavyRun, '--no-docker', '--name', `browser tests ${rest.join(' ')}`.trim(), '--', process.execPath, fileURLToPath(import.meta.url), mode, ...process.argv.slice(3)]
-  process.exit(spawnSync('/bin/sh', again, { cwd: web, stdio: 'inherit' }).status ?? 1)
+  await runInside(heavyRun, ['--no-docker', '--name', `browser tests ${rest.join(' ')}`.trim()])
 }
 // The lock of the heavy runs comes first and the slots second, in each script. The other order can block two runs for ever.
 if (!process.env['TEST_SLOTS_GRANTED']) {
-  const again = [slots, 'run', '--slots', String(workers), '--min', String(Math.ceil(workers / 2)), '--name', `${mode} ${rest.join(' ')}`.trim(), '--', process.execPath, fileURLToPath(import.meta.url), mode, ...process.argv.slice(3)]
-  running = spawn(process.execPath, again, { cwd: web, stdio: 'inherit' })
-  running.once('close', (code) => { process.exit(code ?? 1) })
-  await new Promise(() => {})
+  await runInside(slots, ['run', '--slots', String(workers), '--min', String(Math.ceil(workers / 2)), '--name', `${mode} ${rest.join(' ')}`.trim()])
 }
 
 if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'

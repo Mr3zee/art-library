@@ -91,6 +91,34 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
   `pnpm test:scale:full` has the long one. `STRESS_SEEDS=1-10 STRESS_ROUNDS=10 pnpm test:quick stress --browser chromium`
   plays other seeds. `headless/README.md` describes the same test without a browser, which is faster.
 
+### The budget of test workers
+
+All worktrees on one machine share one budget of slots, see `tools/slots.sh --help`. One slot is one test browser with its helper processes, one JVM
+of Gradle tests with its Postgres container, or one process of the unit tests. A run asks for a number of slots and gets this number or fewer. When
+too few are free, it waits: the first run that asked is the first one that starts, and `tools/verify.sh` goes before all others.
+
+- The state is a SQLite file next to the lock of `tools/heavy-run.sh`, in the temporary directory of the user. Each entry has the process ID and the start
+  time of its run. Each later request removes the entries whose process is gone, so a crash or a kill gives the slots back.
+- `pnpm test:quick` asks for 6 slots, or for `SCALE_WORKERS`, and starts with a half of them. `pnpm test:repeat` asks for one, or for `--workers`.
+- Each test task of Gradle asks for its own slots when it starts: up to a quarter of the processors. A task whose result comes from the build cache
+  asks for none. `build-logic/src/main/kotlin/TestSlots.kt` does this.
+- `tools/verify.sh` takes two thirds of the budget one time, and its parts share them.
+- The default budget is two thirds of the processors, with at least 3 GB of memory for each slot. `tools/slots.sh set N` changes it for the machine.
+
+Measured with 59 room tests in Firefox (`pnpm test:merge --project=firefox --shard=1/4`) on an Apple M4 Max with 16 processors, while a few other runs
+used the machine:
+
+| Workers | Result | Time | Time of a test, compared with 4 workers (median, slowest tenth) | Load |
+|---|---|---|---|---|
+| 4 | 59 passed | 3.1 min | 1.0, 1.0 | 31 |
+| 8 | 59 passed | 1.9 min | 1.2, 1.4 | 32 |
+| 10 | 59 passed | 1.8 min | 1.4, 1.9 | 43 |
+| 12 | 59 passed | 2.1 min | 1.9, 2.9 | 37 |
+| 16 | 59 passed | 1.7 min | 1.9, 2.8 | 42 |
+| 8, with much other work | 58 passed, 1 failed at its limit | 3.5 min | 1.9, 4.9 | 89, at most 142 |
+
+More than 10 workers make each test slower and finish hardly earlier.
+
 ## User stories
 
 `web/scale` tests the room on demo data. `web/e2e` tests what only the real gateway can show: the sessions, the saved data, the covers, the policy of the
