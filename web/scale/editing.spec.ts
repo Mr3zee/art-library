@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { announced, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, rowOf, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, places, pointOf, press, pressSlip, rest, rowOf, slip, test, WINDOWS } from './room.ts'
 
 async function expectSound(page: Page) {
   await expectStill(page)
@@ -34,7 +34,7 @@ test('a read is written, stamped, changed, crossed out, and taken back', async (
   await book.getByRole('button', { name: 'Cross out' }).click()
   await expect(slip(page)).toContainText('The line is erased.')
   await expect(lines).toHaveCount(before)
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await pressSlip(page, 'Take it back')
   await expect(lines).toHaveCount(before + 1)
   await expect(slip(page)).toHaveCount(0)
   await expectSound(page)
@@ -83,7 +83,7 @@ test('the line "Not finished" is written, changed, crossed out, and taken back',
   await book.getByRole('button', { name: 'Cross out' }).click()
   await expect(slip(page)).toContainText('The line is erased.')
   await expect(line).toHaveCount(0)
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await pressSlip(page, 'Take it back')
   await expect(line).toHaveCount(1)
   await expectSound(page)
 })

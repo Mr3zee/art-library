@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { within } from '../scripts/limits.ts'
-import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, slowFrames, someBook, test, wheel } from './room.ts'
+import { labelOf, lift, objectOf, open, openBook, pointOf, press, pressSlip, rest, slip, slowFrames, someBook, test, wheel } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** A small library, and one with 2,000 books. */
@@ -198,7 +198,7 @@ for (const books of LIBRARIES) {
         await book.getByRole('button', { name: 'Cross out' }).click()
         // The slip stays for 8 seconds only.
         await expect(slip(page)).toHaveAttribute('data-still', 'true')
-        await slip(page).getByRole('button', { name: 'Take it back' }).click()
+        await pressSlip(page, 'Take it back')
       })
       await expectSolid(page, `the book closes with a form ${at}`, async () => {
         await book.getByRole('button', { name: 'Write a line' }).click()

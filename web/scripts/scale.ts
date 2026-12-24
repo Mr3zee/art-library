@@ -91,6 +91,12 @@ if (mode === 'all' && !process.env['CI'] && !process.env['HEAVY_RUN'] && existsS
 }
 
 if (mode === 'merge') process.env['SCALE_TIER'] = 'merge'
+/**
+ * How many of 112 tests each part of the CI has, in the order of the tests. With these numbers, the parts take about the same time: a test needs from
+ * 1 second to 4 minutes there. When one part takes much longer than the others, move some tests to its neighbor.
+ */
+const CI_PARTS = [18, 17, 21, 18, 11, 27]
+if (process.env['CI'] && options.some((each) => each.startsWith('--shard') && each.endsWith(`/${String(CI_PARTS.length)}`))) process.env['PWTEST_SHARD_WEIGHTS'] ??= CI_PARTS.join(':')
 // Without a graphics card, a frame needs more time than on the screen, so more frames would only make the tests slower.
 process.env['SCALE_SPEED'] ??= process.env['CI'] || mode === 'all' ? '1' : '4'
 

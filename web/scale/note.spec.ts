@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { announced, expectStill, findProblems, item, NIGHTLY, open, openBook, rest, slip, test } from './room.ts'
+import { announced, expectStill, findProblems, item, NIGHTLY, open, openBook, pressSlip, rest, slip, test } from './room.ts'
 
 const blank = (book: Locator) => book.getByRole('button', { name: 'Private note', exact: true })
 const written = (book: Locator) => book.getByRole('button', { name: 'Open the private note. Only you see it.' })
@@ -82,14 +82,14 @@ for (const [place, title] of [['shelf', 'Neuromancer'], ['cart', 'The Road']] as
     await book.getByRole('button', { name: 'Cross out' }).click()
     await expect(slip(page)).toContainText('The private note is erased.')
     await expect(blank(book)).toBeVisible()
-    await slip(page).getByRole('button', { name: 'Take it back' }).click()
+    await pressSlip(page, 'Take it back')
     await expect(written(book)).toBeVisible()
     // An empty text erases the note too.
     await written(book).click()
     await field(book).fill('')
     await page.keyboard.press('Escape')
     await expect(slip(page)).toContainText('The private note is erased.')
-    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
+    await pressSlip(page, 'Remove it now')
     await expect(blank(book)).toBeVisible()
     await expectStill(page)
     expect(await findProblems(page)).toEqual([])
@@ -183,7 +183,7 @@ test('the note, the line of the card, and the ink pad never cover each other', a
     await written(book).click()
     await book.getByRole('button', { name: 'Cross out' }).click()
     await atRest(page, 'in')
-    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
+    await pressSlip(page, 'Remove it now')
     await expect(slip(page)).toHaveCount(0)
     await book.focus()
     await page.keyboard.press('Escape')

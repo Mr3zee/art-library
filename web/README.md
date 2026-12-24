@@ -62,8 +62,11 @@ The browser tests:
 - The CI runs no test about the look of the room, because no person sees the picture of the lowest quality (P-122). `scale/notInCi.ts` has the list
   with the reasons. A new test that reads pixels, colors, or shadows, or that counts the frames or the draw calls of a level of quality, belongs there.
 - `tools/ci-like.sh` runs the tests as the CI does, in a Linux container with two processors.
-- The CI job `room` has six runners, and each one runs a sixth of the tests: `pnpm test:scale --project=chromium --shard=1/6`.
-  For more tests, add a number to `matrix.part` in `.github/workflows/ci.yml` and change the 6 of `--shard`.
+- The CI job `room` has six runners, and each one runs one part of the tests: `pnpm test:scale --project=chromium --shard=1/6`. `CI_PARTS` in
+  `scripts/scale.ts` has the number of tests in each part. For another part, add a number there and to `matrix.part` in
+  `.github/workflows/ci.yml`, and change the 6 of `--shard`.
+- The runners are not equally fast: in the first two runs, one frame took from 133 to 307 ms, and the same test took up to 2.3 times as long on another
+  runner. A part takes about 9 minutes on the fastest runner and 17 on the slowest one.
 - Without a graphics card, the frames of a collision check have all motions and no pixels, because the check reads the places
   only.
 - `pnpm test:scale` waits until no other heavy run uses the machine, see `tools/heavy-run.sh`.

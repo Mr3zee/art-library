@@ -36,7 +36,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The slip goes away (P-117). Its time runs out before a slow computer has drawn enough frames for a click or for a measurement.',
-    tests: ['the slip puts a new book back into the drawer', 'the user has 8 seconds for the slip'],
+    tests: ['the slip puts a new book back into the drawer', 'the slip goes away before the desk comes, and its time', 'the user has 8 seconds for the slip'],
   },
 ]
 

@@ -3,7 +3,7 @@ import { expect, type Page } from '@playwright/test'
 import { LIST_FRAMES, within } from '../scripts/limits.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFaster } from './measure.ts'
-import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, pressSlip, rest, slip, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -623,7 +623,7 @@ test('one slip takes the whole list back into the drawer', async ({ page }) => {
   await card(page).getByRole('textbox').fill(Array.from({ length: 24 }, (_, index) => isbnOf(index)).join('\n'))
   await word(page, CART).click()
   await expect(slip(page)).toContainText('On the wishlist cart: 24 new books.', { timeout: within(60_000, LIST_FRAMES) })
-  await slip(page).getByRole('button', { name: 'Take the list back' }).click()
+  await pressSlip(page, 'Take the list back')
   await expect(announced(page)).toHaveText('The books are back in the drawer.')
   await rest(page)
   expect(await page.evaluate(() => [...window.room.boards.keys()].sort())).toEqual(before)

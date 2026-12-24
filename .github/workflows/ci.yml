@@ -229,7 +229,7 @@ jobs:
           [ "$RESULT" = success ]
 
   # The browser tests of the room. A runner has no graphics card, so Chromium draws with the processors, and each page needs
-  # about 20 seconds to start. Each runner has a sixth of the tests.
+  # 20 to 50 seconds to start. Each runner has one of six parts that take about the same time, see `CI_PARTS` in web/scripts/scale.ts.
   room:
     needs: dependencies
     runs-on: ubuntu-latest
