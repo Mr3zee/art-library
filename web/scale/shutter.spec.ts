@@ -122,6 +122,23 @@ const setFirstPaint = (page: Page, milliseconds: number) =>
     Object.defineProperty(performance, 'getEntriesByName', { value: () => [{ startTime: performance.now() - time }] })
   }, milliseconds)
 
+const HOLD_MS = 3000
+
+/** The shutter stays closed until `releaseLibrary`: a slow machine can need more time for the room than a fixed hold has. */
+async function openWithHold(page: Page, query: string) {
+  await page.addInitScript((hold) => {
+    const wait = window.setTimeout.bind(window)
+    window.setTimeout = ((handler: () => void, time?: number) => {
+      if (time !== hold) return wait(handler, time)
+      window.releaseLibrary = handler
+      return 0
+    }) as typeof window.setTimeout
+  }, HOLD_MS)
+  await page.goto(`/?hold=${String(HOLD_MS)}${query}`)
+}
+
+const releaseLibrary = (page: Page) => page.evaluate(() => { window.releaseLibrary?.() })
+
 test.beforeEach(async ({ page }) => {
   // The room must not need another server.
   await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => route.abort())
@@ -240,16 +257,7 @@ test('the sign of progress follows the real load and never goes backward', async
     await isReleased
     await route.continue()
   })
-  // The test ends the hold of the library itself, because a slow machine can need more time for the room.
-  await page.addInitScript((hold) => {
-    const wait = window.setTimeout.bind(window)
-    window.setTimeout = ((handler: () => void, time?: number) => {
-      if (time !== hold) return wait(handler, time)
-      window.releaseLibrary = handler
-      return 0
-    }) as typeof window.setTimeout
-  }, 3000)
-  await page.goto('/?hold=3000')
+  await openWithHold(page, '')
   await expect.poll(() => share(page)).toBe(0.1)
   // Without an event, nothing moves.
   await page.waitForTimeout(1500)
@@ -258,7 +266,7 @@ test('the sign of progress follows the real load and never goes backward', async
   // The library is held, so everything else is there before it.
   await expect.poll(() => share(page)).toBe(0.85)
   expect(await phase(page)).toBe('load')
-  await page.evaluate(() => { window.releaseLibrary?.() })
+  await releaseLibrary(page)
   await rest(page)
   const { progress } = await log(page)
   expect(progress.length).toBeGreaterThan(3)
@@ -287,7 +295,7 @@ test('a fast load has the same whole lift in less time', { tag: ALONE }, async (
 })
 
 test('the room gets no input and says nothing while the shutter is closed', async ({ page }) => {
-  await page.goto('/?hold=6000&signedOut=1')
+  await openWithHold(page, '&signedOut=1')
   await page.waitForFunction(() => 'room' in window && window.room.frames > 3)
   await expect(page.locator('.world')).toHaveAttribute('inert')
   for (const key of ['Tab', 'Enter', 'PageDown', 'a']) await page.keyboard.press(key)
@@ -295,6 +303,7 @@ test('the room gets no input and says nothing while the shutter is closed', asyn
   await page.mouse.wheel(0, 500)
   expect(await page.evaluate(() => document.elementFromPoint(575, 330)?.closest('#first')?.id)).toBe('first')
   expect(await phase(page)).toBe('load')
+  await releaseLibrary(page)
   await rest(page)
   const { status, announcedEarly, focusEarly } = await log(page)
   expect(status).toEqual(['The library is opening.'])
@@ -307,10 +316,11 @@ test('the room gets no input and says nothing while the shutter is closed', asyn
 })
 
 test('the keys don’t move the shelves behind the shutter', async ({ page }) => {
-  await page.goto('/?books=2000&hold=4000')
+  await openWithHold(page, '&books=2000')
   await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
   await page.keyboard.press('PageDown')
   expect(await phase(page)).toBe('load')
+  await releaseLibrary(page)
   await rest(page)
   expect(await page.evaluate(() => window.room.scroll.bookcase)).toBe(0)
   await page.keyboard.press('PageDown')
