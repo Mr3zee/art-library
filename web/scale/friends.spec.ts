@@ -925,7 +925,11 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
         if (!paper || element.classList.contains('book-tab')) return []
         // A long list scrolls. Nothing else is cut.
         const box = element.closest<HTMLElement>('.friend-says, .stubs')
-        const [own, edge] = [element.getBoundingClientRect(), paper.getBoundingClientRect()]
+        // The words can be wider than their element.
+        const words = document.createRange()
+        words.selectNodeContents(element)
+        const [own, edge] = [words.getBoundingClientRect(), paper.getBoundingClientRect()]
+        if (own.width === 0) return []
         const isCut = box !== null && box.scrollHeight > box.clientHeight + 2 && !box.classList.contains('stubs')
         return own.left < edge.left - 1 || own.right > edge.right + 1 || own.bottom > edge.bottom + 1 || isCut ? [element.textContent || element.tagName] : []
       }))
