@@ -73,6 +73,8 @@ export async function goHome(page: Page) {
 export async function refused(page: Page) {
   const reason = page.getByRole('group', { name: 'Note on the door' }).getByRole('alert')
   await expect(reason).toBeAttached({ timeout: 30_000 })
+  // The first door waits for its shaders, and the room is at rest in this time.
+  await expect.poll(() => doorAt(page), { timeout: 30_000 }).toBe(0)
   await rest(page)
   return reason.innerText()
 }

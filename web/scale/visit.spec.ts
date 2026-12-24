@@ -160,10 +160,9 @@ test('the door stays shut and has the reason when a visit isn\'t possible', asyn
   for (const { friend, text, canTryAgain } of REFUSALS) {
     await goTo(page, friend)
     const note = page.getByRole('group', { name: 'Note on the door' })
-    await expect(note.getByRole('alert')).toContainText(text, { timeout: 30_000 })
-    await rest(page)
-    expect(await doorAt(page), friend).toBe(0)
-    reasons.add(await note.getByRole('alert').innerText())
+    const reason = await refused(page)
+    expect(reason).toContain(text)
+    reasons.add(reason)
     await expect(note.getByRole('button', { name: 'Knock again' })).toHaveCount(Number(canTryAgain))
     await expect(note.getByRole('button').first(), friend).toBeFocused()
     expect(await findPaleWords(page, friend)).toEqual([])
