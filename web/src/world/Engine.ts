@@ -611,7 +611,7 @@ export class Engine {
 
   /** Nothing moves, and the picture has its last quality. */
   get isSettled(): boolean {
-    return !this.motor.isMoving && !this.hasWaitingChange && !this.watcher?.isPending()
+    return !this.motor.isMoving && !this.hasWaitingChange && !this.field.isWithoutTexts && !this.watcher?.isPending()
   }
 
   /** @param onPrepared gets the part of the shaders that are ready, from 0 to 1 */

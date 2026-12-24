@@ -63,6 +63,9 @@ interface NewBook {
   since: number
 }
 
+/** While nobody sees the room, the texts take their part of a motion of this length, and then the page has a pause. */
+const PART_SECONDS = 0.1
+
 /**
  * All books of the room and their motions. Only the books near the view have an actor. The books move without React. A
  * book that changes its place goes there, and a scroll or a new size of the window moves no book.
@@ -102,6 +105,8 @@ export class BookField {
   private isPaintLater = false
   /** The first texts are there before their books are visible. */
   private isTextMissing = true
+  private isInParts = false
+  private isDisposed = false
   private hoveredId: string | null = null
   private focusedId: string | null = null
   private heldId: string | null = null
@@ -939,13 +944,33 @@ export class BookField {
     this.atlas.request(visible, hidden)
     if (this.isTextMissing) {
       this.isTextMissing = false
-      this.atlas.paint(Infinity)
+      if (this.motor.isHurried) void this.paintInParts()
+      else this.atlas.paint(Infinity)
     }
-    if (this.atlas.hasWork) {
+    if (this.atlas.hasWork && !this.isInParts) {
       this.isPaintLater = true
       this.motor.start(this.paint)
     }
     this.showTexts()
+  }
+
+  /** Nobody sees the room yet, so the first texts come in parts, and the page stays alive between them. The shutter waits for the last one. */
+  private async paintInParts() {
+    if (this.isInParts) return
+    this.isInParts = true
+    while (this.atlas.hasWork && !this.isDisposed) {
+      this.atlas.paint(PART_SECONDS)
+      await new Promise((resolve) => setTimeout(resolve))
+    }
+    this.isInParts = false
+    if (this.isDisposed) return
+    this.showTexts()
+    this.motor.redraw()
+  }
+
+  /** The first texts aren't complete. */
+  get isWithoutTexts(): boolean {
+    return this.isInParts
   }
 
   /** The books that a travel of the shelves brings next. */
@@ -1586,6 +1611,7 @@ export class BookField {
   }
 
   dispose() {
+    this.isDisposed = true
     for (const timer of this.givenTimers.values()) clearTimeout(timer)
     for (const motion of [this.step, this.paint, this.paintCovers]) this.motor.stop(motion)
     this.instances.dispose()
