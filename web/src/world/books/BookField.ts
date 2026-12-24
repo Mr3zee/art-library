@@ -667,14 +667,14 @@ export class BookField {
     return this.giving.size > 0
   }
 
-  /** Books or the hand are in this part of the room, or they come there. */
-  isInUse(part: Region): boolean {
+  /** Books or the hand are in this part of the room, or they come there. @param isHandAnywhere a book in the hand can come there at any time */
+  isInUse(part: Region, isHandAnywhere = true): boolean {
     // The books behind the duster stay in front of their places until it is home.
     const isBehind = this.isBehindDuster
     return [...this.actors.values()].some((actor) => {
       if ((actor.mode !== 'hand' && actor.mode !== 'flight') || actor.isBehindLanes) return false
       // The hand can go anywhere before the duster is past it.
-      if (actor.mode === 'hand') return true
+      if (actor.mode === 'hand') return isHandAnywhere || isMeeting(this.regionOf(actor.pose, actor), part)
       const region = this.regionOf(actor.pose, actor, isBehind && actor.isRiding ? actor.pose : actor.end)
       return isMeeting(region, part)
     })

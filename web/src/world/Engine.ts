@@ -257,7 +257,7 @@ export class Engine {
       this.objects.crate.showTrap()
     }
     this.objects.crate.isGapAtRest = () => this.field.isGapOpen
-    this.objects.crate.canTurn = () => !this.field.isInUse(this.objects.crate.tagRegion)
+    this.objects.crate.canTurn = () => !this.field.isInUse(this.objects.crate.tagRegion, false)
     const hook = room.duster
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
     duster.isBusy = () => this.field.isBehindDuster

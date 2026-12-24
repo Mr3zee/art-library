@@ -112,6 +112,8 @@ export class CrateObject implements Body {
   private refusalTimer: ReturnType<typeof setTimeout> | undefined
   private status = { count: 0, isFull: false, falling: 0 }
   private isRefused = false
+  /** The boards hung down, and they aren't back yet. */
+  private wasOpen = false
   private ringGoal = 0
   private isReady = false
   /** No book passes in front of the tag. */
@@ -378,9 +380,14 @@ export class CrateObject implements Body {
 
   /** The boards follow the books, see `BookField.trap`. */
   showTrap() {
-    const { isShut } = this.trap
+    const { isShut, boards } = this.trap
+    if (boards.some(({ angle }) => angle > 0)) this.wasOpen = true
+    else if (isShut && this.wasOpen) {
+      this.wasOpen = false
+      playSound('crate', { weight: 0 })
+    }
     this.closed.visible = isShut
-    this.trap.boards.forEach(({ depth, angle }, index) => {
+    boards.forEach(({ depth, angle }, index) => {
       const board = this.boards[index]
       if (!board) return
       board.visible = !isShut
@@ -521,6 +528,7 @@ function describeCrate(body: CrateObject | null, { engine }: RoomState, crate: C
   const { books, gap } = crate
   const isFull = body !== null && isCrateFull(books.map(({ book }) => book), body.space)
   const pull = () => {
+    if (books.length === 0) body?.touch(1)
     crate.pull()
     body?.restRing()
   }

@@ -200,8 +200,8 @@ test('a full crate refuses a book, and the book goes back to its shelf', async (
   await expectSolid(page, 'the crate refuses', async () => {
     await lift(page, book)
     await page.mouse.move(x, y, { steps: 10 })
-    await page.mouse.up()
     await expect.poll(async () => (await stateOf(page)).tag).toBe('No space for this book')
+    await page.mouse.up()
   })
   await expect(announced(page)).toHaveText('The crate has no space for this book. Empty the crate, or take a book out of it.')
   expect(await crated(page)).toEqual(before)
