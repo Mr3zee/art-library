@@ -3,7 +3,7 @@ import { expectFaster } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
-import { ALONE, NIGHTLY, open, press, rest, test } from './room.ts'
+import { ALONE, NIGHTLY, open, press, rest, someBook, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
 /**
@@ -175,6 +175,31 @@ test.describe('on the stand-in for an average computer', () => {
     await open(page)
     const { block } = await page.evaluate(() => (Reflect.get(window, 'loadRecording') as () => LoadRecording)())
     expectFaster('the longest stop of the page behind the shutter', block, 900)
+  })
+
+  test('the first book comes out without a stop, also with scripts that are 6 times slower', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
+    await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 })
+    await open(page)
+    const { x, y } = await someBook(page)
+    await page.mouse.move(x, y)
+    await rest(page)
+    // Only the page itself measures: a question from the test in the motion takes time from the frames.
+    const longest = page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let longest = 0
+          new PerformanceObserver((list) => {
+            for (const { duration } of list.getEntries()) longest = Math.max(longest, duration)
+          }).observe({ type: 'long-animation-frame' })
+          const check = () => {
+            if (document.querySelector('.page[data-ready="true"]')) setTimeout(() => { resolve(longest) }, 500)
+            else requestAnimationFrame(check)
+          }
+          check()
+        }),
+    )
+    await page.mouse.click(x, y)
+    expectFaster('the longest frame while the first book comes out, with slow scripts', await longest, 100)
   })
 
   test('scripts that are 4 times slower keep the motions smooth', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {

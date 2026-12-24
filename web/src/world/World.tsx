@@ -477,8 +477,8 @@ export default function World() {
   const deskPlan = planDesk(framing, tokens)
   // The page is the most work of React in the room. The book starts to move without it, and React builds the page in parts between the frames. It
   // is there before the cover opens.
-  const pageId = shown?.itemId ?? null
-  const isPageThere = useDeferredValue(pageId) === pageId
+  const pageId = shown && (isAfterStart || !hasScene || prefersReducedMotion()) ? shown.itemId : null
+  const isPageThere = useDeferredValue(pageId) === pageId && pageId !== null
   const spreadFor = (book: BookView | null) => (book && hasScene ? spreadOf(book, screen.width, screen.height) : null)
   const spread = spreadFor(shown)
   const owner = isFriendRoom ? { name: nameOf(visit.visit), address: visit.visit.address ?? '', status: loadedText(visit.visit) } : null
@@ -534,7 +534,7 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {shownView && shown && isPageThere && (isAfterStart || !hasScene || prefersReducedMotion()) && (
+      {shownView && shown && isPageThere && (
         <Page
           key={shown.itemId}
           ref={page}

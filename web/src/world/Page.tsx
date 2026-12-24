@@ -79,6 +79,8 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const note = useRef<NoteHandle>(null)
   const hasScene = spread !== null
   const isPainted = useRef(false)
+  /** The title page comes one frame after the card: the first layout of both is too much for one frame of a slow computer. */
+  const [isWhole, setIsWhole] = useState(() => !hasScene || !engine?.pulled.isShut)
   const isNight = useNight(engine)
   const [isChoosing, setIsChoosing] = useState(false)
   const [isStamping, setIsStamping] = useState(false)
@@ -144,11 +146,20 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const latestPaint = useRef(paint)
   useLayoutEffect(() => {
     latestPaint.current = paint
-    if (hasScene && !isPainted.current && !engine?.pulled.isShut) paint()
+    if (hasScene && isWhole && !isPainted.current && !engine?.pulled.isShut) paint()
   })
   useEffect(() => {
+    if (isWhole) return
+    const request = requestAnimationFrame(() => {
+      setIsWhole(true)
+    })
+    return () => {
+      cancelAnimationFrame(request)
+    }
+  }, [isWhole])
+  useEffect(() => {
     const { current } = ink
-    if (!hasScene || !current) return
+    if (!hasScene || !isWhole || !current) return
     let timer: ReturnType<typeof setTimeout> | undefined
     const repaint = ({ type }: { type?: string } = {}) => {
       clearTimeout(timer)
@@ -169,7 +180,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       observer.disconnect()
       for (const name of ['input', 'scroll', 'animationstart', 'animationend', 'transitionend']) current.removeEventListener(name, repaint, true)
     }
-  }, [engine, scale, spreadX, spreadY, pixelRatio, hasScene, isCovered, isNight])
+  }, [engine, scale, spreadX, spreadY, pixelRatio, hasScene, isWhole, isCovered, isNight])
 
   useEffect(() => {
     engine?.stamp.listen(setIsStampBusy)
@@ -294,7 +305,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
           <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
             <span>Art Library</span>
           </div>
-          <div className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(noteSheets(pages).open) } : {}) }}>
+          <div className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(noteSheets(pages).open) } : {}), ...(isWhole ? {} : { display: 'none' }) }}>
             <header>
               <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
               <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
