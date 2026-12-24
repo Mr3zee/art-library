@@ -997,6 +997,240 @@ class OpenBookViewModelTest {
         }
     }
 
+    // An undo while a form is open.
+
+    private val Room.slip get() = undo.state.value.slip
+
+    /** The user removed the text, started a new form, and wrote nothing in it. */
+    @Test
+    fun anUndoClosesAnUntouchedForm() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeNotes("Old note")
+        room.model.saveNotes()
+        room.model.removeNotes()
+        room.model.openNotes()
+        assertEquals("", room.state.notesDraft?.text)
+        room.undo.undo()
+        assertNull(room.state.notesDraft)
+        assertEquals("Old note", room.state.privateNotes)
+
+        room.writeOpinion(20, "Old review")
+        room.model.saveEntry()
+        room.model.removeOpinion()
+        room.model.writeOpinion()
+        // The form of the note is about another text.
+        room.model.openNotes()
+        room.undo.undo()
+        assertNull(room.entry)
+        assertEquals("Old note", room.state.notesDraft?.text)
+        assertEquals(Opinion(20, "Old review"), room.state.book?.opinion)
+        room.model.cancelNotes()
+
+        room.write("2020", 36, "Old read")
+        room.model.saveEntry()
+        val reads = saved(id).reads
+        room.model.removeEntry(reads.single().id)
+        room.model.writeEntry("24 December 2026")
+        room.undo.undo()
+        assertNull(room.entry)
+        assertEquals(reads, room.state.book?.reads)
+        // A line of a read that the user wrote stays, and it replaces nothing.
+        room.model.removeEntry(reads.single().id)
+        room.write("2021", review = "New read")
+        room.undo.undo()
+        assertEquals("New read", room.entry?.review)
+        room.model.saveEntry()
+        assertNull(room.slip)
+        assertEquals(setOf("Old read", "New read"), saved(id).reads.map { it.review }.toSet())
+    }
+
+    @Test
+    fun aSaveAfterAnUndoKeepsBothNotes() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeNotes("Old note")
+        room.model.saveNotes()
+        assertNull(room.slip)
+        room.model.removeNotes()
+        room.writeNotes("x")
+        room.undo.undo()
+        assertEquals("x" to "Old note", room.state.notesDraft?.text to room.state.privateNotes)
+
+        repeat(2) {
+            room.model.saveNotes()
+            // The server has the new text at once.
+            assertEquals("x", saved(id).privateNotes)
+            assertNull(room.state.notesDraft)
+            assertEquals(RemovedKind.NOTES to Messages.REPLACED_NOTES, room.slip?.let { it.removed to it.text })
+            room.undo.undo()
+            assertEquals("Old note", saved(id).privateNotes)
+            assertEquals("x" to "Old note", room.state.notesDraft?.text to room.state.privateNotes)
+            assertNull(room.slip)
+        }
+
+        // A form with text of the user stays as it is.
+        room.model.saveNotes()
+        room.writeNotes("x and more")
+        room.undo.undo()
+        assertEquals("x and more", room.state.notesDraft?.text)
+        assertEquals("Old note", saved(id).privateNotes)
+
+        // The next change ends the time to undo, so an undo never replaces a newer text.
+        room.model.saveNotes()
+        assertNotNull(room.slip)
+        room.writeNotes("Newest")
+        room.model.saveNotes()
+        assertNull(room.slip)
+        room.undo.undo()
+        assertEquals("Newest", saved(id).privateNotes)
+    }
+
+    @Test
+    fun aSaveAfterAnUndoKeepsBothOpinions() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.writeOpinion(20, "Old review")
+        room.model.saveEntry()
+        room.model.removeOpinion()
+        room.writeOpinion(null, "x")
+        room.undo.undo()
+        assertEquals("x" to Opinion(20, "Old review"), room.entry?.review to room.state.book?.opinion)
+        room.model.saveEntry()
+        assertEquals(Opinion(review = "x"), saved(id).opinion)
+        assertEquals(RemovedKind.OPINION to Messages.REPLACED_READ, room.slip?.let { it.removed to it.text })
+        room.undo.undo()
+        assertEquals(Opinion(20, "Old review"), saved(id).opinion)
+        assertEquals(true to "x", room.entry?.let { it.isOpinion to it.review })
+        // An empty form removes the opinion, and that has an undo too.
+        room.model.typeReview("")
+        room.model.saveEntry()
+        room.undo.undo()
+        assertEquals(Opinion(20, "Old review"), room.state.book?.opinion)
+    }
+
+    /** The form shows an older text, so the user doesn't know what the save replaces. */
+    @Test
+    fun aSaveOverATextOfAnotherDeviceHasAnUndo() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val read = saved(id).reads[0]
+        room.model.editEntry(read.id)
+        room.model.typeReview("Mine")
+        val theirs = ReadRequest("2001", 12, "Theirs")
+        server.library.updateRead(read.id, theirs)
+        room.store.refresh()
+        assertEquals("Mine", room.entry?.review)
+        room.model.saveEntry()
+        assertEquals("Mine", saved(id).reads.first { it.id == read.id }.review)
+        assertEquals(RemovedKind.READ to Messages.REPLACED_READ, room.slip?.let { it.removed to it.text })
+        room.undo.undo()
+        assertEquals(theirs, saved(id).reads.first { it.id == read.id }.toRequest())
+        assertEquals(read.id to "Mine", room.entry?.let { it.readId to it.review })
+
+        // The form showed this text, so its save needs no undo.
+        room.model.cancelEntry()
+        room.model.editEntry(read.id)
+        room.model.typeReview("Mine again")
+        room.model.saveEntry()
+        assertNull(room.slip)
+    }
+
+    @Test
+    fun aFailedUndoOfASaveCanStartAgain() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        room.model.openNotes()
+        room.model.typeNotes("Mine")
+        server.library.setPrivateNotes(id, PrivateNotesRequest("Theirs"))
+        room.store.refresh()
+        room.model.saveNotes()
+        api.reject("setPrivateNotes", noConnection)
+        room.undo.undo()
+        assertNotNull(room.undo.state.value.problem)
+        assertEquals("Mine", saved(id).privateNotes)
+        assertNull(room.state.notesDraft)
+        assertNotNull(room.slip)
+        room.undo.undo()
+        assertEquals("Theirs", saved(id).privateNotes)
+        assertEquals("Mine", room.state.notesDraft?.text)
+        assertNull(room.slip)
+    }
+
+    /** The server has the new text, but its answer is lost. The next load finds it. */
+    @Test
+    fun aLateResultOfASaveHasItsUndoToo() = runTest {
+        val id = itemWith(BuiltInStatus.UNREAD)
+        val room = open(id)
+        for (isNote in listOf(true, false)) {
+            room.model.openNotes()
+            room.model.typeNotes("Mine")
+            room.writeOpinion(null, "Mine")
+            if (isNote) server.library.setPrivateNotes(id, PrivateNotesRequest("Theirs")) else server.library.setOpinion(id, OpinionRequest(8, "Theirs"))
+            room.store.refresh()
+            api.lose(if (isNote) "setPrivateNotes" else "setOpinion")
+            api.reject("getLibrary", noConnection)
+            if (isNote) room.model.saveNotes() else room.model.saveEntry()
+            assertEquals(ProblemKind.UNCONFIRMED, room.state.problem?.kind)
+            assertNull(room.slip)
+            room.store.refresh()
+            assertNotNull(room.slip)
+            room.undo.undo()
+            assertEquals("Theirs", saved(id).let { if (isNote) it.privateNotes else it.opinion?.review })
+            assertEquals("Mine", if (isNote) room.state.notesDraft?.text else room.entry?.review)
+        }
+    }
+
+    /** After an unknown result, the user goes back to the first text. The server can have the other one. */
+    @Test
+    fun theFirstTextIsSentAgainAfterAnUnknownResult() = runTest {
+        val id = readItem()
+        val room = open(id)
+        val read = saved(id).reads[0]
+        server.library.setOpinion(id, OpinionRequest(20, "First"))
+        server.library.setPrivateNotes(id, PrivateNotesRequest("First"))
+        server.library.updateRead(read.id, ReadRequest("2001", 20, "First"))
+        room.store.refresh()
+        fun lose(name: String) {
+            api.lose(name)
+            api.reject("getLibrary", noConnection)
+        }
+        room.writeNotes("Second")
+        lose("setPrivateNotes")
+        room.model.saveNotes()
+        assertEquals("Second", saved(id).privateNotes)
+        room.model.typeNotes("First")
+        room.model.saveNotes()
+        assertEquals("First", saved(id).privateNotes)
+        assertNull(room.state.notesDraft)
+
+        for (open in listOf(room.model::writeOpinion, { room.model.editEntry(read.id) })) {
+            suspend fun review() = saved(id).let { if (room.entry?.isOpinion != false) it.opinion?.review else it.reads.first { each -> each.id == read.id }.review }
+            open()
+            room.model.typeReview("Second")
+            lose(if (room.entry!!.isOpinion) "setOpinion" else "updateRead")
+            room.model.saveEntry()
+            assertEquals("Second", review())
+            room.model.typeReview("First")
+            room.model.saveEntry()
+            assertNull(room.entry)
+        }
+        assertEquals("First", saved(id).opinion?.review)
+        assertEquals("First", saved(id).reads.first { it.id == read.id }.review)
+
+        // The same for an empty text.
+        val other = itemWith(BuiltInStatus.UNREAD)
+        room.model.pullOut(other)
+        room.writeNotes("Second")
+        lose("setPrivateNotes")
+        room.model.saveNotes()
+        room.model.typeNotes("")
+        room.model.saveNotes()
+        assertNull(room.state.problem)
+        assertNull(room.state.notesDraft)
+        assertNull(saved(other).privateNotes)
+    }
+
     @Test
     fun aBookOnTheCartHasOnlyAFormat() = runTest {
         val id = server.library.getLibrary().cart[0]

@@ -1,4 +1,4 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
 import type { DeskProbe } from '../src/world/deskHook.ts'
 import { announced, expectStill, labelOf, lift, NIGHTLY, objectOf, open, openBook, press, rest, slip, someBook, test, WINDOWS } from './room.ts'
 
@@ -496,6 +496,57 @@ test('nothing of a reader stays in the room after the end of the session', async
   await page.keyboard.press('Escape')
   await rest(page)
   await expect(label).toHaveCount(0)
+})
+
+test('no private note stays in the room for another reader', async ({ page }) => {
+  await open(page, 0)
+  const [saved, unsaved] = ['A saved secret', 'Half a secret']
+  /** All texts of the page, also the hidden ones and the ones in fields. */
+  const secrets = () =>
+    page.evaluate((texts) => {
+      const all = [document.documentElement.outerHTML, ...[...document.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input, textarea')].map(({ value }) => value)].join('\n')
+      return texts.filter((text) => all.includes(text))
+    }, [saved, unsaved])
+  const words = (book: Locator) => book.getByRole('button', { name: 'Private note', exact: true })
+  const book = await openBook(page, 'Neuromancer')
+  await words(book).click()
+  await page.keyboard.type(saved)
+  await page.keyboard.press('Control+Enter')
+  await expect(book.getByRole('button', { name: /^Change the private note/ })).toBeEnabled()
+  await page.keyboard.press('Escape')
+  await expect(book).toHaveCount(0)
+  await rest(page)
+  await words(await openBook(page, 'The Hobbit')).click()
+  await page.keyboard.type(unsaved)
+  expect(await secrets()).toEqual([unsaved])
+  expect(await page.evaluate(() => window.room.hasPagePicture)).toBe(true)
+  await endSession(page)
+  await isClosed(page)
+  await rest(page)
+  expect(await secrets()).toEqual([])
+  expect(await page.evaluate(() => window.room.hasPagePicture)).toBe(false)
+
+  await behind(page).click()
+  await rest(page)
+  await line(page, 'User name').fill('ann')
+  await line(page, 'Your name').fill('Ann Other')
+  await line(page, 'Password').fill('a long new password')
+  await page.keyboard.press('Enter')
+  await expect.poll(() => page.evaluate(() => !window.desk.isAway && !window.desk.isMoving)).toBe(true)
+  await rest(page)
+  expect(await secrets()).toEqual([])
+
+  // The first reader gets the saved note again, but not the draft: another reader was here.
+  await endSession(page)
+  await isClosed(page)
+  await rest(page)
+  await handIn(page, 'reader', PASSWORD)
+  await openLibrary(page)
+  await expect(words(await openBook(page, 'The Hobbit'))).toBeVisible()
+  expect(await secrets()).toEqual([])
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await expect((await openBook(page, 'Neuromancer')).locator('[data-read="note"] p')).toHaveText(saved)
 })
 
 test('the card of the catalog goes into its drawer before the desk comes, and at the end of a session', async ({ page }) => {

@@ -27,6 +27,8 @@ internal data class ReadKey(val itemId: String, val readId: String?, val removed
  * @property startDate the date that the app wrote in a new line, or `null`. Blank for a new opinion.
  * @property showsDateProblem the user left the date field or tried to save
  * @property attempt the last try to save a new line when its result is unknown
+ * @property start the saved values at the start of the change, or `null` for a new line
+ * @property replaced the saved values that a try to save replaced, or can have replaced, and that this form never showed
  */
 internal data class ReadInput(
     val date: String = "",
@@ -35,14 +37,17 @@ internal data class ReadInput(
     val review: String = "",
     val showsDateProblem: Boolean = false,
     val attempt: Attempt<ReadRequest>? = null,
+    val start: ReadRequest? = null,
+    val replaced: ReadRequest? = null,
 ) {
     constructor(read: BookRead) : this(
         date = read.partialDate?.toWords() ?: read.date.orEmpty(),
         rating = read.rating,
         review = read.review.orEmpty(),
+        start = read.toRequest(),
     )
 
-    constructor(opinion: Opinion) : this(rating = opinion.rating, review = opinion.review.orEmpty())
+    constructor(opinion: Opinion) : this(rating = opinion.rating, review = opinion.review.orEmpty(), start = opinion.toRequest())
 
     /** The user wrote nothing in the new line. It has only the date that it started with. */
     val isUntouched: Boolean

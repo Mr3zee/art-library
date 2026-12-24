@@ -20,7 +20,8 @@ private val shelves = listOf(SeedShelf("Other worlds", 12), SeedShelf("Classics"
 
 private val lentOut = CustomStatus("status-lent", "Lent out", "#3f7f8c")
 
-private class SeedRead(val date: String, val ratingQuarters: Int? = null, val review: String? = null)
+/** @property date `null` for a read without a date */
+private class SeedRead(val date: String?, val ratingQuarters: Int? = null, val review: String? = null)
 
 /** The reads by ISBN, oldest first. Each of these books has the status read, unless [statuses] has another one. */
 private val reads: Map<String, List<SeedRead>> = mapOf(
@@ -40,7 +41,7 @@ private val reads: Map<String, List<SeedRead>> = mapOf(
     "9780765382030" to listOf(SeedRead("2023-01-18", 28, "Great ideas, flat characters.")),
     "9780804139021" to listOf(SeedRead("2015-10-04", 32)),
     "9780141439518" to listOf(SeedRead("2018-02", 36, "Funnier than I expected.")),
-    "9780451524935" to listOf(SeedRead("2010", 36)),
+    "9780451524935" to listOf(SeedRead(date = null, 36)),
     "9780061120084" to listOf(SeedRead("2011-08", 32)),
     "9780679720201" to listOf(SeedRead("2022-09-10", 24, "Short and cold. I respect it more than I like it.")),
     "9780141180144" to listOf(SeedRead("2009", 36), SeedRead("2020-04", 40, "The cat. Always the cat.")),
@@ -52,6 +53,9 @@ private val reads: Map<String, List<SeedRead>> = mapOf(
 
 /** The books that the user didn't finish. */
 private val opinions = mapOf("9780374533557" to Opinion(16, "I stopped halfway and skimmed the rest."))
+
+/** The private notes by ISBN. */
+private val privateNotes = mapOf("9780804139021" to "Lent in spring. Ask for it before the summer.")
 
 private val statuses: Map<String, StatusRef> = mapOf(
     "9780441569595" to StatusRef.BuiltIn(BuiltInStatus.READING),
@@ -121,6 +125,7 @@ private fun MemoryState.seedItem(account: MemoryAccount, book: SeedBook, place: 
         format = formats[book.isbn13],
         reads = bookReads.asReversed().toList(),
         opinion = opinions[book.isbn13],
+        privateNotes = privateNotes[book.isbn13],
         addedAt = Instant.parse("2025-01-10T18:00:00Z") + number.days,
     )
 }
