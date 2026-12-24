@@ -1,7 +1,7 @@
 import type { BookView, CrossedOutLineView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { t } from '../texts/texts.ts'
-import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
+import { RULE_SHARE } from './books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets, signSheet } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, formatName, statusName, surnames } from './books/text.ts'
@@ -70,8 +70,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOu
 
   const paint = () => {
     if (!ink.current || !engine) return
-    const canvas = document.createElement('canvas')
-    engine.pulled.setInk(canvas, paintInk(ink.current, canvas, pixelRatio))
+    engine.pulled.paintInk(ink.current, pixelRatio)
   }
   const latestPaint = useRef(paint)
   useLayoutEffect(() => {

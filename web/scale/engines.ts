@@ -8,7 +8,7 @@
 const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'The engine paints the shutter and its motion with styles, and it applies the policy of the gateway.',
-    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the last picture of a computer', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter'],
+    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter'],
   },
   {
     reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',
@@ -16,7 +16,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
-    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a computer without a graphics card moves', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books'],
+    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a browser without a graphics card shows', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards', 'the tops of the books'],
   },
   {
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',

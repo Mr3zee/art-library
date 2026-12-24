@@ -75,7 +75,7 @@ const isPictureInHand = (page: Page) =>
 /** The room as the next frame draws it, so a change that didn't ask for a frame shows too. */
 const picture = async (page: Page) => {
   await page.evaluate(() => {
-    window.room.engine.renderNow()
+    window.room.engine.takePicture()
   })
   return page.screenshot()
 }
@@ -157,6 +157,39 @@ test('a cover picture that is there before the shutter lifts is on its book', as
   const books = await page.evaluate(() => window.room.books.map(({ hasPicture, isPictureReady }) => ({ hasPicture, isPictureReady })))
   expect(books.filter((book) => book.isPictureReady && !book.hasPicture)).toEqual([])
   expect(books.filter((book) => book.hasPicture).length).toBeGreaterThan(0)
+})
+
+// The pictures come after a real time, so the limit of the shutter needs the same clock.
+test.describe('with the real time', () => {
+  test.use({ clock: 'real' })
+
+  test('the shutter waits for the pictures of the books in view', async ({ page }) => {
+    await page.route('https://covers.openlibrary.org/**', async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      await route.fulfill({ contentType: 'image/png', headers: { 'access-control-allow-origin': '*' }, body: PICTURE })
+    })
+    await open(page, 0)
+    const missing = await page.evaluate(() => {
+      const { field, covers } = window.room.engine
+      const { boards } = field as unknown as { boards: { isInView: (place: (typeof field.places)[number]) => boolean } }
+      const urls = new Map(field.places.filter((place) => boards.isInView(place) && place.book.smallCoverUrl).map(({ book }) => [book.title, book.smallCoverUrl]))
+      if (urls.size === 0 || covers.urls.length === 0) throw new Error('No book has a picture.')
+      return window.room.books.filter(({ title, hasPicture }) => urls.has(title) && !hasPicture).map(({ title }) => title)
+    })
+    expect(missing).toEqual([])
+  })
+
+  test('the shutter waits at most 2 seconds for pictures that don’t come', async ({ page }) => {
+    await coversOf(page)
+    await page.goto('/')
+    await rest(page)
+    const waited = await page.evaluate(() => {
+      const at = (name: string) => performance.getEntriesByName(name)[0]?.startTime ?? 0
+      return at('room still') - at('room without covers')
+    })
+    expect(waited).toBeGreaterThan(1900)
+    expect(await page.evaluate(() => window.room.engine.field.isWaitingForCovers)).toBe(true)
+  })
 })
 
 /** The books that have their picture in the texture and don't show it. */

@@ -15,6 +15,7 @@ import io.github.mr3zee.artlibrary.gateway.friends.instanceDocumentRoute
 import io.github.mr3zee.artlibrary.gateway.friends.sharingRoutes
 import io.github.mr3zee.artlibrary.gateway.friends.visitRoutes
 import io.github.mr3zee.artlibrary.gateway.library.libraryRoutes
+import io.github.mr3zee.artlibrary.gateway.records.recordsRoutes
 import io.ktor.server.application.Application
 import io.ktor.server.application.install
 import io.ktor.server.engine.EmbeddedServer
@@ -92,6 +93,7 @@ internal fun Application.gatewayModule(
     libraryAnswers: AnswerLimits = AnswerLimits(),
     visitAnswers: AnswerLimits = AnswerLimits(),
     publicRequests: PublicRequestLimits = PublicRequestLimits(),
+    recordRequests: AccountRequestLimits = AccountRequestLimits(),
 ) {
     val cookie = SessionCookie(secure = config.publicUrl.startsWith("https://", ignoreCase = true))
     timeLimits = limits
@@ -111,6 +113,7 @@ internal fun Application.gatewayModule(
             withSession(backends.accounts, cookie) {
                 libraryRoutes(backends.library, backends.catalog, libraryAnswers)
                 booksRoutes(backends.catalog)
+                recordsRoutes(backends.records, config.openWings, recordRequests)
                 coverRoutes(backends.catalog)
                 sharingRoutes(backends.sharing)
                 friendsRoutes(backends.friends, config.publicUrl)

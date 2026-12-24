@@ -1,8 +1,9 @@
-import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Material, type Object3D, type WebGLRenderer } from 'three'
+import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
 import type { Engine } from './Engine.ts'
 import { CRATE_BOTTOM_MM } from './objects/CrateObject.ts'
 import type { Body } from './objects/RoomObject.ts'
 import type { SolidPart } from './objects/SolidBuilder.ts'
+import type { Picture } from './picture/Picture.ts'
 import { SOLID, box, depthBetween, type Bounds, type Solid } from './solids.ts'
 
 /** Two solid things that are deeper in each other than the tolerance. */
@@ -82,23 +83,24 @@ export class CollisionCheck {
   private worst = 0
 
   /** Draws the room as always, also while the check replaces it. */
-  private readonly render: WebGLRenderer['render']
+  private readonly drawRoom: Picture['draw']
   private readonly giveBack: () => void
 
   /** @param isDrawing with `false`, the frames have all motions and no pixels, for a computer without a graphics card */
   constructor(engine: Engine, isDrawing = true) {
     this.engine = engine
-    const { renderer } = engine
-    const render = renderer.render.bind(renderer)
-    this.render = render
+    const { picture } = engine
+    const draw = picture.draw.bind(picture)
+    this.drawRoom = draw
     this.giveBack = () => {
       if (isDrawing) return
-      renderer.render = render
+      picture.draw = draw
+      picture.watch.forget()
       engine.motor.redraw()
     }
     if (!isDrawing) {
       // The places of the pointer and of the books come from the matrices, and a drawn frame updates them.
-      renderer.render = (scene, camera) => {
+      picture.draw = (scene, camera) => {
         scene.updateMatrixWorld()
         camera.updateMatrixWorld()
       }
@@ -338,10 +340,11 @@ export class CollisionCheck {
   }
 
   private draw(): string | null {
-    const { renderer, rig, field } = this.engine
+    const { picture, renderer, rig, field } = this.engine
     const scene = field.group.parent?.parent
     if (!(scene instanceof Scene)) return null
-    this.render(scene, rig.camera)
+    picture.watch.forget()
+    this.drawRoom(scene as Scene, rig.camera, true)
     const canvas = Object.assign(document.createElement('canvas'), PICTURE)
     canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0, PICTURE.width, PICTURE.height)
     return canvas.toDataURL('image/jpeg', 0.8)

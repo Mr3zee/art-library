@@ -50,6 +50,17 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['the scene stays in its budgets', 'the duster is one drawing with few triangles', 'the ring with its labels needs no texture'],
   },
   {
+    reason: 'It compares two pictures of the room, or it counts the pixels that a motion draws. The picture without a graphics card has other pixels.',
+    tests: [
+      'each frame of a scroll is the same as a complete new picture', 'the frames of all motions are the same as complete new pictures',
+      'the rubber and its crumbs are complete in each frame', 'the frames of the address book are the same as complete new pictures',
+      'the frames of the old labels and of a cut ribbon are the same as complete new pictures',
+      'a small motion draws only a small part of the picture', 'the kept picture notices the pictures that go directly to the graphics card',
+      'the feathers look as if each pixel had its own light', 'the light of the lamp and the size of the window draw a new picture',
+      'no book shows above the bookcase while the shelves move',
+    ],
+  },
+  {
     reason: 'It compares the pixels of the books and the furniture.',
     tests: ['no book of a hidden board is in front of the furniture'],
   },

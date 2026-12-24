@@ -35,17 +35,14 @@ const startTime = (page: Page) =>
 const look = (page: Page): Promise<Light> =>
   page.evaluate(() => {
     const { engine, bays } = window.room
-    const { renderer, room, rig } = engine
-    let top: import('three').Object3D = engine.field.group
-    while (top.parent) top = top.parent
-    renderer.render(top, rig.camera)
+    const { renderer, room } = engine
+    const picture = engine.takePicture()
     const context = renderer.getContext()
     const ratio = renderer.getPixelRatio()
     const linear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
     const lightOf = (left: number, right: number, upper: number, lower: number) => {
       const [width, height] = [Math.floor((right - left) * ratio), Math.floor((lower - upper) * ratio)]
-      const pixels = new Uint8Array(width * height * 4)
-      context.readPixels(Math.floor(left * ratio), Math.floor(context.drawingBufferHeight - lower * ratio), width, height, context.RGBA, context.UNSIGNED_BYTE, pixels)
+      const pixels = picture.read(Math.floor(left * ratio), Math.floor(context.drawingBufferHeight - lower * ratio), width, height)
       let sum = 0
       for (let at = 0; at < pixels.length; at += 4) sum += 0.2126 * linear((pixels[at] ?? 0) / 255) + 0.7152 * linear((pixels[at + 1] ?? 0) / 255) + 0.0722 * linear((pixels[at + 2] ?? 0) / 255)
       return sum / (width * height)
@@ -74,17 +71,12 @@ const look = (page: Page): Promise<Light> =>
 const shadowsOf = (page: Page) =>
   page.evaluate(() => {
     const { engine } = window.room
-    const { renderer, rig } = engine
+    const { renderer } = engine
     let top: import('three').Object3D = engine.field.group
     while (top.parent) top = top.parent
     const context = renderer.getContext()
     const [width, height] = [context.drawingBufferWidth, context.drawingBufferHeight]
-    const read = () => {
-      renderer.render(top, rig.camera)
-      const pixels = new Uint8Array(width * height * 4)
-      context.readPixels(0, 0, width, height, context.RGBA, context.UNSIGNED_BYTE, pixels)
-      return pixels
-    }
+    const read = () => engine.takePicture().read()
     const lights: import('three').SpotLight[] = []
     top.traverse((each) => {
       if ('isSpotLight' in each && each.castShadow) lights.push(each as import('three').SpotLight)
@@ -109,10 +101,8 @@ interface Surface {
 const readSurfaces = (page: Page): Promise<Record<'label' | 'wood' | 'wall' | 'spines', Surface>> =>
   page.evaluate(() => {
     const { engine, books, bays, labels } = window.room
-    const { renderer, room, rig } = engine
-    let top: import('three').Object3D = engine.field.group
-    while (top.parent) top = top.parent
-    renderer.render(top, rig.camera)
+    const { renderer, room } = engine
+    const picture = engine.takePicture()
     const context = renderer.getContext()
     const ratio = renderer.getPixelRatio()
     const linear = (value: number) => (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4)
@@ -120,8 +110,7 @@ const readSurfaces = (page: Page): Promise<Record<'label' | 'wood' | 'wall' | 's
       let [light, color, count] = [0, 0, 0]
       for (const { left, right, top, bottom } of boxes) {
         const [width, height] = [Math.floor((right - left) * ratio), Math.floor((bottom - top) * ratio)]
-        const pixels = new Uint8Array(width * height * 4)
-        context.readPixels(Math.floor(left * ratio), Math.floor(context.drawingBufferHeight - bottom * ratio), width, height, context.RGBA, context.UNSIGNED_BYTE, pixels)
+        const pixels = picture.read(Math.floor(left * ratio), Math.floor(context.drawingBufferHeight - bottom * ratio), width, height)
         for (let at = 0; at < pixels.length; at += 4) {
           const [red = 0, green = 0, blue = 0] = [...pixels.subarray(at, at + 3)].map((value) => value / 255)
           light += 0.2126 * linear(red) + 0.7152 * linear(green) + 0.0722 * linear(blue)
@@ -389,14 +378,11 @@ test('at the front desk, only the desk has warm light', async ({ page }) => {
   await rest(page)
   const warmth = await page.evaluate(() => {
     const { engine } = window.room
-    let top: import('three').Object3D = engine.field.group
-    while (top.parent) top = top.parent
-    engine.renderer.render(top, engine.rig.camera)
+    const picture = engine.takePicture()
     const context = engine.renderer.getContext()
     const [width, height] = [context.drawingBufferWidth, context.drawingBufferHeight]
     const ratioAt = (x: number, y: number) => {
-      const pixels = new Uint8Array(40 * 20 * 4)
-      context.readPixels(Math.floor(width * x), Math.floor(height * (1 - y)), 40, 20, context.RGBA, context.UNSIGNED_BYTE, pixels)
+      const pixels = picture.read(Math.floor(width * x), Math.floor(height * (1 - y)), 40, 20)
       const sum = [0, 0, 0]
       pixels.forEach((value, at) => { if (at % 4 < 3) sum[at % 4] = (sum[at % 4] ?? 0) + value })
       return (sum[0] ?? 0) / Math.max(1, sum[2] ?? 0)

@@ -4,7 +4,6 @@ import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
-import { paintInk } from '../books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
 import type { pagesOf, Sheet } from '../books/spread.ts'
 import type { Engine } from '../Engine.ts'
@@ -68,6 +67,9 @@ interface PrivateNoteProps {
   onState: (state: NoteState) => void
 }
 
+/** The first picture of a shut book. */
+const FIRST_PAINT_MS = 120
+
 export type NoteState = 'in' | 'moving' | 'out'
 
 /**
@@ -92,10 +94,9 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
   const paint = () => {
     const { current } = root
     if (!engine || !current) return
-    const canvas = document.createElement('canvas')
     // The picture has the words of the corner and the text of the sheet, because the folds show both.
     current.dataset['painting'] = ''
-    engine.pulled.note.setInk(canvas, paintInk(current, canvas, pixelRatio))
+    engine.pulled.note.paintInk(current, pixelRatio)
     delete current.dataset['painting']
   }
   const latest = useRef({ paint, change })
@@ -108,8 +109,11 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
     note.attach(root.current, (isOut) => {
       latest.current.change(isOut ? 'out' : 'in')
     })
-    latest.current.paint()
+    // The page paints its own picture first, see `FIRST_PAINT_MS` there.
+    const timer = engine.pulled.isShut ? setTimeout(() => { latest.current.paint() }, FIRST_PAINT_MS) : undefined
+    if (timer === undefined) latest.current.paint()
     return () => {
+      clearTimeout(timer)
       note.attach(null)
     }
   }, [engine])

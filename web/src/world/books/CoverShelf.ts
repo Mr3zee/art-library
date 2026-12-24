@@ -1,4 +1,5 @@
 import type { BookView } from 'art-library-client'
+import { countDrawing } from '../picture/reach.ts'
 import { drawTitle } from './drawTitle.ts'
 import { Box2, CanvasTexture, LinearFilter, LinearMipmapLinearFilter, Vector2, WebGLRenderTarget, type Texture, type WebGLRenderer } from 'three'
 
@@ -47,6 +48,7 @@ export class CoverShelf {
   /** The medium image of the book in the hand. */
   private inHand: { url: string; image: HTMLImageElement | null } | null = null
   private requests = 0
+  private isWaiting = false
   private clock = 0
   private isDisposed = false
   /** Called when an image arrives: a small one for the texture, or the medium one for the hand. */
@@ -210,6 +212,7 @@ export class CoverShelf {
     }
     target.scissorTest = false
     renderer.setRenderTarget(before)
+    countDrawing(target.texture)
     // One copy computes the small versions of the texture again.
     this.paintEntry(last, true)
   }
@@ -230,7 +233,18 @@ export class CoverShelf {
     return oldest.index
   }
 
+  /**
+   * While something moves, no new image starts to load. Each arrival takes time from the frames, a scroll passes many books that nobody pulls out,
+   * and the room draws an image only at rest.
+   */
+  wait(isWaiting: boolean) {
+    if (this.isWaiting === isWaiting) return
+    this.isWaiting = isWaiting
+    this.load()
+  }
+
   private load() {
+    if (this.isWaiting) return
     for (const entry of this.queue) {
       if (this.requests >= MAX_REQUESTS) return
       this.queue.delete(entry)

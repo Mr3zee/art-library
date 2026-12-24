@@ -530,9 +530,4 @@ The sizes below come from the code. The values with "estimate" aren't measured.
 | The rack makes the top of the bookcase too full | The pinned note, the bell, and the rack have separate places. Step 1 shows them together in one picture. |
 | The first letter isn't in the first view of a phone | Accepted. The user moves to the second bay often, and a request waits for 30 days. |
 
-**The lowest quality level** (`quality.ts`, and P-103):
-
-- It never drops a motion, a letter, the name card, or the edge of the door.
-- It drops the soft shadow of the door on the room, the swing of the bag, and the bend of a turning leaf. The leaf turns as a flat sheet.
-- For a page that turns over many leaves, it draws one block.
-- At rest, each paper is sharp, as today.
+**A slow graphics card** draws the same picture as a fast one (P-123), so no motion, shadow, or bend gets simpler there.

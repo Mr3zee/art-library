@@ -55,6 +55,19 @@ It needs more memory. Raise its [limit](settings.md#memory-limits).
 
 ## The web app
 
+### The library needs a graphics card
+
+The room is a 3D picture. A browser that draws it without the graphics card is too slow for it, so it shows this note. Any graphics card works, also the one inside the processor. Switch it on in the browser:
+
+- **Chrome and Edge**: open Settings, then System. Turn on "Use graphics acceleration when available". Then restart the browser.
+- **Firefox**: open Settings, and search there for "performance". Check "Use recommended performance settings". Then restart the browser.
+- **Safari**: it has no switch. Update macOS, then restart the computer.
+
+The note is still there? Then look for one of these causes:
+
+- The driver of the graphics card is old. Update the system or the driver. In Chrome, the page `chrome://gpu` shows what the browser uses. In Firefox, it is `about:support`, in the section Graphics.
+- The browser runs in a virtual machine or over a remote desktop. Open the library in a browser on the computer in front of you.
+
 ### The page doesn't open from another device
 
 After the quick start, only the computer of the instance reaches the web app. That is on purpose. See [At home](home.md).

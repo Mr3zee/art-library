@@ -22,8 +22,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ImportEditionResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ListIsbnBatchesResponse
-import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsRequest
-import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
@@ -137,13 +137,13 @@ internal class CatalogGrpcService(
         ListIsbnBatchesResponse { batches = found.map { it.toProto() } }
     }
 
-    override suspend fun listManualEditions(message: ListManualEditionsRequest): ListManualEditionsResponse = withStatus {
-        val ids = accountData.manualEditions(message.accountId)
-        ListManualEditionsResponse { editionIds = ids.map { it.toString() } }
+    override suspend fun listManualRecords(message: ListManualRecordsRequest): ListManualRecordsResponse = withStatus {
+        val ids = accountData.manualRecords(message.accountId)
+        ListManualRecordsResponse { recordIds = ids.map { it.toString() } }
     }
 
     override suspend fun deleteAccountData(message: DeleteAccountDataRequest): DeleteAccountDataResponse = withStatus {
-        accountData.delete(message.accountId, keptEditions = message.keptEditionIds)
+        accountData.delete(message.accountId, keptRecords = message.keptRecordIds)
         DeleteAccountDataResponse {}
     }
 }
@@ -158,7 +158,7 @@ private fun FileChannel.readChunk(): ByteArray? {
     return if (buffer.position() == 0) null else buffer.array().copyOf(buffer.position())
 }
 
-private inline fun <T> withStatus(block: () -> T): T = try {
+internal inline fun <T> withStatus(block: () -> T): T = try {
     block()
 } catch (e: CatalogException) {
     val code = when (e.kind) {
@@ -166,6 +166,7 @@ private inline fun <T> withStatus(block: () -> T): T = try {
         Kind.NOT_FOUND -> GrpcStatusCode.NOT_FOUND
         Kind.FORBIDDEN -> GrpcStatusCode.PERMISSION_DENIED
         Kind.CONFLICT -> GrpcStatusCode.FAILED_PRECONDITION
+        Kind.TAKEN -> GrpcStatusCode.ALREADY_EXISTS
         Kind.BUSY -> GrpcStatusCode.RESOURCE_EXHAUSTED
         Kind.UNAVAILABLE -> GrpcStatusCode.UNAVAILABLE
     }

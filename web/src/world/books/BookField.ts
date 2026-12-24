@@ -133,6 +133,10 @@ export class BookField {
   isDusterAway: (depth: number) => boolean = () => true
   /** Called when a book moved, because its shadow moved too. */
   onChange: () => void = () => undefined
+  /** Texts of hidden boards are missing. The room calls `paintHidden` for them when nothing moves. */
+  onHiddenTexts: () => void = () => undefined
+  /** The place of the camera from left to right, for the order of the books in a frame. */
+  private middle = 0
   /** Called when a book from the hand is on its board. */
   onLanded: (itemId: string) => void = () => undefined
 
@@ -1104,6 +1108,13 @@ export class BookField {
     this.uploadMatrices()
   }
 
+  /** The camera has another place, so other books are in the middle of the view. See `BookInstances.fill`. */
+  look(middle: number) {
+    if (middle === this.middle) return
+    this.middle = middle
+    this.instances.fill(this.actors.values(), middle)
+  }
+
   private isBusy(actor: Actor): boolean {
     return actor.mode !== 'shelf' || actor.isAway || actor.hasFocus
   }
@@ -1111,6 +1122,8 @@ export class BookField {
   /** Fills the instances again with the books near the view. */
   private mount() {
     this.covers.nextSet()
+    // The shutter waits for the pictures of the visible boards, so they load before the others.
+    for (const { place } of this.actors.values()) if (this.boards.isInView(place)) this.covers.request(place.book)
     for (const actor of this.actors.values()) {
       const { book } = actor.place
       this.covers.request(book)
@@ -1121,7 +1134,7 @@ export class BookField {
       actor.hasFocus = book.itemId === this.focusedId
     }
     this.notePlainBooks()
-    this.instances.fill(this.actors.values())
+    this.instances.fill(this.actors.values(), this.middle)
     this.relax()
     if (this.moving.size + this.queue.size > 0) this.motor.start(this.step)
     this.onChange()
@@ -1138,18 +1151,20 @@ export class BookField {
       if (!this.motor.isHurried) this.atlas.paint(Infinity)
       else if (!this.isCovered) void this.paintInParts()
     }
-    if (this.atlas.hasWork && !this.isInParts) {
+    if (this.atlas.hasUrgentWork && !this.isInParts) {
       this.isPaintLater = true
       this.motor.start(this.paint)
     }
     this.showTexts()
+    // Without a visible text, no frame follows that could start the work at rest.
+    if (this.atlas.hasWork) this.onHiddenTexts()
   }
 
   /** Nobody sees the room yet, so the first texts come in parts, and the page stays alive between them. The shutter waits for the last one. */
   private async paintInParts() {
     if (this.isInParts) return
     this.isInParts = true
-    while (this.atlas.hasWork && !this.isDisposed) {
+    while (this.atlas.hasUrgentWork && !this.isDisposed) {
       this.atlas.paint(PART_SECONDS)
       await new Promise((resolve) => setTimeout(resolve))
     }
@@ -1164,6 +1179,12 @@ export class BookField {
     return this.isInParts
   }
 
+  /** A book on a visible board still waits for its picture from the network. */
+  get isWaitingForCovers(): boolean {
+    for (const { place } of this.actors.values()) if (this.boards.isInView(place) && this.covers.isLoading(place.book)) return true
+    return false
+  }
+
   /** The books that a travel of the shelves brings next. */
   get ahead(): BookView[] {
     return this.boards.around(AHEAD_BOARDS)
@@ -1175,9 +1196,20 @@ export class BookField {
       this.isPaintLater = false
       return true
     }
-    if (this.isPaintedInFrame(this.paint)) return this.atlas.hasWork
+    if (this.isPaintedInFrame(this.paint)) return this.atlas.hasUrgentWork
     if (this.atlas.paint(seconds)) this.showTexts()
-    return this.atlas.hasWork
+    return this.atlas.hasUrgentWork
+  }
+
+  /**
+   * Draws texts of the hidden boards next to the view. The room calls it at rest, because this work would make the frames of a motion long.
+   *
+   * @returns `false` when no text is missing
+   */
+  paintHidden(end: number): boolean {
+    if (!this.atlas.hasWork) return false
+    if (this.atlas.paintHidden(end)) this.showTexts()
+    return true
   }
 
   private showTexts() {

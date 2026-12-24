@@ -18,6 +18,7 @@ import {
   type WebGLRenderer,
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
+import { countDrawing } from '../picture/reach.ts'
 import type { PatientCompiler } from './patience.ts'
 
 export interface Environment {
@@ -111,6 +112,7 @@ export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens, compi
         renderer.render(quad, camera)
       }
     }
+    countDrawing(now.texture)
     now.viewport.set(0, 0, now.width, now.height)
     renderer.setRenderTarget(before)
     renderer.shadowMap.needsUpdate = needsUpdate

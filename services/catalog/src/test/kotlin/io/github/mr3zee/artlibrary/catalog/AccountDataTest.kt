@@ -12,7 +12,7 @@ import io.github.mr3zee.artlibrary.catalog.v1.CreateManualEditionRequest
 import io.github.mr3zee.artlibrary.catalog.v1.DeleteAccountDataRequest
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
-import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.LookupByIsbnRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ManualEdition
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
@@ -112,12 +112,12 @@ class AccountDataTest {
     private suspend fun CatalogService.delete(account: String, vararg kept: String) {
         deleteAccountData(DeleteAccountDataRequest {
             accountId = account
-            keptEditionIds = kept.toList()
+            keptRecordIds = kept.toList()
         })
     }
 
     private suspend fun CatalogService.manual(account: String) =
-        listManualEditions(ListManualEditionsRequest { accountId = account }).editionIds
+        listManualRecords(ListManualRecordsRequest { accountId = account }).recordIds
 
     private suspend fun CatalogService.get(vararg keys: String) = getEditions(GetEditionsRequest { ids = keys.toList() })
 
@@ -266,8 +266,8 @@ class AccountDataTest {
         ServiceDatabase.open("catalog", database).use { opened ->
             val repository = AccountDataRepository(opened, CoverFiles.open(coverDir))
             val now = Clock.System.now()
-            repository.deleteEditions("ann", emptySet(), now - 25.hours)
-            repository.deleteEditions("bob", emptySet(), now - 23.hours)
+            repository.deleteRecords("ann", emptySet(), now - 25.hours)
+            repository.deleteRecords("bob", emptySet(), now - 23.hours)
             val job = async { AccountData(repository).cleanUp() }
             while (database.tablesWith("ann").isNotEmpty()) delay(20.milliseconds)
             assertEquals(listOf("deleted_account"), database.tablesWith("bob"))

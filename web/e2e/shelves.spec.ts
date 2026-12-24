@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { enter, object, press, row, test } from './story.ts'
+import { enter, expectOpen, object, press, row, test } from './story.ts'
 
 const label = (page: Page, name: string) => page.locator('[data-object^="label "]', { hasText: `Label of the shelf ${name}` })
 const field = (page: Page) => page.getByRole('textbox', { name: 'Name of the shelf' })
@@ -38,6 +38,7 @@ test('a reader makes, names, and moves shelves, and takes one away', async ({ pa
   await expect.poll(names).not.toContain('Old friends')
   // The old label waits on the ring, also after the page loads again.
   await page.reload()
+  await expectOpen(page)
   await press(object(page, 'old-labels'))
   await page.getByRole('button', { name: 'Hang it up again' }).click()
   await expect(row(page, 'Old friends', 1)).toBeAttached()

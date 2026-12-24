@@ -16,6 +16,9 @@ import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.records.RecordsApi
+import io.github.mr3zee.artlibrary.domain.OPEN_WINGS
+import io.github.mr3zee.artlibrary.domain.Wing
 import kotlin.time.Clock
 import kotlin.time.Duration
 import kotlinx.coroutines.delay
@@ -45,6 +48,7 @@ import kotlinx.coroutines.sync.withLock
  * the crate.
  * @param demoFriends the friends of the account of [MemorySeed.DEMO]. They need a [domain].
  * @param friendCount the number of more friends with a small library, at most 500 with all others
+ * @param openWings the wings that [records] answers for. The records of [MemorySeed.DEMO] exist also for the other ones.
  */
 class InMemoryGateway(
     seed: MemorySeed = MemorySeed.DEMO,
@@ -58,6 +62,7 @@ class InMemoryGateway(
     demoFriends: DemoFriends = DemoFriends.NONE,
     friendCount: Int = 0,
     cratedBooks: Int = 0,
+    openWings: Set<Wing> = OPEN_WINGS,
 ) : GatewayApi {
     internal val state = MemoryState(registrationMode, clock)
     internal val memoryFriends = MemoryFriends(state, domain)
@@ -66,6 +71,7 @@ class InMemoryGateway(
     override val auth: AuthApi = MemoryAuthApi(state, calls)
     override val library: LibraryApi = MemoryLibraryApi(state, calls)
     override val books: BooksApi = MemoryBooksApi(state, calls, batchDelay)
+    override val records: RecordsApi = MemoryRecordsApi(state, calls, openWings)
     override val friends: FriendsApi = MemoryFriendsApi(state, memoryFriends, calls) { isFriendsFailing }
     override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls)
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
@@ -118,6 +124,7 @@ class InMemoryGateway(
 
     init {
         if (seed == MemorySeed.DEMO) {
+            state.addDemoRecords()
             if (generatedBooks > 0) state.addGeneratedAccount(signedIn, generatedBooks) else state.addDemoAccount(signedIn)
             state.fillCrate(cratedBooks)
             if (demoFriends != DemoFriends.NONE) addDemoFriends()
@@ -144,7 +151,7 @@ enum class DemoFriends {
 }
 
 enum class MemorySeed {
-    /** One account, which is the administrator, with 40 books on three shelves and on the cart. */
+    /** One account, which is the administrator, with 40 books on three shelves and on the cart, and the records of [addDemoRecords]. */
     DEMO,
 
     /** No accounts. The lookup and the search still find books. */

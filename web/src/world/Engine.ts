@@ -30,7 +30,8 @@ import { outlineOf } from './papers/cutOut.ts'
 import { Papers } from './papers/Papers.ts'
 import { RubberTool } from './papers/RubberTool.ts'
 import { StampTool } from './papers/StampTool.ts'
-import { GRAPHICS_MS, type Quality } from './quality.ts'
+import { Picture } from './picture/Picture.ts'
+import type { Quality } from './quality.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
@@ -54,16 +55,10 @@ export interface RoomExtra {
 }
 
 export interface FrameWatcher {
-  /** The time of a frame of a motion. */
-  onTime: (milliseconds: number) => void
   /** Called after the motions of each frame. */
   onFrame: (isMoving: boolean) => void
   /** A sharper picture follows when nothing moves. */
   isPending: () => boolean
-  /** The room is ready, and the shutter still hides it. */
-  onReady: () => void
-  /** For a measurement: the quality stays at this level. */
-  keepLevel: (level: number) => void
 }
 
 /** The fonts that the pictures of the texts can have. Only the page of an open book has italic letters. */
@@ -111,10 +106,6 @@ const FOCUS_MARGIN = 5
 const SHADOW_SIDES = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
-/** The frames of one measurement. One frame alone would mostly measure the wait for the answer. */
-const MEASURED_FRAMES = 3
-/** A time up to this many times the limit is near it. */
-const NEAR = 1.3
 
 /**
  * The 3D scene. React creates it one time for the fixed room and gives it the library and the size of the window. The
@@ -123,6 +114,8 @@ const NEAR = 1.3
 export class Engine {
   readonly motor = new Motor()
   readonly renderer: WebGLRenderer
+  /** What the canvas shows. Each frame draws only the parts of it that change. */
+  readonly picture: Picture
   readonly room: Room
   readonly materials
   readonly rig = new CameraRig(this.motor)
@@ -208,13 +201,11 @@ export class Engine {
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
-  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }])
+  private readonly linesAhead = new LinesAhead([() => { this.stamp.prepare() }], (end) => this.field.paintHidden(end))
   private shadowEvery = 1
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
   private isInFrame = false
-  private isCardAwake = false
-  private hasOldShadows = false
   private readonly compiler: PatientCompiler
   /** The scene of the canvas, also while the room isn't in it yet. */
   private scene: Scene | null = null
@@ -229,10 +220,11 @@ export class Engine {
   /** The number of the geometries and pictures that the engine made, for the tests. */
   builds = 0
 
-  /** @param isSlow the computer has no graphics card, so the objects can be simpler */
+  /** @param isSlow the computer of the tests has no graphics card, so the objects can be simpler */
   constructor(renderer: WebGLRenderer, room: Room, isSlow: boolean) {
     this.renderer = renderer
     this.room = room
+    this.picture = new Picture(renderer, !isSlow)
     this.compiler = new PatientCompiler(renderer)
     const materials = createMaterials(renderer, tokens, isSlow, this.compiler)
     this.materials = materials
@@ -254,6 +246,9 @@ export class Engine {
       this.pulled.coversChanged()
     }
     const changed = this.changeShadows
+    this.field.onHiddenTexts = () => {
+      if (!this.motor.isMoving) this.linesAhead.start(this.field.ahead)
+    }
     this.field.onChange = () => {
       changed()
       this.papers.uncover(this.field.carried.map((corners) => ({
@@ -411,7 +406,10 @@ export class Engine {
     plainFloor.visible = false
     // Most of the wall is behind the furniture. After it, the graphics card computes only the visible part.
     for (const each of [wall, wainscot, floor, plainFloor, rail]) each.renderOrder = DRAW_ORDER.wall
-    this.add(buildCase(room, tokens).wood, materials.wood).name = 'bookcase'
+    const bookcase = this.add(buildCase(room, tokens).wood, materials.wood)
+    bookcase.name = 'bookcase'
+    // Its base is behind the drawers.
+    bookcase.renderOrder = DRAW_ORDER.bookcase
     const cart = buildCart(room, this.cart, tokens)
     this.cartParts.push(this.add(cart.wood, materials.wood), this.add(cart.brass, materials.brass), this.add(cart.rubber, materials.rubber))
     for (const part of this.cartParts) part.name = 'cart'
@@ -444,6 +442,7 @@ export class Engine {
       this.boardRows = rows
       this.boards = this.add(buildBoards(this.room, rows, tokens).wood, this.materials.shelfWood.bookcase, true, this.contents.bookcase)
       this.boards.name = 'bookcase boards'
+      this.boards.renderOrder = DRAW_ORDER.bookcase
       this.boards.customDepthMaterial = this.materials.shelfShadow.bookcase
     }
     if (this.cart.boards > this.cartRows) {
@@ -463,8 +462,6 @@ export class Engine {
   }
 
   readonly changeShadows = () => {
-    this.objects.lamp.changeShadows()
-    this.renderer.shadowMap.needsUpdate = true
     this.motor.redraw()
   }
 
@@ -549,7 +546,6 @@ export class Engine {
   tick(seconds: number) {
     if (!this.isPreparing) this.frames++
     if (this.frames === SHOWN_FRAMES && !this.isCalm) this.showWhenCalm()
-    if (this.wasMoving && !this.motor.isHurried) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
     const time = this.wasMoving ? seconds : 1 / 60
     const frameMs = this.wasMoving ? seconds * 1000 : 0
@@ -558,7 +554,8 @@ export class Engine {
     this.wasMoving = this.motor.isMoving
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
-    this.thinShadows()
+    this.covers.wait(this.wasMoving && !this.motor.isHurried)
+    this.picture.keepsShadows = this.wasMoving && this.frames % this.shadowEvery > 0
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
     this.isInFrame = false
@@ -601,7 +598,7 @@ export class Engine {
    *
    * @param ratio the pixels for one CSS pixel
    */
-  setQuality({ shadowSize, shadowEvery, lightEvery = 1 }: Quality, ratio: number) {
+  setQuality({ shadowSize, shadowEvery, lightEvery }: Quality, ratio: number) {
     const { lamp } = this.objects
     this.ratio = ratio
     this.shadowEvery = shadowEvery
@@ -616,62 +613,6 @@ export class Engine {
     if (this.renderer.getPixelRatio() === this.ratio) return false
     this.renderer.setPixelRatio(this.ratio)
     return true
-  }
-
-  /** The room is ready, but nobody sees it. The quality for this computer is chosen now. */
-  prepareToShow() {
-    performance.mark('room still')
-    this.watcher?.onReady()
-    performance.mark('room measured')
-  }
-
-  /** Leaves out what a slow graphics card can't draw in time. The user must not see the change. */
-  simplify() {
-    this.objects.duster.simplify()
-  }
-
-  /**
-   * Measures how long the computer needs for one frame of a motion with all shadows. The user must not see the canvas.
-   *
-   * @param ratio the pixels for one CSS pixel
-   * @returns milliseconds
-   */
-  measureFrame(ratio: number): number {
-    const { renderer, ratio: before } = this
-    this.ratio = ratio
-    const context = renderer.getContext()
-    const pixel = new Uint8Array(4)
-    const draw = (count: number) => {
-      const start = performance.now()
-      for (let frame = 0; frame < count; frame++) {
-        this.objects.lamp.changeShadows()
-        renderer.shadowMap.needsUpdate = true
-        this.renderNow()
-      }
-      // The answer comes only after the graphics card has drawn all of it.
-      context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel)
-      return (performance.now() - start) / count
-    }
-    // A graphics card that rests is slow at first. Another program can also make one measurement slow, and only near the limit does it matter.
-    if (!this.isCardAwake) draw(MEASURED_FRAMES)
-    this.isCardAwake = true
-    let time = draw(MEASURED_FRAMES)
-    if (time > GRAPHICS_MS && time < GRAPHICS_MS * NEAR) time = Math.min(time, draw(MEASURED_FRAMES))
-    this.ratio = before
-    if (ratio !== before) this.renderNow()
-    return time
-  }
-
-  /** A slow computer draws the shadows of a motion in some of the frames only. The last frame has them. */
-  private thinShadows() {
-    const { shadowMap } = this.renderer
-    if (this.wasMoving && this.frames % this.shadowEvery > 0) {
-      this.hasOldShadows ||= shadowMap.needsUpdate
-      shadowMap.needsUpdate = false
-    } else if (this.hasOldShadows) {
-      this.hasOldShadows = false
-      shadowMap.needsUpdate = true
-    }
   }
 
   /** Nothing moves, and the picture has its last quality. */
@@ -711,20 +652,13 @@ export class Engine {
     this.watcher = watcher
   }
 
-  keepLevel(level: number) {
-    this.watcher?.keepLevel(level)
-  }
-
-  reportFrameTime(milliseconds: number) {
-    this.watcher?.onTime(milliseconds)
-  }
-
   /** The window has a new size. Only the camera changes. */
   frame(framing: Framing) {
     this.framing = framing
     this.deskPlan = planDesk(framing, tokens)
     this.objects.desk.setPlan(this.deskPlan)
     this.rig.frame(this.guest.isFriend ? besideEdge(framing) : framing)
+    this.field.look(this.rig.targetX)
     this.look(this.deskView, true)
   }
 
@@ -852,12 +786,47 @@ export class Engine {
     return this.absence.value > 0
   }
 
+  /** The scene of React Three Fiber, which has the lights and the root of the room. */
+  private get stage(): Scene | null {
+    const { parent } = this.root
+    return parent instanceof Scene ? (parent as Scene) : null
+  }
+
   /** Draws a frame now. A canvas with a new size is empty until then. */
   renderNow() {
-    if (this.isPreparing || !(this.root.parent instanceof Scene)) return
+    const { stage } = this
+    if (this.isPreparing || !stage) return
     if (this.ratio > 0) this.applyRatio()
     this.pulled.showText(this.renderer.getPixelRatio())
-    this.renderer.render(this.root.parent, this.rig.camera)
+    this.picture.draw(stage, this.rig.camera, true)
+  }
+
+  /**
+   * Draws the complete room now, and returns a picture that a test can read. The canvas shows it too.
+   *
+   * @param keepsShadows the shadows stay as they are, also for a thing that the test hid
+   */
+  takePicture(keepsShadows = false): Picture {
+    const { picture, stage } = this
+    if (!stage) throw new Error('The room is not on the screen.')
+    const before = picture.keepsShadows
+    picture.keepsShadows = keepsShadows
+    picture.watch.forget()
+    picture.draw(stage, this.rig.camera, true)
+    picture.keepsShadows = before
+    return picture
+  }
+
+  /** Compares the picture on the screen with a complete new one, for the tests. */
+  comparePicture() {
+    if (!this.stage) throw new Error('The room is not on the screen.')
+    return this.picture.compareWithPlain(this.stage, this.rig.camera)
+  }
+
+  /** Draws what `tick` changed. */
+  draw() {
+    const { stage } = this
+    if (!this.isPreparing && stage) this.picture.draw(stage, this.rig.camera)
   }
 
   /** Draws the texts for the pixel density of the screen. */
@@ -1421,6 +1390,7 @@ export class Engine {
     for (const each of [...Object.values(this.travels), ...this.bodies, ...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()
     this.materials.dispose()
+    this.picture.dispose()
     this.motor.dispose()
   }
 }

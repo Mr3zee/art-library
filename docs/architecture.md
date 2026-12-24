@@ -20,7 +20,7 @@ browser ──HTTP/JSON──▶ gateway ──gRPC──▶ library ──▶ P
 |---|---|---|
 | `gateway` | The session cookie, static files of the web app | HTTP and JSON for the browser (T-008) |
 | `library` | Accounts, sessions, items, reads, statuses, shelves, positions | gRPC (T-001) |
-| `catalog` | Editions, works, cover files, lookup providers | gRPC (T-001) |
+| `catalog` | Editions, works, films, series, games, cover files, lookup providers | gRPC (T-001) |
 | `federation` | Friendships, blocks, invite links, the keys and the rules for other instances | gRPC (T-001) |
 
 `federation` is the only service that other instances call (T-017). It has two ports (T-087). Port 8484 is open only with a
@@ -152,6 +152,7 @@ in 8 seconds, the answer is `RESOURCE_EXHAUSTED` (T-071).
 
 Rules for the download of a cover from a source (T-069):
 
+- The address of a cover comes only from an answer of a source, never from a user. `SourceHttp` checks each one.
 - The catalog uses only HTTPS, and only the hosts `covers.openlibrary.org`, `archive.org`,
   `*.us.archive.org`, and `books.google.com`. It checks the address of each redirect too.
 - When the download fails, the edition has no cover. The next lookup or import of the edition tries the
@@ -418,8 +419,8 @@ active administrator. The changes run one after the other, so two administrators
 1. `library` deletes the account with its data in one transaction, and stores a row in `account_deletion`. From this moment, the account
    is gone for the user, the friends, and the administrator.
 2. `federation` looks for these rows every 5 seconds. It ends the friendships and deletes its data of the account.
-3. `federation` asks `catalog` for the manual editions of the account, and `library` for the ones that another account has.
-4. `catalog` deletes the jobs, the other manual editions, and the uploaded covers that no edition uses.
+3. `federation` asks `catalog` for the manual records of the account (books, films, series, and games), and `library` for the ones that another account has.
+4. `catalog` deletes the jobs, the other manual records, and the uploaded covers that no record uses.
 5. `library` deletes the row in `account_deletion`.
 
 - Each step has no effect when it runs again. So after a crash or an outage, the next run starts at step 2 again.
@@ -428,7 +429,7 @@ active administrator. The changes run one after the other, so two administrators
 - `catalog` and `federation` keep the ID of the account for 1 day. It stops a call that started before the deletion.
 - No new account can have the user name, because the friends on other instances trust the old one. `library` keeps only its SHA-256 hash.
   This name is reserved, but not anonymous: names are short, so a person with the database can find them with a list of words.
-- A manual edition that another account has stays, without its creator.
+- A manual record that another account has stays, without its creator.
 
 **The link for a new password:**
 
@@ -593,6 +594,38 @@ All these routes need a session.
   `ETag: "{key}-{size}"`, and `X-Content-Type-Options: nosniff`.
 - A fallback has the header `Cache-Control: private, max-age=60` and no `ETag`, so the browser soon asks for the smaller
   image again.
+
+### Films, series, and games
+
+All these routes need a session. The types are in `api.records`. One route is for all three kinds: `details.type` in the JSON is `FILM`, `SERIES`,
+or `GAME`.
+
+| Method and path | Request | Response | Errors |
+|---|---|---|---|
+| `GET /records/search` | Query: `kind`, `query`, `year` (optional), `limit` (1 to 50, default 20) | `RecordSearchResponse` | |
+| `GET /records/{recordId}` | | `RecordResponse` | 404 `NOT_FOUND` |
+| `POST /records/manual` | `ManualRecordRequest` | 201 `RecordResponse` | 409 `PLATFORM_CODE_USED`, 409 `COVER_NOT_FOUND` |
+| `PUT /records/manual/{recordId}` | `ManualRecordRequest` | `RecordResponse` | 403 `FORBIDDEN`, 404 `NOT_FOUND`, 409 `PLATFORM_CODE_USED`, 409 `COVER_NOT_FOUND` |
+| `GET /records/platforms` | | `OwnPlatformsResponse` | |
+
+- A kind whose wing isn't in `OPEN_WINGS` doesn't exist: each route answers 404 `NOT_FOUND`. Only a release opens a wing.
+- `RecordLimits` and `validateManualRecord` in `shared/domain` have the limits of the values. The body has at most 512 KiB.
+- A series is one record with all its seasons (P-146). An update sends all seasons again.
+- `GamePlatform` and `GameStore` in `shared/domain` are the list of the platforms with their codes (P-150). For a platform that isn't in the list,
+  the user writes a name and a code. One code is one platform for each user, else the answer is `PLATFORM_CODE_USED`.
+- The search ignores case, accents, and punctuation (`searchText` in `shared/domain`).
+- `hasSource` in the answer of the search is `false` when no outside source has the kind. No kind has one yet.
+
+Rules against misuse, each with its tests:
+
+| Rule | Where |
+|---|---|
+| The search finds records from sources and the user's own records by hand. It never finds the ones of another user, because they would show what somebody else has. | `RecordRepository.visibleTo` |
+| No answer has the creator of a record, or a hint that somebody else has it. An entry by hand always makes a new record. | `records.proto`, `RecordsRoutesTest.answerHasNoAccount` |
+| Only the creator can change a record. | `RecordService.updateManual` |
+| All routes together: 60 requests at once and 2 in a second for each account. Above it, the answer is 429. | `AccountRequestLimits` |
+| 500 new records in 24 hours for each account (`CATALOG_MAX_NEW_RECORDS_PER_DAY`). Above it, the answer is 429. Calls at the same time can't pass the limit together. | `RecordRepository.requirePlaceToday` |
+| No field is an address that the server reads. A poster comes only from `POST /covers`, with its limits. The rules of [Cover files](#cover-files) are for the addresses from sources, and the table has a check: a record by hand has no such address. | `SourceHttp`, `V6__films_series_games.sql` |
 
 ### Friends and visits
 
@@ -1106,6 +1139,13 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `edition` | Work, source, key at the source, ISBN-13, title, subtitle, authors, publisher, date, page count, size, language, cover, address of the cover at the source, account that created a manual edition |
 | `edition_isbn` | All ISBN-13s of each edition from a source. Manual editions aren't here, because a lookup never returns them (T-054). |
 | `edition_alias` | Source, old key, edition. The source merged the edition with the old key into this edition. |
+| `record` | A film, a series, or a game: kind, source, key at the source, account that created a manual record, original title and its language, year, minutes of a film, cover, address of the cover at the source, all titles in the form for the search, time of the last values |
+| `record_title` | Record, language tag, title, title for the order. Today each record has one row: `en-US`. |
+| `record_credit` | Record, role (director, creator, developer, publisher), position, name. The role must match the kind. |
+| `record_identifier` | Record, kind, outside database, key. Several for one record, also of one database, so a source can join two records. Manual records have none. |
+| `season` | Series, number (0 is the specials), name, episodes, year |
+| `game_edition` | Game, position, platform, kind of the case, and for "Other" the name and the code from the user |
+| `game_part` | Game, position, kind (DLC, expansion), name |
 | `cover` | Key, content type, width, height, dominant colors. The key is the name of the file in `CATALOG_COVER_DIR`. The smaller images have no rows. |
 | `isbn_batch` | The jobs for many ISBNs: account, time of the start, key of the client, canceled or not |
 | `isbn_batch_item` | Job, position, ISBN-13, state, edition, version of the last change, and for a waiting ISBN: the source, the failed attempts, the splits of its group, failure of an earlier source |
@@ -1215,7 +1255,7 @@ How the tokens become a room:
   - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
     dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
     with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
-  - At the levels 1 to 5 of `quality.ts`, the picture of the light around the furniture changes only in some of the frames.
+  - In the tests without a graphics card, the picture of the light around the furniture changes only in some of the frames.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.
@@ -1262,40 +1302,34 @@ Frames:
 - A small motion, such as the tip of a book, has at most about 60 frames in a second, also on a faster screen.
 - Only the books near the view have an actor. All books are five draw calls.
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
+  - A frame of a motion draws only texts that come into the view, for about 5 ms. The boards next to the view get their texts at rest
+    (`LinesAhead`), without a new frame.
+  - The letters of the spines have a font size of 8 px, and the canvas scales them (`fontSizeOf` in `paintSpine.ts`). Chromium builds a
+    variable font again for each new size, and that needs up to 4 ms for one word on a fast computer. A text with an emoji keeps its own
+    size, and so do all texts in a browser where a scaled text has another width, such as Firefox.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
 - A cover picture that arrives late changes no book on its shelf (P-119). Behind the shutter, each picture goes onto its
   book. Later, a book that the reader saw without its picture gets it when the reader takes it, or when the room opens
-  again. The pictures go into their texture while the room is at rest, without a new frame.
-- `quality.ts` has six levels of the quality:
-
-  | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
-  |---|---|---|---|---|---|
-  | 0 | 2 | 2048 | Each frame | Each frame | A fast graphics card |
-  | 1 | 1.5 | 2048 | Each frame | Each second frame | A slower graphics card |
-  | 2 | 1.25 | 2048 | Each frame | Each second frame | A slower graphics card |
-  | 3 | 1 | 2048 | Each frame | Each third frame | The last level for a graphics card |
-  | 4 | 0.75 | 1024 | Each third frame | Each third frame | The step up from level 5 |
-  | 5 | 0.5 | 1024 | Each third frame | Each third frame | No graphics card, or less than 10 frames in a second |
-
-  A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
-  sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
-
-  On a screen with one pixel for one CSS pixel, the levels 1 to 3 have a density of 0.75.
-- The choice of the level:
-  - Before the shutter goes up, `Engine.measureFrame` draws some frames with all shadows and measures them. The room takes the
-    first level that needs 11 ms or less.
-  - When level 0 is too slow, the duster gets fewer and wider plumes before the first loss of pixels. It keeps them, so nobody
-    sees a change.
-  - Later, the level goes down after 4 groups of 24 frames with a mean time of more than 20 ms. When that doesn't help, the level
-    comes back. After a longer smooth time, the room tries the higher level again.
+  again. The pictures go into their texture while the room is at rest, without a new frame. While something moves, no new picture
+  starts to load.
+- When a book opens, React builds its page in parts between the frames, and `InkPicture` paints the text for the 3D pages while the cover
+  is still shut. The canvas of this picture stays in the memory of the graphics card where the browser can do that.
+- Each graphics card draws the full picture, in a motion too (P-123): up to two pixels for one CSS pixel, smooth edges, and all shadows in
+  each frame. A slow card never gets a worse picture. The room saves work that nobody sees instead:
+  - `picture/Picture.ts` keeps the last picture with its depth. `SceneWatch` compares the scene with the last frame, and only the rectangles
+    with a change are drawn again. A new size, a move of the camera, and a change of the light draw the whole picture.
+  - The shadow pictures are drawn again only when a light or a thing with a shadow changed.
+  - `drawOrder.ts` draws the near things first and the wall last, and `SolidBuilder` puts the near triangles of a thing first. So a card
+    computes no light for most of the hidden points.
+  - The result is the same as a complete new picture, except for a few points at thin edges. `scale/picture.spec.ts` compares them.
+- A change that `SceneWatch` can't see stays invisible. It sees matrices, attributes, uniforms, materials, and the versions of textures. When the
+  graphics card draws into a texture that a thing already shows, call `countDrawing` in `picture/reach.ts`.
 - All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
   computer shows a motion in fewer frames, and it still shows all of it (P-103).
-- A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
-  `findWebGl.ts` finds it by the name of the renderer. Then the canvas has no antialiasing, which is more than a half of the
-  time of a frame, the duster has fewer and wider plumes, the pictures of the materials are smaller, and the quality control
-  starts at level 5. A slow graphics card gets level 5 after 6 frames, and it keeps the antialiasing and the plumes.
-- `drawOrder.ts` draws the near things first, and the wall last, so a graphics card computes no light for a hidden wall.
+- In a browser without a graphics card, the processor needs about half a second for one frame. `findWebGl.ts` finds it by the name of the
+  renderer, and `NoCard.tsx` shows a note instead of the room, with the way to turn the graphics card on. Only the tests draw the room there:
+  `prepare` in `scale/silent.ts` sets the switch `roomWithoutCard`. They get the few pixels of `SOFTWARE_MOTION` and no antialiasing (P-122).
 
 First picture (P-102):
 
@@ -1304,8 +1338,8 @@ First picture (P-102):
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
   when one of them ends, and with each part of the shaders that is ready. It never goes back. With reduced motion, it moves only
   when a wait ends.
-- Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, at each
-  level of the quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
+- Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, in full
+  quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
 - A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
   without WebGL, the shutter fades. After that, it isn't in the page anymore.
 - The page names all scripts of the room, so the browser loads them at the same time (`scripts/preloadRoom.ts`). three.js,
@@ -1315,6 +1349,7 @@ First picture (P-102):
   later whether they are ready. A question that must wait would stop the page: Firefox compiles one program after the other.
 - Meanwhile, the library comes, and `BookField` draws the first texts of the spines in parts of about 30 ms. The shutter
   waits for the last part.
+- The shutter also waits for the cover pictures of the books in the view, but for at most 2 seconds (`COVERS_MS` in `useShutter.ts`).
 - All solid things have one shader, and all parts of a book have another one. A thing chooses its parts with uniforms and not
   with `#define`, because each new source is a new program. Put a new surface into `solidMaterial.ts` as a uniform.
 - When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
@@ -1378,7 +1413,7 @@ DOM mirror (T-075):
 - Each shelf is a list with all its books, and each object is a button, a switch, or a slider. The elements aren't
   visible, and the scene shows the focus.
 - The mirror and the pointer use the same items, so an object has the same name and action for both.
-- Without WebGL, the mirror is a visible list.
+- Without WebGL 2, the mirror is a visible list.
 - A text that the user reads or types is a DOM layer over the 3D page, for example the library card (`Page.tsx`).
 
 Papers in front of the reader:
@@ -1515,32 +1550,56 @@ Test hook:
 
 ### Performance budgets
 
-The room must be smooth on an average computer: a laptop that is 4 to 6 years old, with the graphics chip of its processor and
-a screen with 60 Hz.
+The room must be smooth on an average laptop from 2015 on and on a phone from 2020 on, with the full picture: at least 30 frames in a second for
+everything that a person sees (P-122, P-123). A laptop that is 4 to 6 years old must have 60.
 
 | What | Target with 2,000 books |
 |---|---|
-| Frames of a motion | 60 in a second, and none longer than 33 ms |
+| Frames of a motion | 60 in a second on a laptop that is 4 to 6 years old, 30 on one from 2015, and none longer than 33 ms |
 | First changed frame after an input | 50 ms |
 | Shutter with the sign of progress | 1 s with a warm cache, 2.5 s with a cold one |
 | Room ready, the shutter goes up | 4 s |
 | Room at rest | No frames |
 | Memory | Less than 500 MB, and no growth when a book opens and closes 50 times |
 
-The stand-in for this computer runs in Chromium on a fast one:
+Nobody measured the room on such computers. Two stand-ins run in Chromium on a fast one, an Apple M4 Max:
 
-- Scripts: Chromium runs them 4 times slower (`--slow 4`).
-- Graphics: the room draws each frame 10 times (`--graphics 10`). In public benchmarks, an Apple M4 Max is 6 to 9 times as fast as
-  an Intel Iris Xe and about 12 times as fast as an AMD Vega 8. An Intel UHD 620 is 21 to 27 times slower, so the stand-in doesn't
-  cover it.
-- Use one of them at a time. Together, the script would also make all calls of the graphics card 10 times.
+| Stand-in | Graphics | Scripts | For |
+|---|---|---|---|
+| Laptop that is 4 to 6 years old | 7 times slower | 4 times slower | Intel Iris Xe |
+| Average laptop from 2015 | 25 times slower | 6 times slower | Intel HD 520 and UHD 620 |
+
+- The factors of the graphics come from public OpenCL results of Geekbench: an M4 Max has about 115,000 points, an Iris Xe 13,000 to 19,000, a UHD 620
+  4,300 to 5,500, and an HD 520 about 3,500. So an HD 520 can be 32 times slower.
+- One core of a laptop from 2015 is 3.5 to 4 times slower than one of an M4 Max. The factor 6 leaves space for other programs and for a processor
+  that is hot.
+- `--slow N` lets Chromium run the scripts N times slower.
+- `--graphics N` draws each thing N times in one call, and the card can't leave out hidden pixels. N isn't the factor: a frame has a fixed cost that
+  the copies don't repeat. Find the N for which one full frame needs 25 times its normal time.
+- This N isn't one fixed number yet (D-PERF3-5). The normal time of the same full frame was 1.0 to 1.2 ms in some runs and 1.7 to 1.8 ms in another, so N was
+  26 to 46 on the same M4 Max. The probable reason is that the graphics card saves power. So compare two builds only with the same N, and take the distance
+  to the target as an estimate.
+- `--graphics` doesn't slow the copy of the picture to the screen, the uploads, the compiler, and the memory, and it has no heat. So a real laptop can
+  be slower.
+- Use one of the two switches at a time, so a long frame shows its cause.
+
+The lever and the scroll on the stand-ins, with scripts at full speed:
+
+| Stand-in | Window | N | Median | Longest | Frames over 33 ms |
+|---|---|---|---|---|---|
+| 4 to 6 years old | 1920x1080, density 1 | 11 | 17 ms | 17 ms | 0 |
+| 4 to 6 years old | 1440x900, density 2 | 8 | 17 ms | 17 ms | 0 |
+| From 2015 | 1920x1080, density 1 | 46 | 33 ms | 50 to 67 ms | 19 to 37 % |
+| From 2015 | 1440x900, density 2 | 33 | 33 to 50 ms | 67 to 83 ms | 51 to 61 % |
+
+So the stand-in for a laptop from 2015 doesn't reach the target yet (D-PERF3-4).
 
 To measure all motions, run this on a quiet computer:
 
 ```sh
 cd web
-pnpm frames --slow 4
-pnpm frames --graphics 10
+pnpm frames --slow 6
+pnpm frames --graphics 36 --size 1920x1080 --density 1
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:
@@ -1551,6 +1610,8 @@ pnpm frames --graphics 10
 | `triangles` | 760,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
 | `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
+| `WHOLE_PICTURE` | 7 motions | Only these draw the whole picture again. All others draw the parts that changed. |
+| `WITHOUT_SHADOWS` | 2 motions | The stamp and its wheel draw no shadow again |
 | `programs` | 0 | Shaders that compile in a motion |
 | `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
 | `MAX_PROGRAMS` | 40 | All shaders of a visit. All of them compile before the shutter goes up. |

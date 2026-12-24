@@ -37,8 +37,10 @@ enum class ApiErrorCode {
     EDITION_NOT_FOUND,
     /** The file isn't an image of the content type in the request. */
     INVALID_COVER,
-    /** A manual edition has the key of a cover that doesn't exist. */
+    /** A manual edition or a record by hand has the key of a cover that doesn't exist. */
     COVER_NOT_FOUND,
+    /** Another own platform of the user has the code of the platform. The message has its name. */
+    PLATFORM_CODE_USED,
     /** The own instance doesn't use the source of the book. A retry doesn't help. */
     SOURCE_NOT_CONFIGURED,
 

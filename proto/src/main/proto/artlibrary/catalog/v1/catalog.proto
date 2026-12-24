@@ -6,14 +6,15 @@ import "google/protobuf/timestamp.proto";
 
 option java_package = "io.github.mr3zee.artlibrary.catalog.v1";
 
-// Metadata of works and editions, shared by all accounts of the instance.
+// Metadata of works and editions of books, and the covers of all records, shared by all accounts of the instance. `RecordService` has the
+// films, the series, and the games.
 //
 // Rules for all calls:
 // - The service checks the values with the rules in `shared/domain`. A wrong value is INVALID_ARGUMENT.
 // - An `optional` field without a value means "not set". A blank text in an `optional` field also means
 //   "not set", and is not an error.
 // - An ID is a UUID. A text that isn't a UUID is an unknown ID, not an INVALID_ARGUMENT.
-// - The catalog deletes an edition or a cover only in DeleteAccountData.
+// - The catalog deletes an edition, a film, a series, a game, or a cover only in DeleteAccountData.
 // - A call that stores something for an account is NOT_FOUND after DeleteAccountData of this account, for at least 1 day. So a call that
 //   started before the deletion leaves nothing.
 // - The sources are Open Library and Google Books. Google Books is a source only when the instance has an API
@@ -173,16 +174,17 @@ service CatalogService {
   // Returns the jobs of an account without their results, newest first.
   rpc ListIsbnBatches(ListIsbnBatchesRequest) returns (ListIsbnBatchesResponse);
 
-  // Returns the IDs of the manual editions of an account. Only `federation` calls it, before DeleteAccountData.
-  rpc ListManualEditions(ListManualEditionsRequest) returns (ListManualEditionsResponse);
+  // Returns the IDs of the manual records of an account: its editions, films, series, and games. Only `federation` calls it, before
+  // DeleteAccountData.
+  rpc ListManualRecords(ListManualRecordsRequest) returns (ListManualRecordsResponse);
 
-  // Deletes the manual editions of an account, its uploaded covers with all their sizes, and its jobs. Only `federation` calls it, when
+  // Deletes the manual records of an account, its uploaded covers with all their sizes, and its jobs. Only `federation` calls it, when
   // `library` deleted the account.
   //
-  // - The editions in `kept_edition_ids` stay, because another account has them. They no longer belong to an account, so nobody can
+  // - The records in `kept_record_ids` stay, because another account has them. They no longer belong to an account, so nobody can
   //   change them.
-  // - A cover stays when an edition that stays has it, or when another account uploaded the same image.
-  // - The editions from the sources and their covers stay. They have no data of the account.
+  // - A cover stays when a record that stays has it, or when another account uploaded the same image.
+  // - The records from the sources and their covers stay. They have no data of the account.
   //
   // A second call, also after a crash in the first one, completes the work.
   //
@@ -191,17 +193,17 @@ service CatalogService {
   rpc DeleteAccountData(DeleteAccountDataRequest) returns (DeleteAccountDataResponse);
 }
 
-message ListManualEditionsRequest {
+message ListManualRecordsRequest {
   string account_id = 1;
 }
 
-message ListManualEditionsResponse {
-  repeated string edition_ids = 1;
+message ListManualRecordsResponse {
+  repeated string record_ids = 1;
 }
 
 message DeleteAccountDataRequest {
   string account_id = 1;
-  repeated string kept_edition_ids = 2;
+  repeated string kept_record_ids = 2;
 }
 
 message DeleteAccountDataResponse {}

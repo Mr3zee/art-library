@@ -1,5 +1,5 @@
 import { createBookcaseViewModel, createCardCatalogViewModel, createCrateViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, type BookView } from 'art-library-client'
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
@@ -552,6 +552,10 @@ export default function World() {
   const highest = Math.max(0, ...crate.books.map(({ book }) => book.heightMm), (raised?.book.heightMm ?? 0) + 60)
   const strip = stripRect(screen.width, screen.height, hasScene ? placeOnWindow(framing, { ...front.box, top: Math.max(front.box.top, front.box.bottom + highest) }, front.z, engine?.rig.targetX) : null)
   const deskPlan = planDesk(framing, tokens)
+  // The page is the most work of React in the room. The book starts to move without it, and React builds the page in parts between the frames. It
+  // is there before the cover opens.
+  const pageId = shown?.itemId ?? null
+  const isPageThere = useDeferredValue(pageId) === pageId
   const spreadFor = (book: BookView | null) => (book && hasScene ? spreadOf(book, screen.width, screen.height) : null)
   const spread = spreadFor(shown)
   const owner = isFriendRoom ? { name: nameOf(visit.visit), address: visit.visit.address ?? '', status: loadedText(visit.visit) } : null
@@ -566,7 +570,7 @@ export default function World() {
         <Stage
           engine={engine}
           room={room}
-          isSlow={webGl === 'processor'}
+          isSlow={webGl === 'tests'}
           maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
           onEngine={setEngine}
@@ -607,7 +611,7 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {shownView && shown && (isAfterStart || !hasScene || prefersReducedMotion()) && (
+      {shownView && shown && isPageThere && (isAfterStart || !hasScene || prefersReducedMotion()) && (
         <Page
           key={shown.itemId}
           ref={page}

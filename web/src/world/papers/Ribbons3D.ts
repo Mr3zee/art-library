@@ -1,5 +1,6 @@
 import { Color, ConeGeometry, CylinderGeometry, Group, InstancedBufferAttribute, InstancedMesh, LatheGeometry, Matrix4, Mesh, type BufferGeometry, type Material } from 'three'
 import { tokens } from '../../design/design.ts'
+import { setBookReach } from '../books/BookInstances.ts'
 import { createTail } from '../books/caseGeometry.ts'
 import { smooth } from '../books/pose.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
@@ -59,6 +60,7 @@ export class CardRibbons {
     strip.setAttribute('bookSize', this.sizes)
     strip.setAttribute('traits', this.traits)
     this.strips = this.mesh(strip, materials.ribbon)
+    setBookReach(this.strips, this.sizes, this.traits, materials.book)
     this.rolls = this.mesh(createRoll(), materials.roll)
     const needle = new SolidBuilder()
     needle.add(new CylinderGeometry(0.42, 0.42, NEEDLE - 3, 10), at(0, 0, 0))

@@ -71,7 +71,8 @@ test('"Not finished", the ribbon, the format, and the private note reach the ser
   await book.getByRole('button', { name: /^Status/ }).click()
   await page.getByRole('button', { name: 'Dropped', exact: true }).click()
   await expect(book.getByRole('button', { name: /^Status/ })).toHaveAccessibleName('Status: Dropped')
-  expect(await api.itemOf('The Lighthouse')).toMatchObject({ opinion: { review: 'Too much fog.' }, privateNotes: 'Ann has it.', status: { status: 'DROPPED' } })
+  // The room shows the ribbon before the server has it.
+  await expect.poll(() => api.itemOf('The Lighthouse')).toMatchObject({ opinion: { review: 'Too much fog.' }, privateNotes: 'Ann has it.', status: { status: 'DROPPED' } })
   await enter(page)
   book = await openBook(page, 'The Lighthouse')
   await book.getByRole('button', { name: 'Open the private note. Only you see it.' }).click()

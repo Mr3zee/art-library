@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { ringFill } from '../src/world/ratingRing.ts'
-import { announced, expectStill, item, NIGHTLY, open, openBook, rest, test } from './room.ts'
+import { announced, expectStill, item, NIGHTLY, open, openBook, rest, restTexts, test } from './room.ts'
 
 // The screens of most readers have two pixels for one CSS pixel.
 test.use({ deviceScaleFactor: 2 })
@@ -224,6 +224,7 @@ test('a new rating draws the text of one spine again', { tag: NIGHTLY }, async (
   const book = await openBook(page, title)
   await book.getByRole('button', { name: 'Write a line' }).click()
   await rest(page)
+  await restTexts(page)
   const before = await page.evaluate(() => window.room.stats)
   await stampRating(page, book, 35)
   await save(page, book)

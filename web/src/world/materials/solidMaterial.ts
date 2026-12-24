@@ -1,5 +1,6 @@
 import { BackSide, Color, DataTexture, DoubleSide, MeshDepthMaterial, MeshStandardMaterial, Vector4, type IUniform, type MeshStandardMaterialParameters, type Texture, type WebGLProgramParametersWithUniforms } from 'three'
 import { GRAIN_TILE } from '../objects/SolidBuilder.ts'
+import { setReach, setUniforms } from '../picture/reach.ts'
 import { shareShadow } from './shadows.ts'
 
 /** The furniture that a piece scrolls in. */
@@ -242,6 +243,8 @@ export function createSolidMaterial(
     ...ink,
     ...night,
   }
+  setUniforms(material, uniforms)
+  if (shelf) setReach(material, { range: shelf.uRange })
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms)
     const hasColors = shader.instancingColor
