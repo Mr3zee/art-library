@@ -352,11 +352,9 @@ export class BookField {
     if (this.isEmptied) return
     const ids = new Set(kept.map(({ place: { book } }) => book.itemId))
     const falling = [...this.actors.values()].filter((actor) => actor.isKept && actor.isGiven && !actor.isPlunging && !ids.has(actor.place.book.itemId)).sort((a, b) => a.pose.x - b.pose.x)
-    falling.forEach((actor, index) => {
-      actor.plunge(index * PLUNGE_EVERY_SECONDS)
-      playSound('plunge', { weight: actor.weight, delay: index * PLUNGE_EVERY_SECONDS })
-      this.launch(actor)
-    })
+    const [inCrate, onTheirWay] = [falling.filter(({ mode }) => mode === 'crate'), falling.filter(({ mode }) => mode !== 'crate')]
+    for (const actor of onTheirWay) actor.mustPlunge = true
+    inCrate.forEach((actor, index) => { this.plunge(actor, index * PLUNGE_EVERY_SECONDS) })
     for (const { place, pose } of kept) {
       const old = this.actors.get(place.book.itemId)
       // The book can have a new thickness or a new cover.
@@ -399,6 +397,12 @@ export class BookField {
       actor.shiftInCrate(pose.x)
       if (actor.mode === 'crate' && !actor.standX.isAtRest) this.moving.add(actor)
     }
+  }
+
+  private plunge(actor: Actor, delay = 0) {
+    actor.plunge(delay)
+    playSound('plunge', { weight: actor.weight, delay })
+    this.launch(actor)
   }
 
   private get isCrateBusy(): boolean {
@@ -1258,6 +1262,7 @@ export class BookField {
       if (state === 'given') {
         this.onGiven(actor.weight)
         if (actor.mustSink) actor.sink(true)
+        else if (actor.mustPlunge) this.plunge(actor)
       }
       const isHidden = state !== 'moving' && !this.boards.isNearView(actor.place) && !this.isBusy(actor)
       if (state === 'gone' || isHidden) {

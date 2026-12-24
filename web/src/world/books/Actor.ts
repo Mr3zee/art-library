@@ -184,6 +184,8 @@ export class Actor {
   tipLimit = Infinity
   /** The time of the book in the crate is over before it is in it. */
   mustSink = false
+  /** The crate is emptied while the book is on its way into it. The book comes into the crate first, because the way through the floor starts there. */
+  mustPlunge = false
   /** The book stays in the crate until the user takes it out or lets it fall. */
   isKept = false
   /** The left end of the foot in the crate, and the way of the book up or down from there, along its own side. */
@@ -380,7 +382,7 @@ export class Actor {
 
   /** Sends the book from the hand to its place. A new flight starts where the book is now. */
   drop(floor: number) {
-    this.mustSink = this.isKept = false
+    this.mustSink = this.mustPlunge = this.isKept = false
     const isFromCrate = this.isOverCrateYet
     const goal = this.goalAt(floor)
     this.start('drop', [
@@ -549,7 +551,7 @@ export class Actor {
   /** The book goes to its new place together with other ones. */
   join(ride: Ride) {
     const isBack = this.isAtCrate
-    this.mustSink = this.isKept = false
+    this.mustSink = this.mustPlunge = this.isKept = false
     this.start(isBack ? 'drop' : 'move', isBack ? [{ name: 'lift', seconds: LIFT_SECONDS }] : [])
     this.ride = ride
     this.isOverCrateYet = isBack
@@ -621,6 +623,7 @@ export class Actor {
 
   /** The board under the book opens, and it falls into the dark. */
   plunge(delay: number) {
+    this.mustPlunge = false
     const way = this.place.book.heightMm + PLUNGE_MM
     this.start('plunge', [{ name: 'plunge', seconds: Math.sqrt((2 * way) / PLUNGE_SPEED), gate: 'trap' }], delay)
   }
