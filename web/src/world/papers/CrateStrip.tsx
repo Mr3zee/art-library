@@ -9,6 +9,7 @@ import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { SLIP_Z } from './slipRect.ts'
+import { STRIP } from './stripRect.ts'
 import { useKept } from './useKept.ts'
 
 interface CrateStripProps {
@@ -28,8 +29,6 @@ interface StripNote {
 }
 
 const UNIT = tokens['size.slip-grain']
-const WIDTH = tokens['size.slip-width']
-const HEIGHT = tokens['size.slip-height'] * 1.25
 
 /** A strip of paper with the words for the raised book, or for all books when the floor of the crate is open a little. */
 export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
@@ -81,20 +80,4 @@ export function CrateStrip({ engine, crate, rect, onClose }: CrateStripProps) {
   )
 }
 
-const build = (materials: Materials) => createPaperSheet(materials, WIDTH / UNIT, HEIGHT / UNIT, materials.nearSlip)
-
-/**
- * The place of the strip: above the books, and always completely in the window.
- *
- * @param crate the crate with its raised book on the window
- */
-export function stripRect(width: number, height: number, crate: Rect | null): Rect {
-  const margin = tokens['size.near-margin']
-  const middle = crate ? crate.left + crate.width / 2 : width - WIDTH / 2
-  return {
-    left: Math.max(margin, Math.min(width - WIDTH - margin, middle - WIDTH / 2)),
-    top: Math.max(margin, Math.min(height - HEIGHT - margin, (crate?.top ?? height) - HEIGHT - 14)),
-    width: WIDTH,
-    height: HEIGHT,
-  }
-}
+const build = (materials: Materials) => createPaperSheet(materials, STRIP.width / UNIT, STRIP.height / UNIT, materials.nearSlip)

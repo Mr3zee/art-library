@@ -25,7 +25,8 @@ import type { GivenBook, LabelActions, RoomState } from './objects/RoomObject.ts
 import { Page, type PageHandle } from './Page.tsx'
 import { CatalogCard } from './papers/CatalogCard.tsx'
 import { placeCard } from './papers/catalogRect.ts'
-import { CrateStrip, stripRect } from './papers/CrateStrip.tsx'
+import { CrateStrip } from './papers/CrateStrip.tsx'
+import { stripRect } from './papers/stripRect.ts'
 import { DrawerList } from './papers/DrawerList.tsx'
 import { LabelEditor } from './papers/LabelEditor.tsx'
 import { ReaderCard } from './papers/ReaderCard.tsx'
@@ -81,7 +82,7 @@ export default function World() {
   const canDraw = webGl !== 'none'
   const [isLost, setIsLost] = useState(false)
   const settledRatio = useSettledRatio(Math.min(MAX_PIXEL_RATIO, screen.ratio))
-  const { announcement, announce } = useAnnouncements(view)
+  const { announcement, announce, explainReturn } = useAnnouncements(view)
   const world = useRef<HTMLElement>(null)
   const focus = useFocus(engine, view, world)
   const openBook = useOpenBook(engine)
@@ -242,7 +243,7 @@ export default function World() {
       if (!book) return
       if (!isCrated(itemId) && !fitsInCrate(feed.books.map((each) => each.book), book, crateSpace(room))) {
         engine?.objects.crate.shake()
-        announce('The crate has no space for this book. Empty the crate, or take a book out of it.')
+        explainReturn('The crate has no space for this book. Empty the crate, or take a book out of it.')
         model.putBack()
         return
       }

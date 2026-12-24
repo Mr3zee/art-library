@@ -14,6 +14,8 @@ export function useAnnouncements(view: BookcaseView) {
   const [lastView, setLastView] = useState(view)
   /** The place where the user took the held book. */
   const [origin, setOrigin] = useState<string | null>(null)
+  /** Why the hand gives the book back. It is more important than the place of the book. */
+  const [reason, setReason] = useState<string | null>(null)
 
   const announce = (text: string) => {
     setLast((before) => ({ text, number: before.number + 1 }))
@@ -22,7 +24,9 @@ export function useAnnouncements(view: BookcaseView) {
   if (lastView !== view) {
     setLastView(view)
     if (view.heldItemId !== lastView.heldItemId) setOrigin(view.heldItemId ? placeOf(lastView, view.heldItemId) : null)
-    const text = describeChange(lastView, view, origin)
+    const isReturn = lastView.heldItemId && !view.heldItemId
+    const text = isReturn && reason !== null ? reason : describeChange(lastView, view, origin)
+    if (isReturn) setReason(null)
     if (text) announce(text)
   }
 
@@ -33,7 +37,7 @@ export function useAnnouncements(view: BookcaseView) {
       ? `${titleOf(view, held)} over ${placeOf(view, held) ?? ''}`
       : null
   const announcement: Announcement = heldText ? { text: heldText, number: -1 } : last
-  return { announcement, announce }
+  return { announcement, announce, explainReturn: setReason }
 }
 
 function describeChange(before: BookcaseView, view: BookcaseView, origin: string | null): string | null {

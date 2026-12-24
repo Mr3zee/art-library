@@ -13,7 +13,7 @@ export type Area = 'bookcase' | 'cart'
 /** A book on a board. */
 export interface Place {
   book: BookView
-  placed: PlacedBookView
+  placed: Pick<PlacedBookView, 'leanDegrees'>
   /** The ID of the named shelf or of the cart. */
   row: string
   area: Area
@@ -190,7 +190,7 @@ export class Actor {
   readonly standY: Spring
   /** The hand takes the book out of the crate, and its foot isn't over the edge yet. */
   private isRising = false
-  /** The hand took the book out of the crate, and it is still over the crate. */
+  /** The book left the crate with the hand or by itself, and it is still between the other books there. */
   private isOverCrateYet = false
   /** A later action waits for an earlier one. */
   order = 0
@@ -381,6 +381,7 @@ export class Actor {
   /** Sends the book from the hand to its place. A new flight starts where the book is now. */
   drop(floor: number) {
     this.mustSink = this.isKept = false
+    const isFromCrate = this.isOverCrateYet
     const goal = this.goalAt(floor)
     this.start('drop', [
       ...(this.isRising ? [{ name: 'lift' as const, seconds: LIFT_SECONDS }] : []),
@@ -388,6 +389,7 @@ export class Actor {
       { name: 'front', seconds: this.secondsTo(goal.x, goal.y), gate: 'way' },
       { name: 'in', seconds: IN_SECONDS + 0.06, gate: 'gap' },
     ])
+    this.isOverCrateYet = isFromCrate
   }
 
   /**
@@ -550,6 +552,7 @@ export class Actor {
     this.mustSink = this.isKept = false
     this.start(isBack ? 'drop' : 'move', isBack ? [{ name: 'lift', seconds: LIFT_SECONDS }] : [])
     this.ride = ride
+    this.isOverCrateYet = isBack
   }
 
   /** Where a book from the crate starts its way to the shelf. */
@@ -612,7 +615,7 @@ export class Actor {
 
   /** The other books in the crate must stay until this one is in it or out of it. */
   get isBetweenCrated(): boolean {
-    return (this.mode === 'flight' && this.isAtCrate) || (this.mode === 'hand' && this.isOverCrateYet)
+    return (this.mode === 'flight' && this.isAtCrate) || ((this.mode === 'hand' || this.mode === 'flight') && this.isOverCrateYet)
   }
 
   /** The board under the book opens, and it falls into the dark. */
@@ -797,6 +800,7 @@ export class Actor {
    */
   step(seconds: number, floor: number, isOpen: IsOpen): 'moving' | 'rest' | 'landed' | 'given' | 'gone' {
     const hasNewCover = this.cover.step(seconds)
+    if (this.mode === 'flight' && this.pose.z - this.width >= BEFORE_CRATE_MM) this.isOverCrateYet = false
     const hasNewText = this.text.step(seconds)
     let isMoving = hasNewCover || hasNewText
     let hasLanded = false

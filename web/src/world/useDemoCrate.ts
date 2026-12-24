@@ -42,9 +42,10 @@ export function useDemoCrate(view: BookcaseView, model: Model, room: Room): { vi
   const feed: CrateFeed = {
     books: state.crated,
     put: (itemId) => {
-      const crated = state.crated.some(({ book }) => book.itemId === itemId) ? state.crated : [...state.crated, ...find(view, itemId)]
-      setState({ ...state, crated, liftedId: null })
+      // A book in the hand can be in no row, so it goes back to its old place first.
       model.putBack()
+      const crated = state.crated.some(({ book }) => book.itemId === itemId) ? state.crated : [...state.crated, ...find(model.getSnapshot(), itemId)]
+      setState({ ...state, crated, liftedId: null })
     },
     lift: (itemId) => {
       setState({ ...state, liftedId: itemId })

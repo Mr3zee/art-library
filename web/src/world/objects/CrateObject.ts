@@ -378,7 +378,7 @@ export class CrateObject implements Body {
   /** The places of all books that stay in the crate. @param placeOf the last place of a book in the room */
   planFor(books: readonly BookView[], placeOf: (itemId: string) => Place | undefined): KeptBook[] {
     const { places } = planCrate(books, this.space)
-    return books.map((book, index) => ({ place: placeOf(book.itemId) ?? { book, placed: { book, board: 0, offsetMm: 0, leanDegrees: 0 } as Place['placed'], row: '', area: 'bookcase', board: 0, x: 0 }, pose: this.poseAt(book, places[index] ?? 0) }))
+    return books.map((book, index) => ({ place: placeOf(book.itemId) ?? { book, placed: { leanDegrees: 0 }, row: '', area: 'bookcase', board: 0, x: 0 }, pose: this.poseAt(book, places[index] ?? 0) }))
   }
 
   /** The place of one more book, or of a book that comes back. @returns `null` when it doesn't fit */
