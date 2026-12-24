@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.client.library.BookcaseViewModel
 import io.github.mr3zee.artlibrary.client.library.Loading
 import io.github.mr3zee.artlibrary.client.library.OpenBookViewModel
 import io.github.mr3zee.artlibrary.client.library.ShelvesViewModel
+import io.github.mr3zee.artlibrary.client.library.removeWithSlip
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.MemorySeed
 import io.github.mr3zee.artlibrary.client.noConnection
@@ -283,7 +284,7 @@ class ReaderCardViewModelTest {
     @Test
     fun signOutSendsTheLastRemoval() = runTest {
         val desk = Desk(this, InMemoryGateway()).start()
-        desk.session.undo.removeBook(desk.library!!.cart[0])
+        desk.session.undo.removeWithSlip(desk.library!!.cart[0])
         desk.model.signOut()
         assertEquals(listOf("removeItem", "logout"), desk.api.calls.takeLast(2))
         assertNull(desk.session.undo.state.value.slip)
@@ -380,7 +381,7 @@ class ReaderCardViewModelTest {
         catalog.writeByHand()
         shelves.addShelf()
         shelves.typeLabel("New")
-        session.undo.removeBook(otherBook)
+        session.undo.removeWithSlip(otherBook)
 
         desk.server.auth.logout()
         open.saveEntry()
@@ -514,7 +515,7 @@ class ReaderCardViewModelTest {
         val desk = Desk(this, InMemoryGateway()).start()
         desk.model.createInvite()
         desk.model.openForm(ReaderFormKind.DISPLAY_NAME)
-        desk.session.undo.removeBook(desk.library!!.cart[0])
+        desk.session.undo.removeWithSlip(desk.library!!.cart[0])
         desk.model.checkSession()
         assertNotNull(desk.form)
         assertNotNull(desk.state.invite)

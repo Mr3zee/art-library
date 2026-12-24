@@ -24,6 +24,7 @@ data class BookcaseState(
     val lastTidyUp: TidyUp? = null,
     val lastPlaced: BookLocation? = null,
     val notice: Notice? = null,
+    val libraryNumber: Int = 0,
 ) {
     fun row(place: ItemPlace): BookRow? = if (place == ItemPlace.Cart) cart else shelves.find { it.place == place }
 }

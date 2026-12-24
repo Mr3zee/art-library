@@ -14,6 +14,7 @@ import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.library.LibraryStore
 import io.github.mr3zee.artlibrary.client.library.UndoStore
+import io.github.mr3zee.artlibrary.client.library.removeWithSlip
 import io.github.mr3zee.artlibrary.client.memory.InMemoryGateway
 import io.github.mr3zee.artlibrary.client.memory.generatedIsbn
 import io.github.mr3zee.artlibrary.client.noConnection
@@ -726,7 +727,7 @@ class CardCatalogViewModelTest {
     fun theListWaitsForTheUndoSlip() = runTest {
         val room = room()
         val removed = library().cart[0]
-        room.undo.removeBook(removed)
+        room.undo.removeWithSlip(removed)
         room.model.addList("$MATILDA, $ULYSSES;", ItemPlace.Cart)
         pass(2_000)
         assertTrue(room.state.list!!.waitsForUndo)

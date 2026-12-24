@@ -40,6 +40,7 @@ private val httpGateway by lazy { JsGateway(GatewayClient(baseUrl = js("globalTh
  * @param domain the domain of the instance, or `null` when only friends on this instance are possible
  * @param demoFriends `NONE`, `EACH_STATE`, or `EACH_SWITCH`. See `DemoFriends` and `addDemoFriends` in `shared/client`. They need a [domain].
  * @param friendCount the number of more friends, for a large address book. They need a [domain].
+ * @param cratedBooks the number of books in the crate. A large number fills the crate.
  */
 @JsExport
 fun createInMemoryGateway(
@@ -51,6 +52,7 @@ fun createInMemoryGateway(
     domain: String? = null,
     demoFriends: String = DemoFriends.NONE.name,
     friendCount: Int = 0,
+    cratedBooks: Int = 0,
 ): JsGateway = JsGateway(
     InMemoryGateway(
         seed = if (isNew) MemorySeed.EMPTY else MemorySeed.DEMO,
@@ -62,6 +64,7 @@ fun createInMemoryGateway(
         domain = domain,
         demoFriends = DemoFriends.valueOf(demoFriends),
         friendCount = friendCount,
+        cratedBooks = cratedBooks,
     ),
 )
 

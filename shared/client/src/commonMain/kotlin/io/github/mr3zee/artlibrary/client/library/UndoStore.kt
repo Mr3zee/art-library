@@ -45,10 +45,10 @@ data class UndoSlip(
     val restedAt: Instant? = null,
 )
 
-enum class RemovedKind { READ, OPINION, NOTES, BOOK, SHELF, STATUS }
+enum class RemovedKind { READ, OPINION, NOTES, SHELF, STATUS }
 
 /**
- * Removes objects of the library in a way that the user can undo.
+ * Removes objects of the library in a way that the user can undo. A removed book isn't here: it goes into the crate, see [CrateViewModel].
  *
  * The object disappears at once, but the server gets the removal only at the end of the [window]. The window starts when
  * the slip lies still and the user can press it, see [slipRested]: on a slow computer, its way takes some seconds. A slip
@@ -81,16 +81,6 @@ class UndoStore(
     private var last: Undoable? = null
     private var reader = 0
     private var number = 0
-
-    fun removeBook(itemId: String) {
-        if (library.state.value.library?.item(itemId) == null) {
-            mutableState.value = state.value.copy(problem = Problem(ProblemKind.NOT_FOUND, Messages.CHANGED_ELSEWHERE))
-            return
-        }
-        remove(RemovedKind.BOOK, Messages.REMOVED_BOOK, { it.withoutItem(itemId) }, { it.item(itemId) == null }) {
-            removeItem(itemId)
-        }
-    }
 
     /**
      * @param isRemoved looks for the object after a failure. Another device can have removed it.

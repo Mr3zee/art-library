@@ -161,6 +161,103 @@ class CrateViewModelTest {
         assertEquals(listOf(book), model.ids)
     }
 
+    // The hand of the user.
+
+    private suspend fun TestScope.withBookcase(block: suspend (BookcaseViewModel) -> Unit) {
+        BookcaseViewModel(store, UnconfinedTestDispatcher(testScheduler)).use {
+            it.subscribe {}
+            block(it)
+        }
+    }
+
+    private fun BookcaseViewModel.ids(row: Int) = state.value.shelves[row].books.map { it.face.itemId }
+
+    @Test
+    fun theHandCarriesABookOutOfTheCrate() = test { model ->
+        withBookcase { bookcase ->
+            val before = shelfItems()
+            val book = before[3]
+            model.put(book)
+            bookcase.pickUp(book)
+            // It aims at its old place, and it keeps its place in the crate.
+            assertEquals(ItemTarget(ItemPlace.OnShelf(saved().shelves[0].id), 3), bookcase.state.value.held?.target)
+            assertEquals(before, bookcase.ids(0))
+            assertEquals(listOf(book), model.ids)
+            bookcase.carry(CarryDirection.RIGHT)
+            assertEquals(4, bookcase.ids(0).indexOf(book))
+            bookcase.carryAway()
+            assertEquals(before - book, bookcase.ids(0))
+            bookcase.carry(CarryDirection.LEFT)
+            assertEquals(before, bookcase.ids(0))
+
+            bookcase.carryAway()
+            bookcase.drop()
+            assertNull(bookcase.state.value.held)
+            assertEquals(listOf(book), saved().crateIds())
+            assertEquals(1, api.changes.size)
+
+            bookcase.pickUp(book)
+            bookcase.carryOver(ItemPlace.OnShelf(saved().shelves[1].id), board = 0, offsetMm = 0.0)
+            assertShownAtOnce { bookcase.drop() }
+            assertEquals(book, shelfItems(1).first())
+            assertEquals(emptyList(), model.ids)
+            assertEquals(book, bookcase.state.value.lastPlaced?.itemId)
+        }
+    }
+
+    @Test
+    fun aBookWithoutItsShelfFindsAShelfWithTheHand() = test { model ->
+        withBookcase { bookcase ->
+            val shelf = gateway.library.createShelf("Empty soon", 0).shelfId
+            val book = shelfItems(1).first()
+            gateway.library.moveItem(book, ItemTarget(ItemPlace.OnShelf(shelf), 0))
+            store.refresh()
+            model.put(book)
+            gateway.library.deleteShelf(shelf)
+            store.refresh()
+            bookcase.pickUp(book)
+            assertEquals(book to null, bookcase.state.value.held?.run { face.itemId to target })
+            bookcase.carry(CarryDirection.DOWN)
+            assertEquals(0, bookcase.ids(0).indexOf(book))
+            bookcase.drop()
+            assertEquals(book, shelfItems().first())
+        }
+    }
+
+    /** The cart doesn't take a book with a read, also not from the crate. */
+    @Test
+    fun theCartRefusesABookOfTheCrate() = test { model ->
+        withBookcase { bookcase ->
+            val read = saved().items.first { it.reads.isNotEmpty() }.id
+            model.put(read)
+            bookcase.pickUp(read)
+            bookcase.carryOver(ItemPlace.Cart, board = 0, offsetMm = 0.0)
+            assertTrue(bookcase.state.value.held!!.isRefused)
+            bookcase.drop()
+            assertIs<Notice.CartRefused>(bookcase.state.value.notice)
+            assertEquals(listOf(read), saved().crateIds())
+        }
+    }
+
+    @Test
+    fun theHandIsEmptyWhenTheBookWentAway() = test { model ->
+        withBookcase { bookcase ->
+            val (first, second) = shelfItems()
+            bookcase.pickUp(first)
+            model.put(first)
+            assertNull(bookcase.state.value.held)
+            bookcase.pickUp(first)
+            model.put(second)
+            assertEquals(first, bookcase.state.value.held?.face?.itemId)
+            model.takeBack(first)
+            assertNull(bookcase.state.value.held)
+            bookcase.pickUp(second)
+            gateway.library.emptyCrate(listOf(second))
+            store.catchUp()
+            assertNull(bookcase.state.value.held)
+        }
+    }
+
     // The space.
 
     @Test
@@ -236,6 +333,30 @@ class CrateViewModelTest {
         assertEquals(0, api.changes.count { it == "move $first" })
     }
 
+    /** The room shows the two view models together only when they have the same library. So no book is in both of them or in none. */
+    @Test
+    fun theBookcaseAndTheCrateHaveTheSameNumber() = test { model ->
+        BookcaseViewModel(store, UnconfinedTestDispatcher(testScheduler)).use { bookcase ->
+            bookcase.subscribe {}
+            suspend fun check(action: suspend () -> Unit) {
+                val before = model.state.value.libraryNumber
+                action()
+                assertTrue(model.state.value.libraryNumber > before)
+                assertEquals(store.state.value.number, model.state.value.libraryNumber)
+                assertEquals(store.state.value.number, bookcase.state.value.libraryNumber)
+                val placed = with(bookcase.state.value) { shelves + cart }.flatMap { row -> row.books.map { it.face.itemId } }
+                assertEquals(placed.size + model.ids.size, (placed + model.ids).toSet().size)
+            }
+            val (first, second) = shelfItems()
+            check { model.put(first) }
+            check { model.put(second) }
+            check { model.takeBack(first) }
+            model.openFloor()
+            check { model.empty() }
+            check { store.clear() }
+        }
+    }
+
     // The two steps.
 
     @Test
@@ -282,14 +403,14 @@ class CrateViewModelTest {
 
     /** The room must have the books until it can let them fall. */
     @Test
-    fun aNewBookWaitsUntilTheOthersFell() = test { model ->
+    fun aNewBookGoesInWhileTheOthersFall() = test { model ->
         val (first, second) = shelfItems()
         model.put(first)
         model.openFloor()
         api.closeGate()
         model.empty()
         model.put(second)
-        assertEquals(CrateFloor.Falling(listOf(first)) to listOf(first), model.floor to model.ids)
+        assertEquals(CrateFloor.Falling(listOf(first)) to listOf(first, second), model.floor to model.ids)
         api.gate.complete(Unit)
         assertEquals(CrateFall(listOf(first), 1) to listOf(second), model.state.value.lastFall to model.ids)
         assertEquals(listOf(second), saved().crateIds())
@@ -420,7 +541,7 @@ class CrateViewModelTest {
         api.closeGate()
         model.empty()
         store.clear()
-        val empty = CrateState(CrateShape(1000.0))
+        val empty = CrateState(CrateShape(1000.0), libraryNumber = store.state.value.number)
         assertEquals(empty, model.state.value)
         assertFalse(model.fits(second))
         api.gate.complete(Unit)

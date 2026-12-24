@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.client.Problem
  * @property books the oldest one first. It stands at the right wall.
  * @property isFull not even the thinnest book fits. [CrateViewModel.fits] has the answer for one book.
  * @property lastFall the last books that the server deleted, or `null`
+ * @property libraryNumber the [StoredLibrary.number] of the library that has these books
  */
 data class CrateState(
     val shape: CrateShape = CrateShape(),
@@ -19,9 +20,11 @@ data class CrateState(
     val floor: CrateFloor = CrateFloor.Closed,
     val lastFall: CrateFall? = null,
     val notice: CrateNotice? = null,
+    val libraryNumber: Int = 0,
 )
 
 /**
+ * @property face as thick as the crate shows it, see [CrateSlot.thicknessMm]
  * @property origin the place where [CrateViewModel.takeBack] puts the book, or `null` when its shelf is gone
  * @property privateNotes only the owner sees them, so [BookFace] doesn't have them
  */

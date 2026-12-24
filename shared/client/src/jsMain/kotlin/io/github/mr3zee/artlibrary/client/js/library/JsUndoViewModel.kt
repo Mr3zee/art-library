@@ -19,10 +19,6 @@ fun createJsUndoViewModel(gateway: JsGateway): JsUndoViewModel = JsUndoViewModel
 @JsName("UndoViewModel")
 class JsUndoViewModel internal constructor(private val model: UndoViewModel) :
     JsViewModel<UndoView>(model.toViewSource(::UndoView)) {
-    fun removeBook(itemId: String) {
-        model.removeBook(itemId)
-    }
-
     fun takeBack(itemIds: Array<String>) {
         model.takeBack(itemIds.toList())
     }
@@ -51,7 +47,7 @@ class UndoView internal constructor(state: UndoState) {
 }
 
 /**
- * @property removed `READ`, `BOOK`, `SHELF`, or `STATUS`
+ * @property removed `READ`, `OPINION`, `NOTES`, `SHELF`, or `STATUS`
  * @property startedAtMillis the time of the removal, as `Date.now()` gives it
  * @property restedAtMillis the time when the slip came to rest, or `null` while it is on its way
  * @property windowMillis the time from [restedAtMillis] to the end of the slip

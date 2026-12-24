@@ -49,12 +49,12 @@ class UndoViewModelTest {
     private suspend fun saved(shelf: Int = 0) = server.library.getLibrary().shelves[shelf].itemIds
 
     @Test
-    fun removesABookAtTheEndOfTheWindow() = runTest {
+    fun sendsARemovalAtTheEndOfTheWindow() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         assertEquals(old.drop(1), room.ids())
-        assertEquals(RemovedKind.BOOK, room.slip?.removed)
+        assertEquals(RemovedKind.STATUS, room.slip?.removed)
         assertEquals(5.seconds, room.slip?.window)
         assertEquals(clock.now(), room.slip?.startedAt)
         room.model.slipRested(room.slip!!.number)
@@ -75,7 +75,7 @@ class UndoViewModelTest {
     fun theWindowStartsWhenTheSlipRests() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         val number = room.slip!!.number
         assertNull(room.slip?.restedAt)
         advanceTimeBy(7.seconds)
@@ -100,7 +100,7 @@ class UndoViewModelTest {
     fun aSlipThatNeverRestsStillEnds() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         advanceTimeBy(25.seconds - 1.milliseconds)
         assertNotNull(room.slip)
         advanceTimeBy(1.milliseconds)
@@ -127,7 +127,7 @@ class UndoViewModelTest {
     fun finishEndsASlipOnItsWay() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         room.model.finish()
         runCurrent()
         assertNull(room.slip)
@@ -135,10 +135,10 @@ class UndoViewModelTest {
     }
 
     @Test
-    fun removesABookFromTheCart() = runTest {
+    fun sendsARemovalFromTheCart() = runTest {
         val room = Room(this).load()
         val book = server.library.getLibrary().cart[0]
-        room.model.removeBook(book)
+        room.undo.removeWithSlip(book)
         room.model.finish()
         assertTrue(book !in server.library.getLibrary().cart)
         assertNull(room.slip)
@@ -201,25 +201,23 @@ class UndoViewModelTest {
     fun undoSendsNothing() = runTest {
         val room = Room(this).load()
         val old = room.store.state.value.library
-        room.model.removeBook(room.ids()[0])
+        room.undo.removeWithSlip(room.ids()[0])
         room.model.undo()
         assertEquals(old, room.store.state.value.library)
         assertNull(room.slip)
         advanceTimeBy(1.seconds * 60)
         assertEquals(0, api.count("removeItem"))
         room.model.undo()
-        room.model.removeBook("unknown")
         assertNull(room.slip)
-        assertEquals(ProblemKind.NOT_FOUND, room.problem?.kind)
     }
 
     @Test
     fun aSecondRemovalEndsTheFirstWindow() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         val first = room.slip
-        room.model.removeBook(old[1])
+        room.undo.removeWithSlip(old[1])
         assertEquals(1, api.count("removeItem"))
         assertTrue(room.slip!!.number > first!!.number)
         room.model.undo()
@@ -232,7 +230,7 @@ class UndoViewModelTest {
     fun aLaterChangeSendsTheRemovalFirst() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[1])
+        room.undo.removeWithSlip(old[1])
         val gate = api.stop("removeItem")
         val target = ItemTarget(ItemPlace.OnShelf(server.library.getLibrary().shelves[0].id), 2)
         val change = launch(room.dispatcher) {
@@ -254,7 +252,7 @@ class UndoViewModelTest {
     fun aRemovalDoesNotDependOnTheLaterChange() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         val gate = api.stop("removeItem")
         val change = launch(room.dispatcher) { room.store.change({ it }) { setFormat(old[1], null) } }
         change.cancel()
@@ -269,7 +267,7 @@ class UndoViewModelTest {
     fun aReloadKeepsTheWindow() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         room.store.refresh()
         assertNotNull(room.slip)
         assertEquals(old.drop(1), room.ids())
@@ -282,7 +280,7 @@ class UndoViewModelTest {
         val room = Room(this).load()
         val old = saved()
         api.reject("removeItem", apiError(400, ApiErrorCode.BAD_REQUEST))
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         room.model.finish()
         assertEquals(old, room.ids())
         assertEquals(ProblemKind.REJECTED, room.problem?.kind)
@@ -296,14 +294,14 @@ class UndoViewModelTest {
             val room = Room(this).load()
             val old = saved()
             api.lose("removeItem", error)
-            room.model.removeBook(old[0])
+            room.undo.removeWithSlip(old[0])
             room.model.finish()
             assertEquals(old.drop(1), saved())
             assertEquals(old.drop(1), room.ids())
             assertNull(room.problem)
 
             api.reject("removeItem", error)
-            room.model.removeBook(old[1])
+            room.undo.removeWithSlip(old[1])
             room.model.finish()
             assertEquals(old.drop(1), room.ids())
             assertEquals(ProblemKind.UNCONFIRMED, room.problem?.kind)
@@ -314,7 +312,7 @@ class UndoViewModelTest {
     fun aBookThatAnotherDeviceRemovedIsNoProblem() = runTest {
         val room = Room(this).load()
         val old = saved()
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         server.library.removeItem(old[0])
         room.model.finish()
         assertEquals(old.drop(1), room.ids())
@@ -327,7 +325,7 @@ class UndoViewModelTest {
         val room = Room(this).load()
         val old = saved()
         server.library.removeItem(old[1])
-        room.model.removeBook(old[0])
+        room.undo.removeWithSlip(old[0])
         room.model.finish()
         assertEquals(old.drop(2), room.ids())
     }

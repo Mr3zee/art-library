@@ -15,10 +15,6 @@ class UndoViewModel(
     }
 
     /** Removes a book from its shelf or from the cart, with its reads. */
-    fun removeBook(itemId: String) {
-        store.removeBook(itemId)
-    }
-
     /** Takes books back that the user added a moment ago: one book, or all books of a list. */
     fun takeBack(itemIds: List<String>) {
         store.takeBack(itemIds)

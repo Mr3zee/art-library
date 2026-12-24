@@ -28,6 +28,9 @@ class CrateViewModel(
     private var faces = BookFaces(bookcase)
     private var falls = 0
 
+    /** The state has books that the library doesn't have any more, because they fall. */
+    private var hasKeptBooks = false
+
     override fun onFirstSubscribe() {
         scope.launch { store.state.collect { show() } }
         scope.launch { store.load() }
@@ -112,7 +115,7 @@ class CrateViewModel(
         update { it.copy(notice = null) }
     }
 
-    /** The state keeps the books until the answer, so the room can let them fall after it. */
+    /** The state keeps the books until it has the fall, so the room can let them fall then. */
     private fun letFall(ids: List<String>) {
         val falling = CrateFloor.Falling(ids)
         update { it.copy(floor = falling, notice = null) }
@@ -163,7 +166,8 @@ class CrateViewModel(
             // The next reader must not see the books of the last one.
             library = null
             faces = BookFaces(bookcase)
-            mutableState.value = CrateState(shape)
+            hasKeptBooks = false
+            mutableState.value = CrateState(shape, libraryNumber = store.state.value.number)
         }
         if (next == null || next === shown) return
         update { state ->
@@ -178,20 +182,40 @@ class CrateViewModel(
     /** Changes the state and takes the books from the store. */
     private fun update(change: (CrateState) -> CrateState) {
         val state = change(state.value)
-        val next = store.state.value.library
-        if (next == null || next === library || state.floor is CrateFloor.Falling) {
+        val stored = store.state.value
+        val next = stored.library
+        val isFalling = state.floor is CrateFloor.Falling
+        // After a fall, the books that the state kept must go.
+        if (next == null || next === library && !hasKeptBooks) {
             mutableState.value = state
             return
         }
         library = next
         faces = faces.updateCrate(next)
-        val layout = shape.arrange(next.crate.map { checkNotNull(faces[it.item.id]) })
-        val books = next.crate.zip(layout.slots) { crated, slot ->
+        val crated = next.crate.map { crated ->
             val origin = crated.from?.let { target ->
                 CrateOrigin(target, shelfName = next.shelves.find { it.id == (target.place as? ItemPlace.OnShelf)?.shelfId }?.name)
             }
-            CrateBook(checkNotNull(faces[crated.item.id]), slot, origin, crated.item.privateNotes)
-        }
-        mutableState.value = state.copy(books = books, isFull = layout.isFull)
+            CrateBook(checkNotNull(faces[crated.item.id]), CrateSlot(crated.item.id, offsetMm = 0.0, thicknessMm = 0), origin, crated.item.privateNotes)
+        }.toMutableList()
+        // The server deleted the books, but the room can't let them fall before the state has the fall.
+        val kept = if (isFalling) fallingBooksWithout(crated.map { it.face.itemId }) else emptyList()
+        for ((index, book) in kept) crated.add(index.coerceAtMost(crated.size), book)
+        hasKeptBooks = kept.isNotEmpty()
+        val layout = shape.arrange(crated.map { faceOf(it) })
+        val books = crated.zip(layout.slots) { book, slot -> book.copy(face = faceOf(book).pressedTo(slot.thicknessMm), slot = slot) }
+        mutableState.value = state.copy(books = books, isFull = layout.isFull, libraryNumber = stored.number)
     }
+
+    /** The falling books of the state that the crate of the library doesn't have any more, with their old positions. */
+    private fun fallingBooksWithout(ids: List<String>): List<IndexedValue<CrateBook>> {
+        val falling = fallingIds()
+        return state.value.books.withIndex().filter { (_, book) -> book.face.itemId in falling && book.face.itemId !in ids }
+    }
+
+    /** The books that fell have only the face of the state. */
+    private fun faceOf(book: CrateBook): BookFace = faces[book.face.itemId] ?: book.face
+
+    private fun BookFace.pressedTo(thicknessMm: Int): BookFace =
+        if (look.thicknessMm == thicknessMm) this else copy(look = look.copy(thicknessMm = thicknessMm))
 }

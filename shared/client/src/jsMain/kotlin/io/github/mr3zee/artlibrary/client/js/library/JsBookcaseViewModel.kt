@@ -105,6 +105,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
  * @property isDusterInHand the user took the duster from the hook
  * @property lastPlaced the last book that the user dropped or added, at the place where it is now, or `null`
  * @property dustedShelfId the shelf that the duster is over, or `null`
+ * @property libraryNumber a [CrateView] with the same number shows the same library
  */
 @JsExport
 class BookcaseView internal constructor(state: BookcaseState, val shelves: Array<RowView>, val cart: RowView) {
@@ -121,6 +122,7 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val lastTidyUp: TidyUpView? = state.lastTidyUp?.let(::TidyUpView)
     val lastPlaced: BookLocationView? = state.lastPlaced?.let(::BookLocationView)
     val notice: NoticeView? = state.notice?.let(::NoticeView)
+    val libraryNumber: Int = state.libraryNumber
 }
 
 /** The size of the furniture in millimeters. See `BookcaseShape` in `shared/client`. */

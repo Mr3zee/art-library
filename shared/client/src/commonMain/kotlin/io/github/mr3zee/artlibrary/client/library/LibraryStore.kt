@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
  * @property lastPlaced the last book that the user put on a shelf or on the cart, or `null`
  * @property growing the place that gets more books while the room of a friend loads. Always `null` for the own library.
  * @property hasCart false: a friend doesn't show the wishlist
+ * @property number is different for each [library] of one store. View models that show the same number show the same library.
  */
 data class StoredLibrary(
     val library: Library? = null,
@@ -33,6 +34,7 @@ data class StoredLibrary(
     val lastPlaced: PlacedItem? = null,
     val growing: ItemPlace? = null,
     val hasCart: Boolean = true,
+    val number: Int = 0,
 ) {
     /** The library when it is up to date, or `null` after a failure and before the first load. */
     internal val current: Library? get() = library?.takeIf { loading == Loading.Done }
@@ -257,7 +259,7 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         val changes = held.keys.toList()
         held.clear()
         pending.clear()
-        mutableState.value = StoredLibrary()
+        mutableState.value = StoredLibrary(number = state.value.number + 1)
         for (change in changes) change.isFinal.complete(true)
         endWaiting()
     }
@@ -349,6 +351,7 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
 
     private fun publish() {
         val library = saved?.let { pending.fold(it) { library, change -> change.preview(library) } }
-        mutableState.value = state.value.copy(library = library)
+        val old = state.value
+        if (library != old.library) mutableState.value = old.copy(library = library, number = old.number + 1)
     }
 }
