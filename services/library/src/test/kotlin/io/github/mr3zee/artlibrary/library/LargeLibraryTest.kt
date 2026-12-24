@@ -107,7 +107,7 @@ class LargeLibraryTest {
             }
         }
         // The outline has one more query for each 1,000 items.
-        assertEquals(listOf(Triple(5, 5, 5), Triple(5, 7, 4)), counts)
+        assertEquals(listOf(Triple(10, 5, 5), Triple(10, 7, 4)), counts)
     }
 
     @Test

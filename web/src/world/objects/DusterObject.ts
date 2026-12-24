@@ -14,6 +14,7 @@ import {
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import { findBook } from '../library.ts'
 import type { Materials } from '../materials/materials.ts'
 import { behind, type Box } from '../room.ts'
@@ -36,6 +37,8 @@ const SORTS = [
   { sort: 'RATING', label: 'Rating' },
   { sort: 'COLOR', label: 'Color' },
 ] as const
+/** One more tag brings back the order that the user made by hand. It hangs there only when there is such an order. */
+const MOST_TAGS = SORTS.length + 1
 
 const TAG = { width: 62, height: 30, gap: 8, string: 26 }
 /** The brass rail of the tags hangs on two cords below the handle. */
@@ -67,7 +70,7 @@ const SWEEP = { ...tokens['motion.follow'], bounce: 0 }
 type State = 'hook' | 'hand' | 'shelf' | 'sweep'
 
 /**
- * The feather duster. It hangs on its hook, follows the hand, and lies over a shelf with five paper tags for the sort
+ * The feather duster. It hangs on its hook, follows the hand, and lies over a shelf with paper tags for the sort
  * orders. Then it sweeps over the books.
  */
 export class DusterObject implements Body {
@@ -79,6 +82,12 @@ export class DusterObject implements Body {
   /** The tags on their rail. The origin is the middle of the rail. */
   private readonly tags = new Group()
   private readonly rail: Mesh
+  private readonly rails: readonly [short: BufferGeometry, long: BufferGeometry]
+  /** The number of the tags on the rail, and the one that the shelf needs. */
+  private count: number = SORTS.length
+  private wantedCount: number = SORTS.length
+  /** The middle of the rail in front of the shelf. */
+  private railPlace = { x: 0, y: 0 }
   /** The cords from the handle to the rail. */
   private readonly cords: Mesh[]
   private readonly motor: Motor
@@ -89,8 +98,8 @@ export class DusterObject implements Body {
   private readonly z: Spring
   private readonly angle = new Spring(0, 0.002, tokens['motion.swing'])
   private readonly trail = new Spring(0, 0.006, tokens['motion.swing'])
-  private readonly swings = SORTS.map(() => new Spring(0, 0.004, tokens['motion.swing']))
-  private readonly lifts = SORTS.map(() => new Spring(0, 0.02, tokens['motion.settle']))
+  private readonly swings = Array.from({ length: MOST_TAGS }, () => new Spring(0, 0.004, tokens['motion.swing']))
+  private readonly lifts = Array.from({ length: MOST_TAGS }, () => new Spring(0, 0.02, tokens['motion.settle']))
   private readonly shown = new Spring(0, 0.006, tokens['motion.settle'])
   private readonly papers: Group[] = []
   private sheet: TextSheet | null = null
@@ -130,9 +139,10 @@ export class DusterObject implements Body {
     this.body.position.copy(this.hook)
     const peg = new Mesh(buildHook(), materials.brass)
     peg.position.set(this.hook.x, this.hook.y + 7, this.hook.z)
-    const { windings, rail, loops } = buildRail(handle)
+    const { windings, loops } = buildCords(handle)
+    this.rails = [buildRail(SORTS.length), buildRail(MOST_TAGS)]
     this.body.add(new Mesh(windings, materials.cord))
-    this.rail = new Mesh(rail, materials.brass)
+    this.rail = new Mesh(this.rails[0], materials.brass)
     this.tags.add(this.rail, new Mesh(loops, materials.cord))
     this.cords = GROOVES.map(() => new Mesh(new CylinderGeometry(0.6, 0.6, 1, 8), materials.cord))
     for (const cord of this.cords) cord.userData[SOLID] = true
@@ -157,14 +167,15 @@ export class DusterObject implements Body {
   print(density: number) {
     this.sheet?.texture.dispose()
     this.sheet = new TextSheet(
-      SORTS.map(({ label }) => ({ text: label, width: TAG.width, height: TAG.height, size: tokens['size.tag-text'], font: 'font.typewriter' as const, lines: 1 })),
+      [...SORTS.map(({ label }) => label), t('duster.as-it-was')].map((text) => ({ text, width: TAG.width, height: TAG.height, size: tokens['size.tag-text'], font: 'font.typewriter' as const, lines: 1 })),
       density * 1.2,
     )
     this.materials.tag.map = this.sheet.texture
     this.materials.tag.needsUpdate = true
     this.disposeTags()
-    SORTS.forEach((_, index) => {
+    for (let index = 0; index < MOST_TAGS; index++) {
       const tag = new Group()
+      tag.visible = index < this.count
       const paper = new Mesh(createPaper(TAG.width, TAG.height, this.sheet?.rectOf(index) ?? [0, 0, 1, 1]).translate(0, -TAG.string, 0), this.materials.tag)
       const string = new Mesh(buildThread(), this.materials.cord)
       string.userData[SOLID] = true
@@ -174,7 +185,7 @@ export class DusterObject implements Body {
       tag.add(paper, string, eye)
       this.tags.add(tag)
       this.papers.push(tag)
-    })
+    }
   }
 
   private nudge(strength: number) {
@@ -199,6 +210,26 @@ export class DusterObject implements Body {
     }
     this.next = this.mustStay ? go : null
     if (!this.next) go()
+  }
+
+  /** The tag for the order by hand comes and goes with the other ones, so the rail is empty before it gets another length. */
+  setTags(hasHandOrder: boolean) {
+    const count = hasHandOrder ? MOST_TAGS : SORTS.length
+    if (count === this.wantedCount) return
+    this.wantedCount = count
+    this.tagHotspots.splice(0)
+    this.shown.aim(0)
+    this.motor.start(this.step)
+  }
+
+  private changeTags() {
+    if (this.count === this.wantedCount || this.shown.value > 0) return
+    this.count = this.wantedCount
+    this.rail.geometry = this.rails[this.count === MOST_TAGS ? 1 : 0]
+    this.papers.forEach((tag, index) => {
+      tag.visible = index < this.count
+    })
+    if (this.state === 'shelf') this.placeTagHotspots()
   }
 
   /** Books wait for the way home of the duster, or one of them is in front of it. */
@@ -258,10 +289,17 @@ export class DusterObject implements Body {
     this.x.aim(middle + handleLength() * GROOVES_MIDDLE)
     this.y.aim(top + RAIL.drop)
     this.angle.aim(-90 * DEGREES)
+    this.railPlace = { x: middle, y: top }
+    this.placeTagHotspots()
+    this.touchTag(null)
+  }
+
+  private placeTagHotspots() {
     this.tagHotspots.splice(0)
-    this.papers.forEach((_, index) => {
-      const x = middle + placeOnRail(index)
-      const y = top - TAG.string
+    if (this.count !== this.wantedCount) return
+    for (let index = 0; index < this.count; index++) {
+      const x = this.railPlace.x + placeOnRail(index, this.count)
+      const y = this.railPlace.y - TAG.string
       this.tagHotspots.push({
         order: 5,
         box: new Box3(new Vector3(x - TAG.width / 2, y - TAG.height - 4, TAGS_Z - 8), new Vector3(x + TAG.width / 2, y + 6, TAGS_Z + 8)),
@@ -269,8 +307,7 @@ export class DusterObject implements Body {
           this.touchTag(isHovered ? index : null)
         },
       })
-    })
-    this.touchTag(null)
+    }
   }
 
   private touchTag(index: number | null) {
@@ -334,7 +371,7 @@ export class DusterObject implements Body {
 
   /** The rail is long, so it comes out only when the duster is in front of its shelf. Before, it would go through the bookcase and the cart. */
   private showTagsAtShelf() {
-    if (this.state !== 'shelf' || this.shown.target === 1) return
+    if (this.state !== 'shelf' || this.shown.target === 1 || this.count !== this.wantedCount) return
     const isThere = Math.hypot(this.x.value - this.x.target, this.y.value - this.y.target) < NEAR_SHELF_MM && this.isInFront
     if (!isThere) return
     this.shown.aim(1)
@@ -416,6 +453,7 @@ export class DusterObject implements Body {
       this.depth = Math.max(this.depth, this.frontOf())
       this.z.aim(this.depth)
     }
+    this.changeTags()
     this.showTagsAtShelf()
     const isFree = (this.state === 'sweep' && this.sweepTime > 0) || (this.state === 'hook' && isAtHook) || this.isInFront
     for (const spring of isFree ? [this.x, this.y, this.z, this.angle, this.shown] : [this.z, this.shown]) isMoving = spring.step(seconds) || isMoving
@@ -442,7 +480,7 @@ export class DusterObject implements Body {
       tag.rotation.z = swing.value + (((index * 7) % 5) - 2) * 0.012
       // The loop stays on the rail, and the paper comes to the reader.
       tag.rotation.x = -lift.value * 0.4
-      tag.position.x = placeOnRail(index) * this.shown.value
+      tag.position.x = placeOnRail(index, this.count) * this.shown.value
       tag.scale.setScalar(Math.max(0.001, this.shown.value))
     })
     this.onMove()
@@ -490,6 +528,7 @@ export class DusterObject implements Body {
   dispose() {
     this.motor.stop(this.step)
     this.sheet?.texture.dispose()
+    for (const rail of this.rails) rail.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
@@ -514,6 +553,8 @@ export function hangDuster({ model, focusItem }: Pick<RoomState, 'model' | 'focu
 export const duster = defineObject({
   create: (parts) => new DusterObject(parts),
   update: (body, { engine, view }) => {
+    const dusted = view.shelves.find((row) => row.id === view.dustedShelfId)
+    if (dusted) body.setTags(dusted.hasHandOrder)
     body.setPlace(view.isDusterInHand, view.dustedShelfId ?? null, (shelfId) => engine?.revealShelf(shelfId) ?? null)
   },
   describe: (body, state) => {
@@ -523,10 +564,10 @@ export const duster = defineObject({
     const take = () => {
       model.takeDuster()
     }
-    const sort = (order: string) => {
+    const sweep = (sort: () => void) => {
       const box = shelf && engine?.revealShelf(shelf.id)
       if (box) body?.sweep(box)
-      model.tidyUp(order)
+      sort()
       focusItem('duster')
     }
     return [
@@ -559,14 +600,17 @@ export const duster = defineObject({
               role: 'menu' as const,
               name: shelf.id,
               label: `Sort the shelf ${shelf.name}`,
-              items: SORTS.map(({ sort: order, label }, index) => ({
+              items: [
+                ...SORTS.map(({ sort, label }) => ({ label, sort: () => { model.tidyUp(sort) } })),
+                ...(shelf.hasHandOrder ? [{ label: t('duster.as-it-was.spoken'), sort: () => { model.restoreOrder() } }] : []),
+              ].map(({ label, sort }, index) => ({
                 role: 'button' as const,
                 name: `tag-${String(index)}`,
                 label,
                 isForDuster: true,
                 hotspot: () => body?.tagHotspots[index] ?? null,
                 use: () => {
-                  sort(order)
+                  sweep(sort)
                 },
               })),
               onStep: (step: 1 | -1) => {
@@ -584,7 +628,7 @@ export const duster = defineObject({
 })
 
 /** The place of a tag, from the middle of the rail. */
-const placeOnRail = (index: number) => (index - (SORTS.length - 1) / 2) * (TAG.width + TAG.gap)
+const placeOnRail = (index: number, count: number) => (index - (count - 1) / 2) * (TAG.width + TAG.gap)
 
 /** The thread of a tag: a loop around the rail, a knot below it, and a knot in the eye of the paper. */
 function buildThread(): BufferGeometry {
@@ -597,12 +641,17 @@ function buildThread(): BufferGeometry {
   return thread.build()
 }
 
-/** The rail for the tags with a ball at each end, the loops of its two cords, and the cords around the handle. */
-function buildRail(handle: number) {
+/** The rail for the tags with a ball at each end. */
+function buildRail(tags: number): BufferGeometry {
   const rail = new SolidBuilder()
-  const half = placeOnRail(SORTS.length - 1) + RAIL.beside
+  const half = placeOnRail(tags - 1, tags) + RAIL.beside
   rail.add(new CylinderGeometry(RAIL.radius, RAIL.radius, 2 * half, 12), new Matrix4().makeRotationZ(Math.PI / 2))
   for (const side of [-1, 1]) rail.add(new SphereGeometry(RAIL.radius * 2, 16, 12), at(side * half, 0, 0))
+  return rail.build()
+}
+
+/** The loops of the two cords around the rail, and the cords around the handle. */
+function buildCords(handle: number) {
   const loops = new SolidBuilder()
   const windings = new SolidBuilder()
   for (const groove of GROOVES) {
@@ -611,7 +660,7 @@ function buildRail(handle: number) {
     loops.add(new SphereGeometry(1.3, 10, 8), at(x, RAIL.radius + 0.8, -0.8))
     for (const turn of [-0.6, 0.6]) windings.add(new TorusGeometry(groove.radius + 0.4, 0.65, 8, 24), at(0, turn - groove.at * handle, 0).multiply(new Matrix4().makeRotationX(Math.PI / 2)))
   }
-  return { windings: windings.build(), rail: rail.build(), loops: loops.build() }
+  return { windings: windings.build(), loops: loops.build() }
 }
 
 function buildHook(): BufferGeometry {

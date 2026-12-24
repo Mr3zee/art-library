@@ -219,9 +219,9 @@ export class CollisionCheck {
         if (child instanceof Mesh && child.name && group.visible) yield { mesh: child as Mesh, kind: 'fixed', name: child.name, owner: area, clip: ranges[area as 'cart'] }
       }
     }
-    const { duster, spareLabel, desk } = engine.objects
+    const { duster, spareLabel, oldLabels, desk } = engine.objects
     for (const [name, body] of Object.entries(engine.objects) as [string, Body][]) {
-      const isMover = body.group === duster.group || body.group === spareLabel.group || body.group === desk.group || name === 'labels'
+      const isMover = body.group === duster.group || body.group === spareLabel.group || body.group === oldLabels.group || body.group === desk.group || name === 'labels'
       if (!body.group.parent) continue
       const range = body.area ? ranges[body.area] : none
       for (const mesh of this.solidMeshes(body.group)) yield { mesh, kind: isMover ? 'mover' : 'thing', name, owner: name, clip: range }

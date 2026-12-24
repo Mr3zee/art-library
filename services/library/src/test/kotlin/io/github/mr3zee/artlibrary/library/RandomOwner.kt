@@ -143,8 +143,16 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 done("hang up", old, target)
             }
             30 -> {
-                val cut = library.cutStatuses.statuses.indices.randomOrNull(random)
-                if (statuses.size < 5) cut?.let { calls.restoreStatus(library.cutStatuses.statuses[it].id) }
+                // A status with books is the interesting case, and few libraries get one by chance.
+                val all = library.cutStatuses.statuses
+                val cut = all.indices.filter { all[it].itemIds.isNotEmpty() }.randomOrNull(random)
+                if (cut == null && shelfItem != null && statuses.size < 6 && all.size < 20) {
+                    val new = calls.createStatus("Cut", "#aabbcc").statusId
+                    calls.setStatus(items[shelfItem].id, custom(new))
+                    calls.deleteStatus(new, BuiltInStatus.READ)
+                    return done("cut", shelfItem)
+                }
+                if (statuses.size < 6) cut?.let { calls.restoreStatus(all[it].id) }
                 done("sew", cut)
             }
             31 -> {

@@ -381,6 +381,69 @@
   cursor: default;
 }
 
+.old-label {
+  position: absolute;
+  top: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  padding: 0;
+  border: none;
+  background: none;
+  color: var(--color-ink-print);
+  font-family: var(--font-label);
+  text-align: center;
+  transform-origin: left center;
+  cursor: pointer;
+}
+
+.old-label span {
+  flex: none;
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  /* On the wall, the name is in the middle of its label. */
+  transform: translateX(calc((1 - var(--open, 1)) * var(--aside)));
+}
+
+.old-label small {
+  flex: 1;
+  padding-inline-end: 0.5em;
+  color: var(--color-ink-pencil);
+  font-family: var(--font-handwriting);
+  font-size: var(--size-slip-note);
+  text-align: end;
+  white-space: nowrap;
+  opacity: calc((var(--open, 1) - 0.8) * 5);
+}
+
+.old-label[aria-pressed='true'] span {
+  text-decoration: underline;
+  text-decoration-color: var(--color-ink-pencil);
+  text-underline-offset: 0.2em;
+}
+
+/* A torn label has two halves, and each one shows its part of the ink. */
+.old-label[data-half] {
+  pointer-events: none;
+}
+
+.old-label[data-half='left'] {
+  clip-path: inset(0 50% 0 0);
+  transform-origin: 25% center;
+}
+
+.old-label[data-half='right'] {
+  clip-path: inset(0 0 0 50%);
+  transform-origin: 75% center;
+}
+
+.paper .old-label:focus-visible {
+  outline-offset: -0.14em;
+}
+
 .targets {
   flex: 1;
   align-self: stretch;

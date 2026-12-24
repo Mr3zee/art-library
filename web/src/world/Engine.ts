@@ -1247,6 +1247,11 @@ export class Engine {
     this.objects.labels.drag(shelfId, x, y - this.contents.bookcase.position.y)
   }
 
+  /** The label of a shelf comes from the ring on the wall when the shelf is there. @param from its place in the room */
+  bringLabel(shelfId: string, from: Vector3) {
+    this.objects.labels.comeFrom(shelfId, from)
+  }
+
   /** The position of the shelf at a point of the bookcase front. The free space after the last shelf counts as the end. */
   shelfIndexAt(x: number, y: number): number | null {
     const { opening } = this.room
@@ -1273,7 +1278,7 @@ export class Engine {
 
 const VEIL_Z = 96
 /** The tools and the signs of the own room. A friend's room has none of them. */
-const PRIVATE_THINGS = ['deskBell', 'duster', 'spareLabel', 'crate', 'note'] as const
+const PRIVATE_THINGS = ['deskBell', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'] as const
 /** The way home covers the right side of the window during a visit, in CSS pixels. So the last place of the camera is further to the right. */
 const EDGE_PX = 21
 const besideEdge = (framing: Framing): Framing => ({

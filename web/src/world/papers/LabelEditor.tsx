@@ -3,6 +3,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type Key
 import { CylinderGeometry, Group, Mesh } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { buildHolder, labelPaper, labelSize } from '../objects/ShelfFittings.ts'
@@ -12,6 +13,7 @@ import { fitLabel } from './fitLabel.ts'
 import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import type { Rect } from './rect.ts'
+import { fromWall } from './route.ts'
 import { createPaperSheet } from './Sheet3D.ts'
 import { Targets } from './Targets.tsx'
 
@@ -41,10 +43,11 @@ interface LabelEditorProps {
   onClosed: (item: string) => void
   /** The number of the labels in front of the reader. */
   onCount: (count: number) => void
+  announce: (text: string) => void
 }
 
 /** The labels that the user types on: a holder comes from its shelf to the reader and goes back with its new name. */
-export function LabelEditor({ engine, shelves, model, screen, isAway, onClosed, onCount }: LabelEditorProps) {
+export function LabelEditor({ engine, shelves, model, screen, isAway, onClosed, onCount, announce }: LabelEditorProps) {
   const [sessions, setSessions] = useState<readonly Session[]>([])
   const [lastDraft, setLastDraft] = useState<LabelDraftView | null>(null)
   const all = shelves.draft ?? null
@@ -72,6 +75,7 @@ export function LabelEditor({ engine, shelves, model, screen, isAway, onClosed, 
       model={model}
       screen={screen}
       onClosed={onClosed}
+      announce={announce}
       onGone={() => {
         setSessions((all) => all.filter(({ key }) => key !== session.key))
       }}
@@ -98,7 +102,7 @@ interface LabelProps extends Omit<LabelEditorProps, 'isAway' | 'onCount'> {
   onGone: () => void
 }
 
-function Label({ engine, session, shelves, model, screen, onClosed, onGone }: LabelProps) {
+function Label({ engine, session, shelves, model, screen, onClosed, announce, onGone }: LabelProps) {
   const { isOpen, draft } = session
   const isNew = session.shelfId === null
   const shelfId = shelfOf(session, shelves)
@@ -106,6 +110,9 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
   const label = shelves.labels[index]
   const [isChoosing, setIsChoosing] = useState(false)
   const [showsReason, setShowsReason] = useState(false)
+  /** The shelf had books, so its label goes to the ring. The server can still refuse it. */
+  const [isRemoved, setIsRemoved] = useState(false)
+  const isToRing = isRemoved && !isOpen && !label
 
   const holder = labelSize()
   const paper = labelPaper()
@@ -119,6 +126,12 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
   const clamp = (value: number, size: number, all: number) => Math.max(MARGIN, Math.min(all - size - MARGIN, value))
   const rect: Rect = { left: clamp((start?.x ?? screen.width / 2) - width / 2, width, screen.width), top: clamp((start?.y ?? screen.height * 0.3) - holderPx, height, screen.height), width, height }
   const home = (scene: Engine): ScreenPose => {
+    if (flight.isToRing) {
+      const { place: ring } = scene.objects.oldLabels
+      const place = scene.project(ring.x, ring.y, ring.z)
+      const scale = place.scale / unit
+      return { x: place.x, y: place.y + ((height - holderPx) / 2) * scale, scale, angle: 0, z: ring.z }
+    }
     // A label without a shelf goes back to the spare ones, or it falls to the floor.
     const [x, y, z] = isNew ? scene.objects.spareLabel.place.toArray() : [scene.room.width / 2, -scene.room.height * 0.3, 0]
     const place = placeOf(scene, shelfId) ?? { ...scene.project(x, y, z), z }
@@ -126,7 +139,12 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
     // The home is the place of the middle of the rectangle, and the holder is at its upper end.
     return { x: place.x, y: place.y + ((height - holderPx) / 2) * scale, scale, angle: 0, z: place.z }
   }
-  const [build] = useState(() => (materials: Materials) => buildParts(materials, unit, height / unit, tag / unit))
+  const [flight] = useState(() => ({ isToRing: false }))
+  const [build] = useState(() => (materials: Materials) => buildParts(materials, unit, height / unit, tag / unit, flight))
+  useLayoutEffect(() => {
+    flight.isToRing = isToRing
+    return isToRing ? engine?.objects.oldLabels.expect() : undefined
+  }, [engine, flight, isToRing])
 
   const root = useRef<HTMLDivElement>(null)
   const field = useRef<HTMLInputElement>(null)
@@ -177,12 +195,17 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
   const remove = (target: string | null) => {
     if (!label) return
     playSound('strike')
+    if (label.bookCount > 0) {
+      setIsRemoved(true)
+      announce(t('ring.gone-to', { name: label.name }))
+    }
     model.cancelLabel()
     model.removeShelf(label.shelfId, target)
   }
   const size = fitLabel(draft.text, paper.width, tokens['size.label-text'] * 1.12)
   const others = shelves.labels.filter((each) => each.shelfId !== shelfId)
-  const note = draft.problem ?? (showsReason ? label?.keepReason : null)
+  const reason = label?.keepReason ?? (label?.needsRingSpace ? t('ring.full') : null)
+  const note = draft.problem ?? (showsReason ? reason : null)
   return (
     <PaperLayer engine={engine} className="label-editor" isOpen={isOpen} rect={rect} unit={unit} z={LABEL_Z} home={home} build={build} onGone={onGone}>
       <div
@@ -232,7 +255,7 @@ function Label({ engine, session, shelves, model, screen, onClosed, onGone }: La
                 type="button"
                 className="paper-word"
                 onClick={() => {
-                  if (label?.keepReason) setShowsReason(true)
+                  if (reason !== null) setShowsReason(true)
                   else if (label?.needsTarget) setIsChoosing(true)
                   else remove(null)
                 }}
@@ -266,7 +289,7 @@ function placeOf(engine: Engine | null, shelfId: string | null) {
 }
 
 /** The holder at the upper end, and the paper tag on two threads below it. The unit is a millimeter of the label. */
-function buildParts(materials: Materials, unit: number, height: number, tag: number): PaperParts {
+function buildParts(materials: Materials, unit: number, height: number, tag: number, flight: { isToRing: boolean }): PaperParts {
   const { width, height: holderHeight } = labelSize()
   const own = labelPaper()
   const middle = height / 2 - holderHeight / 2
@@ -295,7 +318,10 @@ function buildParts(materials: Materials, unit: number, height: number, tag: num
       const open = Math.max(0, Math.min(1, (value - 0.35) / 0.65))
       hinge.scale.y = Math.max(0.001, open)
       hinge.visible = open > 0.01
+      // The holder stays with the reader, and only the paper goes to the ring.
+      brass.scale.setScalar(flight.isToRing ? Math.max(0.001, open) : 1)
     },
+    route: (value) => (flight.isToRing ? fromWall(value) : { across: value, deep: value }),
     dispose: () => {
       brass.geometry.dispose()
       twine.geometry.dispose()

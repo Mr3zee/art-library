@@ -1,4 +1,4 @@
-import type { BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
+import type { KeptThingsView, BookcaseView, createBookcaseViewModel, createSettingsViewModel, SettingsView, ShelvesView, UndoView, UndoViewModel } from 'art-library-client'
 import type { Box3, Group } from 'three'
 import type { Area, Place } from '../books/Actor.ts'
 import type { Engine } from '../Engine.ts'
@@ -55,6 +55,16 @@ export interface CatalogDrawer {
   toggle: (index: number) => void
 }
 
+/** The labels of the removed shelves on the ring. */
+export interface OldLabelsControls {
+  view: KeptThingsView
+  /** The ring is in front of the reader, or on its way there or back. */
+  isInFront: boolean
+  open: () => void
+  /** The shelf comes back. @param index its position in the bookcase, or `null` for the old one */
+  hangUp: (id: string, index: number | null) => void
+}
+
 export interface GivenBook {
   title: string
   /** Its last place on the boards. It is `null` without the 3D scene. */
@@ -73,6 +83,7 @@ export interface RoomState {
   settingsModel: ReturnType<typeof createSettingsViewModel>
   shelves: ShelvesView
   labelActions: LabelActions
+  oldLabels: OldLabelsControls
   catalog: CatalogDrawer
   undo: UndoView
   undoModel: UndoViewModel
