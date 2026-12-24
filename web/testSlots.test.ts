@@ -246,6 +246,37 @@ void test('a worktree refuses the complete merge check and the complete run as i
   }
 })
 
+void test('the merge check takes slots for its parts only when the room is one of them', () => {
+  const { directory: state } = budget(9)
+  const [, copy = ''] = checkout(false)
+  const directory = join(copy, '../..')
+  const verify = join(directory, 'tools/verify.mjs')
+  const space = join(directory, 'tools/docker-space.sh')
+  copyFileSync(join(root, 'tools/verify.mjs'), verify)
+  writeFileSync(space, '#!/bin/sh\n', { mode: 0o755 })
+  for (const name of ['services', 'shared']) mkdirSync(join(directory, name))
+  try {
+    // The commands of the parts are missing here, so each part fails at once.
+    const slotsOf = (only: string) => {
+      const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TEST_SLOTS')))
+      const { stdout } = spawnSync(process.execPath, [verify, '--only', only], { env: { ...env, TEST_SLOTS_DIR: state }, encoding: 'utf8', timeout: 20_000 })
+      for (const id of only.split(',')) assert.match(stdout, new RegExp(`^${id}: FAILED`, 'm'))
+      return /^(\d+) of 9 test slots/m.exec(stdout)?.[1] ?? null
+    }
+    assert.equal(slotsOf('ids,site,web'), null)
+    assert.equal(slotsOf('gradle,web'), null)
+    assert.equal(slotsOf('web,room'), '6')
+  } finally {
+    const logs = join(directory, 'build/verify')
+    for (const name of existsSync(logs) ? readdirSync(logs) : []) {
+      for (const file of readdirSync(join(logs, name))) unlinkSync(join(logs, name, file))
+      rmdirSync(join(logs, name))
+    }
+    for (const file of [verify, space]) unlinkSync(file)
+    for (const name of ['build/verify', 'build', 'services', 'shared']) if (existsSync(join(directory, name))) rmdirSync(join(directory, name))
+  }
+})
+
 interface Job { name: string; at: number; want: number; least: number; minutes: number; priority?: number }
 /** Plays a queue with the policy, one minute after the other. The longest wait is in minutes. */
 function play(jobs: Job[], count: number) {

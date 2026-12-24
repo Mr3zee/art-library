@@ -68,8 +68,8 @@ ${PARTS.filter(({ tier }) => tier === 'nightly').map(line).join('\n')}
 A test that measures a time says "not measured" when it misses its limit on a busy machine. The summary counts these tests, and they are
 no failures. The logs are in build/verify.
 
-Before the first tests, it takes two thirds of the budget of test workers, and its parts share them. When fewer are free, it starts with
-4 or more. A nightly run takes the whole budget when it is free, and it starts with two thirds or more. In the main checkout, it goes before
+With the part room, it takes two thirds of the budget of test workers before the first tests, and its parts share them. When fewer are
+free, it starts with 4 or more. Without room, each part takes only the slots that its own tests use. A complete nightly run takes the whole budget when it is free, and it starts with two thirds or more. In the main checkout, it goes before
 the other runs that wait. In a worktree, it waits like each other run. See tools/slots.sh.
 `
 
@@ -184,6 +184,8 @@ function readLog(file) {
 /** The parts whose tests share the slots of this run. The parts of the later stages take their own ones. */
 const SHARING = ['gradle', 'web', 'room', 'e2e', 'slow', 'stress']
 const LAST_SHARED_STAGE = 2
+/** Without the room, the parts take their own slots: `pnpm test` and each test task of Gradle ask for what they use. */
+const hasShare = chosen.some(({ id }) => id === 'room') || (isNightly && !only)
 /** The room needs 2 slots or more, and Gradle and the unit tests need one each. */
 const SMALLEST_START = 4
 let slots = null
@@ -233,7 +235,7 @@ async function check(part) {
 console.log(`${isNightly ? 'Nightly tier' : 'Merge tier'} on ${commit}, load ${load()}. The logs are in ${logs}.`)
 for (const stage of [...new Set(chosen.map((part) => part.stage))]) {
   const parts = chosen.filter((part) => part.stage === stage)
-  if (!slots && parts.some(({ id }) => SHARING.includes(id))) await takeSlots()
+  if (hasShare && !slots && parts.some(({ id }) => SHARING.includes(id))) await takeSlots()
   // The later parts wait for the lock of the heavy runs. A run that has the lock can wait for these slots, so nobody holds both here.
   if (slots && stage > LAST_SHARED_STAGE) {
     slots.release()
