@@ -26,9 +26,9 @@ async function expectApart(first: Locator, second: Locator) {
   expect(Math.min(across, down) < 0.5, `${JSON.stringify(a)} and ${JSON.stringify(b)}`).toBe(true)
 }
 
-test('the private note comes out, is written, and goes back in each way, on a shelf and on the cart', async ({ page }) => {
-  await open(page, 0)
-  for (const title of ['Neuromancer', 'The Road']) {
+for (const [place, title] of [['shelf', 'Neuromancer'], ['cart', 'The Road']] as const) {
+  test(`the private note comes out, is written, and goes back in each way, on a ${place}`, async ({ page }) => {
+    await open(page, 0)
     const book = await openBook(page, title)
     await blank(book).click()
     await expect(field(book)).toBeFocused()
@@ -96,8 +96,8 @@ test('the private note comes out, is written, and goes back in each way, on a sh
     await page.keyboard.press('Escape')
     await expect(book).toHaveCount(0)
     await rest(page)
-  }
-})
+  })
+}
 
 test('an undo while the private note is open loses no text', async ({ page }) => {
   await open(page, 0)

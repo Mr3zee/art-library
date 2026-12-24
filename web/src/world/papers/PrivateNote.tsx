@@ -105,6 +105,8 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
   }, [engine, canLeave, isWanted, isClosing])
 
   const wasWanted = useRef(false)
+  /** The user pressed the corner. Safari doesn't give the focus to a button that the mouse presses. */
+  const wantsFocus = useRef(false)
   useEffect(() => {
     // The corner can't have the focus while the note lies on the page.
     if (wasWanted.current === isWanted || (!isWanted && state === 'out')) return
@@ -112,10 +114,11 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
     const { activeElement } = document
     if (isWanted) {
       const field = root.current?.querySelector('textarea')
-      if (activeElement === document.body || activeElement === corner.current) {
+      if (activeElement === document.body || wantsFocus.current) {
         field?.focus({ preventScroll: true })
         field?.setSelectionRange(field.value.length, field.value.length)
       }
+      wantsFocus.current = false
     } else if (activeElement === document.body || activeElement?.closest('.note-sheet')) corner.current?.focus({ preventScroll: true })
   }, [isWanted, state])
 
@@ -147,7 +150,9 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
         aria-disabled={isSaving}
         style={at({ ...folded, height: NOTE_CORNER_MM })}
         onClick={() => {
-          if (!isSaving) model.openNotes()
+          if (isSaving) return
+          wantsFocus.current = true
+          model.openNotes()
         }}
       >
         Private note
