@@ -156,6 +156,18 @@ test('the note, the line of the card, and the ink pad never cover each other', a
     await atRest(page, 'out')
     await expectApart(book.locator('.note-sheet'), pad)
     await expectApart(book.locator('.note-sheet'), book.locator('.page-card'))
+    // Each control is on a paper: the card, the title page, or the note (P-081).
+    const lost = await book.evaluate((page) => {
+      const papers = [...page.querySelectorAll('.page-card, .page-title, .note-sheet')].map((each) => each.getBoundingClientRect())
+      return [...page.querySelectorAll('button:not(.page-back, .page-ribbon), input, textarea')]
+        .filter((each) => getComputedStyle(each).visibility === 'visible')
+        .filter((each) => {
+          const { left, right, top, bottom } = each.getBoundingClientRect()
+          return !papers.some((paper) => left > paper.left - 1 && right < paper.right + 1 && top > paper.top - 1 && bottom < paper.bottom + 1)
+        })
+        .map((each) => each.textContent)
+    })
+    expect(lost).toEqual([])
     // The words of the title are over the 3D scene, so the part under the note is cut out of them.
     const cut = () => book.locator('.page-title').evaluate((each) => getComputedStyle(each).clipPath)
     expect(await cut()).toContain('evenodd')
@@ -360,7 +372,7 @@ test('the card has pencil words for a missing date, and its foot has the offer f
   await expect(book.getByText('a day, a month, a year, or nothing')).toBeVisible()
   await book.getByRole('button', { name: 'Write it down' }).click()
   await expect(book.locator('.page-line')).toHaveText(['No date'])
-  await expect(offer).toHaveCount(0)
+  await expect(offer).toBeHidden()
   await rest(page)
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)

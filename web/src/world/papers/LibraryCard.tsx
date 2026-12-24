@@ -8,6 +8,7 @@ import { localDay } from '../dates.ts'
 import { EntryForm, NotFinished, Numbers } from './EntryForm.tsx'
 import { firstLines, nextLines, type Line } from './lines.ts'
 import type { RatingStamp } from './RatingStamp.ts'
+import { useKept } from './useKept.ts'
 import { moreWords, useWholeLines } from './useWholeLines.ts'
 
 interface LibraryCardProps {
@@ -128,9 +129,10 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
       }
     />
   )
-  const long = useWholeLines(list, lines.length)
+  const long = useWholeLines(list, `${String(lines.length)} ${openKey ?? ''}`)
   const isLong = long.isAbove || long.isBelow
   const offers = offersOpinion && !open?.isOpinion
+  const footWords = useKept(offers ? 'Not finished? Write why' : isLong ? moreWords(long) : null)
   return (
     <>
       <header>
@@ -142,81 +144,77 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
         <span>Rating</span>
       </div>
       <div className="page-lines">
-      <ol ref={list} data-rules data-clip aria-label="Reads">
-        {open && !open.isOpinion && !hasLine ? (
-          <li data-state="new">{form}</li>
-        ) : (
-          <li>
-            <button
-              ref={free}
-              type="button"
-              className="page-free"
-              aria-describedby={isRefused ? 'card-reason' : undefined}
-              onClick={() => {
-                if (shelfOnlyReason) setIsRefused(true)
-                else
-                  start(() => {
-                    model.writeEntry(dateText(localDay(new Date())))
-                  })
-              }}
-            >
-              Write a line
-            </button>
-            {isRefused && shelfOnlyReason && (
-              <p id="card-reason" className="page-note" role="status">
-                {shelfOnlyReason}
-              </p>
-            )}
-          </li>
-        )}
-        {lines.map((line) =>
-          line.state !== 'leaving' && openKey === line.read.id ? (
-            <li key={line.key} data-key={line.key} data-read={line.read.id}>
-              {form}
-            </li>
+        <ol ref={list} data-rules data-clip aria-label="Reads">
+          {open && !open.isOpinion && !hasLine ? (
+            <li data-state="new">{form}</li>
           ) : (
-            <ReadLine
-              key={line.key}
-              line={line}
-              isWet={line.read.isSaving || (entry?.isSaving === true && !entry.isOpinion && entry.readId === line.read.id)}
-              onEdit={() => {
-                start(() => {
-                  if (line.read.kind === 'opinion') model.writeOpinion()
-                  else model.editEntry(line.read.id)
-                })
-              }}
-              onGone={() => {
-                setLines((all) => all.filter(({ key }) => key !== line.key))
-              }}
-            />
-          ),
-        )}
-        {book.reads.length === 0 && !open && <li className="visually-hidden">No reads yet</li>}
-        {open?.isOpinion && !hasLine && <li data-state="new">{form}</li>}
-      </ol>
+            <li>
+              <button
+                ref={free}
+                type="button"
+                className="page-free"
+                aria-describedby={isRefused ? 'card-reason' : undefined}
+                onClick={() => {
+                  if (shelfOnlyReason) setIsRefused(true)
+                  else
+                    start(() => {
+                      model.writeEntry(dateText(localDay(new Date())))
+                    })
+                }}
+              >
+                Write a line
+              </button>
+              {isRefused && shelfOnlyReason && (
+                <p id="card-reason" className="page-note" role="status">
+                  {shelfOnlyReason}
+                </p>
+              )}
+            </li>
+          )}
+          {lines.map((line) =>
+            line.state !== 'leaving' && openKey === line.read.id ? (
+              <li key={line.key} data-key={line.key} data-read={line.read.id}>
+                {form}
+              </li>
+            ) : (
+              <ReadLine
+                key={line.key}
+                line={line}
+                isWet={line.read.isSaving || (entry?.isSaving === true && !entry.isOpinion && entry.readId === line.read.id)}
+                onEdit={() => {
+                  start(() => {
+                    if (line.read.kind === 'opinion') model.writeOpinion()
+                    else model.editEntry(line.read.id)
+                  })
+                }}
+                onGone={() => {
+                  setLines((all) => all.filter(({ key }) => key !== line.key))
+                }}
+              />
+            ),
+          )}
+          {book.reads.length === 0 && !open && <li className="visually-hidden">No reads yet</li>}
+          {open?.isOpinion && !hasLine && <li data-state="new">{form}</li>}
+        </ol>
       </div>
       {/* The private note in the pocket covers the left part of the foot. */}
       <div ref={foot} className="page-foot">
-        {offers ? (
+        {footWords && (
           <button
             type="button"
             className="page-foot-words"
-            data-opinion
-            data-stopped={isStopped(book)}
+            data-shown={offers || isLong}
+            data-opinion={offers ? '' : undefined}
+            data-stopped={offers && isStopped(book)}
             onClick={() => {
-              start(() => {
+              if (offers) start(() => {
                 model.writeOpinion()
               })
+              else long.goOn()
             }}
           >
-            Not finished? Write why
+            {footWords}
           </button>
-        ) : (
-          isLong && (
-            <button type="button" className="page-foot-words" onClick={long.goOn}>
-              {moreWords(long)}
-            </button>
-          )
         )}
       </div>
     </>

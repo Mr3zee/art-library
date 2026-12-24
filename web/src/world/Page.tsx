@@ -1,6 +1,7 @@
 import type { BookView, OpenBookView, OpenBookViewModel } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
+import { noteSheets } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, statusName } from './books/text.ts'
 import type { Engine } from './Engine.ts'
@@ -10,7 +11,6 @@ import { LibraryCard } from './papers/LibraryCard.tsx'
 import type { StampFoot } from './papers/StampTool.ts'
 import { useRatingStamp } from './papers/useRatingStamp.ts'
 import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
-import { noteSheets } from './books/noteShape.ts'
 import { RibbonCard } from './papers/RibbonCard.tsx'
 import { useNight } from './useNight.ts'
 import { tokens } from '../design/design.ts'
@@ -240,54 +240,54 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       }}
       style={{ ...place, '--mm': `${String(spread?.scale ?? PLAIN_SCALE)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
     >
- <div className="page-text">
-      <div ref={ink} className="page-ink" inert={isChoosing || isClosing}>
-        <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
-          <LibraryCard book={book} view={view} model={model} stamp={ratingStamp} />
+      <div className="page-text">
+        <div ref={ink} className="page-ink" inert={isChoosing || isClosing}>
+          <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
+            <LibraryCard book={book} view={view} model={model} stamp={ratingStamp} />
+          </div>
+          <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
+            <span>Art Library</span>
+          </div>
+          <div className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(noteSheets(pages).open) } : {}) }}>
+            <header>
+              <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
+              <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
+              {book.subtitle && <p dir="auto">{book.subtitle}</p>}
+            </header>
+            <footer>
+              <FormatStamp book={book} model={model} isOpen={isStamping} onOpen={setIsStamping} onStamp={stamp('format')} />
+              {book.ribbon ? (
+                <p className="page-status">{statusName(book.ribbon)}</p>
+              ) : (
+                <button type="button" className="page-hint" aria-describedby={isRefused ? 'status-reason' : undefined} onClick={askForStatus}>
+                  No ribbon yet
+                </button>
+              )}
+              {isRefused && shelfOnlyReason && (
+                <p id="status-reason" className="page-note" role="status">
+                  {shelfOnlyReason}
+                </p>
+              )}
+              {book.publisher && <p dir="auto">{book.publisher}</p>}
+              <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>
+              {book.isPlaceholder && <p>The catalog has no data about this book.</p>}
+            </footer>
+          </div>
+          {book.ribbon && (
+            <button
+              ref={ribbon}
+              type="button"
+              className="page-ribbon"
+              aria-label={`Status: ${statusName(book.ribbon)}`}
+              aria-haspopup="dialog"
+              aria-expanded={isChoosing}
+              style={at({ left: ribbonLeft, top: pages.height * 0.3, width: tokens['size.ribbon'] + 3, height: pages.height * 0.7 + tokens['size.ribbon-drop'] })}
+              onClick={askForStatus}
+            >
+              {!hasScene && 'Change the ribbon'}
+            </button>
+          )}
         </div>
-        <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
-          <span>Art Library</span>
-        </div>
-        <div className="page-title" inert={noteState !== 'in'} style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(noteSheets(pages).open) } : {}) }}>
-          <header>
-            <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
-            <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
-            {book.subtitle && <p dir="auto">{book.subtitle}</p>}
-          </header>
-          <footer>
-            <FormatStamp book={book} model={model} isOpen={isStamping} onOpen={setIsStamping} onStamp={stamp('format')} />
-            {book.ribbon ? (
-              <p className="page-status">{statusName(book.ribbon)}</p>
-            ) : (
-              <button type="button" className="page-hint" aria-describedby={isRefused ? 'status-reason' : undefined} onClick={askForStatus}>
-                No ribbon yet
-              </button>
-            )}
-            {isRefused && shelfOnlyReason && (
-              <p id="status-reason" className="page-note" role="status">
-                {shelfOnlyReason}
-              </p>
-            )}
-            {book.publisher && <p dir="auto">{book.publisher}</p>}
-            <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>
-            {book.isPlaceholder && <p>The catalog has no data about this book.</p>}
-          </footer>
-        </div>
-        {book.ribbon && (
-          <button
-            ref={ribbon}
-            type="button"
-            className="page-ribbon"
-            aria-label={`Status: ${statusName(book.ribbon)}`}
-            aria-haspopup="dialog"
-            aria-expanded={isChoosing}
-            style={at({ left: ribbonLeft, top: pages.height * 0.3, width: tokens['size.ribbon'] + 3, height: pages.height * 0.7 + tokens['size.ribbon-drop'] })}
-            onClick={askForStatus}
-          >
-            {!hasScene && 'Change the ribbon'}
-          </button>
-        )}
-      </div>
       </div>
       <PrivateNote
         ref={note}
@@ -305,10 +305,15 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         onState={setNoteState}
       />
       {/* A press beside the book does the same, so only the keyboard and a screen reader need the button (P-081). */}
-      <button type="button" className="page-back" inert={isChoosing || isClosing} onClick={() => {
-        note.current?.putBack()
-        onClose()
-      }}>
+      <button
+        type="button"
+        className="page-back"
+        inert={isChoosing || isClosing}
+        onClick={() => {
+          note.current?.putBack()
+          onClose()
+        }}
+      >
         Put back
       </button>
     </div>

@@ -176,7 +176,13 @@
   line-height: var(--line);
   white-space: nowrap;
   cursor: pointer;
+  transition: opacity var(--motion-write), visibility var(--motion-write), color var(--motion-write);
   animation: appear var(--motion-write) backwards;
+}
+
+.page-foot-words[data-shown='false'] {
+  visibility: hidden;
+  opacity: 0;
 }
 
 .page-foot-words[data-stopped='true'] {
@@ -447,6 +453,7 @@
 }
 
 .note-more {
+  animation: appear var(--motion-write) backwards;
   position: absolute;
   right: calc(var(--mm) * 5);
   bottom: calc(var(--mm) * 4 + var(--line));
