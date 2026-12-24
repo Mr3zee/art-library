@@ -1,9 +1,11 @@
+import { addressBook } from './AddressBook.ts'
 import { bell } from './BellObject.ts'
 import { drawers } from './CatalogDrawers.ts'
 import { crate } from './CrateObject.ts'
 import { deskBell } from './DeskBell.ts'
 import { desk } from './DeskObject.ts'
 import { duster } from './DusterObject.ts'
+import { friendsRack } from './FriendsRack.ts'
 import { lamp } from './LampObject.ts'
 import { cartLever, lever } from './LeverObject.ts'
 import { oldLabels } from './LabelRing.ts'
@@ -13,7 +15,7 @@ import { doors, labels } from './ShelfFittings.ts'
 import { spareLabel } from './SpareLabel.ts'
 
 /** All objects of the room, in the order of the Tab key. */
-const roomObjects = { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, desk }
+const roomObjects = { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack, addressBook, desk }
 
 type RoomObjects = typeof roomObjects
 export type Bodies = { [Name in keyof RoomObjects]: ReturnType<RoomObjects[Name]['create']> }

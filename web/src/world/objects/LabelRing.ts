@@ -66,6 +66,9 @@ export class LabelRing implements Body {
   private readonly x = new Spring(0, 0.1, tokens['motion.follow'])
   private readonly y = new Spring(0, 0.1, tokens['motion.follow'])
   private readonly z = new Spring(0, 0.1, { ...tokens['motion.settle'], bounce: 0 })
+  /** The bare pin, while the reader has the ring. */
+  private readonly pin: Mesh
+  /** All labels, or only the newest one while it is away from the other ones. */
   private readonly front: Mesh
   private readonly older: Mesh
   private readonly motor: Motor
@@ -83,6 +86,8 @@ export class LabelRing implements Body {
   private spare: SpareLabel | null = null
   private isFirst = true
   private printed = ''
+  /** The newest label has a mesh of its own. */
+  private isApart = false
   onMove: () => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
@@ -99,14 +104,21 @@ export class LabelRing implements Body {
     this.front = new Mesh(new BufferGeometry(), materials.spareLabel)
     this.older = new Mesh(new BufferGeometry(), materials.spareLabel)
     this.leavingPaper = new Mesh(new BufferGeometry(), materials.spareLabel)
-    this.swinging.add(new Mesh(loop.brass, materials.brass), new Mesh(loop.twine, materials.twine), this.older, this.front)
-    this.onHook.add(new Mesh(pin.build(), materials.brass), this.swinging)
+    // The pin is round, so it can swing with the ring, and both are one drawing.
+    const head = pin.build()
+    this.pin = new Mesh(head, materials.brass)
+    const twine = new Mesh(loop.twine, materials.twine)
+    this.swinging.add(new Mesh(mergeGeometries([loop.brass, head]), materials.brass), twine, this.older, this.front)
+    loop.brass.dispose()
+    this.onHook.add(this.pin, this.swinging)
     this.onHook.position.copy(this.hook)
     this.group.add(this.onHook, this.leavingPaper)
     this.group.traverse((object) => {
       object.castShadow = true
       object.receiveShadow = true
     })
+    // The shadow of a thread is thinner than a point of the shadow picture.
+    twine.castShadow = false
     this.onHook.visible = false
     this.leavingPaper.visible = false
   }
@@ -125,6 +137,11 @@ export class LabelRing implements Body {
 
   private get shown(): readonly OldLabel[] {
     return this.labels.slice(this.expected).filter(({ id }) => id !== this.takenId)
+  }
+
+  /** The newest label isn't at its place on the ring. */
+  private get isPulled(): boolean {
+    return this.hand !== null || [this.x, this.y, this.z].some((spring) => !spring.isAtRest || spring.value !== 0)
   }
 
   /** The newest label that hangs on the ring now. */
@@ -164,20 +181,22 @@ export class LabelRing implements Body {
     // The ring that was there before the reader came doesn't come while the reader looks.
     if (this.isFirst && this.there.target === 1) this.there.jump(1)
     if (this.spare) this.isFirst = false
-    const key = JSON.stringify([this.shown.map(({ id, name }) => [id, name]), this.isAway])
+    const key = JSON.stringify([this.shown.map(({ id, name }) => [id, name]), this.isAway, this.isPulled])
     if (key !== this.printed) {
       this.printed = key
       this.swinging.visible = !this.isAway
+      this.pin.visible = this.isAway
       const { width, height } = labelPaper()
       const papers = this.shown.map(({ name }, index) => {
         const { low, deep } = hangOf(index)
         return createPaper(width, height, this.spare?.rectOf(name) ?? [0, 0, 0, 0]).translate(0, RING.label + height / 2 - low, FRONT_Z - deep)
       })
-      const [front, ...older] = papers
-      for (const [mesh, parts] of [[this.front, front ? [front] : []], [this.older, older]] as const) {
+      this.isApart = this.isPulled
+      const newest = this.isApart ? 1 : papers.length
+      for (const [mesh, parts] of [[this.front, papers.slice(0, newest)], [this.older, papers.slice(newest)]] as const) {
         mesh.geometry.dispose()
         mesh.visible = parts.length > 0
-        mesh.geometry = parts.length > 0 ? mergeGeometries([...parts]) : new BufferGeometry()
+        mesh.geometry = parts.length > 0 ? mergeGeometries(parts) : new BufferGeometry()
       }
       for (const paper of papers) paper.dispose()
     }
@@ -193,7 +212,7 @@ export class LabelRing implements Body {
   /** The hand pulls the newest label. @param point on the plane of the bookcase front */
   drag(point: GrabPoint) {
     this.hand = point
-    this.motor.start(this.step)
+    this.build()
   }
 
   /** The label goes back to the ring. */
@@ -267,6 +286,7 @@ export class LabelRing implements Body {
     this.front.position.set(this.x.value, this.y.value, this.z.value)
     this.onHook.scale.setScalar(Math.max(0.001, this.there.value))
     this.onHook.visible = this.there.value > 0.01
+    if (this.isApart && !this.isPulled) this.build()
     this.onMove()
     return isMoving || [this.x, this.y, this.z].some(({ isAtRest }) => !isAtRest)
   }

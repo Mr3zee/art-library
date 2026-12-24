@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, places, press, rest, rowOf, slip, test } from './room.ts'
+import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, places, press, rest, rowOf, slip, START_LIMIT, test } from './room.ts'
 import { expectSolid } from './watch.ts'
 import { findCrowded, LEAST_SIZE, readSizes } from './words.ts'
 
@@ -251,6 +251,14 @@ test('the ring with its labels needs no texture, no light, and no frame at rest'
   await removeShelf(page, 'Classics', 'Other worlds')
   await expectStill(page)
   expect(await read()).toEqual(before)
+  // The brass, the twine, and all labels together.
+  expect(await page.evaluate(() => {
+    let drawings = 0
+    window.room.engine.objects.oldLabels.group.traverseVisible((object) => {
+      if ('isMesh' in object) drawings++
+    })
+    return drawings
+  })).toBe(3)
 })
 
 test('the ring isn’t in front of the spare label holder, and nothing is in front of the ring', { tag: NIGHTLY }, async ({ page }) => {
@@ -426,12 +434,12 @@ test('the duster comes back to the same depth after a tidy-up', { tag: NIGHTLY }
   }
 })
 
-/** The test language makes each text longer, The items and the parts of the papers have the same names in each language. */
+/** The test language makes each text longer. The items and the parts of the papers have the same names in each language. */
 for (const [width, height] of [[1150, 650], [820, 600]] as const) {
   test(`all words about old labels and cut ribbons have a place, ${String(width)}x${String(height)}`, { tag: NIGHTLY }, async ({ page }) => {
     await page.setViewportSize({ width, height })
     await page.goto('/?language=test')
-    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+    await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
     await page.evaluate(() => document.fonts.ready)
     await rest(page)
     const look = async (name: string, papers: string) => {

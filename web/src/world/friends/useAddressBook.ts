@@ -1,0 +1,85 @@
+import { createFriendsViewModel, createSharingViewModel } from 'art-library-client'
+import { useEffect, useRef, useState } from 'react'
+import { gateway } from '../../gateway.ts'
+import { useLatest } from '../../useLatest.ts'
+import { useViewModel } from '../../useViewModel.ts'
+
+const createFriends = () => createFriendsViewModel(gateway)
+const createSharing = () => createSharingViewModel(gateway)
+
+interface BookParts {
+  hasScene: boolean
+  /** The session ended, or a visit goes on. */
+  isAway: boolean
+  /** The open book, the cards, and the labels go back first. */
+  clearRoom: () => void
+  /** Gives the focus to the rack in the render that closes the book. */
+  giveBack: () => void
+  visit: (friendId: string) => void
+}
+
+/** `none`: the book is in its rack. `leaving`: it is on its way back. */
+type Phase = 'none' | 'open' | 'leaving'
+
+/** The address book of the room: where it is, and what comes after it. */
+export function useAddressBook({ hasScene, isAway, clearRoom, giveBack, visit }: BookParts) {
+  const [friends, friendsModel] = useViewModel(createFriends)
+  const [sharing, sharingModel] = useViewModel(createSharing)
+  const [isWanted, setIsWanted] = useState(false)
+  const [phase, setPhase] = useState<Phase>('none')
+  /** The friend whose door comes when the book is in its rack again. */
+  const next = useRef<string | null>(null)
+  if (isAway && isWanted) setIsWanted(false)
+  const isClasped = !friends.isLoaded && !!friends.failure
+  // The first load can still be on its way. The book opens when its cards are there.
+  if (isWanted && !isAway && friends.isLoaded && phase !== 'open') setPhase('open')
+  if (!isWanted && phase === 'open') setPhase('leaving')
+  const { goOn } = useLatest({
+    goOn: () => {
+      const { current } = next
+      next.current = null
+      if (current !== null && !isAway) visit(current)
+    },
+  })
+  const onHome = () => {
+    setPhase('none')
+    goOn()
+  }
+  // Without the 3D scene, the book has no way back.
+  const isLeavingAtOnce = phase === 'leaving' && !hasScene
+  const latest = useLatest({ onHome })
+  useEffect(() => {
+    if (isLeavingAtOnce) latest.onHome()
+  }, [isLeavingAtOnce, latest])
+  return {
+    friends,
+    friendsModel,
+    sharing,
+    sharingModel,
+    isOpen: phase === 'open',
+    /** The book or the slip at its rack is in front of the room. */
+    isThere: phase !== 'none',
+    isClasped,
+    hasSlip: isWanted && isClasped,
+    open: () => {
+      clearRoom()
+      next.current = null
+      setIsWanted(true)
+      friendsModel.refresh()
+      sharingModel.refresh()
+    },
+    close: () => {
+      if (!isWanted) return
+      setIsWanted(false)
+      giveBack()
+    },
+    /** One motion after the other: the book closes and goes into its rack, and then the door comes. */
+    closeAndVisit: (friendId: string) => {
+      next.current = friendId
+      setIsWanted(false)
+    },
+    onHome,
+  }
+}
+
+export type AddressBookState = ReturnType<typeof useAddressBook>
