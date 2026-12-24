@@ -85,8 +85,6 @@ The empty holder with the words "New shelf" hangs low on the wall. Press it to m
 
 The crate has the tag "Give away". A book in it is out of your library, and your friends don't see it anymore. It waits in the crate for as long as you like.
 
-![A book in the air above a wooden crate with the tag Give away.](crate.webp "A book on its way into the crate")
-
 | With | Give a book away |
 |---|---|
 | Mouse | Drag the book into the crate. |
@@ -98,6 +96,8 @@ The crate has space for about seven books. When a book doesn't fit, the tag says
 ### Take a book back
 
 Press a book in the crate. It comes up a little, with a strip of paper.
+
+![Four books in the crate. One stands higher, and a strip of paper lies over it.](crate.webp "A book in the crate with its strip")
 
 | Words on the strip | What happens |
 |---|---|

@@ -1,6 +1,7 @@
 import { expect, type Page } from '@playwright/test'
 import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
+import { expectSolid } from './watch.ts'
 
 /** Winds own ribbons until the card says that there are enough. */
 async function windRibbons(page: Page, count: number, first = 1) {
@@ -481,6 +482,20 @@ test('without WebGL, the lists have the labels, the crate, and the ribbon', { ta
   await page.getByRole('button', { name: /^Status/ }).click()
   await page.getByRole('button', { name: 'Postponed', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Status: Postponed' })).toBeVisible()
+})
+
+test('the ribbon card touches nothing on its way, also in a high window with much floor', { tag: NIGHTLY }, async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await open(page, 0)
+    const book = await openBook(page, 'Foundation')
+    await expectSolid(page, `${String(width)}x${String(height)}`, async () => {
+      await book.getByRole('button', { name: /^Status/ }).click()
+      await rest(page)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.ribbon-card')).toHaveCount(0)
+    })
+  }
 })
 
 test('nothing covers the ribbon of the open book, from the head of the page to its free end', { tag: NIGHTLY }, async ({ page }) => {

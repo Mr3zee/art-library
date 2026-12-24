@@ -224,12 +224,11 @@ const SHOTS: Record<string, Shot> = {
     },
   },
   crate: {
+    url: '/?crate=4',
     take: async (page) => {
-      await lift(page, await pointOf(page, 'Cosmos'))
-      const crate = await objectOf(page, 'crate')
-      await page.mouse.move(crate.x, crate.y - 150, { steps: 8 })
-      await rest(page).catch(() => undefined)
-      return { ...around(await objectOf(page, 'crate'), 150, 40), top: crate.top - 270 }
+      await page.locator('[data-object^="crate-book"]').first().press('Enter')
+      await rest(page)
+      return around(join(await boxOf(page.locator('.crate-strip')), await objectOf(page, 'crate')), 60, 30)
     },
   },
   note: {
