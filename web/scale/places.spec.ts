@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, someBook, test, WINDOWS } from './room.ts'
+import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, restTexts, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
 const MAX_DRAW_CALLS = 130
@@ -22,7 +22,6 @@ test('all books stand on their boards, at each scroll position', async ({ page }
         },
         [area, board] as const,
       )
-      await page.waitForFunction(() => window.room.books.every((book) => book.hasText))
       expect(await findProblems(page), `${area}, board ${String(board)}`).toEqual([])
       const { ids, labels } = await page.evaluate(() => {
         const { books, labels, openings } = window.room
@@ -48,10 +47,11 @@ test.describe('with enough pixels to compare', () => {
   test('no book of a hidden board is in front of the furniture, also while the books move', async ({ page }) => {
     // The books move already before the test can ask for them.
     await page.addInitScript(() => {
-      const seen = { books: 0, pixels: 0, count: 0, before: new Map<string, number>() }
+      const seen = { books: 0, pixels: 0, count: 0, before: new Map<string, number>(), isDone: false }
       Object.assign(window, { seen })
       const look = () => {
         // The test draws the frame two times more and compares the pixels, so it doesn't do this for each one.
+        if (seen.isDone) return
         if ('room' in window && seen.count++ % 5 === 0) {
           const { books, pixels } = window.room.comparePixels(seen.before)
           seen.books = Math.max(seen.books, books)
@@ -82,12 +82,17 @@ test.describe('with enough pixels to compare', () => {
     const { books, pixels } = await seen()
     expect(books).toBeGreaterThan(0)
     expect(pixels).toBe(0)
+    // With a request for each frame, the browser has no pause, and the texts of the hidden boards need one.
+    await page.evaluate(() => {
+      Object.assign(Reflect.get(window, 'seen') as object, { isDone: true })
+    })
     expect(await findProblems(page)).toEqual([])
   })
 })
 
 test('a new size of the window moves only the camera', async ({ page }) => {
   await open(page)
+  await restTexts(page)
   const before = await places(page)
   const builds = await page.evaluate(() => window.room.stats.builds)
   await page.evaluate(() => {
