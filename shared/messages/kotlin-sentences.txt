@@ -9,7 +9,7 @@
 2 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/FriendRules.kt
 2 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/InviteLink.kt
 5 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/Isbn.kt
-7 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/LibraryRules.kt
+9 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/LibraryRules.kt
 2 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/PartialDate.kt
 1 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/PasswordLink.kt
 1 domain/src/commonMain/kotlin/io/github/mr3zee/artlibrary/domain/Rating.kt
