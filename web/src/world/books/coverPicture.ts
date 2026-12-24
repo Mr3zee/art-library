@@ -21,7 +21,7 @@ export class CoverPicture {
     this.texture.minFilter = LinearMipmapLinearFilter
     this.texture.magFilter = LinearFilter
     this.texture.anisotropy = 8
-    if (image) this.paint(image, 1)
+    if (image) this.paint(image)
     else this.paintTitle()
   }
 
@@ -30,17 +30,14 @@ export class CoverPicture {
     if (context) drawTitle(context, this.book, this.canvas.width, this.canvas.height)
   }
 
-  /** Draws the image over the title. @param share from 0 for the title to 1 for the image */
-  paint(image: HTMLImageElement, share: number) {
+  /** Draws the image in place of the title. */
+  paint(image: HTMLImageElement) {
     const { canvas } = this
     const context = canvas.getContext('2d')
     if (!context) return
     context.clearRect(0, 0, canvas.width, canvas.height)
-    if (share < 1) this.paintTitle()
-    context.globalAlpha = share
     drawCover(context, image, canvas.width, canvas.height)
-    context.globalAlpha = 1
-    if (share >= 1) this.image = image
+    this.image = image
     this.texture.needsUpdate = true
   }
 

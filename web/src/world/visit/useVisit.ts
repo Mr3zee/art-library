@@ -134,6 +134,8 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
   useEffect(() => {
     if (!isOwnAgain || endedCoverUrls.length === 0) return
     engine?.covers.drop(endedCoverUrls)
+    // The own books are there already, and some of them have lost their drawn titles.
+    engine?.field.dressAll()
     model.forgetCovers()
   }, [engine, isOwnAgain, endedCoverUrls, model])
 

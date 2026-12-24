@@ -45,7 +45,6 @@ const OPEN_ANGLE = Math.PI * 0.994
 /** The way has two parts: out of the shelf, and to the reader. A book in a hand doesn't bounce. */
 const WAY = { duration: (tokens['motion.turn'] / 1000) * 1.5, bounce: 0 }
 const COVER = { duration: tokens['motion.open'] / 1000, bounce: 0 }
-const FADE = { duration: tokens['motion.fade'] / 500, bounce: 0 }
 const MAX_COVER_PX = 1500
 const LOOSE_SHEETS = 3
 /** How deep the card is in its pocket before the book is open, in parts of its height. */
@@ -84,7 +83,6 @@ export class PulledBook {
   private readonly loose = Array.from({ length: LOOSE_SHEETS }, () => new Group())
   private readonly way = new Spring(0, 0.0004, WAY)
   private readonly cover = new Spring(0, 0.0004, COVER)
-  private readonly fade = new Spring(1, 0.004, FADE)
   private readonly sway = new Spring(0, 0.002, tokens['motion.ribbon'])
   /** How far the ribbon hangs out, from 0 to 1. A pull makes it longer for a moment. */
   private readonly drop = new Spring(1, 0.001, tokens['motion.ribbon'])
@@ -598,28 +596,17 @@ export class PulledBook {
     return mesh
   }
 
-  /** An image can arrive after the book left the board. The first one appears softly over the title. */
-  private readonly awaitCover = (seconds: number): boolean => {
-    const { book, picture } = this
-    if (!book || !picture) return false
-    const image = this.covers.imageOf(book)
-    if (!image || image === picture.image) return false
-    if (picture.image) {
-      picture.paint(image, 1)
-      return false
-    }
-    if (this.fade.target !== 1 || this.fade.isAtRest) {
-      this.fade.jump(0)
-      this.fade.aim(1)
-    }
-    const isMoving = this.fade.step(seconds)
-    picture.paint(image, this.fade.value)
-    return isMoving
-  }
-
-  /** A cover arrived in the memory. */
+  /**
+   * A cover arrived in the memory. A sharper image replaces the picture at once. A book that the reader has without a
+   * picture keeps its title until the reader takes it again, except behind the shutter.
+   */
   coversChanged() {
-    if (this.picture) this.motor.start(this.awaitCover)
+    const { book, picture } = this
+    if (!book || !picture || (!picture.image && !this.motor.isHurried)) return
+    const image = this.covers.imageOf(book)
+    if (!image || image === picture.image) return
+    picture.paint(image)
+    this.motor.redraw()
   }
 
   private clear() {
@@ -641,7 +628,6 @@ export class PulledBook {
 
   dispose() {
     this.motor.stop(this.step)
-    this.motor.stop(this.awaitCover)
     this.clear()
     this.forgetInk()
   }
