@@ -530,5 +530,4 @@ The sizes below come from the code. The values with "estimate" aren't measured.
 | The rack makes the top of the bookcase too full | The pinned note, the bell, and the rack have separate places. Step 1 shows them together in one picture. |
 | The first letter isn't in the first view of a phone | Accepted. The user moves to the second bay often, and a request waits for 30 days. |
 
-**A slow graphics card** draws the same picture as a fast one (P-123), so no motion, shadow, or bend gets simpler there. For a page that turns over many
-leaves, the book draws one block on each computer.
+**A slow graphics card** draws the same picture as a fast one (P-123), so no motion, shadow, or bend gets simpler there.

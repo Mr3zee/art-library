@@ -27,6 +27,14 @@ const FRAME_BUDGETS = {
 type Budget = keyof typeof FRAME_BUDGETS & keyof FrameRecord
 const KEYS = Object.keys(FRAME_BUDGETS) as Budget[]
 
+/**
+ * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
+ * that changed, so a slow graphics card has less work, see `Picture.ts`.
+ */
+const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'lamp off', 'lamp on', 'desk', 'desk away'])
+/** Nothing with a shadow moves, so the pictures of the shadows stay. */
+const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
+
 const ROOM_BUDGETS = {
   /** Each light costs time in each pixel, also a light without shadows. */
   lights: 4,
@@ -59,6 +67,8 @@ test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ pa
     for (const key of ['commits', 'layoutReads'] as const) expect.soft(beforeAnswer?.[key] ?? 0, `The first frame of the motion "${motion.name}" waits for more than its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(INPUT_BUDGETS[key])
     expect(frames.length, `The motion "${motion.name}" drew no frames.`).toBeGreaterThan(0)
     for (const key of KEYS) expect.soft(Math.max(...frames.map((frame) => frame[key])), `A frame of the motion "${motion.name}" goes over its budget "${key}". ${RAISE}`).toBeLessThanOrEqual(FRAME_BUDGETS[key])
+    if (!WHOLE_PICTURE.has(motion.name)) expect.soft(frames.filter(({ share }) => share === 1).length, `The motion "${motion.name}" draws the whole picture again. ${RAISE}`).toBe(0)
+    if (WITHOUT_SHADOWS.has(motion.name)) expect.soft(Math.max(...frames.map(({ shadows }) => shadows)), `The motion "${motion.name}" draws shadows again. ${RAISE}`).toBe(0)
     const commits = frames.reduce((sum, frame) => sum + frame.commits, 0)
     expect.soft(commits, `The motion "${motion.name}" goes over its budget of React commits. ${RAISE}`).toBeLessThanOrEqual(MAX_COMMITS)
   }
