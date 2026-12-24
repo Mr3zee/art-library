@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { readWords } from './contrast.ts'
-import { ALONE, announced, item, labelOf, open, openBook, press, rest, slip, test } from './room.ts'
+import { announced, item, labelOf, open, openBook, pass, press, rest, slip, test } from './room.ts'
 
 type Spot = 'left bay' | 'right bay' | 'cart' | 'above the shade' | 'below the shade'
 type Light = Record<Spot, number>
@@ -333,7 +333,7 @@ test('the papers change their inks while the light changes', async ({ page }) =>
   await expect(book).toBeVisible()
 })
 
-test('after a pull of the cord the lamp comes to rest, and the room draws nothing', { tag: ALONE }, async ({ page }) => {
+test('after a pull of the cord the lamp comes to rest, and the room draws nothing', async ({ page }) => {
   await open(page)
   const { builds, textures } = await page.evaluate(() => window.room.stats)
   for (const isOn of [false, true]) {
@@ -343,7 +343,7 @@ test('after a pull of the cord the lamp comes to rest, and the room draws nothin
     await rest(page)
     expect(await angle()).toBe(0)
     const frames = await page.evaluate(() => window.room.frames)
-    await page.waitForTimeout(10_000)
+    await pass(page, 10_000)
     expect(await page.evaluate(() => window.room.frames), String(isOn)).toBe(frames)
   }
   const after = await page.evaluate(() => window.room.stats)

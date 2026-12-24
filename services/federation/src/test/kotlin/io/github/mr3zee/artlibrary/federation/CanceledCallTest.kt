@@ -82,7 +82,7 @@ class CanceledCallTest {
     /** One service without its ports. */
     private inner class Service {
         val steps = Steps()
-        val config = TestPostgres.createDatabase()
+        val config = TestPostgres.createDatabase("federation")
         val database = ServiceDatabase.open("federation", config, steps.database)
         private val directory = createTempDirectory("federation-test")
 

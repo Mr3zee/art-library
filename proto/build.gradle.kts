@@ -35,7 +35,7 @@ val contractDescriptor = layout.buildDirectory.file("contracts/descriptor.binpb"
 
 /** Compiles all contracts into a descriptor for the contract tests. */
 val describeContracts = tasks.register<Exec>("describeContracts") {
-    val buf = configurations.named("bufExecutable")
+    val buf: FileCollection = files(configurations.named("bufExecutable"))
     inputs.files(buf).withPropertyName("buf").withNormalizer(ClasspathNormalizer::class)
     inputs.dir(protoSources).withPropertyName("protoSources").withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file(contractDescriptor)
@@ -43,7 +43,7 @@ val describeContracts = tasks.register<Exec>("describeContracts") {
     val sources = protoSources.asFile
     workingDir = sources
     doFirst {
-        val file = buf.get().singleFile
+        val file = buf.singleFile
         file.setExecutable(true)
         commandLine(file.path, "build", sources.path, "-o", output.path)
     }
@@ -53,7 +53,7 @@ val federationDescriptor = layout.buildDirectory.file("federation/descriptor.bin
 
 /** Compiles only the contract between instances into a descriptor for the image of `federation`. */
 val describeFederationContract = tasks.register<Exec>("describeFederationContract") {
-    val buf = configurations.named("bufExecutable")
+    val buf: FileCollection = files(configurations.named("bufExecutable"))
     inputs.files(buf).withPropertyName("buf").withNormalizer(ClasspathNormalizer::class)
     inputs.dir(protoSources).withPropertyName("protoSources").withPathSensitivity(PathSensitivity.RELATIVE)
     outputs.file(federationDescriptor)
@@ -61,7 +61,7 @@ val describeFederationContract = tasks.register<Exec>("describeFederationContrac
     val sources = protoSources.asFile
     workingDir = sources
     doFirst {
-        val file = buf.get().singleFile
+        val file = buf.singleFile
         file.setExecutable(true)
         commandLine(file.path, "build", sources.path, "--path", "$sources/artlibrary/federation", "-o", output.path)
     }

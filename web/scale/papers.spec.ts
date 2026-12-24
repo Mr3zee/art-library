@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { ALONE, announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, press, rest, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 
 /** Winds own ribbons until the card says that there are enough. */
@@ -81,7 +81,7 @@ for (const isOn of [true, false]) {
     await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
     await page.keyboard.press('Delete')
     await expect(slip(page)).toContainText('The book is removed.')
-    await page.waitForTimeout(700)
+    await pass(page, 700)
     pale.push(...(await findPaleWords(page, 'slip')))
     await slip(page).getByRole('button', { name: 'Remove it now' }).click()
     const unfinished = await openBook(page, 'Thinking, Fast and Slow')
@@ -183,7 +183,7 @@ for (const isOn of [true, false]) {
   })
 }
 
-test('the ink is on the picture of the page when the stamp lifts', { tag: [NIGHTLY, ALONE] }, async ({ page }) => {
+test('the ink is on the picture of the page when the stamp lifts', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
   await book.getByRole('button', { name: 'Write a line' }).click()
@@ -322,7 +322,7 @@ test('the keyboard moves a shelf to the first and to the last place, and the typ
     await word.focus()
     for (let step = 0; step < 4; step++) {
       await page.keyboard.press('Enter')
-      await page.waitForTimeout(250)
+      await pass(page, 250)
     }
     await expect(word).toBeFocused()
     await expect(word).toHaveAttribute('aria-disabled', 'true')
@@ -404,7 +404,7 @@ test('a finger on a label scrolls, and after a long press it moves the shelf wit
   await expect(page.locator('.label-editor')).toHaveCount(0)
 
   await finger('pointerdown', from.x, from.y)
-  await page.waitForTimeout(500)
+  await pass(page, 500)
   await drag()
   expect(await order()).not.toEqual(before)
   await expect(slip(page)).toContainText('The shelf Classics has another place.')

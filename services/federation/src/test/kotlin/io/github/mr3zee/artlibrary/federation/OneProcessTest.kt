@@ -22,7 +22,7 @@ import kotlinx.coroutines.withTimeout
 
 /** The service has its keys and its rules in memory, so one database can have only one process. */
 class OneProcessTest {
-    private val database = TestPostgres.createDatabase()
+    private val database = TestPostgres.createDatabase("federation")
     private val keyFile = createTempDirectory("one-process").resolve("instance.key")
 
     @Test

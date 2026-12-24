@@ -25,7 +25,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Instant
 
 class IsbnBatchRepositoryTest {
-    private val config: DatabaseConfig by lazy { TestPostgres.createDatabase() }
+    private val config: DatabaseConfig by lazy { TestPostgres.createDatabase("catalog") }
     private val now = Instant.parse("2026-12-22T10:00:00Z")
 
     private inline fun <T> connect(use: (Connection) -> T): T =

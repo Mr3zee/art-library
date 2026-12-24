@@ -47,7 +47,9 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Kotlin: build and test | `./gradlew build`. The worktrees share the build cache. |
 | Web: lint, types, unit tests | `pnpm lint`, `pnpm typecheck`, `pnpm test`, in `web/` |
 | Room, quick: one browser, often | `pnpm test:quick`, or with the specs of your area: `pnpm test:quick papers editing` |
-| Room, all three browsers: one time, before you report | `pnpm test:scale`. It waits for other heavy runs on this machine. |
+| Room, the merge tier: all tests in Firefox, a part of them in WebKit and Chromium | `pnpm test:merge` |
+| Room, all three browsers with the real clock: only at night or when your brief asks for it | `pnpm test:scale`. It waits for other heavy runs on this machine. |
+| Everything that a merge can break: only the coordinator | `tools/verify.sh`, and `tools/verify.sh --nightly` for all tests |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
 | IDs in the docs | `node tools/check-ids.mjs` |
 | Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
@@ -56,7 +58,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 - Never add a wait, a retry, or a longer timeout to hide a failure. Find the cause: a flaky test often shows a real bug.
   Wait for a state (`rest(page)`, `expect.poll`), not for a time.
 - Show one time that a new test fails without the rule that it checks.
-- A test that measures times or frames has the tag `@alone`. All other room tests run at the same time as others.
+- A test that measures how fast something is has the tag `@alone`. See the rule for tests that measure at the end of this file.
 - In a report, say on which commit each check ran, and which checks you didn't run.
 - Each run has its own free port. `SCALE_PORT` sets a fixed one. Don't copy `playwright.config.ts`.
 
@@ -82,7 +84,8 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 
 ## Browsers
 
-- Mute every automated browser: import `test` from `web/scale/silent.ts`, or give `silence` to `addInitScript`.
+- Mute every automated browser: import `test` from `web/scale/silent.ts`, or give the context of a script to its `prepare`.
+- The launcher blocks requests to other hosts. Don't switch that off.
 - Judge sound only by the audio graph, never by listening.
 
 ## The room (`web/src/world`)
@@ -125,3 +128,27 @@ The disk is small: remove your images after each smoke test.
   time on `main` after each batch of merges.
 - A new browser test: repeat it 10 times in one browser, one time.
 - Don't wait idle for a long run. Do the next step meanwhile, or end your work and report what is still running.
+
+### The tiers
+
+| Tier | Who and when | Command |
+|---|---|---|
+| Quick | An agent, while it works | One Gradle test class, `pnpm test:quick <spec>`. It never waits for the lock of the machine. |
+| Merge | The coordinator, one time after each batch of merges | `tools/verify.sh`. `--only room` runs one part. |
+| Nightly | The coordinator, when nobody else uses the machine | `tools/verify.sh --nightly`: also three browsers with the real clock, the slow and the timed tests, the smoke tests, and the CI-like run |
+
+- A failure of the merge tier is a real failure, also on a busy machine. Don't run it again to get another result: find the cause.
+- A new room test runs in the merge tier in Firefox. When it depends on the browser engine, add its title to `web/scale/engines.ts`.
+
+### Tests that measure
+
+- In `pnpm test:quick` and `pnpm test:merge`, the page has its own clock (`web/scale/clock.ts`). Each frame of a motion is 1/60 s for the page, on each
+  machine. So a test can compare places, orders, and times of the page at each load. The moment of a second click during a motion still
+  depends on the machine: wait for a state of the room before it. In a room test, wait with `pass(page, ms)`, and
+  read the time with `performance.now()` in the page.
+- Count instead of measuring: frames at rest, draw calls, and textures need no quiet machine and no tag.
+- Only a test that asks how fast the room is has the tag `ALONE`. It has the real clock, and it checks its limit last, with `expectFaster` of
+  `web/scale/measure.ts`. When it misses the limit on a busy machine, it says "not measured" and doesn't fail. It runs only in the nightly tier.
+- In Kotlin, such a test has the tag `timing`. `./gradlew timingTest` runs them.
+- A Kotlin test gets its database with `TestPostgres.createDatabase("<service>")`, a copy with all migrations. Only a test of a migration uses
+  `createDatabase()`. Test classes run in more than one JVM at the same time, so a test uses no fixed port and no common file.

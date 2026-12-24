@@ -48,7 +48,7 @@ import kotlinx.rpc.withService
 
 /** The key file, the document, and the rotation of the own key. */
 class InstanceKeyTest {
-    private val database: DatabaseConfig = TestPostgres.createDatabase()
+    private val database: DatabaseConfig = TestPostgres.createDatabase("federation")
     private val keyFile: Path = createTempDirectory("federation-test").resolve("data").resolve("instance.key")
     private val nextFile: Path = keyFile.resolveSibling("instance.key.next")
     private val network = TestNetwork()

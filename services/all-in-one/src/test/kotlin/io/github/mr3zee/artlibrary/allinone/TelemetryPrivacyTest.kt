@@ -277,7 +277,7 @@ class TelemetryPrivacyTest {
             assertContains(log, "PSQLException: SQL state 23505, constraint one_display_name")
             assertContains(log, "PSQLException: SQL state 23514, constraint no_canary")
             assertContains(log, "GET /api/v1/(session)/covers/{key} failed: 503 Service Unavailable")
-            assertContains(log, Regex("The database jdbc:postgresql://[\\w.:]+/\\w+ isn't available"))
+            assertContains(log, Regex("The database jdbc:postgresql://[\\w.:\\[\\]]+/\\w+ isn't available"))
             assertContains(log, "Open Library isn't available: java.io.IOException")
         }
         assertContains(console, Regex("""ERROR \[all-in-one] GrpcErrorInterceptor \[trace_id=[0-9a-f]{32} span_id=[0-9a-f]{16}] - """))
