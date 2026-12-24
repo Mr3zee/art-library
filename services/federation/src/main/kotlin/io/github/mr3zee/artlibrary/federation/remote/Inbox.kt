@@ -7,8 +7,10 @@ import io.github.mr3zee.artlibrary.federation.toKotlin
 import io.github.mr3zee.artlibrary.federation.toSql
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
+import org.jetbrains.exposed.v1.core.ResultRow
 import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.eq
+import org.jetbrains.exposed.v1.core.max
 import org.jetbrains.exposed.v1.core.min
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
 import org.jetbrains.exposed.v1.jdbc.insert
@@ -39,11 +41,24 @@ internal class InboxMessage(
 
 /** The messages that the service answered and didn't handle yet. All functions need a transaction. */
 internal object Inbox {
-    fun size(): Long = InboxTable.selectAll().count()
+    /**
+     * Tells if [limit] messages wait. The oldest and the newest ID give the answer without a count of all messages, except when the inbox can
+     * be full.
+     */
+    fun isFull(limit: Long): Boolean {
+        val (oldest, newest) = listOf(InboxTable.id.min(), InboxTable.id.max())
+        val ids = InboxTable.select(oldest, newest).single()
+        val span = (ids[newest] ?: return false) - checkNotNull(ids[oldest]) + 1
+        return span >= limit && InboxTable.selectAll().count() >= limit
+    }
 
-    fun add(message: InboxMessage) {
+    /** @param owner a registrable domain */
+    fun countOf(owner: String): Long = InboxTable.selectAll().where { InboxTable.owner eq owner }.count()
+
+    fun add(message: InboxMessage, owner: String) {
         InboxTable.insert {
             it[domain] = message.pair.domain
+            it[InboxTable.owner] = owner
             it[senderUserName] = message.pair.sender
             it[recipientUserName] = message.pair.recipient
             it[kind] = message.kind
@@ -55,12 +70,21 @@ internal object Inbox {
         }
     }
 
-    /** The pair with the oldest message is first. */
-    fun pairs(): List<InboxPair> {
-        val columns = listOf(InboxTable.domain, InboxTable.senderUserName, InboxTable.recipientUserName)
+    /** The pairs of each registrable domain. The domain and the pair with the oldest message are first. */
+    fun pairsByOwner(): Collection<List<InboxPair>> {
+        val columns = listOf(InboxTable.owner, InboxTable.domain, InboxTable.senderUserName, InboxTable.recipientUserName)
         return InboxTable.select(columns).groupBy(*columns.toTypedArray()).orderBy(InboxTable.id.min())
-            .map { InboxPair(it[InboxTable.domain], it[InboxTable.senderUserName], it[InboxTable.recipientUserName]) }
+            .groupBy({ it[InboxTable.owner] }, { it.toPair() }).values
     }
+
+    /** The pairs with this sender. The one with the oldest message is first. */
+    fun pairsFrom(domain: String, sender: String): List<InboxPair> {
+        val columns = listOf(InboxTable.domain, InboxTable.senderUserName, InboxTable.recipientUserName)
+        return InboxTable.select(columns).where { (InboxTable.domain eq domain) and (InboxTable.senderUserName eq sender) }
+            .groupBy(*columns.toTypedArray()).orderBy(InboxTable.id.min()).map { it.toPair() }
+    }
+
+    private fun ResultRow.toPair() = InboxPair(this[InboxTable.domain], this[InboxTable.senderUserName], this[InboxTable.recipientUserName])
 
     fun first(pair: InboxPair): InboxMessage? = InboxTable.selectAll().where {
         (InboxTable.domain eq pair.domain) and (InboxTable.senderUserName eq pair.sender) and

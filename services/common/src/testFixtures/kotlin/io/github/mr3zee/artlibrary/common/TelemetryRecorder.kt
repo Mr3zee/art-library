@@ -36,6 +36,8 @@ class TelemetryRecorder(service: String, vararg settings: Pair<String, String>) 
     val telemetry: OpenTelemetry get() = sdk
 
     init {
+        // The entries of earlier tests in this JVM have no effect: they use up no limit, and their summaries don't appear here.
+        ServiceLog.forgetRepetitions()
         System.setOut(PrintStream(Copy(out), true))
         System.setErr(PrintStream(Copy(err), true))
         val endpointUrl = "http://$LOOPBACK:${endpoint.address.port}"

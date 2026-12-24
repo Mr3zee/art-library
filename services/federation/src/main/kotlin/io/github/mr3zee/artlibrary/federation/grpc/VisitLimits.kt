@@ -50,7 +50,7 @@ private class Pools<Pool : Any>(private val create: () -> Pool) {
 internal class Places(private val perKey: Int, private val maxWait: Duration, private val onBusy: () -> Nothing) {
     private val pools = Pools { Semaphore(perKey) }
 
-    suspend fun <T> withPlaceOf(key: String, action: suspend () -> T): T = pools.use(key) { places ->
+    suspend fun <T> withPlaceOf(key: String, maxWait: Duration = this.maxWait, action: suspend () -> T): T = pools.use(key) { places ->
         var hasPlace = false
         try {
             withTimeoutOrNull(maxWait) {
@@ -62,6 +62,17 @@ internal class Places(private val perKey: Int, private val maxWait: Duration, pr
         } finally {
             if (hasPlace) places.release()
         }
+    }
+
+    /** Runs [action] only when a place is free now. Returns `false` when no place is free. */
+    suspend fun tryWithPlaceOf(key: String, action: suspend () -> Unit): Boolean = pools.use(key) { places ->
+        if (!places.tryAcquire()) return@use false
+        try {
+            action()
+        } finally {
+            places.release()
+        }
+        true
     }
 }
 

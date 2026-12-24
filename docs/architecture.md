@@ -960,7 +960,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `letter` | The letters that aren't a friend request: a used invite |
 | `user_block` | Account, user name and domain. A block without a user name is for the complete domain. |
 | `friend_invite` | ID, account, the hash of the code with the address of its maker (absent after the use), last 4 characters of the code, times of the start, the use, and the expiry. A revoked link has no row. |
-| `inbox` | The requests and ends from other instances that the service answered and didn't handle yet |
+| `inbox` | The requests and ends from other instances that the service answered and didn't handle yet, with the registrable domain of the sender. At most 10,000 rows, and 1,000 for one registrable domain. |
 | `stranger_message` | The number of messages from domains without a friendship, for one registrable domain and one day. A row stays for 31 days. |
 | `outbox` | The messages to other instances: record, account, address, kind, IDs, proof of an invite and the key ID of its link, time of the first document without this key, sent one time or not, next try, failures, expiry, user name of a deleted sender |
 | `deleted_account` | The IDs of deleted accounts. A row stays for 1 day. |

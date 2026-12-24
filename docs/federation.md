@@ -934,6 +934,7 @@ and is responsible for the user name.
 | Friend requests from one registrable domain | 60 in 1 hour |
 | Ends from one registrable domain without a friendship | 60 in 1 hour |
 | Friend requests and ends from one registrable domain without a friendship, together | 500 in 31 days |
+| Requests and ends that wait in the inbox | 10,000 in total, and 1,000 from one registrable domain. Above it, the answer is `RATE_LIMITED`, and the sender tries again. |
 | Friend requests from one user, checked by the own instance | 20 in 1 day |
 | Waiting requests for one user | 100 in total, and 10 from one registrable domain. A request with a valid invite proof doesn't count. |
 | Friends and sent requests of one user, together | 500 |
@@ -953,6 +954,10 @@ and is responsible for the user name.
   starts next to the others, because a queue shows a load by the delay of the next one. A common limit for
   known domains would show the friends of other users to an account with many own friend domains. Strangers, friends,
   and own users have separate connections and separate threads for DNS.
+- **The place in the inbox** is the only limit for the ends of an instance with a friendship, in addition to its 600 calls in 1 minute, because an
+  end must always arrive. The limit counts the messages of the sender and never something about a recipient, and it comes before the look at a
+  friendship. So the answer above it is the same for each recipient (P-046). `federation` handles one message of each registrable domain in turn,
+  so a domain with 1,000 messages delays the message of another domain by one message in each round, not by 1,000.
 - Without a friendship, one registrable domain has at most 200 nonces and 8 calls at the same time. So one owner can't
   take the places of all new contacts.
 - At the time limit, the service ends a call. When the peer doesn't read the end in 2 seconds, the service resets the
@@ -1732,10 +1737,10 @@ Tables in the `federation` database:
 | `friendship` | ID, superseded ID, key of the other instance, waiting new ID, account, own user name, friend user name, friend domain (null for the own instance), display name, state, pause, mark "not available", times. A unique index allows one live record for an account and an address. |
 | `user_block` | Account, address or domain |
 | `friend_invite` | ID, account, key made from the code (absent after the use), last characters of the code, times of the start, the use, and the expiry |
-| `inbox` | Friend requests and ends that the service accepted and didn't process yet, in their order for each pair |
+| `inbox` | Friend requests and ends that the service accepted and didn't process yet, in their order for each pair, with the registrable domain of the sender |
 | `outbox` | Account, address, order, friendship ID, message, next try, number of tries |
 
-The registrable domain counts the waiting requests of one sender.
+The registrable domain counts the waiting requests of one sender, and its messages in the inbox.
 
 Two friends on one instance have two rows in `friendship`, one for each account. One transaction changes both.
 
@@ -2025,11 +2030,23 @@ The service `services/federation` has the port 8483 with all calls of `artlibrar
   - The messages of one sender have turns, and a turn ends with the fixed time, not with the work. So a read or a confirmation at the same
     time as the job can't see when the work was over.
   - These paths have the fixed time: a request, a cancel, and a block of an address by a user of this instance; a request, a confirmation, and an
-    end from another instance; and each waiting message, in the job and in a call. A read has no fixed time. It has the same statements
-    for each caller who isn't a friend, and its lookup of the owner runs only after both users agreed.
-  - The fixed times of one sender add up. A visit after 60 waiting messages of the same sender, the limit for 1 hour, takes 3.4 seconds. After the
-    deletion of an account with 500 friends on one other instance, that instance needs at least 25 seconds for the 500 messages, in
-    the background. See D-CI3-5 in [tech-debt.md](tech-debt.md).
+    end from another instance; and each waiting message, in the job and in a call.
+  - A read by another instance has no fixed time, except for the waiting messages of its reader. It has the same statements for each caller who
+    isn't a friend, and its lookup of the owner runs only after both users agreed.
+  - **What remains: the end of the work is visible on two paths.** The difference between two recipients is at most about 0.15 ms there, so it
+    is accepted. See D-CI3-3 in [tech-debt.md](tech-debt.md).
+    - The own list: `GetFriends` has no lock and no fixed time. A user who calls it in a loop during an own request sees the sent request when
+      the work is over, and not after the 50 ms.
+    - A read by a friend: it takes the lock of the owner's account. So it waits for the work of a request that another user of the same instance
+      sent to this owner. It can show how the owner treats this other user, for example a block. It never shows if a user exists, because the
+      friend knows the owner.
+  - The limits of the inbox have the fixed time too, because they are a part of the work.
+  - A call waits for the turn of its sender for a third of the time that its caller waits (`CallKind.patience`): 3.3 seconds for a message and a
+    page, 5 seconds for a cover. Then the answer is `RATE_LIMITED`. The job never waits for a turn. It skips the sender, and the call that has
+    the turn starts the job again at its end.
+  - The fixed times of one sender add up. A visit after 60 waiting messages of the same sender takes 3.4 seconds. 60 is the limit for the
+    requests of 1 hour, and for the ends without a friendship. The ends of an instance with a friendship have only their 1,000 places in the inbox. After
+    the deletion of an account with 500 friends on one other instance, that instance needs at least 25 seconds for the 500 messages, in the background. See D-CI3-5 in [tech-debt.md](tech-debt.md).
   - Equal statements alone aren't enough. PostgreSQL inserts a row for one recipient and changes a row for another one, so the same
     statements took up to 0.15 ms more or less. Before, only the lookup had a fixed time, of 20 ms, and this difference was visible.
   - The work needs less than 15 ms in 95% of the calls on 2 busy processors. When it needs more than 50 ms, the small difference stays.
@@ -2093,9 +2110,9 @@ Rules of this implementation:
 | Random walks of two services with their databases: lost and late messages, actions during a call, blocks, pauses, rotations | `RemoteExplorationTest` |
 | Key changes: a proven rotation, a new key, the return of the real key, a lost key | `RemoteKeyTest`, `PeerKeysTest` |
 | Delivery, restart, invites, rules of the administrator | `RemoteFriendsTest` |
-| Hostile instances | `RemoteLimitsTest` |
+| Hostile instances | `RemoteLimitsTest`, and `InboxTest` for the places in the inbox and the turns of the senders |
 | Attacks that look for a user (P-046) | `RecipientSecrecyTest`: known sequences. `SecrecyExplorationTest`: the same random calls to a service with the user and to one without. All answers and loads must be equal. |
-| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, the lookup and each change of a row take 4 ms more for an existing account, so a small leak becomes a large one. The recipients also include an account that is off, a deleted account, and an open invite link of a user who is off or blocks the sender. Tests with only a lower limit check that each action and each waiting message has the fixed time. |
+| The same work for each recipient (P-046) | `EqualWorkTest`: the statements, and the time of a request, a cancel, a read, and an end, also after 40,000 earlier requests. For the time, the lookup and each change of a row take 4 ms more for an existing account, so a small leak becomes a large one. The recipients also include an account that is off, a deleted account, and an open invite link of a user who is off or blocks the sender. Tests with only a lower limit check that each action and each waiting message has the fixed time. `EqualTimeTest` checks the rules of the fixed time with virtual time, also after an exception. |
 | The log, the traces, and the metrics | `TelemetryPrivacyTest` |
 | Two services over TLS with real signatures | `TlsTest` |
 | The key file, also after a stop in the middle of a rotation | `InstanceKeyTest`, and `InstanceKeyFileTest` in `services/all-in-one` |
@@ -2107,7 +2124,7 @@ declined.
 | Task | Tests |
 |---|---|
 | `:services:federation:test` | All tests except the next two rows, also `SecrecyExplorationTest`. A part of `build`. |
-| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. It takes about 23 minutes. On a busy machine, run it alone. In CI, the job `timing` has one runner for it and one for the timing tests of the other modules. |
+| `:services:federation:timingTest` | The time measurements of `EqualWorkTest`. A part of `build`. It takes about 23 minutes. On a busy machine, run it alone. In CI, the job `timing-tests` has one runner for it and one for the timing tests of the other modules. The check `timing` needs both. |
 | `:services:federation:slowTest` | `RemoteExplorationTest`, `ExplorationTest`, and the tests of `TlsVisitTest` that wait for a time limit. Not a part of `build`. CI runs it on `main`. |
 
 `RemoteExplorationTest` starts with the seed 1. For other walks, set the variable `WALK_SEED` and run the test with `--rerun`.
