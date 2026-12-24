@@ -1,7 +1,7 @@
 {
   "src/world/Mirror.tsx": {
     "texts/catalog-only": {
-      "count": 2
+      "count": 5
     }
   },
   "src/world/Page.tsx": {
@@ -182,6 +182,26 @@
   "src/world/useSlip.ts": {
     "texts/catalog-only": {
       "count": 4
+    }
+  },
+  "src/world/visit/DoorPapers.tsx": {
+    "texts/catalog-only": {
+      "count": 5
+    }
+  },
+  "src/world/visit/FriendPage.tsx": {
+    "texts/catalog-only": {
+      "count": 12
+    }
+  },
+  "src/world/visit/friendRoom.ts": {
+    "texts/catalog-only": {
+      "count": 1
+    }
+  },
+  "src/world/visit/useSlidingDoor.ts": {
+    "texts/catalog-only": {
+      "count": 2
     }
   }
 }

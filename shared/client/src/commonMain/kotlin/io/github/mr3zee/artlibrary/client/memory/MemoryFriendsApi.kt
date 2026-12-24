@@ -182,7 +182,8 @@ private fun VisitedLibrary.checkLimits() {
 private fun tooLarge(): Nothing = conflict(ApiErrorCode.FRIEND_LIBRARY_TOO_LARGE, "This library is too large for a visit.")
 
 /** Depends on all data that the visitor sees, and on nothing else. */
-private fun VisitedLibrary.version(): String = toString().let { "${it.hashCode()}-${it.reversed().hashCode()}-${it.length}" }
+private fun VisitedLibrary.version(): String =
+    listOf(items, shelves, cart, customStatuses, ownerDisplayName).joinToString("-") { it.hashCode().toUInt().toString(16) }
 
 internal class MemorySharingApi(
     private val state: MemoryState,
