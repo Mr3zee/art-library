@@ -8,6 +8,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.Messages
 import io.github.mr3zee.artlibrary.client.ViewModel
 import io.github.mr3zee.artlibrary.domain.ShelfSort
+import io.github.mr3zee.artlibrary.domain.TextOrder
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -16,11 +17,14 @@ import kotlinx.coroutines.launch
  * The bookcase, the cart, and the feather duster.
  *
  * The user moves a book in three steps: [pickUp], then [carryOver] or [carry], then [drop] or [putBack].
+ *
+ * @param textOrder the alphabet for the tidy-up
  */
 class BookcaseViewModel(
     private val store: LibraryStore,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val shape: BookcaseShape = BookcaseShape(),
+    private val textOrder: TextOrder = TextOrder.LATIN,
 ) : ViewModel<BookcaseState>(BookcaseState(shape = shape), dispatcher) {
     private var library: Library? = null
     private val rows = BookcaseRows(shape)
@@ -215,7 +219,7 @@ class BookcaseViewModel(
 
     private fun Library.order(place: ItemPlace, sort: ShelfSort): List<String> {
         val faces = faces.update(this)
-        return sort.order(itemIds(place).orEmpty().mapNotNull { faces[it]?.toShelfBook() })
+        return sort.order(itemIds(place).orEmpty().mapNotNull { faces[it]?.toShelfBook() }, textOrder)
     }
 
     /** Changes the state, takes the current library from the store, and computes the changed rows again. */

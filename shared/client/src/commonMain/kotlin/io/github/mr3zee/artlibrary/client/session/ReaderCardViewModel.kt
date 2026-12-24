@@ -8,13 +8,17 @@ import io.github.mr3zee.artlibrary.api.auth.Invite
 import io.github.mr3zee.artlibrary.api.auth.LoginRequest
 import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.client.ClientMessages
 import io.github.mr3zee.artlibrary.client.GatewayException
+import io.github.mr3zee.artlibrary.client.Message
+import io.github.mr3zee.artlibrary.client.MessageProblem
 import io.github.mr3zee.artlibrary.client.Messages
-import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.ProblemKind
 import io.github.mr3zee.artlibrary.client.ViewModel
-import io.github.mr3zee.artlibrary.client.toProblem
+import io.github.mr3zee.artlibrary.client.toMessageProblem
+import io.github.mr3zee.artlibrary.domain.AccountLimits
 import io.github.mr3zee.artlibrary.domain.Validation
+import io.github.mr3zee.artlibrary.domain.ValidationError
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateDisplayName
 import io.github.mr3zee.artlibrary.domain.validatePassword
@@ -39,12 +43,12 @@ data class ReaderCardState(
     val instance: InstanceInfo? = null,
     val isBusy: Boolean = false,
     val form: ReaderForm? = null,
-    val registerRefusal: String? = null,
+    val registerRefusal: Message? = null,
     val needsInvite: Boolean = false,
     val canInvite: Boolean = false,
     val invite: Invite? = null,
-    val note: String? = null,
-    val problem: Problem? = null,
+    val note: Message? = null,
+    val problem: MessageProblem? = null,
 )
 
 /**
@@ -55,9 +59,9 @@ data class ReaderForm(
     val kind: ReaderFormKind,
     val fields: List<ReaderField>,
     val texts: Map<ReaderField, String> = emptyMap(),
-    val problems: Map<ReaderField, String> = emptyMap(),
+    val problems: Map<ReaderField, Message> = emptyMap(),
     val isSending: Boolean = false,
-    val problem: Problem? = null,
+    val problem: MessageProblem? = null,
 ) {
     /** Without the texts, because they have a password. */
     override fun toString(): String = "ReaderForm(kind=$kind, problems=$problems, isSending=$isSending, problem=$problem)"
@@ -93,7 +97,7 @@ class ReaderCardViewModel(
         val changed = before.copy(
             phase = phase,
             instance = instance,
-            registerRefusal = if (mode == RegistrationMode.CLOSED && !isFirstRun) Messages.REGISTRATION_CLOSED else null,
+            registerRefusal = if (mode == RegistrationMode.CLOSED && !isFirstRun) ClientMessages.cardRegistrationClosed() else null,
             needsInvite = mode == RegistrationMode.INVITE && !isFirstRun,
             canInvite = (phase as? SessionPhase.SignedIn)?.account?.role == AccountRole.ADMINISTRATOR,
         )
@@ -119,7 +123,7 @@ class ReaderCardViewModel(
         }
         if (phase is SessionPhase.SignedIn) interruptedName = null
         val isSwitch = phase is SessionPhase.SignedIn && before.phase is SessionPhase.SignedIn
-        val note = if (isSwitch) Messages.OTHER_READER else null
+        val note = if (isSwitch) ClientMessages.cardOtherReader() else null
         mutableState.value = changed.copy(form = form, invite = null, note = note, problem = null)
     }
 
@@ -155,7 +159,7 @@ class ReaderCardViewModel(
 
             ReaderFormKind.DISPLAY_NAME, ReaderFormKind.PASSWORD -> state.phase is SessionPhase.SignedIn
         }
-        if (!isPossible) return refuse(state.registerRefusal ?: Messages.FORM_NOT_POSSIBLE)
+        if (!isPossible) return refuse(state.registerRefusal ?: ClientMessages.cardFormNotPossible())
         if (state.form?.kind == kind) return
         // The user can type the name first and then see that this is the wrong form.
         val userName = state.form?.texts?.get(ReaderField.USER_NAME)
@@ -190,7 +194,7 @@ class ReaderCardViewModel(
 
     /** Sends the form. */
     fun submit() {
-        val form = state.value.form ?: return refuse(Messages.NO_FORM)
+        val form = state.value.form ?: return refuse(ClientMessages.cardNoForm())
         if (form.isSending) return
         val problems = form.fields.mapNotNull { field -> form.problemOf(field)?.let { field to it } }.toMap()
         if (problems.isNotEmpty()) {
@@ -204,8 +208,8 @@ class ReaderCardViewModel(
                 follow()
                 // A form that starts or ends a session disappears with the phase.
                 val note = when (form.kind) {
-                    ReaderFormKind.DISPLAY_NAME -> Messages.NAME_CHANGED
-                    ReaderFormKind.PASSWORD -> Messages.PASSWORD_CHANGED
+                    ReaderFormKind.DISPLAY_NAME -> ClientMessages.cardNameChanged()
+                    ReaderFormKind.PASSWORD -> ClientMessages.cardPasswordChanged()
                     ReaderFormKind.SIGN_IN, ReaderFormKind.REGISTER -> null
                 }
                 if (note != null) update { it.copy(form = null, note = note) }
@@ -242,23 +246,23 @@ class ReaderCardViewModel(
     private suspend fun showFailure(form: ReaderForm, e: GatewayException) {
         // The end of the session has turned the card already.
         if (state.value.form?.kind != form.kind) return
-        fun show(problem: Problem, texts: Map<ReaderField, String> = form.texts) =
+        fun show(problem: MessageProblem, texts: Map<ReaderField, String> = form.texts) =
             update { it.copy(form = form.copy(texts = texts, problem = problem)) }
 
-        fun show(field: ReaderField, text: String) =
-            update { it.copy(form = form.copy(problems = mapOf(field to text))) }
+        fun show(field: ReaderField, message: Message) =
+            update { it.copy(form = form.copy(problems = mapOf(field to message))) }
 
         when (val code = e.error?.code) {
             ApiErrorCode.INVALID_CREDENTIALS -> show(
-                Problem(ProblemKind.REJECTED, Messages.WRONG_CREDENTIALS),
+                MessageProblem(ProblemKind.REJECTED, ClientMessages.cardWrongCredentials()),
                 texts = form.texts - ReaderField.PASSWORD,
             )
 
-            ApiErrorCode.USER_NAME_TAKEN -> show(ReaderField.USER_NAME, Messages.NAME_TAKEN)
-            ApiErrorCode.WRONG_PASSWORD -> show(ReaderField.CURRENT_PASSWORD, Messages.WRONG_PASSWORD)
+            ApiErrorCode.USER_NAME_TAKEN -> show(ReaderField.USER_NAME, ClientMessages.cardNameTaken())
+            ApiErrorCode.WRONG_PASSWORD -> show(ReaderField.CURRENT_PASSWORD, ClientMessages.cardWrongPassword())
             ApiErrorCode.TOO_MANY_REQUESTS -> {
-                val text = if (form.kind == ReaderFormKind.REGISTER) Messages.TOO_MANY_REGISTRATIONS else Messages.TOO_MANY_ATTEMPTS
-                show(Problem(ProblemKind.TOO_MANY_REQUESTS, text))
+                val text = if (form.kind == ReaderFormKind.REGISTER) ClientMessages.cardTooManyRegistrations() else ClientMessages.cardTooManyAttempts()
+                show(MessageProblem(ProblemKind.TOO_MANY_REQUESTS, text))
             }
 
             // The mode of the instance changed after the card asked for it, so the form can need another field.
@@ -270,7 +274,7 @@ class ReaderCardViewModel(
                     // The card keeps the old mode.
                 }
                 follow()
-                val refusal = Problem(ProblemKind.REJECTED, if (isInvite) Messages.WRONG_INVITE else Messages.REGISTRATION_CLOSED)
+                val refusal = MessageProblem(ProblemKind.REJECTED, if (isInvite) ClientMessages.cardWrongInvite() else ClientMessages.cardRegistrationClosed())
                 if (state.value.form?.kind != form.kind) {
                     // Somebody else created the first account, and the card shows the sign-in form now.
                     update { it.copy(problem = refusal) }
@@ -278,17 +282,17 @@ class ReaderCardViewModel(
                 }
                 val fields = state.value.newForm(form.kind).fields
                 if (isInvite && ReaderField.INVITE_CODE in fields) {
-                    val text = if (ReaderField.INVITE_CODE in form.fields) Messages.WRONG_INVITE else Messages.WRITE_INVITE
+                    val text = if (ReaderField.INVITE_CODE in form.fields) ClientMessages.cardWrongInvite() else ClientMessages.cardWriteInvite()
                     update { it.copy(form = form.copy(fields = fields, problems = mapOf(ReaderField.INVITE_CODE to text))) }
                 } else show(refusal)
             }
 
             else -> show(
                 when {
-                    !e.isResultUnknown -> e.toProblem()
-                    form.kind == ReaderFormKind.REGISTER -> Problem(ProblemKind.UNCONFIRMED, Messages.ACCOUNT_UNCONFIRMED)
-                    form.kind == ReaderFormKind.PASSWORD -> Problem(ProblemKind.UNCONFIRMED, Messages.PASSWORD_UNCONFIRMED)
-                    else -> e.toProblem()
+                    !e.isResultUnknown -> e.toMessageProblem()
+                    form.kind == ReaderFormKind.REGISTER -> MessageProblem(ProblemKind.UNCONFIRMED, ClientMessages.cardAccountUnconfirmed())
+                    form.kind == ReaderFormKind.PASSWORD -> MessageProblem(ProblemKind.UNCONFIRMED, ClientMessages.cardPasswordUnconfirmed())
+                    else -> e.toMessageProblem()
                 },
             )
         }
@@ -301,7 +305,7 @@ class ReaderCardViewModel(
 
     /** Creates an invite. Only the administrator can do it. */
     fun createInvite() {
-        if (!state.value.canInvite) return refuse(Messages.ONLY_ADMINISTRATOR)
+        if (!state.value.canInvite) return refuse(ClientMessages.cardOnlyAdministrator())
         perform {
             val invite = session.createInvite()
             update { it.copy(invite = invite) }
@@ -326,7 +330,7 @@ class ReaderCardViewModel(
                 null
             } catch (e: GatewayException) {
                 // After the end of the session, the card shows the sign-in form.
-                e.toProblem().takeIf { it.kind != ProblemKind.SIGNED_OUT && it.text != Messages.OTHER_READER }
+                e.toMessageProblem().takeIf { it.kind != ProblemKind.SIGNED_OUT && e.message != Messages.OTHER_READER }
             }
             follow()
             update { it.copy(isBusy = false, problem = problem) }
@@ -335,13 +339,13 @@ class ReaderCardViewModel(
 
     private fun editableForm(field: ReaderField): ReaderForm? {
         val form = state.value.form
-        if (form == null || field !in form.fields) refuse(Messages.NO_FORM)
+        if (form == null || field !in form.fields) refuse(ClientMessages.cardNoForm())
         return form?.takeIf { !it.isSending && field in it.fields }
     }
 
     /** Shows the reason why an action isn't possible. */
-    private fun refuse(reason: String) {
-        update { it.copy(problem = Problem(ProblemKind.REJECTED, reason)) }
+    private fun refuse(reason: Message) {
+        update { it.copy(problem = MessageProblem(ProblemKind.REJECTED, reason)) }
     }
 
     private fun update(change: (ReaderCardState) -> ReaderCardState) {
@@ -367,17 +371,36 @@ private fun ReaderCardState.newForm(kind: ReaderFormKind) = ReaderForm(
 
 private fun ReaderForm.text(field: ReaderField): String = texts[field].orEmpty()
 
-private fun ReaderForm.problemOf(field: ReaderField): String? {
+private fun ReaderForm.problemOf(field: ReaderField): Message? {
     val text = text(field)
     // A sign-in doesn't check the limits, because they can change after the registration.
     val isRegistration = kind == ReaderFormKind.REGISTER
     val result = when (field) {
-        ReaderField.USER_NAME -> if (isRegistration) validateUserName(text) else return Messages.WRITE_USER_NAME.takeIf { text.isBlank() }
-        ReaderField.PASSWORD -> if (isRegistration) validatePassword(text) else return Messages.WRITE_PASSWORD.takeIf { text.isEmpty() }
+        ReaderField.USER_NAME -> if (isRegistration) validateUserName(text) else return ClientMessages.cardWriteUserName().takeIf { text.isBlank() }
+        ReaderField.PASSWORD -> if (isRegistration) validatePassword(text) else return ClientMessages.cardWritePassword().takeIf { text.isEmpty() }
         ReaderField.NEW_PASSWORD -> validatePassword(text)
-        ReaderField.CURRENT_PASSWORD -> return Messages.WRITE_PASSWORD.takeIf { text.isEmpty() }
+        ReaderField.CURRENT_PASSWORD -> return ClientMessages.cardWritePassword().takeIf { text.isEmpty() }
         ReaderField.DISPLAY_NAME -> validateDisplayName(text)
-        ReaderField.INVITE_CODE -> return Messages.WRITE_INVITE.takeIf { text.isBlank() }
+        ReaderField.INVITE_CODE -> return ClientMessages.cardWriteInvite().takeIf { text.isBlank() }
     }
-    return (result as? Validation.Invalid)?.message
+    return (result as? Validation.Invalid)?.let { messageOf(field, it.error) }
+}
+
+private fun messageOf(field: ReaderField, error: ValidationError): Message = when (field) {
+    ReaderField.USER_NAME -> when (error) {
+        ValidationError.TOO_SHORT -> ClientMessages.cardUserNameTooShort(AccountLimits.USER_NAME_MIN_LENGTH)
+        ValidationError.TOO_LONG -> ClientMessages.cardUserNameTooLong(AccountLimits.USER_NAME_MAX_LENGTH)
+        else -> ClientMessages.cardUserNameWrongCharacter()
+    }
+
+    ReaderField.DISPLAY_NAME -> when (error) {
+        ValidationError.TOO_SHORT -> ClientMessages.cardDisplayNameEmpty()
+        ValidationError.TOO_LONG -> ClientMessages.cardDisplayNameTooLong(AccountLimits.DISPLAY_NAME_MAX_LENGTH)
+        else -> ClientMessages.cardDisplayNameWrongCharacter()
+    }
+
+    else -> when (error) {
+        ValidationError.TOO_LONG -> ClientMessages.cardPasswordTooLong(AccountLimits.PASSWORD_MAX_LENGTH)
+        else -> ClientMessages.cardPasswordTooShort(AccountLimits.PASSWORD_MIN_LENGTH)
+    }
 }

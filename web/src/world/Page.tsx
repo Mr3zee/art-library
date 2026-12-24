@@ -14,6 +14,7 @@ import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNo
 import { RibbonCard } from './papers/RibbonCard.tsx'
 import { useNight } from './useNight.ts'
 import { tokens } from '../design/design.ts'
+import { t } from '../texts/texts.ts'
 import './page.css'
 
 /** The picture of the text waits until the reader stops to write. */
@@ -269,7 +270,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
                 </p>
               )}
               {book.publisher && <p dir="auto">{book.publisher}</p>}
-              <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>
+              <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && t('book.pages', { count: book.pageCount })].filter(Boolean).join(' · ')}</p>
               {book.isPlaceholder && <p>The catalog has no data about this book.</p>}
             </footer>
           </div>

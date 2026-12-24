@@ -1,4 +1,5 @@
 import type { SettingsView } from 'art-library-client'
+import { t } from '../../texts/texts.ts'
 import { DESK, type DeskPlan } from '../deskPlan.ts'
 import type { Engine } from '../Engine.ts'
 import type { DeskControls } from '../useDesk.ts'
@@ -18,22 +19,22 @@ interface DrawerListProps {
 /** The small printed card in the drawer: the version of the app. Without the 3D scene, it has the settings too. */
 export function DrawerList({ engine, plan, desk, settings, onMotion }: DrawerListProps) {
   if (!engine && !desk.isDrawerOpen) return null
-  const speeds = [['REDUCED', 'Calm'], ['SYSTEM', 'As this device'], ['FULL', 'Lively']] as const
+  const speeds = [['REDUCED', 'desk.motion.calm'], ['SYSTEM', 'desk.motion.device'], ['FULL', 'desk.motion.lively']] as const
   return (
     <DeskPaper engine={engine} name="list" className="drawer-list" size={DESK.list} unit={plan.listUnit} isInert={!desk.isDrawerOpen}>
       {!engine && (
         <div>
-          <button type="button" onClick={desk.toggleSound}>{settings.isSoundOn ? 'Sounds are on' : 'Sounds are off'}</button>
+          <button type="button" onClick={desk.toggleSound}>{t(settings.isSoundOn ? 'desk.sounds.on' : 'desk.sounds.off')}</button>
           {speeds.map(([motion, name]) => (
             <button key={motion} type="button" data-chosen={settings.motion === motion} onClick={() => { onMotion(motion) }}>
-              {name}
+              {t(name)}
             </button>
           ))}
         </div>
       )}
-      <h3>Art Library{typeof VERSION === 'string' && ` ${VERSION}`}</h3>
+      <h3>{t('desk.version', { version: typeof VERSION === 'string' ? VERSION : '' })}</h3>
       <a className="paper-word" href={RELEASES} target="_blank" rel="noopener noreferrer">
-        What is new
+        {t('desk.news')}
       </a>
     </DeskPaper>
   )

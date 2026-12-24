@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { firstPicture } from './firstPicture.ts'
 import { kotlinPackage } from './scripts/kotlinPackage.ts'
+import { messages } from './scripts/messages.ts'
 import { preloadRoom } from './scripts/preloadRoom.ts'
 
 /** The drawer of the desk shows the version (P-080). A build can give its own one. */
@@ -16,6 +17,7 @@ export default defineConfig({
     firstPicture(),
     kotlinPackage(),
     preloadRoom(),
+    messages(),
   ],
   build: {
     // `chunks.test.ts` has a limit for each file.

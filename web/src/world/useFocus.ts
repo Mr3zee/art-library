@@ -4,9 +4,12 @@ import type { Engine } from './Engine.ts'
 import { findBook } from './library.ts'
 
 /** The focus of the keyboard in the mirror of the room. */
-export function useFocus(engine: Engine | null, view: BookcaseView, world: RefObject<HTMLElement | null>) {
-  /** The book of each row that had the focus last. */
-  const [tabStops, setTabStops] = useState<Record<string, string>>({})
+export function useFocus(engine: Engine | null, view: BookcaseView, world: RefObject<HTMLElement | null>, isFriendRoom = false) {
+  /** The book of each row that had the focus last. The room of a friend has its own ones, and they go away with it. */
+  const [ownStops, setOwnStops] = useState<Record<string, string>>({})
+  const [friendStops, setFriendStops] = useState<Record<string, string>>({})
+  const [tabStops, setTabStops] = isFriendRoom ? [friendStops, setFriendStops] : [ownStops, setOwnStops]
+  if (!isFriendRoom && Object.keys(friendStops).length > 0) setFriendStops({})
   const lastFocused = useRef<string | null>(null)
 
   /** The object that gets the focus back with the next render, see `giveBack`. */
@@ -93,7 +96,7 @@ export function useFocus(engine: Engine | null, view: BookcaseView, world: RefOb
     onFocusBook: (itemId: string | null, isKeyboard: boolean) => {
       engine?.field.focus(isKeyboard ? itemId : null)
       if (itemId === null) return
-      lastFocused.current = itemId
+      if (!isFriendRoom) lastFocused.current = itemId
       const row = findBook(view, itemId)?.row.id
       if (row !== undefined && tabStops[row] !== itemId) setTabStops({ ...tabStops, [row]: itemId })
       if (isKeyboard) engine?.reveal(itemId)

@@ -1,4 +1,7 @@
 import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.tasks.testing.AbstractTestTask
+import org.gradle.build.event.BuildEventsListenerRegistry
+import javax.inject.Inject
 
 plugins {
     base
@@ -21,6 +24,26 @@ tasks.withType<Test>().configureEach {
     useJUnitPlatform()
     // The label of the containers that the tests start. `tools/docker-space.sh` reads it.
     pathProperty("docker.run", File(rootDir.name + path))
+}
+
+interface BuildEvents {
+    @get:Inject
+    val registry: BuildEventsListenerRegistry
+}
+
+// Each test task waits here for its slots, also the ones on Node.js. So a plain `./gradlew test` shares the machine with the runs of all
+// other worktrees.
+val testSlots = gradle.sharedServices.registerIfAbsent("testSlots", TestSlots::class) {
+    parameters.script = rootProject.layout.projectDirectory.file("tools/slots.sh")
+}
+objects.newInstance<BuildEvents>().registry.onTaskCompletion(testSlots)
+tasks.withType<AbstractTestTask>().configureEach {
+    val slots = testSlots
+    usesService(slots)
+    doFirst {
+        if (this is Test) maxParallelForks = slots.get().acquire(path, maxParallelForks, logger)
+        else slots.get().acquire(path, 1, logger)
+    }
 }
 
 // CI runs this task in one job before all others, so that only that job downloads from the repositories. Compilation

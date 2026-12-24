@@ -1,3 +1,5 @@
+import { t, type PlainName } from '../../texts/texts.ts'
+
 /** What the card knows when it has no problem to show. */
 export interface HintState {
   kind: string
@@ -11,20 +13,28 @@ export interface HintState {
 
 /** The pencil line of the desk, while there is no problem. */
 export function hintOf({ kind, isFirstRun, isExpired, hasLostName, demo }: HintState): string {
-  if (isFirstRun) return 'The first card of this library. Its reader keeps the keys.'
-  if (hasLostName) return 'This name isn’t written down yet.'
-  if (kind === 'SIGN_IN' && isExpired) return 'Your card has run out. Hand it in again.'
-  if (kind === 'SIGN_IN' && demo) return `To look around: ${demo.userName}, ${demo.password}`
-  if (kind === 'REGISTER') return 'The user name has small letters, without spaces.'
+  if (isFirstRun) return t('desk.card.hint.first-run')
+  if (hasLostName) return t('desk.card.hint.lost-name')
+  if (kind === 'SIGN_IN' && isExpired) return t('desk.card.hint.expired')
+  if (kind === 'SIGN_IN' && demo) return t('desk.card.hint.demo', demo)
+  if (kind === 'REGISTER') return t('desk.card.hint.register')
   return ''
 }
 
 /** The printed instruction at the foot of each card, as on a form. */
-export const PRINTED: Record<string, string> = {
-  SIGN_IN: 'Write on the lines, then push the card down into the slot.',
-  REGISTER: 'Write on the lines, then push the card down into the slot.',
-  DISPLAY_NAME: 'Write your new name, then push the card into the slot.',
-  PASSWORD: 'Push the card into the slot. Empty lines change nothing.',
-  ACCOUNT: 'Write on a line to change it. Push the card down to put it back.',
-}
-export const PRINTED_LEAVE = 'To leave the library, pull the card up out of the slot.'
+export const PRINTED = {
+  SIGN_IN: 'desk.card.print.write',
+  REGISTER: 'desk.card.print.write',
+  DISPLAY_NAME: 'desk.card.print.display-name',
+  PASSWORD: 'desk.card.print.password',
+} as const satisfies Record<string, PlainName>
+
+/** The printed word before each line. */
+export const LABELS = {
+  USER_NAME: 'desk.card.field.user-name',
+  PASSWORD: 'desk.card.field.password',
+  DISPLAY_NAME: 'desk.card.field.display-name',
+  INVITE_CODE: 'desk.card.field.invite',
+  CURRENT_PASSWORD: 'desk.card.field.old-password',
+  NEW_PASSWORD: 'desk.card.field.new-password',
+} as const satisfies Record<string, PlainName>

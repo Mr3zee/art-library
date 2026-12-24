@@ -1,10 +1,12 @@
 import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
-import { memo, useEffect, useRef, type FocusEvent, type KeyboardEvent } from 'react'
+import { memo, useEffect, useLayoutEffect, useRef, useState, type FocusEvent, type KeyboardEvent } from 'react'
+import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import { describeBook } from './books/text.ts'
 import { rowsOf, type Step } from './library.ts'
 import type { Item, MenuItem, RoomItem, SliderItem } from './objects/RoomObject.ts'
 
+const NO_ROWS: readonly RowView[] = []
 const STEPS: Record<string, Step> = { ArrowLeft: 'left', ArrowRight: 'right', ArrowUp: 'up', ArrowDown: 'down', Home: 'home', End: 'end' }
 
 /** A type and not an interface, because `useLatest` takes any record of functions. */
@@ -30,7 +32,49 @@ interface MirrorProps extends BookActions {
   /** Nobody is signed in, so there are no shelves. */
   isClosed: boolean
   awayId: string | null
+  /** The room is the one of a friend. The mirror names the friend at each book, and the user can't move a book. */
+  owner?: { name: string; address: string; status: string | null } | null
   onFocusItem: (name: string | null) => void
+  /** Something is in front of the room when this mirror is new. So its books come in parts, and no frame gets long. */
+  isCovered: boolean
+  /** Tells if all books are there. */
+  onFill: (isFull: boolean) => void
+}
+
+/** With so many new books in one frame, the motion of the door stays smooth. */
+const BOOKS_IN_A_FRAME = 100
+
+/** The rows that the mirror has now. The new ones come in the next frames, and a row that is there stays. */
+function useRowsInParts(rows: readonly RowView[], isInParts: boolean, onFill: (isFull: boolean) => void): readonly RowView[] {
+  /** The IDs of the rows that are there, or `null` when all rows come at once. */
+  const [there, setThere] = useState<ReadonlySet<string> | null>(() => (isInParts ? withNextRows(new Set(), rows) : null))
+  const isFull = !there || rows.every(({ id }) => there.has(id))
+  useLayoutEffect(() => {
+    onFill(isFull)
+  }, [isFull, onFill])
+  useEffect(() => {
+    if (!there || isFull) return
+    const request = requestAnimationFrame(() => {
+      setThere(withNextRows(there, rows))
+    })
+    return () => {
+      cancelAnimationFrame(request)
+    }
+  }, [there, isFull, rows])
+  return isFull ? rows : rows.filter(({ id }) => there.has(id))
+}
+
+/** At least one more row, also when it has more books than a part. */
+function withNextRows(there: ReadonlySet<string>, rows: readonly RowView[]): ReadonlySet<string> {
+  const next = new Set(there)
+  let count = 0
+  for (const { id, books } of rows) {
+    if (next.has(id)) continue
+    if (count > 0 && count + books.length > BOOKS_IN_A_FRAME) break
+    count += books.length
+    next.add(id)
+  }
+  return next
 }
 
 /**
@@ -38,25 +82,33 @@ interface MirrorProps extends BookActions {
  * object is a button, a switch, or a slider. The elements aren't visible. The 3D scene shows the focus.
  */
 export function Mirror(props: MirrorProps) {
-  const { view, tabStops, isVisible, onFocusItem } = props
+  const { view, tabStops, isVisible, onFocusItem, owner = null } = props
   const actions: BookActions = useLatest({
     onOpen: props.onOpen,
     onLift: props.onLift,
     onStep: props.onStep,
     onFocusBook: props.onFocusBook,
   })
+  const rows = useRowsInParts(props.isClosed ? NO_ROWS : rowsOf(view).filter((row) => row !== view.cart || view.hasCart), props.isCovered, props.onFill)
   return (
     <div className={isVisible ? 'mirror mirror-visible' : 'mirror'} inert={props.isInert}>
-      <p id="book-help">Enter opens the book. Space lifts it, the arrow keys carry it, Space puts it down, Escape puts it back, and Delete puts it into the crate to give it away.</p>
+      {owner && <h2>{`Library of ${owner.name}, ${owner.address}`}</h2>}
+      {owner && <p role="status">{owner.status}</p>}
+      <p id="book-help">
+        {owner
+          ? 'Enter opens the book. Space lifts it, and Space or Escape puts it back. Escape without a book goes home.'
+          : 'Enter opens the book. Space lifts it, the arrow keys carry it, Space puts it down, Escape puts it back, and Delete puts it into the crate to give it away.'}
+      </p>
       {!view.isLoaded && !view.failure && !props.isClosed && <p role="status">The library is loading.</p>}
       <div inert={props.isAtDesk}>
-        {!props.isClosed && rowsOf(view).map((row) => (
+        {rows.map((row) => (
           <Row
             key={row.id}
             row={row}
-            label={row === view.cart ? `Wishlist cart, ${String(row.books.length)} books` : `${row.name}, ${String(row.books.length)} books`}
+            label={row === view.cart ? t('shelf.cart.spoken', { count: row.books.length }) : t('shelf.row.spoken', { name: row.name, count: row.books.length })}
             tabStop={tabStops[row.id] ?? null}
             awayId={props.awayId}
+            ownerName={owner?.name ?? null}
             actions={actions}
           />
         ))}
@@ -166,11 +218,12 @@ interface RowProps {
   label: string
   tabStop: string | null
   awayId: string | null
+  ownerName: string | null
   actions: BookActions
 }
 
 /** A change of the library renders only the rows that changed. */
-const Row = memo(function Row({ row, label, tabStop, awayId, actions }: RowProps) {
+const Row = memo(function Row({ row, label, tabStop, awayId, ownerName, actions }: RowProps) {
   const stop = row.books.some(({ book }) => book.itemId === tabStop) ? tabStop : row.books[0]?.book.itemId
   return (
     <section aria-label={label} data-row={row.id}>
@@ -184,6 +237,7 @@ const Row = memo(function Row({ row, label, tabStop, awayId, actions }: RowProps
             count={row.books.length}
             isTabStop={placed.book.itemId === stop}
             isAway={placed.book.itemId === awayId}
+            ownerName={ownerName}
             actions={actions}
           />
         ))}
@@ -198,10 +252,11 @@ interface BookProps {
   count: number
   isTabStop: boolean
   isAway: boolean
+  ownerName: string | null
   actions: BookActions
 }
 
-const Book = memo(function Book({ placed: { book }, position, count, isTabStop, isAway, actions }: BookProps) {
+const Book = memo(function Book({ placed: { book }, position, count, isTabStop, isAway, ownerName, actions }: BookProps) {
   const { itemId } = book
   return (
     <li aria-posinset={position} aria-setsize={count}>
@@ -231,7 +286,7 @@ const Book = memo(function Book({ placed: { book }, position, count, isTabStop, 
           event.stopPropagation()
         }}
       >
-        {describeBook(book)}
+        {ownerName === null ? describeBook(book) : `${describeBook(book)}, in the library of ${ownerName}`}
       </button>
     </li>
   )

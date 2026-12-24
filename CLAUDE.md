@@ -66,6 +66,22 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 - In a report, say on which commit each check ran, and which checks you didn't run.
 - Each run has its own free port. `SCALE_PORT` sets a fixed one. Don't copy `playwright.config.ts`.
 
+### The budget of test workers
+
+All worktrees on this machine share one budget of test slots. One slot is one test browser with its helper processes, one JVM of Gradle tests with
+its Postgres container, or one process of the unit tests.
+
+- You do nothing for it: `pnpm test`, each `pnpm test:...`, `./gradlew test`, `tools/verify.sh`, `tools/e2e.sh`, and `tools/ci-like.sh` take their
+  slots themselves and give them back at their end, also after a crash. With fewer free slots, a run has fewer workers.
+- `Waiting for a test slot: 10 of 10 in use by: ...` means that the run waits for its turn. It is no failure and no hang: the line comes again every 30
+  seconds, and the first run that asked is the first one that starts. Let it wait, and do other work meanwhile. Don't stop it and start it again: then
+  it goes to the end of the queue.
+- `No test slot after ... s` (code 75) means that no test ran. After it, look at `tools/slots.sh status`, and report a holder that seems forgotten.
+- Never go around the budget: no own `playwright test` command, no own number of workers or test JVMs, no own `TEST_SLOTS...` variable. Never delete
+  the files of the budget. `web/testSlots.test.ts` fails for a script that goes around it.
+- `tools/slots.sh status` shows who has slots and who waits. Only the coordinator uses `tools/slots.sh set N`.
+- A script of yours that starts several workers runs with `tools/slots.sh run --slots N --name "what it is" -- COMMAND`.
+
 ### Heavy runs
 
 - `pnpm test:scale` takes the lock of the machine itself. For another heavy command, use
@@ -113,6 +129,18 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 - Check your work with `pnpm look`, Firefox first, at odd window sizes, with the lamp on and off. It draws with the real graphics card and opens no window.
 - At rest, the room draws zero frames in 10 seconds. A resize creates no texture.
 
+## Texts
+
+- A new text that the user reads or hears goes into the catalog, `shared/messages/en-US.json`, with a note for the translator in `notes.json`. This includes a label
+  for a screen reader, an announcement, and a painted or engraved word. The rules are in `shared/messages/README.md`.
+- Web app: `t('desk.card.title')`. View model: `ClientMessages.cardNameChanged()` with a name that starts with `client.`, and `say(view.note)` in the web app.
+- `Formats` (`web/src/texts`) writes each date, number, and list, and compares two texts for an order: `writeDate`, `formats().number`, `formats().list`,
+  `formats().compare`. Don't call `Intl`, `toLocaleString`, or `localeCompare`.
+- `pnpm lint` fails for a new text in the code. After you move a text into the catalog, run `pnpm lint:shrink` and commit `eslint-suppressions.json`.
+  For Kotlin, change `shared/messages/kotlin-sentences.txt`. Never make a number larger.
+- `?language=test` on the dev server shows each text longer, with accents and in brackets. A text without brackets isn't in the catalog. `?region=DE` shows
+  another region. A paper must have space for the test language.
+
 ## Docs
 
 - Write plain technical English: short sentences, active voice, no idioms. Update the docs in the same commit as the code.
@@ -151,13 +179,14 @@ The disk is small: remove your images after each smoke test.
   suite, unless your task changes that code or your brief asks for it. The coordinator runs the complete verification one
   time on `main` after each batch of merges.
 - A new browser test: repeat it 10 times in one browser, one time.
+- A run that waits for a test slot prints a line every 30 seconds, see "The budget of test workers". Start it in the background.
 - Don't wait idle for a long run. Do the next step meanwhile, or end your work and report what is still running.
 
 ### The tiers
 
 | Tier | Who and when | Command |
 |---|---|---|
-| Quick | An agent, while it works | One Gradle test class, `pnpm test:quick <spec>`. It never waits for the lock of the machine. |
+| Quick | An agent, while it works | One Gradle test class, `pnpm test:quick <spec>`. It never waits for the lock of the machine, only for test slots. |
 | Merge | The coordinator, one time after each batch of merges | `tools/verify.sh`. `--only room` runs one part. |
 | Nightly | The coordinator, when nobody else uses the machine | `tools/verify.sh --nightly`: also three browsers with the real clock, the slow and the timed tests, the smoke tests, and the CI-like run |
 
