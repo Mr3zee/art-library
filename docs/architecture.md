@@ -282,6 +282,19 @@ The gateway protects the user against requests from other sites (CSRF):
   415.
 - The gateway sends no CORS headers.
 
+### The room and the gateway
+
+- The gateway serves the built web app from `GATEWAY_WEB_DIR`, on the same port as the API. Both images have the app in `/web`. So the browser has
+  one origin, and the room needs no address of a server.
+- `web/src/gateway.ts` selects the client. The build for the images has the HTTP client of `shared/client`, and `pnpm dev` has demo data.
+- The library has a revision. A change returns the new one. After a gap, after a conflict, and after an unknown result, `LibraryStore` loads the
+  library again. So two tabs or two devices don't overwrite the changes of each other.
+- The server sends no news. When the page becomes visible again, the room asks for the session and loads the library in the background. A room that
+  stays visible gets the changes of another device with its next own change, or when the reader pulls the lamp cord.
+- When the session ends, the room forgets the library at once. The drafts stay in the memory of the page, and only the same account gets them
+  back.
+- `tools/e2e.sh` runs the user stories of `web/e2e` on the image in real browsers, see [Web app](../web/README.md#user-stories).
+
 ### Content Security Policy
 
 The gateway sends the header `Content-Security-Policy` with each response:
@@ -761,7 +774,7 @@ Each work package changes only its own paths:
 - When a package needs a change in a path of the coordinator, it reports the change and doesn't make it.
 - Each package can add its own lines to `gradle/libs.versions.toml`, the configuration table in the README,
   `deploy/compose.yaml`, and `deploy/.env.example`.
-- The end-to-end tests of the features belong to WP6. The tests in `services/all-in-one` run the four real services
+- The end-to-end tests of the features belong to WP6: `web/e2e` has the user stories in a browser. The tests in `services/all-in-one` run the four real services
   with fake book sources. The CI check of the images runs `deploy/smoke-test.sh`.
 
 ## Modules

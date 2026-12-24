@@ -63,6 +63,8 @@ free_port() {
 GATEWAY_PORT=$(free_port)
 E2E_HTTPS_PORT=$(free_port)
 E2E_DIRECTORY=$(mktemp -d)
+# The stories write their passwords, invites, and sessions into this file, and no log may have one of them.
+export E2E_SECRETS=$E2E_DIRECTORY/secrets
 export GATEWAY_PORT E2E_HTTPS_PORT E2E_DIRECTORY POSTGRES_PORT=0
 export REGISTRATION_MODE='' INSTANCE_NAME='' GATEWAY_PUBLIC_URL='' FEDERATION_DOMAIN='' FEDERATION_MODE='' FEDERATION_PUBLIC_ENDPOINT=''
 export CATALOG_GOOGLE_BOOKS_API_KEY='' OTEL_EXPORTER_OTLP_ENDPOINT='' LOG_FORMAT='' LOG_LEVEL='' WEB_APP_PUBLIC=''
@@ -90,7 +92,7 @@ The project $project still runs on $url. The first account is "keeper".
 TEXT
   else
     if [ -n "$started" ]; then compose down --volumes --rmi local --remove-orphans || code=1; fi
-    for file in ca.key ca.pem ca.srl request.pem extensions trust.p12 tls/fullchain.pem tls/privkey.pem; do rm -f "$E2E_DIRECTORY/$file"; done
+    for file in ca.key ca.pem ca.srl request.pem extensions trust.p12 secrets logs tls/fullchain.pem tls/privkey.pem; do rm -f "$E2E_DIRECTORY/$file"; done
     for part in "$E2E_DIRECTORY/tls" "$E2E_DIRECTORY"; do [ ! -d "$part" ] || rmdir "$part" || code=1; done
   fi
   if [ $code -eq 0 ]; then echo "e2e: passed after $((($(date +%s) - start) / 60)) min $((($(date +%s) - start) % 60)) s"
@@ -136,4 +138,14 @@ E2E_URL=$url E2E_NEW=1 pnpm test:e2e "$@" || code=$?
 export GATEWAY_PUBLIC_URL="https://localhost:$E2E_HTTPS_PORT"
 compose up --no-build --detach --wait --wait-timeout 240 "$service" proxy
 E2E_URL=$url E2E_HTTPS_URL=$GATEWAY_PUBLIC_URL pnpm test:e2e || code=$?
+
+if [ ! -s "$E2E_SECRETS" ]; then
+  echo 'The stories wrote no secrets, so the check of the logs has nothing to look for.' >&2
+  code=1
+elif compose logs --no-color > "$E2E_DIRECTORY/logs" 2>&1 && ! grep -F -c -f "$E2E_SECRETS" "$E2E_DIRECTORY/logs" > /dev/null; then
+  echo "No log has one of the $(wc -l < "$E2E_SECRETS" | tr -d ' ') secrets of the stories."
+else
+  echo 'A log of the containers has a password, an invite, or a session, or the logs are missing.' >&2
+  code=1
+fi
 exit $code

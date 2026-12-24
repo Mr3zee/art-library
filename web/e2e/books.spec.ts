@@ -1,7 +1,26 @@
+import { deflateSync, crc32 } from 'node:zlib'
 import { expect } from '@playwright/test'
-import { ENGINE, enter, item, ON_CART, openDrawer, slip, test, word } from './story.ts'
+import { announced, catalogCard, enter, ENGINE, FAILED_REQUESTS, item, object, ON_CART, ON_SHELF, openDrawer, press, slip, tab, test, word } from './story.ts'
 
-test('a reader finds a book by its ISBN and puts it on the cart', { tag: ENGINE }, async ({ page, api }) => {
+/** A PNG of the given size with one color. */
+function picture(width: number, height: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const body = Buffer.concat([Buffer.from(type), data])
+    const [length, sum] = [Buffer.alloc(4), Buffer.alloc(4)]
+    length.writeUInt32BE(data.length)
+    sum.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, sum])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(width, 0)
+  header.writeUInt32BE(height, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  const rows = Buffer.alloc((width * 3 + 1) * height, 120)
+  for (let y = 0; y < height; y++) rows[y * (width * 3 + 1)] = 0
+  return Buffer.concat([Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]), chunk('IHDR', header), chunk('IDAT', deflateSync(rows)), chunk('IEND', Buffer.alloc(0))])
+}
+
+test('a reader finds a book by its ISBN, and the slip can take it back', { tag: ENGINE }, async ({ page, api }) => {
   await enter(page)
   await openDrawer(page)
   await page.keyboard.type('9780142410370')
@@ -9,4 +28,117 @@ test('a reader finds a book by its ISBN and puts it on the cart', { tag: ENGINE 
   await expect(slip(page)).toContainText('On the wishlist cart: Matilda')
   await expect(item(page, 'Matilda')).toContainText('Matilda by Roald Dahl')
   expect((await api.places())['cart']).toEqual(['Matilda'])
+  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await expect(item(page, 'Matilda')).toHaveCount(0)
+  await expect.poll(async () => (await api.places())['cart']).toEqual([])
+})
+
+test('a reader searches for an author and puts a book on a shelf, with its cover from the source', async ({ page, api }) => {
+  const [shelf] = (await api.library()).shelves
+  await enter(page)
+  await openDrawer(page)
+  await page.keyboard.type('dahl')
+  const results = page.getByRole('list', { name: 'Found books' })
+  await expect(results.getByRole('button')).toHaveCount(2)
+  await results.getByRole('button', { name: /Fantastic/ }).click()
+  await word(page, ON_SHELF).click()
+  await word(page, shelf?.name ?? '').click()
+  await expect(slip(page)).toContainText('Fantastic Mr. Fox')
+  expect((await api.places())[shelf?.name ?? '']).toEqual(['Fantastic Mr. Fox'])
+  // The browser gets the cover from the gateway, and the room draws it without a violation of the policy.
+  expect((await api.library()).editions[0]?.cover?.coverUrl).toMatch(/^\/api\/v1\/covers\//)
+  const cover = page.waitForResponse((response) => response.url().includes('/api/v1/covers/'))
+  await page.reload()
+  expect((await cover).status()).toBe(200)
+})
+
+test('a book by hand has its own cover, and the server refuses a file that is no picture', { tag: ENGINE }, async ({ page, api, troubles }) => {
+  troubles.allowed = FAILED_REQUESTS
+  const [shelf] = (await api.library()).shelves
+  await enter(page)
+  await openDrawer(page)
+  await tab(page, 'By hand').click()
+  await catalogCard(page).getByLabel('Title', { exact: true }).fill('The Winter Garden')
+  await catalogCard(page).getByLabel('Authors').fill('Anna Berg, Li Wu')
+  const file = catalogCard(page).locator('input[type=file]')
+  // It says that it is a picture, so only the server finds out.
+  await file.setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: Buffer.from('<script>alert(1)</script>') })
+  await expect(catalogCard(page)).toContainText('The file isn\'t a picture that works here.')
+  await file.setInputFiles({ name: 'cover.png', mimeType: 'image/png', buffer: picture(60, 90) })
+  await expect(catalogCard(page).getByRole('img', { name: 'The cover on the card' })).toBeVisible()
+  await word(page, 'Write it down').click()
+  await word(page, ON_SHELF).click()
+  await word(page, shelf?.name ?? '').click()
+  await expect(item(page, 'The Winter Garden')).toContainText('The Winter Garden by Anna Berg, Li Wu')
+  const [edition] = (await api.library()).editions
+  expect(edition).toMatchObject({ title: 'The Winter Garden', authors: ['Anna Berg', 'Li Wu'] })
+  // The server stores its own picture and not the bytes of the reader.
+  const stored = await api.context.get(edition?.cover?.coverUrl ?? '')
+  expect(stored.headers()['content-type']).toBe('image/jpeg')
+})
+
+test('the card says when no source has the book and when the sources are down', async ({ page, reader, troubles }) => {
+  expect(reader.userName).toBeTruthy()
+  troubles.allowed = FAILED_REQUESTS
+  await enter(page)
+  await openDrawer(page)
+  await page.keyboard.type('9780471958697')
+  await expect(catalogCard(page)).toContainText('No book with this ISBN was found.')
+  await catalogCard(page).getByLabel('ISBN, title, or author').fill('9780306406157')
+  await expect(catalogCard(page)).toContainText('The book catalogs don\'t answer now.')
+})
+
+test('a list of ISBNs brings its books', async ({ page, api }) => {
+  await enter(page)
+  await openDrawer(page)
+  await tab(page, 'A list').click()
+  await catalogCard(page).getByRole('textbox').fill(['9780142410370', '9780141439846', '9780140449112'].join('\n'))
+  await word(page, ON_CART).click()
+  await expect(catalogCard(page)).toContainText('3 books are in.', { timeout: 60_000 })
+  expect((await api.places())['cart']?.sort()).toEqual(['Dracula', 'Matilda', 'The Odyssey'])
+})
+
+test('a book moves from the cart to a shelf and to another place, and a book with a read stays off the cart', async ({ page, api }) => {
+  const [shelf] = (await api.library()).shelves
+  const name = shelf?.name ?? ''
+  await api.addBook('First', name)
+  await api.addBook('Second', name)
+  await api.addBook('Third', null)
+  await enter(page)
+  // Space lifts the book, the arrows carry it, and Space puts it down.
+  await press(item(page, 'Third'), 'Space')
+  await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await api.places())['cart']).toEqual([])
+  expect((await api.places())[name]).toHaveLength(3)
+  expect((await api.itemOf('Third')).status).toMatchObject({ status: 'UNREAD' })
+
+  await press(item(page, 'First'), 'Space')
+  await page.keyboard.press('ArrowRight')
+  await page.keyboard.press('Space')
+  await expect.poll(async () => (await api.places())[name]?.indexOf('First')).toBe(1)
+  const before = await api.places()
+  await page.reload()
+  await expect(page.locator('.mirror section').first().locator('[data-item]')).toHaveCount(3)
+  const texts = await page.locator('.mirror section').first().locator('[data-item]').allInnerTexts()
+  expect(texts.map((text) => text.split(' by ')[0])).toEqual(before[name])
+})
+
+test('a book in the crate comes back with the slip, and without it the book is gone', async ({ page, api }) => {
+  await api.addBook('To give', null)
+  await enter(page)
+  const give = async () => {
+    await press(item(page, 'To give'), 'Space')
+    await page.keyboard.press('Delete')
+    await expect(slip(page)).toContainText('The book is removed.')
+  }
+  await give()
+  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await expect(item(page, 'To give')).toBeAttached()
+  expect((await api.places())['cart']).toEqual(['To give'])
+  await give()
+  await slip(page).getByRole('button', { name: 'Remove it now' }).click()
+  await expect.poll(async () => (await api.places())['cart']).toEqual([])
+  await expect(announced(page)).not.toHaveText(/doesn't answer/)
+  await expect(object(page, 'crate')).toHaveText('Crate for books to give away')
 })

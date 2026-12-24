@@ -1,3 +1,4 @@
+import { appendFileSync } from 'node:fs'
 import { request, type APIRequestContext } from '@playwright/test'
 
 /** The part of the answer of `GET /library` that the stories look at. */
@@ -7,12 +8,12 @@ export interface Library {
   items: {
     id: string
     editionId: string
-    status: { type: string; status?: string } | null
-    reads: { id: string; date: string | null; ratingQuarters: number | null; review: string | null }[]
-    opinion: { ratingQuarters: number | null; review: string | null } | null
-    privateNotes: string | null
+    status?: { type: string; status?: string } | null
+    reads: { id: string; date?: string | null; ratingQuarters?: number | null; review?: string | null }[]
+    opinion?: { ratingQuarters?: number | null; review?: string | null } | null
+    privateNotes?: string | null
   }[]
-  editions: { id: string; title: string; authors: string[]; isbn13: string | null; coverUrl: string | null }[]
+  editions: { id: string; title: string; authors: string[]; isbn13: string | null; cover?: { coverUrl: string } | null }[]
   revision: number
   accountId: string
 }
@@ -124,11 +125,20 @@ export async function keeper(): Promise<Api> {
 /** An invite code of the administrator, for one new reader. */
 export async function invite(): Promise<string> {
   const { code } = await (await keeper()).send<{ code: string }>('POST', 'auth/invites')
+  noteSecret(code)
   return code
+}
+
+/** `tools/e2e.sh` looks for this text in the logs of the instance. */
+export function noteSecret(text: string) {
+  const file = process.env['E2E_SECRETS']
+  if (file) appendFileSync(file, `${text}\n`)
 }
 
 let count = 0
 export const newReader = (): Reader => {
   const id = `${process.pid.toString(36)}-${Date.now().toString(36)}-${String(++count)}`
-  return { userName: `reader-${id}`, password: `secret words of ${id}`, displayName: `Robin ${String(count)}` }
+  const password = `secret words of ${id}`
+  noteSecret(password)
+  return { userName: `reader-${id}`, password, displayName: `Robin ${String(count)}` }
 }

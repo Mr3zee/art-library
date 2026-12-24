@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { test as base } from '../scale/silent.ts'
-import { Api, invite, newAddress, newReader, type Reader } from './api.ts'
+import { Api, invite, newAddress, newReader, noteSecret, type Reader } from './api.ts'
 
 /** The story depends on the browser engine, so it also runs in WebKit and Chromium. */
 export const ENGINE = '@engine'
@@ -53,14 +53,17 @@ export const test = base.extend<Fixtures>({
         if (protocol.startsWith('http') && !origin.startsWith('http://localhost') && !origin.startsWith('https://localhost')) problems.push(`A request to ${request.url()}`)
       })
       await provide(troubles)
+      // Firefox writes it for work that a reload stops.
+      troubles.allowed = [...troubles.allowed, 'Navigated away from page']
       const violations = await Promise.all(context.pages().map((page) => page.evaluate(() => window.violations).catch(() => [])))
       expect([...problems.filter((text) => !troubles.allowed.some((part) => text.includes(part))), ...violations.flat()], `The console of ${baseURL ?? ''}`).toEqual([])
     },
     { auto: true },
   ],
-  reader: async ({ context }, provide) => {
+  reader: async ({ context, baseURL }, provide) => {
     const reader = newReader()
     await new Api(context.request).register(reader, await invite())
+    for (const { value } of await context.cookies(`${baseURL ?? ''}/api/v1/`)) noteSecret(value)
     await provide(reader)
   },
   api: async ({ reader }, provide) => {
@@ -145,4 +148,12 @@ export async function openBook(page: Page, title: string) {
 export async function closeBook(page: Page) {
   await page.keyboard.press('Escape')
   await expect(page.locator('.page')).toHaveCount(0)
+}
+
+/** Ends the session of the browser on the server, as after 30 days. The browser keeps its cookie. */
+export async function endSession(page: Page) {
+  const [cookie] = await page.context().cookies(`${new URL(page.url()).origin}/api/v1/`)
+  if (!cookie) throw new Error('The browser has no session.')
+  const other = await Api.create()
+  await other.context.post('/api/v1/auth/logout', { headers: { Cookie: `${cookie.name}=${cookie.value}` } })
 }
