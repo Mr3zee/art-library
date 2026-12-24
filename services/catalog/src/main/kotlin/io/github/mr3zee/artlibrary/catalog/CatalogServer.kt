@@ -4,15 +4,18 @@ import io.github.mr3zee.artlibrary.catalog.core.AccountData
 import io.github.mr3zee.artlibrary.catalog.core.CoverQueue
 import io.github.mr3zee.artlibrary.catalog.core.EditionService
 import io.github.mr3zee.artlibrary.catalog.core.IsbnBatchService
+import io.github.mr3zee.artlibrary.catalog.core.RecordService
 import io.github.mr3zee.artlibrary.catalog.core.SourceQueries
 import io.github.mr3zee.artlibrary.catalog.cover.CoverConverter
 import io.github.mr3zee.artlibrary.catalog.cover.CoverService
 import io.github.mr3zee.artlibrary.catalog.cover.CoverVariants
 import io.github.mr3zee.artlibrary.catalog.grpc.CatalogGrpcService
+import io.github.mr3zee.artlibrary.catalog.grpc.RecordGrpcService
 import io.github.mr3zee.artlibrary.catalog.source.GoogleBooks
 import io.github.mr3zee.artlibrary.catalog.source.OpenLibrary
 import io.github.mr3zee.artlibrary.catalog.source.RateLimit
 import io.github.mr3zee.artlibrary.catalog.source.SourceHttp
+import io.github.mr3zee.artlibrary.catalog.source.SourceRegistry
 import io.github.mr3zee.artlibrary.catalog.source.openLibraryLimit
 import io.github.mr3zee.artlibrary.catalog.storage.AccountDataRepository
 import io.github.mr3zee.artlibrary.catalog.storage.CoverDownloadRepository
@@ -20,6 +23,7 @@ import io.github.mr3zee.artlibrary.catalog.storage.CoverFiles
 import io.github.mr3zee.artlibrary.catalog.storage.CoverRepository
 import io.github.mr3zee.artlibrary.catalog.storage.EditionRepository
 import io.github.mr3zee.artlibrary.catalog.storage.IsbnBatchRepository
+import io.github.mr3zee.artlibrary.catalog.storage.RecordRepository
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.common.GrpcService
 import io.github.mr3zee.artlibrary.common.closeAll
@@ -38,6 +42,7 @@ import kotlinx.rpc.registerService
 import org.slf4j.LoggerFactory
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService as ProtoRecordService
 
 /** The running catalog service. */
 class CatalogServer internal constructor(
@@ -78,7 +83,8 @@ internal fun startCatalog(
     val resources = listOf(engine, http, AutoCloseable { scope.cancel() })
     try {
         val files = CoverFiles.open(config.coverDir)
-        val sources = listOfNotNull(OpenLibrary(http), config.googleBooksApiKey?.let { GoogleBooks(http, it) })
+        // No film, series, or game has a source yet.
+        val sources = SourceRegistry(books = listOfNotNull(OpenLibrary(http), config.googleBooksApiKey?.let { GoogleBooks(http, it) }))
         if (config.googleBooksApiKey == null) {
             LoggerFactory.getLogger(CatalogServer::class.java)
                 .info("CATALOG_GOOGLE_BOOKS_API_KEY isn't set, so the only source is Open Library")
@@ -89,9 +95,10 @@ internal fun startCatalog(
             val variants = CoverVariants(files, converter, scope)
             val covers = CoverService(CoverRepository(database), files, converter, variants)
             val repository = EditionRepository(database)
-            val editions = EditionService(repository, covers, http, SourceQueries(sources), scope, sourceTimeLimit)
+            val editions = EditionService(repository, covers, http, SourceQueries(sources.books), scope, sourceTimeLimit)
             val coverQueue = CoverQueue(CoverDownloadRepository(database), editions::downloadCover)
-            val batches = IsbnBatchService(repository, IsbnBatchRepository(database), coverQueue, sources)
+            val batches = IsbnBatchService(repository, IsbnBatchRepository(database), coverQueue, sources.books)
+            val records = RecordService(RecordRepository(database, config.maxNewRecordsPerDay), covers)
             val accountData = AccountData(AccountDataRepository(database, files))
             background = scope.launch {
                 launch { accountData.cleanUp() }
@@ -99,6 +106,7 @@ internal fun startCatalog(
                 launch { batches.run() }
             }
             registerService<CatalogService> { CatalogGrpcService(editions, covers, batches, accountData) }
+            registerService<ProtoRecordService> { RecordGrpcService(records, sources) }
         }
         return CatalogServer(grpc, resources, background)
     } catch (e: Throwable) {

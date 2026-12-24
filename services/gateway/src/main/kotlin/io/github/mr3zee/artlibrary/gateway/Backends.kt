@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway
 
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
+import io.github.mr3zee.artlibrary.catalog.v1.RecordService
 import io.github.mr3zee.artlibrary.common.closeAll
 import io.github.mr3zee.artlibrary.common.grpcClient
 import io.github.mr3zee.artlibrary.friends.v1.FriendsService
@@ -17,6 +18,7 @@ import kotlinx.rpc.withService
 /** The services that the gateway calls. */
 internal class Backends(
     val catalog: CatalogService,
+    val records: RecordService,
     val library: LibraryService,
     val accounts: AccountService,
     val sharing: SharingService,
@@ -38,6 +40,7 @@ internal class BackendConnections(config: GatewayConfig, telemetry: OpenTelemetr
 
     val backends = Backends(
         catalog = catalog.withService(),
+        records = catalog.withService(),
         library = library.withService(),
         accounts = library.withService(),
         sharing = library.withService(),

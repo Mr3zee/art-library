@@ -26,6 +26,7 @@ class CatalogConfigTest {
         val config = CatalogConfig.fromEnvironment(Environment(mapOf(password)))
         assertEquals(Path("./data/covers"), config.coverDir)
         assertNull(config.googleBooksApiKey)
+        assertEquals(500, config.maxNewRecordsPerDay)
         assertTrue(Regex("""ArtLibrary/\d+\.\d+\.\d+(-SNAPSHOT)?""").matches(config.userAgent), config.userAgent)
     }
 
@@ -56,6 +57,17 @@ class CatalogConfigTest {
                 assertContains(exception.message.orEmpty(), name)
                 assertFalse("hunter" in exception.message.orEmpty())
             }
+        }
+    }
+
+    @Test
+    fun checksLimitOfRecords() {
+        fun limit(value: String) =
+            CatalogConfig.fromEnvironment(Environment(mapOf(password, "CATALOG_MAX_NEW_RECORDS_PER_DAY" to value))).maxNewRecordsPerDay
+
+        assertEquals(20, limit(" 20 "))
+        for (value in listOf("0", "-1", "100001", "many")) {
+            assertContains(assertFailsWith<StartupException> { limit(value) }.message.orEmpty(), "CATALOG_MAX_NEW_RECORDS_PER_DAY")
         }
     }
 

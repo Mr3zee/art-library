@@ -10,8 +10,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.Edition
 import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
-import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsRequest
-import io.github.mr3zee.artlibrary.catalog.v1.ListManualEditionsResponse
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsRequest
+import io.github.mr3zee.artlibrary.catalog.v1.ListManualRecordsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverRequest
 import io.github.mr3zee.artlibrary.catalog.v1.ReadCoverResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
@@ -412,12 +412,12 @@ class FakeCatalog : CatalogService by unused() {
     @Volatile
     var failsToDelete = false
 
-    override suspend fun listManualEditions(message: ListManualEditionsRequest) =
-        ListManualEditionsResponse { editionIds = manualEditions[message.accountId].orEmpty() }
+    override suspend fun listManualRecords(message: ListManualRecordsRequest) =
+        ListManualRecordsResponse { recordIds = manualEditions[message.accountId].orEmpty() }
 
     override suspend fun deleteAccountData(message: DeleteAccountDataRequest): DeleteAccountDataResponse {
         if (failsToDelete) throw GrpcStatusCode.UNAVAILABLE.asException("No catalog")
-        deletedAccounts += message.accountId to message.keptEditionIds
+        deletedAccounts += message.accountId to message.keptRecordIds
         return DeleteAccountDataResponse {}
     }
 
