@@ -259,7 +259,8 @@ test('a friend\'s room draws no frame while nothing moves', async ({ page }) => 
 
 test('nothing goes through another thing during a complete visit', async ({ page }) => {
   test.slow()
-  await openHome(page)
+  // All boards of the own bookcase have books, and the one of the friend has doors at these places.
+  await openHome(page, 'books=600')
   const watch = async (name: string, action: () => Promise<unknown>) => {
     await page.evaluate(() => { window.room.watchCollisions() })
     await action()
@@ -273,7 +274,7 @@ test('nothing goes through another thing during a complete visit', async ({ page
   await rest(page)
   await watch('to the friend, with a book in the hand and a pull of the lamp', async () => {
     await press(page, 'lamp')
-    await visit(page, 'mila', 'Mila Stern')
+    await visit(page, 'kim', 'Kim')
   })
   await watch('a book opens and goes back', async () => {
     await openBook(page, (await someBook(page)).title)

@@ -577,9 +577,8 @@ export class Engine {
    * The next call is `arrange`, and then `returnHome` for the own library.
    *
    * @param number another number for each change
-   * @param endedCovers the pictures of the friend's books, to drop
    */
-  changeLibrary(isFriend: boolean, number: number, endedCovers: readonly string[]) {
+  changeLibrary(isFriend: boolean, number: number) {
     const { guest, travels } = this
     if (guest.number === number) return
     if (isFriend && !guest.isFriend) this.home = { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: this.rig.targetX }
@@ -593,7 +592,6 @@ export class Engine {
     this.objects.labels.forget()
     for (const travel of Object.values(travels)) travel.jumpTo(0)
     this.atlas.forget()
-    this.covers.drop(endedCovers)
     this.materials.paintWalls(isFriend)
     this.setPrivateThings(!isFriend)
     if (this.framing) this.frame(this.framing)

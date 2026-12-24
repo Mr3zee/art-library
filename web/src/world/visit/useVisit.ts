@@ -126,8 +126,9 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
   const { endedCoverUrls } = visit
   /** Brings the library of the room into the engine. The books come with the next `arrange`. */
   const changeLibrary = () => {
-    engine?.changeLibrary(isFriendRoom, shown.number, endedCoverUrls)
+    engine?.changeLibrary(isFriendRoom, shown.number)
   }
+  // The pictures of the friend's books go when the own room is there again.
   useEffect(() => {
     if (!isOwnAgain || endedCoverUrls.length === 0) return
     engine?.covers.drop(endedCoverUrls)
