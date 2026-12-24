@@ -2,6 +2,7 @@
 .address-book {
   position: absolute;
   inset: 0;
+  font-size: var(--size-address-text);
   pointer-events: none;
 }
 
@@ -9,7 +10,6 @@
   top: 0;
   left: 0;
   transform-origin: 0 0;
-  font-size: 14px;
   line-height: 1.25;
   user-select: none;
   will-change: auto;
@@ -28,7 +28,7 @@
 
 .book-page {
   position: absolute;
-  inset: 0 calc(var(--mm) * var(--card-edge)) 30px calc(var(--mm) * var(--card-left));
+  inset: 0 calc(var(--mm) * var(--card-edge)) 2.15em calc(var(--mm) * var(--card-left));
   overflow: hidden auto;
   scrollbar-width: none;
 }
@@ -46,10 +46,9 @@
 .book-page h2 {
   margin: 0 0 0.35em;
   font-family: var(--font-typewriter);
-  font-size: 17px;
+  font-size: 1.21em;
   font-weight: 400;
 }
-
 
 .book-nobody {
   margin-bottom: 1.4em;
@@ -63,7 +62,11 @@
 .friend-key small {
   display: block;
   color: var(--color-ink-faded);
-  font-size: 12px;
+  font-size: 0.86em;
+}
+
+.friend-key small {
+  font-size: 0.92em;
 }
 
 .book-card {
@@ -76,7 +79,7 @@
   border: none;
   background: none;
   color: inherit;
-  font-family: inherit;
+  font: inherit;
   text-align: start;
   cursor: pointer;
 }
@@ -90,11 +93,11 @@
 /* The slits in the page that hold the lower corners of the card. */
 .book-card::after {
   position: absolute;
-  inset: auto -3px -3px;
-  height: 11px;
+  inset: auto -0.2em -0.2em;
+  height: 0.8em;
   background:
-    linear-gradient(45deg, transparent 46%, var(--color-ink-faded) 46% 54%, transparent 54%) left / 11px 11px no-repeat,
-    linear-gradient(-45deg, transparent 46%, var(--color-ink-faded) 46% 54%, transparent 54%) right / 11px 11px no-repeat;
+    linear-gradient(45deg, transparent 46%, var(--color-ink-faded) 46% 54%, transparent 54%) left / 0.8em 0.8em no-repeat,
+    linear-gradient(-45deg, transparent 46%, var(--color-ink-faded) 46% 54%, transparent 54%) right / 0.8em 0.8em no-repeat;
   content: '';
   opacity: 0.55;
 }
@@ -105,8 +108,8 @@
 
 .book-name {
   font-family: var(--font-typewriter);
-  font-size: calc(var(--name) - 3px);
-  line-height: var(--name);
+  font-size: var(--name);
+  line-height: var(--name-row);
   overflow-wrap: anywhere;
 }
 
@@ -137,7 +140,7 @@
 .book-pencil,
 .book-problem {
   font-family: var(--font-handwriting);
-  font-size: 17px;
+  font-size: 1.21em;
   line-height: 1.05;
 }
 
@@ -169,18 +172,18 @@
   background: none;
   color: var(--color-ink-print);
   font-family: var(--font-typewriter);
-  font-size: 14px;
+  font-size: 1em;
   line-height: 1;
   cursor: pointer;
 }
 
 .book-foot {
   position: absolute;
-  inset: auto calc(var(--mm) * 3) 6px;
+  inset: auto calc(var(--mm) * 3) 0.48em;
   display: flex;
   justify-content: flex-end;
   gap: 1em;
-  font-size: 12.5px;
+  font-size: 0.9em;
 }
 
 .book-foot .paper-word {
@@ -202,12 +205,12 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.6em;
-  min-height: 42px;
+  min-height: var(--line);
 }
 
 .book-list li > span {
   min-width: 0;
-  max-height: 42px;
+  max-height: var(--line);
   overflow: hidden auto;
   scrollbar-width: none;
 }
@@ -221,7 +224,7 @@
 
 .book-list i {
   color: var(--color-ink-faded);
-  font-size: 12.5px;
+  font-size: 0.9em;
 }
 
 .book-list li[data-struck='true'] b {
@@ -231,26 +234,31 @@
 .book-list .paper-word,
 .book-page .paper-word {
   flex: none;
-  font-size: 13px;
+  font-size: 0.93em;
+}
+
+/* The handwriting around it is larger. */
+.book-page .book-pencil .paper-word {
+  font-size: 0.77em;
 }
 
 .ink-box {
   display: flex;
   align-items: center;
   gap: 0.5em;
-  padding: 3px 0;
+  padding: 0.2em 0;
   border: none;
   background: none;
   color: inherit;
   font: inherit;
-  font-size: 15px;
+  font-size: 1.07em;
   text-align: start;
   cursor: pointer;
 }
 
 .ink-box svg {
-  width: 21px;
-  height: 21px;
+  width: 1.4em;
+  height: 1.4em;
   flex: none;
   overflow: visible;
   fill: none;
@@ -267,7 +275,7 @@
 .sharing-facts {
   padding-top: 0.5em;
   color: var(--color-ink-faded);
-  font-size: 12.5px;
+  font-size: 0.9em;
 }
 
 .friend-card-text {
@@ -276,12 +284,12 @@
   height: 100%;
   box-sizing: border-box;
   flex-direction: column;
-  padding: 14px 16px 10px;
-  font-size: 15px;
+  padding: 0.95em 1.07em 0.67em;
+  font-size: 1.07em;
   line-height: 1.25;
 
-  --address: 14px;
-  --row: 17px;
+  --address: 0.93em;
+  --row: 1.22em;
 }
 
 .friend-card-text[inert] {
@@ -294,7 +302,7 @@
   display: flex;
   box-sizing: border-box;
   flex-direction: column;
-  padding: 14px 16px 10px;
+  padding: 0.95em 1.07em 0.67em;
 }
 
 .friend-card p {
@@ -303,7 +311,7 @@
 
 .friend-name {
   font-family: var(--font-typewriter);
-  font-size: 20px;
+  font-size: 1.33em;
   overflow-wrap: anywhere;
 }
 
@@ -318,7 +326,7 @@
 .friend-key {
   padding-top: 0.35em;
   font-family: var(--font-typewriter);
-  font-size: 13px;
+  font-size: 0.87em;
   overflow-wrap: anywhere;
 }
 

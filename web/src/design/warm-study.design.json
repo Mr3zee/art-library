@@ -160,6 +160,7 @@
     "size.slip-width": 212,
     "size.slip-text": 21,
     "size.slip-note": 13,
+    "size.address-text": 14,
     "size.slip-height": 112,
     "size.slip-least": 170,
     "size.near-label": 270,

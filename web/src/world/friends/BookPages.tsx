@@ -6,7 +6,7 @@ import type { Engine } from '../Engine.ts'
 import { cutOut } from '../papers/cutOut.ts'
 import type { Rect } from '../papers/rect.ts'
 import { useNight } from '../useNight.ts'
-import { countLines, findByLetter, isAtRight, lastSpread, layOutPages, pagesOfSpread, placeTab, spreadOfPage, type AddressPages, type Leaf, type PlacedCard } from './addressPages.ts'
+import { countLines, findByLetter, isAtRight, lastSpread, layOutPages, LINE, pagesOfSpread, placeTab, spreadOfPage, type AddressPages, type Leaf, type PlacedCard } from './addressPages.ts'
 import { CARD_WIDTH, CARD_X, facesOf, POCKET, SIDES, sidesOf, type Side } from './bookFaces.ts'
 import { BOOK, planBook, TAB, type BookPlan } from './bookPlan.ts'
 import { FriendCard, type Farewell } from './FriendCard.tsx'
@@ -32,7 +32,8 @@ interface BookPagesProps {
 }
 
 /** The sizes of the words on a card in its slits, in CSS pixels. `friends.css` gets them from here, and the layout counts with them. */
-const WORDS = { pad: 6, side: 8, name: 19, line: 15, address: 13, state: 12.5 }
+const TEXT = tokens['size.address-text']
+const WORDS = { pad: 6, side: 8, name: TEXT * 1.14, nameRow: Math.round(TEXT * 1.36), line: Math.round(TEXT * 1.07), address: TEXT * 0.93, state: TEXT * 0.89 }
 
 interface Taken {
   id: string
@@ -63,14 +64,14 @@ const measureWith = (font: string) => {
 function layOut(cards: readonly AddressCardView[], hidden: readonly HiddenBookView[], blocks: AddressBookState['friends']['blocks'], plan: BookPlan): AddressPages {
   const inner = CARD_WIDTH * plan.unit - 2 * WORDS.side - 1
   const [name, address, state] = [
-    measureWith(`${String(WORDS.name - 3)}px "${tokens['font.typewriter']}"`),
+    measureWith(`${String(WORDS.name)}px "${tokens['font.typewriter']}"`),
     measureWith(`${String(WORDS.address)}px "${tokens['font.print']}"`),
     measureWith(`${String(WORDS.state)}px "${tokens['font.print']}"`),
   ]
   const texts = cards.map((card) => {
     const [shownName, words] = [nameOnCard(card), writtenState(card)]
     const lines = countLines(card.address, inner, address) + (words === null ? 0 : countLines(words, inner * 0.8, state))
-    return { id: card.id, sortName: sortNameOf(card), height: 2 * WORDS.pad + (shownName === null ? 0 : WORDS.name * countLines(shownName, inner * 0.8, name)) + WORDS.line * lines }
+    return { id: card.id, sortName: sortNameOf(card), height: 2 * WORDS.pad + (shownName === null ? 0 : WORDS.nameRow * countLines(shownName, inner * 0.8, name)) + WORDS.line * lines }
   })
   return layOutPages({ cards: texts, hidden, blocks }, plan.height, formats().compare)
 }
@@ -406,6 +407,8 @@ export function BookPages({ ref, engine, book, screen }: BookPagesProps) {
     '--card-edge': String(CARD_X.edge),
     '--pocket': String(POCKET.height + POCKET.bottom),
     '--name': `${String(WORDS.name)}px`,
+    '--name-row': `${String(WORDS.nameRow)}px`,
+    '--line': `${String(LINE.hidden - 2)}px`,
     '--address': `${String(WORDS.address)}px`,
     '--state': `${String(WORDS.state)}px`,
     '--row': `${String(WORDS.line)}px`,
