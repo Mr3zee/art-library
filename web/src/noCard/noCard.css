@@ -9,23 +9,23 @@ body,
 .no-card {
   box-sizing: border-box;
   min-height: 100%;
-  padding: 4vh 20px;
+  padding: 4vh 1.25rem;
   background: var(--color-paper-base);
   color: var(--color-ink-print);
-  font: 400 18px/1.6 var(--font-print);
+  font: 400 1.125rem/1.6 var(--font-print);
 }
 
 .no-card article {
   box-sizing: border-box;
-  max-width: 660px;
+  max-width: 41.25rem;
   margin: 0 auto;
-  padding: 36px 40px 30px;
+  padding: 2.25rem 2.5rem 1.875rem;
   border: 1px solid var(--color-paper-dark);
   background: color-mix(in srgb, var(--color-paper-card) 55%, white);
 }
 
 .no-card :is(h1, h2) {
-  margin: 0 0 14px;
+  margin: 0 0 0.875rem;
   font-family: var(--font-typewriter);
   font-weight: 400;
   line-height: 1.25;
@@ -33,18 +33,18 @@ body,
 }
 
 .no-card h1 {
-  padding-bottom: 10px;
+  padding-bottom: 0.625rem;
   border-bottom: 1px solid var(--color-paper-margin);
-  font-size: 30px;
+  font-size: 1.875rem;
 }
 
 .no-card h2 {
-  margin-top: 26px;
-  font-size: 21px;
+  margin-top: 1.625rem;
+  font-size: 1.3125rem;
 }
 
 .no-card :is(p, dl) {
-  margin: 0 0 14px;
+  margin: 0 0 0.875rem;
 }
 
 .no-card dt {
@@ -53,19 +53,19 @@ body,
 
 .no-card dd {
   margin: 0;
-  padding-bottom: 10px;
+  padding-bottom: 0.625rem;
 }
 
 .no-card dd:not(:last-child) {
-  margin-bottom: 10px;
+  margin-bottom: 0.625rem;
   border-bottom: 1px solid var(--color-paper-rule);
 }
 
 .no-card-links {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px 28px;
-  margin-top: 24px;
+  gap: 0.5rem 1.75rem;
+  margin-top: 1.5rem;
 }
 
 .no-card a {
@@ -75,6 +75,6 @@ body,
 }
 
 .no-card a:focus-visible {
-  outline: 3px solid var(--color-ink-pen);
-  outline-offset: 3px;
+  outline: 0.1875rem solid var(--color-ink-pen);
+  outline-offset: 0.1875rem;
 }

@@ -14,6 +14,8 @@ const LIMITS: Record<string, [raw: number, gzip: number]> = {
   three: [980, 255],
   react: [230, 71],
   'rolldown-runtime': [2, 1],
+  texts: [12, 4.1],
+  NoCard: [2, 1],
 }
 const RAISE = 'Load the new code only when somebody needs it, or raise the limit on purpose: see "Performance budgets" in docs/architecture.md.'
 
@@ -33,8 +35,8 @@ void test('each script of the app keeps its limit, and its name changes with its
     const sent = gzipSync(bytes).length
     assert.ok(sent <= gzip * 1000, `"${name}" has ${(sent / 1000).toFixed(1)} kB with gzip, and its limit is ${String(gzip)}. ${RAISE}`)
   }
-  // The browser loads all of them at the same time as the entry.
+  // The browser loads all of them at the same time as the entry. Only a browser without a graphics card needs the note.
   const page = files.find(({ fileName }) => fileName === 'index.html')
   assert.ok(page?.type === 'asset')
-  for (const { fileName } of scripts) assert.ok(String(page.source).includes(`/${fileName}"`), `The page doesn't name "${fileName}".`)
+  for (const { fileName, name } of scripts) if (name !== 'NoCard') assert.ok(String(page.source).includes(`/${fileName}"`), `The page doesn't name "${fileName}".`)
 })
