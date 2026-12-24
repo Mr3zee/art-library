@@ -17,7 +17,10 @@ export default defineConfig({
   ],
   // Three.js is large, and it is in its own file with the scene.
   build: { chunkSizeWarningLimit: 2000 },
+  // Neither server opens a browser.
+  preview: { open: false },
   server: {
+    open: false,
     proxy: {
       '/api': gateway,
     },

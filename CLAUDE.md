@@ -68,7 +68,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 
 - `pnpm test:scale` takes the lock of the machine itself. For another heavy command, use
   `tools/heavy-run.sh --name "what it is" -- COMMAND`. `tools/heavy-run.sh --status` shows the current run.
-- Measure frame times only with `tools/heavy-run.sh --measure -- COMMAND`. It refuses when the load is high.
+- Measure frame times only with `pnpm frames` in `web/`, or with `tools/heavy-run.sh --measure -- COMMAND`. Both refuse when the load is high.
 - A run can wait for a long time. Start it in the background.
 
 ### The disk of Docker
@@ -88,6 +88,15 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 
 - Mute every automated browser: import `test` from `web/scale/silent.ts`, or give the context of a script to its `prepare`.
 - The launcher blocks requests to other hosts. Don't switch that off.
+- Never open a browser window: people work on the same screen. All three engines draw with the real graphics card without a window, and
+  the picture is the same, see "Browsers without a window" in `web/README.md`.
+- To see the room, take a picture in `web/`: `pnpm look "http://localhost:5173/?books=2000" --out FILE.png`. `--size 1150x650`, `--scale 2`,
+  `--lamp off`, `--press NAME`, and `--browser NAME` change it. Without an address, it builds and serves your worktree.
+- To measure frames: `pnpm frames --browser chromium --only lever`. It waits for the other heavy runs, and it refuses when the load is high.
+- A script of your own starts its browser with `launch(engine)` or `launchProfile(engine, directory)` of `web/scale/silent.ts`. A unit test
+  fails for each other way.
+- `SHOW_BROWSER=1` shows the windows. Only a person who wants to watch sets it. An agent never does. Without it, `--headed`, `--ui`, and
+  `--debug` fail.
 - Judge sound only by the audio graph, never by listening.
 
 ## The room (`web/src/world`)
@@ -99,7 +108,7 @@ Each test instance has a name that starts with `al-`, for example `al-` and the 
 - P-103: an animation always plays completely. With little time, the same motion plays faster. Don't skip it, cut it, or replace it by a fade, except for reduced motion.
 - A paper is a real paper object in the room, not a panel over it.
 - Before you build a new object, write a short design note: its form, its material, its place, and its motion.
-- Check your work in a real browser with a graphics card, Firefox first, at odd window sizes, with the lamp on and off.
+- Check your work with `pnpm look`, Firefox first, at odd window sizes, with the lamp on and off. It draws with the real graphics card and opens no window.
 - At rest, the room draws zero frames in 10 seconds. A resize creates no texture.
 
 ## Docs

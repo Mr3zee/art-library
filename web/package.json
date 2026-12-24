@@ -19,6 +19,8 @@
     "test:scale": "node scripts/scale.ts all",
     "test:scale:full": "SCALE_FULL=1 node scripts/scale.ts all",
     "test:repeat": "node scripts/scale.ts repeat",
+    "look": "node scale/look.ts",
+    "frames": "../tools/heavy-run.sh --no-docker --measure --name 'frame times' -- node scale/frames.ts",
     "test:e2e": "playwright test --config e2e/playwright.config.ts",
     "build": "tsc -b && vite build",
     "preview": "vite preview"
