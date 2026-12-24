@@ -198,7 +198,7 @@ class InboxTest {
             }
             lateinit var turns: Turns
             val messages = ReceivedMessages(
-                database, Accounts(), instance, peers, clock, equalTime = 50.milliseconds, onReceived = { turns.signals++ }, onNewMessage = {},
+                database, Accounts(), instance, peers, clock, EqualTime(exactWait = Duration.ZERO) { currentTime * 1_000_000 }, onReceived = { turns.signals++ }, onNewMessage = {},
             )
             turns = Turns(messages, senders) { domain ->
                 DriverManager.getConnection(config.jdbcUrl, config.user, config.password).use { connection ->
