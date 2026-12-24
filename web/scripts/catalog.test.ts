@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { brotliDecompressSync } from 'node:zlib'
 import { formatPattern } from '../src/texts/pattern.ts'
@@ -18,6 +18,20 @@ void test('the catalog of the repository is correct', () => {
 void test('a note of the reader\'s card has space on two lines, also when a translation is longer', () => {
   const texts = JSON.parse(readFileSync(new URL('../../shared/messages/en-US.json', import.meta.url), 'utf8')) as Record<string, string>
   for (const [name, text] of Object.entries(texts)) if (name.startsWith('client.')) assert.ok(text.replace(/, number}/, '}').length <= 60, `${name}: ${text}`)
+})
+
+void test('the app uses each message', () => {
+  const root = new URL('../../', import.meta.url)
+  const codeOf = (directory: string, end: RegExp) =>
+    readdirSync(new URL(directory, root), { recursive: true, encoding: 'utf8' }).filter((file) => end.test(file)).map((file) => readFileSync(new URL(`${directory}/${file}`, root), 'utf8')).join('\n')
+  const web = codeOf('web/src', /(?<!\.gen|\.test)\.tsx?$/)
+  const client = codeOf('shared/client/src/commonMain', /\.kt$/)
+  const unused = loadCatalog().map(({ name }) => name).filter((name) => {
+    if (!name.startsWith('client.')) return !web.includes(`'${name}'`) && !web.includes(`\`${name.replace(/[^.]+$/, '')}\${`)
+    const [, ...words] = name.split(/[.-]/)
+    return !client.includes(`ClientMessages.${words.map((word, index) => (index === 0 ? word : word.charAt(0).toUpperCase() + word.slice(1))).join('')}(`)
+  })
+  assert.deepEqual(unused, [])
 })
 
 void test('a form that the formatter doesn\'t know stops the build', () => {

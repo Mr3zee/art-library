@@ -44,7 +44,7 @@ void test('a message of a view model comes through the client package with its p
   model.submit()
   const wrong = model.getSnapshot().form?.fields.find(({ field }) => field === 'PASSWORD')
   assert.deepEqual(wrong?.problem?.args, { min: 10 })
-  assert.match(say(wrong?.problem) ?? '', / 10 /)
+  assert.match(say(wrong.problem), / 10 /)
   stop()
   model.close()
 })
