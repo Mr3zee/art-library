@@ -64,7 +64,8 @@ below 16.7 ms there: read the times of the script and of the graphics card in th
 ### How the browser tests run
 
 - `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure how fast the room is, and they run first, one after the
-  other. All others run at the same time, 6 by default, and in the CI a half of the processors. `SCALE_WORKERS` changes the number.
+  other. All others run at the same time: up to 6, and in the CI a half of the processors. `SCALE_WORKERS` changes the number. A run gets this many
+  slots or fewer from the budget of the machine, see "The budget of test workers" below.
 - In all commands except `pnpm test:scale`, the page has a clock of its own, see `scale/clock.ts`. While something moves, the frames come up
   to four times as fast as on a screen, and each one is 1/60 s for the page. So a test is faster, and a slow frame is no long step.
   An action of the test, for example a click, comes at a later time of the page than with the real clock. So a second action during a motion
