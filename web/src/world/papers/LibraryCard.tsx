@@ -197,7 +197,7 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
           {open?.isOpinion && !hasLine && <li data-state="new">{form}</li>}
         </ol>
       </div>
-      {/* The private note in the pocket covers the left part of the foot. */}
+      {/* The private note in the pocket covers the last line of the foot. */}
       <div ref={foot} className="page-foot">
         {footWords && (
           <button

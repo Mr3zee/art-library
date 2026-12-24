@@ -8,7 +8,7 @@ import {
 } from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Tokens } from '../../design/schema.ts'
-import { behind, type Room } from '../room.ts'
+import { behind, PICTURE_RAIL_MM, type Room } from '../room.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { turned } from './turned.ts'
 
@@ -228,7 +228,7 @@ export function buildRoom(room: Room) {
   )
   // The picture rail below the ceiling.
   rail.molding(
-    [[0, -9], [4, -8], [5, -5], [9, -2.4], [11, 0], [11, 3], [8, 5], [7, 8], [3, 9], [0, 9]].map(([z = 0, y = 0]) => [WALL_Z + z, room.height - 18 + y] as const),
+    [[0, -9], [4, -8], [5, -5], [9, -2.4], [11, 0], [11, 3], [8, 5], [7, 8], [3, 9], [0, 9]].map(([z = 0, y = 0]) => [WALL_Z + z, room.height - PICTURE_RAIL_MM + y] as const),
     left,
     right,
     17,

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { NOTE_CORNER_MM, notePose, noteSheets } from './noteShape.ts'
+import { cutsLine, NOTE_CORNER_MM, notePose, noteSheets } from './noteShape.ts'
 
 const pages = (width: number, height: number) => ({ width, height, pocket: { left: -width * 0.92, top: height * 0.72, width: width * 0.84, height: height * 0.2 } })
 
@@ -25,5 +25,13 @@ void test('the note leaves the pocket before it goes to the side, and it lies fl
     if (rise < 0.98) assert.ok(lift < 0.01)
     if (cross > 0) assert.ok(rise === 1 && (lift > 0.2 || cross === 1))
     if (upper > 0.05) assert.ok(side > 0.9)
+  }
+})
+
+void test('no edge of the open note goes through a printed line of the title page', () => {
+  for (let height = 150; height <= 300; height++) {
+    const { open } = noteSheets(pages(height * 0.65, height))
+    assert.ok(open.top > 0 && open.top + open.height < height)
+    for (const edge of [open.top, open.top + open.height]) assert.equal(cutsLine(edge, height), false, `The edge at ${edge.toFixed(1)} mm cuts a line on a page of ${String(height)} mm.`)
   }
 })

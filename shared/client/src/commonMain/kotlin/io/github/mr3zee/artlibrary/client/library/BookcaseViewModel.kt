@@ -199,7 +199,7 @@ class BookcaseViewModel(
                     return@launch
                 }
 
-                is ChangeResult.Unknown -> result.message
+                is ChangeResult.Unknown -> Messages.UNCONFIRMED
                 is ChangeResult.Rejected -> when (result.code) {
                     ApiErrorCode.ITEM_HAS_READS, ApiErrorCode.SHELF_CHANGED, ApiErrorCode.NOT_FOUND ->
                         Messages.CHANGED_ELSEWHERE

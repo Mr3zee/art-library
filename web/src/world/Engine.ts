@@ -474,8 +474,8 @@ export class Engine {
       const prepared = () => Object.assign(shadow, { side: material.shadowSide ?? SHADOW_SIDES[material.side], map: material.map })
       compiler.add(mesh, camera, { material: prepared, scene, target })
     })
-    const { endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = materials
-    for (const material of [endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
+    const { endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = materials
+    for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, lowCard, lowSlip, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
     return target

@@ -42,7 +42,8 @@ function describeChange(before: BookcaseView, view: BookcaseView, origin: string
     if (view.notice.isFromCart) return `${view.notice.text} ${resultOf(view, before.heldItemId, origin)}`
     // A rejected move brings the book back.
     const returned = findMoved(before, view)
-    return returned ? `${view.notice.text} ${resultOf(view, returned, null, true)}` : view.notice.text
+    const text = [view.failure, view.notice.text].filter(Boolean).join(' ')
+    return returned ? `${text} ${resultOf(view, returned, null, true)}` : text
   }
   const tidyUp = view.lastTidyUp
   if (tidyUp?.isSaved && !(before.lastTidyUp?.isSaved && before.lastTidyUp.number === tidyUp.number)) {

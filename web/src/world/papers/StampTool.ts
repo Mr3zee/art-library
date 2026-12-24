@@ -1,9 +1,11 @@
-import { BoxGeometry, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh } from 'three'
+import { BoxGeometry, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, type ShaderMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { createShadeMaterial } from '../materials/softMaterials.ts'
 import { points } from '../objects/furniture.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
+import { SOLID } from '../solids.ts'
 import { Spring } from '../springs.ts'
 import { placeOnScreen, type PaperStage } from './Papers.ts'
 import { RatingWheel } from './RatingWheel.ts'
@@ -26,6 +28,8 @@ export const PAGE_Z = 258
 /** A half of the size of the round foot and of the long one. */
 const RATING_FOOT = { width: 3.7, height: 3.7 }
 const WORD_FOOT = { width: 17, height: 6 }
+/** In millimeters of the book: how far the shadow goes beside the foot, how it changes with the height, and its place over the paper. */
+const SHADE = { beside: 4.5, wider: 0.5, aside: 0.35, over: 0.15, fades: 14, strength: 0.75 }
 /** The hand waits a moment on the paper, lifts the stamp, and takes it away. In parts of the time of the fall. */
 const HOLD = 0.32
 const LEAVE = 1.5
@@ -38,6 +42,9 @@ const REFUSAL_SPEED = 7
 /** The rubber stamp. It has its place on the window, like the papers. */
 export class StampTool {
   readonly group = new Group()
+  /** The stamp itself leans. Its shadow lies flat on the paper. */
+  private readonly tool = new Group()
+  private readonly shade: Mesh<PlaneGeometry, ShaderMaterial>
   private readonly feet: Record<StampFoot, Group>
   /** The brass wheel for the quarters of a rating. It counts in faces, and it can go round and round. */
   private readonly wheel: RatingWheel
@@ -62,7 +69,15 @@ export class StampTool {
     this.wheel = new RatingWheel(stage.materials)
     this.feet = { rating: this.build('rating'), format: this.build('format') }
     this.feet.rating.add(this.wheel.group)
-    this.group.add(...Object.values(this.feet))
+    this.tool.add(...Object.values(this.feet))
+    // The light of the lamp is almost level here. A real shadow falls far beside the stamp and looks like another thing.
+    this.tool.traverse((object) => {
+      object.castShadow = false
+      object.receiveShadow = true
+      object.userData[SOLID] = true
+    })
+    this.shade = new Mesh(new PlaneGeometry(1, 1), createShadeMaterial(tokens['color.shadow'], 0, true))
+    this.group.add(this.tool, this.shade)
     this.group.visible = false
   }
 
@@ -88,10 +103,6 @@ export class StampTool {
     wood.add(new LatheGeometry(points(profile), 40), lift(start + 1.8), 0.72, 4)
     const group = new Group()
     group.add(new Mesh(wood.build(), materials.wood), new Mesh(rubber.build(), materials.rubber), new Mesh(brass.build(), materials.brass))
-    group.traverse((object) => {
-      object.castShadow = true
-      object.receiveShadow = true
-    })
     group.visible = false
     return group
   }
@@ -252,21 +263,37 @@ export class StampTool {
     const foot = this.feet.rating.visible ? RATING_FOOT : WORD_FOOT
     const edge = foot.width * Math.sin(turnY) + foot.height * Math.sin(turnX)
     placeOnScreen(this.group, this.stage, x, y, this.ground + (height + edge) * this.group.scale.x, this.unit)
-    this.group.rotation.set(turnX, turnY, 0)
+    this.tool.rotation.set(turnX, turnY, 0)
+    this.placeShade(height, edge)
+  }
+
+  /** The soft shadow below the foot: on the felt while the stamp is over its pad, and otherwise on the paper. Higher up, it is wider and paler. */
+  private placeShade(height: number, edge: number) {
+    const { rest, now, unit, shade } = this
+    const isOverPad = rest !== null && Math.abs(now.x - rest.x) < (PAD.width / 2) * unit && Math.abs(now.y - rest.y) < (PAD.height / 2) * unit
+    const above = Math.max(0, height - (isOverPad ? PAD_MM : 0))
+    const { width, height: tall } = this.feet.rating.visible ? RATING_FOOT : WORD_FOOT
+    const soft = SHADE.beside + above * SHADE.wider
+    shade.scale.set(2 * (width + soft), 2 * (tall + soft), 1)
+    shade.position.set(-SHADE.aside * (1 + above), -SHADE.aside * (1 + above), -above - edge + SHADE.over)
+    const strength = shade.material.uniforms['uStrength']
+    if (strength) strength.value = SHADE.strength / (1 + above / SHADE.fades)
   }
 
   dispose() {
     this.stage.motor.stop(this.step)
     this.stage.motor.stop(this.stepWheel)
     this.wheel.dispose()
+    this.shade.material.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
     })
   }
 }
 
-/** The height of the ink pad with its felt. */
+/** The height of the ink pad with its felt, and its size. */
 export const PAD_MM = 4.4
+export const PAD = { width: 25, height: 17 }
 
 const mix = (from: number, to: number, share: number) => from + (to - from) * share
 const ease = (share: number) => share * share * (3 - 2 * share)

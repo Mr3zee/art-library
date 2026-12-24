@@ -124,10 +124,10 @@ internal class GatewayHttp(
             // A timeout while the client reads the body is a CancellationException too, but the caller is active.
             currentCoroutineContext().ensureActive()
             if (e is ContentConvertException || e is NoTransformationFoundException) {
-                throw GatewayException("The answer of the server isn't readable.", status, cause = e)
+                throw GatewayException(Messages.IN_TROUBLE, status, cause = e)
             }
             // Without the complete body, the client has no response, so there is no status.
-            throw GatewayException("The server doesn't answer. Check the connection.", cause = e)
+            throw GatewayException(Messages.NO_CONNECTION, cause = e)
         }
     }
 
@@ -155,5 +155,5 @@ private suspend fun HttpResponse.toException(): GatewayException {
         // A proxy in front of the gateway can return a body that isn't JSON.
         null
     }
-    return GatewayException(error?.message ?: "The server returned the HTTP status $status.", status.value, error)
+    return GatewayException(error?.message ?: Messages.IN_TROUBLE, status.value, error)
 }

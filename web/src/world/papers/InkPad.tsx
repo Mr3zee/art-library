@@ -7,11 +7,12 @@ import { PaperLayer, type PaperParts } from './PaperLayer.tsx'
 import type { ScreenPose } from './Papers.ts'
 import { digitOf, FACES, StepCounter, type RatingStamp } from './RatingStamp.ts'
 import type { Rect } from './rect.ts'
-import { PAD_MM, PAGE_Z } from './StampTool.ts'
+import { PAD, PAD_MM, PAGE_Z } from './StampTool.ts'
 
 /** The pad comes and goes in front of the cover, which can turn at the same time. */
 const HOME_Z = 700
-const PAD = { width: 25, height: 17 }
+/** The dark air at the edge of the pad ends this far from it. The lamp is at the upper right, so it is a little wider at the lower left. */
+const CONTACT_MM = 1.9
 
 /** The ink pad with the stamp. It lies on the pocket of the card while the reader writes a line. */
 export function InkPad({ engine, stamp, isOpen, pocket, unit }: { engine: Engine; stamp: RatingStamp; isOpen: boolean; pocket: Rect; unit: number }) {
@@ -146,7 +147,7 @@ function createPad(materials: Materials): PaperParts {
   }
   const felt = new SolidBuilder()
   felt.block({ x: -width / 2 + rim, y: -height / 2 + rim, z: 1, width: width - 2 * rim, height: height - 2 * rim, depth: PAD_MM - 1, bevel: 0.7, grain: 'x', seed: 4 })
-  const under = new PlaneGeometry(width + 9, height + 9).translate(0.6, -2, 0.1)
+  const under = new PlaneGeometry(width + 2 * CONTACT_MM, height + 2 * CONTACT_MM).translate(-0.5, -0.7, 0.1)
   const meshes = [new Mesh(under, materials.shade), new Mesh(tin.build(), materials.padTin), new Mesh(felt.build(), materials.padFelt)]
   for (const mesh of meshes.slice(1)) {
     mesh.castShadow = true

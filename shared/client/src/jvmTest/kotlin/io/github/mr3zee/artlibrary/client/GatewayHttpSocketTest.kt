@@ -37,7 +37,7 @@ class GatewayHttpSocketTest {
         for (keepOpen in listOf(true, false)) {
             val exception = failure(incomplete("200 OK"), keepOpen)
             assertNull(exception.status)
-            assertEquals("The server doesn't answer. Check the connection.", exception.message)
+            assertEquals("The library doesn't answer. Check the connection.", exception.message)
         }
     }
 

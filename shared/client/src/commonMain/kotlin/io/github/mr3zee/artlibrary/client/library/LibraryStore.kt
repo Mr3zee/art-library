@@ -9,6 +9,7 @@ import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.Messages
+import io.github.mr3zee.artlibrary.client.toLoadFailure
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
@@ -324,8 +325,9 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
             mutableState.value = state.value.copy(loading = Loading.Done)
             return null
         } catch (e: GatewayException) {
-            if (session == this.session) mutableState.value = state.value.copy(loading = Loading.Failed(e.message))
-            return e.message
+            val failure = e.toLoadFailure()
+            if (session == this.session) mutableState.value = state.value.copy(loading = Loading.Failed(failure))
+            return failure
         } catch (e: CancellationException) {
             if (session == this.session) mutableState.value = state.value.copy(loading = Loading.NotStarted)
             throw e
