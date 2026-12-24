@@ -7,9 +7,11 @@ import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.StatusRef
@@ -34,6 +36,8 @@ import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Cart
+import io.github.mr3zee.artlibrary.library.v1.Crate
+import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
@@ -44,8 +48,11 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteReadResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
+import io.github.mr3zee.artlibrary.library.v1.EmptyCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
+import io.github.mr3zee.artlibrary.library.v1.InCrate
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
@@ -57,6 +64,8 @@ import io.github.mr3zee.artlibrary.library.v1.MoveShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
+import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
 import io.github.mr3zee.artlibrary.library.v1.Read
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
@@ -93,15 +102,15 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.content.OutgoingContent
 import io.ktor.utils.io.ByteWriteChannel
 import io.ktor.utils.io.writeStringUtf8
-import kotlinx.coroutines.delay
-import kotlinx.rpc.grpc.GrpcStatusCode
-import kotlinx.rpc.grpc.asException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+import kotlinx.coroutines.delay
+import kotlinx.rpc.grpc.GrpcStatusCode
+import kotlinx.rpc.grpc.asException
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
 import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
 import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
@@ -161,6 +170,8 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
     }
 
     override suspend fun moveItem(message: MoveItemRequest) = record(message).let { MoveItemResponse { change = it } }
+    override suspend fun putInCrate(message: PutInCrateRequest) = record(message).let { PutInCrateResponse { change = it } }
+    override suspend fun emptyCrate(message: EmptyCrateRequest) = record(message).let { EmptyCrateResponse { change = it } }
     override suspend fun removeItem(message: RemoveItemRequest) = record(message).let { RemoveItemResponse { change = it } }
     override suspend fun setStatus(message: SetStatusRequest) = record(message).let { SetStatusResponse { change = it } }
     override suspend fun setFormat(message: SetFormatRequest) = record(message).let { SetFormatResponse { change = it } }
@@ -269,7 +280,30 @@ class LibraryRoutesTest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
             },
-            mapOf(notFound),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+        ),
+        Change(
+            "POST /crate/items",
+            """{"itemId":"i","expectedCrateIds":["a","b"]}""",
+            PutInCrateRequest {
+                accountId = ACCOUNT_ID
+                itemId = "i"
+                expectedCrateIds = listOf("a", "b")
+            },
+            mapOf(
+                notFound,
+                conflict(ApiErrorCode.CRATE_CHANGED),
+                GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.CRATE_FULL),
+            ),
+        ),
+        Change(
+            "POST /crate/empty",
+            """{"itemIds":["a","b"]}""",
+            EmptyCrateRequest {
+                accountId = ACCOUNT_ID
+                itemIds = listOf("a", "b")
+            },
+            mapOf(conflict(ApiErrorCode.CRATE_CHANGED)),
         ),
         Change(
             "PUT /items/i/status",
@@ -299,7 +333,7 @@ class LibraryRoutesTest {
                 itemId = "i"
                 format = BookFormat.EBOOK
             },
-            mapOf(notFound),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
         ),
         Change(
             "PUT /items/i/format",
@@ -341,7 +375,7 @@ class LibraryRoutesTest {
                 itemId = "i"
                 privateNotes = "Lent."
             },
-            mapOf(notFound),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
         ),
         Change(
             "PUT /items/i/private-notes",
@@ -375,7 +409,7 @@ class LibraryRoutesTest {
                 readId = "r"
                 content = ReadContent { date = "2015" }
             },
-            mapOf(notFound),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
         ),
         Change(
             "PUT /reads/r",
@@ -405,7 +439,7 @@ class LibraryRoutesTest {
                 accountId = ACCOUNT_ID
                 readId = "r"
             },
-            mapOf(notFound),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
         ),
         Change(
             "POST /shelves",
@@ -557,6 +591,10 @@ class LibraryRoutesTest {
             "POST /items/i/reads" to """{"date":"2015","ratingQuarters":8.75}""",
             "PUT /reads/r" to """{"date":"2015","ratingQuarters":-4}""",
             "PUT /reads/r" to """{"date":"2015","review":"${"a".repeat(10_001)}"}""",
+            "POST /items" to ADD_ITEM.replace("SHELF", "CRATE"),
+            "PUT /items/i/place" to """{"target":{"place":{"type":"CRATE"},"index":0}}""",
+            "POST /crate/items" to """{"itemId":"i"}""",
+            "POST /crate/empty" to """{"itemIds":[]}""",
             "POST /shelves" to """{"name":" ","index":0}""",
             "POST /shelves" to """{"name":"a","index":-1}""",
             "PUT /shelves/s/name" to """{"name":"${"a".repeat(61)}"}""",
@@ -628,6 +666,7 @@ class LibraryRoutesTest {
             shelfOrder = ShelfOrder { shelfIds = listOf("s") }
             cart = Cart {}
             customStatuses = CustomStatuses { statuses = listOf(customStatus) }
+            crate = protoCrate
         }
         testGateway(library = FakeLibrary(full)) {
             assertEquals(
@@ -640,9 +679,14 @@ class LibraryRoutesTest {
                     // An empty cart is a change, an absent cart is not.
                     cart = emptyList(),
                     customStatuses = listOf(ApiCustomStatus("c", "Lent", "#aabbcc")),
+                    crate = apiCrate,
                 ),
                 client.send("DELETE /items/old").read(),
             )
+        }
+        // An empty crate is a change too.
+        testGateway(library = FakeLibrary(LibraryChange { crate = Crate {} })) {
+            assertEquals(ApiLibraryChange(revision = 0, crate = emptyList()), client.send("DELETE /items/old").read())
         }
     }
 
@@ -661,6 +705,7 @@ class LibraryRoutesTest {
             customStatuses = CustomStatuses { statuses = listOf(customStatus) }
             revision = 4
             accountId = "owner"
+            crate = protoCrate
         }
         assertEquals(
             Library(
@@ -669,11 +714,12 @@ class LibraryRoutesTest {
                 items = listOf(apiFullItem, apiCartItem),
                 customStatuses = listOf(ApiCustomStatus("c", "Lent", "#aabbcc")),
                 // The catalog doesn't have the edition of the item on the cart.
-                editions = listOf(edition("e")),
+                editions = listOf(edition("crated"), edition("e")),
                 revision = 4,
                 accountId = "owner",
+                crate = apiCrate,
             ),
-            client.send("GET ").read(),
+            client.send("GET ").read<Library>().run { copy(editions = editions.sortedBy { it.id }) },
         )
         assertEquals(ACCOUNT_ID, (library.requests.single() as GetLibraryRequest).accountId)
     }
@@ -735,6 +781,29 @@ class LibraryRoutesTest {
     }
 
     private val addedAt = Instant.parse("2026-12-22T10:00:00.123456Z")
+
+    /** One item from a shelf, one from the cart, and one whose shelf is gone. */
+    private val protoCrate = Crate {
+        fun crated(place: Place.Kind?) = CratedItem {
+            item = Item {
+                id = "k"
+                editionId = "crated"
+                this.place = Place { kind = Place.Kind.Crate(InCrate {}) }
+                privateNotes = "Mine"
+                addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()
+            }
+            place?.let {
+                from = Target {
+                    this.place = Place { kind = it }
+                    index = 3
+                }
+            }
+        }
+        items = listOf(crated(Place.Kind.ShelfId("s")), crated(Place.Kind.Cart(OnCart {})), crated(null))
+    }
+    private val apiCrate = listOf(ItemTarget(ItemPlace.OnShelf("s"), 3), ItemTarget(ItemPlace.Cart, 3), null).map {
+        CratedBook(LibraryItem("k", "crated", ItemPlace.Crate, addedAt = addedAt, privateNotes = "Mine"), it)
+    }
 
     private val fullItem = Item {
         id = "i"

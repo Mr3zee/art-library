@@ -10,10 +10,12 @@ import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.Item
@@ -26,6 +28,7 @@ import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
@@ -88,6 +91,21 @@ class AccountCalls(private val service: LibraryService, private val account: Str
     suspend fun removeItem(item: String): LibraryChange = service.removeItem(RemoveItemRequest {
         accountId = account
         itemId = item
+    }).change
+
+    /** @param expected the items that the client knows. Without a value, the call first reads them. */
+    suspend fun putInCrate(item: String, expected: List<String>? = null): LibraryChange {
+        val known = expected ?: get().crate.items.map { it.item.id }
+        return service.putInCrate(PutInCrateRequest {
+            accountId = account
+            itemId = item
+            expectedCrateIds = known
+        }).change
+    }
+
+    suspend fun emptyCrate(items: List<String>): LibraryChange = service.emptyCrate(EmptyCrateRequest {
+        accountId = account
+        itemIds = items
     }).change
 
     suspend fun setStatus(item: String, value: ItemStatus): LibraryChange = service.setStatus(SetStatusRequest {
@@ -194,6 +212,7 @@ data class ClientLibrary(
     val items: Map<String, Item>,
     val statuses: List<CustomStatus>,
     val revision: Long,
+    val crate: List<CratedItem>,
 ) {
     constructor(library: GetLibraryResponse) : this(
         shelves = library.shelves,
@@ -201,8 +220,11 @@ data class ClientLibrary(
         items = library.items.associateBy { it.id },
         statuses = library.customStatuses.statuses,
         revision = library.revision,
+        crate = library.crate.items,
     ) {
         assertEquals(items.size, library.items.size)
+        assertEquals((shelves.flatMap { it.itemIds } + cart).sorted(), items.keys.sorted())
+        assertTrue(crate.all { it.item.id !in items && it.item.place.kind is Place.Kind.Crate })
     }
 
     fun with(change: LibraryChange): ClientLibrary {
@@ -216,6 +238,7 @@ data class ClientLibrary(
             items = items - change.removedItemIds.toSet() + change.items.associateBy { it.id },
             statuses = if (change.presence.hasCustomStatuses) change.customStatuses.statuses else statuses,
             revision = change.revision,
+            crate = if (change.presence.hasCrate) change.crate.items else crate,
         )
     }
 }

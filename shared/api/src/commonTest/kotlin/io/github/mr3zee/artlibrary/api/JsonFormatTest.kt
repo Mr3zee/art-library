@@ -33,11 +33,14 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.AddItemRequest
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CratedBook
+import io.github.mr3zee.artlibrary.api.library.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
 import io.github.mr3zee.artlibrary.api.library.Opinion
+import io.github.mr3zee.artlibrary.api.library.PutInCrateRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.domain.BookFormat
@@ -66,6 +69,16 @@ class JsonFormatTest {
             AddItemRequest("e", ItemTarget(ItemPlace.OnShelf("s"), index = 2)),
         )
         assertJson("""{"place":{"type":"CART"},"index":0}""", ItemTarget(ItemPlace.Cart, index = 0))
+    }
+
+    @Test
+    fun writesTheCrate() {
+        val item = LibraryItem("i", "e", ItemPlace.Crate, addedAt = Instant.parse("2026-12-22T10:00:00Z"))
+        val json = """{"item":{"id":"i","editionId":"e","place":{"type":"CRATE"},"addedAt":"2026-12-22T10:00:00Z"}"""
+        assertJson("$json,\"from\":{\"place\":{\"type\":\"CART\"},\"index\":1}}", CratedBook(item, ItemTarget(ItemPlace.Cart, 1)))
+        assertJson("$json}", CratedBook(item))
+        assertJson("""{"itemId":"i","expectedCrateIds":[]}""", PutInCrateRequest("i", emptyList()))
+        assertJson("""{"itemIds":["i"]}""", EmptyCrateRequest(listOf("i")))
     }
 
     @Test

@@ -70,11 +70,12 @@ Every function of the app is an object in the room (P-006, P-021):
 | Order of the shelves | The same label | Drag the label to another shelf. A finger holds the label a moment first. The slip can take the move back. |
 | New shelf | Spare label holders on the wall | Take one and type the name. |
 | Give a book away | Wooden crate on the floor | Drop the book into the crate. It stands there until the slip is gone. |
-| Take something back | Paper slip | The slip comes after each removal and each move of a shelf. Its line of ink dries up in 8 seconds, from the moment the slip lies still. |
+| Take something back | Paper slip | The slip comes after each removal and each move of a shelf. Its line of ink dries up in 8 seconds, from the moment the slip lies still. This object goes away: `docs/ways-back.md` gives each action its own way back (P-116, P-117). |
 | Put a book back | The room around the open book | Click the room beside the book, for example the empty place on the shelf, or press Escape. The book closes and returns to its place (P-081). For the keyboard and a screen reader, the book has an invisible "Put back" button, and its focus mark goes around the book. |
 | Reason for a refused drop | Standing sign on the cart | The sign names the wishlist. When the cart refuses a book, the sign turns and shows the reason. |
 | Move through the shelves | Brass lever on the side of the bookcase | Pull the lever up or down. The shelves travel inside the case and stop on a whole shelf. The mouse wheel and a swipe operate the lever (P-039). |
-| Tidy up | Feather duster on a hook | Hold the duster over a shelf. Pick one of its five paper tags: author, title, date read, rating, or color. The books move to their new positions. |
+| Tidy up | Feather duster on a hook | Hold the duster over a shelf. A thin brass rail comes out below its handle, and five paper tags hang from it: author, title, date read, rating, or color. Pick one. The books move to their new positions. |
+| A problem of the room | Note on a pin in the wall above the bookcase | The message is in ink and the cause is in pencil, without a code. The note is readable with the lamp on and off. |
 | Load the library | Hanging lamp | The lamp is lit when the library is loaded. Pull the cord to load the library again. When the loading fails, the lamp is out and a pinned note shows the reason. |
 | Front desk | Bell on the bookcase with the card "Front desk" | Ring the bell. The front desk comes into view. The bell, a click into the room, or the Escape key sends it away. |
 | Sign in, account | Reader's card in the slot of the front desk | Write on the lines and push the card down into the slot. Pull the card up out of the slot to leave the library. |

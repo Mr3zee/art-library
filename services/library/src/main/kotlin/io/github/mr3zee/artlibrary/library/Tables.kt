@@ -102,6 +102,9 @@ internal object ItemTable : Table("item") {
     val hidden = bool("hidden").databaseGenerated()
     val opinionRatingQuarters = short("opinion_rating_quarters").nullable()
     val opinionReview = text("opinion_review").nullable()
+    val crated = bool("crated").databaseGenerated()
+    val cratedFromShelfId = uuid("crated_from_shelf_id").nullable()
+    val cratedFromPosition = integer("crated_from_position").nullable()
 }
 
 /** An own table, so that no query for friends can select the notes by accident. The package `library.sharing` must not use it. */

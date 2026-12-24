@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.GrpcServiceConfig
 import io.github.mr3zee.artlibrary.common.LOOPBACK
 import io.github.mr3zee.artlibrary.common.TestPostgres
 import io.github.mr3zee.artlibrary.common.grpcClient
+import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.library.account.Argon2PasswordHasher
 import io.github.mr3zee.artlibrary.library.account.AttemptLimit
 import io.github.mr3zee.artlibrary.library.account.AttemptLimits
@@ -55,6 +56,7 @@ class TestServer(
     passwords: PasswordHasher = Argon2PasswordHasher(),
     telemetry: OpenTelemetry = OpenTelemetry.noop(),
     passwordLinkLimits: AttemptLimits = limits,
+    maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
 ) : AutoCloseable {
     val database = TestPostgres.createDatabase("library")
     private val server = startLibrary(
@@ -64,6 +66,7 @@ class TestServer(
             attemptLimits = limits,
             registrationLimits = registrationLimits,
             passwordLinkLimits = passwordLinkLimits,
+            maxCrateItems = maxCrateItems,
         ),
         telemetry,
         clock,

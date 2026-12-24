@@ -151,7 +151,9 @@ class SharingRoutesTest {
             val errors = mapOf(GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND))
             assertErrors(errors, { sharing.failure = it }) { client.get("/api/v1/library/sharing") { signedIn() } }
             assertErrors(errors, { sharing.failure = it }) { client.put("sharing", switches(true, true, true, true)) }
-            assertErrors(errors, { sharing.failure = it }) { client.put("items/i1/hidden", """{"hidden":true}""") }
+            // An item in the crate.
+            val hiddenErrors = errors + (GrpcStatusCode.FAILED_PRECONDITION to (409 to ApiErrorCode.ITEM_NOT_IN_LIBRARY))
+            assertErrors(hiddenErrors, { sharing.failure = it }) { client.put("items/i1/hidden", """{"hidden":true}""") }
         }
     }
 }

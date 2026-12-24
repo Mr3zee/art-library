@@ -16,6 +16,7 @@ four services: accounts, books, shelves, and library cards.
 - [Library model 2](docs/library-model-2.md): the design of ratings in quarters, reads without a date, opinions, and private notes.
 - [Import and sync](docs/import-sync.md): the design of imports from other book services.
 - [Hosted instance](docs/cloud.md) and [Observability](docs/observability.md): the plan for a hosted instance and for telemetry.
+- [Documentation website](site/README.md): the public guides for readers and for people who run an instance.
 - Guides for administrators, all drafts: [Run an instance](docs/run-an-instance.md), [Behind a home router or a tunnel](docs/home-network.md),
   [Proxies](docs/proxies.md), and [Backup, restore, and upgrade](docs/backup.md).
 - [Decision log](docs/DECISIONS.md): product and technical decisions.
@@ -42,12 +43,13 @@ First steps:
    the bookcase, and select "Write an invite for one new reader" on your card.
 
 To change the ports, the passwords, and the other settings, copy [`deploy/.env.example`](deploy/.env.example) to
-`deploy/.env`.
+`deploy/.env`. With another `GATEWAY_PORT`, also set `GATEWAY_PUBLIC_URL`, for example to `http://localhost:8490`. The links for an invite and
+for a new password start with this address.
 
 | Task | Command |
 |---|---|
-| Stop Docker and keep the data | `docker compose -f deploy/compose.yaml down` |
-| Stop Docker and delete the data | `docker compose -f deploy/compose.yaml down --volumes` |
+| Stop Docker and keep the data | `docker compose -f deploy/compose.yaml --profile all-in-one down`. Without the profile, the container `all-in-one` stays, and it loses its database. |
+| Stop Docker and delete the data | `docker compose -f deploy/compose.yaml --profile all-in-one down --volumes` |
 | Run the services in one container | `docker compose -f deploy/compose.yaml up --build --detach --wait all-in-one`, after you stop the other services |
 | Save an instance to a new directory, and restore it | `deploy/backup.sh DIRECTORY`, `deploy/restore.sh DIRECTORY`. [Backup, restore, and upgrade](docs/backup.md) has the steps. |
 | Build the images, check a new instance on free ports, and remove it | `tools/smoke-stack.sh` |
@@ -163,6 +165,7 @@ The services read environment variables:
 | `FEDERATION_VISIT_MEMORY_MIB`: the memory for the visits of all own users together, 16 or more. A visit loads a library in pages, so a large library needs no higher value. With a domain, the service also uses up to a quarter of its heap for the visits between instances. | `64` | federation, all-in-one |
 | `INSTANCE_NAME`: the name on the sign-in screen | `Art Library` | library, all-in-one |
 | `REGISTRATION_MODE`: `open`, `invite`, or `closed`. The first account can always register. | `invite` | library, all-in-one |
+| `CRATE_MAX_BOOKS`: the most books that wait in the crate of one account, from 24 to 1,000. It only stops a wrong client, because the app refuses a book much earlier. | `64` | library, all-in-one |
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | None, no export | All services |
 | `LOG_FORMAT`: `text`, or `json` with one object for each line | `text` | All services |
 | `LOG_LEVEL`: `DEBUG`, `INFO`, `WARN`, or `ERROR`. With `DEBUG`, the console shows personal data such as titles and user names. Docker keeps these lines after the level goes back, and another log driver can send them to another system. | `INFO` | All services |

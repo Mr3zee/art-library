@@ -153,10 +153,9 @@ export class Actor {
   readonly handYaw: Spring
   readonly handLean: Spring
   readonly handTip: Spring
-  /** How much of the picture on the cover and of the text on the spine is visible. */
-  readonly cover: Spring
-  /** The picture that is on the cover now. */
+  /** The cell of the cover texture that the sides show: a picture, a drawn title, or `null` for the plain cloth. */
   picture: string | null = null
+  /** How much of the text on the spine is visible. */
   readonly text: Spring
   readonly ribbon: Spring
   readonly weight: number
@@ -236,7 +235,6 @@ export class Actor {
     this.handTip = spring(0, 0.002, 'motion.swing')
     this.standX = new Spring(0, 0.05, tokens['motion.shelf'])
     this.standY = new Spring(0, 0.05, tokens['motion.shelf'])
-    this.cover = new Spring(0, 0.01, FADE)
     this.text = new Spring(0, 0.01, FADE)
     this.ribbon = new Spring(0, 0.015, tokens['motion.ribbon'])
     this.settle(floor)
@@ -784,7 +782,7 @@ export class Actor {
     return this.flight?.kind === 'sink' || this.mustSink
   }
 
-  /** The book stays on its board: it only tips, swings, or gets its cover. */
+  /** The book stays on its board: it only tips, swings, or gets its text. */
   get isMotionSmall(): boolean {
     return this.mode === 'shelf' && this.x.isAtRest
   }
@@ -800,10 +798,8 @@ export class Actor {
    * @returns `rest` when nothing moves, and `landed` for the frame in which a book comes to its board
    */
   step(seconds: number, floor: number, isOpen: IsOpen): 'moving' | 'rest' | 'landed' | 'given' | 'gone' {
-    const hasNewCover = this.cover.step(seconds)
     if (this.mode === 'flight' && this.pose.z - this.width >= BEFORE_CRATE_MM) this.isOverCrateYet = false
-    const hasNewText = this.text.step(seconds)
-    let isMoving = hasNewCover || hasNewText
+    let isMoving = this.text.step(seconds)
     let hasLanded = false
     if (this.mode === 'shelf') {
       this.before = { x: this.x.value, lean: this.lean.value }

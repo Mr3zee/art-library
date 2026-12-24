@@ -1,0 +1,634 @@
+# Films, series, and video games: the model
+
+Status: proposal. Nothing in this document is built. It follows P-130.
+
+- Sections 1 and 2 are for the stakeholder.
+- Section 9 is for the stakeholder's own review of the security code.
+- The other sections are for the builders.
+
+Two notes cover the other parts: `docs/media-rooms.md` (look and rooms) and `docs/media-services.md` (outside services, import, sync, export).
+Section 11 lists what this design needs from them.
+
+## 1. For the stakeholder
+
+### What changes
+
+- An account has three libraries: books, films and series, video games. Each has its own shelves, its own wishlist, and its own statuses.
+- A film, a show, or a game has the same parts as a book: a status, dates, ratings in quarters, reviews, a private note, and the line "Not finished".
+- Each library loads alone. A change to a film doesn't load the books again.
+- A friend sees a new library only after the owner agrees to show it.
+
+### What doesn't change
+
+- The book library keeps its data, its room, and its rules. No book moves.
+- An instance has the same number of containers.
+- A friend sees no hidden item and no private note. The code for this rule stays in one file for all libraries.
+- An instance that has only the book library can still connect to an instance that has all three.
+
+### Decisions
+
+| # | Decision | Recommendation | Reason |
+|---|---|---|---|
+| 1 | Is a series one item, or one item for each season? | **One item for each show.** Its card has a part for each season, with its own date, rating, and review. | A show with 12 seasons takes one place on the shelf. One status is enough: "waiting for the next season". |
+| 2 | Does a film have editions, as a book has? | **No.** An item is the film. The user can note the copies that they own: DVD, Blu-ray, digital. | People remember a film, not its release. The cover and the title don't depend on the disc. |
+| 3 | Are the shelves mixed? | **No. Each library has its own shelves.** | Each library can have its own room and load alone. Section 5 shows the change that a mixed bookcase needs. |
+| 4 | Are the sharing switches separate for each library? | **The four switches of today stay common. Each library gets one more switch: "Friends see this library".** | Four switches for each of three libraries are 12 switches, and a mistake shows private data. |
+
+### One thing to do early
+
+The contract between instances isn't frozen yet. It freezes with the first release that has federation.
+The new fields for several libraries are small now. After the freeze, each instance must support both forms for 12 months.
+So step M0 in section 10 must come before that release.
+
+## 2. Questions for the stakeholder
+
+The work can start with the defaults.
+
+| # | Question | Default | The alternative costs |
+|---|---|---|---|
+| 1 | Is a series one item for the whole show? | Yes, with the seasons on its card | One item for each season: a long shelf, and a new object that groups the seasons |
+| 2 | Is a film one item, with optional notes about the copies that the user owns? | Yes | Editions of films: the user must choose a release for each film, and the sources have little data about releases |
+| 3 | Does each library have its own shelves and its own wishlist? | Yes | A mixed bookcase: one migration, and all libraries load together. It costs more after the rooms exist. |
+| 4 | Does each library have its own list of own statuses? | Yes | One common list: a change to a status loads all libraries again |
+| 5 | Do the switches for ratings, dates, reviews, and the wishlist stay common for all libraries? | Yes, with one more switch for each library | Switches for each library: the filter gets more cases, and the page has 12 switches |
+| 6 | Is a new library closed to friends until the owner answers one question? | Yes | Open at once: a friend sees the films before the owner thinks about it |
+| 7 | Do friends see the hours in a game and the progress in a series? | No. Friends see the status and the platform, but not the hours, the episodes seen, or the store. | One more switch and one more line in the filter |
+| 8 | What does the app store about the progress in a series? | The number of episodes seen in each season | A date for each episode: one row for each episode instead of one for each season, and a mark for each episode on the card |
+| 9 | Which rating does the shelf show for a series? | The rating of the whole show. A rating of a season is only on the card. | The latest rating of any kind: one bad season then becomes the rating of the show |
+| 10 | Is an expansion (DLC) of a game an item of its own? | No. It is a line in the game. A remaster or a collection is an item when the source lists it as a game. | An item for each DLC: many small objects on the shelf |
+
+## 3. The model
+
+### Terms
+
+| Term | Meaning |
+|---|---|
+| Kind | What an item is: `BOOK`, `FILM`, `SERIES`, `GAME`. |
+| Wing | The part of a library that loads, changes, and is visited as one: `BOOKS`, `VIDEO`, `GAMES`. |
+| Record | What an item points to in `catalog`: an edition, a film, a show, or a game. |
+| Experience | One complete time through a work: a read, a watch, or a play. |
+| Holding | A copy that the user owns: a disc, a file, a game in a store. In the room it is "your copy". |
+
+Kind and wing are different because films and series are two kinds in one wing. One function, `wingOf(kind)` in `shared/domain`, holds the mapping.
+
+"Experience" and "holding" are words of the code. The room uses "read", "watched", and "played".
+
+### The concepts across the kinds
+
+| Concept | Book | Film | Series | Game |
+|---|---|---|---|---|
+| Work | Work | The film | The show | The game |
+| Record of the item | Edition | The film | The show | The game |
+| Edition | Yes, it has the ISBN, the cover, and the size | None | None | Only a remaster or a collection with its own entry in the source |
+| Parts | None | None | Seasons, episodes | DLC, as a list in the record |
+| Own copy | One format tag (P-019) | 0 to 50 holdings: VHS, DVD, Blu-ray, UHD Blu-ray, digital | As a film | 0 to 50 holdings: platform, physical or digital, store |
+| Experience | A read | A watch of the film | A watch of the show, or of one season | A play to the end |
+| Facts of an experience | Date, rating, review | The same, and the place: cinema, home, elsewhere | The same, the start date, and the season | The same, the start date, and the extent: story or everything (100%) |
+| Rating and review without an end | Opinion: "Not finished" | Opinion | Opinion: "So far" | Opinion: also for an endless game |
+| Progress | None | None | Episodes seen in each season | Start date, minutes played |
+| Repeat | One more read | One more watch | One more watch | One more play |
+| Private note, hidden, crate | Yes | Yes | Yes | Yes |
+
+### What doesn't match
+
+- **A film has no edition.** A book item points to an edition, because the edition gives the spine its size and its cover. A film item points to the film.
+- **A season isn't an item.** It has a rating and a review, but no status and no place.
+- **A game can have no end.** An endless game gets no experience. Its rating is the opinion.
+- **An outside service counts other things.** It can have episodes with dates, or hours without an end. Those details stay in `sync` (section 8).
+- **The word "copy" has two meanings.** P-047 uses it for a friend's item on the own wishlist. So the code uses "holding" for a disc or a file.
+
+### Rules
+
+1. An experience is always finished. Everything unfinished is on the item: the status, the opinion, and the progress.
+2. The number of watches or plays is the number of experiences. The app doesn't store it.
+3. The shelf rating is the rating of the latest experience of the whole work, or else the opinion. An experience with a season doesn't count.
+4. The app doesn't calculate the rating of a show from its seasons.
+5. A new experience of the whole work sets the status to `FINISHED`, as a new read does today. An experience of a season doesn't change the status.
+6. The minutes played are one number on the item. The user or the sync sets it. The app doesn't calculate it from the plays.
+
+### Statuses
+
+The code gets neutral names. The numbers in the messages stay.
+
+| Code | Today | Book | Film | Series | Game |
+|---|---|---|---|---|---|
+| `NOT_STARTED` | `UNREAD` | Unread | Not watched | Not started | Not played |
+| `IN_PROGRESS` | `READING` | Reading | Watching | Watching | Playing |
+| `FINISHED` | `READ` | Read | Watched | Watched | Completed |
+| `POSTPONED` | `POSTPONED` | Postponed | Postponed | Postponed | Postponed |
+| `DROPPED` | `DROPPED` | Dropped | Dropped | Dropped | Abandoned |
+| `WAITING` | New | – | – | Waiting for the next season | – |
+| `ENDLESS` | New | – | – | – | No end |
+
+"100%" isn't a status. It is the extent of a play.
+
+### The shape of the tables
+
+Three shapes were compared:
+
+- **A. One item table.** `item` and `experience` hold the shared columns and a few optional columns for one kind. Small side tables hold the lists.
+- **B. Own tables for each medium.** `book_item`, `film_item`, `game_item`, and a table of experiences for each.
+- **C. Generic facts.** One item table, and each fact is a row with a name and a text value.
+
+| Question | A | B | C |
+|---|---|---|---|
+| Filter for friends | One | Three, with the same rules | One, but it filters names in texts |
+| Crate, order, notes, own statuses | One time | Three times | One time |
+| Checks in the database | Yes, by kind | Yes | No |
+| A new kind | Columns or a side table | All tables and all queries again | No migration |
+| Mixed bookcase later | Small change | Large change | Small change |
+| Main weakness | Optional columns that are empty for other kinds | The security rule exists three times | A wrong name or value isn't noticed |
+
+**Shape A is the recommendation.** The rule for what a friend sees stays in one place, and the database still rejects wrong data.
+
+Load time doesn't decide. A trial ran the queries of one wing with 2,000 items and 4,000 experiences on PostgreSQL:
+
+| Shape | Median, two runs |
+|---|---|
+| Today, books | 15 ms, 15 ms |
+| A, books | 18 ms, 16 ms |
+| A, films and series with their side tables | 22 ms, 22 ms |
+| A, games with their side tables | 27 ms, 22 ms |
+| B, games | 19 ms, 21 ms |
+| C, games | 18 ms, 19 ms |
+
+The trial measured SQL only, one account with 6,000 items, on a machine with other heavy work. The 95th percentile was between 22 ms and 95 ms.
+So the table shows the size of the cost, not an exact order. Step M2 must measure the complete load.
+
+## 4. The tables
+
+The library migrations V10 to V13 are reserved for `docs/ways-back.md`. The new ones start at V14.
+The trial ran the complete form of V14 and V15 after V9 and the draft of the crate migration V10. This section shows the main parts.
+In the trial, `is_shared` had no NULL. V11 to V13 don't exist yet, so V14 can need changes.
+
+### `library`, V14: wings and kinds
+
+```sql
+CREATE TABLE wing_state (
+    account_id      uuid    NOT NULL REFERENCES account ON DELETE CASCADE,
+    wing            text    NOT NULL CHECK (wing IN ('BOOKS', 'VIDEO', 'GAMES')),
+    revision        bigint  NOT NULL DEFAULT 0,
+    sharing_counter bigint  NOT NULL DEFAULT 0,
+    -- NULL: the owner has no answer yet, and friends don't see the wing.
+    is_shared       boolean,
+    PRIMARY KEY (account_id, wing)
+);
+
+-- `shelf` and `custom_status` get `wing`.
+-- `edition_id` of `item` becomes `record_id`.
+ALTER TABLE item
+    ADD COLUMN kind text NOT NULL CHECK (kind IN ('BOOK', 'FILM', 'SERIES', 'GAME')),
+    ADD COLUMN wing text NOT NULL,
+    ADD CONSTRAINT item_wing_of_kind
+        CHECK (wing = CASE kind WHEN 'BOOK' THEN 'BOOKS' WHEN 'GAME' THEN 'GAMES' ELSE 'VIDEO' END),
+    ADD CONSTRAINT item_shelf_of_wing
+        FOREIGN KEY (account_id, wing, shelf_id) REFERENCES shelf (account_id, wing, id),
+    ADD CONSTRAINT item_place_key
+        UNIQUE NULLS NOT DISTINCT (account_id, wing, shelf_id, crated, position) DEFERRABLE INITIALLY DEFERRED,
+    ADD CONSTRAINT item_id_kind UNIQUE (id, kind);
+```
+
+- All rows of today become `BOOK` and `BOOKS`. The books wing gets `is_shared = true` and the counters of the account.
+- `revision` and `sharing_counter` move from `account` to `wing_state`.
+- The foreign keys for the own status and for the old shelf of a crated item also get `wing`.
+- `wing` is a normal column with a check. PostgreSQL rejects a generated column in a foreign key with `ON DELETE SET NULL`, and the crate needs that action.
+
+### `library`, V15: experiences and side tables
+
+`read` becomes `experience`, with these new columns:
+
+| Column | Kinds | Values |
+|---|---|---|
+| `kind` | All | The kind of the item. A foreign key on `(item_id, kind)` checks it. |
+| `started` | Series, game | A partial date, as `date` |
+| `season` | Series | A number. 0 is the specials. Empty means the whole show. |
+| `venue` | Film, series | `CINEMA`, `HOME`, `ELSEWHERE` |
+| `extent` | Game | `STORY`, `EVERYTHING` |
+
+The new side tables:
+
+| Table | Key | Columns |
+|---|---|---|
+| `holding` | Item, position | `kind`, `form`, `platform` (games only), `store` |
+| `season_progress` | Item, season | `episodes`: how many the user saw |
+| `play_progress` | Item | `started`, `minutes` |
+
+The names of the built-in statuses change in V16, together with the code (section 7).
+
+### What the trial checked
+
+The database rejected each of these:
+
+- A film on a shelf for books.
+- A season for a film.
+- An experience with a kind that isn't the kind of its item.
+- A disc for a book.
+- A wing that doesn't match the kind.
+- Two items at one position.
+
+A crated book stayed in the crate when its old shelf was deleted. V14 and V15 took about 30 ms together for 2,000 books and 4,000 reads.
+
+### `catalog`, from V6
+
+`edition` and its tables stay as they are. New tables beside them:
+
+| Table | Content |
+|---|---|
+| `record` | ID, kind, source, key in the source, original title, original language, year, cover, time of the last update. For films, series, and games. |
+| `record_title` | Record, language tag, title, sort title |
+| `record_credit` | Record, role (director, creator, developer, publisher), name, position |
+| `record_identifier` | Record, source, key. Several for one record. Unique for source, key, and kind. |
+| `season` | Record, number, name, number of episodes, year |
+| `game_part` | Record of the game, name, kind of the part (DLC, expansion) |
+
+An edition of a book isn't moved into `record`. Its ISBN tables, aliases, and size have no use for other kinds, and a move changes 73 files that use `editionId`.
+The item knows its kind, so it knows which table its `record_id` points to.
+
+## 5. Shelves, wishlist, and crate
+
+| Place | Default | Reason |
+|---|---|---|
+| Shelves | Each wing has its own | Section 1, decision 3 |
+| Wishlist (cart) | Each wing has its own | An item without a shelf still has a wing |
+| Crate | Each wing has its own | The room shows only the objects of its wing. The limit of about 7 items (P-124) stays simple. |
+
+The look decision can still change. The cost of each choice:
+
+| Choice of the look | Change in the model |
+|---|---|
+| One room for each wing | None |
+| One room, one bookcase for each wing | None. The client loads three wings. |
+| One bookcase with mixed shelves | `wingOf` returns one wing for all kinds. One migration joins the shelves and gives the carts new positions. All kinds then load together. |
+| One common crate | The crate gets its own order without the wing. The client reads the crates of all wings. |
+| Films and series in separate rooms | One more wing. The items and shelves of one of them move to it. |
+
+The choice must be final before users have films. After that, a migration must decide where the shelves of the user go.
+
+## 6. Services
+
+### Processes
+
+| Service | Change | Rejected |
+|---|---|---|
+| `library` | One service for all wings | One service for each medium: three copies of the filter, the accounts, and the deletion |
+| `catalog` | One service, with an adapter for each source | One service for each medium: more containers, and the cover code three times |
+| `sync` | As planned in `docs/import-sync.md`, for all media | One for each medium |
+| `gateway`, `federation` | New fields and routes | – |
+| `all-in-one` | No new process | – |
+
+This follows T-006: the services are split by the data that they own.
+
+For the person who runs an instance:
+
+- No new container and no new database.
+- New settings for the keys of the film and game sources. Without a key, the search in that wing is off, and entry by hand still works.
+- `docs/run-an-instance.md` must explain how to get each key, because each owner registers their own app (P-074).
+- More covers. `docs/media-services.md` must give the size of one cover, so that `docs/backup.md` can give a number.
+
+### The adapters of `catalog`
+
+`BookSource` has four functions. Two of them need an ISBN. It becomes two interfaces:
+
+```kotlin
+interface RecordSource<R> {
+    suspend fun findByKey(key: String): R?
+    suspend fun search(query: String, limit: Int): List<R>
+}
+
+interface IsbnSource : RecordSource<SourceEdition> {
+    suspend fun findByIsbn(isbn: Isbn): SourceEdition?
+    suspend fun findAllByIsbn(isbns: List<Isbn>): Map<Isbn, SourceEdition>
+}
+```
+
+This is a sketch. The parameters of today stay. The rate limits, the HTTP client, and the list of cover hosts stay common.
+
+### Messages of `library`
+
+| Message | New |
+|---|---|
+| `GetLibraryRequest` | `wing`. When it is empty, the answer has the books. |
+| `GetLibraryResponse`, `LibraryChange` | `wing`. The revision is the revision of the wing. |
+| `Item` | `kind`, `holdings`, `season_progress`, `play_progress` |
+| `Read`, later `Experience` | `started`, `season`, `venue`, `extent` |
+| `AddItemRequest` | `kind` |
+| `CreateShelfRequest`, `CreateCustomStatusRequest` | `wing` |
+
+A call with an item ID or a shelf ID needs no wing. The service reads the wing from the row.
+
+### Routes of `gateway`
+
+| Route | Change |
+|---|---|
+| `GET /api/v1/library?wing=video` | Without `wing`, the answer has the books. Each wing has its own tag and its own 304 (T-145). |
+| `/api/v1/library/items/...` and other routes with an ID | None |
+| `/api/v1/films`, `/series`, `/games` | New, beside `/books`: search, find by key, entry by hand |
+| `GET /api/v1/friends/.../library?wing=video` | As for the own library |
+| `/api/v1/covers/...` | None |
+
+One route for all wings was rejected. Its tag changes with each change in any wing, so a new film loads 2,000 books again.
+
+### A wing is off until its room exists
+
+- `shared/domain` has the constant `OPEN_WINGS`. It starts with `BOOKS`.
+- `library` rejects an add to a closed wing. `gateway` answers for a closed wing as for an unknown one.
+- The setting `LIBRARY_OPEN_WINGS` replaces the constant for tests and development. `library` reads it, and the other services ask `library`.
+- `federation` announces the feature of a wing only when the wing is open.
+
+## 7. The client
+
+### View models
+
+| Today | After |
+|---|---|
+| `LibraryStore` | General. One for each wing. `SessionStore` owns them and loads a wing when its room opens. |
+| `BookcaseViewModel` | General. Only `BookFace` is about books. It becomes one of several faces. |
+| `ShelvesViewModel`, `CrateViewModel` | General. No new logic. |
+| `OpenBookViewModel` (799 lines) | Split: a general card (experiences, opinion, note, status, hidden) and a part for each kind (format, holdings, seasons, progress) |
+| `CardCatalogViewModel` (738 lines) | Split: general search and entry by hand, and a part for books with the ISBN and the list |
+| `ReadOnlyBookcaseViewModel`, `ReadOnlyBookViewModel`, `VisitViewModel` | General, with the same faces and parts |
+| `CopyViewModel`, `CopyStore`, `WishlistCopy` | General. Each kind has its own function that finds the public record. |
+| `SharingViewModel` | General. It gets one switch for each open wing. |
+| `UndoViewModel` | No change. `docs/ways-back.md` removes it. |
+| Friends, invites, letters, settings, reader's card | No change |
+| `BookLook`, `Isbn`, `BookTitles`, the spine code in `web` | Stay for books only |
+
+`ShelfSort` stays general. The author becomes the creator: the author, the director, the creator of the show, or the developer. The room chooses the word on the tag.
+
+### Gateways and demo data
+
+- `InMemoryGateway` gets the wings, the new facts, and the same checks as the database.
+- `SeedFilms` and `SeedGames` stand beside `SeedBooks`. They use invented titles and drawn covers, because the repository has no assets from the internet.
+- `RandomOwner` and `SeedGenerator` make items of all kinds. One size is 2,000 items for each wing.
+- `createInMemoryGateway` gets the open wings as an option. The default stays books.
+
+### Rename plan
+
+The uses today, in Kotlin files:
+
+| Name | Files | Uses | New name |
+|---|---|---|---|
+| `BuiltInStatus` values | 42 | 265 | Section 3 |
+| `editionId` on an item | 73 | 214 | `recordId`, only where it belongs to an item |
+| `BookRead` | 15 | 48 | `Experience` |
+| `ReadContent` | 6 | 25 | `ExperienceContent` |
+| `BookCover` | 20 | 50 | `RecordCover` |
+| `OpenBookViewModel` | 15 | 39 | `OpenItemViewModel` and a part for each kind |
+| `BookEdition` | 28 | 101 | Stays. It is about books. |
+| `BookFormat` | 37 | 127 | Stays. It is about books. |
+
+In `web/src`, 116 of 204 files contain "book". Most of them are about real books, so they stay.
+
+The order that disturbs other work least:
+
+1. Add the neutral types. The old names become type aliases with the same meaning.
+2. New code uses only the neutral names.
+3. Move one module at a time: `shared/domain`, `shared/api`, `services/library`, `gateway`, `shared/client`. Each move is one commit without a change of behavior.
+4. The JS exports keep their old names beside the new ones until `web` uses the new ones.
+5. Remove the aliases.
+
+| Risk | Answer |
+|---|---|
+| Conflicts with other branches. In 3 days, 97 commits changed `shared/client` and 37 changed `services/library`. | Each move happens when no branch is open in that module. `docs/ways-back.md` goes first. |
+| A type alias doesn't cover the names of enum values. | The status names change in one commit, together with the migration V16. |
+| An open page from the version before the update sends old JSON names. | `gateway` accepts both names for one release. Before the first release, this isn't needed. |
+
+## 8. Import, sync, and export
+
+### Identifiers and origin
+
+| Fact | Where | Reason |
+|---|---|---|
+| Public ID of a film in several services | `catalog`, `record_identifier` | It is the same for all users |
+| ID of the user's entry in a service | `sync` | It is about one user and one source |
+| Last value from the service, for each field | `sync` | `sync` compares three values: the old one, the one in the service, and the one in the library |
+| Episodes with dates, single game sessions | `sync` | The room doesn't show them |
+| Tokens of the user | `sync`, encrypted | They never go to `library` |
+
+`library` doesn't store the origin of a value. A change by `sync` has the value that it expects. When the user changed the value, `library` rejects the change, and `sync` records a conflict.
+
+### Fields of a conflict
+
+- For all kinds: status, experiences, opinion.
+- For series: `season_progress`.
+- For games: `play_progress`, holdings.
+
+The user's private note, the hidden mark, and the place never come from a sync.
+
+For progress, the default is the larger number, because both sides only count up. When the user wrote the smaller number after the last sync, the user's number wins.
+
+### Waiting for a place
+
+An imported item waits in the delivery crate of its wing (P-095). It belongs to `sync` until the user gives it a place.
+So a waiting item isn't in `library`, and a friend can't see it. The planned table `entry` in `sync` gets `kind` and `wing`.
+
+### Export
+
+- One archive has all wings. It has a version number, one JSON file for each wing, and the covers that the user uploaded.
+- It has the private notes and the hidden items, because only the owner can load it.
+- `gateway` builds it from `library` and `catalog`. The tokens and the entries of `sync` aren't in it.
+- An import of an unknown kind reports the number of items that it skipped. The owner's own file has no secret from the owner.
+
+## 9. Security rules and where they live
+
+This section covers what the new libraries change in the code for sharing, sessions, and federation.
+Each rule has one place. The new code for each rule must be short.
+
+### The rules
+
+Paths: L is `services/library`, F is `services/federation`, G is `services/gateway`, C is `services/catalog`.
+
+| # | Rule | Where | Change | Test |
+|---|---|---|---|---|
+| 1 | Only the owner's session reads the owner's library. | G `auth/Session.kt` | None | Suites for both gateways |
+| 2 | Only a confirmed friend reads a shared library. | F `remote/ReceivedMessages.kt`, `authorizeRead` | None. It runs before the wing is read. | `InboxTest`, `SharedLibraryServiceTest` |
+| 3 | A friend sees only items that aren't hidden, aren't in the crate, and are in a shared wing. | L `sharing/VisibleItems.kt`, `isVisible` | Two conditions more: the wing and the known kinds | `SharedLibraryPropertyTest` |
+| 4 | A switch that is off removes its column from the query. | L `sharing/VisibleItems.kt`, `visibleColumns` | New visible columns: season, venue, extent, start date, platform | The same |
+| 5 | Hours, stores, the progress in a series, and private notes have no field in a message for friends. | `proto`, `PrivateNotesContractTest` | The test also covers `minutes`, `store`, and `season_progress` | The same |
+| 6 | A change that friends can't see doesn't look like a change. | L `collection/Libraries.kt`, `change` | It increases the counter of one wing | `SharedLibraryPropertyTest` |
+| 7 | A wing that isn't shared gets the same answer as a wing that the owner never opened. | F `remote/SharedWings.kt`, new | New, one short file | New: compare the bytes of both answers |
+| 8 | The token of a page is valid only for its reader, owner, friendship, and wing. | F `grpc/PageTokens.kt`, `Reader.visitTo` | One field more | `VisitServiceTest` |
+| 9 | The limits count all wings of a friendship together. | F `remote/SharedLibraryServiceImpl.kt`, `ReadLimits` | None. The numbers must be checked for three wings. | `RemoteLimitsTest` |
+| 10 | An answer from another instance is checked and cleaned before use. | F `remote/RemoteRoom.kt` | One small file for each kind, with the same helper functions | `RemoteRoomTest`, `RemoteExplorationTest` |
+| 11 | `catalog` loads covers only from a fixed list of hosts. | C `source/SourceHttp.kt` | New hosts in the list | `SourceHttpTest` |
+| 12 | The keys of the sources are only in `catalog`. The tokens of users are only in `sync`. | Their configuration | New keys | `TelemetryPrivacyTest` |
+| 13 | An administrator doesn't see the content of a library (P-079). | G `admin/` | None. No count for each wing. | `AdministrationTest` |
+
+The start date of an experience follows the switch for dates. The season, the place, and the extent are visible when the experience is visible.
+
+### The filter after the change
+
+```kotlin
+val isShown = (ItemTable.accountId eq accountId) and
+    (ItemTable.wing eq wing) and
+    (ItemTable.kind inList kindsOfReader) and
+    (ItemTable.hidden eq false) and
+    (ItemTable.crated eq false)
+```
+
+`GetSharedOutline` and the item pages both use this condition, so the counts and the items come from the same rule.
+The query starts only when `wing_state.is_shared` is true. The check is in `Sharing.visitedAccount`, beside the check of the account. The call for a cover uses the same condition and the same check.
+
+### Instances with different versions
+
+The rule of the project stays: instances compare the names of features, never the release number.
+
+| Step | Rule |
+|---|---|
+| 1 | An instance with an open wing announces its feature: `wing-video`, `wing-games`. A later kind in a wing gets its own feature. |
+| 2 | The reader sends `wing` only when the owner's instance has the feature. |
+| 3 | The owner's instance reads the features in the request. Kinds without a feature of the reader don't pass the filter. |
+| 4 | The first page repeats `wing`. When it isn't the wing of the request, the reader rejects the answer. An instance without wings ignores the field and sends books. |
+| 5 | When a kind is unknown in an answer, the reader counts the item for the checks of the structure, removes it, and lowers the count of its shelf. It shows and logs no number of removed items. |
+
+Two facts for the review:
+
+- **The features in a request aren't trusted, and they don't need to be.** A false list only shows items that this friend can see with a newer app. The filter for hidden items doesn't use the list.
+- **The counts can't show a hidden thing.** The filter runs before the count. The answer has the same bytes as the answer of a library that never had the dropped items.
+
+The room can write "The library of this friend can't show films yet", because the features belong to the instance and not to the friend.
+The room never writes "This friend doesn't share films". Both a closed wing and a wing without an answer are absent.
+
+### New fields of `artlibrary.federation.v1`
+
+```protobuf
+message ReadSharedLibraryRequest {
+  // 1 to 5 stay. The server starts to use `features = 4`.
+  // Unspecified means books.
+  Wing wing = 6;
+}
+
+message SharedPageStart {
+  // 1 to 5 stay. Also set when `unchanged` is true.
+  Wing wing = 6;
+}
+
+message SharedLibraryHeader {
+  // 1 to 5 stay.
+  // The shared wings that the reader knows.
+  repeated Wing wings = 6;
+}
+
+message SharedItem {
+  // 1 and 3 to 6 stay.
+  oneof record {
+    SharedEdition edition = 2;
+    SharedFilm film = 7;
+    SharedSeries series = 8;
+    SharedGame game = 9;
+  }
+}
+```
+
+- `ReadSharedLibraryRequest.features` exists already, but the server doesn't use it yet.
+- A request for a wing that isn't shared gets an empty library, and the wing isn't in `wings`. The answer is the same when the owner never opened it. So no new error exists, and a friend who can't see the books still gets the list of the other wings.
+- `edition` keeps its number, so the bytes for a book stay the same.
+- The messages for films, series, and games get their fields and limits in M7. M0 reserves only their numbers.
+
+### Limits and time
+
+- The limits for a page and for a visit (T-107 to T-110) stay, and they apply to one wing.
+- A friend with three wings needs three complete reads. The limit is 30 in 10 minutes for one friendship, so ten complete visits fit.
+- The hash of an item also covers the kind and each new visible fact. A test changes each field and expects a new hash.
+- The fixed time of T-137 covers messages about friendships. No new library changes that path.
+
+### Copy a friend's item (P-047)
+
+1. The own `catalog` looks for the record with the public key from the friend.
+2. It compares the title, and the year or the creator, with the friend's text. A wrong pair means that the key isn't used.
+3. Without a public record, the copy is an entry by hand, with the friend's text and cover.
+
+The friend's holdings, dates, ratings, and progress are never in the copy.
+
+## 10. Steps
+
+`main` can be released after each step. Until a wing opens, users see no change.
+
+Sizes: S is up to about 10 files, M up to about 40, L more than 40. The sizes are estimates from the counts in section 7.
+
+| Step | Content | Needs | Size |
+|---|---|---|---|
+| M0 | Federation contract: wing, use of the features in the request, reserved numbers, the reader drops unknown kinds. **Before the first release with federation.** | – | M |
+| M1 | Neutral types in `shared/domain` and `shared/api`, aliases for the old names, `wingOf`, `OPEN_WINGS` | – | S |
+| M2 | Library V14: wings, kinds, counters for each wing. All items are books. Measure the load. | M1, V10 to V13 of `docs/ways-back.md` | L |
+| M3 | `gateway`, `LibraryStore`, and `InMemoryGateway` for each wing, with its own tag | M2 | M |
+| M4 | Library V15 and V16: experiences, side tables, status names | M2 | L |
+| M5a | Catalog tables, split of `BookSource`, entry by hand for films and games | M1 | M |
+| M5b | Adapter for films and series | M5a, choice of the source | M |
+| M5c | Adapter for games | M5a, choice of the source | M |
+| M6 | Sharing for each wing: filter, `SharedWings.kt`, switch, card with the question | M0, M4 | M |
+| M7 | Visit for each wing, messages for each kind, tests with mixed versions | M5a, M6 | L |
+| M8 | Split of the open book and the card catalog, faces, demo data | M3, M4 | L |
+| M9 | Copy of a friend's film or game | M5b, M5c, M7, M8 | S |
+| M10 | Export of all wings | M4, M5a | M |
+| M11 | Import and sync for films and games | `sync` for books, M5b, M5c | Sizes in `docs/media-services.md` |
+| M12 | Open the wing for films and series, then the wing for games | Its room, M6 to M9 | S for each |
+
+### What can run at the same time
+
+- M0 and M1.
+- M5a to M5c beside M2 to M4. They change different services.
+- The rooms can start after M8 with the in-memory gateway. Drawings and models need no step.
+- M6 and M8, after M4.
+
+M2, M4, and M8 change files that many branches use. They need a time without other work in the same module.
+
+### Going back
+
+- V14 to V16 can't be undone by an older version. The backup before the update is the way back, as for each migration today (`docs/backup.md`).
+- A wing that is open can be closed again with the setting. Its data stays.
+
+### Tests
+
+| Test | What it shows |
+|---|---|
+| Migration tests for V14 to V16 | Each book, shelf, own status, crated book, and read is the same after the migration |
+| `UpgradeTest` | An account of the old version works after the update |
+| Suites for both gateways | Each suite about items runs one time for each kind. A closed wing rejects adds. |
+| `SharedLibraryPropertyTest` with all kinds | Hidden items, a closed wing, and unknown kinds don't change the bytes of an answer |
+| `TwoInstancesTest` with open wings on one side only | Old reader and new owner, new reader and old owner |
+| Fixed answers of the version without wings, stored as files | A real old answer, not only the new code with a setting |
+| `LargeLibraryTest` with 2,000 items in each wing | The number of queries doesn't grow with the items |
+| `FederationContractTest` | Numbers, names, and limits |
+
+## 11. Languages
+
+English (USA) stays the only language of the app (P-129). The model still stores what a second language needs:
+
+| Value | Where | Now |
+|---|---|---|
+| Original title and its language | `record` | Always, when the source has it |
+| Title in a language | `record_title` | One row, `en-US` |
+| Sort title | `record_title` | From the rule for articles of that language |
+
+- `catalog` asks a source for the title in `en-US` and for the original title.
+- When the source has no English title, the room shows the original title.
+- The item doesn't store a title, so a later language needs no change in `library`.
+- A friend's instance sends the shown title and the original title. The search and the copy use both.
+
+## 12. What this design needs from the other notes
+
+From `docs/media-rooms.md`:
+
+- One bookcase for each wing, or a mixed one. This is needed before M2.
+- Films and series in one room, or in two.
+- One cart and one crate for each room, or common ones.
+- The facts that the object on the shelf shows, for example the platform or the size of a box. The first load must have them.
+- The order in which the rooms open.
+
+From `docs/media-services.md`:
+
+- The source for films and series, and the source for games. For each: the form of its keys, languages, seasons, DLC, remasters, and collections.
+- The rules of each source for storage: how long data and covers can stay in `catalog`, and the text that the app must show. A time limit needs a job that loads the data again.
+- The hosts and sizes of the covers.
+- The detail that a sync gives: episodes with dates or counts, hours, stores.
+- The form of the export file.
+
+## 13. Open points
+
+- The trial of the tables has no measurement on an idle machine, and none of the complete path through `gateway`.
+- The sizes of the steps don't come from similar work in the past.
+- V11 to V13 aren't written. A new table for crossed-out lines must get the kinds too.
+- An anime can be a show in one source and a season in another. The model stores what the source of the record has.
+- A source can split or join records. The aliases of editions show one way to handle it. M5a must decide whether `record` needs the same.
+- A holding has no own date and no price.

@@ -1,0 +1,135 @@
+---
+title: The room and its objects
+short: The room
+description: After this page, you know what each thing in the room does.
+---
+
+There are no menus and no buttons that float on the screen. Each function is a thing in the room. This page goes through the room from left to right. The things in and on a book have [their own page](library-card.md).
+
+With a mouse, you press things and drag them. With a finger, you tap. To drag a book with a finger, hold it a short moment first, because a quick swipe moves the shelves. For the keyboard, see [Keyboard and accessibility](keyboard.md).
+
+## The bookcase {objects: Bookcase with named shelves}
+
+Your books stand here on shelves with names. A new shelf starts with one board, and it gets another one when the board is full. So a shelf never runs out of space.
+
+A book stays where you put it. The size of the window, a new visit, or another device never moves it.
+
+| With | Move a book |
+|---|---|
+| Mouse | Drag it to its new place. |
+| Finger | Hold it a moment, and then drag it. |
+| Keyboard | Space lifts the book, the arrow keys carry it, and Space puts it down. Escape puts it back. |
+
+[Shelves and order](shelves.md) has more about names, new shelves, and sorting.
+
+## The brass lever {objects: Brass lever on the side of the bookcase}
+
+With many books, the bookcase shows only a part of your shelves. The lever moves the shelves up and down inside the case. They always stop at a whole shelf. The small plate below the lever shows where you are.
+
+![The brass lever at the right side of the bookcase, with a plate that says 1 of many.](bookcase-lever.webp "The lever, in a library with many shelves")
+
+| With | Move the shelves |
+|---|---|
+| Mouse | Turn the mouse wheel over the bookcase, or pull the lever. |
+| Finger | Swipe up or down. |
+| Keyboard | Page Up and Page Down, wherever you are |
+
+The cart has a small lever of its own.
+
+## The wishlist cart {objects: Library cart next to the bookcase}
+
+The cart holds books that you want and don't have yet. You add a book to it from the [card catalog](add-books.md). When you get the book, drag it from the cart to a shelf. Then it is a part of your library.
+
+![The wooden cart with the sign Wishlist and six books on its upper board.](cart.webp "The cart with a wishlist")
+
+A book on the cart has no status, no ratings, and no reads, because you don't have it yet. It can have a [private note](library-card.md#the-private-note).
+
+## The sign on the cart {objects: Standing sign on the cart}
+
+The sign says "Wishlist". A book that you have read can't go back to the cart, because its card would lose your words. When you try, the sign turns and tells you why. The book goes back to its shelf.
+
+![The sign on the cart says: This book has a line on its card. It stays in the library.](cart-refuses.webp "The cart refuses a book that has a line on its card")
+
+## The lamp {objects: Hanging lamp}
+
+Pull the cord to switch the lamp off, and the room is dim for the evening. Pull it again to switch the lamp on. The library then loads your books again, so use the lamp when you want to see a change from another device.
+
+![The same room at night, with the lamp off and blue moonlight on the shelves.](night.webp "The room with the lamp off")
+
+If the library doesn't answer, the lamp goes out by itself, and a note on the wall says why.
+
+| With | Pull the cord |
+|---|---|
+| Mouse or finger | Press the lamp or its cord. |
+| Keyboard | Go to "Lamp" with the Tab key, and press Enter. |
+
+## The note on the wall {objects: Note on a pin in the wall above the bookcase}
+
+When something goes wrong, a note hangs above the bookcase. It says what happened in plain words. Press the note to take it away.
+
+![A paper note on the wall: The library didn't confirm the change. Look at it before you try again.](note.webp "A note about a problem")
+
+"The library didn't confirm the change" means that the connection broke at a bad moment. The change can be saved or not. Pull the lamp cord two times, look, and try again if you need to.
+
+## The feather duster {objects: Feather duster on a hook}
+
+The duster tidies one shelf. It hangs on a hook between the bookcase and the cart. [Tidy up a shelf](shelves.md#tidy-up-a-shelf) has the steps.
+
+## The spare label holders {objects: Spare label holders on the wall}
+
+The empty holder with the words "New shelf" hangs low on the wall. Press it to make a [new shelf](shelves.md#make-a-new-shelf).
+
+![An empty brass label holder on a string, with the words New shelf.](new-shelf.webp "The holder for a new shelf")
+
+## The crate {objects: Wooden crate on the floor}
+
+The crate has the tag "Give away". It removes a book from your library.
+
+![A book in the air above a wooden crate with the tag Give away.](crate.webp "A book on its way into the crate")
+
+> [!WARNING]
+> The book goes with its card: the reads, the ratings, the reviews, and the private note. A few seconds later, nobody can bring them back. Give a book away only when you are sure.
+
+| With | Give a book away |
+|---|---|
+| Mouse | Drag the book into the crate. |
+| Finger | Hold the book a moment, and then drag it into the crate. |
+| Keyboard | Lift the book with Space, and press Delete. |
+
+The crate will change so that a book can wait in it. See [What comes next](../next.md).
+
+## The bell of the front desk {objects: Bell on the bookcase with the card "Front desk"}
+
+The bell stands on top of the bookcase. Ring it, and the front desk comes to you with your card and a drawer. Ring it again, press the room, or press Escape to send the desk away.
+
+![A brass bell on top of the bookcase, next to a card with the words Front desk.](desk-bell.webp "The bell that calls the front desk")
+
+## Your reader's card {objects: Reader's card in the slot of the front desk}
+
+Your card stands in the slot of the desk. You sign in with it, see [Your first visit](first-visit.md). Later, it has your account:
+
+![The reader's card with the name, the user name, the password, and an invite for one new reader.](reader-card.webp "The card of the administrator. It has the stamp Keeps the keys.")
+
+- Press **your name** or the **password** to write a new one. Then push the card into the slot.
+- Pull the card up out of the slot to sign out.
+- The administrator's card also has a line **Invite**. A press on it writes a code for one new reader.
+
+## The card for a new reader {objects: Blank card "New reader" behind the reader's card}
+
+When nobody is signed in, a blank card stands behind the reader's card. A new reader fills it in, see [Become a reader](first-visit.md#become-a-reader). It isn't there when the library takes no new readers.
+
+## The drawer of the desk {objects: Bell with a felt cap in the desk drawer; Brass slide in the desk drawer; Printed card in the desk drawer}
+
+Pull the drawer "Sounds & motion" open. It has three things:
+
+![The open drawer with a small bell, a red felt cap, a brass slide with three notches, and a printed card.](desk-drawer.webp "The drawer with the bell, the felt cap, and the slide")
+
+- **The bell with the felt cap.** Put the cap on the bell, and the room is silent.
+- **The brass slide.** It has three notches. "Calm" shows very little motion. "As this device" follows the setting of your computer. "Lively" shows all motion.
+- **The printed card.** It has the version of the app and a link to the list of changes. The link opens another website.
+
+The browser remembers the sounds and the motion for this device only.
+
+## The card catalog
+
+The eight small drawers at the foot of the bookcase are the card catalog. You use them to [add books](add-books.md). All drawers do the same for now.

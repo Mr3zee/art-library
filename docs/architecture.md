@@ -434,7 +434,7 @@ active administrator. The changes run one after the other, so two administrators
 
 - `NewPasswordLink.link` is `<GATEWAY_PUBLIC_URL>/password#code=<code>`. The code has 256 random bits. `library` stores only its hash, so
   no later answer can show the link again. The browser doesn't send the part after the `#` to a server.
-- It works one time in 24 hours. A new link replaces the open one. A change of the own password and "off" cancel it.
+- It works one time, in 1 hour after its creation. A new link replaces the open one. A change of the own password and "off" cancel it.
 - Its use sets the new password, ends all sessions, and leaves the letter for the user. It starts no session.
 - A link that is unknown, used, replaced, canceled, or expired gets the same answer after the same work. The same applies when its
   account is off or deleted, also when the deletion happens during the call.
@@ -526,15 +526,17 @@ All these routes need a session.
 |---|---|---|---|
 | `GET /library` | `If-None-Match` with the tag of an earlier answer, optional | `Library`, or 304 when it is still the same | |
 | `POST /library/items` | `AddItemRequest` | 201 `AddItemResponse` | 404 `EDITION_NOT_FOUND`, 404 `NOT_FOUND` (shelf), 409 `ALREADY_IN_LIBRARY` |
-| `PUT /library/items/{itemId}/place` | `MoveItemRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
-| `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND` |
+| `PUT /library/items/{itemId}/place` | `MoveItemRequest`. It also takes an item out of the crate. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_HAS_READS` |
+| `POST /library/crate/items` | `PutInCrateRequest`: the item, and all items that the client knows in the crate | `LibraryChange` | 404 `NOT_FOUND`, 409 `CRATE_CHANGED`, 429 `CRATE_FULL` |
+| `POST /library/crate/empty` | `EmptyCrateRequest`: at least one item of the crate. It is deleted for good. | `LibraryChange` | 409 `CRATE_CHANGED` |
+| `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
-| `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND` |
+| `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `PUT /library/items/{itemId}/opinion` | `OpinionRequest`: the rating and the review of a book without a finished read (P-086). A request without a value deletes the opinion. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
-| `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text deletes the notes. | `LibraryChange` | 404 `NOT_FOUND` |
+| `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text deletes the notes. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
-| `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND` |
-| `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND` |
+| `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
+| `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `POST /library/shelves` | `CreateShelfRequest` | 201 `CreateShelfResponse` | |
 | `PUT /library/shelves/{shelfId}/name` | `RenameShelfRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/shelves/{shelfId}/index` | `MoveShelfRequest` | `LibraryChange` | 404 `NOT_FOUND` |
@@ -608,7 +610,7 @@ All these routes need a session. The types are in `api.friends`. [Friends and fe
 | `GET /library/sharing` | | `SharingSettings` | |
 | `PUT /library/sharing` | `SharingSwitches` | `SharingSettings` | |
 | `DELETE /library/sharing/letter` | | `SharingSettings` | |
-| `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND` |
+| `PUT /library/items/{itemId}/hidden` | `SetHiddenRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 
 - Each change of the friends returns the complete new `Friends`, so a client needs no rule to apply a change.
 - **P-046:** `POST /friends/requests` returns no error for an unknown user, an instance that doesn't answer, a block by the
@@ -738,6 +740,9 @@ for shelves:
 | Move from the cart to a shelf | Unread |
 | Move from a shelf to the cart | None. Rejected when the item has a read or an opinion (T-041, T-103). |
 | Move between shelves or inside a list | No change |
+| Put an item into the crate | No change. An item from the cart still has none. |
+| Move from the crate to a shelf | No change. An item without a status gets unread. |
+| Move from the crate to the cart | None. Rejected as from a shelf. |
 | Add a read when the status is unread or reading | Read |
 | Add a read when the status is another one | No change |
 | Change or delete a read | No change |
@@ -745,6 +750,42 @@ for shelves:
 | Delete a custom status | The built-in status that the user selects |
 
 The format stays in all these actions.
+
+### The crate
+
+An item has one of three places: a shelf, the cart, or the crate (P-116). A book in the crate waits there without a time limit. It is out of the
+library at once, but it keeps its status, reads, opinion, format, private notes, and the mark "hidden".
+
+| | A book in the crate |
+|---|---|
+| `Library.items`, `shelves`, `cart` | They don't have it. So each count, search, and layout ignores it. |
+| `Library.crate` | It has the complete book for the owner, the oldest one first, and its old place in `from`. `Library.editions` has its edition. |
+| A friend, another instance | As a deleted book, see [Hidden data](federation.md#hidden-data) |
+| The same edition again | 409 `ALREADY_IN_LIBRARY`. The card catalog and a copy of a friend's book say that the book is in the crate. |
+| A change of the book, its opinion, or its reads | 409 `ITEM_NOT_IN_LIBRARY`. Only a move, or emptying the crate, accepts it. |
+| The deletion of a custom status | It gets the replacement, as the other books. |
+
+**The old place.** `CratedBook.from` is a target for `PUT …/place`. The rules for a book whose old place changed:
+
+| The old place | `from` | The move puts the book |
+|---|---|---|
+| The shelf or the cart is as before | The place with the old index | To the same position |
+| Another book is at the position now | The same | To the position. The other books move by one. |
+| The list has fewer books now | The same | To the end |
+| The shelf is deleted, and its books went to another shelf | The other shelf, with an index after the end | To the end of this shelf |
+| The shelf was empty when the user deleted it | Absent | The user selects a shelf. The client has no default. |
+
+**The two checks of a client.** `PutInCrate` has the items that the client knows in the crate, and `EmptyCrate` has the items that the user saw. When the
+crate has other ones, the answer is `CRATE_CHANGED`, and nothing changes. So no book falls that the user didn't see, and two devices together can't
+fill the crate above its space. An item that comes into the crate during `EmptyCrate` stays.
+
+**The space.** Only the client knows the sizes of the books, from their editions. `CrateShape` in `shared/client` has the inner width, and `arrange`
+computes the place of each book. The server has only a limit against a wrong client, `CRATE_MAX_BOOKS`.
+
+**Emptying the crate** deletes the items with their reads, opinions, and private notes. The editions, also the ones by hand with their covers, stay in
+`catalog` (P-128).
+
+`DELETE /library/items/{itemId}` still deletes a book at once. The room uses it until it has the new crate, see [Ways back](ways-back.md#6-build-steps).
 
 ### Changes
 
@@ -871,6 +912,7 @@ Rules for the modules:
 | `BookcaseViewModel` | Bookcase, cart, feather duster | The layout, the book in the hand, tidy-up |
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
+| `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. The room doesn't use it yet. |
 | `UndoViewModel` | Slip of paper after a removal | The last removal or replaced text, and the removal of a book |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
@@ -881,13 +923,16 @@ Rules for the modules:
 | `SharingViewModel` | Card "What friends see" | The four switches, and the number of hidden books |
 | `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
-| `ReadOnlyBookViewModel` | Open book of a friend | The book |
+| `ReadOnlyBookViewModel` | Open book of a friend, or of the own crate | The book |
 | `CopyViewModel` | Copies of a friend's books | The copies that run, the last result, and the way back |
 
 - `SessionStore` owns the stores and the drafts of one client. The view models use its `api`, so
   a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
   the library or creates an object first checks that the cookie still has the same account.
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
+- `CrateViewModel` deletes books only after two calls of the room: `openFloor`, then `empty` or `dropOne`. The second one sends exactly the books of the
+  first one. When the crate changes between them, the floor closes. The books stay in the state until the server answers, so no book falls that the
+  server still has.
 - `UndoStore` shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
   rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
   because the positions in that change don't count the removed object. A new text that replaces an older one is different: the server gets it at
@@ -964,18 +1009,21 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `reserved_user_name` | The hashes of the user names of deleted accounts |
 | `shelf` | Account, name, position in the bookcase |
 | `custom_status` | Account, name, color, order of creation |
-| `item` | Account, catalog edition ID, shelf, position, built-in or custom status, format, time of creation, hidden from friends, rating and review of the opinion |
+| `item` | Account, catalog edition ID, shelf, position, in the crate or not with the old shelf and the old position, built-in or custom status, format, time of creation, hidden from friends, rating and review of the opinion |
 | `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 | `private_notes` | Item, text. The row goes away with its item. |
 
-- An item without a shelf is on the cart. The position is the place on the shelf or on the cart (T-063).
+- An item without a shelf is on the cart (T-063), or in the crate when `crated` is true. The position is the place in its list.
+- An item in the crate has its old position, and its old shelf until somebody deletes the shelf. An item from a shelf has a status, and an item from the
+  cart has none. So an item with a status and without an old shelf lost its shelf.
+- Each query for a friend, for a count, or for a list must have a condition on `crated`. Without it, an item in the crate looks like an item on the cart.
 - An item on a shelf has one status, built-in or custom. An item on the cart has no status and no opinion.
 - An item on a shelf or on the cart can have private notes. Only the calls of the owner read `private_notes`. The filter for friends doesn't use
   this table, and a change of the notes doesn't change the version of a visit. See
   [What a friend can read](federation.md#what-a-friend-can-read).
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
-  the library, of the switches, and of the display name, but not with a change of the private notes. For the filter, see [Hidden data](federation.md#hidden-data).
+  the library, of the switches, and of the display name, but not with a change of the private notes or when the user empties the crate. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,
   100 own statuses, and 1,000 reads for one item. Above a limit, `GetSharedOutline` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
 - The tables have no column for the art form. It comes with the second art form.
@@ -1146,6 +1194,9 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
+- A cover picture that arrives late changes no book on its shelf (P-119). Behind the shutter, each picture goes onto its
+  book. Later, a book that the reader saw without its picture gets it when the reader takes it, or when the room opens
+  again. The pictures go into their texture while the room is at rest, without a new frame.
 - `quality.ts` has six levels of the quality:
 
   | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
@@ -1373,8 +1424,9 @@ The stand-in for this computer runs in Chromium on a fast one:
 To measure all motions, run this on a quiet computer:
 
 ```sh
-tools/heavy-run.sh --measure -- node web/scale/frames.ts --slow 4
-tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
+cd web
+pnpm frames --slow 4
+pnpm frames --graphics 10
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:

@@ -26,6 +26,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
     suspend fun act(): String {
         val library = calls.get()
         val items = library.itemsInOrder()
+        val crated = library.crate.items
         if (items.isEmpty()) return add(library)
         val index = items.indices.random(random)
         val item = items[index]
@@ -37,7 +38,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
         val statuses = library.customStatuses.statuses
         val statusIndex = statuses.indices.randomOrNull(random)
         val status = statusIndex?.let { statuses[it].id }
-        return when (val action = random.nextInt(24)) {
+        return when (val action = random.nextInt(28)) {
             in 0..2 -> add(library)
             in 3..5 -> {
                 val place = if (item.reads.isEmpty() && !item.presence.hasOpinion) randomPlace(library) else shelfIndex
@@ -113,6 +114,24 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 val text = listOf(null, PRIVATE_NOTES, "$PRIVATE_NOTES 2").random(random)
                 calls.setPrivateNotes(item.id, text)
                 done("private notes", index, text)
+            }
+            24 -> {
+                calls.putInCrate(item.id, crated.map { it.item.id })
+                done("crate", index)
+            }
+            25, 26 -> {
+                val back = crated.indices.randomOrNull(random)
+                back?.let {
+                    val book = crated[it]
+                    if (book.presence.hasFrom) calls.moveItem(book.item.id, book.from.place, book.from.index)
+                    else calls.moveItem(book.item.id, shelf(shelf.id), 0)
+                }
+                done("take back", back)
+            }
+            27 -> {
+                val fallen = crated.indices.filter { random.nextBoolean() }
+                if (fallen.isNotEmpty()) calls.emptyCrate(fallen.map { crated[it].item.id })
+                done("empty", fallen)
             }
             else -> error("$action")
         }

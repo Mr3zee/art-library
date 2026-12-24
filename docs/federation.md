@@ -466,6 +466,8 @@ hide this, and that is out of scope.
 A friend never gets these data: hidden books and their number, the time when a book was added, the revision of the
 library, account IDs, sessions, the account that made a manual edition, and other friends.
 
+A book in the crate is out of the library. A friend gets the same answers as for a deleted book, and nothing says that the crate exists.
+
 A friend also never gets the private notes of an item (P-075), and no switch shows them:
 
 - No message for friends or for other instances has a field for them. `PrivateNotesContractTest` checks each message.
@@ -1284,7 +1286,8 @@ The rules P-042, P-043, and P-044 apply before the data leaves the instance of t
 `library` service of the owner:
 
 1. `library` reads the library of the owner in one transaction.
-2. It removes the hidden items from the shelves, the cart, and the list of items.
+2. It removes the hidden items from the shelves, the cart, and the list of items. An item in the crate isn't in one of these lists, and it goes away
+   with the same condition (`itemsForFriends` in `library`). This is the only place of the rule.
 3. It removes the ratings, the dates, the reviews, and the cart when their switch is off. The switches for the ratings and the reviews
    also apply to the opinions. An opinion without a value that is left goes away.
 4. It keeps only the custom statuses that a visible item has.
@@ -1310,14 +1313,26 @@ owner has isn't in the answer.
 | Order of the items in the batches | The order of the visible lists, not the order in the database |
 | Time when an item was added | Not in the answer |
 
+**A book in the crate** (P-116) is hidden data for each friend and each instance, also when it isn't marked as hidden:
+
+| A friend | Answer |
+|---|---|
+| Visits the room | The book isn't there: no gap, no number, and no custom status that only this book has |
+| Has a visit open when the owner puts the book into the crate | The next page ends the visit, as for each visible change. The app starts it again, and the book is gone. |
+| Asks for its cover, or copies it | `NOT_FOUND` with the same text and the same query as for a hidden, a deleted, and an unknown book (P-046). A copy that runs goes on without the cover. |
+| Visits when the owner takes the book back | The same bytes as before the crate |
+| Visits before and after the owner empties the crate | No difference at all: no byte, version, size, or comparison |
+
+`SharedLibraryPropertyTest`, `CrateTest`, `VisitApiSuite`, `CratePrivacyTest`, and `TwoInstancesTest` check these rules.
+
 What stays visible:
 
-- A friend who saw a book before the owner hid it can notice that it is gone.
+- A friend who saw a book before the owner hid it or put it into the crate can notice that it is gone.
 - With the dates off, the order of the reads and their number stay visible.
 - With the dates, the ratings, or the reviews off, a hidden value looks the same as a missing one.
 
 `library` has a counter for each account. It increases with each change of the library, of the switches, and of the display
-name, also when a friend can't see the change. The private notes are the only exception: see below. `federation` reads the state of the friendship and this counter
+name, also when a friend can't see the change. A change of the private notes and emptying the crate are the only exceptions: see below. `federation` reads the state of the friendship and this counter
 (`GetSharingCounter`) before a page leaves and before its signature. After a change of the counter, it filters the library again and compares the
 `version` of the visible data:
 
@@ -1334,6 +1349,9 @@ visit would also continue after the owner removed a book or deleted a read.
 A change of the private notes doesn't increase the counter (T-104). No friend can ever see a private note, so the counter has no use for it. A new
 value costs a comparison, and a friend can notice the comparisons by their limit and their time. So the owner saves, changes, or deletes a note
 without any effect that a friend can find: no other byte, version, size, limit, or comparison.
+
+Emptying the crate doesn't increase the counter for the same reason. The books left the view of the friends when they went into the crate, and that step
+increased the counter. With a second increase, a friend could learn at which time the owner deleted something for good.
 
 These tests are a condition for the release:
 
@@ -1418,6 +1436,7 @@ Failures:
 | Case | Result |
 |---|---|
 | The visitor has the edition already | Nothing changes. The cart sign shows "You have this book". |
+| The visitor has the edition in the own crate | Nothing changes. The sign shows "You have this book. It is in the crate." |
 | The visitor has a manual edition with the same title, authors, and ISBN | The same. The app compares before it creates one, so a second copy doesn't make a second book. |
 | The public source isn't available | Nothing changes, and the sign shows "Try again later". The app doesn't make a manual copy, because the real edition would be a second book later. |
 | The friend shows a cover, and the copy of the cover fails | The copy has no cover, and `CopyResult.Added.isCoverMissing` is true. The book gets a generated look, and the visitor can upload a cover. |

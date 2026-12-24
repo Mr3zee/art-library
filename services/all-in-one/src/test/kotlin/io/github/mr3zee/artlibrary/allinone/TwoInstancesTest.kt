@@ -94,7 +94,7 @@ class TwoInstancesTest {
 
     /** Both instances write their telemetry into one recorder. */
     @Test
-    fun privateNotesNeverLeaveTheInstance() = TelemetryRecorder("all-in-one").use { recorder ->
+    fun privateNotesAndTheCrateNeverLeaveTheInstance() = TelemetryRecorder("all-in-one").use { recorder ->
         test(recorder.telemetry) { own, other, ann, kim ->
             val library = PrivateLibrary(kim).also { it.fill() }
             val friend = ann.friends.getFriends().friends.single().id
@@ -114,8 +114,14 @@ class TwoInstancesTest {
             assertNull(ann.library.getLibrary().items.single().privateNotes)
             assertFalse(own.storedData().values.flatten().any { PRIVATE_MARKER in it })
             assertEquals(library.items.size, other.storedData().values.flatten().count { PRIVATE_MARKER in it })
+
+            RawBrowser(own).use { browser ->
+                browser.signIn("ann")
+                browser.checkCrate(kim, friend, library)
+            }
+            assertFalse(own.storedData().values.flatten().any { CRATE_MARKER in it })
         }
-        assertEquals("", recorder.leaks(mapOf("private notes" to PRIVATE_MARKER)).joinToString("\n"))
+        assertEquals("", recorder.leaks(mapOf("private notes" to PRIVATE_MARKER, "review" to CRATE_MARKER)).joinToString("\n"))
         assertContains(recorder.exported("traces"), "SetPrivateNotes")
         assertContains(recorder.exported("traces"), "ReadSharedLibrary")
     }
