@@ -5,6 +5,8 @@ import { planSpine } from './paintSpine.ts'
 const PART_MS = 4
 /** The pause after each part without `requestIdleCallback`, as in Safari. */
 const PAUSE_MS = 30
+/** On a computer that is always busy, a part comes after this time also without a pause. Otherwise the next travel would find boards without texts. */
+const LONGEST_WAIT_MS = 200
 
 /**
  * Draws the texts next to the view, and finds the lines of the spines on the next boards, while the room is at rest and the browser has nothing else to do. A spine needs up to
@@ -41,7 +43,7 @@ export class LinesAhead {
 
   private wait(): () => void {
     if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback(() => { this.work() })
+      const id = requestIdleCallback(() => { this.work() }, { timeout: LONGEST_WAIT_MS })
       return () => { cancelIdleCallback(id) }
     }
     const id = setTimeout(() => { this.work() }, PAUSE_MS)
