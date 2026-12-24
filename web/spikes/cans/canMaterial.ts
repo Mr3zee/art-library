@@ -102,6 +102,7 @@ function addCan<T extends MeshPhysicalMaterial>(material: T, isCan: boolean): T 
     if (!isOwn) return
     // The compiler removes all other branches.
     for (const stage of ['vertexShader', 'fragmentShader'] as const) swap(stage, 'uniform int uKind;', `const int uKind = ${String(CAN)};`)
+    swap('fragmentShader', 'material.sheenColor *= 1.0 - letter;', '')
     Object.assign(shader, { sheen: false })
   }
   material.customProgramCacheKey = () => (isOwn ? 'can' : 'book')

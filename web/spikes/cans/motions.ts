@@ -16,6 +16,7 @@ for (const variant of variants) {
   pages.push(page)
 }
 const start = load()
+const turns = new Map<string, { card: number; frame: number }[]>()
 const all = new Map<string, { frames: FrameRecord[]; graphics: number[]; load: string }>()
 for (let round = 0; round < Number(rounds); round++) {
   for (const motion of MOTIONS.filter(({ name }) => WANTED.includes(name))) {
@@ -23,10 +24,13 @@ for (let round = 0; round < Number(rounds); round++) {
       const page = pages[index]
       if (!page) continue
       await page.bringToFront()
-      await motion.prepare?.(page)
+      // Its usual preparation closes the note, which isn't open here, so it would close the book.
+      if (motion.name !== 'book back') await motion.prepare?.(page)
       const { frames, graphics } = await record(page, () => motion.start(page), rest)
       const key = `${motion.name} | ${variant}`
       const known = all.get(key)
+      const times = frames.flatMap(({ interval }) => interval ?? [])
+      turns.set(key, [...(turns.get(key) ?? []), { card: percentile(graphics, 0.5), frame: times.reduce((sum, time) => sum + time, 0) / Math.max(1, times.length) }])
       all.set(key, { frames: [...(known?.frames ?? []), ...frames], graphics: [...(known?.graphics ?? []), ...graphics], load: load() })
     }
   }
@@ -43,5 +47,11 @@ for (const [key, { frames, graphics, load }] of all) {
     ...(['drawCalls', 'triangles'] as const).map((name) => Math.max(...frames.map((frame) => frame[name]))), ...(['textureBytes', 'bufferBytes'] as const).map((name) => (Math.max(...frames.map((frame) => frame[name])) / 1024).toFixed(0)),
     frames.reduce((sum, { programs }) => sum + programs, 0), load]
   console.log(`${key} | ${cells.join(' | ')}`)
+}
+console.log('motion | variant | card median for each turn | mean frame for each turn | times the first variant: card | frame')
+for (const [key, own] of turns) {
+  const base = turns.get(`${key.split(' | ')[0] ?? ''} | ${variants[0] ?? ''}`) ?? []
+  const cell = (kind: 'card' | 'frame') => { const ratios = own.map((turn, index) => turn[kind] / (base[index]?.[kind] ?? 1)); return ratios.map((each) => each.toFixed(2)).join(' ') + (Math.max(...ratios) / Math.min(...ratios) > 1.15 ? ' DROPPED' : '') }
+  console.log(`${key} | ${own.map(({ card }) => card.toFixed(1)).join(' ')} | ${own.map(({ frame }) => frame.toFixed(1)).join(' ')} | ${cell('card')} | ${cell('frame')}`)
 }
 await browser.close()

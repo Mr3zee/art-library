@@ -1,4 +1,4 @@
-// How many pixels differ from a can with 360 sides. Usage: node spikes/cans/facets.ts 1150x650@2 VARIANT...
+// How many pixels differ from a can with 360 sides, or from the variant REFERENCE. Usage: [REFERENCE=cans] node spikes/cans/facets.ts 1150x650@2 VARIANT...
 import { launch } from '../../scale/silent.ts'
 import { openVariant, refuseInQuietWindow } from './pages.ts'
 
@@ -22,10 +22,10 @@ const pictureOf = async (variant: string) => {
   await page.context().close()
   return Buffer.from(text, 'base64')
 }
-console.log(`${size}: values from 0 to 255 that differ from the reference with the same options and 360 sides`)
+console.log(`${size}: values from 0 to 255 that differ from ${process.env['REFERENCE'] ?? 'the same options with 360 sides'}`)
 const references = new Map<string, Buffer>()
 for (const variant of variants) {
-  const name = `${variant.replace(/&(front|back)=\d+/g, '')}&front=180&back=180`
+  const name = process.env['REFERENCE'] ?? `${variant.replace(/&(front|back)=\d+/g, '')}&front=180&back=180`
   const whole = references.get(name) ?? await pictureOf(name)
   references.set(name, whole)
   const picture = await pictureOf(variant)

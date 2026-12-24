@@ -37,11 +37,18 @@ for (let round = 0; round < Number(rounds); round++) {
     all[index]?.shadows.push(time?.[1] ?? 0)
   }
 }
+/** Two turns, each with a half of the rounds. A comparison counts only when both agree. */
+const medianOf = (values: number[]) => values.toSorted((a, b) => a - b)[values.length >> 1] ?? 0
+const ratioOf = (index: number, kind: 'plain' | 'shadows') => {
+  const half = Number(rounds) >> 1
+  const [first, second] = [[0, half], [half, Number(rounds)]].map(([from, to]) => medianOf(all[index]?.[kind].slice(from, to) ?? []) / medianOf(all[0]?.[kind].slice(from, to) ?? [])) as [number, number]
+  return `${first.toFixed(2)} ${second.toFixed(2)}${Math.abs(first / second - 1) > 0.15 ? ' DROPPED' : ''}`
+}
 console.log(`${size}, graphics copies ${copies}, ${rounds} rounds, ${start} to ${load()}`)
-console.log(['variant', 'least', 'median', 'least with shadows', 'median with shadows', 'draws', 'triangles', 'programs', 'textures', 'text MB'].join(' | '))
+console.log(['variant', 'least', 'median', 'least with shadows', 'median with shadows', `times ${variants[0] ?? ''}, turn 1 and 2`, 'the same with shadows', 'draws', 'triangles', 'programs', 'textures', 'text MB'].join(' | '))
 for (const [index, variant] of variants.entries()) {
   const cell = (values: number[]) => { const sorted = values.toSorted((a, b) => a - b); return `${(sorted[0] ?? 0).toFixed(2)} | ${(sorted[sorted.length >> 1] ?? 0).toFixed(2)}` }
   const stats = await pages[index]?.evaluate(() => ({ ...window.room.stats, programs: window.room.engine.renderer.info.programs?.length ?? 0 }))
-  console.log(`${variant} | ${cell(all[index]?.plain ?? [])} | ${cell(all[index]?.shadows ?? [])} | ${[stats?.drawCalls, stats?.triangles, stats?.programs, stats?.textures, ((stats?.textBytes ?? 0) / 1e6).toFixed(1)].join(' | ')}`)
+  console.log(`${variant} | ${cell(all[index]?.plain ?? [])} | ${cell(all[index]?.shadows ?? [])} | ${ratioOf(index, 'plain')} | ${ratioOf(index, 'shadows')} | ${[stats?.drawCalls, stats?.triangles, stats?.programs, stats?.textures, ((stats?.textBytes ?? 0) / 1e6).toFixed(1)].join(' | ')}`)
 }
 await browser.close()
