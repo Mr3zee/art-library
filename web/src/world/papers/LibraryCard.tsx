@@ -12,6 +12,7 @@ import { firstLines, nextLines, type Line } from './lines.ts'
 import type { RatingStamp } from './RatingStamp.ts'
 import { useKept } from './useKept.ts'
 import { buttonOf, useFollow } from './useFollow.ts'
+import { useVisibleLine } from './useVisibleLine.ts'
 import { moreWords, useWholeLines } from './useWholeLines.ts'
 import { linesOfCard, OPINION, type Writing } from './writing.ts'
 
@@ -53,33 +54,8 @@ export function LibraryCard({ book, view, model, stamp, crossed }: LibraryCardPr
   /** The line of the form. A crossed-out line has another ID, but it is the same line. */
   const openLine = lines.find(({ read, state }) => read.id === openKey && state !== 'leaving')?.key
   const lastLine = useRef(openLine)
-  // The card comes out of its pocket until the form is visible. It stops on a whole line, also after the form closes. The
-  // sizes change while the user writes, while a line opens, and with the window.
-  useLayoutEffect(() => {
-    const { current } = list
-    if (!current) return
-    const watched = openKey === null ? current.querySelector('.crossed[data-open="true"]') : current.querySelector('.entry')
-    const show = () => {
-      const line = parseFloat(getComputedStyle(current).lineHeight)
-      if (!watched) {
-        current.scrollTop = Math.round(current.scrollTop / line) * line
-        return
-      }
-      const top = current.getBoundingClientRect().top - current.scrollTop
-      const { top: start, bottom: end } = watched.getBoundingClientRect()
-      const least = end - top - current.clientHeight
-      const most = start - top
-      const wanted = Math.min(most, Math.max(least, current.scrollTop))
-      current.scrollTop = Math.max(0, Math.ceil(wanted / line - 0.02) * line)
-    }
-    show()
-    const observer = new ResizeObserver(show)
-    observer.observe(current)
-    if (watched) observer.observe(watched)
-    return () => {
-      observer.disconnect()
-    }
-  }, [openKey, lines.length, crossed.openKey])
+  // The card comes out of its pocket until the form or the open line is visible.
+  useVisibleLine(list, openKey === null ? '.crossed[data-open="true"]' : '.entry', `${openKey ?? ''} ${crossed.openKey ?? ''} ${String(lines.length)}`)
   useEffect(() => {
     const before = lastKey.current
     const line = lastLine.current
@@ -208,7 +184,7 @@ export function LibraryCard({ book, view, model, stamp, crossed }: LibraryCardPr
           )}
           {lines.map((line) =>
             line.read.isCrossed ? (
-              <CrossedLine key={line.key} {...crossed.props(line, model, lines, follow)} isHidden={hidden.has(line.key)} onCrossed={() => { settle(line.key) }} onGone={() => { remove(line.key) }} />
+              <CrossedLine key={line.key} {...crossed.props(line, model, lines, follow)} isHidden={hidden.has(line.key)} onCrossed={() => { settle(line.key) }} onGone={() => { remove(line.key); crossed.onGone(line.key) }} />
             ) : line.state !== 'leaving' && openKey === line.read.id ? (
               <li key={line.key} data-key={line.key} data-read={line.read.id}>
                 {form}

@@ -17,6 +17,8 @@ const TURN = 0.3
 const LEAN = 0.2
 /** The hand lifts the rubber so far on its way. */
 const LIFT_MM = 15
+/** Below the window, the rubber is in front of the floor. */
+const AWAY_HEIGHT = 150
 /** The rubber goes back and forth while it goes along a row. */
 const SHAKE = { times: 5, wide: 3.2, high: 0.9 }
 const CRUMBS = 26
@@ -160,7 +162,7 @@ export class RubberTool {
 
   /** The place below the window, under the text. */
   private away(): Pose {
-    return { x: this.homeX, y: window.innerHeight + 120, height: 45, lean: 0 }
+    return { x: this.homeX, y: window.innerHeight + 100, height: AWAY_HEIGHT, lean: 0 }
   }
 
   private start(phase: RubberTool['phase']) {

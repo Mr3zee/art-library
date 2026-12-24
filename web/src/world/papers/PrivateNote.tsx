@@ -13,6 +13,7 @@ import { GrowingText } from './EntryForm.tsx'
 import { firstLines, nextLines } from './lines.ts'
 import { useFollow } from './useFollow.ts'
 import { useKept } from './useKept.ts'
+import { useVisibleLine } from './useVisibleLine.ts'
 import { moreWords, useWholeLines } from './useWholeLines.ts'
 import { linesOfNote } from './writing.ts'
 
@@ -226,10 +227,7 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
     const from = `translateY(${String(current.getBoundingClientRect().top - line.getBoundingClientRect().top)}px)`
     line.animate([{ transform: from }, { transform: from, offset: 0.5 }, { transform: 'none' }], { duration: tokens['motion.strike'] * 1.6, easing: 'ease-in-out' })
   }, [crossing])
-  // The open line of the note is visible: the rows go down to it.
-  useEffect(() => {
-    rows.current?.querySelector('.crossed[data-open="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [crossed.openKey])
+  useVisibleLine(rows, '.crossed[data-open="true"]', `${crossed.openKey ?? ''} ${String(crossedNotes.length)}`)
   const { problem, remaining } = draft
   return (
     <div
@@ -267,6 +265,7 @@ function NoteSheet({ draft, isOpen, style, view, model, crossed, onPutBack, onRe
                   }}
                   onGone={() => {
                     setNotes((all) => all.filter(({ key }) => key !== line.key))
+                    crossed.onGone(line.key)
                   }}
                 />
               ))}

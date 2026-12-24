@@ -142,7 +142,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHid
             <button
               type="button"
               className="paper-word"
-              data-quiet={isArmed ? '' : undefined}
+              data-quiet={isArmed}
               aria-label={isArmed ? 'Leave it. The line stays, crossed out.' : 'Write it again'}
               onClick={(event) => {
                 if (isRepeated(event)) return
@@ -158,7 +158,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen, isArmed, isHid
             <button
               type="button"
               className="paper-word"
-              data-quiet={isArmed ? undefined : ''}
+              data-quiet={!isArmed}
               aria-label={isArmed ? 'Rub all of it out. It is gone for good then.' : 'Rub it out. This asks a second time.'}
               onKeyDown={(event) => {
                 if (event.repeat) event.preventDefault()

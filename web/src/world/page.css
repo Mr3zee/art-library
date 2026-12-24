@@ -212,7 +212,7 @@
   animation: line-comes var(--motion-write) ease-out;
 }
 
-.page-card li[data-state='leaving'] {
+.page-card li:not(.crossed)[data-state='leaving'] {
   animation: line-goes var(--motion-strike) ease-in-out forwards;
 }
 
@@ -262,7 +262,7 @@
   white-space: pre-line;
 }
 
-.page-card li[data-state='leaving'] .page-line::after {
+.page-card li:not(.crossed)[data-state='leaving'] .page-line::after {
   content: '';
   position: absolute;
   inset: 0;
@@ -401,7 +401,10 @@
   }
 }
 
-.crossed-actions {
+.entry-actions.crossed-actions {
+  gap: calc(var(--mm) * 2);
+  font-size: max(min(calc(var(--size-page-type) * 0.92), 5.4cqi), var(--least));
+  white-space: nowrap;
   justify-content: space-between;
   animation: appear var(--motion-write) backwards;
 }
