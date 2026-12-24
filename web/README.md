@@ -107,12 +107,16 @@ too few are free, it waits. The runs start in the order of their requests, with 
   free slots are kept for it. So a large run waits at most 10 minutes longer because of the smaller ones, plus the time until enough runs end.
 - The run that has the lock of `tools/heavy-run.sh` goes first, and nothing passes it. It blocks all other heavy runs while it waits. The lock always
   comes before the slots, because two runs with different orders can block each other for ever.
+- During a quiet window for a measurement, only the run with the lock gets slots. All other runs keep their places.
 - The runs in the main checkout go next. The tool sees the main checkout by its `.git`, which is a file in each other worktree.
 
 More facts:
 
 - The state is a SQLite file next to the lock of `tools/heavy-run.sh`, in the temporary directory of the user. Each entry has the process ID and the start
   time of its run. Each later request removes the entries whose process is gone, so a crash or a kill gives the slots back.
+- The same file has the queue of the heavy runs and the quiet window, see `tools/heavy-run.sh --help` and `tools/slots.sh --help`. The lock itself is a
+  lock of the operating system. Only the first run in the queue asks for it. During a quiet window, a small process, the guard, has the lock and an
+  entry for all slots, so scripts of an older version wait too. When the guard dies, the window ends.
 - `pnpm test:quick` asks for 6 slots, or for `SCALE_WORKERS`, and starts with a half of them. `pnpm test:repeat` asks for one, or for `--workers`.
 - Each test task of Gradle asks for its own slots when it starts: up to a quarter of the processors. A task whose result comes from the build cache
   asks for none. `build-logic/src/main/kotlin/TestSlots.kt` does this.
