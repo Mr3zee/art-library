@@ -49,7 +49,7 @@ interface CrateOptions {
   engine: Engine | null
   view: CrateView
   model: CrateViewModel
-  /** The user does something else, so the floor closes. */
+  /** The user does something else, so the floor closes and the raised book goes down. */
   isElsewhere: boolean
   announce: (text: string) => void
   focusItem: (name: string) => void
@@ -63,7 +63,10 @@ export function useCrate({ engine, view, model, isElsewhere, announce, focusItem
   const { floor, floorItemIds, isFull, lastFall, notice } = view
   const books: readonly CrateBookView[] = view.books
   const isThere = (itemId: string | null) => books.some(({ book }) => book.itemId === itemId)
-  if (raised !== null && (isElsewhere || !isThere(raised))) setRaised(null)
+  const [wasElsewhere, setWasElsewhere] = useState(isElsewhere)
+  if (isElsewhere !== wasElsewhere) setWasElsewhere(isElsewhere)
+  // A press during the last motion of another thing counts, so the book comes up after that motion.
+  if (raised !== null && ((isElsewhere && !wasElsewhere) || !isThere(raised))) setRaised(null)
   const raisedId = isThere(raised) && !isElsewhere ? raised : null
   const isFinal = floor === 'FALLING'
   const gap: CrateGap | null = floor === 'CLOSED' ? null : { itemIds: floorItemIds, isAll: raisedId === null || !floorItemIds.includes(raisedId), isFinal }
