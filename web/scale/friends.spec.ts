@@ -899,7 +899,11 @@ for (const [width, height] of [[1150, 650], [820, 600], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await page.addInitScript(() => { Object.defineProperty(navigator, 'clipboard', { value: undefined }) })
     await openHome(page, 'language=test')
-    await openBook(page)
+    // On a phone, the rack is in the second bay, so the keyboard goes there.
+    await page.locator('[data-object="address-book"]').focus()
+    await page.keyboard.press('Enter')
+    await page.waitForFunction(() => window.room.addressBook.isStill)
+    await rest(page)
     const look = async (name: string) => {
       const crowded = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.book-side:not([inert]) :is(p, h2, span, button:not(.book-card)), .friend-card:not([inert]) :is(p, button, span, input)')].flatMap((element) => {
         const paper = element.closest<HTMLElement>('.pocket, .friend-card, .book-side')
