@@ -147,11 +147,11 @@ class SharingViewModelTest {
             assertEquals(false, open.state.value.book?.isHidden)
             open.setHidden(true)
             assertEquals(true, open.state.value.book?.isHidden)
-            assertEquals(1, sharing.state.value.hiddenBooks)
+            assertEquals(listOf(id), sharing.state.value.hiddenBooks.map { it.itemId })
             assertTrue(room.server.library.getLibrary().items.single { it.id == id }.hidden)
             open.setHidden(true)
             open.setHidden(false)
-            assertEquals(0, sharing.state.value.hiddenBooks)
+            assertEquals(emptyList(), sharing.state.value.hiddenBooks)
         }
         assertEquals(4, room.api.count("setHidden"))
         // The book shows it before the answer, and after a failure it is as before.
@@ -165,5 +165,26 @@ class SharingViewModelTest {
         open.setHidden(true)
         assertEquals(false, open.state.value.book?.isHidden)
         advanceTimeBy(1.seconds)
+    }
+
+    /** The list on the card of the address book shows a book again without opening it. */
+    @Test
+    fun theListOfHiddenBooksShowsABookAgain() = runTest {
+        val room = FriendsRoom(this)
+        val model = room.sharing()
+        val library = room.server.library.getLibrary()
+        val item = library.items.first()
+        model.setHidden(item.id, true)
+        val title = library.editions.single { it.id == item.editionId }.title
+        assertEquals(listOf(item.id to title), model.state.value.hiddenBooks.map { it.itemId to it.title })
+        // A book that looks shown while the server still hides it is wrong, and so is the other way.
+        room.api.reject("setHidden", apiError(503, ApiErrorCode.SERVICE_UNAVAILABLE))
+        model.setHidden(item.id, false)
+        assertEquals(1, model.state.value.hiddenBooks.size)
+        assertNotNull(model.state.value.problem)
+        model.setHidden(item.id, false)
+        assertEquals(emptyList(), model.state.value.hiddenBooks)
+        assertEquals(null, model.state.value.problem)
+        assertFalse(room.server.library.getLibrary().items.single { it.id == item.id }.hidden)
     }
 }

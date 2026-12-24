@@ -1,380 +1,391 @@
-# Films, series, and video games: the look and the rooms, round two
+# Films, series, and video games: the look and the rooms, final round
 
-Status: proposal. Nothing in this document is built. It applies the decisions P-132 to P-137. Sections 1 to 4 are for the stakeholder, and sections 5 to 7 are for the
-builders. The data model is in `docs/media-model.md`, and the outside services are in `docs/media-services.md`.
+Status: proposal. Nothing in this document is built. Sections 1 to 4 are for the stakeholder. Sections 5 to 9 are for the builders. The data model is in
+`docs/media-model.md`, and the outside services are in `docs/media-services.md`.
 
-The pictures are sketches in [media-sketches/round-2](media-sketches/round-2). They use the real wood, brass, paper, and light of today's room. All titles, names,
-and covers are invented. The covers are stand-ins for real ones: loud, photographic, and all different.
+The pictures are sketches in [media-sketches/round-3](media-sketches/round-3). All titles, names, and covers are invented.
 
-In most sketches, the marks of the platforms are signs of our own invention: steps, a leaf, four tiles, and a window. They are only stand-ins. The section
-"Marks of the platforms" shows what the product does.
+## 1. Your comments, and what changed
 
-[All objects beside two books, at one scale](media-sketches/round-2/scale.jpg)
+### The film room
 
-## 1. The recommendation
-
-### Films: a roll of film in its can
-
-[Shelf](media-sketches/round-2/film-shelf.jpg) · [close](media-sketches/round-2/film-close.jpg) · [open](media-sketches/round-2/film-open.jpg)
-
-- The can **stands on its rim**, like a book. Around the rim goes a paper band: a part of the poster, the title, the year, and the rating.
-- A strip of **cloth tape** closes the can. Its color is the status, as the ribbon of a book.
-- Two wooden rails on each board hold the cans, so they can't roll out.
-- To open it, the lid comes off. You see three things:
-
-| Thing | What it shows |
-|---|---|
-| The lid | The complete poster, as a label |
-| The can with the reel | A piece of film comes out. It starts with a leader in the color of the status, then one frame with the poster, then the numbers of a countdown. There is only one picture for each film, so the strip shows no invented scenes. |
-| The print inspection card | The card that a projectionist fills in. It has a line for each viewing: the date, the rating with the stamp and its brass wheel, and a review. The folded private note is under a clip. |
-
-[Three ways to store a film](media-sketches/round-2/film-variants.jpg):
-
-| Way | On one row | For | Against |
-|---|---|---|---|
-| **A. On the rim** (recommended) | 38 | It is a real can, it moves like a book, and the band is as easy to read as a spine | The ends of the band curve away. The text must stay in the middle 142 mm. |
-| B. In a stack | 36 | The title lies flat | You must lift a stack to take a can. A film between two others moves the whole stack. |
-| C. Square box | 36 | The best surface to print on | It is a book again. The metal and the round form are gone. |
-
-### Series: the case in which a print travels
-
-[Shelf](media-sketches/round-2/series-a-shelf.jpg) · [open](media-sketches/round-2/series-a-open.jpg) · [20 seasons](media-sketches/round-2/series-a-long.jpg) · [1 season](media-sketches/round-2/series-a-short.jpg)
-
-This is the better relative of the film roll: cinemas got their films in such cases, with several reels in one case.
-
-- **On the shelf:** dark fibre board, metal corners, a strap in the color of the status, and a large label with a part of the poster. One circle for each season gets full while you watch.
-- **Open:** the **punch card** is in the lid, with a hole for each episode. The body holds one can for each season. A tab at the edge brings the can of that season to the top.
-- **A long series** has thinner cans, so 20 seasons need 186 mm and not 374 mm. Its card has one line for each season. **A short one** has a narrow case of 38 mm.
-
-| Variant | Pictures | For | Against |
-|---|---|---|---|
-| **A. Travel case** (recommended) | above | You know a series at a glance. The card has a natural place. Opening it is a real event. | It hides the cans until you open it |
-| B. Cans in one strap | [shelf](media-sketches/round-2/series-b-shelf.jpg), [open](media-sketches/round-2/series-b-open.jpg) | The nearest to a film. Each season has its own rating on the shelf. | The gaps between the cans cut the picture and the title. The strap covers a part. Nothing opens as one piece. |
-| C. Box set with discs | [shelf](media-sketches/round-2/series-c-shelf.jpg), [open](media-sketches/round-2/series-c-open.jpg) | What people own today | A foreign object between film cans |
-
-### Games: the original box of the platform
-
-[Shelf](media-sketches/round-2/game-shelf.jpg) · [tall cases](media-sketches/round-2/game-close-tall.jpg) · [short, slim, and handheld cases](media-sketches/round-2/game-close-slim.jpg) · [cardboard](media-sketches/round-2/game-close-cardboard.jpg)
-
-- **Eight shapes** cover the platforms, with their real sizes. The sizes alone make a lively skyline.
-- **Plastic that you want to touch:** a printed paper lies under a clear sleeve that shines. The sleeve has fine scratches and the pale ghost of a price sticker.
-- The status is a **cloth tab above the case**. A ribbon over the spine would cover the logo.
-- [A disc game, open](media-sketches/round-2/game-open.jpg): the disc on its hub at the right, the play card under the clips of the lid, and the booklet with the full cover beside it.
-- [A cartridge game, open](media-sketches/round-2/game-open-cartridge.jpg): the flap opens, and the tray comes out with the cartridge and the booklet.
-- **The play card** has the colors of the platform: the state (playing, finished, all done, dropped, endless), the copy, the store, the dates, the hours, the rating, and a review.
-- [A digital game](media-sketches/round-2/game-digital.jpg) gets the same case, in clear plastic. In the place of the disc lies a **voucher** with the store and the date. Real
-  shops sell such boxes with a code. So a digital game stands on the shelf with the same dignity, and it is honest.
-
-### Covers and spines
-
-[Cans in three states](media-sketches/round-2/spines-states-films.jpg) · [cases in three states](media-sketches/round-2/spines-states-games.jpg)
-
-| State | What the shelf shows |
-|---|---|
-| A scan of the real spine | The scan as it is. The library adds only the rating sticker and the status. |
-| Only a front cover | From the top: the mark of the platform on its plain band, a part of the cover, the title, the year, the sticker. The colors come from the cover. |
-| No picture | The same layout, with a drawn picture in fixed colors |
-
-- **Which part of the cover?** The full width of a cover is too much for 14 mm, and a strip at its real size shows only a color. So the spine shows about half of the height of the
-  cover, around its most interesting place: a face, a figure, or a ship. The library finds the place one time, and the user can move it.
-- Mixed shelves look good, because all states have the same band at the top and the same sticker at the bottom.
-
-### Marks of the platforms
-
-[Letter marks beside real spines](media-sketches/round-2/spines-letter-marks.jpg)
-
-The product shows the original logos (P-137), but it ships no logo files. The spine and the case use the first of these that exists:
-
-| Order | Mark | Where it comes from |
+| Your comment | What changed | Picture |
 |---|---|---|
-| 1 | The logo that is printed on a scan of the real spine | The scan. The library adds no second mark. |
-| 2 | The original logo on the plain band | A file that the administrator of the instance added for the platform |
-| 3 | **A letter mark:** the first letter of the name, in a round coin on the band | The library draws it |
+| "wallpaper blends too much with the movie rack" | The wall is pale sand above and dark petrol below. The cabinet has a closed, almost black back, so no wallpaper is visible between the cans. | [day](media-sketches/round-3/film-room.jpg), [night](media-sketches/round-3/film-room-night.jpg) |
+| "good idea, just not the best pattern, makes a visual mess" | Three new patterns with large, quiet forms. We chose the sand arches. | [three patterns](media-sketches/round-3/wallpaper-options.jpg) |
+| "I like the film cans" | The cans stay. Their bands have calmer colors, so a full wall is not noisy. | [full cabinet](media-sketches/round-3/film-cabinet.jpg), [close](media-sketches/round-3/film-cans-close.jpg) |
+| "interactible element blends in with background" | We checked every element that you can press. The list is in section 2. | [all elements](media-sketches/round-3/film-room-interactive.jpg), [close](media-sketches/round-3/film-room-objects.jpg) |
+| "films lever should also have it's visual style" | A new lever of the 1960s: a loop of film runs over two chrome wheels. An orange crank on a petrol plate moves it. | [lever](media-sketches/round-3/lever-films-close.jpg) |
+| "What are these numbers?" | They are now a true countdown of a film: 8, 7, 6, 5, 4, 3, one number in each frame, with the cross and the circles. After it come two black frames, then the film. | [open film](media-sketches/round-3/film-open.jpg) |
+| "Maybe stickers on the can sides? So it is a part of the world" | The tabs are gone. Each season is a can with a round number sticker on its rim. Press a can, and it comes out. Its place stays empty. | [5 seasons](media-sketches/round-3/series-open.jpg), [20 seasons](media-sketches/round-3/series-long.jpg), [1 season](media-sketches/round-3/series-short.jpg) |
+| "maybe punched vs unpanched more unified?" | Both states have the same ring, size, and grid. Punched is a dark hole in the ring. The episode numbers are only at the top of the columns. | the same pictures |
 
-- All letter marks have one style: the same coin, the same line, and the same letter form. Only the two colors change, so a shelf looks consistent.
-- The same rule holds for a store on the play card and on the voucher.
-- Two names can have the same letter, for example PlayStation and PC. The color and the shape of the case are different, and the full name is on the play card.
-- Why no logo files in the product: the published positions of PlayStation, Xbox, and Nintendo don't allow a logo without an agreement. The table is in `docs/media-services.md`.
+### The way between the rooms
 
-### The rooms and their epochs
-
-| | Films: 1960s and 1970s | Games: 2000s |
+| Your comment | What changed | Picture |
 |---|---|---|
-| Pictures | [day](media-sketches/round-2/room-films.jpg), [night](media-sketches/round-2/room-films-night.jpg) | [day](media-sketches/round-2/room-games.jpg), [night](media-sketches/round-2/room-games-night.jpg) |
-| Cabinet | A walnut wall unit: round posts with brass ends, thin boards, an open back | Birch plywood with visible layers, on legs of steel tube |
-| Drawers (the card catalog) | A low cabinet on slim, tapered legs: small drawers for the index cards, and a sliding door of slats | Frosted plastic in orange, blue, and white. You see the edges of the cards behind it. |
-| Wall | Paper with brown and ochre drops, walnut slats below | Gray-blue paint with three painted stripes that turn up |
-| Lamp with a cord | Two half balls of orange enamel | A ball of rice paper |
-| Wishlist cart | A tea trolley with two large wheels | A trolley of bent steel tube with orange wheels |
-| "Give away" crate, with its trapdoor | Walnut and brass | A blue milk crate |
-| Bell of the front desk | An orange wall phone with a dial | A slim silver wall phone |
-| Address book of friends | A leather book on the wall below the phone | A blue notebook at the same place |
-| On the top | A vase, a small film camera | Two speakers, a controller, three toy figures |
+| "Passages should be <=1/3 room size extensions on each side of each room" | Each room has an extension of 456 mm at each side, which is one third of the room. An oak column with the signs stands between two rooms. | [five moments and a plan](media-sketches/round-3/way-books-films-strip.jpg), [middle](media-sketches/round-3/way-books-films.jpg), [night](media-sketches/round-3/way-books-films-night.jpg) |
+| "nd less stuff, kinocamera from from first concepts was cool" | One thing in each extension. The film projector is back, with much more detail. | [projector](media-sketches/round-3/projector-close.jpg) |
+| "figures are too low polly. There should be less stuff, and the ones left - left in good quality" | Between films and games there is only a cinema seat and a television with one console. Both have round, fine forms. | [films to games](media-sketches/round-3/way-films-games.jpg) |
+| "everything gets 5% smaller": "why? and don't render object out of view" | The rooms no longer get smaller. The signs hang in the upper corners of the wall, inside today's view. Nothing outside the view is drawn. | [film room](media-sketches/round-3/film-room.jpg) |
 
-To add a film or a game, open the drawer "New card" and write an index card, as for a book.
+### The games
 
-### From room to room
-
-[The move in five frames](media-sketches/round-2/passage-strip.jpg) · [books to films](media-sketches/round-2/passage-between-books-films.jpg) · [films to games](media-sketches/round-2/passage-between-films-games.jpg) · [at night](media-sketches/round-2/passage-between-night.jpg)
-
-- Between two rooms is a **passage** that belongs to the house: an oak column at each end, plain plaster, and oak panels.
-- The passage is at least as wide as the window. In the middle of the move you see **only the passage**, so two rooms are never in the view together.
-- Both columns have signs with the names of the rooms. A large sign hangs in the middle.
-- In the usual view, the edge of a column shows a narrow green sign at the left and at the right, for example "Games".
-- **To start the move:** press a sign, swipe sideways over the wall or the floor, or press Shift and the left or right arrow key.
-
-| Passage | Decoration |
-|---|---|
-| Books and films | Two framed posters from the own collection, a shelf with projector lenses, a pair of cinema seats, a coat rack with a scarf and a hat, an umbrella, a rubber plant |
-| Films and games | A screen on a tripod, a projector, lenses, controllers on pegs, a silver television with a game, a beanbag, a snake plant |
-
-**It can't be confused with the door to a friend:**
-
-| | Passage | Door to a friend |
+| Your comment | What changed | Picture |
 |---|---|---|
-| What moves | You walk: the room goes away to the side | The room stays, and one door leaf slides over it |
-| What you see | A wall with furniture, columns, and green signs | A flat door that covers everything |
-| How it starts | A sign on a column, a swipe, the keys | The address book |
+| "I don't like that games cases are so much different size. Look up real sizes and use them. Also for opened states" | Sizes from published sources (section 4). The usual cases are 170 to 190 mm high and 10 to 15 mm thick. | [sizes](media-sketches/round-3/game-sizes.jpg), [shelf](media-sketches/round-3/game-shelf-close.jpg), [disc](media-sketches/round-3/game-open-disc.jpg), [handheld](media-sketches/round-3/game-open-handheld.jpg), [cartridge](media-sketches/round-3/game-open-cartridge.jpg) |
+| "Let's use this one for games, from ikea 2000" (the photo of the red steel cabinet) | The birch is gone. The games stand in a wall of red lacquered steel lockers with vents, cylinder locks, and slim silver legs. It is our own design in this manner. | [day](media-sketches/round-3/game-room.jpg), [night](media-sketches/round-3/game-room-night.jpg), [chosen and alternative](media-sketches/round-3/game-cabinet-options.jpg) |
+| "Maybe also style this element" (the lever) | A clear blue wheel in a silver steel body with vents, on a red plate. All other functional objects belong to the same family. | [lever](media-sketches/round-3/lever-games-close.jpg), [objects](media-sketches/round-3/game-room-objects.jpg) |
+| "what is this visual element in the center?" | It was a wrong drawing of the hub. It is now a plain hub: two small plastic fingers in the color of the case. | [disc](media-sketches/round-3/game-open-disc.jpg) |
+| "Add a disk type "Other"..." | A plain gray disc case for each platform without its own shape | [sizes](media-sketches/round-3/game-sizes.jpg), lower right |
+| "Logos should be letters", "Always use letters, even for real spines" | The mark is always a letter in a round coin. The invented symbols are gone. | all game pictures |
+| "I doubt we can reasonably do real scans" | There is only one spine: letter, a part of the cover, title, year, and rating. The design has no scans. | [shelf](media-sketches/round-3/game-shelf-close.jpg) |
+| "There is a wrong shaddow here" | The voucher and the clips were 3 to 5 mm above the case, so their shadows were beside them. Now they lie on the case. The private note is inside the case. | [digital game](media-sketches/round-3/game-digital.jpg) |
+| "Where are these comming from?" (cardboard boxes) | They are the boxes of old cartridge games (Game Boy, SNES, Nintendo 64) and of PC games before about 2002. They are not in the pictures of the shelves any more. You see one only when you add such a game. | [cartridge game](media-sketches/round-3/game-open-cartridge.jpg) |
 
-## 2. What changed from round one
+### All rooms
 
-| Your comment | What changed |
+| Your comment | What changed | Picture |
+|---|---|---|
+| "Let's actually try to do both. Also for games and books [...] add some separators that cans can lean on" | Each item stands or lies in a stack. Thin steel separators hold the cans. Section 3 has the rules. | [films](media-sketches/round-3/shelf-standing-and-lying-films.jpg), [games](media-sketches/round-3/shelf-standing-and-lying-games.jpg), [books](media-sketches/round-3/shelf-standing-and-lying-books.jpg) |
+| "show cropped parts as a dimmed overlay", "make it look like in the world. Maybe a light table or similar?" | A light table. The cover lies on lit glass. Smoked film dims it, and only the part for the spine is bright. You pull the gate, and the item beside it changes at once. | [standing can](media-sketches/round-3/crop-tool.jpg), [lying can](media-sketches/round-3/crop-tool-lying.jpg), [game](media-sketches/round-3/crop-tool-game.jpg), [at rest in the cabinet](media-sketches/round-3/crop-tool-rest.jpg) |
+| "On login - ask which room to create first" | A board at the front desk has three keys, each with a photo of the room. You take one key. | [keys](media-sketches/round-3/first-room-choice.jpg) |
+| "Allow to rearrange rooms between each other on the desk with miniature" | Small models of your rooms stand in a row on the front desk. You lift one and put it at another place. | [models](media-sketches/round-3/rooms-miniature.jpg) |
+
+Night rooms, the open cartridge game, the digital game, and the layout of the open disc game stay as you liked them. Films and series are built first.
+
+## 2. The recommendation
+
+### The film room
+
+- **Wall:** sand arches with a repeat of 360 mm above, a pale rail, and plain petrol paint below.
+- **Cabinet:** walnut with a dark, closed back, brass rings on round posts, a cornice with a shadow line, eight pale drawers, and a sliding door.
+- **One color for the hand:** in the film room, orange is on things that you can press or pull. In the games room it is clear blue.
+
+| You can press | Before | Now |
+|---|---|---|
+| Lever of the shelves | The brass lever of the book room, on a brown wall | Film loop, petrol plate with a chrome edge, orange crank |
+| Lever of the trolley | A small brass lever | The same lever at half the size |
+| Duster | Dark feathers on a brown pattern | An orange handle, in front of the pale wall |
+| Bell of the front desk | A small orange phone | A larger orange wall phone with a dial and the label "Front desk" |
+| Cord of the lamp | A thin cord with a dark end | An orange drop at its end |
+| Spare shelf label | A paper on the wall | Orange embossed tape "+ New shelf" on an ivory plate |
+| Signs to the other rooms | At the edge of the view | Green enamel with a brass edge, in the upper corners |
+| Wishlist trolley | Walnut on brown | Brass tubes, an orange grip, and a black label "Wishlist" |
+| "Give away" crate | Walnut with a small ring | Ivory paint, steel corners, and a large brass ring for the trapdoor |
+| Card catalog | Walnut drawers | Pale drawers. The orange one is "+ New film". |
+| Friends | A leather book below the phone | An orange list finder of the 1960s on the cabinet |
+| Shelf labels | Paper | Black embossed tape in a chrome holder |
+
+### A film and a series
+
+- **A film** is a can with its reel. The lid has the complete poster. The print inspection card has the dates, the ratings with the stamp and its brass wheel, the reviews, and the
+  folded private note. The first part of the film has the color of the status.
+- **A series** is a travel case. The punch card is in the lid, and the cans of the seasons are in the case. The rim of each can shows the number, how much you saw, and your rating of the season.
+
+### The games room
+
+**The cabinet** is a wall of lockers: two wide modules beside each other, with the same outer size as the film cabinet.
+
+- **Material:** glossy red sheet steel, a thin top that stands out a little, and a silver frame with slim square legs.
+- **The eight upper bays have no doors.** So all games are in the view. Doors that open would hide half of them: [see the alternative](media-sketches/round-3/game-cabinet-options.jpg).
+- **The bays are neutral gray inside,** as in real lockers. Red beside the spines would compete with their colors. The red stays at the edges.
+- **The four lower doors stay closed,** with two groups of five vents and a cylinder lock each. A press turns the lock, and the door opens:
+
+| Door | What is behind it |
 |---|---|
-| "rooms are never in a view together [...] we just change them horizontally" | A passage as wide as the window replaces the single post |
-| "movies are films rolles" | The can replaces the case in printed board. It stands on its rim and shows a picture, which the cans of round one didn't. |
-| "series are cases with boxes with disks (or maybe a better analogy closer to film rolls?)" | The travel case with one can for each season replaces the box set. The box set with discs is variant C. |
-| "games are original ps, xbox, pc, nintendo boxes with disks inside" | Eight real shapes replace the four invented cardboard formats |
-| "selecting a piece to view allways opens its case [...] notes are inside" | Each piece opens, and its card comes out of it, in the style of the piece |
-| "shelfs for films and books should be stylized to epochs" | New furniture for both rooms. We read "books" as "games", and the oak room of the books stays. |
-| "i like punch holes" | The punch card stays. A new layout fits 20 seasons on one card. |
-| "i like signs on columns with room names and extra decor items" | Signs on all columns, and a different decoration for each passage. The sign on the cabinet is gone. |
-| "hours played are shared, same for episodes and stores" | Friends see the circles of the seasons, the holes, the hours, and the stores, under the existing switches |
-| "spines show name, year, platform logo, and a part of cover photo" | A fixed layout for the spine, and three states |
+| Catalog A – M, Catalog N – Z | The index cards of the games |
+| + New game | An empty index card |
+| Light table | The table for the part of the cover |
 
-These things stay: the rating ring, the stamp with the brass wheel, the folded private note, one cart and one crate for each room, and the card "Open a room" in the desk drawer for a
-reader with only books. A removed item lies in the crate of its room until the user empties it (P-116).
+The other objects:
 
-## 3. Decisions for the stakeholder
-
-| # | Question | Recommended default | What the alternative costs |
-|---|---|---|---|
-| 1 | Is a series a travel case with one can for each season? | Yes (variant A) | Cans in a strap: ratings for each season on the shelf, but a cut picture. Discs: the usual thing, but foreign to the room. |
-| 2 | One size of cans or several? | One diameter of 184 mm (16 mm film). Three thicknesses show the length of the film. | Real 8 mm and 35 mm cans add variety. A 35 mm can has a diameter of about 260 mm, so the cabinet loses a row. |
-| 3 | Where is the poster of a film? | On the lid. It stays in the view while you read the card. | A folded sheet in the can: one more nice motion, but the poster is hidden until then, and it has folds. |
-| 4 | What is a digital game? | The case of its platform in clear plastic, with a voucher | A card in a drawer: honest too, but your digital games leave the shelf. The normal case with a disc: simple, but not true. |
-| 5 | Which part of the cover does a spine show? | The most interesting place, found one time. The user can move it. | The middle strip: no work, but it often shows a sky or a half face. |
-| 6 | Does the sticker of the rating lie on a real spine too? | Yes, at the bottom, as a real sticker | No sticker: the spine stays complete, but you don't see the rating on the shelf. |
-| 7 | Does a film use the scan of its disc spine? | No. The band shows a part of the poster. The user can select the scan for one film. | Yes: the scan is 14 mm wide on a band of 19 mm, and it has the logos of a disc on a film can. |
-| 8 | Which rating does a series show on the shelf? | The rating of the complete series. The ratings of the seasons are on the punch card. | The seasons on the shelf: this needs variant B. |
-| 9 | Does the usual view show the edges of the columns? | Yes. The view gets 5% wider, so everything is 5% smaller. | No: the furniture keeps its size, but no sign is in the view at rest. |
-| 10 | Do the phone and the address book hang in each room? | Yes, in the style of the room | Only in the first room: fewer objects, but you must walk back for a friend. |
-
-## 4. Defaults that need no answer
-
-- **Logos are decided:** the administrator can add files, and the letter mark is the fallback.
-- **Two platforms:** a game with several copies takes the case of the copy that the user added first. The user can select another one.
-- **More than 24 episodes:** the row of the season gets a second line of holes.
-- **The television and the projector have no function.** The television shows a picture that doesn't move, so the room at rest draws no frames.
-- **On a phone,** the passage is as wide as the narrow window. The last stop of the camera at each side of a room shows the complete column with its signs.
-
-## 5. For the builders: the objects
-
-### Motions
-
-Each motion plays completely (P-103), and no solid passes through another (P-089).
-
-| Object | Steps |
+| Object | Its form |
 |---|---|
-| Film | 1. The can goes up 3 mm over the rail and comes out. 2. It turns until the lid looks to the reader. 3. The tape goes off and becomes the leader. 4. The lid lifts and goes to the left. 5. The card rises from the reel to the right. 6. The leader falls down in a curve. |
-| Series | 1. The case comes out and turns. 2. The strap opens. 3. The lid swings to the left on its hinge, with the card in it. 4. For another season: the can lifts, goes behind the other ones, and the new can comes to the front. |
-| Game, plastic | 1. The case comes out and turns, and the full cover is visible. 2. The clasp clicks. 3. The front opens to the left. 4. The booklet slides out of the clips to the left, and the card is below it. 5. The disc turns a little. |
-| Game, cardboard | 1. The box comes out and turns. 2. The flap opens. 3. The tray slides up, goes to the right, and comes down. 4. The card comes out from behind the tray. |
-| Lid of a can or box, on the way back | The same steps in the other direction |
+| Lever of the shelves, lever of the trolley | A clear blue wheel in silver steel with vents, on a red plate. A display shows the shelf, and a bead in a clear tube shows the place. |
+| Bell of the front desk | A silver door station with vents, a display, and a clear blue button |
+| Lamp and cord | A shade of red steel with vents and a silver rim, and a clear blue bead |
+| Shelf labels | Printed strips in silver frames |
+| Spare label | A clear blue strip "+ New shelf" on red steel, with a small lock |
+| Wishlist trolley | Steel tube, red steel boards, a clear blue grip |
+| "Give away" crate | Red steel with vents and silver edges. The clear blue ring opens the trapdoor. |
+| Duster | Lime microfiber on a steel handle |
+| Friends | A notebook with a clear blue cover in a clear stand |
 
-The sketches show the end of each motion, not the way.
+The wall is calm: gray-blue paint with three pale stripes. The orange and blue stripes of round two would disturb the red.
 
-### Case shapes
+### The light table
 
-In millimeters. The sizes come from memory. Measure real boxes before the build.
+- **Where it is:** in the film room it lies behind the sliding door of the cabinet. In the games room it is behind the door "Light table".
+- **How it starts:** open an item, and press the band or the spine on it. The keyboard has the button "Move the picture" on the card.
+- **What it is made of:** two bars go up and down, and a gate goes left and right between them. Blinds of smoked film connect the bars and the gate with rollers at the edges. So the complete cover
+  stays visible, but darker.
+- **One grip** moves the gate in all directions. **One switch** changes between the standing and the lying item, and the gate takes the other size.
+- **The same table serves all kinds.** Only the size of the gate changes: wide for a can, narrow for a game. A book with a cover on its spine could use it too. In the games room the table is silver and clear blue.
 
-| Shape | Width | Height | Depth | Platforms | Mark and band |
-|---|---|---|---|---|---|
-| Jewel case | 10.4 | 125 | 142 | PlayStation, Dreamcast, old PC discs | Upper end |
-| Tall case | 14 | 190 | 135 | PlayStation 2, Xbox, Xbox 360, GameCube, Wii, PC discs | Upper end |
-| Short case | 13 | 171.5 | 135 | PlayStation 3, 4, 5, Xbox One, Xbox Series | Upper end, on a wide band |
-| Slim card case | 11 | 170 | 105 | Switch | Upper end, red |
-| Handheld case | 18 | 135 | 125 | DS, 3DS | Upper end |
-| Small cardboard box | 22 | 126 | 126 | Game Boy, Game Boy Advance | Upper end |
-| Cartridge box | 30 | 178 | 128 | NES, SNES, Nintendo 64, Mega Drive | Upper end or on the front |
-| Big box | 42 | 240 | 190 | PC, about 1985 to 2002 | Often none. The publisher is at the bottom. |
+| Step | Opening | Closing |
+|---|---|---|
+| 1 | The door opens | The gate stops, and the item keeps the new picture |
+| 2 | The table comes out by its handle and turns to the reader | The lamp goes off |
+| 3 | The lamp goes on | The cover slides off the glass |
+| 4 | The cover slides onto the glass | The table turns and goes into the cabinet |
+| 5 | The bars and the gate go to the current place | The door closes |
 
-- A platform is a row of data: shape, color of the plastic, color of the band, color of the mark, letter, and full name. The instance can add a logo file. A new platform needs no new code.
-- PSP and Vita have their own sizes (177 × 104 and 135 × 105). They use the slim card case and the handheld case until somebody misses them.
-- Some boxes, for example of the SNES in the United States, are wide and not high. On the shelf they stand on their short side.
-
-### Films and series
-
-| Part | Size in mm |
+| Key | What it does |
 |---|---|
-| Can | Diameter 184. Thickness 19, 22, or 27 for a short, usual, or long film. |
-| Paper band | 3.2 less than the can is thick. The angle is 117°, and the text stays inside 142 mm of its length. |
-| Poster on the lid | 97 × 145 |
-| Rails | 13 high, 9 deep |
-| Travel case | Height 200, depth 196. Width: 14, and 18 for each season up to 5 seasons, 14 up to 8, 8.6 from 9 on. At least 38. |
+| Arrow keys | Move the gate by 1% of the cover |
+| Shift and an arrow key | Move it by 10% |
+| R | Change between standing and lying |
+| Home | Go back to the place that the library found |
+| Enter | Keep the new place and close |
+| Escape | Close without a change |
 
-### Cabinets
+A screen reader says the place after each move, for example "Picture: 34% from the left, 20% from the top".
 
-| Room | Space above a board | Rows | Items on one row of two bays | 2,000 items |
-|---|---|---|---|---|
-| Films | 205 | 2 | 38 | 53 rows, 27 screens |
-| Games | 250 | 2 | About 50 in the mix of the sketch | 40 rows, 20 screens |
+### The way from room to room
 
-"Screens" is how many times the visible part of the cabinet changes. The outer size is the one of today's bookcase.
+- The rooms stand in a row. Between two rooms are the extension of the first, an oak column, and the extension of the second.
+- **Two cabinets are never in the view together.** From cabinet to cabinet are 1,434 mm, and a window of 16:9 shows 1,411 mm.
+- **In the middle of the move** you see both extensions and the column. They fill 1,030 of 1,411 mm. The rest is the wishlist cart of the first room and the first 170 mm of the next cabinet.
+- To start the move: press a sign, swipe sideways over the wall or the floor, or press Shift and the left or right arrow key.
 
-### Steps
+| Extension | The one thing in it |
+|---|---|
+| Books, right side | Library steps of oak |
+| Films, left side | The film projector on a walnut table |
+| Films, right side | One cinema seat |
+| Games, left side | A television with one console and one controller |
 
-S is up to one work package of an agent, M is two or three, and L is more. The sizes are estimates without a similar project behind them.
+The outer sides of the first and the last room have no picture yet. They get an extension only when a room stands beside them.
+
+## 3. Standing and lying
+
+| | Standing | Lying in a stack |
+|---|---|---|
+| How you read it | The title goes from the top to the bottom | The title, the year, the letter, and the rating are upright |
+| Film can | About 23 mm of the shelf for each can. Up to 6 cans between two separators. | About 23 mm for each can in a stack of 8 |
+| Game | 10 to 15 mm | About 18 mm in a stack of 12, because a stack fills a bay of 214 mm |
+| Book | 18 to 48 mm | The best way for a tall or heavy book |
+| How you take one | It comes out | The items above it go up a little, it comes out, and they go down |
+
+- **How the user chooses:** hold the item and turn it: the key R, a right click, or a tap with a second finger. Then put it down.
+- An item beside a stack goes on the stack. An item beside standing ones stands. So nobody must turn each item.
+- **Default: standing.** It is the fastest to read and to take.
+- **Separators** come and go on their own: the library puts one after every 6 cans and at each stack. The user has no work with them.
+- **What it costs:** each spine has two layouts, so a turned item is painted again. The place of an item needs one more value: standing or lying.
+- A stack is at most 8 cans or 12 games high.
+
+## 4. The sizes of the game cases
+
+Millimeters, height × width of the front × spine. The sketches use the bold sizes.
+
+| Case | Size | Source |
+|---|---|---|
+| DVD type: Wii, Wii U | **190 × 135 × 14** (a usual DVD case is 15) | [Keep case](https://en.wikipedia.org/wiki/Keep_case) |
+| PlayStation 2, GameCube, PC on DVD | **190 × 135 × 14** | No source for these names. We take the DVD type. |
+| Xbox | **189 × 129 × 13** | [Duplication.com](https://www.duplication.com/game-cases) |
+| Xbox 360 | 187 × 133 × 13 (7 3/8 × 5 1/4 × 1/2 in) | the same |
+| Blu-ray type | **171.5 × 135 × 13** | [CDROM2GO](https://cdrom2go.com/dimensions-blu-ray-case) |
+| PlayStation 3 | 167 × 133 × 14 | Duplication.com |
+| PlayStation 4 and 5, Xbox One and Series | **171.5 × 135 × 13** | Keep case says that they are of the Blu-ray type. It has no own size for them. |
+| Switch, Switch 2 | **170 × 104 × 10** (the other source: 168 × 105 × 10) | Keep case, Duplication.com |
+| PSP | **177 × 104 × 14** (the other source: 168 × 99 × 14) | [Universal Media Disc](https://en.wikipedia.org/wiki/Universal_Media_Disc), Keep case |
+| PS Vita | 135 × 105 × 12 | Keep case |
+| Nintendo DS | **135 × 122 × 15** (in Europe 20 thick) | Keep case |
+| Nintendo 3DS | 135 × 122 × 12 | Keep case |
+| GameCube, Japan | 149 × 107 × 17 | Keep case |
+| PlayStation (CD) | **125 × 142 × 10** | Keep case |
+| "Other" | **190 × 135 × 14** | Our choice: the DVD type in gray |
+| SNES box | **178 × 127 × 32** (7 × 5 × 1.25 in) | [Chrono Trigger box](https://scalar.usc.edu/works/chronicles/media/chrono-trigger-snes-box-front) |
+| Game Boy box | About 125 × 125 × 22 | Weak: calculated from the size of protective covers in shops |
+| Big PC box | About 225 to 248 × 175 to 185 × 40 to 55 | Weak: [a list of boxes](https://generalstaff.org/Games/Retro/PCGameBoxes.htm), read only in a search result |
+
+- **Why the old picture looked wrong:** it had many big PC boxes and cartridge boxes between the disc cases. The usual cases differ by only 20 mm in height.
+- **Corner radii are estimates.** We found no published numbers. DVD type: about 6 mm, read from a photo. Blu-ray type: about 8 mm. Switch: about 5 mm. The CD case and cardboard have square corners.
+- Before the build, measure one real case of each family. That is a few minutes with a ruler.
+- A big PC box is higher than the shelf (205 mm), so it always lies.
+
+## 5. Open questions
+
+The build can start with the defaults. The projector and the television have no function, so the room at rest draws no frames.
+
+| # | Question | Recommended default |
+|---|---|---|
+| 1 | Which wallpaper? | A, the sand arches. It has the largest difference from the cabinet. |
+| 2 | How do new items start? | Standing |
+| 3 | Which letter does the case "Other" show? | The first letter of the platform name that the user writes. Without a name: O. |
+| 4 | Do the cardboard boxes stay for old games? | Yes, as two shapes, cartridge box and big PC box. They come after the plastic cases. |
+| 5 | Where does a second room go? | To the right of the last one. The user can move it later with the models. |
+| 6 | In which order does a friend see the rooms? | In the order of the owner |
+| 7 | How many rooms does the first sign-in open? | One. The other keys stay at the front desk. |
+| 8 | Does a lock in the games room also hide something, for example a private shelf? | No. The locks only open the catalog, the new card, and the light table. A private shelf would be a new function. |
+
+## 6. For the builders: the film room
+
+### Steps, in this order
+
+S is up to one work package of an agent, M is two or three, and L is more. The sizes are estimates.
 
 | Step | Content | Size | Needs |
 |---|---|---|---|
-| R1 | Make the item general: size, faces, opening motion, and painter come from a description of the kind. Books look the same as before. | L | – |
-| R2 | A room is a value: cabinet, wall, lamp, functional objects. The engine draws one room. | M | – |
-| R3 | The passage: columns, signs, the move, the change of the room behind the passage | M | R2 |
-| R4 | The film can: rim, band painter, crop, drawn labels, the opened can, the inspection card | L | R1 |
-| R5 | The film room | M | R2 |
-| R6 | The travel case and the punch card, short and long | M | R4 |
-| R7 | The game cases: eight shapes, the sleeve, the spine in three states | L | R1 |
-| R8 | The opened game: disc, cartridge, voucher, play card | M | R7 |
-| R9 | The game room | M | R2 |
-| R10 | The decoration of the two passages | S | R3 |
-| R11 | A visit to a friend with several rooms | M | R3, the friend's room |
+| F1 | Make the item general: size, faces, painter, and opening motion come from a description of the kind. Books look the same as before. | L | – |
+| F2 | A room is a value: wall, cabinet, lamp, functional objects, hand color. One engine draws it. | M | – |
+| F3 | The film can on the shelf: rim, tape, band in two layouts, crop | L | F1 |
+| F4 | Wall, cabinet, and functional objects of the film room | M | F2 |
+| F5 | Standing and lying, stacks, separators. For films first, then for books. | M | F3 |
+| F6 | The open can: lid, reel, leader, inspection card | M | F3 |
+| F7 | The travel case, the cans with stickers, the punch card | M | F6 |
+| F8 | The extensions, the column, the signs, the move | M | F2 |
+| F9 | The light table | M | F6 |
+| F10 | The keys at the first sign-in, and the models on the desk | M | F2, F8 |
+| G1 | The games: plastic cases, "Other", the open case, then cardboard | L | F1, F5 |
+| G2 | The games room: the lockers, four doors, the functional objects | M | F2 |
 
-The proof of speed with two visible rooms (R0 of round one) isn't necessary any more.
+### New and reused
+
+| Part | From the book room | New |
+|---|---|---|
+| Wall | The size, the floor, and the baked light | Paper pattern, painted lower part, rail |
+| Cabinet | The outer size, the two bays, the grid of rows, the wood shader | Dark back, posts, legs, cornice, drawers, door, rails for cans |
+| Levers | The motion, the logic, and the area for the pointer | The model |
+| Duster | The motion and the feathers | The color of the handle |
+| Bell | The logic | The phone |
+| Lamp | The three lights, the cord, the moon light | The shade and the end of the cord |
+| Cart | The size, the boards, the logic | The model of the trolley |
+| Crate | The trapdoor and the logic | The model. It is 206 mm deep, because a can is 184 mm. |
+| Friends, spare label, catalog | The logic | The models |
 
 What is specific to books today, all in `web/src/world`:
 
 | File | What must become general |
 |---|---|
 | `Engine.ts`, `room.ts`, `sections.ts`, `framing.ts`, `CameraRig.ts` | One room, one bookcase, one cart, one origin |
-| `books/BookField.ts`, `books/Actor.ts`, `books/pose.ts` | `BookView` as the type of the item. The paths and the collision rules fit all items that stand. Cans don't lean. |
+| `books/BookField.ts`, `books/Actor.ts`, `books/pose.ts` | `BookView` as the type of the item, and items that only stand |
 | `books/caseGeometry.ts`, `books/BookInstances.ts`, `materials/bookMaterial.ts` | The rounded spine, the pages, cloth and leather |
-| `books/paintSpine.ts`, `books/spineLayout.ts`, `books/bookStyle.ts` | The binding and the ornaments. The sticker and the fitting of the text are useful for all kinds. |
+| `books/paintSpine.ts`, `books/spineLayout.ts`, `books/bookStyle.ts` | The binding and the ornaments, and one layout for each spine |
 | `books/PulledBook.ts`, `books/spread.ts` | The book opens to a title page |
 | `books/SpineAtlas.ts`, `books/CoverShelf.ts` | The keys are `BookView`, and the covers have the ratio 2:3 |
 | `objects/furniture.ts`, `objects/LampObject.ts`, `materials/surfaces.ts`, `warm-study.design.json` | One cabinet, one shade, one set of colors |
-| `papers/LibraryCard.tsx`, `papers/FindSide.tsx`, `papers/HandSide.tsx`, `papers/ListSide.tsx` | The words, ISBN, author, pages, hours |
 
-## 6. For the builders: pictures
+### Sizes in millimeters
 
-### What the picture pipeline must deliver
+| Part | Size |
+|---|---|
+| Can | Diameter 184. Thickness 19, 22, or 27 for a short, usual, or long film. |
+| Band of the can | 3.2 less than the can is thick. The text stays inside 142 mm of its length. |
+| Separator | 3 thick, 126 high, 176 deep. Cans lean by at most 3°. |
+| Space above a board, films and games | 205. Two rows in the view. |
+| Films on one row | About 36 with separators. 2,000 films need 56 rows, or 28 views. |
+| Bays of the lockers | Eight in the view. Each is 214 wide and 205 high. The wall between two bays of a module is 12 thick. |
+| Games on one row | About 56 in four bays. 2,000 games need 36 rows, or 18 views. |
+| Travel case | Height 200, depth 196. Width: 14, and 18 for each season up to 5 seasons, 14 up to 8, 8.6 from 9 on. At least 38. |
 
-The sources, the rights, and the order of the sources are in `docs/media-services.md`. The room needs this for each item:
+The open travel case shows thicker cans than the closed one, so the stickers are easy to press. The motion must hide this change, or the closed case must become wider.
+
+### Motions
+
+Each motion plays completely (P-103), and no solid passes through another (P-089). The sketches show only the end of each motion.
+
+| Object | Steps |
+|---|---|
+| Film | 1. The can goes up 3 mm over the rail and comes out. 2. It turns until the lid looks to the reader. 3. The tape goes off and becomes the leader. 4. The lid goes to the left. 5. The card goes to the right. 6. The leader falls down in a curve. |
+| Film in a stack | 1. The cans above it go up 6 mm. 2. It comes out. 3. The cans above it go down. 4. The same steps as for a standing can. |
+| Series | 1. The case comes out and turns. 2. The strap opens. 3. The lid goes to the left with the card in it. 4. The current season comes out to the right. |
+| Another season | 1. The can goes back to its place. 2. The pressed can comes out and turns. |
+| Game in plastic | 1. The case comes out and turns. 2. The front opens to the left. 3. The booklet slides out, and the play card is below it. |
+| Cartridge game | 1. The box comes out and turns. 2. The flap opens. 3. The tray comes out. 4. The play card comes from behind the tray. |
+
+## 7. For the builders: the way between the rooms
+
+| Part | Width in mm |
+|---|---|
+| Room | 1,369 |
+| Extension | 456 at each side |
+| Column | 118 |
+| From the start of one room to the start of the next | 2,399 |
+| From cabinet to cabinet | 1,434 |
+| View in a window of 16:9 | 1,411. At rest it shows from −21 to 1,390 of the room. |
+
+- **The view at rest does not change.** It shows the room and 21 mm of the wall at each side. No column is in it.
+- **Nothing outside the view is drawn.** Each room, extension, and column is one group. Before each frame, the engine switches off each group that is outside the view.
+- **The worst frame** has one cabinet, one cart, two extensions, and one column. It never has two cabinets.
+- **Both lamps** can be in the view for about 400 mm of the move. The room that you leave keeps its last shadow picture, so only one lamp calculates shadows.
+- **Wide windows:** a window of 21:9 shows about 1,853 mm. During the move, the camera goes nearer until it shows at most 1,411 mm. At rest, a wide window shows more wall and a part of the
+  extensions.
+- **Narrow windows and phones** show less, so the rule for two cabinets holds without more work.
+- The spines of the next room load when the pointer is on the sign, or when the swipe starts. If they are late, the camera goes slower over the extensions. It never stops.
+- With reduced motion, the view changes to the next room without the move.
+- Shift and the arrow keys work only outside of a text field.
+
+## 8. For the builders: pictures
+
+The sources, the rights, and the order of the sources are in `docs/media-services.md`.
 
 | Data | When | Rule |
 |---|---|---|
 | Front | On the shelf only as the crop. The complete picture when the item opens. | At least 500 pixels high. Any ratio. |
-| Spine | Optional, on the shelf | Up to 2,000 pixels high in the store. For the shelf: the height of the spine on the screen, times the pixel density. |
-| Back | Optional | The first version has no place for it. Later: turn the closed case. |
-| Disc or cartridge label | Optional, when the item opens | Without it, a square part of the front |
-| Focus | With the first load | Three numbers from 0 to 1: the middle of the crop, its upper edge, and its height |
+| Crop | With the first load | One frame for standing and one for lying: the left edge, the upper edge, and the height, from 0 to 1 |
 | Colors | With the first load | The base and the text color. The contrast between them is at least 4.5 to 1. |
 | Shape and platform | With the first load | They give the size, so they must arrive before the shelf is drawn |
-| Logo | Optional: one file for each platform, from the administrator | It stands on a plain band, never on the cover. It is smaller than the title. A scan of a spine gets no logo and no letter. |
-| Letter mark | Always possible | Drawn from the letter and two colors of the platform. No file. When the administrator adds or removes a logo, the spines of the platform are painted again the next time the room opens. |
+| Letter | Always | The first letter of the platform name and two colors. No logo files. |
 
-### The crop rule
+The first crop:
 
-1. The height of the crop is 40% to 70% of the front. The width follows from the picture area of the spine.
-2. Cut the part of the front that has large lettering out of the search. The spine writes the title itself.
-3. Look for a face. Without a face, take the place with the most contrast and color.
-4. Without a clear place, take the middle, from 12% to 68% of the height.
-5. Store the focus. The user can move it on the card "Look of this item". Then the library never calculates it again.
+1. Cut the part of the front that has large lettering out of the search. The spine writes the title itself.
+2. Look for a face. Without a face, take the place with the most contrast and color.
+3. Without a clear place, take the middle, from 12% to 68% of the height.
+4. Store the frame. When the user moves it, the library never calculates it again.
 
-Notes:
+Without a picture, the layout is the same, with a drawn picture. The picture and the colors come from a fixed number of the item, so a friend's instance shows the same ones. A late picture is on
+the item the next time the user takes it (P-119).
 
-- The crop is a view of the stored file, and no new file. `docs/media-services.md` has the open question about the terms (MQ18).
-- A real spine can have a different ratio from the shape. Fit it by its height, and fill the sides with the color of its edge. Never stretch it by more than 4%.
-- A real spine often has no year. P-133 asks for the year. The default: no second text on a scan, and the year is on the card.
-- A late picture is on the item the next time the user takes it (P-119).
+## 9. For the builders: cost
 
-### No picture
-
-- The layout is the same, so a shelf with all three states has one rhythm.
-- The drawn picture and the colors come from a fixed number of the item. A friend's instance calculates the same ones.
-- When a borrowed picture expires, the item goes back to this state, and its size doesn't change.
-
-## 7. For the builders: cost
-
-The sketches aren't optimized, so their frame times say nothing about the product. All numbers here are estimates.
+The sketches are not optimized. The film room of the sketch has 853 draw calls and 0.9 million triangles, which says nothing about the product. The numbers below are estimates.
 
 | Part | Estimate |
 |---|---|
-| **Cans are round** | A can on the shelf needs a rim with 32 segments and 4 rings, and two flat sides: about 450 triangles. All 2,000 at once are 0.9 million, but the room draws only the rows near the view, about 150 cans or 70,000 triangles. The opened can has its own fine model. |
-| Draw calls for the cans | One instanced mesh, with the metal and the paper band in one material: one call, and one more for the tape |
-| Draw calls for the cases | One rounded box for all eight shapes, with the size from the instance: one call for plastic, one for cardboard. A case shorter than 171 mm is the same box. |
-| **The clear sleeve** | No second draw. The same material gets a clear coat: a second highlight in the shader, with fine scratches from one small texture. This is more work for each pixel, only on the spines. Way back on a slow device: a painted highlight. |
-| Text and pictures of the spines | The area of the shelves counts, not the number of items. A picture on each spine compresses worse than a cloth color, so plan for the 70 MB of today's budget and not less. |
-| Small covers | The crop is a part of the spine picture, so a shelf at rest needs no covers at all |
-| Lamp | The same three lights in each room. The rice paper and the orange enamel are materials that glow. They aren't new lights. |
-| Television and phone display | A bright material without a light of its own. The sketch uses a small light for the television. |
+| Cans | About 450 triangles for each can. The rows near the view have about 150 cans, or 70,000 triangles. One draw call, and one more for the tape. |
+| Stacks | The same instances with a turned matrix. No more draw calls. |
+| Separators | One instanced mesh: one draw call |
+| Bands | The area of the shelves counts, not the number of items. Plan the 70 MB of today's budget. |
+| Functional objects | 25 to 35 draw calls after the parts with the same material are merged. The crank, the phone, and the cord move, so they stay separate. |
+| One extension | 5 to 10 draw calls. The projector needs about 30,000 triangles for its round forms. |
+| Column with signs | 2 draw calls |
+| Lockers | Sheet steel is flat, so it is cheaper than the film cabinet. The vents are 80 small forms in one mesh. Only the four doors move. |
+| Light table | About 15 draw calls, only while it is open. The lit glass is a bright material and no new light. |
+| Worst frame of the move | One room, and 15 to 25 draw calls |
+| Models on the desk | One picture of each room on a flat back, and simple boxes in front of it. Don't draw complete rooms: the sketch does this and needs 3,900 draw calls. |
+| Photos beside the keys | Three stored pictures, 640 pixels wide |
 
-### What the rule "one room at a time" makes easy
+Measure F3 with 2,000 films before the work on F4 to F10. This is the largest risk.
 
-- **The number of lights never changes.** The lamp of the old room becomes the lamp of the new room while only the passage is in the view. No shader compiles in the motion.
-- **The budget of a room is the budget of today.** In the motion, one room and the passage are drawn. Expect 30 to 40 draw calls for the passage.
-- **The passage hides the work.** The spines of the next room load when the user points at the sign. If they aren't ready in the middle of the move, the camera goes slower over the
-  passage. It never stops, and nothing appears late.
-- **Memory:** one set of spines, one set of shadows, one cache of the still room. The cache key needs the room.
-- **The passage can have a baked light,** because nothing in it moves.
+### Not in the sketches
 
-### Rules for the passage
-
-- Its width is at least the width of the view and 120 mm. Between the columns are 1,560 mm in the sketch, enough for a window of 16:9.
-- A wider window makes the passage wider with more panels. It happens only while the passage is not in the view (P-038).
-- A room is 1,618 mm wide from column to column. A window of 21:9 shows about 1,960 mm: the room, both columns, and a part of each passage. It never shows a second room.
-- A move over two rooms goes through both passages, and it plays faster (P-103).
-- With reduced motion, the view changes to the next room without the move.
-- The keys Shift and arrow are free in the room today, but a text field uses them. The key works only outside of a text field.
+- The motions, the index cards, the card "Open a room", and a visit to a friend.
+- Real covers, other scripts, and very long titles.
+- The rooms on a phone or in a very wide window.
+- The outer extensions of the first and the last room.
+- The doors of the lockers while they open, and the catalog behind them.
+- The lettering for the product. The sketches use some fonts of macOS, and the product must bring its own.
 
 ### The sketch code
 
-`web/sketches` draws the pictures. It isn't product code, and no product file imports it. Remove the folder when the first room is built.
+`web/sketches` draws the pictures. No product file imports it. Remove the folder when the first room is built.
 
-- See one picture: `pnpm exec vite --port 5430` in `web/`, then `/sketches/index.html?scene=2/film-shelf`. Names without `2/` are round one.
-- Draw files without a window: `SKETCH_PORT=5430 node sketches/shoot.mjs OUT_DIR 2/film-shelf …`
-- Round two is in `photo.js` (the invented covers), `cans.js`, `cases.js`, `rooms2.js`, `open2.js`, and `scenes2.js`. The sketches use some fonts of macOS. The product must
-  bring its own fonts.
+- See one picture: `pnpm exec vite --port 5430` in `web/`, then `/sketches/index.html?scene=3/film-room`. The names of round two start with `2/`, and round one has no prefix.
+- Draw files without a window: `SKETCH_PORT=5430 node sketches/shoot.mjs OUT_DIR 3/film-room …`
+- This round is in `rooms3.js`, `objects3.js`, `cans3.js`, `games3.js`, `open3.js`, `steel3.js` (the lockers), `lightTable3.js`,
+  `kit3.js`, and `scenes3.js`.
 
-### What the sketches don't show
+### Proposals for the model
 
-- The motions, the index cards, the card "Open a room", the delivery crate, and a visit to a friend.
-- Real covers, real logos, a logo file from an administrator, other scripts, and very long titles.
-- The two rooms on a phone or in a very wide window.
-- A shelf label and a private note in the final lettering of the room.
-
-### Proposals for the other notes
-
-| Note | Point |
+| Point | Why |
 |---|---|
-| Model | The first load needs: the shape of the case, the focus of the crop (three numbers), two colors, the length of a film in three steps, the number of seasons, and the seen part of each season |
-| Model | The rating of the complete series is on the shelf. This agrees with `docs/media-model.md`, and it replaces the opposite proposal of round one. |
-| Model | A copy of a game needs the form "disc", "cartridge", or "digital", the store, and optionally the date |
-| Services | The fallback for a missing logo is the letter mark, not the name as text (MQ13 and the rules for logos) |
-| Services | The pipeline must keep the place of the crop when a borrowed picture expires and comes back |
+| The place of an item has the value "standing" or "lying" | Section 3 |
+| The order of the rooms is a value of the library | The models on the desk |
+| The crop has two frames | A standing and a lying band have different ratios |
+| The shape "Other" exists, and its platform name is free text | The plain disc case |
+| No logo files and no scans of spines | Your comments on the letters and the scans |
 
-## Appendix: ideas that went
-
-| Idea of round one | Why it went |
-|---|---|
-| Film as a case in board, card, or tin, or as a tape in a sleeve | The stakeholder chose the film roll (P-133) |
-| Cans in a rack with text labels only | They had no picture, and a stack is hard to use |
-| Series as a box set, as a case for each season, or as an archive box | The travel case is nearer to the film roll. A case for each season doesn't fit one item for a show. |
-| Games in invented cardboard boxes, or as cartridges in pigeonholes | The stakeholder wants the original boxes (P-133) |
-| A different sign of our own for each platform | Original logos (P-137), and one style of letter marks as the fallback. The signs are only stand-ins in the sketches. |
-| One long room, a curtain, one bookcase for all, cabinets on a rail | Rooms in a row, one at a time (P-132) |
-| One oak post between two visible rooms | Two rooms are never in the view together (P-132) |
-| A sign on the top of the cabinet | The signs are on the columns |
-| Art nouveau and mustard rooms | Each room has its epoch (P-134) |
-| The projector shows the picture on the wall | The opened item covers most of it, and the light disturbs the reading |
-
-The pictures of round one are in [media-sketches](media-sketches).
+The older sketches are in [media-sketches](media-sketches) (round one) and [media-sketches/round-2](media-sketches/round-2) (round two).

@@ -50,10 +50,10 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Room, quick: one browser, often | `pnpm test:quick`, or with the specs of your area: `pnpm test:quick papers editing` |
 | Room, the merge tier: all tests in Firefox, a part of them in WebKit and Chromium | `pnpm test:merge` |
 | Room, all three browsers with the real clock: only at night or when your brief asks for it | `pnpm test:scale`. It waits for other heavy runs on this machine. |
-| Everything that a merge can break: only the coordinator | `tools/verify.sh`, and `tools/verify.sh --nightly` for all tests |
+| Everything that a merge can break: only the coordinator, in the main checkout | `tools/verify.sh`, and `tools/verify.sh --nightly` for all tests |
 | User stories in the browser on a real instance | `tools/e2e.sh`, or `tools/e2e.sh --smoke` for the shortest one. It removes its instance at the end. |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
-| Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh`, or one part of it: `tools/ci-like.sh --part 2`. All parts need about an hour. |
+| Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh --part 2` for one part. All parts need about an hour, and only the main checkout runs them together. |
 | IDs in the docs | `node tools/check-ids.mjs` |
 | Documentation website: build and all checks | `pnpm install && pnpm test`, in `site/` |
 | Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
@@ -74,12 +74,19 @@ its Postgres container, or one process of the unit tests.
 - You do nothing for it: `pnpm test`, each `pnpm test:...`, `./gradlew test`, `tools/verify.sh`, `tools/e2e.sh`, and `tools/ci-like.sh` take their
   slots themselves and give them back at their end, also after a crash. With fewer free slots, a run has fewer workers.
 - `Waiting for a test slot: 10 of 10 in use by: ...` means that the run waits for its turn. It is no failure and no hang: the line comes again every 30
-  seconds, and the first run that asked is the first one that starts. Let it wait, and do other work meanwhile. Don't stop it and start it again: then
-  it goes to the end of the queue.
-- `No test slot after ... s` (code 75) means that no test ran. After it, look at `tools/slots.sh status`, and report a holder that seems forgotten.
+  seconds, and it says why the run waits. Let it wait, and do other work meanwhile. Don't stop it and start it again: then it goes to the end of the
+  queue.
+- The runs start in the order of their requests. When too few slots are free for a run, a later run that needs fewer can pass it. After a wait of 10
+  minutes, nothing passes a run any more: the free slots are kept for it.
+- Two kinds of runs go before the others. The first one is the run that has the lock of `tools/heavy-run.sh`, because it blocks all other heavy runs.
+  Nothing passes it. The second kind is each run in the main checkout: the checks of the coordinator. A run in a worktree
+  never goes first.
+- `tools/verify.sh` needs `--only` in a worktree, and `tools/ci-like.sh` needs `--part`. Without it, they stop with code 2 and start nothing.
+- `No test slot after ... s` (code 75) means that no test ran in 90 minutes of waiting, and that the run lost its place. Look at
+  `tools/slots.sh status`. Report a holder that seems forgotten. If there is none, start the same command again in the background.
 - Never go around the budget: no own `playwright test` command, no own number of workers or test JVMs, no own `TEST_SLOTS...` variable. Never delete
   the files of the budget. `web/testSlots.test.ts` fails for a script that goes around it.
-- `tools/slots.sh status` shows who has slots and who waits. Only the coordinator uses `tools/slots.sh set N`.
+- `tools/slots.sh status` shows who has slots, who waits, and why. Only the coordinator uses `tools/slots.sh set N`.
 - A script of yours that starts several workers runs with `tools/slots.sh run --slots N --name "what it is" -- COMMAND`.
 
 ### Heavy runs
@@ -173,8 +180,9 @@ The disk is small: remove your images after each smoke test.
 ## Tests and time
 - While you work, run only the narrow tests of what you change: one Gradle test class or module, `pnpm test:quick <spec>`
   in one browser.
-- Before your report, run one time: lint and typecheck, the unit tests, the Gradle tests of the modules you touched, and
-  `pnpm test:quick` for the areas you touched.
+- Before your report, run one time: `tools/verify.sh --only package,ids,site,web`, the Gradle tests of the modules you touched, and
+  `pnpm test:quick` with the specs you touched and the ones that your brief names. The first command has lint, typecheck, and the unit tests.
+- Don't run the complete `tools/verify.sh`: it refuses in a worktree. Run `tools/verify.sh --only room` only when your brief names it.
 - Don't run the complete browser suite in three browsers, `slowTest`, `timingTest`, a smoke stack, or a repeat of a whole
   suite, unless your task changes that code or your brief asks for it. The coordinator runs the complete verification one
   time on `main` after each batch of merges.

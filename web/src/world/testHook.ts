@@ -1,4 +1,4 @@
-import { failNextChange, failNextLookup, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { failFriends, failNextChange, failNextLookup, friendsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -369,6 +369,24 @@ function createProbe(engine: Engine) {
     /** A friend of the demo ends the friendship. The next request says so. */
     endFriendship(address: string) {
       simulateFriend(gateway, 'END', address)
+    },
+    /** The address book: its way from the rack (0) to the reader (1), its cover, and if it lies still. */
+    get addressBook() {
+      const { progress, openness, isStill, isHome } = engine.objects.addressBook
+      return { way: progress, openness, isStill, isHome, isThere: engine.objects.addressBook.group.parent !== null }
+    },
+    /** The addresses of the friends on the server of the demo. */
+    get friendsOnServer() {
+      return [...friendsOnServer(gateway)]
+    },
+    /** What each friend sees of the own library, from the server of the demo. */
+    get seenByFriends() {
+      const seen = seeAsFriend(gateway)
+      return seen && { titles: [...seen.titles], hasRatings: seen.hasRatings, hasDates: seen.hasDates, hasReviews: seen.hasReviews, hasWishlist: seen.hasWishlist }
+    },
+    /** The calls for the friends fail, or they work again. */
+    failFriends(isFailing: boolean) {
+      failFriends(gateway, isFailing)
     },
     /** The next lookup or search fails as if the book sources didn't answer. */
     failNextLookup() {

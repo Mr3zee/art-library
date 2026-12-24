@@ -939,7 +939,7 @@ Rules for the modules:
 | `FriendsViewModel` | Address book | The friends, the sent and received requests, the blocks, the card for a new friend |
 | `InvitesViewModel` | Calling cards | The own invite links, and the text of a new one |
 | `LettersViewModel` | Mail | Each letter that waits for the reader, and the times of the requests for new ones |
-| `SharingViewModel` | Card "What friends see" | The four switches, and the number of hidden books |
+| `SharingViewModel` | Card "What friends see" | The four switches, and the hidden books |
 | `VisitViewModel` | The way to a friend's room | The phase of the visit, its progress, and the reason of a refusal |
 | `ReadOnlyBookcaseViewModel` | Bookcase and cart of a friend | The layout. It has the state of `BookcaseViewModel`. |
 | `ReadOnlyBookViewModel` | Open book of a friend, or of the own crate | The book |
@@ -1029,7 +1029,20 @@ only this step again.
 **The room in the web app.** `useVisit` decides which library is in the room. The scene has one room, and only its books, wallpaper, and private things change.
 The change happens behind the closed door, and the door opens after 3 frames without a motion. See [Sliding door and visit](friends-room.md#sliding-door-and-visit).
 
-**Demo data.** The web app reads `?friends=1`, `?visit=<friend>`, and `?delay=<ms>` from the address of the demo. `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
+**Demo data.** The web app reads these parameters from the address of the demo:
+
+| Parameter | Effect |
+|---|---|
+| `?friends=1` | One friend in each state |
+| `?friends=200&each=0` | 200 friends. 0, 1, and 12 work too. |
+| `?friends=switches` | A friend who sees what the switches allow |
+| `?hidden=1` | Some books are hidden from friends |
+| `?contact=off` | The administrator turned off the contact with other instances |
+| `?friendsFail=1` | The friends don't load |
+| `?visit=<friend>` | The visit starts at once |
+| `?delay=<ms>` | Each answer comes later |
+
+ `createInMemoryGateway` has the parameters `domain`, `demoFriends`, and `friendCount`. `addDemoFriends` in `shared/client` has the table of
 the demo friends. `simulateFriend` lets something happen on another instance.
 
 ## Data
@@ -1394,6 +1407,24 @@ Papers in front of the reader:
 - `Travel` moves before all other motions of a frame (`Motor.lead`), so a book never is one frame behind its board.
 - Escape closes the innermost thing first: a form or a card, then the book.
 
+Address book:
+
+- `FriendsRack` and `AddressBook` are two objects in `web/src/world/objects`. `planRack` gives their places from the place of the bell, so they move
+  with it. The rack has the item of the pointer, of the keyboard, and of the mirror. Its second space is empty until the letters come.
+- One body has all states of the book: in the rack, on its way, open, and with a turning leaf. Three springs move it: the way, the cover, and the
+  leaf. The book leaves its rack only when no other thing is in front of the shelves (`canLeave`).
+- The shut book is one mesh, and the wires of the rack throw no shadow. So both things need 5 draw calls while the book is in its rack.
+- The front desk waits until the book is in its rack (`isBookLeaving` in `useDesk`), because the camera moves down with it.
+- `useAddressBook` has the phases `none`, `open`, and `leaving`. The visit of a card waits in it until the book is in the rack.
+- `BookPages` has the words. They are HTML on the pages, and `quad.ts` puts them into the perspective of a page that turns. In front of the reader,
+  the pages have no perspective, so the letters lie on whole pixels. The cards, the tabs, and the pocket are parts of one mesh for each side.
+- `layOutPages` fills the pages once for each opening. So a torn card leaves its slits empty, and no card jumps below the pointer. Only the open pages
+  are in the HTML. A hidden list for the screen reader has the friends of the other pages, and it is there only while the book is open.
+- `FriendCard` is a card in front of the pages. Each press except the second pull puts it back. `tearLine` gives the torn edge, and `TornCard3D` moves
+  the halves.
+- When the friends didn't load, a clasp holds the cover (`setClasped`), and a press on the book shows a slip with the reason.
+- `Engine` hides the rack and the book in the room of a friend (`PRIVATE_THINGS`).
+
 Front desk:
 
 - The desk belongs to the place of the reader, not to the room: it stays at the same distance from the camera in each
@@ -1430,6 +1461,8 @@ Test hook:
 - With demo data, `window.room` has the measured values of the scene: the books, the collisions of their 3D boxes, the
   pixels in front of the furniture, and the number of the frames. `failNextChange` makes the next save fail, and
   `failNextLookup` makes the next lookup or search fail.
+- `room.addressBook` has the state of the address book, `room.friendsOnServer` the addresses on the server of the demo, and `room.seenByFriends` what a
+  friend gets. `failFriends` makes the friends fail.
 - `window.desk` has the moving parts of the front desk. `failNextEntry` makes the next sign-in or registration fail, and
   `endSession` ends the session.
 - `watchCollisions` starts the check for things that pass through each other (`collisions.ts`), and `stopCollisions`
@@ -1483,7 +1516,7 @@ pnpm frames --graphics 10
 | Commits of React | 30 | One motion |
 | Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
-A visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
+The address book with 200 friends, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
 
 `web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip.

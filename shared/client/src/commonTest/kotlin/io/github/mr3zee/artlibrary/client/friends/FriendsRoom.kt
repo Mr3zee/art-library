@@ -64,7 +64,7 @@ internal class FriendsRoom(private val scope: TestScope, demoFriends: DemoFriend
     fun friends() = FriendsViewModel(session.friends, dispatcher, "https://a.example").start()
     fun invites() = InvitesViewModel(session.friends, dispatcher, clock).start()
     fun letters() = LettersViewModel(session, dispatcher, clock).start()
-    fun sharing() = SharingViewModel(session.sharing, session.library, dispatcher).start()
+    fun sharing() = SharingViewModel(session.sharing, session.library, session.api.sharing, dispatcher).start()
     fun visit() = VisitViewModel(session.visit, dispatcher).start()
     fun copies() = CopyViewModel(session.copies, session.library, dispatcher).start()
 

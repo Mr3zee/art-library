@@ -4,7 +4,7 @@ import { createWriteStream, existsSync, mkdirSync, readdirSync, readFileSync, st
 import { loadavg } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { acquire, readBudget } from './slots.mjs'
+import { acquire, isMainCheckout, readBudget } from './slots.mjs'
 
 const root = fileURLToPath(new URL('..', import.meta.url))
 const web = join(root, 'web')
@@ -49,7 +49,7 @@ minutes. At the end, it prints each part with its result and its time, the faile
 part fails.
 
   --nightly      All tests of the repository. It needs some hours. Start it when nobody else uses the machine.
-  --only PARTS   Only these parts of the lists below.
+  --only PARTS   Only these parts of the lists below. A worktree needs this option: only the main checkout runs the complete check.
   --fresh        Gradle runs all tests again. Without it, a module whose code has the same inputs as an earlier run takes the result from
                  the build cache. --nightly does it too.
   --one-by-one   Not two parts at the same time.
@@ -68,8 +68,9 @@ ${PARTS.filter(({ tier }) => tier === 'nightly').map(line).join('\n')}
 A test that measures a time says "not measured" when it misses its limit on a busy machine. The summary counts these tests, and they are
 no failures. The logs are in build/verify.
 
-Before the first tests, it waits for two thirds of the budget of test workers, before all other runs that wait, and its parts share them. A
-nightly run takes the whole budget when it is free. See tools/slots.sh.
+With the part room, it takes two thirds of the budget of test workers before the first tests, and its parts share them. When fewer are
+free, it starts with 4 or more. Without room, each part takes only the slots that its own tests use. A complete nightly run takes the whole budget when it is free, and it starts with two thirds or more. In the main checkout, it goes before
+the other runs that wait. In a worktree, it waits like each other run. See tools/slots.sh.
 `
 
 function line({ id, what }) {
@@ -98,6 +99,16 @@ while (args.length > 0) {
 const unknown = only?.filter((id) => PARTS.every((part) => part.id !== id)) ?? []
 if (unknown.length > 0 || only?.length === 0) {
   console.error(`Unknown part: ${unknown.join(', ') || '(none)'}. The parts are: ${PARTS.map(({ id }) => id).join(', ')}.`)
+  process.exit(2)
+}
+
+if (!only && !isMainCheckout(root)) {
+  console.error(`The complete merge check belongs to the coordinator, and it runs on \`main\` after the merge. In a worktree, run these checks:
+
+  tools/verify.sh --only package,ids,site,web
+  pnpm test:quick <the specs that you touched, and the ones that your brief names>   (in web/)
+
+Run \`tools/verify.sh --only room\` only when your brief names it.`)
   process.exit(2)
 }
 
@@ -173,19 +184,23 @@ function readLog(file) {
 /** The parts whose tests share the slots of this run. The parts of the later stages take their own ones. */
 const SHARING = ['gradle', 'web', 'room', 'e2e', 'slow', 'stress']
 const LAST_SHARED_STAGE = 2
+/** Without the room, the parts take their own slots: `pnpm test` and each test task of Gradle ask for what they use. */
+const hasShare = chosen.some(({ id }) => id === 'room') || (isNightly && !only)
+/** The room needs 2 slots or more, and Gradle and the unit tests need one each. */
+const SMALLEST_START = 4
 let slots = null
-let slotsEnv = { TEST_SLOTS_FIRST: '1' }
+let slotsEnv = {}
 async function takeSlots() {
   const budget = await readBudget()
   const share = Math.ceil((budget * 2) / 3)
   try {
-    slots = await acquire({ want: isNightly ? budget : share, least: share, name: `tools/verify.sh${isNightly ? ' --nightly' : ''}`, isFirst: true, isShared: true, say: (line) => { console.log(line) } })
+    slots = await acquire({ want: isNightly ? budget : share, least: isNightly ? share : Math.min(SMALLEST_START, share), name: `tools/verify.sh${isNightly ? ' --nightly' : ''}`, isShared: true, say: (line) => { console.log(line) } })
   } catch (error) {
     console.error(error.message)
     process.exit(75)
   }
   // The room is the longest part. With these shares, it needs about as long as Gradle and the unit tests on the other slots.
-  slotsEnv = { ...slots.env, TEST_SLOTS_FIRST: '1', SCALE_WORKERS: String(Math.max(1, Math.floor(slots.count * 0.75))) }
+  slotsEnv = { ...slots.env, SCALE_WORKERS: String(Math.max(1, Math.floor(slots.count * 0.75))) }
   console.log(`${String(slots.count)} of ${String(budget)} test slots, load ${load()}`)
 }
 
@@ -220,12 +235,12 @@ async function check(part) {
 console.log(`${isNightly ? 'Nightly tier' : 'Merge tier'} on ${commit}, load ${load()}. The logs are in ${logs}.`)
 for (const stage of [...new Set(chosen.map((part) => part.stage))]) {
   const parts = chosen.filter((part) => part.stage === stage)
-  if (!slots && parts.some(({ id }) => SHARING.includes(id))) await takeSlots()
+  if (hasShare && !slots && parts.some(({ id }) => SHARING.includes(id))) await takeSlots()
   // The later parts wait for the lock of the heavy runs. A run that has the lock can wait for these slots, so nobody holds both here.
   if (slots && stage > LAST_SHARED_STAGE) {
     slots.release()
     slots = null
-    slotsEnv = { TEST_SLOTS_FIRST: '1' }
+    slotsEnv = {}
   }
   if (isOneByOne) for (const part of parts) await check(part)
   else await Promise.all(parts.map(check))

@@ -16,35 +16,28 @@ export const SHAPES = {
   cartbox: { w: 30, h: 178, d: 128, name: 'Cartridge box' },
   bigbox: { w: 42, h: 240, d: 190, name: 'Big box' },
 }
-/** `case`: the plastic. `c` and `ink`: the band with the mark. The marks are invented signs, and the product shows the original logos. */
+/** `case`: the plastic. `c` and `ink`: the band with the mark. `letter` is the mark. */
 export const PLATFORMS = {
-  ps1: { shape: 'jewel', case: '#26262a', c: '#e4e2dc', ink: '#23262c', sign: 'steps' },
-  ps2: { shape: 'keep', case: '#15161c', c: '#12162a', ink: '#5a8cf0', sign: 'steps' },
-  ps4: { shape: 'short', case: '#1b56b4', c: '#1650b0', ink: '#ffffff', sign: 'steps' },
-  ps5: { shape: 'short', case: '#2a68c8', c: '#f0f0ee', ink: '#1a4fae', sign: 'steps' },
-  xbox: { shape: 'keep', case: '#3f8a2a', c: '#1d2a18', ink: '#9ae04a', sign: 'leaf' },
-  xone: { shape: 'short', case: '#2f9a34', c: '#1c7a22', ink: '#ffffff', sign: 'leaf' },
-  cube: { shape: 'keep', case: '#17161e', c: '#3a2f74', ink: '#d8d0f4', sign: 'tiles' },
-  wii: { shape: 'keep', case: '#e8e8e6', c: '#f2f2f0', ink: '#4aa8c8', sign: 'tiles' },
-  switch: { shape: 'slim', case: '#c9ccce', c: '#d9202a', ink: '#ffffff', sign: 'tiles' },
-  ds: { shape: 'hand', case: '#2a2c30', c: '#dcdcd8', ink: '#3a3d44', sign: 'tiles' },
-  pocket: { shape: 'smallbox', c: '#8a8f9a', ink: '#ffffff', sign: 'tiles' },
-  cart: { shape: 'cartbox', c: '#b01c28', ink: '#ffffff', sign: 'tiles' },
-  pcbox: { shape: 'bigbox', c: '#2c2c30', ink: '#e8c050', sign: 'window' },
-  pc: { shape: 'keep', case: '#4a4c52', c: '#33363c', ink: '#e8c050', sign: 'window' },
+  ps1: { shape: 'jewel', case: '#26262a', c: '#e4e2dc', ink: '#23262c', sign: 'ps1', letter: 'P' },
+  ps2: { shape: 'keep', case: '#15161c', c: '#12162a', ink: '#5a8cf0', sign: 'ps2', letter: 'P' },
+  ps4: { shape: 'short', case: '#1b56b4', c: '#1650b0', ink: '#ffffff', sign: 'ps4', letter: 'P' },
+  ps5: { shape: 'short', case: '#2a68c8', c: '#f0f0ee', ink: '#1a4fae', sign: 'ps5', letter: 'P' },
+  xbox: { shape: 'keep', case: '#3f8a2a', c: '#1d2a18', ink: '#9ae04a', sign: 'xbox', letter: 'X' },
+  xone: { shape: 'short', case: '#2f9a34', c: '#1c7a22', ink: '#ffffff', sign: 'xone', letter: 'X' },
+  cube: { shape: 'keep', case: '#17161e', c: '#3a2f74', ink: '#d8d0f4', sign: 'cube', letter: 'G' },
+  wii: { shape: 'keep', case: '#e8e8e6', c: '#f2f2f0', ink: '#4aa8c8', sign: 'wii', letter: 'W' },
+  switch: { shape: 'slim', case: '#c9ccce', c: '#d9202a', ink: '#ffffff', sign: 'switch', letter: 'N' },
+  ds: { shape: 'hand', case: '#2a2c30', c: '#dcdcd8', ink: '#3a3d44', sign: 'ds', letter: 'D' },
+  pocket: { shape: 'smallbox', c: '#8a8f9a', ink: '#ffffff', sign: 'pocket', letter: 'G' },
+  cart: { shape: 'cartbox', c: '#b01c28', ink: '#ffffff', sign: 'cart', letter: 'S' },
+  pcbox: { shape: 'bigbox', c: '#2c2c30', ink: '#e8c050', sign: 'pcbox', letter: 'P' },
+  pc: { shape: 'keep', case: '#4a4c52', c: '#33363c', ink: '#e8c050', sign: 'pc', letter: 'P' },
 }
-/** An invented sign for each family: three steps, a leaf, four tiles around a gap, and an open window. */
-export function sign(x, kind, a, b, r, ink) {
-  x.save(); x.translate(a, b); x.fillStyle = x.strokeStyle = ink; x.lineWidth = r * 0.26
-  if (kind === 'steps') for (let i = 0; i < 3; i++) x.fillRect(-r + i * r * 0.7, r * 0.85 - (i + 1) * r * 0.56, r * 0.56, (i + 1) * r * 0.56)
-  if (kind === 'leaf') { x.beginPath(); x.moveTo(-r * 0.9, r * 0.9); x.quadraticCurveTo(-r * 0.9, -r * 0.9, r * 0.9, -r * 0.9); x.quadraticCurveTo(r * 0.9, r * 0.9, -r * 0.9, r * 0.9); x.fill() }
-  if (kind === 'tiles') for (const [i, j] of [[0, -1], [1, 0], [0, 1], [-1, 0]]) { x.save(); x.translate(i * r * 0.62, j * r * 0.62); x.rotate(Math.PI / 4); x.fillRect(-r * 0.3, -r * 0.3, r * 0.6, r * 0.6); x.restore() }
-  if (kind === 'window') { x.strokeRect(-r * 0.8, -r * 0.8, r * 1.6, r * 1.6); x.beginPath(); x.moveTo(-r * 0.8, -r * 0.3); x.lineTo(r * 0.8, -r * 0.3); x.stroke() }
-  x.restore()
+/** The mark of a platform: always the first letter of its name in a round coin. One style for all. `on` is the platform. */
+export function sign(x, on, a, b, r, ink = PLATFORMS[on]?.ink ?? '#ffffff') {
+  if (ink.length === 4) ink = `#${[...ink.slice(1)].map((c) => c + c).join('')}`; const q = PLATFORMS[on]; P.disc(x, a, b, r * 1.25, ink); const cut = q && P.lum(ink) > 0.5 === P.lum(q.c) > 0.5 ? (P.lum(ink) > 0.5 ? '#23262c' : '#ffffff') : q?.c ?? '#23262c'
+  x.strokeStyle = cut; x.lineWidth = r * 0.11; x.beginPath(); x.arc(a, b, r * 1.06, 0, 7); x.stroke(); P.text(x, q?.letter ?? on, a, b + r * 0.12, r * 1.6, P.F.geo, cut, 'center', 700)
 }
-/** The mark without a logo file: the first letter of the name, cut out of a round coin. One style for all platforms. */
-const LETTERS = { ps1: 'P', ps2: 'P', ps4: 'P', ps5: 'P', xbox: 'X', xone: 'X', cube: 'G', wii: 'W', switch: 'S', ds: 'D', pocket: 'G', cart: 'N', pcbox: 'P', pc: 'P' }
-function letterMark(x, f, a, b, r) { P.disc(x, a, b, r, f.on.ink); x.strokeStyle = f.on.c; x.lineWidth = r * 0.09; x.beginPath(); x.arc(a, b, r * 0.84, 0, 7); x.stroke(); P.text(x, LETTERS[f.platform], a, b + r * 0.1, r * 1.3, P.F.geo, f.on.c, 'center', 700) }
 const MIX = ['ps2', 'xbox', 'ps4', 'switch', 'pcbox', 'ps1', 'cart', 'ps2', 'ds', 'wii', 'xone', 'pc', 'pocket', 'cube', 'ps5', 'switch', 'ps4', 'cart', 'pcbox', 'xbox']
 export const play = (i, platform) => { const f = game(i); const on = platform ?? MIX[i % MIX.length]; return { ...f, scene: GAME_SCENES[Math.floor(hash(f.seed, 71, 3) * GAME_SCENES.length)], platform: on, on: PLATFORMS[on], shape: SHAPES[PLATFORMS[on].shape] } }
 export const ratio = (f) => f.shape.d / f.shape.h
@@ -55,10 +48,10 @@ function scuffs(x, w, h, seed, ghost) {
 }
 export const bandOf = (f) => ({ h: Math.min(f.shape.h * 0.12, f.shape.w * 1.5), ...f.on })
 /** Paints a spine: the original scan, a part of the cover with text, or the designed fallback. */
-export function gameSpine(f, state, letters = false) {
+export function gameSpine(f, state) {
   const { w, h } = f.shape; const band = bandOf(f); const { base, ink } = look(f)
   return (x) => {
-    const mark = () => { P.rect(x, 0, 0, w, band.h, band.c); if (letters) letterMark(x, f, w / 2, band.h / 2, Math.min(w * 0.4, 9)); else sign(x, band.sign, w / 2, band.h / 2, Math.min(w * 0.3, 7), band.ink) }
+    const mark = () => { P.rect(x, 0, 0, w, band.h, band.c); sign(x, band.sign, w / 2, band.h / 2, Math.min(w * 0.32, 6.4), band.ink) }
     if (state === 'scan') { x.drawImage(scan(f, w, h, { ...band, t: ' ' }), 0, 0, w, h); mark() }
     else {
       const p = P.PALETTES[f.pal]; const back = state === 'drawn' ? p[0] : base; const color = state === 'drawn' ? P.lum(p[0]) < 0.5 ? p[1] : '#241a12' : ink; P.rect(x, 0, 0, w, h, back); mark()
@@ -93,8 +86,8 @@ export const plastic = (color, o = {}) => matter({ color, surface: 'paint', roug
 /** The status: a cloth tab that stands out above the case, so the mark of the platform stays free. */
 function tab(g, w, h, status, shelf, own) { if (status) { const t = solid(Math.min(6.5, w * 0.5), 12, 0.8, matter({ color: statusColor(status), surface: 'cloth', rough: 0.6, relief: 0.5, shelf, own }), 0.3); t.position.set(w / 2 - Math.min(6.5, w * 0.5) / 2, h - 4, -5); g.add(t) } return g }
 /** A closed game. `state`: scan, crop, or drawn. */
-export function gameCase2(i, { platform, state = ['crop', 'scan', 'crop', 'drawn', 'scan'][i % 5], front = false, shelf = true, own = false, k = S.k, digital = false, letters = false } = {}) {
-  const f = play(i, platform); const { w, h, d } = f.shape; const status = f.status; const spine = gameSpine(f, state, letters); const face = gameFront(f, state === 'drawn')
+export function gameCase2(i, { platform, state = ['crop', 'scan', 'crop', 'drawn', 'scan'][i % 5], front = false, shelf = true, own = false, k = S.k, digital = false} = {}) {
+  const f = play(i, platform); const { w, h, d } = f.shape; const status = f.status; const spine = gameSpine(f, state); const face = gameFront(f, state === 'drawn')
   if (!f.shape.plastic) return tab(Object.assign(item({ w, h, d, spine, front: front ? face : undefined, back: look(f).base, top: '#cdbd97', rough: 0.72, relief: 1.2, round: 0.7, seed: f.seed, wearing: 2, shelf, own, k }), { play: f }), w, h, status, shelf, own)
   const g = new Group(); const shell = plastic(digital ? '#a8adb0' : f.on.case, { shelf, own }); g.add(solid(w, h, d, shell, Math.min(1.8, w * 0.16), 4))
   const paper = matter({ map: texture(P.canvas(w - 1, h - 5, k, (x) => { x.scale((w - 1) / w, (h - 5) / h); spine(x); if (digital) for (let q = 0; q < 9; q++) P.disc(x, (q + 0.5) * (w / 9), bandOf(f).h, 0.5, 'rgba(255,255,255,.8)') })), rough: 0.6, relief: 0.4, coat: 1, shelf, own })
