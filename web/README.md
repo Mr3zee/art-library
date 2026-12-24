@@ -46,7 +46,9 @@ The browser tests:
 - `scripts/scale.ts` runs them in two parts. The tests with the tag `@alone` measure how fast the room is, and they run first, one after the
   other. All others run at the same time, 6 by default. `SCALE_WORKERS` changes the number.
 - In all commands except `pnpm test:scale`, the page has a clock of its own, see `scale/clock.ts`. While something moves, the frames come up
-  to four times as fast as on a screen, and each one is 1/60 s for the page. So a test is faster, and a busy machine changes no result.
+  to four times as fast as on a screen, and each one is 1/60 s for the page. So a test is faster, and a slow frame is no long step.
+  An action of the test, for example a click, comes at a later time of the page than with the real clock. So a second action during a motion
+  can meet another moment of it.
   `SCALE_SPEED=1` gives the real clock.
 - A test that measures a time says "not measured" when it misses its limit on a busy machine, see `scale/measure.ts`.
 - Each run serves the app on its own free port. `SCALE_PORT` sets a fixed port. `SCALE_URL` uses a server that runs already.

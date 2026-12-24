@@ -142,7 +142,8 @@ The disk is small: remove your images after each smoke test.
 ### Tests that measure
 
 - In `pnpm test:quick` and `pnpm test:merge`, the page has its own clock (`web/scale/clock.ts`). Each frame of a motion is 1/60 s for the page, on each
-  machine. So a test can compare places, orders, and times of the page at each load. In a room test, wait with `pass(page, ms)`, and
+  machine. So a test can compare places, orders, and times of the page at each load. The moment of a second click during a motion still
+  depends on the machine: wait for a state of the room before it. In a room test, wait with `pass(page, ms)`, and
   read the time with `performance.now()` in the page.
 - Count instead of measuring: frames at rest, draw calls, and textures need no quiet machine and no tag.
 - Only a test that asks how fast the room is has the tag `ALONE`. It has the real clock, and it checks its limit last, with `expectFaster` of
