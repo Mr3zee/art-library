@@ -108,6 +108,7 @@ test.describe('on the stand-in for an average computer', () => {
     await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
     await open(page)
     const { p95, p99, worstDelay } = await measureMotions(page)
+    console.log('TMP', JSON.stringify({ p95, p99, worstDelay }))
     expectFaster(`the first frame after an input (${worstDelay.motion}) with slow scripts`, worstDelay.milliseconds, 150)
     expectFaster('a slow frame (95 %) with slow scripts', p95, 20)
     expectFaster('a slow frame (99 %) with slow scripts', p99, 40)
