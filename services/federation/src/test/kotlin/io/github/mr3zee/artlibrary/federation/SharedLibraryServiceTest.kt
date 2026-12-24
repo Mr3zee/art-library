@@ -18,6 +18,7 @@ import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.SetAccountFederationRequest
@@ -55,7 +56,8 @@ import org.junit.jupiter.api.Tag
 class SharedLibraryServiceTest {
     private class Visit(val app: TestFederation, val ann: Person, val eve: Stranger, val id: Uuid) {
         val owner get() = ann.owner
-        suspend fun page(version: ByteString? = null, token: ByteString? = null) = eve.library(id, version = version, token = token).toList()
+        suspend fun page(version: ByteString? = null, token: ByteString? = null, wing: Wing = Wing.BOOKS, features: List<String> = emptyList()) =
+            eve.library(id, version = version, token = token, wing = wing, features = features).toList()
 
         /** All pages of one visit. */
         suspend fun pages(): List<List<ReadSharedLibraryResponse>> {
@@ -89,6 +91,7 @@ class SharedLibraryServiceTest {
                 unchanged = part.value.unchanged
                 if (part.value.presence.hasLibrary) library = part.value.library
                 firstItem = part.value.firstItem
+                wing = part.value.wing
             })
         }
         listOf(content, message).map { grpcMarshallerOf<ReadSharedLibraryResponse>().encode(it).readByteArray() }.let { it[0].toList() to it[1].size }
@@ -103,7 +106,7 @@ class SharedLibraryServiceTest {
     private fun read(pages: List<List<ReadSharedLibraryResponse>>): List<LibraryPage> {
         var place: RemotePlace? = null
         return pages.map { messages ->
-            assertIs<RemotePage.Open>(readRemotePage(messages, place, null, "ann")).also { place = it.next }.page
+            assertIs<RemotePage.Open>(readRemotePage(messages, Wing.BOOKS, place, null, "ann")).also { place = it.next }.page
         }
     }
 
@@ -124,6 +127,64 @@ class SharedLibraryServiceTest {
             owner.setBooks { shown }
             assertEquals(before.map { it.bytes() }, pages().map { it.bytes() })
         }
+    }
+
+    /** The messages for a wing without the wing itself, which only repeats the request. */
+    private suspend fun Visit.answerFor(wing: Wing, version: ByteString? = null, features: List<String> = emptyList()): String {
+        val messages = page(version, wing = wing, features = features)
+        assertEquals(wing, messages.start().wing)
+        return messages.toString().replace(wing.toString(), "WING")
+    }
+
+    /** The three ways to have no wing for a friend: it is closed in this release, no release has it, and the request names none. */
+    private val closedWings = listOf(Wing.VIDEO, Wing.GAMES, Wing.UNRECOGNIZED(9), Wing.UNSPECIFIED)
+
+    /** P-046: the friend can't tell a wing that the owner doesn't show from a wing that doesn't exist. */
+    @Test
+    fun eachClosedWingHasTheSameAnswer() = test {
+        val features = listOf("friend-invites", "wing-video", "wing-games")
+        owner.setBooks { listOf(FakeBook(statusId = owner.statuses[0]), FakeBook(isOnCart = true), FakeBook(isHidden = true)) }
+        val full = closedWings.flatMap { listOf(answerFor(it), answerFor(it, features = features)) }
+        // The answer has nothing of the books, so an owner without a book has the same one.
+        owner.setBooks { emptyList() }
+        val empty = closedWings.map { answerFor(it) }
+        assertEquals(1, (full + empty).toSet().size)
+
+        val start = page(wing = Wing.VIDEO).single().let { listOf(it).start() }
+        assertEquals(listOf(Wing.BOOKS), start.library.wings)
+        assertEquals("ann", start.library.ownerDisplayName.lowercase())
+        assertEquals(0 to 0, start.library.itemCount to start.library.shelves.size)
+        assertFalse(start.library.presence.hasCart || start.presence.hasNextPageToken)
+        // A known version works as for the books.
+        assertEquals(1, closedWings.map { answerFor(it, version = start.version) }.toSet().size)
+        assertTrue(page(start.version, wing = Wing.GAMES).start().unchanged)
+    }
+
+    /** A change of the books has no effect on a closed wing, also between its checks. */
+    @Test
+    fun aClosedWingDoesNotShowAChangeOfTheBooks() = test {
+        owner.setBooks { listOf(FakeBook()) }
+        val before = page(wing = Wing.VIDEO)
+        for (number in 1..2) {
+            beforeCheck(number) { owner.setBooks { it + FakeBook() } }
+            assertEquals(before.toString(), page(wing = Wing.VIDEO).toString(), "check $number")
+        }
+    }
+
+    /** The checks of the friendship come first, so a stranger learns nothing from the wing. */
+    @Test
+    fun aWingOpensNothingWithoutAFriendship() = test {
+        ann.remove(ann.friendId("eve"))
+        for (wing in closedWings + Wing.BOOKS) assertEquals("NOT_FRIENDS", eve.outcome(eve.library(id, wing = wing)))
+    }
+
+    @Test
+    fun aTokenWorksOnlyForItsWing() = test {
+        owner.setBooks { List(2) { largeBook() } }
+        val token = page().token()
+        assertEquals("ABORTED", eve.outcome(eve.library(id, token = token, wing = Wing.VIDEO)))
+        assertEquals("ABORTED", eve.outcome(eve.library(id, token = token, wing = Wing.UNSPECIFIED)))
+        assertEquals(1, page(token = token).start().firstItem)
     }
 
     @Test

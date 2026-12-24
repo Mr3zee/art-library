@@ -30,6 +30,9 @@ option java_package = "io.github.mr3zee.artlibrary.federation.v1";
 //     encrypted, and two tokens for the same page are different.
 //   - A shelf with only hidden items is an empty shelf.
 //   - The cover of a hidden item is NOT_FOUND, with the same reason and description as an unknown item.
+// - A library has wings (see `Wing`), and each read is about one wing. A wing that the owner doesn't show has the same answer
+//   as a wing that the owner never opened, that the instance doesn't have, or that the instance doesn't know: an empty library.
+//   No error and no field tells which one it is (P-046).
 service SharedLibraryService {
   // Returns one page of the room of the owner. A library of any size comes in pages, so each answer is small:
   // - The first message is `start`. All other messages are `batch`.
@@ -40,7 +43,7 @@ service SharedLibraryService {
   // - A page is complete only when its stream ends with a signed OK. The caller discards any other stream.
   // - The next page is another call with `page_token`. All checks of the first call run again in each call.
   //
-  // All pages of one visit have the same `version`. When the visible data changes between two pages, the next call gets ABORTED,
+  // All pages of one visit are about one wing, and they have the same `version`. When the visible data changes between two pages, the next call gets ABORTED,
   // and the caller starts again with the first page. The receiver stores nothing about a visit.
   //
   // Errors:
@@ -76,17 +79,31 @@ message ReadSharedLibraryRequest {
   // The `version` of the answer that the caller still shows. When the visible data is the same, the answer has
   // only a `start` with `unchanged`. 16 bytes. Ignored with a `page_token`.
   optional bytes known_version = 3;
-  // The features of the caller, as in GetCapabilitiesResponse. The receiver uses a higher limit or a new form of
-  // the answer only when its feature is in the list. The same limits as there.
+  // The features of the caller, as in GetCapabilitiesResponse. The receiver uses a higher limit, a new form of
+  // the answer, or another wing than the books only when its feature is in the list. Nobody checks the list, and it opens nothing: a
+  // wrong list only shows what the same friend can see with another release. At most 100 names are used.
   repeated string features = 4;
   // `next_page_token` of the page before. Absent: the first page. At most 256 bytes.
   optional bytes page_token = 5;
+  // The part of the library to read. It is the same for all pages of a visit. A value that the receiver doesn't know, and an unspecified
+  // one, is a wing that the owner doesn't show.
+  Wing wing = 6;
+}
+
+// A part of the library that loads and changes as one. The kinds of items in a wing never change their wing.
+enum Wing {
+  WING_UNSPECIFIED = 0;
+  WING_BOOKS = 1;
+  // Films and series.
+  WING_VIDEO = 2;
+  WING_GAMES = 3;
 }
 
 // The caller rejects a page only for these errors in its structure:
 // - A limit for the size or the number of messages, items, shelves, statuses, or reads is broken.
 // - The first message isn't `start`, or a second `start` follows.
 // - The first page has no `library`, or a later page has one.
+// - The `wing` isn't the one of the request.
 // - The `version` of a later page is another one, or `first_item` isn't the number of items in the pages before.
 // - The numbers of items of the shelves and of the cart together aren't `item_count`.
 // - A page has more items than `item_count` allows, no item and no read, or no `next_page_token` before the last item.
@@ -97,6 +114,9 @@ message ReadSharedLibraryRequest {
 // - A text that is too long: cut at the limit. An empty title or name: a placeholder.
 // - An optional field with a wrong value, for example a date, a rating, a color, a size, or an ISBN: not set.
 // - A status ID that `custom_statuses` doesn't have: no status.
+// - An item without a known `record`: the caller doesn't know its kind, for example from a newer release. The item counts for the
+//   structure and for the size of the visit. Then the caller removes it and all its data, and its shelf has one item less.
+// - An unknown wing in `wings`: ignored.
 // - A list that is too long inside one edition, for example the authors: cut at the limit.
 //
 // A message without a known `part` is ignored, but it counts for the signature.
@@ -110,7 +130,7 @@ message ReadSharedLibraryResponse {
 message SharedPageStart {
   // 16 bytes. A hash of the visible data of all pages. A change of a hidden book doesn't change it.
   bytes version = 1;
-  // True: the data has the `known_version` of the request. All other fields except `version` are not set, and no
+  // True: the data has the `known_version` of the request. All other fields except `version` and `wing` are not set, and no
   // batch follows.
   bool unchanged = 2;
   // Only in the first page.
@@ -120,6 +140,8 @@ message SharedPageStart {
   // For the next page. Absent: this is the last page. An opaque value of 1 to 256 bytes. It works only for this friendship, for
   // this reader, and as long as the visible data has the same `version`. It gives no access.
   optional bytes next_page_token = 5;
+  // The same value as in the request, in each page.
+  Wing wing = 6;
 }
 
 // The bookcase without its items. The items of all pages come in one order: the items of the first shelf from left to right,
@@ -135,6 +157,9 @@ message SharedLibraryHeader {
   repeated SharedCustomStatus custom_statuses = 4;
   // The number of visible items: the sum of the items in all pages. At most 200,000.
   int32 item_count = 5;
+  // The wings that the owner shows and that the caller knows by its features, also when the wing of the request isn't one of them. Each
+  // one is there one time. An absent wing has no reason.
+  repeated Wing wings = 6;
 }
 
 // An ID in these messages is an opaque text of 1 to 36 characters: letters, digits, and `-`. It
@@ -162,7 +187,7 @@ message SharedCustomStatus {
 }
 
 message SharedLibraryBatch {
-  // Each item has its edition. Two items never have the same edition.
+  // Each item has its record. Two items never have the same record.
   repeated SharedItem items = 1;
   // More reads of the last item before this batch, also when it is in the page before. The sender uses it when one item doesn't
   // fit into one message or one page. They follow the reads that the caller already has.
@@ -175,8 +200,16 @@ message SharedItemReads {
 }
 
 message SharedItem {
+  // For films, series, and games in `record`. Their messages come with their wings.
+  reserved 7 to 9;
+  reserved "film", "series", "game";
+
   string id = 1;
-  SharedEdition edition = 2;
+  // It also tells the kind of the item. The receiver sends only a kind that the features of the caller include.
+  oneof record {
+    // A book.
+    SharedEdition edition = 2;
+  }
   // Present for each item on a shelf. Absent for each item on the cart.
   optional SharedStatus status = 3;
   optional SharedBookFormat format = 4;

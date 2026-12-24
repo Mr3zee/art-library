@@ -5,6 +5,7 @@ import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.ManualEditionLimits
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.VisitLimits
+import io.github.mr3zee.artlibrary.federation.grpc.edition
 import io.github.mr3zee.artlibrary.federation.remote.RemotePage
 import io.github.mr3zee.artlibrary.federation.remote.RemotePlace
 import io.github.mr3zee.artlibrary.federation.remote.readRemotePage
@@ -26,6 +27,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedPageStart
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.invoke
@@ -57,7 +59,7 @@ class RemoteRoomTest {
     private fun item(id: String, edition: SharedEdition = edition(), reads: List<SharedRead> = emptyList(), change: SharedItem.Builder.() -> Unit = {}) =
         SharedItem {
             this.id = id
-            this.edition = edition
+            record = SharedItem.Record.Edition(edition)
             this.reads = reads
             change()
         }
@@ -71,6 +73,7 @@ class RemoteRoomTest {
     private fun start(change: SharedPageStart.Builder.() -> Unit = {}) = ReadSharedLibraryResponse {
         part = ReadSharedLibraryResponse.Part.Start(SharedPageStart {
             version = this@RemoteRoomTest.version
+            wing = Wing.BOOKS
             change()
         })
     }
@@ -108,7 +111,8 @@ class RemoteRoomTest {
     }
 
     private fun read(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null, known: ByteString? = null) =
-        readRemotePage(messages.toList(), place, known, "kim")
+        readRemotePage(messages.toList(), Wing.BOOKS, place, known, "kim")
+
     private fun open(vararg messages: ReadSharedLibraryResponse, place: RemotePlace? = null) =
         assertIs<RemotePage.Open>(read(*messages, place = place))
     private fun single(item: SharedItem) = open(first(1, listOf(shelf("s", 1))), batch(item)).page.items.single()
@@ -134,6 +138,8 @@ class RemoteRoomTest {
             "count above the shelves" to listOf(first(2, listOf(shelf("s", 1))), batch(item("1"), item("2"))),
             "count with an overflow" to listOf(first(0, listOf(shelf("s", Int.MAX_VALUE), shelf("t", Int.MAX_VALUE), shelf("u", 2)))),
             "short version" to listOf(start { version = ByteString(1); library = SharedLibraryHeader {} }),
+            "another wing" to listOf(start { wing = Wing.VIDEO; library = SharedLibraryHeader {} }),
+            "no wing" to listOf(start { wing = Wing.UNSPECIFIED; library = SharedLibraryHeader {} }),
             "empty token" to listOf(first(2, listOf(shelf("s", 2)), next = ByteString()), batch(item("1"))),
             "long token" to listOf(first(2, listOf(shelf("s", 2)), next = ByteString(ByteArray(257))), batch(item("1"))),
             "same item two times" to listOf(good, batch(item("1"), item("1"))),
@@ -246,12 +252,70 @@ class RemoteRoomTest {
         assertNull(read(unchanged))
         assertNull(read(unchanged, known = ByteString(ByteArray(16))))
         assertNull(read(unchanged, batch(), known = version))
+        assertNull(read(start { unchanged = true; wing = Wing.GAMES }, known = version))
     }
 
     @Test
     fun ignoresAMessageOfALaterRelease() {
         val unknown = ReadSharedLibraryResponse {}
         assertNotNull(read(unknown, first(1, listOf(shelf("s", 1))), unknown, batch(item("1")), unknown))
+    }
+
+    /** An item as a later release can send it: a record with a field number that this release doesn't have. The bytes are written by hand. */
+    @OptIn(ExperimentalRpcApi::class)
+    private fun itemOfUnknownKind(id: String, number: Int = 10, reads: Int = 0): SharedItem {
+        val marshaller = grpcMarshallerOf<SharedItem>()
+        val rest = marshaller.encode(SharedItem { this.id = id; this.reads = List(reads) { SharedRead { review = "Later" } } }).readByteArray()
+        val title = "Later".encodeToByteArray()
+        // The tag of a field with bytes, its length, and a message with one text.
+        val record = byteArrayOf((number shl 3 or 2).toByte(), (title.size + 2).toByte(), 0x0A, title.size.toByte()) + title
+        return marshaller.decode(Buffer().apply { write(rest + record) })
+    }
+
+    @Test
+    fun dropsAnItemOfAnUnknownKindAndCountsItsPlace() {
+        for (number in 7..10) {
+            val room = open(
+                first(4, listOf(shelf("s", 3)), 1),
+                batch(item("1"), itemOfUnknownKind("2", number, reads = 3), item("3"), itemOfUnknownKind("4", number)),
+            )
+            assertEquals(listOf("1", "3"), room.page.items.map { it.id }, "field $number")
+            assertEquals(listOf(1, 3), room.page.unknownItems, "field $number")
+            // The other instance counted all of them, and so do the checks of the structure.
+            assertEquals(4, room.page.header?.itemCount)
+            assertFalse("Later" in room.page.items.toString())
+        }
+    }
+
+    /** The place on the cart follows from the number of all items before, not only of the known ones. */
+    @Test
+    fun anUnknownItemMovesNoOtherItemToAnotherPlace() {
+        val shown = SharedStatus { kind = SharedStatus.Kind.BuiltIn(SharedBuiltInStatus.READ) }
+        val room = open(first(3, listOf(shelf("s", 2)), 1), batch(itemOfUnknownKind("1"), item("2") { status = shown }, item("3") { status = shown }))
+        assertEquals(listOf("2" to true, "3" to false), room.page.items.map { it.id to it.presence.hasStatus })
+    }
+
+    /** A page can have only unknown items, and the visit goes on after it. */
+    @Test
+    fun aVisitGoesOnAfterAnUnknownItem() {
+        val first = open(first(3, listOf(shelf("s", 3)), next = token), batch(itemOfUnknownKind("1", reads = 1)))
+        assertEquals(listOf(0), first.page.unknownItems)
+        val place = assertNotNull(first.next)
+        assertEquals(Triple(1, "1", 1), Triple(place.sentItems, place.lastItem, place.readsOfLastItem))
+        val last = open(start { firstItem = 1 }, batch(more = listOf(more("1", 1))), batch(item("2"), item("3")), place = place)
+        assertEquals(listOf("2", "3"), last.page.items.map { it.id })
+        // The structure is as strict as for a known item.
+        assertNull(read(first(1, listOf(shelf("s", 1))), batch(itemOfUnknownKind("1"), itemOfUnknownKind("1"))))
+        assertNull(read(first(1, listOf(shelf("s", 1))), batch(itemOfUnknownKind("1"), item("2"))))
+        assertNull(read(first(2, listOf(shelf("s", 2))), batch(itemOfUnknownKind("1"))))
+    }
+
+    @Test
+    fun ignoresAnUnknownWingOfTheOwner() {
+        val header = open(first(0, emptyList()) {
+            wings = listOf(Wing.GAMES, Wing.UNRECOGNIZED(9), Wing.BOOKS, Wing.UNSPECIFIED, Wing.GAMES)
+        }).page.header
+        assertEquals(listOf(Wing.GAMES, Wing.BOOKS), header?.wings)
     }
 
     @Test
@@ -285,7 +349,7 @@ class RemoteRoomTest {
         assertFalse(wrong.presence.hasStatus || wrong.presence.hasFormat)
         val read = wrong.reads.single()
         assertFalse(read.presence.hasDate || read.presence.hasRatingQuarters || read.presence.hasReview)
-        val edition = wrong.edition
+        val edition = assertNotNull(wrong.edition)
         assertEquals("Untitled", edition.title)
         assertEquals(List(49) { "A".repeat(200) }, edition.authors)
         assertEquals("📚".repeat(200), edition.publisher)

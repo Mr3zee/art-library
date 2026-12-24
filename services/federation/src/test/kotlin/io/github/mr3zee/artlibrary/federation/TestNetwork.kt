@@ -29,6 +29,7 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverResponse
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.RequestFriendshipRequest
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.opentelemetry.api.OpenTelemetry
 import java.util.concurrent.ConcurrentHashMap
@@ -341,12 +342,21 @@ internal class Stranger(private val app: TestFederation, val domain: String, var
         app.contact.messages.authorizeRead(caller, ByteString(id.toByteArray()), from, CallKind.LIBRARY)
     }
 
-    fun library(id: Uuid, from: String = "eve", version: ByteString? = null, token: ByteString? = null): Flow<ReadSharedLibraryResponse> =
+    fun library(
+        id: Uuid,
+        from: String = "eve",
+        version: ByteString? = null,
+        token: ByteString? = null,
+        wing: Wing = Wing.BOOKS,
+        features: List<String> = emptyList(),
+    ): Flow<ReadSharedLibraryResponse> =
         app.contact.sharedLibraries.readLibrary(caller, ReadSharedLibraryRequest {
             friendshipId = ByteString(id.toByteArray())
             readerUserName = from
             version?.let { knownVersion = it }
             token?.let { pageToken = it }
+            this.wing = wing
+            this.features = features
         })
 
     fun cover(id: Uuid, item: String, from: String = "eve"): Flow<ReadSharedCoverResponse> =

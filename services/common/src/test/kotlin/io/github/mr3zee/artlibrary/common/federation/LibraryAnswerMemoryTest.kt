@@ -136,12 +136,12 @@ class LibraryAnswerMemoryTest {
             SharedItem {
                 id = id(index)
                 status = SharedStatus { kind = SharedStatus.Kind.CustomStatusId(id(1)) }
-                edition = SharedEdition {
+                record = SharedItem.Record.Edition(SharedEdition {
                     title = "ж".repeat(220)
                     authors = List(3) { "ж".repeat(20) }
                     sourceKey = SharedEditionKey { key = "OL123M" }
                     cover = SharedCover { dominantColors = List(5) { "#123456" } }
-                }
+                })
                 reads = List(5) { SharedRead { date = "2020-01-01"; ratingQuarters = 20 } }
                 opinion = SharedOpinion { ratingQuarters = 20 }
             }

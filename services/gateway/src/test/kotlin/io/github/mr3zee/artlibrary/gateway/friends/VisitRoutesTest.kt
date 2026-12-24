@@ -81,7 +81,7 @@ private fun page(vararg all: SharedItem, change: FriendLibraryPage.Builder.() ->
 
 private fun item(itemId: String) = SharedItem {
     id = itemId
-    edition = SharedEdition { title = itemId }
+    record = SharedItem.Record.Edition(SharedEdition { title = itemId })
 }
 
 private fun closed(why: RoomClosedReason) =
@@ -107,7 +107,7 @@ class VisitRoutesTest {
     fun returnsTheFirstPage() {
         val full = SharedItem {
             id = "i1"
-            edition = SharedEdition {
+            record = SharedItem.Record.Edition(SharedEdition {
                 sourceKey = SharedEditionKey {
                     source = SharedEditionSource.OPEN_LIBRARY
                     key = "OL1M"
@@ -128,7 +128,7 @@ class VisitRoutesTest {
                     height = 20
                     dominantColors = listOf("#112233")
                 }
-            }
+            })
             status = SharedStatus { kind = SharedStatus.Kind.CustomStatusId("c1") }
             format = SharedBookFormat.EBOOK
             reads = listOf(
@@ -253,13 +253,13 @@ class VisitRoutesTest {
                 id = "i"
                 status = value
                 format = SharedBookFormat.UNRECOGNIZED(99)
-                edition = SharedEdition {
+                record = SharedItem.Record.Edition(SharedEdition {
                     title = "T"
                     sourceKey = SharedEditionKey {
                         source = SharedEditionSource.UNRECOGNIZED(99)
                         key = "k"
                     }
-                }
+                })
             }
         }
         testGateway(visits = FakeVisits(page(*items.toTypedArray()))) {
@@ -279,7 +279,7 @@ class VisitRoutesTest {
         val items = statuses.mapIndexed { index, value ->
             SharedItem {
                 id = "i$index"
-                edition = SharedEdition { title = "T" }
+                record = SharedItem.Record.Edition(SharedEdition { title = "T" })
                 status = SharedStatus { kind = SharedStatus.Kind.BuiltIn(value) }
                 format = formats[index % 3]
             }

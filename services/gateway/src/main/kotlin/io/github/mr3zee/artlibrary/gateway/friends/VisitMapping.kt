@@ -38,7 +38,10 @@ internal fun SharedLibraryHeader.toApi() = VisitedRoom(
 /** @param friendId the friend of the visitor, for the addresses of the covers */
 internal fun SharedItem.toApi(friendId: String) = VisitedItem(
     id = id,
-    edition = edition.toApi(coverUrl(friendId, itemId = id)),
+    edition = when (val record = record) {
+        is SharedItem.Record.Edition -> record.value.toApi(coverUrl(friendId, itemId = id))
+        null -> error("`federation` sent an item without a known kind.")
+    },
     status = if (presence.hasStatus) status.toApi() else null,
     format = if (presence.hasFormat) format.toApi() else null,
     reads = reads.map { it.toApi() },
