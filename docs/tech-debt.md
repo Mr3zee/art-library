@@ -151,3 +151,4 @@ runs it.
 | D-PERF-5 | No tool can measure the frames in Safari itself. The tests use the WebKit of Playwright, which has another window system. | Web | PERF | Open |
 | D-PERF-6 | The script of the room has 2.4 MB without compression, and 1.0 MB of it is the Kotlin client. It loads in one part. | Web, client | PERF | Open |
 | D-PERF-7 | The first book that opens has one or two frames of 80 to 120 ms in WebKit, and sometimes one of 117 ms in Firefox. The browser builds the HTML page of the book for the first time then. The second book has 31 ms at most. The desk has a few frames of 33 to 83 ms in Firefox. | Web | PERF | Open |
+| D-PERF-8 | The first visit in Firefox needs about 10 seconds until the shutter goes up, because `Engine.compile` compiles 49 shaders and the browser doesn't know them yet. The next visits need 2.6 seconds. Each version with other shaders has a slow first visit again. Fewer kinds of shaders would help. | Web | PERF | Open |
