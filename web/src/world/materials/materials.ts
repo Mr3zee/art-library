@@ -53,9 +53,27 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
   const ink: InkUniforms = { uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() }, uInkTone: { value: 1 }, uInkSize: { value: [1, 1] } }
   /** The private note has its own picture: while it is folded, it covers another part of the pages than its text. */
   const noteInk: InkUniforms = { ...ink, uInk: { value: null }, uInkShare: { value: 1 }, uInkPlace: { value: new Vector4() } }
-  const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) } }
-  /** `setNear` changes the page of these cards together with their color. */
-  const lowNight: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens) } }
+  const night: NightUniforms = { uNight: { value: 0 }, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
+  const nightOfSlip: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_LIGHT) }, uDayPage: { value: 0 } }
+  /** The light of the cards whose color `setNear` changes. */
+  const lowNight: NightUniforms = { uNight: night.uNight, uNightPage: { value: nightPage(tokens) }, uDayPage: { value: 0 } }
+  let nearness = 1
+  /** The shader multiplies the page by the color, so a brighter color needs a darker page. */
+  const lightLowPages = () => {
+    lowNight.uNightPage.value.copy(nightPage(tokens)).multiplyScalar(1 / nearness)
+    lowNight.uDayPage.value = night.uDayPage.value / nearness
+  }
+  /** @param light the light of the lamp, from 0 to 1 */
+  const lightPages = (light: number) => {
+    night.uDayPage.value = tokens['light.day-page'] * light
+    nightOfSlip.uDayPage.value = night.uDayPage.value / NEAR_LIGHT
+    lightLowPages()
+  }
+  /** @param light how much brighter the color of these cards is */
+  const setNearness = (light: number) => {
+    nearness = light
+    lightLowPages()
+  }
   const feathers = createFeatherMaterials(baker, tokens)
   /** The covers of the books on the boards. */
   const covers: IUniform<Texture | null> = { value: null }
@@ -142,7 +160,7 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     /** The slip is far in front of the shelves, where the lamp is weak. It looks as light as the other papers. */
     nearSlip: createSolidMaterial(
       { color: new Color(tokens['color.paper.slip']).multiplyScalar(NEAR_LIGHT), roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
-      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: { uNight: night.uNight, uNightPage: { value: nightPage(tokens).multiplyScalar(1 / NEAR_LIGHT) } } },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night: nightOfSlip },
     ),
     crateTag: paper(),
     spareLabel: paper(),
@@ -266,7 +284,8 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     ink,
     noteInk,
     night,
-    lowNight,
+    lightPages,
+    setNearness,
     book,
     featherBend: feathers.bend,
     shelves,
@@ -282,9 +301,9 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
 }
 
 /** @param near from 0 for the index cards at the doors to 1 for the cards in front of the books */
-export function setNear({ lowCard, lowSlip, lowNight }: Materials, tokens: Tokens, near: number) {
+export function setNear({ lowCard, lowSlip, setNearness }: Materials, tokens: Tokens, near: number) {
   const light = 1 + (NEAR_LIGHT - 1) * near
   lowCard.color.set(tokens['color.paper.light']).multiplyScalar(light)
   lowSlip.color.set(tokens['color.paper.slip']).multiplyScalar(light)
-  lowNight.uNightPage.value.copy(nightPage(tokens)).multiplyScalar(1 / light)
+  setNearness(light)
 }

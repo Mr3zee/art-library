@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { globSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
+import { contrast, READABLE_CONTRAST } from './contrast.ts'
 import { toStyleSheet } from './css.ts'
 import { tokenSchema } from './schema.ts'
 import { findDesignProblems, parseDesign } from './validate.ts'
@@ -48,6 +49,9 @@ void test('a design needs light, and ink that is readable on its paper', () => {
   assert.deepEqual(problems({ 'color.light': '#101010' }), ['color.light'])
   assert.deepEqual(problems({ 'color.moon': '#000020' }), ['color.moon'])
   assert.deepEqual(problems({ 'color.ink.pen': '#b0b0b0' }), ['color.ink.pen', 'color.ink.pen', 'color.ink.pen', 'color.ink.pen'])
+  // It is readable on the white paper, but a page in the light of the lamp is darker.
+  assert.ok(contrast('#756b5e', '#f7f1df') > READABLE_CONTRAST)
+  assert.ok(problems({ 'color.ink.pencil': '#756b5e' }).length > 0)
   // The color of a wall can be dark.
   assert.deepEqual(problems({ 'color.wall.base': '#000000' }), [])
 })

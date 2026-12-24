@@ -49,12 +49,26 @@ export async function readWords(page: Page): Promise<Word[]> {
     // The papers are on the canvas. `visibility` would take the focus from a field, and an empty label closes without the focus.
     hidden.textContent = '.page, .paper { opacity: 0 !important; transition: none !important }'
     document.head.append(hidden)
+    // Under another paper, the 3D scene has a picture of the words. In a small box, its ink would count as the paper.
+    const { engine } = window.room
+    const inks = [engine.materials.ink.uInk, engine.materials.noteInk.uInk]
+    const pictures = inks.map((ink) => ink.value)
+    for (const ink of inks) ink.value = null
+    engine.changeShadows()
+    Object.assign(window, {
+      showInk: () => {
+        for (const [index, ink] of inks.entries()) ink.value = pictures[index] ?? null
+        engine.changeShadows()
+      },
+    })
     return words
   }, PAPER_TEXT)
+  await rest(page)
   const image = (await page.screenshot({ scale: 'css' })).toString('base64')
   return page.evaluate(
     async ({ image, texts }) => {
       document.querySelector('#no-words')?.remove()
+      ;(Reflect.get(window, 'showInk') as () => void)()
       const picture = new Image()
       picture.src = `data:image/png;base64,${image}`
       await picture.decode()

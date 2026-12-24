@@ -1034,7 +1034,7 @@ Validation:
 
 - A value out of its range, a missing token, and an unknown token make a design invalid.
 - The ranges of the lights have minimums that keep the spines readable, also with all of them at the minimum.
-- Each ink has a contrast of at least 4.5 on its papers. The inks of the night have it on a page with the brightness
+- Each ink has a contrast of at least 4.5 on its papers with the brightness `light.day-page`. The inks of the night have it on a page with the brightness
   `light.night-page`, also without other light.
 - All texts of a spine have a contrast of at least 4.5 on their cloth (`world/books/spineColors.ts`).
 - A cloth or leather spine has at most the chroma `color.cloth.max-chroma`, with the luminance of its cover color. A printed spine keeps its color.
@@ -1208,8 +1208,12 @@ Papers in front of the reader:
   `PulledBook.ts`).
 - The shader puts the picture on the page after the light, with the colors of the screen. On a book at rest, one pixel of
   the picture is one pixel of the canvas. So the picture looks the same as the elements.
+- The light of the lamp gets weaker with the distance, but the words must stay readable at each place of the window. So the
+  shader lifts a paper in front of the reader near to `light.day-page` (`solidMaterial.ts`). A part of the shadows stays.
 - With the lamp off, the papers have the inks `color.night-ink.*`, and `light.night-page` keeps the pages bright enough to
   read. The inks change when the lamp has a quarter of its light.
+- A paper that closes gives the focus back to its object in the same render (`giveBack` in `useFocus.ts`), so the next key
+  finds it. An open book does it when it is back on its board.
 - `StampTool` presses the stamp on a point of the window. The ink appears after `motion.stamp`.
 - `RatingStamp` has the state of the stamp for the ratings: the face of the brass wheel (`RatingWheel`), and the print that
   the paper shows. The view model gets a new rating at once. The print changes when the stamp hits the paper. `InkPad` has
