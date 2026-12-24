@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page } from '@playwright/test'
-import { announced, expectStill, findProblems, item, NIGHTLY, open, openBook, rest, slip, test } from './room.ts'
+import { crossedLine, expectDry, writeAgain } from './card.ts'
+import { announced, expectStill, findProblems, item, NIGHTLY, open, openBook, rest, test } from './room.ts'
 
 const blank = (book: Locator) => book.getByRole('button', { name: 'Private note', exact: true })
 const written = (book: Locator) => book.getByRole('button', { name: 'Open the private note. Only you see it.' })
@@ -80,16 +81,22 @@ for (const [place, title] of [['shelf', 'Neuromancer'], ['cart', 'The Road']] as
     await expect(field(book)).toHaveValue(last)
 
     await book.getByRole('button', { name: 'Cross out' }).click()
-    await expect(slip(page)).toContainText('The private note is erased.')
+    await expect(field(book)).toHaveValue('')
+    await expectDry(crossedLine(book, 'private note'))
+    await page.keyboard.press('Escape')
     await expect(blank(book)).toBeVisible()
-    await slip(page).getByRole('button', { name: 'Take it back' }).click()
-    await expect(written(book)).toBeVisible()
-    // An empty text erases the note too.
-    await written(book).click()
+    await atRest(page, 'in')
+    await blank(book).click()
+    await atRest(page, 'out')
+    await crossedLine(book, 'private note').click()
+    await writeAgain(book).click()
+    await expect(field(book)).toHaveValue(last)
+    // An empty text crosses the note out too.
+    await expect(crossedLine(book)).toHaveCount(0)
     await field(book).fill('')
     await page.keyboard.press('Escape')
-    await expect(slip(page)).toContainText('The private note is erased.')
-    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
+    await expect(announced(page)).toHaveText(`Crossed out: private note. ${last}`)
+    await atRest(page, 'in')
     await expect(blank(book)).toBeVisible()
     await expectStill(page)
     expect(await findProblems(page)).toEqual([])
@@ -98,43 +105,6 @@ for (const [place, title] of [['shelf', 'Neuromancer'], ['cart', 'The Road']] as
     await rest(page)
   })
 }
-
-test('an undo while the private note is open loses no text', async ({ page }) => {
-  await open(page, 0)
-  const book = await openBook(page, 'Neuromancer')
-  const takeBack = slip(page).getByRole('button', { name: 'Take it back' })
-  const crossOut = async () => {
-    await written(book).click()
-    await book.getByRole('button', { name: 'Cross out' }).click()
-    await blank(book).click()
-    await expect(field(book)).toHaveValue('')
-  }
-  await blank(book).click()
-  await page.keyboard.type('The old note.')
-  await page.keyboard.press('Control+Enter')
-  await expect(written(book)).toBeVisible()
-
-  // Without a text, the note folds itself.
-  await crossOut()
-  await takeBack.click()
-  await atRest(page, 'in')
-  await expect(written(book)).toBeVisible()
-
-  // A text stays. Its save has an undo, and then both texts are there again.
-  await crossOut()
-  await field(book).fill('The new note.')
-  await takeBack.click()
-  await expect(slip(page)).toHaveCount(0)
-  await expect(field(book)).toHaveValue('The new note.')
-  await book.getByRole('button', { name: 'Fold it back' }).click()
-  await expect(slip(page)).toContainText('The new private note replaced the old one.')
-  await takeBack.click()
-  await expect(field(book)).toHaveValue('The new note.')
-  await book.getByRole('button', { name: 'Leave it' }).click()
-  await atRest(page, 'in')
-  await written(book).click()
-  await expect(field(book)).toHaveValue('The old note.')
-})
 
 test('the note, the line of the card, and the ink pad never cover each other', async ({ page }) => {
   await open(page, 0)
@@ -181,10 +151,9 @@ test('the note, the line of the card, and the ink pad never cover each other', a
     await page.keyboard.press('Escape')
     await expect(book.locator('.entry')).toHaveCount(0)
     await written(book).click()
-    await book.getByRole('button', { name: 'Cross out' }).click()
+    await field(book).fill('')
+    await page.keyboard.press('Escape')
     await atRest(page, 'in')
-    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
-    await expect(slip(page)).toHaveCount(0)
     await book.focus()
     await page.keyboard.press('Escape')
     await expect(book).toHaveCount(0)

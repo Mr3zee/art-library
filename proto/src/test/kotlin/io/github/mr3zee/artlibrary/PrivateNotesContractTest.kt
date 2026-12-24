@@ -20,13 +20,13 @@ class PrivateNotesContractTest {
         for (file in files) for (message in file.messageTypeList) add(".${file.`package`}", message)
     }
 
-    /** Returns the paths to the fields for private notes and for the crate, also in the messages inside of [names]. */
+    /** Returns the paths to the fields for private notes, for crossed-out lines, and for the crate, also in the messages inside of [names]. */
     private fun privateFields(names: Collection<String>): List<String> {
         val seen = mutableSetOf<String>()
         fun walk(name: String): List<String> {
             if (!seen.add(name)) return emptyList()
             return messages.getValue(name).fieldList.flatMap { field ->
-                val found = if (Regex("private|note|crate", RegexOption.IGNORE_CASE) in field.name) listOf("$name.${field.name}") else emptyList()
+                val found = if (Regex("private|note|crate|crossed", RegexOption.IGNORE_CASE) in field.name) listOf("$name.${field.name}") else emptyList()
                 found + if (field.typeName in messages) walk(field.typeName) else emptyList()
             }
         }
@@ -36,7 +36,7 @@ class PrivateNotesContractTest {
     private fun messagesOf(file: String) = files.single { it.name == file }.let { proto -> proto.messageTypeList.map { ".${proto.`package`}.${it.name}" } }
 
     @Test
-    fun messagesForOthersHaveNoFieldForPrivateNotesAndTheCrate() {
+    fun messagesForOthersHaveNoFieldForPrivateNotesCrossedOutLinesAndTheCrate() {
         val shared = files.filter { it.`package` in setOf("artlibrary.federation.v1", "artlibrary.friends.v1") }
         assertEquals(6, shared.size, "${shared.map { it.name }}")
         val names = shared.flatMap { messagesOf(it.name) } + messagesOf("artlibrary/library/v1/account.proto") +
@@ -51,7 +51,7 @@ class PrivateNotesContractTest {
     @Test
     fun findsTheFieldInTheMessagesOfTheOwner() {
         for ((name, message) in mapOf("GetLibraryResponse" to "GetLibraryResponse", "SetItemHiddenResponse" to "LibraryChange")) {
-            val fields = listOf("Item.private_notes", "Place.crate", "$message.crate").map { ".artlibrary.library.v1.$it" }
+            val fields = listOf("Item.private_notes", "Item.crossed_out", "Place.crate", "$message.crate").map { ".artlibrary.library.v1.$it" }
             assertEquals(fields.sorted(), privateFields(listOf(".artlibrary.library.v1.$name")).sorted(), name)
         }
     }

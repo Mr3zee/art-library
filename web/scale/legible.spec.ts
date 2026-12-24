@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { crossedLine, crossOut, rubOut, writeLine } from './card.ts'
 import { item, labelOf, NIGHTLY, open, openBook, press, rest, slip, test } from './room.ts'
 import { readSheet, turnLampOff } from './contrast.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
@@ -51,6 +52,28 @@ async function tour(page: Page, look: (name: string) => Promise<void>) {
   await book.getByRole('button', { name: 'Leave it' }).click()
   await leave('Hyperion')
   book = await openBook(page, 'Foundation')
+  await writeLine(book, 'May 2024', 10, LONG_TEXT)
+  await crossOut(book, 'May 2024')
+  await at('a crossed-out line')
+  await writeLine(book, '2025', 3, 'Short.')
+  await crossOut(book, '2025')
+  await crossedLine(book, 'read of 2025').click()
+  await at('an open crossed-out line')
+  await rubOut(book).click()
+  await at('the rubber on the pocket')
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Escape')
+  await book.getByRole('button', { name: 'Private note', exact: true }).click()
+  await page.keyboard.type('Bob has it. '.repeat(6))
+  await page.keyboard.press('Control+Enter')
+  await book.getByRole('button', { name: /^Open the private note/ }).click()
+  await book.getByRole('button', { name: 'Cross out the private note' }).click()
+  await at('a crossed-out note')
+  await crossedLine(book, 'private note').click()
+  await rubOut(book).click()
+  await at('the rubber on the note')
+  for (let count = 0; count < 3; count++) await page.keyboard.press('Escape')
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'in')
   await book.getByRole('button', { name: 'Stamp the format' }).click()
   await at('the stamps')
   await page.keyboard.press('Escape')

@@ -190,7 +190,7 @@ class CrateViewModel(
             val origin = crated.from?.let { target ->
                 CrateOrigin(target, shelfName = next.shelves.find { it.id == (target.place as? ItemPlace.OnShelf)?.shelfId }?.name)
             }
-            CrateBook(checkNotNull(faces[crated.item.id]), slot, origin, crated.item.privateNotes)
+            CrateBook(checkNotNull(faces[crated.item.id]), slot, origin, crated.item.privateNotes, crated.item.crossedOutNotes)
         }
         mutableState.value = state.copy(books = books, isFull = layout.isFull)
     }

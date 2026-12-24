@@ -10,6 +10,8 @@ import io.github.mr3zee.artlibrary.library.RequestException
 import io.github.mr3zee.artlibrary.library.account.Account
 import io.github.mr3zee.artlibrary.library.account.AccountRole
 import io.github.mr3zee.artlibrary.library.account.RegistrationMode
+import io.github.mr3zee.artlibrary.library.collection.CrossedOutKind
+import io.github.mr3zee.artlibrary.library.collection.CrossedOutLine
 import io.github.mr3zee.artlibrary.library.collection.CustomStatus
 import io.github.mr3zee.artlibrary.library.collection.Item
 import io.github.mr3zee.artlibrary.library.collection.LibraryChange
@@ -41,6 +43,8 @@ import io.github.mr3zee.artlibrary.library.v1.Account as ProtoAccount
 import io.github.mr3zee.artlibrary.library.v1.AccountRole as ProtoAccountRole
 import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine as ProtoCrossedOutLine
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
 import io.github.mr3zee.artlibrary.library.v1.Item as ProtoItem
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus as ProtoItemStatus
@@ -162,6 +166,21 @@ internal fun Item.toProto() = ProtoItem {
     hidden = item.hidden
     item.opinion?.let { opinion = it.toProto() }
     item.privateNotes?.let { privateNotes = it }
+    crossedOut = item.crossedOut.map { it.toProto() }
+}
+
+private fun CrossedOutLine.toProto() = ProtoCrossedOutLine {
+    val line = this@toProto
+    id = line.id.toString()
+    kind = when (line.kind) {
+        CrossedOutKind.READ -> ProtoCrossedOutKind.READ
+        CrossedOutKind.OPINION -> ProtoCrossedOutKind.OPINION
+        CrossedOutKind.NOTES -> ProtoCrossedOutKind.NOTES
+    }
+    line.date?.let { date = it }
+    line.ratingQuarters?.let { ratingQuarters = it }
+    line.text?.let { text = it }
+    readsAbove = line.readsAbove
 }
 
 private fun Opinion.toProto() = ProtoOpinion {

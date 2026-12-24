@@ -68,8 +68,9 @@ ${PARTS.filter(({ tier }) => tier === 'nightly').map(line).join('\n')}
 A test that measures a time says "not measured" when it misses its limit on a busy machine. The summary counts these tests, and they are
 no failures. The logs are in build/verify.
 
-Before the first tests, it waits for two thirds of the budget of test workers, before all other runs that wait, and its parts share them. A
-nightly run takes the whole budget when it is free. See tools/slots.sh.
+Before the first tests, it takes two thirds of the budget of test workers, and its parts share them. When fewer are free, it starts with
+4 or more. A nightly run takes the whole budget when it is free, and it starts with two thirds or more. In the main checkout, it goes before
+the other runs that wait. In a worktree, it waits like each other run. See tools/slots.sh.
 `
 
 function line({ id, what }) {
@@ -173,19 +174,21 @@ function readLog(file) {
 /** The parts whose tests share the slots of this run. The parts of the later stages take their own ones. */
 const SHARING = ['gradle', 'web', 'room', 'e2e', 'slow', 'stress']
 const LAST_SHARED_STAGE = 2
+/** The room needs 2 slots or more, and Gradle and the unit tests need one each. */
+const SMALLEST_START = 4
 let slots = null
-let slotsEnv = { TEST_SLOTS_FIRST: '1' }
+let slotsEnv = {}
 async function takeSlots() {
   const budget = await readBudget()
   const share = Math.ceil((budget * 2) / 3)
   try {
-    slots = await acquire({ want: isNightly ? budget : share, least: share, name: `tools/verify.sh${isNightly ? ' --nightly' : ''}`, isFirst: true, isShared: true, say: (line) => { console.log(line) } })
+    slots = await acquire({ want: isNightly ? budget : share, least: isNightly ? share : Math.min(SMALLEST_START, share), name: `tools/verify.sh${isNightly ? ' --nightly' : ''}`, isShared: true, say: (line) => { console.log(line) } })
   } catch (error) {
     console.error(error.message)
     process.exit(75)
   }
   // The room is the longest part. With these shares, it needs about as long as Gradle and the unit tests on the other slots.
-  slotsEnv = { ...slots.env, TEST_SLOTS_FIRST: '1', SCALE_WORKERS: String(Math.max(1, Math.floor(slots.count * 0.75))) }
+  slotsEnv = { ...slots.env, SCALE_WORKERS: String(Math.max(1, Math.floor(slots.count * 0.75))) }
   console.log(`${String(slots.count)} of ${String(budget)} test slots, load ${load()}`)
 }
 
@@ -225,7 +228,7 @@ for (const stage of [...new Set(chosen.map((part) => part.stage))]) {
   if (slots && stage > LAST_SHARED_STAGE) {
     slots.release()
     slots = null
-    slotsEnv = { TEST_SLOTS_FIRST: '1' }
+    slotsEnv = {}
   }
   if (isOneByOne) for (const part of parts) await check(part)
   else await Promise.all(parts.map(check))

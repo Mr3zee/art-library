@@ -10,10 +10,16 @@ import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind as ApiCrossedOutKind
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine as ApiCrossedOutLine
+import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
+import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
+import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Edition
@@ -21,6 +27,8 @@ import io.github.mr3zee.artlibrary.catalog.v1.EditionSource
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsRequest
 import io.github.mr3zee.artlibrary.catalog.v1.GetEditionsResponse
 import io.github.mr3zee.artlibrary.catalog.v1.invoke
+import io.github.mr3zee.artlibrary.domain.BookFormat as ApiBookFormat
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus as ApiBuiltInStatus
 import io.github.mr3zee.artlibrary.gateway.ACCOUNT_ID
 import io.github.mr3zee.artlibrary.gateway.FakeSessions
 import io.github.mr3zee.artlibrary.gateway.TimeLimits
@@ -32,20 +40,26 @@ import io.github.mr3zee.artlibrary.gateway.signedIn
 import io.github.mr3zee.artlibrary.gateway.testGateway
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
+import io.github.mr3zee.artlibrary.library.v1.AddItemResponse as ProtoAddItemResponse
 import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
+import io.github.mr3zee.artlibrary.library.v1.AddReadResponse as ProtoAddReadResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Cart
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse as ProtoCreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse as ProtoCreateShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
+import io.github.mr3zee.artlibrary.library.v1.CrossOutReadResponse
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
-import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
-import io.github.mr3zee.artlibrary.library.v1.DeleteReadResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
@@ -75,6 +89,10 @@ import io.github.mr3zee.artlibrary.library.v1.RenameShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.ResolveSessionRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineResponse
+import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
+import io.github.mr3zee.artlibrary.library.v1.RubOutLineResponse
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
@@ -111,16 +129,6 @@ import kotlin.time.Instant
 import kotlinx.coroutines.delay
 import kotlinx.rpc.grpc.GrpcStatusCode
 import kotlinx.rpc.grpc.asException
-import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
-import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
-import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
-import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
-import io.github.mr3zee.artlibrary.domain.BookFormat as ApiBookFormat
-import io.github.mr3zee.artlibrary.domain.BuiltInStatus as ApiBuiltInStatus
-import io.github.mr3zee.artlibrary.library.v1.AddItemResponse as ProtoAddItemResponse
-import io.github.mr3zee.artlibrary.library.v1.AddReadResponse as ProtoAddReadResponse
-import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse as ProtoCreateCustomStatusResponse
-import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse as ProtoCreateShelfResponse
 
 private val smallChange = LibraryChange { revision = 5 }
 
@@ -178,7 +186,9 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
     override suspend fun setOpinion(message: SetOpinionRequest) = record(message).let { SetOpinionResponse { change = it } }
     override suspend fun setPrivateNotes(message: SetPrivateNotesRequest) = record(message).let { SetPrivateNotesResponse { change = it } }
     override suspend fun updateRead(message: UpdateReadRequest) = record(message).let { UpdateReadResponse { change = it } }
-    override suspend fun deleteRead(message: DeleteReadRequest) = record(message).let { DeleteReadResponse { change = it } }
+    override suspend fun crossOutRead(message: CrossOutReadRequest) = record(message).let { CrossOutReadResponse { change = it } }
+    override suspend fun restoreLine(message: RestoreLineRequest) = record(message).let { RestoreLineResponse { change = it } }
+    override suspend fun rubOutLine(message: RubOutLineRequest) = record(message).let { RubOutLineResponse { change = it } }
     override suspend fun renameShelf(message: RenameShelfRequest) = record(message).let { RenameShelfResponse { change = it } }
     override suspend fun moveShelf(message: MoveShelfRequest) = record(message).let { MoveShelfResponse { change = it } }
     override suspend fun reorderShelf(message: ReorderShelfRequest) =
@@ -229,6 +239,7 @@ private class Change(
 private const val ADD_ITEM = """{"editionId":"e","target":{"place":{"type":"SHELF","shelfId":"s"},"index":2}}"""
 
 private val notFound = GrpcStatusCode.NOT_FOUND to (404 to ApiErrorCode.NOT_FOUND)
+private val fullCard = GrpcStatusCode.RESOURCE_EXHAUSTED to (429 to ApiErrorCode.CROSSED_OUT_LIMIT)
 
 private fun conflict(code: ApiErrorCode) = GrpcStatusCode.FAILED_PRECONDITION to (409 to code)
 
@@ -346,7 +357,7 @@ class LibraryRoutesTest {
         ),
         Change(
             "PUT /items/i/opinion",
-            """{"ratingQuarters":17,"review":" Slow.\n"}""",
+            """{"ratingQuarters":17,"review":" Slow.\n","shown":{"review":"Too slow."}}""",
             SetOpinionRequest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
@@ -354,8 +365,9 @@ class LibraryRoutesTest {
                     ratingQuarters = 17
                     review = "Slow."
                 }
+                shown = Opinion { review = "Too slow." }
             },
-            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY), fullCard),
         ),
         Change(
             "PUT /items/i/opinion",
@@ -369,13 +381,14 @@ class LibraryRoutesTest {
         ),
         Change(
             "PUT /items/i/private-notes",
-            """{"text":" Lent.\n"}""",
+            """{"text":" Lent.\n","shown":"Old"}""",
             SetPrivateNotesRequest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
                 privateNotes = "Lent."
+                shown = "Old"
             },
-            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY), fullCard),
         ),
         Change(
             "PUT /items/i/private-notes",
@@ -403,21 +416,27 @@ class LibraryRoutesTest {
         ),
         Change(
             "PUT /reads/r",
-            """{"date":"2015","review":" "}""",
+            """{"content":{"date":"2015","review":" "},"shown":{"date":"2014","ratingQuarters":8,"review":"Old"}}""",
             UpdateReadRequest {
                 accountId = ACCOUNT_ID
                 readId = "r"
                 content = ReadContent { date = "2015" }
+                shown = ReadContent {
+                    date = "2014"
+                    ratingQuarters = 8
+                    review = "Old"
+                }
             },
-            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY), fullCard),
         ),
         Change(
             "PUT /reads/r",
-            """{"date":null,"ratingQuarters":4}""",
+            """{"content":{"date":null,"ratingQuarters":4},"shown":{}}""",
             UpdateReadRequest {
                 accountId = ACCOUNT_ID
                 readId = "r"
                 content = ReadContent { ratingQuarters = 4 }
+                shown = ReadContent {}
             },
             mapOf(notFound),
         ),
@@ -433,11 +452,29 @@ class LibraryRoutesTest {
             created = true,
         ),
         Change(
-            "DELETE /reads/r",
+            "POST /reads/r/cross-out",
             null,
-            DeleteReadRequest {
+            CrossOutReadRequest {
                 accountId = ACCOUNT_ID
                 readId = "r"
+            },
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY), fullCard),
+        ),
+        Change(
+            "POST /crossed-out/l/restore",
+            null,
+            RestoreLineRequest {
+                accountId = ACCOUNT_ID
+                lineId = "l"
+            },
+            mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
+        ),
+        Change(
+            "DELETE /crossed-out/l",
+            null,
+            RubOutLineRequest {
+                accountId = ACCOUNT_ID
+                lineId = "l"
             },
             mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
         ),
@@ -834,6 +871,21 @@ class LibraryRoutesTest {
             ratingQuarters = 17
             review = "Slow."
         }
+        crossedOut = listOf(
+            CrossedOutLine {
+                id = "l1"
+                kind = CrossedOutKind.READ
+                date = "2014"
+                ratingQuarters = 8
+                text = "Bad."
+                readsAbove = 2
+            },
+            CrossedOutLine {
+                id = "l2"
+                kind = CrossedOutKind.NOTES
+                text = "Lent."
+            },
+        )
     }
     private val apiFullItem = LibraryItem(
         id = "i",
@@ -844,6 +896,10 @@ class LibraryRoutesTest {
         reads = listOf(BookRead("r2", "2016", 40, "Good."), BookRead("r1", "2015-03-14"), BookRead("r0", review = "Long ago.")),
         addedAt = addedAt,
         opinion = ApiOpinion(17, "Slow."),
+        crossedOut = listOf(
+            ApiCrossedOutLine("l1", ApiCrossedOutKind.READ, "2014", 8, "Bad.", readsAbove = 2),
+            ApiCrossedOutLine("l2", ApiCrossedOutKind.NOTES, text = "Lent."),
+        ),
     )
     private val cartItem = Item {
         id = "j"

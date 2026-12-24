@@ -9,6 +9,9 @@ object LibraryLimits {
 
     /** The default of the server. An instance can have another value. The size of the crate in the room is much smaller. */
     const val MAX_CRATE_ITEMS = 64
+
+    /** The crossed-out lines of one book. The default of the server. An instance can have another value. */
+    const val MAX_CROSSED_OUT_LINES = 50
 }
 
 /** The name of the shelf that each new account has. */

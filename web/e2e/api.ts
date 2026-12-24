@@ -11,7 +11,7 @@ export interface Library {
     status?: { type: string; status?: string } | null
     reads: { id: string; date?: string | null; ratingQuarters?: number | null; review?: string | null }[]
     opinion?: { ratingQuarters?: number | null; review?: string | null } | null
-    privateNotes?: string | null
+    privateNotes?: string | null; crossedOut?: { kind: string; text?: string | null }[]
   }[]
   editions: { id: string; title: string; authors: string[]; isbn13: string | null; cover?: { coverUrl: string } | null }[]
   revision: number
