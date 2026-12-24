@@ -352,7 +352,7 @@ test('the book shows no difference between a request to a reader who blocks, to 
   expect(new Set(Object.values(found)).size).toBe(1)
 })
 
-test('the keyboard opens the address book, takes a card, and comes back to the rack', async ({ page }) => {
+test('the keyboard opens the address book, takes a card, and comes back to the rack', async ({ page, browserName }) => {
   await openHome(page)
   await page.locator('[data-object="address-book"]').focus()
   await page.keyboard.press('Enter')
@@ -364,7 +364,8 @@ test('the keyboard opens the address book, takes a card, and comes back to the r
   await page.keyboard.press('Enter')
   await rest(page)
   await expect(word(page, 'Visit')).toBeFocused()
-  await page.keyboard.press('Tab')
+  // Safari goes to a button only with the option key.
+  await page.keyboard.press(browserName === 'webkit' ? 'Alt+Tab' : 'Tab')
   await expect(word(page, 'Remove')).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(word(page, 'Tear the card')).toBeFocused()

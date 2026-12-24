@@ -2,6 +2,7 @@ import { Box3, Group, Mesh, Vector3 } from 'three'
 import { t } from '../../texts/texts.ts'
 import { BOOK } from '../friends/bookPlan.ts'
 import type { Room } from '../room.ts'
+import { SOLID } from '../solids.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 
@@ -60,7 +61,9 @@ export class FriendsRack implements Body {
       bar(x, top + HEIGHT.front, front, WIRE, HEIGHT.post - HEIGHT.front, WIRE)
     }
     const mesh = new Mesh(brass.build(), materials.brass)
-    mesh.castShadow = mesh.receiveShadow = true
+    mesh.receiveShadow = true
+    // The shadow of so thin a wire isn't visible, and it would cost a draw call in each picture of the shadows.
+    mesh.userData[SOLID] = true
     this.group.add(mesh)
     this.hotspot = {
       order: 1,

@@ -72,6 +72,9 @@ export class AddressBook implements Body {
   private readonly material: MeshStandardMaterial
   /** It turns around the fold, in the plane of the pages. */
   private readonly cover = new Group()
+  /** The cloth of the shut book in one mesh, because the book is almost always in its rack. The parts of the open one take its place. */
+  private readonly shut: Mesh
+  private readonly back: Mesh
   private readonly board: Mesh
   private readonly clasp: Mesh
   private readonly spine: Mesh
@@ -115,6 +118,10 @@ export class AddressBook implements Body {
     front.block({ ...cloth, x: 0, z: 0, width: width + over, depth: board, seed: 12 })
     const spine = new SolidBuilder()
     spine.block({ ...cloth, x: -over, z: 0, width: over, depth: 1, bevel: 0.05, seed: 13 })
+    const shut = new SolidBuilder()
+    shut.block({ ...cloth, x: 0, z: 0, width: width + over, depth: board, seed: 11 })
+    shut.block({ ...cloth, x: 0, z: board + BLOCK, width: width + over, depth: board, seed: 12 })
+    shut.block({ ...cloth, x: -over, z: 0, width: over, depth: BOOK.thickness, bevel: 0.05, seed: 13 })
     const pages = new SolidBuilder()
     pages.block({ x: 0.3, y: 0, z: 0, width: width - 0.3, height, depth: 1, bevel: 0.02, grain: 'y', seed: 14 })
     const strap = new SolidBuilder()
@@ -142,7 +149,9 @@ export class AddressBook implements Body {
     this.spine = new Mesh(spine.build(), materials.bookCloth)
     this.ribbon = new Mesh(ribbon.build(), materials.bookCloth)
     this.ribbon.name = 'ribbon'
-    this.group.add(this.ribbon, new Mesh(back.build(), materials.bookCloth), this.spine, this.stacks.right, this.cover, this.leaf, this.holders.right)
+    this.shut = new Mesh(shut.build(), materials.bookCloth)
+    this.back = new Mesh(back.build(), materials.bookCloth)
+    this.group.add(this.shut, this.ribbon, this.back, this.spine, this.stacks.right, this.cover, this.leaf, this.holders.right)
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true
     })
@@ -349,6 +358,11 @@ export class AddressBook implements Body {
     this.holders.left.position.x = this.holders.right.position.x = -TAB.out * (1 - smooth(0, TABS_OUT, opened))
     leaf.position.z = plane + LEAF_MM
     leaf.rotation.y = -OPEN_ANGLE * this.turn.value
+    const isShut = opened === 0
+    this.shut.visible = isShut
+    for (const part of [this.back, this.board, this.spine, ...Object.values(this.holders)]) part.visible = !isShut
+    // The rack covers the edges of the pages.
+    this.stacks.left.visible = this.stacks.right.visible = !isShut || value > 0
     // The rack has no space below the book, so the ribbon comes out while the book opens.
     const hanging = smooth(0.1, 0.9, opened)
     this.ribbon.visible = hanging > 0

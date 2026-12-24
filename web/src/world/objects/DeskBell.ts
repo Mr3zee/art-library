@@ -2,6 +2,7 @@ import { Box3, Group, LatheGeometry, Mesh, Vector3, type MeshStandardMaterial } 
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
+import { SOLID } from '../solids.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { at, points } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
@@ -49,7 +50,8 @@ export class DeskBell implements Body {
     this.button.add(new Mesh(pin.build(), materials.brass))
     const bell = new Group()
     bell.scale.setScalar(SIZE)
-    bell.add(new Mesh(foot.build(), materials.rubber), this.dome, this.button)
+    const base = new Mesh(foot.build(), materials.rubber)
+    bell.add(base, this.dome, this.button)
     this.paper = new Mesh(foldedCard(TENT.width), materials.bellPaper)
     this.tent.rotation.y = 0.05
     this.tent.add(this.paper)
@@ -57,6 +59,11 @@ export class DeskBell implements Body {
     this.group.traverse((object) => {
       object.castShadow = object.receiveShadow = true
     })
+    // The shadow of the dome covers the ones of the foot and of the button.
+    for (const part of [base, ...this.button.children]) {
+      part.castShadow = false
+      part.userData[SOLID] = true
+    }
     this.hotspot = { order: 1, box: new Box3() }
     this.place(TENT.width)
   }
