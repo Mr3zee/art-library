@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.api.friends.VisitedRead
 import io.github.mr3zee.artlibrary.api.friends.VisitedRoom
 import io.github.mr3zee.artlibrary.api.friends.VisitedShelf
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.domain.VisitLimits
@@ -20,6 +21,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.test.runTest
+import kotlin.time.Clock
+import kotlin.time.Instant
 
 /** How the client puts the pages of a visit together. The other instance can be hostile, and the gateway stores nothing about a visit. */
 class VisitApiTest {
@@ -56,12 +59,58 @@ class VisitApiTest {
             { VisitPage("v", firstItem = 2, continuedReads = List(1) { VisitedRead(ratingQuarters = 12) }, items = listOf(item("3"), item("4"))) },
         )
         val pages = mutableListOf<Int>()
-        val library = assertNotNull(api.visit("f") { pages += it.firstItem }.library)
+        val library = assertNotNull(api.visit("f") { pages += it.page.firstItem }.library)
         assertEquals(listOf("first null", "next p1", "next p2"), api.requests)
         assertEquals(listOf(0, 2, 2), pages)
         assertEquals(listOf(listOf("1"), emptyList(), listOf("2", "3")), library.shelves.map { it.itemIds })
         assertEquals(listOf("4"), library.cart)
         assertEquals(listOf(4, 4, 8, 8, 8, 12), library.items[1].reads.map { it.ratingQuarters })
+    }
+
+    /** The room is usable before the last page, and the later pages only add books. */
+    @Test
+    fun givesTheRoomSoFar() = runTest {
+        val api = Pages(
+            { VisitPage("v", room(2, 2, 1, cart = 1), items = listOf(item("1", reads = 1), item("2")), nextPage = "p1") },
+            { VisitPage("v", firstItem = 2, continuedReads = listOf(VisitedRead(ratingQuarters = 8)), items = listOf(item("3")), nextPage = "p2") },
+            { VisitPage("v", firstItem = 3, items = listOf(item("4"), item("5")), nextPage = "p3") },
+            { VisitPage("v", firstItem = 5, items = listOf(item("6"))) },
+        )
+        val clock = object : Clock {
+            var seconds = 0L
+            override fun now() = Instant.fromEpochSeconds(seconds++)
+        }
+        val steps = mutableListOf<VisitStep>()
+        val parts = mutableListOf<VisitPart>()
+        api.visit("f", clock = clock) {
+            steps += it
+            parts += assertNotNull(it.part())
+        }
+        // The last item of a page can get more reads, so it comes with the next page.
+        assertEquals(
+            listOf(
+                listOf(listOf("1")), listOf(listOf("1", "2"), listOf()), listOf(listOf("1", "2"), listOf("3", "4"), listOf()),
+                listOf(listOf("1", "2"), listOf("3", "4"), listOf("5")),
+            ),
+            parts.map { part -> part.library.shelves.map { it.itemIds } },
+        )
+        assertEquals(listOf("s0", "s1", "s2").map { ItemPlace.OnShelf(it) } + null, parts.map { it.growing })
+        assertEquals(listOf(emptyList(), emptyList(), emptyList(), listOf("6")), parts.map { it.library.cart })
+        assertEquals(1, parts[1].library.items[1].reads.size)
+        assertEquals(listOf(1, 2, 3, 4), steps.map { it.pages })
+        assertEquals(listOf(0L, 1L, 2L, 3L), steps.map { it.sentAt.epochSeconds })
+    }
+
+    /** A hostile instance can send any number. */
+    @Test
+    fun rejectsARoomWithWrongNumbers() = runTest {
+        val wrong = listOf(1 to 3, -1 to 0, Int.MAX_VALUE to Int.MIN_VALUE).map { (shelf, all) -> room(shelf, 1).copy(itemCount = all) }
+        for (room in wrong) {
+            val first = { VisitPage("v", room, items = listOf(item("1")), nextPage = "p") }
+            var parts = 0
+            assertFailsWith<GatewayException> { Pages(first, first, first).visit("f") { parts++ } }
+            assertEquals(0, parts)
+        }
     }
 
     @Test

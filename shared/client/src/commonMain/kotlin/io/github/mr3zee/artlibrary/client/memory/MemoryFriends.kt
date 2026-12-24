@@ -106,6 +106,9 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
     /** The switches of the accounts that saved them. */
     val switches = mutableMapOf<String, SharingSwitches>()
 
+    /** The accounts with the letter that friends exist now. A new account has none. */
+    val friendsLetters = mutableSetOf<String>()
+
     var ownKeyNumber = 1
     val ownKeyId: String? get() = ownDomain?.let { keyIdOf(it, ownKeyNumber) }
 
@@ -159,6 +162,17 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         if (now < missedAt + 1.hours) return
         records.remove(record)
         invalidInvites += record
+    }
+
+    /** The two checks of the key in the link are over. For the demo. */
+    fun endInvalidInvite(accountId: String, address: String) {
+        val record = record(accountId, readAddress(address)) ?: return
+        record.linkMissedAt = state.clock.now() - 1.hours
+        checkInvite(record)
+    }
+
+    fun forgetSentTimes(accountId: String) {
+        sentTimes -= accountId
     }
 
     private fun FriendRecord.hasUnconfirmedLink(): Boolean = inviteKeyId?.let { !isKeyOf(address, it) } == true
@@ -414,6 +428,7 @@ internal class MemoryFriends(private val state: MemoryState, val ownDomain: Stri
         invalidInvites.removeAll { it.accountId == id }
         sentTimes -= id
         switches -= id
+        friendsLetters -= id
         disabledAccounts -= id
     }
 

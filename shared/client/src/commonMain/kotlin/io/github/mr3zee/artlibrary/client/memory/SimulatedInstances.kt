@@ -18,9 +18,13 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         var isOnline = true
         var isPaused = false
         var isCompatible = true
+        var isLockChecked = false
+        var changesLeft = 0
     }
 
     private class User(val displayName: String, var library: VisitedLibrary) {
+        var isTooLarge = false
+
         /** The user names of this gateway that the user is a friend of, on the side of the other instance. */
         val friends = mutableSetOf<String>()
         val inviteCodes = mutableSetOf<String>()
@@ -33,6 +37,8 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         data object Paused : Answer
         data object Offline : Answer
         data object Incompatible : Answer
+        data object LockCheck : Answer
+        data object TooLarge : Answer
     }
 
     private val instances = mutableMapOf<String, Instance>()
@@ -111,6 +117,24 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         instance(domain).isCompatible = isCompatible
     }
 
+    /** True: this instance checks a new key of the other one, which takes 6 hours. No visit works in this time, and the friend stays open. */
+    fun setLockChecked(domain: String, isChecked: Boolean) {
+        instance(domain).isLockChecked = isChecked
+    }
+
+    /**
+     * The users there change their libraries during the next visits: the next [times] requests for a later page find a change. A library
+     * with one page has no later page.
+     */
+    fun changeDuringVisits(domain: String, times: Int = Int.MAX_VALUE) {
+        instance(domain).changesLeft = times
+    }
+
+    /** True: the library of the user is above the limits of a visit. */
+    fun setTooLarge(address: String, isTooLarge: Boolean) {
+        user(address).second.isTooLarge = isTooLarge
+    }
+
     /** The key changes without proof. */
     fun changeLock(domain: String) {
         instance(domain).keyNumber++
@@ -139,12 +163,22 @@ class SimulatedInstances internal constructor(private val state: MemoryState, pr
         val instance = instance(checkNotNull(record.address.domain))
         val user = users[record.address]
         return when {
+            instance.isLockChecked -> Answer.LockCheck
             !instance.isOnline -> Answer.Offline
             !instance.isCompatible -> Answer.Incompatible
             user == null || friends.account(record.accountId).account.userName !in user.friends -> Answer.NotFriends
             instance.isPaused -> Answer.Paused
+            user.isTooLarge -> Answer.TooLarge
             else -> Answer.Room(user.displayName, user.library)
         }
+    }
+
+    /** Returns true when the library changes before this later page. */
+    internal fun changesNow(domain: String): Boolean {
+        val instance = instance(domain)
+        if (instance.changesLeft == 0) return false
+        if (instance.changesLeft != Int.MAX_VALUE) instance.changesLeft--
+        return true
     }
 
     private fun record(userName: String, address: FriendAddress): FriendRecord? =

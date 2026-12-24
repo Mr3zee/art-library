@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.SharingSettings
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
+import io.github.mr3zee.artlibrary.api.friends.VisitPage
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
@@ -19,7 +20,11 @@ import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
+import io.github.mr3zee.artlibrary.client.friends.VisitApi
+import io.github.mr3zee.artlibrary.client.friends.VisitPart
+import io.github.mr3zee.artlibrary.client.friends.VisitStep
 import io.github.mr3zee.artlibrary.client.friends.WishlistCopy
+import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,6 +33,7 @@ import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Clock
 
 /** What a friend sees, with a friendship on one instance: the visit, hidden books, the switches, and the copy. */
 abstract class VisitApiSuite : FriendsSuite() {
@@ -148,6 +154,64 @@ abstract class VisitApiSuite : FriendsSuite() {
             val again = visits.nextPage(friend, assertNotNull(pages.first().nextPage))
             assertEquals(pages[1].copy(nextPage = null), again.copy(nextPage = null))
         }
+    }
+
+    /** The room is usable before the last page. A later page only adds books and reads, so no book changes its place. */
+    @Test
+    fun eachPartKeepsThePlacesOfTheLastOne() = test {
+        add("First")
+        addLargeBook()
+        repeat(3) { add("Later $it") }
+        add("Wish", isOnCart = true)
+        val friend = friend("bob", "ann").id
+        val steps = mutableListOf<VisitStep>()
+        val parts = mutableListOf<VisitPart>()
+        val before = Clock.System.now()
+        val room = person("bob") {
+            visits.visit(friend) {
+                steps += it
+                parts += assertNotNull(it.part())
+            }
+        }.library
+        assertTrue(parts.size >= 3, "${parts.size}")
+        assertEquals(room, parts.last().library)
+        assertNull(parts.last().growing)
+        assertEquals(parts.indices.map { it + 1 }, steps.map { it.pages })
+        assertEquals(6 to 6, steps.last().run { books to bookCount })
+        assertTrue(steps.first().sentAt >= before && steps.zipWithNext().all { (first, next) -> first.sentAt <= next.sentAt })
+        for ((first, next) in parts.zipWithNext()) {
+            assertNotNull(first.growing)
+            // The reads of the last book continue on the next page, so this book isn't there yet.
+            assertEquals(first.library.items, next.library.items.take(first.library.items.size))
+            for ((shelf, later) in first.library.shelves.zip(next.library.shelves)) {
+                assertEquals(shelf.id to shelf.itemIds, later.id to later.itemIds.take(shelf.itemIds.size))
+            }
+        }
+        assertTrue(parts.dropLast(1).any { it.library.items.isNotEmpty() })
+    }
+
+    @Test
+    fun aChangeBetweenTwoPagesStartsTheVisitAgain() = test {
+        addLargeBook()
+        add("Second")
+        val friend = friend("bob", "ann").id
+        val real = person("bob") { visits }
+        var isChanged = false
+        // No delegation: it would also replace the function that the test calls.
+        val changing = object : VisitApi {
+            override suspend fun firstPage(friendId: String, knownVersion: String?) = real.firstPage(friendId, knownVersion)
+            override suspend fun copyCover(friendId: String, itemId: String) = real.copyCover(friendId, itemId)
+            override suspend fun nextPage(friendId: String, page: String): VisitPage {
+                if (!isChanged) add("Third")
+                isChanged = true
+                return person("bob") { real.nextPage(friendId, page) }
+            }
+        }
+        val starts = mutableListOf<Int>()
+        val visit = person("bob") { changing.visit(friend) { starts += it.start } }
+        assertEquals(listOf("Large", "Second", "Third"), visit.library?.items?.map { it.edition.title })
+        assertEquals(1, starts.count { it == 1 })
+        assertEquals(setOf(1, 2), starts.toSet())
     }
 
     /** Each page checks the friendship and the version again. */
@@ -272,6 +336,8 @@ abstract class VisitApiSuite : FriendsSuite() {
         val saved = switches(SharingSwitches.DEFAULT)
         assertEquals(start.copy(reviewed = true), saved)
         assertEquals(saved, person("ann") { sharing.getSharing() })
+        // A new account has no letter about the friends, and the call changes nothing.
+        assertEquals(saved, person("ann") { sharing.removeFriendsLetter() })
         assertEquals(revision, person("ann") { library.getLibrary() }.revision)
         assertEquals(false, person("bob") { sharing.getSharing() }.reviewed)
     }
@@ -421,6 +487,33 @@ abstract class VisitApiSuite : FriendsSuite() {
 
         assertEquals(CopyResult.AlreadyInLibrary, copy(room().items.single()))
         assertEquals(1, person("bob") { library.getLibrary() }.items.size)
+    }
+
+    @Test
+    fun copiesOntoAnOwnShelf() = test {
+        add("Family recipes")
+        add("Travel diary")
+        val friend = friend("bob", "ann").id
+        val visited = room().items
+        val shelf = person("bob") { library.getLibrary() }.shelves.single().id
+        for (book in visited) person("bob") {
+            val target = ItemTarget(ItemPlace.OnShelf(shelf), 0)
+            assertIs<CopyResult.Added>(WishlistCopy(books, library, visits).copy(friend, book, library.getLibrary(), target))
+        }
+        val own = person("bob") { library.getLibrary() }
+        assertEquals(emptyList(), own.cart)
+        val titles = own.shelves.single().itemIds.map { id -> own.editions.single { edition -> edition.id == own.items.single { it.id == id }.editionId }.title }
+        assertEquals(listOf("Travel diary", "Family recipes"), titles)
+        assertEquals(setOf(StatusRef.BuiltIn(BuiltInStatus.UNREAD)), own.items.map { it.status }.toSet<StatusRef?>())
+        // The shelf doesn't exist. The catalog has the edition, and the next try needs only the place.
+        person("bob") { library.removeItem(own.items.first().id) }
+        val book = visited.first { it.edition.title == own.editions.single { edition -> edition.id == own.items.first().editionId }.title }
+        person("bob") {
+            val copy = WishlistCopy(books, library, visits)
+            val failed = assertIs<CopyResult.NotPlaced>(copy.copy(friend, book, library.getLibrary(), ItemTarget(ItemPlace.OnShelf("wrong"), 0)))
+            assertIs<CopyResult.Added>(copy.place(failed.edition))
+        }
+        assertEquals(1, person("bob") { library.getLibrary() }.cart.size)
     }
 
     /** The opinion and the private notes are the ones of the friend. */
