@@ -6,8 +6,10 @@ import { launchOptions, refuseWindows, SOFTWARE_DENSITY } from './scripts/browse
 import { findPackageProblem } from './scripts/kotlinPackage.ts'
 import { within } from './scripts/limits.ts'
 import { freePort, HOST } from './scripts/serveRoom.ts'
+import { grantedSlots } from './scripts/slots.ts'
 
 refuseWindows()
+grantedSlots()
 
 /** A server that runs already. `scripts/scale.ts` starts one for all parts of its run. Without it, the tests build the app. */
 const url = process.env['SCALE_URL']

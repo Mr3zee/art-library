@@ -31,11 +31,15 @@ function filesOf(path: string): string[] {
     .sort()
 }
 
-function hashOf(files: string[], base: string) {
-  const hash = createHash('sha256')
+function hashOf(files: string[], base: string, start = '') {
+  const hash = createHash('sha256').update(start)
   for (const file of files) hash.update(relative(base, file)).update('\0').update(readFileSync(file)).update('\0')
   return hash.digest('hex')
 }
+
+/** Gradle makes Kotlin functions from the names and the parameters of these messages. */
+const CATALOG = join(root, 'shared/messages/en-US.json')
+const clientMessages = () => (read(CATALOG) ?? '').split('\n').filter((line) => line.trimStart().startsWith('"client.')).join('\n')
 
 const sources = () => SOURCES.flatMap((path) => filesOf(join(root, path)))
 const codeOf = (directory: string) => filesOf(directory).filter((file) => file.endsWith('.mjs') || file.endsWith('.mts'))
@@ -54,7 +58,7 @@ export function findPackageProblem(): string | null {
   const files = sources()
   // Gradle doesn't write the package again when a change of the sources gives the same code, so the hash comes first.
   // The times help when somebody ran only the Gradle task.
-  if (read(record) !== hashOf(files, root) && lastChange(files) > lastChange(code)) {
+  if (read(record) !== hashOf(files, root, clientMessages()) && lastChange([...files, CATALOG]) > lastChange(code)) {
     return 'The Kotlin package for the web app is older than its sources in shared/: run `pnpm kotlin` in web/.'
   }
   if (!existsSync(installed)) return 'The npm packages of the web app are missing: run tools/setup-worktree.sh.'
@@ -87,7 +91,7 @@ export function kotlinPackage(): Plugin {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   if (process.argv[2] === 'record') {
-    write(record, hashOf(sources(), root))
+    write(record, hashOf(sources(), root, clientMessages()))
   } else if (process.argv[2] === 'check') {
     const problem = findPackageProblem()
     if (problem) {

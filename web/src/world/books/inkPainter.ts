@@ -1,5 +1,5 @@
 import type { Rect } from '../papers/rect.ts'
-import { graphemes } from './textFit.ts'
+import { graphemes } from '../../texts/Formats.ts'
 
 /**
  * Draws the text of elements into a canvas, at the same place and with the same letters. The open book shows this

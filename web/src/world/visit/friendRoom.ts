@@ -1,4 +1,5 @@
 import type { createBookcaseViewModel, VisitView } from 'art-library-client'
+import { formats } from '../../texts/texts.ts'
 import type { RoomItem } from '../objects/RoomObject.ts'
 import type { Visit } from './useVisit.ts'
 
@@ -37,10 +38,9 @@ type RoomActions = 'pickUp' | 'putBack' | 'drop' | 'reload' | 'carryOver' | 'car
 /** The name of the friend without the address, for a text that names the address in another place. */
 export const nameOf = ({ displayName, address }: VisitView): string => displayName || address?.split('@')[0] || 'a friend'
 
-const number = new Intl.NumberFormat('en')
-
 /** `500 of 2,000 books`. It is `null` when all books are there. */
 export function loadedText({ phase, progress }: VisitView): string | null {
   if (phase !== 'LOADING' || !progress) return null
-  return `${number.format(progress.books)} of ${number.format(progress.bookCount)} books`
+  const { number } = formats()
+  return `${number(progress.books)} of ${number(progress.bookCount)} books`
 }

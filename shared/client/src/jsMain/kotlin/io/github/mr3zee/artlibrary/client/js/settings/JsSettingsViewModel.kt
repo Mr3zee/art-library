@@ -32,14 +32,23 @@ class JsSettingsViewModel internal constructor(private val model: SettingsViewMo
     fun setMotion(motion: String) {
         model.setMotion(MotionSetting.valueOf(motion))
     }
+
+    /** @param region two letters, for example `DE`, or `null` for the region of the browser */
+    fun setRegion(region: String?) {
+        model.setRegion(region)
+    }
 }
 
-/** @property motion `SYSTEM`, `REDUCED`, or `FULL` */
+/**
+ * @property motion `SYSTEM`, `REDUCED`, or `FULL`
+ * @property region two letters, or `null` for the region of the browser
+ */
 @JsExport
 class SettingsView internal constructor(private val settings: Settings) {
     val isSoundOn: Boolean = settings.isSoundOn
     val isLampOn: Boolean = settings.isLampOn
     val motion: String = settings.motion.name
+    val region: String? = settings.region
 
     /** @param isReducedBySystem the result of the media query `prefers-reduced-motion: reduce` */
     fun isMotionReduced(isReducedBySystem: Boolean): Boolean = settings.motion.isReduced(isReducedBySystem)

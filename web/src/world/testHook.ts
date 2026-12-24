@@ -2,6 +2,7 @@ import { failNextChange, failNextLookup, simulateFriend, type BookView, type Rat
 import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
+import { Formats } from '../texts/Formats.ts'
 import type { Area } from './books/Actor.ts'
 import { paintSticker, placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
@@ -51,7 +52,7 @@ export interface BookProbe extends ScreenBox {
 /** The measured values of the scene, for the tests with demo data. */
 export function exposeForTests(engine: Engine) {
   if (import.meta.env['VITE_GATEWAY'] !== 'demo' && !import.meta.env.DEV) return
-  Object.assign(window, { room: createProbe(engine), desk: createDeskProbe(engine) })
+  Object.assign(window, { room: createProbe(engine), desk: createDeskProbe(engine), formatsOf: (region: string) => new Formats('en-US', region) })
 }
 
 export type RoomProbe = ReturnType<typeof createProbe>

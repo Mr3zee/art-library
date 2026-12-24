@@ -31,6 +31,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
     tests: ['the pages of a large library never draw all titles again in one frame'],
   },
   {
+    reason: 'It measures the places and the sizes of the letters.',
+    tests: ['all words of the front desk have a place', 'the engraved words of the slide have a space'],
+  },
+  {
     reason: 'It measures the contrast and the size of the words.',
     tests: ['all words of a visit are large and dark enough', 'at night, all words in a friend\'s room are readable'],
   },

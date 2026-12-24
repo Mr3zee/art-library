@@ -167,6 +167,15 @@ function expectLift({ lifts, rail, opacity, fillError }: Log, duration: number, 
   expect(rail).toEqual([...rail].sort((a, b) => b - a))
 }
 
+/** The knob goes its whole way before the shutter is gone. A long frame can have the end of both motions, so this looks at the motion of the knob itself. */
+function expectWholeWay({ knobAtLift }: Log, liftMs: number) {
+  expect(knobAtLift?.end).toBeCloseTo(1, 2)
+  expect(knobAtLift?.left).toBeLessThan(liftMs)
+}
+
+/** The delay of a slow lift and the lift itself, see `src/world/first/shutter.ts`. */
+const SLOW_LIFT_MS = 180 + 900
+
 for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?signedOut=1']] as const) {
   test(`the shutter rolls up for ${name} when the room is ready and still`, async ({ page }) => {
     // The first paint of a slow load.
@@ -183,7 +192,7 @@ for (const [name, query] of [['a signed-in reader', ''], ['the front desk', '?si
     expect(await page.evaluate(() => window.room.books.length > 0)).toBe(!query)
     expect(result.runningAtLift).toEqual([])
     expect(result.isMovingAtLift).toBe(false)
-    expect(result.knob.at(-1)).toBeCloseTo(1, 2)
+    expectWholeWay(result, SLOW_LIFT_MS)
   })
 }
 
@@ -215,7 +224,7 @@ test.describe('on a screen with two pixels for one', () => {
     await page.goto('/')
     await rest(page)
     expectLift(await log(page), 900, 650)
-    expect((await log(page)).knob.at(-1)).toBeCloseTo(1, 2)
+    expectWholeWay(await log(page), SLOW_LIFT_MS)
     // The sharp picture of a pause comes after one second. It must not come while the reader looks at the room.
     await page.waitForTimeout(1200)
     expect(await page.evaluate(() => Reflect.get(window, 'lift') as unknown)).toEqual({ isSettled: true, ratios: [1] })
@@ -295,10 +304,8 @@ test('a fast load has the same whole lift in less time', async ({ page }) => {
   await rest(page)
   const result = await log(page)
   expectLift(result, 320, 650)
-  // The knob goes its whole way too. A long frame can have the end of both motions, so the test looks at the motion of the knob itself.
   expect(result.knob[0]).toBeLessThan(0.2)
-  expect(result.knobAtLift?.end).toBeGreaterThan(0.95)
-  expect(result.knobAtLift?.left).toBeLessThan(320)
+  expectWholeWay(result, 320)
 })
 
 test('the room gets no input and says nothing while the shutter is closed', async ({ page }) => {

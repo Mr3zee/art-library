@@ -1,16 +1,17 @@
-import { Box3, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, PointLight, Vector3, type BufferGeometry, type MeshStandardMaterial, type Texture } from 'three'
+import { Box3, CylinderGeometry, Group, LatheGeometry, Matrix4, Mesh, PlaneGeometry, PointLight, Vector3, type BufferGeometry, type MeshStandardMaterial } from 'three'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
+import { t, type PlainName } from '../../texts/texts.ts'
 import { DESK, LOOK_DOWN, type DeskPlan } from '../deskPlan.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { CARD, CARDS, DeskCards, roundedSheet, smooth, type CardName, type CardsState } from './DeskCards.ts'
-import { engrave } from './engraving.ts'
+import { engrave, type Engraving } from './engraving.ts'
 import { feltCap } from './feltCap.ts'
 import { addFrame, addKnob, addScrew, at, facing, points } from './furniture.ts'
 import { createPaper } from './PaperSigns.ts'
 import { defineObject, type Body, type BodyParts, type GrabPoint, type Hotspot, type RoomItem } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
-import { TextSheet } from './TextSheet.ts'
+import { TextSheet, widthFor } from './TextSheet.ts'
 
 /** The desk goes on beyond a very wide window. */
 const SIDE = 1500
@@ -29,8 +30,10 @@ const CAP = { x: -66, lift: 24 }
 /** The slide: a dark block with a sloped plate at its front. */
 const SLIDE = { ...DESK.slide, width: DESK.slide.right - DESK.slide.left, height: 13.6, plate: 15, slope: 0.46 }
 /** The three places of the knob: calm, as the device, and lively. */
-export const NOTCHES = [12, 62, 112] as const
+export const NOTCHES = [2, 57, 112] as const
 const LABEL = DESK.label
+/** A long text gets a wider label, up to this width. */
+const LABEL_WIDEST = 200
 /** The drawer is so far out that the desk top isn't above the bell. */
 const OUT = 0.9
 const GRAIN = 2.1
@@ -77,7 +80,8 @@ export class DeskObject implements Body {
   /** The label of the drawer, and the words on the plate of the slide. */
   private printed: Mesh[] = []
   private sheet: TextSheet | null = null
-  private plate: Texture | null = null
+  /** For the tests: the words on the plate of the slide. */
+  plate: Engraving | null = null
   private readonly motor: Motor
   private readonly slide = new Spring(0, 0.0006, tokens['motion.travel'])
   /** 0: the felt cap lies beside the bell, and 1: it is on the bell. */
@@ -163,7 +167,6 @@ export class DeskObject implements Body {
     wood.block({ x: left + 5, y: bottom + 1, z: back, width: width - 10, height: 29, depth: 4, bevel: 0.8, grain: 'x', seed: 859, tint: 0.9 })
     wood.block({ x: left + 5, y: bottom + 1, z: back, width: width - 10, height: 2.6, depth: APRON.z + 3 - back, bevel: 0.4, grain: 'x', seed: 861, tint: 0.85 })
     const face = APRON.z + 15
-    addFrame(brass, -LABEL.width / 2 - 1.2, bottom + 21.4, face, LABEL.width + 2.4, LABEL.height + 2.4, 1.2)
     addKnob(brass, 0, bottom + 12, face, 4.2)
     const felt = new SolidBuilder()
     felt.block({ x: left + 6, y: FELT - 1.1, z: back + 4, width: width - 12, height: 1, depth: APRON.z - back - 4, bevel: 0.2, grain: 'x', seed: 5 })
@@ -209,24 +212,28 @@ export class DeskObject implements Body {
   /** @param density pixels for one millimeter */
   print(density: number) {
     this.sheet?.texture.dispose()
-    this.plate?.dispose()
+    this.plate?.texture.dispose()
     for (const mesh of this.printed) {
       mesh.geometry.dispose()
       this.drawer.remove(mesh)
     }
-    const { deskLabel, deskPlate } = this.materials
-    this.sheet = new TextSheet([{ width: LABEL.width, height: LABEL.height, text: 'Sounds & motion', size: LABEL.text, font: 'font.typewriter', lines: 1 }], density * 2)
+    const { deskLabel, deskPlate, deskBrass } = this.materials
+    const text = t('desk.drawer.label')
+    const wide = widthFor({ text, size: LABEL.text, font: 'font.typewriter' }, LABEL.width, LABEL_WIDEST)
+    this.sheet = new TextSheet([{ width: wide, height: LABEL.height, text, size: LABEL.text, font: 'font.typewriter', lines: 1 }], density * 2)
     deskLabel.map = this.sheet.texture
-    const label = new Mesh(createPaper(LABEL.width, LABEL.height, this.sheet.rectOf(0)), deskLabel)
+    const label = new Mesh(createPaper(wide, LABEL.height, this.sheet.rectOf(0)), deskLabel)
+    const frame = new SolidBuilder()
+    addFrame(frame, -wide / 2 - 1.2, DRAWER.bottom + 21.4, APRON.z + 15, wide + 2.4, LABEL.height + 2.4, 1.2)
     label.position.set(0, DRAWER.bottom + 22.6 + LABEL.height, APRON.z + 15.6)
     const [width, height] = [SLIDE.width - 6, SLIDE.plate - 2]
-    this.plate = engrave(NOTCHES.map((x, index) => ({ text: ENGRAVED[index] ?? '', x: x - SLIDE.left - 3, size: SLIDE.text })), width, height, density * 2)
-    deskPlate.map = this.plate
+    this.plate = engrave(NOTCHES.map((x, index) => ({ text: t(ENGRAVED[index] ?? 'desk.motion.device'), x: x - SLIDE.left - 3 })), SLIDE.text, width, height, density * 2)
+    deskPlate.map = this.plate.texture
     for (const material of [deskLabel, deskPlate]) material.needsUpdate = true
     const words = new Mesh(createPaper(width, height, [0, 0, 1, 1]), deskPlate)
     words.applyMatrix4(this.platePose.multiply(at(0, SLIDE.plate - 1, 1.26)))
-    this.printed = [label, words]
-    this.drawer.add(label, words)
+    this.printed = [label, words, new Mesh(frame.build(), deskBrass)]
+    this.drawer.add(...this.printed)
   }
 
   setPlan(plan: DeskPlan) {
@@ -430,7 +437,7 @@ export class DeskObject implements Body {
   dispose() {
     this.motor.stop(this.step)
     this.sheet?.texture.dispose()
-    this.plate?.dispose()
+    this.plate?.texture.dispose()
     this.light.dispose()
     this.group.traverse((object) => {
       if (object instanceof Mesh) (object as Mesh).geometry.dispose()
@@ -473,9 +480,9 @@ function fineGrain(geometry: BufferGeometry): BufferGeometry {
 }
 
 const SPEEDS = ['REDUCED', 'SYSTEM', 'FULL'] as const
-/** The words on the slide. */
-export const ENGRAVED = ['Calm', 'As this device', 'Lively'] as const
-const SPEED_TEXTS = ['Calm: things move without a swing', 'As this device', 'Lively: everything swings']
+/** The words on the slide, and its spoken values. */
+const ENGRAVED: readonly PlainName[] = ['desk.motion.calm', 'desk.motion.device', 'desk.motion.lively']
+const SPEED_TEXTS = ['desk.motion.calm.spoken', 'desk.motion.device', 'desk.motion.lively.spoken'] as const satisfies readonly PlainName[]
 
 /** The names of the items at the desk. The other ones wait while the reader is there. */
 export const isDeskItem = (name: string) => name.startsWith('desk')
@@ -497,12 +504,12 @@ export const desk = defineObject({
     const spot = (find: (body: DeskObject) => Hotspot) => () => (body ? find(body) : null)
     const items: RoomItem[] = []
     if (isCardUp) {
-      items.push({ role: 'button', name: 'desk-slot', label: hasForm ? 'Slot of the desk: hand in the card' : 'Slot of the desk: put the card back', hotspot: spot((each) => each.slotSpot), use: desk.handIn })
+      items.push({ role: 'button', name: 'desk-slot', label: t(hasForm ? 'desk.slot.hand-in.spoken' : 'desk.slot.put-back.spoken'), hotspot: spot((each) => each.slotSpot), use: desk.handIn })
     }
     items.push({
       role: 'button',
       name: 'desk-drawer',
-      label: 'Drawer of the desk: sounds and motion',
+      label: t('desk.drawer.spoken'),
       isExpanded: isDrawerOpen,
       hotspot: spot((each) => each.drawerSpot),
       use: () => {
@@ -516,13 +523,13 @@ export const desk = defineObject({
       if (speed === undefined || value === notch) return
       playSound('ratchet')
       settingsModel.setMotion(speed)
-      announce(SPEED_TEXTS[value] ?? '')
+      announce(t(SPEED_TEXTS[value] ?? 'desk.motion.device'))
     }
     items.push(
       {
         role: 'switch',
         name: 'desk-bell',
-        label: 'Sounds. The felt cap on the bell turns them off.',
+        label: t('desk.sounds.spoken'),
         isOn: settings.isSoundOn,
         hotspot: spot((each) => each.bellSpot),
         use: desk.toggleSound,
@@ -530,10 +537,10 @@ export const desk = defineObject({
       {
         role: 'slider',
         name: 'desk-slide',
-        label: 'Motion',
+        label: t('desk.motion.spoken'),
         value: notch,
         last: SPEEDS.length - 1,
-        valueText: SPEED_TEXTS[notch] ?? '',
+        valueText: t(SPEED_TEXTS[notch] ?? 'desk.motion.device'),
         hotspot: spot((each) => each.slideSpot),
         set: setNotch,
         grab: () => {

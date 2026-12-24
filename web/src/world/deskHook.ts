@@ -70,12 +70,16 @@ export function createDeskProbe(engine: Engine) {
     goTo(stop: number) {
       engine.rig.panBy((engine.rig.stops[stop] ?? 0) - engine.rig.targetX)
     },
+    /** The engraved words with their ends on the plate, in millimeters. */
+    get engraved() {
+      return desk.plate?.words ?? []
+    },
     /** The size of the words that are engraved or printed on the objects, in CSS pixels. */
     get printSizes() {
       const { x, y, z } = desk.group.position
       const drawer = desk.parts.drawer.position.z
       return {
-        slide: desk.project(x, y, z + drawer + DESK.slide.front).scale * DESK.slide.text,
+        slide: desk.project(x, y, z + drawer + DESK.slide.front).scale * (desk.plate?.size ?? DESK.slide.text),
         label: desk.project(x, y, z + drawer + DESK.front).scale * DESK.label.text,
       }
     },
