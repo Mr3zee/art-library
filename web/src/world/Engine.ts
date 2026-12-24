@@ -151,7 +151,7 @@ export class Engine {
   /** Called in each frame in which the boards or the camera move, and when they come to rest. */
   onShift: () => void = () => undefined
   onStill: () => void = () => undefined
-  /** The user moved the shelves while a book was on its way to them. They show its board, and then they go back to the shelf that the user wants. */
+  /** The user or a list moved the shelves while a book was on its way to them. They show its board, and then they go on to `back`. */
   private readonly detours = new Map<Area, { back: number; at: number }>()
   /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
   private followed: { target: number; x: number } | null = null
@@ -813,9 +813,17 @@ export class Engine {
     const rows = area === 'cart' ? this.cart.rows : this.room.visibleRows
     const { followed } = this
     const detour = this.detours.get(area)
-    if (isMany && (detour || (followed && (followed.target !== travel.target || followed.x !== this.rig.targetX)))) {
-      const shelf = detour?.back ?? travel.shelf
+    const shelf = detour?.back ?? travel.shelf
+    // The user moved the shelves or the camera away from the last book of the list.
+    if (isMany && followed && (followed.target !== shelf * this.room.row || followed.x !== this.rig.targetX)) {
       return board >= shelf && board < shelf + rows
+    }
+    if (isMany && detour) {
+      // The shelves show the place of an earlier book of the list first, and then this one.
+      detour.back = Math.max(board - rows + 1, Math.min(board, shelf))
+      this.rig.reveal(x, x + book.thicknessMm)
+      this.followed = { target: detour.back * this.room.row, x: this.rig.targetX }
+      return true
     }
     travel.reveal(board, rows)
     this.rig.reveal(x, x + book.thicknessMm)

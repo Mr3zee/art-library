@@ -1135,7 +1135,7 @@ Ways of the books (P-089):
   when their ways don't meet. For many lanes, the books go in rounds. A book to or from a hidden board goes straight up or
   down, and the furniture cuts it.
 - A book in the hand or on its way alone has a lane in front of these books. A later book has a lane further in front.
-  After three lanes, the next book waits in its row.
+  No lane is in front of `LAST_LANE`, because the papers of the reader are there. Without a free lane, the action waits.
 - No motion waits with a time limit. A state of the library that can't start yet stays in `Engine.next`, and the motions
   on their way run faster until it starts. `BookField.canArrange` lets it start only when each of its waits ends: a motion
   waits only for motions that started before it.
@@ -1152,7 +1152,8 @@ Ways of the books (P-089):
   in before the shelves are gone gets their library after that, and until then nobody can use the room
   (`Engine.isSwitching`).
 - A book that is still in its row blocks no other book. It takes its lane when it starts, in front of the books that are out.
-- A book that waits in front of its gap goes a lane further out when another book must come out behind it.
+- A single book comes out of its row at once, or its action doesn't start. So a book in front of a gap never waits for a book
+  behind it.
 - `moveRow` in `rowSpace.ts` moves the books on a board. A book slides or leans only as far as the books beside it let it.
 - A flying book has gates (`Gate` in `Actor.ts`). It goes into its gap only when the books beside the gap made room.
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed

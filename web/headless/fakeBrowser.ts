@@ -65,6 +65,9 @@ define('cancelAnimationFrame', (id: number) => { frames.delete(id) })
 Object.defineProperty(performance, 'now', { value: () => now })
 const START = Date.UTC(2030, 0, 1)
 Date.now = () => START + now
+// The Kotlin code asks `new Date()` for the time, for example for the answers to a list of books.
+const RealDate = Date
+define('Date', new Proxy(RealDate, { construct: (target, values: unknown[], newTarget) => Reflect.construct(target, values.length > 0 ? values : [START + now], newTarget) as object }))
 
 /** Ends all work that waits for nothing, for example the coroutines of the view models. */
 export const settle = () => new Promise<void>((resolve) => { setImmediate(resolve) })
