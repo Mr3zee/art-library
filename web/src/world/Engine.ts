@@ -237,6 +237,9 @@ export class Engine {
       this.pulled.coversChanged()
     }
     const changed = this.changeShadows
+    this.field.onHiddenTexts = () => {
+      if (!this.motor.isMoving) this.linesAhead.start(this.field.ahead)
+    }
     this.field.onChange = () => {
       changed()
       this.papers.uncover(this.field.carried.map((corners) => ({

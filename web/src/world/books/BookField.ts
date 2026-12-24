@@ -100,6 +100,8 @@ export class BookField {
   isDusterAway: (depth: number) => boolean = () => true
   /** Called when a book moved, because its shadow moved too. */
   onChange: () => void = () => undefined
+  /** Texts of hidden boards are missing. The room calls `paintHidden` for them when nothing moves. */
+  onHiddenTexts: () => void = () => undefined
   /** The place of the camera from left to right, for the order of the books in a frame. */
   private middle = 0
   /** Called when a book from the hand is on its board. */
@@ -984,6 +986,8 @@ export class BookField {
       this.motor.start(this.paint)
     }
     this.showTexts()
+    // Without a visible text, no frame follows that could start the work at rest.
+    if (this.atlas.hasWork) this.onHiddenTexts()
   }
 
   /** Nobody sees the room yet, so the first texts come in parts, and the page stays alive between them. The shutter waits for the last one. */

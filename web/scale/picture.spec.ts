@@ -48,7 +48,10 @@ const tooLarge = ({ count, most }: Difference) => most > MOST || count > MOST_VA
 
 /** The difference of the picture on the screen now from a new one. */
 const differenceNow = (page: Page) =>
-  page.evaluate(() => window.room.engine.comparePicture().count)
+  page.evaluate(() => {
+    const { count, most, place } = window.room.engine.comparePicture()
+    return count === 0 ? 'none' : `${String(count)} values, ${String(most)} at most, at ${JSON.stringify(place)}`
+  })
 
 test('each frame of a scroll is the same as a complete new picture', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
@@ -134,24 +137,24 @@ test('the kept picture notices the pictures that go directly to the graphics car
     engine.motor.redraw()
   })
   await rest(page)
-  expect(await differenceNow(page), 'another text').toBe(0)
+  expect(await differenceNow(page), 'another text').toBe('none')
   await page.evaluate(() => {
     const { engine } = window.room
     engine.atlas.forget()
     engine.motor.redraw()
   })
   await rest(page)
-  expect(await differenceNow(page), 'an empty texture').toBe(0)
+  expect(await differenceNow(page), 'an empty texture').toBe('none')
 })
 
 test('the light of the lamp and the size of the window draw a new picture', async ({ page }) => {
   await open(page)
   await press(page, 'lamp')
   await rest(page)
-  expect(await differenceNow(page), 'the lamp').toBe(0)
+  expect(await differenceNow(page), 'the lamp').toBe('none')
   await page.setViewportSize({ width: 1240, height: 710 })
   await rest(page)
-  expect(await differenceNow(page), 'the size').toBe(0)
+  expect(await differenceNow(page), 'the size').toBe('none')
 })
 
 test('no book shows above the bookcase while the shelves move', async ({ page }) => {

@@ -92,10 +92,12 @@ export const slowFrames = (page: Page, milliseconds: number) =>
     }
   }, milliseconds)
 
+/** The texts of the hidden boards come at rest, some time after the last motion. */
+export const restTexts = (page: Page) => page.waitForFunction(() => !window.room.engine.atlas.hasWork)
+
 /** The books that overlap, that leave their board, or that have no text. */
 export async function findProblems(page: Page) {
-  // The texts of the hidden boards come at rest.
-  await page.waitForFunction(() => !window.room.engine.atlas.hasWork)
+  await restTexts(page)
   return page.evaluate((tolerance) => {
     const { engine, books, openings } = window.room
     const { row, plank, space } = engine.room
