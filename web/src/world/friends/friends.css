@@ -478,7 +478,7 @@
   margin: 0;
 }
 
-.letter-text .friend-says p + p {
+.letter-text .friend-says :is(p, div) + p {
   padding-top: 0.6em;
 }
 
@@ -492,7 +492,7 @@
 
 .letter-boxes {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(11.5em, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(10em, 1fr));
   gap: 0 1em;
   padding-top: 0.4em;
 }

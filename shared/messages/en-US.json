@@ -244,7 +244,7 @@
   "friends.calling.tear": "Tear the card",
   "friends.note.leave": "Put away",
   "friends.letters.spoken": "Letters: a letter waits",
-  "friends.letters.came.spoken": "A letter is in the rack.",
+  "friends.letters.came.spoken": "A letter came.",
   "friends.letter.spoken": "Letter from {name}",
   "friends.letter.plain.spoken": "Letter",
   "friends.letter.request.title": "{name} asks to be your friend",

@@ -60,7 +60,7 @@ export function LetterPaper(props: LetterPaperProps) {
   if (!held || !letter) return null
   if (height === null) {
     return (
-      <div className="letter-measure" aria-hidden inert style={{ width }} ref={(element) => { if (element) setHeight(element.offsetHeight) }}>
+      <div className="letter-measure" aria-hidden inert style={{ width }} ref={(element) => { if (element) setHeight(Math.ceil(element.getBoundingClientRect().height) + 2) }}>
         <div className="letter-text">
           <LetterWords letter={letter} book={props.book} question={null} answer={null} isGone={false} problem={null} signature="" {...NOTHING} />
         </div>
@@ -101,6 +101,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
   // The server refused the answer, so the reader can give another one.
   if (answer !== null && isListed && !letter.isBusy && problem !== null) {
     setAnswer(null)
+    setQuestion(null)
     setIsSigned(false)
   }
   const name = nameIn(letter)
@@ -109,7 +110,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
   // The list of the friends can come a moment after the list of the letters.
   const isGone = !isListed && phase === 'open' && (answer === null || (answer === 'accept' && isSigned && !friend))
 
-  const { onStill, ...latest } = useLatest({
+  const latest = useLatest({
     onStill: (now: boolean) => {
       setIsStill(now)
       if (now && !isCard && !isLeaving) envelopeOf(paper.current)?.unfold()
@@ -250,7 +251,7 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
   }
   const words = { letter, book, question, answer, isGone, problem, signature }
   return (
-    <PaperLayer engine={engine} className="friend-card letter" isOpen={!isShut && !(isLeaving && !engine) && !(phase === 'card' && slot !== null)} rect={rect} unit={UNIT} z={Z} home={poseOf} build={build} handleRef={paper} onStill={onStill} onGone={latest.onGone}>
+    <PaperLayer engine={engine} className="friend-card letter" isOpen={!isShut && !(isLeaving && !engine) && !(phase === 'card' && slot !== null)} rect={rect} unit={UNIT} z={Z} home={poseOf} build={build} handleRef={paper} onStill={latest.onStill} onGone={latest.onGone}>
       <div ref={text} className="letter-text" role="group" tabIndex={-1} aria-label={letter.address === null ? t('friends.letter.plain.spoken') : t('friends.letter.spoken', { name })} aria-busy={answer !== null} inert={phase !== 'open'}>
         {isCard && friend ? (
           <FriendSide card={friend} />
@@ -260,7 +261,6 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
             onAsk={setQuestion}
             onAnswer={(next) => {
               model.dismissProblem()
-              setQuestion(null)
               setAnswer(next)
               if (next === 'accept') playSound('pen')
               send(next, letter, letters, book)

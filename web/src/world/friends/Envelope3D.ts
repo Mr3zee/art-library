@@ -17,6 +17,7 @@ const OPEN = { duration: (tokens['motion.open'] / 1000) * 1.5, bounce: 0 }
 const TINT = { body: 0.92, inside: 0.84, flap: 0.98, line: 0.52 }
 const WHOLE: readonly Point[] = [{ x: 0, y: 0 }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }]
 const flapOf = (out: number): Point[] => [{ x: 0.005, y: 0.005 }, { x: 0.995, y: 0.005 }, { x: 0.5, y: ENVELOPE.flap + out }]
+const pocketOf = (down: number): Point[] => [{ x: 0, y: down }, { x: 0.5, y: MOUTH + down }, { x: 1, y: down }, { x: 1, y: 1 }, { x: 0, y: 1 }]
 /** A shut envelope. Its halves look the same as the whole one. */
 const LAYERS: readonly Layer[] = [
   { outline: null, tint: TINT.body, z: 0 },
@@ -64,12 +65,14 @@ export class Envelope3D {
     this.sheet = mesh(cutPaper(WHOLE, width, height, 1))
     this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.7), materials.shade)
     const back = mesh(piece(WHOLE, TINT.inside, -0.4))
-    const front = mesh(piece([{ x: 0, y: 0 }, { x: 0.5, y: MOUTH }, { x: 1, y: 0 }, { x: 1, y: 1 }, { x: 0, y: 1 }], TINT.body, 0.4))
+    // The dark line at the opening shows where the sheet goes in.
+    const pocket = [piece(pocketOf(0), TINT.line, 0.4), piece(pocketOf(0.007), TINT.body, 0.5)]
+    const front = mesh(mergeGeometries(pocket))
     // The hinge is the upper edge. The other side of the flap looks to the reader when it is open.
     const inside = piece(flapOf(0), TINT.inside, 0).rotateY(Math.PI).translate(0, 0, -0.1)
     const layers = [piece(flapOf(0.012), TINT.line, 0), piece(flapOf(0), TINT.flap, 0.1), inside]
     const flap = mesh(mergeGeometries(layers).translate(0, -size.height / 2, 0))
-    for (const layer of layers) layer.dispose()
+    for (const layer of [...pocket, ...layers]) layer.dispose()
     this.flap.add(flap)
     this.flap.position.y = size.height / 2
     this.envelope.add(back, front, this.flap)
