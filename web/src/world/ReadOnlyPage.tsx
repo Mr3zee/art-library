@@ -1,4 +1,4 @@
-import type { BookView } from 'art-library-client'
+import type { BookView, CrossedOutLineView } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
 import { t } from '../texts/texts.ts'
 import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
@@ -6,9 +6,12 @@ import { NOTE_CORNER_MM, noteSheets, signSheet } from './books/noteShape.ts'
 import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
 import { dateText, formatName, statusName, surnames } from './books/text.ts'
 import type { Engine } from './Engine.ts'
+import { StillCrossedLine } from './papers/CrossedLine.tsx'
 import { NotFinished, Numbers } from './papers/EntryForm.tsx'
 import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
 import { moreWords, useWholeLines } from './papers/useWholeLines.ts'
+import { foldedLines, linesOfCard } from './papers/writing.ts'
+import { useVisibleLine } from './papers/useVisibleLine.ts'
 import { useNight } from './useNight.ts'
 import type { PageHandle } from './Page.tsx'
 import './page.css'
@@ -20,6 +23,7 @@ interface ReadOnlyPageProps {
   book: BookView
   /** `null` for a book without a private note, and for the book of a friend. */
   privateNotes?: string | null
+  crossedOutNotes?: readonly CrossedOutLineView[]
   /** The words on the slip in the pocket, for example the name of the crate. */
   sign?: string
   /** The name for a screen reader. It says where the book is. */
@@ -41,14 +45,20 @@ const mm = (value: number) => `calc(var(--mm) * ${value.toFixed(3)})`
  * An open book that nobody can change: the same pages as `Page`, without a field, a stamp, or a ribbon to pull. It gets no view model that
  * changes a book, so no later change of `Page` can bring a control in here.
  */
-export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, label, cardLabel, spread, pixelRatio, isReading, isClosing, onClose }: ReadOnlyPageProps) {
+export function ReadOnlyPage({ ref, engine, book, privateNotes = null, crossedOutNotes = NO_LINES, sign, label, cardLabel, spread, pixelRatio, isReading, isClosing, onClose }: ReadOnlyPageProps) {
   const root = useRef<HTMLDivElement>(null)
   const ink = useRef<HTMLDivElement>(null)
   const card = useRef<HTMLDivElement>(null)
   const list = useRef<HTMLOListElement>(null)
   const note = useRef<NoteHandle>(null)
   const isNight = useNight(engine)
-  const long = useWholeLines(list, book)
+  const lines = linesOfCard(book, false)
+  const [folded, setFolded] = useState(() => foldedLines(lines))
+  /** The crossed-out line that shows its complete text. */
+  const [openLine, setOpenLine] = useState<string | null>(null)
+  const toggle = (id: string) => { setOpenLine(openLine === id ? null : id) }
+  const long = useWholeLines(list, `${book.itemId} ${openLine ?? ''} ${String(folded.size)}`)
+  useVisibleLine(list, '.crossed[data-open="true"]', openLine ?? '')
   const isLong = long.isAbove || long.isBelow
   const hasScene = spread !== null
   const { scale = 0, x: left = 0, y: top = 0 } = spread ?? {}
@@ -69,6 +79,10 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, lab
   })
   useImperativeHandle(ref, () => ({
     dismiss: () => {
+      if (openLine !== null) {
+        setOpenLine(null)
+        return true
+      }
       if (!isNoteOut) return false
       setIsNoteOut(false)
       return true
@@ -93,7 +107,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, lab
       clearTimeout(timer)
       current.removeEventListener('scroll', repaint, true)
     }
-  }, [book, hasScene, scale, left, top, pixelRatio, isNight, isLong, noteState])
+  }, [book, hasScene, scale, left, top, pixelRatio, isNight, isLong, noteState, openLine, folded])
   useLayoutEffect(() => {
     engine?.pulled.setLayer(root.current)
     return () => {
@@ -103,7 +117,7 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, lab
   // The engine changes from the elements to their picture in one frame, so the picture must be ready.
   useLayoutEffect(() => {
     if (isCovered) latestPaint.current()
-    engine?.pulled.setCovered(isCovered)
+    engine?.pulled.setCovered(isCovered, false)
   }, [engine, isCovered])
   useEffect(() => {
     card.current?.focus({ preventScroll: true })
@@ -124,7 +138,6 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, lab
   const pages = pagesOf(book)
   const at = (sheet: Sheet): CSSProperties => ({ left: mm(sheet.left + pages.width), top: mm(sheet.top), width: mm(sheet.width), height: mm(sheet.height) })
   const place: CSSProperties = spread ? { left: left - pages.width * scale, top, width: mm(pages.width * 2), height: mm(pages.height) } : {}
-  const { reads, opinion } = book
   const { open } = noteSheets(pages)
   return (
     <div
@@ -151,25 +164,25 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, lab
             </div>
             <div className="page-lines">
               <ol ref={list} data-rules data-clip aria-label={t('page.card.reads.spoken')}>
-                {reads.map(({ id, date, rating, review }) => (
-                  <li key={id}>
+                {folded.size > 0 && (
+                  <li className="crossed-fold">
+                    <button type="button" className="page-free" aria-label={t('book.crossed.fold.spoken', { count: folded.size })} onClick={() => { setFolded(new Set()) }}>
+                      {t('book.crossed.fold', { count: folded.size })}
+                    </button>
+                  </li>
+                )}
+                {lines.map((line) => line.isCrossed ? (
+                  <StillCrossedLine key={line.id} read={line} isOpen={openLine === line.id} isHidden={folded.has(line.id)} onToggle={() => { toggle(line.id) }} />
+                ) : (
+                  <li key={line.id}>
                     <div className="page-line">
-                      {date ? <span className="page-date">{dateText(date, 'short')}</span> : <span className="page-undated">{t('page.card.no-date')}</span>}
-                      {rating && <Numbers rating={rating} />}
-                      {review && <p dir="auto">{review}</p>}
+                      {line.kind === 'opinion' ? <NotFinished /> : line.date ? <span className="page-date">{dateText(line.date, 'short')}</span> : <span className="page-undated">{t('page.card.no-date')}</span>}
+                      {line.rating && <Numbers rating={line.rating} />}
+                      {line.text && <p dir="auto">{line.text}</p>}
                     </div>
                   </li>
                 ))}
-                {opinion && (
-                  <li>
-                    <div className="page-line">
-                      <NotFinished />
-                      {opinion.rating && <Numbers rating={opinion.rating} />}
-                      {opinion.review && <p dir="auto">{opinion.review}</p>}
-                    </div>
-                  </li>
-                )}
-                {reads.length === 0 && !opinion && <li className="visually-hidden">{t('page.card.no-reads.spoken')}</li>}
+                {lines.length === 0 && <li className="visually-hidden">{t('page.card.no-reads.spoken')}</li>}
               </ol>
             </div>
             <div className="page-foot">
@@ -204,11 +217,11 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, lab
           </div>
         </div>
       </div>
-      {privateNotes !== null && (
+      {(privateNotes !== null || crossedOutNotes.length > 0) && (
         <PrivateNote
           ref={note}
           engine={hasScene ? engine : null}
-          view={{ notesDraft, privateNotes }}
+          view={{ notesDraft, privateNotes, crossedOutNotes: [...crossedOutNotes] }}
           model={null}
           onOpen={() => { setIsNoteOut(true) }}
           onFold={() => { setIsNoteOut(false) }}
@@ -217,7 +230,11 @@ export function ReadOnlyPage({ ref, engine, book, privateNotes = null, sign, lab
           pixelRatio={pixelRatio}
           canOpen={(isReading || !hasScene) && !isClosing}
           isClosing={isClosing}
-          isStampBusy={false}
+          isToolBusy={false}
+          isRubberAway
+          crossed={null}
+          openKey={openLine}
+          onToggle={toggle}
           isInert={isClosing}
           isCovered={isCovered}
           onState={setNoteState}
@@ -236,6 +253,8 @@ function around({ left, top, width, height }: Sheet): string {
   const [x1, y1, x2, y2] = [left, top, left + width, top + height].map(mm)
   return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${[[x1, y1], [x1, y2], [x2, y2], [x2, y1], [x1, y1]].map((each) => each.join(' ')).join(', ')}, 0 0)`
 }
+
+const NO_LINES: readonly CrossedOutLineView[] = []
 
 /** The picture of the text waits until the card comes to rest. */
 const REPAINT_MS = 220

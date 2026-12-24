@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { crossedLine } from './card.ts'
 import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectSolid } from './watch.ts'
@@ -137,13 +138,13 @@ for (const isOn of [true, false]) {
     const look = async () => (await page.screenshot({ clip })).toString('base64')
     const text = await look()
     await page.evaluate(() => {
-      window.room.engine.pulled.setCovered(true)
+      window.room.engine.pulled.setCovered(true, false)
     })
     await rest(page)
     expect(await page.evaluate(() => window.room.pageText)).toEqual({ picture: 1, elements: 0 })
     const picture = await look()
     await page.evaluate(() => {
-      window.room.engine.pulled.setCovered(false)
+      window.room.engine.pulled.setCovered(false, false)
     })
     await rest(page)
     const { mean, tone } = await page.evaluate(async (images) => {
@@ -315,13 +316,12 @@ test('an unfinished line stays on the card while the book closes, and it is ther
   await expectStill(page)
 })
 
-test('the focus goes to the free line after a line is crossed out', { tag: NIGHTLY }, async ({ page }) => {
+test('the focus goes with a line that is crossed out', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
   await book.locator('.page-line-edit').first().press('Enter')
   await book.getByRole('button', { name: 'Cross out' }).press('Enter')
-  await expect(slip(page)).toContainText('The line is erased.')
-  await expect(book.getByRole('button', { name: 'Write a line' })).toBeFocused()
+  await expect(crossedLine(book)).toBeFocused()
 })
 
 test('the keyboard moves a shelf to the first and to the last place, and the typed name stays open', { tag: NIGHTLY }, async ({ page }) => {

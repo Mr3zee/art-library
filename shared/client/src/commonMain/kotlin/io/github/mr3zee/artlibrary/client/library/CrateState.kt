@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.client.ClientMessages
@@ -28,8 +29,15 @@ data class CrateState(
  * @property face as thick as the crate shows it, see [CrateSlot.thicknessMm]
  * @property origin the place where [CrateViewModel.takeBack] puts the book, or `null` when its shelf is gone
  * @property privateNotes only the owner sees them, so [BookFace] doesn't have them
+ * @property crossedOutNotes the last crossed-out one is first
  */
-data class CrateBook(val face: BookFace, val slot: CrateSlot, val origin: CrateOrigin?, val privateNotes: String?)
+data class CrateBook(
+    val face: BookFace,
+    val slot: CrateSlot,
+    val origin: CrateOrigin?,
+    val privateNotes: String?,
+    val crossedOutNotes: List<CrossedOutLine> = emptyList(),
+)
 
 /**
  * @property target the index is the old one. A shelf that has fewer books now puts the book at its end.

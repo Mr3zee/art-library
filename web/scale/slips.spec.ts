@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test'
-import { labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, press, slip, slowFrames, test } from './room.ts'
+import { labelOf, moveShelf, NIGHTLY, objectOf, open, press, slip, slowFrames, test } from './room.ts'
 
 // These tests measure the time of a slip, and the fast clock would hide the slow frames.
 test.use({ clock: 'real' })
@@ -45,15 +45,6 @@ const MATILDA = '9780142410370'
 
 /** What the user does for each slip, and the words on it. `UndoStore` has the time of a removal, and `useSlipTime` the time of the others. */
 const slips: { name: string; text: string; isSmall?: true; act: (page: Page) => Promise<void> }[] = [
-  {
-    name: 'a line of the library card', text: 'The line is erased.', isSmall: true,
-    act: async (page) => {
-      const book = await openBook(page, 'Foundation')
-      await book.getByRole('button', { name: /^Change the line of/ }).first().click()
-      await watchSlip(page)
-      await book.getByRole('button', { name: 'Cross out' }).click()
-    },
-  },
   {
     name: 'a new book', text: 'On the wishlist cart: Matilda', isSmall: true,
     act: async (page) => {

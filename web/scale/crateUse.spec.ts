@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
-import { announced, expectStill, lift, open, press, rest, someBook, test } from './room.ts'
+import { crossedLine, crossOut, expectDry, writeLine } from './card.ts'
+import { announced, expectStill, lift, open, openBook, press, rest, someBook, test } from './room.ts'
 import { goHome, openHome, visit } from './visits.ts'
 import { expectSolid } from './watch.ts'
 
@@ -113,6 +114,63 @@ test('an open book of the crate shows everything, and nothing can change it', as
     await expect(crateBook(page, itemId)).toBeFocused()
     expect(await idsOf(page)).toEqual(before)
   }
+  await expectStill(page)
+})
+
+test('a book of the crate shows its crossed-out lines, and nobody can bring them back or rub them out there', async ({ page }) => {
+  await open(page, 0)
+  const title = 'Neuromancer'
+  const review = 'The first line of this review is long enough for the card, and the last word is only in the complete text: zebra.'
+  const onShelf = await openBook(page, title)
+  await writeLine(onShelf, '3 May 2021', 9, review)
+  await crossOut(onShelf, '3 May 2021')
+  await onShelf.getByRole('button', { name: /private note/i }).first().click()
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
+  await onShelf.getByRole('textbox', { name: 'Private note' }).fill('Bob has it.')
+  await page.keyboard.press('Control+Enter')
+  await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'in')
+  await onShelf.getByRole('button', { name: /private note/i }).first().click()
+  await onShelf.getByRole('button', { name: 'Cross out the private note' }).click()
+  await expectDry(crossedLine(onShelf, 'private note'))
+  for (let presses = 0; presses < 4 && (await onShelf.count()) > 0; presses++) {
+    await page.keyboard.press('Escape')
+    await rest(page)
+  }
+  await page.locator('.mirror [data-item]', { hasText: title }).focus()
+  await page.keyboard.press('Space')
+  await rest(page)
+  await page.keyboard.press('Delete')
+  await rest(page)
+  const itemId = first(await idsOf(page))
+  await expect(crateBook(page, itemId)).toContainText('2 crossed-out lines')
+
+  await expectSolid(page, 'the book with crossed-out lines comes out of the crate and goes back', async () => {
+    await crateBook(page, itemId).focus()
+    await page.keyboard.press('Enter')
+    await strip(page).getByRole('button', { name: 'Open it' }).click()
+    const book = page.getByRole('dialog', { name: `${title}, in the crate “Give away”` })
+    await expect(book).toHaveAttribute('data-ready', 'true')
+    const line = crossedLine(book, 'read of 3 May 2021')
+    await expect(book.locator('.crossed p')).toHaveCount(0)
+    await line.click()
+    await expect(book.locator('.crossed p')).toHaveText(review)
+    await expect(book.getByRole('button', { name: /Write it again|Rub it out/ })).toHaveCount(0)
+    await rest(page)
+    // Escape closes the line first, and the book stays.
+    await page.keyboard.press('Escape')
+    await expect(line).toHaveAttribute('aria-expanded', 'false')
+    await expect(book).toHaveAttribute('data-ready', 'true')
+    await book.getByRole('button', { name: 'Private note' }).click()
+    await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'out')
+    await crossedLine(book, 'private note').click()
+    await expect(book.locator('.note-sheet .crossed p')).toHaveText('Bob has it.')
+    await expect(book.getByRole('button', { name: /Write it again|Rub it out/ })).toHaveCount(0)
+    for (let presses = 0; presses < 4 && (await book.count()) > 0; presses++) {
+      await page.keyboard.press('Escape')
+      await rest(page)
+    }
+  })
+  expect(await idsOf(page)).toEqual([itemId])
   await expectStill(page)
 })
 

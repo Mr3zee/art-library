@@ -8,8 +8,11 @@ import type { Engine } from './Engine.ts'
 import { FormatStamp } from './papers/FormatStamp.tsx'
 import { InkPad } from './papers/InkPad.tsx'
 import { LibraryCard } from './papers/LibraryCard.tsx'
+import { createCrossedLines } from './papers/crossedLines.ts'
+import { NO_RUBBER } from './papers/RubberTool.ts'
 import type { StampFoot } from './papers/StampTool.ts'
 import { useRatingStamp } from './papers/useRatingStamp.ts'
+import { useRubbing } from './papers/useRubbing.ts'
 import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
 import { RibbonCard } from './papers/RibbonCard.tsx'
 import { useNight } from './useNight.ts'
@@ -25,7 +28,8 @@ const LANDED_MS = 34
 /** What the room can ask from the open book. */
 export interface PageHandle {
   /**
-   * Closes the innermost thing in the book: the ribbon card, the stamps, or the line or the private note that the user writes.
+   * Closes the innermost thing in the book: the ribbon card, the stamps, the crossed-out line, or the line or the private
+   * note that the user writes.
    *
    * @param isKey the Escape key. A press beside the book keeps the line for the next time.
    * @returns `false` when there was nothing to close
@@ -80,11 +84,15 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   /** The ribbon card or the stamp is over the pages, so the 3D scene must have the text. */
   const [isCardThere, setIsCardThere] = useState(false)
   const [isStampBusy, setIsStampBusy] = useState(false)
+  const [rubber, setRubber] = useState(NO_RUBBER)
+  /** The crossed-out line that shows its complete text. */
+  const [openLine, setOpenLine] = useState<string | null>(null)
   const [noteState, setNoteState] = useState<NoteState>('in')
   // The ribbon card comes when the note is back in its pocket.
   const canChoose = isChoosing && (isReading || !hasScene) && noteState === 'in'
   if (canChoose && !isCardThere) setIsCardThere(true)
-  const isCovered = hasScene && (isCardThere || isStampBusy || noteState === 'moving')
+  const isCovered = hasScene && (isCardThere || isStampBusy || rubber.isBusy || noteState === 'moving')
+  const isNoteCovered = hasScene && rubber.isBusy && !rubber.holdsPad
   const { entry, notesDraft, statusDraft, shelfOnlyReason } = view
   const isWriting = !!entry && !entry.isSaving
   const isWritingNote = !!notesDraft && !notesDraft.isSaving
@@ -98,6 +106,11 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const closeCard = () => {
     setIsChoosing(false)
   }
+  const closeLine = () => {
+    if (openLine === null) return
+    setOpenLine(null)
+    model.leaveLine()
+  }
   // The book is active again only after the render that closes the card.
   const wasChoosing = useRef(false)
   useEffect(() => {
@@ -110,6 +123,8 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         if (statusDraft && isKey) model.cancelStatus()
         else closeCard()
       } else if (isStamping) setIsStamping(false)
+      else if (isKey && view.rubbingId) model.leaveLine()
+      else if (isKey && openLine !== null) closeLine()
       else if (isWritingNote && (!isKey || !isWriting || document.activeElement?.closest('.note-layer'))) note.current?.putBack()
       else if (isWriting && isKey) model.cancelEntry()
       else return false
@@ -156,8 +171,11 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
 
   useEffect(() => {
     engine?.stamp.listen(setIsStampBusy)
+    engine?.rubber.listen(setRubber)
     return () => {
       engine?.stamp.listen(() => undefined)
+      engine?.rubber.listen(() => undefined)
+      engine?.rubber.withdraw()
     }
   }, [engine])
   useLayoutEffect(() => {
@@ -166,11 +184,15 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       engine?.pulled.setLayer(null)
     }
   }, [engine])
+  // The rubber goes away before the book moves.
+  useLayoutEffect(() => {
+    if (isClosing) engine?.rubber.withdraw()
+  }, [engine, isClosing])
   // The engine changes from the elements to their picture in one frame, so the picture must be ready.
   useLayoutEffect(() => {
     if (isCovered) latestPaint.current()
-    engine?.pulled.setCovered(isCovered)
-  }, [engine, isCovered])
+    engine?.pulled.setCovered(isCovered, isNoteCovered)
+  }, [engine, isCovered, isNoteCovered])
 
   useEffect(() => {
     card.current?.focus({ preventScroll: true })
@@ -223,6 +245,25 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     const unit = scale || PLAIN_SCALE
     return { left: x + left * unit, top: y + top * unit, width: width * unit, height: height * unit }
   }
+  const pocket = onWindow(pages.pocket)
+  const openNote = onWindow(noteSheets(pages).open)
+  const tool = { engine: hasScene ? engine : null, unit: scale }
+  const cardRubbing = useRubbing({
+    ...tool,
+    // The folded note is at the left side of the pocket, and the name of the library is in the middle.
+    rest: { x: pocket.left + pocket.width * 0.84, y: pocket.top + pocket.height * 0.55 },
+    holdsPad: true,
+    onRub: paint,
+  })
+  const noteRubbing = useRubbing({
+    ...tool,
+    // The free corner of the note, beside its head.
+    rest: { x: openNote.left + scale * 15, y: openNote.top + scale * 7.5 },
+    holdsPad: false,
+    onRub: () => note.current?.paint(),
+  })
+  const crossedOnCard = createCrossedLines(openLine, view.rubbingId ?? null, cardRubbing, setOpenLine)
+  const crossedOnNote = createCrossedLines(openLine, view.rubbingId ?? null, noteRubbing, setOpenLine)
   const ribbonLeft = 0.6
   return (
     <>
@@ -236,7 +277,9 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       data-night={isNight}
       data-plain={!hasScene}
       // A press on the book beside the open note folds the note. The card stays free for the pen.
+      // A press beside an open crossed-out line closes the line.
       onClick={({ target }) => {
+        if (target instanceof Element && !target.closest('.crossed')) closeLine()
         if (isWritingNote && target instanceof Element && !target.closest('.page-card, .note-layer, button')) note.current?.putBack()
       }}
       style={{ ...place, '--mm': `${String(spread?.scale ?? PLAIN_SCALE)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
@@ -244,7 +287,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       <div className="page-text">
         <div ref={ink} className="page-ink" inert={isChoosing || isClosing}>
           <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at(text)}>
-            <LibraryCard book={book} view={view} model={model} stamp={ratingStamp} />
+            <LibraryCard book={book} view={view} model={model} stamp={ratingStamp} crossed={crossedOnCard} />
           </div>
           <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
             <span>Art Library</span>
@@ -300,7 +343,9 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         pixelRatio={pixelRatio}
         canOpen={(isReading || !hasScene) && !isClosing}
         isClosing={isClosing}
-        isStampBusy={isStampBusy}
+        isToolBusy={isStampBusy || !rubber.isAway}
+        isRubberAway={rubber.isAway}
+        crossed={crossedOnNote}
         isInert={isChoosing || isClosing}
         isCovered={isCovered}
         onState={setNoteState}
@@ -318,7 +363,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         Put back
       </button>
     </div>
-    {engine && hasScene && <InkPad engine={engine} stamp={ratingStamp} isOpen={isWriting && isReading} pocket={onWindow(pages.pocket)} unit={scale} />}
+    {engine && hasScene && <InkPad engine={engine} stamp={ratingStamp} isOpen={isWriting && isReading && !rubber.holdsPad} pocket={pocket} unit={scale} />}
     <RibbonCard
       engine={hasScene ? engine : null}
       isOpen={canChoose}

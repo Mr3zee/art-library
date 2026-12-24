@@ -628,7 +628,7 @@ From `docs/media-services.md`:
 
 - The trial of the tables has no measurement on an idle machine, and none of the complete path through `gateway`.
 - The sizes of the steps don't come from similar work in the past.
-- V11 to V13 aren't written. A new table for crossed-out lines must get the kinds too.
+- V11 is written: `crossed_out_line`. It must get the kinds too. V12 and V13 aren't written.
 - An anime can be a show in one source and a season in another. The model stores what the source of the record has.
 - A source can split or join records. The aliases of editions show one way to handle it. M5a must decide whether `record` needs the same.
 - A holding has no own date and no price.

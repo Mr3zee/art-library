@@ -1,31 +1,38 @@
-import type { BookView, OpenBookView, OpenBookViewModel, RatingView } from 'art-library-client'
+import type { BookView, OpenBookView, OpenBookViewModel } from 'art-library-client'
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import { dateText, surnames } from '../books/text.ts'
 import { localDay } from '../dates.ts'
 import { EntryForm, NotFinished, Numbers } from './EntryForm.tsx'
+import type { CrossedLines } from './crossedLines.ts'
+import { CrossedLine } from './CrossedLine.tsx'
 import { firstLines, nextLines, type Line } from './lines.ts'
 import type { RatingStamp } from './RatingStamp.ts'
 import { useKept } from './useKept.ts'
+import { buttonOf, useFollow } from './useFollow.ts'
+import { useVisibleLine } from './useVisibleLine.ts'
 import { moreWords, useWholeLines } from './useWholeLines.ts'
+import { foldedLines, linesOfCard, OPINION, type Writing } from './writing.ts'
 
 interface LibraryCardProps {
   book: BookView
   view: OpenBookView
   model: OpenBookViewModel
   stamp: RatingStamp
+  crossed: CrossedLines
 }
 
 /**
  * The lines of the library card (P-097). The free line is the first one. The reads follow from the newest to the oldest, and
- * the line "Not finished" is below them. The foot of the card has the offer to write that line, or the words for a long card.
+ * the line "Not finished" is below them. A crossed-out line stays at its place (P-125). The foot of the card has the offer to write that line, or the words for a long card.
  */
-export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
+export function LibraryCard({ book, view, model, stamp, crossed }: LibraryCardProps) {
   const { entry, shelfOnlyReason, offersOpinion } = view
   const isSavingOpinion = entry?.isOpinion === true && entry.isSaving
-  const writing = () => writingOf(book, isSavingOpinion)
+  const writing = () => linesOfCard(book, isSavingOpinion)
   const [shown, setShown] = useState({ book, isSavingOpinion })
   const [lines, setLines] = useState(() => firstLines(writing()))
   if (shown.book !== book || shown.isSavingOpinion !== isSavingOpinion) {
@@ -38,40 +45,23 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
   /** The user asked for the form or closed it, so the focus follows. */
   const wantsFocus = useRef(false)
   const [isRefused, setIsRefused] = useState(false)
+  /** The crossed-out lines above the newest read, when there are too many for the first look at the card. */
+  const [folded, setFolded] = useState(() => foldedLines(lines.map(({ read }) => read)))
+  const follow = useFollow(list, () => free.current)
 
   const open = entry && !entry.isSaving ? entry : null
   const openKey = open ? (open.isOpinion ? OPINION : (open.readId ?? NEW)) : null
   const lastKey = useRef(openKey)
-  // The card comes out of its pocket until the form is visible. It stops on a whole line, also after the form closes. The
-  // sizes change while the user writes, while a line opens, and with the window.
-  useLayoutEffect(() => {
-    const { current } = list
-    if (!current) return
-    const watched = openKey === null ? null : current.querySelector('.entry')
-    const show = () => {
-      const line = parseFloat(getComputedStyle(current).lineHeight)
-      if (!watched) {
-        current.scrollTop = Math.round(current.scrollTop / line) * line
-        return
-      }
-      const top = current.getBoundingClientRect().top - current.scrollTop
-      const { top: start, bottom: end } = watched.getBoundingClientRect()
-      const least = end - top - current.clientHeight
-      const most = start - top
-      const wanted = Math.min(most, Math.max(least, current.scrollTop))
-      current.scrollTop = Math.max(0, Math.ceil(wanted / line - 0.02) * line)
-    }
-    show()
-    const observer = new ResizeObserver(show)
-    observer.observe(current)
-    if (watched) observer.observe(watched)
-    return () => {
-      observer.disconnect()
-    }
-  }, [openKey, lines.length])
+  /** The line of the form. A crossed-out line has another ID, but it is the same line. */
+  const openLine = lines.find(({ read, state }) => read.id === openKey && state !== 'leaving')?.key
+  const lastLine = useRef(openLine)
+  // The card comes out of its pocket until the form or the open line is visible.
+  useVisibleLine(list, openKey === null ? '.crossed[data-open="true"]' : '.entry', `${openKey ?? ''} ${crossed.openKey ?? ''} ${String(lines.length)}`)
   useEffect(() => {
     const before = lastKey.current
+    const line = lastLine.current
     lastKey.current = openKey
+    lastLine.current = openLine
     if (before === openKey) return
     if (openKey !== null) {
       if (wantsFocus.current || document.activeElement === document.body) {
@@ -81,12 +71,14 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
         if (openKey === NEW) field?.select()
       }
     } else if (document.activeElement === document.body || (document.activeElement?.closest('.page, .ink-pad') && !document.activeElement.closest('.note-layer'))) {
-      const line = before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"]:not([data-state="leaving"]) button:enabled`)
+      const button = line === undefined
+        ? before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"]:not([data-state="leaving"]) button`)
+        : buttonOf(list.current, line)
       const words = before === OPINION && foot.current?.querySelector<HTMLElement>('[data-opinion]')
-      ;(line || words || free.current)?.focus({ preventScroll: true })
+      ;(button || words || free.current)?.focus({ preventScroll: true })
     }
     wantsFocus.current = false
-  }, [openKey])
+  }, [openKey, openLine])
 
   // A line goes to its place in the order of the dates, from the place where the user wrote it.
   const places = useRef(new Map<string, number>())
@@ -111,7 +103,14 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
     playSound('pen')
     action()
   }
-  const hasLine = lines.some(({ read, state }) => read.id === openKey && state !== 'leaving')
+  const hasLine = openLine !== undefined
+  const hidden = new Set(lines.filter(({ key, state }) => state === 'still' && folded.has(key)).map(({ key }) => key))
+  const settle = (key: string) => {
+    setLines((all) => all.map((each) => (each.key === key ? { ...each, state: 'still' } : each)))
+  }
+  const remove = (key: string) => {
+    setLines((all) => all.filter((each) => each.key !== key))
+  }
   const form = open && (
     <EntryForm
       key={openKey}
@@ -123,8 +122,8 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
           ? null
           : () => {
               playSound('strike')
-              if (open.isOpinion) model.removeOpinion()
-              else model.removeEntry(open.readId ?? '')
+              if (open.isOpinion) model.crossOutOpinion()
+              else model.crossOut(open.readId ?? '')
             }
       }
     />
@@ -171,8 +170,25 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
               )}
             </li>
           )}
+          {hidden.size > 0 && (
+            <li className="crossed-fold">
+              <button
+                type="button"
+                className="page-free"
+                aria-label={t('book.crossed.fold.spoken', { count: hidden.size })}
+                onClick={() => {
+                  setFolded(new Set())
+                  follow([...hidden][0] ?? '')
+                }}
+              >
+                {t('book.crossed.fold', { count: hidden.size })}
+              </button>
+            </li>
+          )}
           {lines.map((line) =>
-            line.state !== 'leaving' && openKey === line.read.id ? (
+            line.read.isCrossed ? (
+              <CrossedLine key={line.key} {...crossed.props(line, model, lines, follow)} isHidden={hidden.has(line.key)} onCrossed={() => { settle(line.key) }} onGone={() => { remove(line.key) }} />
+            ) : line.state !== 'leaving' && openKey === line.read.id ? (
               <li key={line.key} data-key={line.key} data-read={line.read.id}>
                 {form}
               </li>
@@ -187,13 +203,12 @@ export function LibraryCard({ book, view, model, stamp }: LibraryCardProps) {
                     else model.editEntry(line.read.id)
                   })
                 }}
-                onGone={() => {
-                  setLines((all) => all.filter(({ key }) => key !== line.key))
-                }}
+                onGone={() => { remove(line.key) }}
+                onRestored={() => { settle(line.key) }}
               />
             ),
           )}
-          {book.reads.length === 0 && !open && <li className="visually-hidden">No reads yet</li>}
+          {lines.length === 0 && !open && <li className="visually-hidden">No reads yet</li>}
           {open?.isOpinion && !hasLine && <li data-state="new">{form}</li>}
         </ol>
       </div>
@@ -227,25 +242,6 @@ const FORM = ' form'
 /** The key of the form for a new read. */
 const NEW = 'new'
 
-/** The ID of the line "Not finished" among the IDs of the reads. A book has at most one. */
-const OPINION = 'opinion'
-
-/** The text of one line. */
-interface Writing {
-  id: string
-  kind: 'read' | 'opinion'
-  date: string | null
-  rating: RatingView | null
-  review: string | null
-  isSaving: boolean
-}
-
-function writingOf({ reads, opinion }: BookView, isSavingOpinion: boolean): Writing[] {
-  const writing = reads.map(({ id, date, rating, review, isSaving }): Writing => ({ id, kind: 'read', date: date ?? null, rating: rating ?? null, review: review ?? null, isSaving }))
-  if (opinion) writing.push({ id: OPINION, kind: 'opinion', date: null, rating: opinion.rating ?? null, review: opinion.review ?? null, isSaving: isSavingOpinion })
-  return writing
-}
-
 /** The user stopped to read the book, so the offer to write why is in the dark ink of the print. */
 const isStopped = ({ ribbon }: BookView) => ribbon?.status === 'DROPPED' || ribbon?.status === 'POSTPONED'
 
@@ -260,9 +256,11 @@ interface ReadLineProps {
   isWet: boolean
   onEdit: () => void
   onGone: () => void
+  /** The strokes of the pen are gone from a line that the user wrote again. */
+  onRestored: () => void
 }
 
-function ReadLine({ line: { key, read, state }, isWet, onEdit, onGone }: ReadLineProps) {
+function ReadLine({ line: { key, read, state }, isWet, onEdit, onGone, onRestored }: ReadLineProps) {
   return (
     <li
       data-key={key}
@@ -272,13 +270,14 @@ function ReadLine({ line: { key, read, state }, isWet, onEdit, onGone }: ReadLin
       aria-hidden={state === 'leaving'}
       onAnimationEnd={(event) => {
         if (event.animationName === 'line-goes') onGone()
+        else if (event.animationName === 'stroke-lifts') onRestored()
       }}
     >
       <div className="page-line">
         <button type="button" className="page-line-edit" aria-label={nameOf(read)} disabled={state === 'leaving'} aria-disabled={isWet} onClick={isWet ? undefined : onEdit} />
         {read.kind === 'opinion' ? <NotFinished /> : read.date ? <span className="page-date">{dateText(read.date, 'short')}</span> : <span className="page-undated">No date</span>}
         {read.rating && <Numbers rating={read.rating} />}
-        {read.review && <p dir="auto">{read.review}</p>}
+        {read.text && <p dir="auto">{read.text}</p>}
       </div>
     </li>
   )

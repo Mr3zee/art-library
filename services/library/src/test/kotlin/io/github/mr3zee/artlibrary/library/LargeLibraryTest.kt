@@ -88,8 +88,8 @@ class LargeLibraryTest {
                 }
                 assertEquals(count, library.items.sumOf { it.reads.size })
                 val ownQueries = queries.size
-                fun usesNotes(query: String) = "private_notes" in query
-                assertEquals(1, queries.count(::usesNotes))
+                fun isPrivate(query: String) = "private_notes" in query || "crossed_out_line" in query
+                assertEquals(2, queries.count(::isPrivate))
                 val visible = VisibleItems(account, SharingSwitches(true, true, true, true))
                 val outline = database.query {
                     addLogger(logger)
@@ -101,13 +101,13 @@ class LargeLibraryTest {
                     addLogger(logger)
                     visible.items(after = null, readsOfItem = null)
                 }
-                assertEquals(0, queries.drop(ownQueries).count(::usesNotes))
+                assertEquals(0, queries.drop(ownQueries).count(::isPrivate))
                 assertEquals(minOf(count, 500), part?.items?.sumOf { it.reads.size })
                 Triple(ownQueries, outlineQueries, queries.size - ownQueries - outlineQueries)
             }
         }
         // The outline has one more query for each 1,000 items.
-        assertEquals(listOf(Triple(5, 5, 5), Triple(5, 7, 4)), counts)
+        assertEquals(listOf(Triple(6, 5, 5), Triple(6, 7, 4)), counts)
     }
 
     @Test

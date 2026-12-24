@@ -11,7 +11,7 @@ Two libraries can already talk to each other behind the scenes. The room has no 
 
 ## More things that wait
 
-A book in the crate waits for you, with no hurry. Crossed-out lines on a library card and removed shelves will do the same.
+A book in the crate and a crossed-out line on a library card wait for you, with no hurry. Removed shelves will do the same.
 
 ## Care for the library, in the room
 

@@ -1,4 +1,5 @@
-import { expect, type Page } from '@playwright/test'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { crossedLine, crossOut, editOf, writeAgain } from './card.ts'
 import { announced, expectStill, findProblems, item, labelOf, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, slip, test, WINDOWS } from './room.ts'
 
 async function expectSound(page: Page) {
@@ -6,7 +7,7 @@ async function expectSound(page: Page) {
   expect(await findProblems(page)).toEqual([])
 }
 
-test('a read is written, stamped, changed, crossed out, and taken back', async ({ page }) => {
+test('a read is written, stamped, changed, crossed out, and written again', async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Foundation')
   const lines = book.locator('.page-line')
@@ -30,17 +31,88 @@ test('a read is written, stamped, changed, crossed out, and taken back', async (
   await page.keyboard.press('Enter')
   await expect(book.getByRole('button', { name: 'Change the line of June 2024' })).toBeEnabled()
 
-  await book.getByRole('button', { name: 'Change the line of June 2024' }).click()
-  await book.getByRole('button', { name: 'Cross out' }).click()
-  await expect(slip(page)).toContainText('The line is erased.')
-  await expect(lines).toHaveCount(before)
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await crossOut(book, 'June 2024')
+  await crossedLine(book).click()
+  await writeAgain(book).click()
+  await expect(editOf(book, 'June 2024')).toBeFocused()
   await expect(lines).toHaveCount(before + 1)
-  await expect(slip(page)).toHaveCount(0)
   await expectSound(page)
 })
 
-test('the line "Not finished" is written, changed, crossed out, and taken back', async ({ page }) => {
+test('the buttons of a new line are at their place from the first moment', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  await expect(book.getByRole('button', { name: 'Write a line' })).toBeVisible()
+  const tops = await page.evaluate(async () => {
+    document.querySelector<HTMLElement>('.page-card li .page-free')?.click()
+    const frame = () => new Promise((resolve) => { requestAnimationFrame(resolve) })
+    while (!document.querySelector('.entry-actions button')) await frame()
+    const button = document.querySelector('.entry-actions button')
+    const seen: number[] = []
+    // The form opens in this time. A browser scrolls to a button in the same way before a click, or for a screen reader.
+    while (document.querySelector('.entry')?.closest('li')?.getAnimations().length !== 0 || seen.length < 5) {
+      button?.scrollIntoView({ block: 'nearest' })
+      seen.push(Math.round(button?.getBoundingClientRect().top ?? 0))
+      await frame()
+    }
+    return seen
+  })
+  expect(new Set(tops).size, tops.join(' ')).toBe(1)
+  // The click comes while the form opens.
+  await book.getByRole('button', { name: /^Leave it/ }).click()
+  await book.getByRole('button', { name: 'Write a line' }).click()
+  await book.getByRole('textbox', { name: 'Date read' }).fill('May 2024')
+  await book.getByRole('button', { name: 'Write it down' }).click()
+  await expect(editOf(book, 'May 2024')).toBeEnabled()
+})
+
+test('a long card stands still under a press, and the press counts', async ({ page }) => {
+  await open(page, 0)
+  const book = await openBook(page, 'Foundation')
+  const list = book.locator('.page-lines ol')
+  const down = book.getByRole('button', { name: 'Write it down' })
+  const write = async (date: string) => {
+    await book.getByRole('button', { name: 'Write a line' }).click()
+    await book.getByRole('textbox', { name: 'Date read' }).fill(date)
+    // The form is longer than the card, so the button is out of sight.
+    await book.getByRole('textbox', { name: 'Review' }).fill('Better the second time. The mayor is the best part of it, and I read the end two times.')
+    await rest(page)
+  }
+  const partOfLine = () => list.evaluate((all) => (all.scrollTop / parseFloat(getComputedStyle(all).lineHeight)) % 1)
+
+  // The last movement of a scroll comes while the pointer is down. The slide to a whole line waits for the release.
+  await write('May 2024')
+  await down.scrollIntoViewIfNeeded()
+  await rest(page)
+  await expect.poll(async () => Math.abs((await partOfLine()) - Math.round(await partOfLine()))).toBeLessThan(0.1)
+  const box = await down.boundingBox()
+  if (!box) throw new Error('The button has no place.')
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  const moved = await list.evaluate(async (all) => {
+    const end = new Promise((resolve) => { all.addEventListener('scrollend', resolve, { once: true }) })
+    all.scrollTop -= parseFloat(getComputedStyle(all).lineHeight) * 0.4
+    const before = all.scrollTop
+    await end
+    await new Promise((resolve) => setTimeout(resolve, 500))
+    return all.scrollTop - before
+  })
+  expect(moved).toBe(0)
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height - 2)
+  await page.mouse.up()
+  await expect(editOf(book, 'May 2024')).toBeEnabled()
+
+  // After the release, the card goes on to a whole line.
+  await write('July 2024')
+  await page.mouse.move(box.x, box.y)
+  await list.hover()
+  await page.mouse.down()
+  await list.evaluate((all) => { all.scrollTop += parseFloat(getComputedStyle(all).lineHeight) * 0.4 })
+  await page.mouse.up()
+  await expect.poll(async () => Math.abs((await partOfLine()) - Math.round(await partOfLine()))).toBeLessThan(0.1)
+})
+
+test('the line "Not finished" is written, changed, crossed out, and written again', async ({ page }) => {
   await open(page, 0)
   const book = await openBook(page, 'Neuromancer')
   const words = book.getByRole('button', { name: 'Not finished? Write why' })
@@ -79,9 +151,9 @@ test('the line "Not finished" is written, changed, crossed out, and taken back',
   await expect(line).toBeEnabled()
   await line.click()
   await book.getByRole('button', { name: 'Cross out' }).click()
-  await expect(slip(page)).toContainText('The line is erased.')
   await expect(line).toHaveCount(0)
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
+  await crossedLine(book, 'the line “Not finished”').click()
+  await writeAgain(book).click()
   await expect(line).toHaveCount(1)
   await expectSound(page)
 })
@@ -301,15 +373,29 @@ test('the keyboard and the hand move a shelf', { tag: NIGHTLY }, async ({ page }
 test('a book that returns takes the focus only when the user is not somewhere else', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   const undo = slip(page).getByRole('button', { name: 'Take it back' })
-  const crossOut = async () => {
+  const wind = async (book: Locator, name: string) => {
+    await book.getByRole('button', { name: /^Status/ }).click()
+    await page.getByRole('button', { name: 'New ribbon' }).click()
+    await page.getByRole('textbox', { name: 'Name of the ribbon' }).fill(name)
+    await page.getByRole('button', { name: 'Write it down' }).click()
+    await expect(page.getByRole('button', { name: `Change the ribbon ${name}` })).toBeVisible()
+    await page.getByRole('button', { name: 'Put away' }).click()
+    await expect(page.locator('.ribbon-card')).toHaveCount(0)
+  }
+  const cutRibbon = async (name: string) => {
     const book = await openBook(page, 'Foundation')
-    await book.getByRole('button', { name: /^Change the line of/ }).first().click()
-    await book.getByRole('button', { name: 'Cross out' }).click()
+    await wind(book, name)
+    await book.getByRole('button', { name: /^Status/ }).click()
+    await page.getByRole('button', { name: `Change the ribbon ${name}` }).click()
+    await page.getByRole('button', { name: 'Cut it off' }).click()
+    await page.getByRole('button', { name: 'Read', exact: true }).click()
     await expect(undo).toBeVisible()
+    await page.getByRole('button', { name: 'Put away' }).click()
+    await expect(page.locator('.ribbon-card')).toHaveCount(0)
     return book
   }
   // The user goes to the slip while the book is on its way.
-  let book = await crossOut()
+  let book = await cutRibbon('Reread')
   await page.keyboard.press('Escape')
   await undo.focus()
   await expect(book).toHaveCount(1)
@@ -320,7 +406,7 @@ test('a book that returns takes the focus only when the user is not somewhere el
   await expect(slip(page)).toHaveCount(0)
 
   // The slip had the focus before the book moved, and the user did nothing after that.
-  book = await crossOut()
+  book = await cutRibbon('On paper')
   await undo.focus()
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)
@@ -370,7 +456,8 @@ test.describe('with a finger and calm motion', () => {
     await book.getByRole('button', { name: 'Write it down' }).tap()
     await book.getByRole('button', { name: 'Change the line of 2021' }).tap()
     await book.getByRole('button', { name: 'Cross out' }).tap()
-    await slip(page).getByRole('button', { name: 'Take it back' }).tap()
+    await crossedLine(book, 'read of 2021').tap()
+    await writeAgain(book).tap()
     await expect(book.getByRole('button', { name: 'Change the line of 2021' })).toHaveCount(1)
     await page.touchscreen.tap(12, 320)
     await expect(book).toHaveCount(0)

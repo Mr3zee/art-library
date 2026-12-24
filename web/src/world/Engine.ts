@@ -26,6 +26,7 @@ import type { Body, Hotspot, Item, RoomItem } from './objects/RoomObject.ts'
 import { labelSize } from './objects/ShelfFittings.ts'
 import { outlineOf } from './papers/cutOut.ts'
 import { Papers } from './papers/Papers.ts'
+import { RubberTool } from './papers/RubberTool.ts'
 import { StampTool } from './papers/StampTool.ts'
 import { GRAPHICS_MS, type Quality } from './quality.ts'
 import type { Room } from './room.ts'
@@ -130,6 +131,7 @@ export class Engine {
   /** The papers in front of the reader, and the stamp. */
   readonly papers: Papers
   readonly stamp: StampTool
+  readonly rubber: RubberTool
   /** The 3D parts of the objects. See `objects/index.ts`. */
   readonly objects: Bodies
   readonly travels: Record<Area, Travel>
@@ -241,7 +243,8 @@ export class Engine {
       this.field.tipOutAgain()
     } })
     this.stamp = new StampTool(this.papers.stage)
-    this.papers.group.add(this.stamp.group)
+    this.rubber = new RubberTool(this.papers.stage)
+    this.papers.group.add(this.stamp.group, this.rubber.group)
     this.cart = planCart(1, room, tokens)
     const loadPictures = this.covers.onReady
     this.covers.onReady = () => {
@@ -262,6 +265,7 @@ export class Engine {
       this.pulled.place()
       this.papers.place()
       this.stamp.place()
+      this.rubber.place()
       for (const extra of this.extras.values()) extra.place?.()
       this.motor.redraw()
       this.onShift()
@@ -1387,7 +1391,7 @@ export class Engine {
   dispose() {
     this.isDisposed = true
     this.linesAhead.stop()
-    for (const each of [...Object.values(this.travels), ...this.bodies, ...this.extras.values(), this.rig, this.papers, this.stamp, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
+    for (const each of [...Object.values(this.travels), ...this.bodies, ...this.extras.values(), this.rig, this.papers, this.stamp, this.rubber, this.pulled, this.field, this.atlas, this.covers]) each.dispose()
     for (const geometry of this.geometries) geometry.dispose()
     this.materials.dispose()
     this.motor.dispose()

@@ -24,7 +24,7 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 /**
- * @property slip the last removal or replacement while the user can undo it, or `null`
+ * @property slip the last removal while the user can undo it, or `null`
  * @property problem the reason why the last removal or the last undo failed. A removed object is back, unless the library didn't load.
  */
 data class UndoState(val slip: UndoSlip? = null, val problem: Problem? = null)
@@ -45,7 +45,7 @@ data class UndoSlip(
     val restedAt: Instant? = null,
 )
 
-enum class RemovedKind { READ, OPINION, NOTES, SHELF, STATUS }
+enum class RemovedKind { SHELF, STATUS }
 
 /**
  * Removes objects of the library in a way that the user can undo. A removed book isn't here: it goes into the crate, see [CrateViewModel].
@@ -57,7 +57,7 @@ enum class RemovedKind { READ, OPINION, NOTES, SHELF, STATUS }
  * the user removes another object or changes the library, because the positions in a later change don't count the removed
  * object. When the page closes in the window, the object stays in the library.
  *
- * A new text that replaces an older one is different: the server gets it at once, so it isn't lost when the page closes. See [offer].
+ * A line of the library card and a private note don't need it: they stay on their paper, crossed out ([OpenBookViewModel]).
  *
  * It lives as long as the [LibraryStore], so a removal doesn't depend on the view model that started it.
  */
@@ -84,19 +84,17 @@ class UndoStore(
 
     /**
      * @param isRemoved looks for the object after a failure. Another device can have removed it.
-     * @param onUndo runs after the undo brought the object back
      */
     internal fun remove(
         kind: RemovedKind,
         text: String,
         preview: (Library) -> Library,
         isRemoved: (Library) -> Boolean,
-        onUndo: () -> Unit = {},
         send: suspend LibraryApi.(Library) -> LibraryChange,
     ) {
         finish()
         val change = library.hold(preview, send)
-        val undoable = Undoable(change.isFinal) { if (library.undo(change)) onUndo() }
+        val undoable = Undoable(change.isFinal) { library.undo(change) }
         show(undoable, kind, text)
         val reader = reader
         scope.launch {
@@ -106,27 +104,6 @@ class UndoStore(
             if (reader != this@UndoStore.reader || current != null && isRemoved(current)) return@launch
             val shown = if (problem.kind == ProblemKind.SIGNED_OUT) Problem(ProblemKind.REJECTED, Messages.REMOVAL_LOST) else problem
             mutableState.value = state.value.copy(problem = shown)
-        }
-    }
-
-    /**
-     * Offers an undo for a change that the server has already. The window also ends with the next change of the library, so an undo never
-     * replaces a newer text.
-     *
-     * @param undo sends the old value, and returns `null` when the library has it. After a failure, the user can try again.
-     */
-    internal fun offer(kind: RemovedKind, text: String, undo: suspend () -> Problem?) {
-        finish()
-        val isFinal = library.untilNextChange()
-        val undoable = Undoable(isFinal) { isFinal.complete(false) }
-        show(undoable, kind, text)
-        val reader = reader
-        scope.launch {
-            if (isFinal(undoable)) return@launch
-            val problem = undo() ?: return@launch
-            if (reader != this@UndoStore.reader) return@launch
-            if (problem.kind != ProblemKind.NOT_FOUND) offer(kind, text, undo)
-            mutableState.value = state.value.copy(problem = problem)
         }
     }
 
@@ -203,7 +180,7 @@ class UndoStore(
         last?.isResting?.complete(Unit)
     }
 
-    /** Brings the last removed object or the last replaced text back. */
+    /** Brings the last removed object back. */
     fun undo() {
         last?.undo?.invoke()
     }

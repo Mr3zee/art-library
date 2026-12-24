@@ -1,14 +1,23 @@
 import type { OpenBookView, OpenBookViewModel } from 'art-library-client'
 import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
-import { t } from '../../texts/texts.ts'
+import { tokens } from '../../design/design.ts'
+import { prefersReducedMotion } from '../../design/reducedMotion.ts'
 import { playSound } from '../../sound/player.ts'
+import { t } from '../../texts/texts.ts'
 import { paintInk } from '../books/inkPainter.ts'
 import { NOTE_CORNER_MM, noteSheets } from '../books/noteShape.ts'
 import type { pagesOf, Sheet } from '../books/spread.ts'
 import type { Engine } from '../Engine.ts'
+import type { CrossedLines } from './crossedLines.ts'
+import { CrossedLine, StillCrossedLine } from './CrossedLine.tsx'
+import { holdStill } from './holdStill.ts'
 import { GrowingText } from './EntryForm.tsx'
+import { firstLines, nextLines } from './lines.ts'
+import { useFollow } from './useFollow.ts'
 import { useKept } from './useKept.ts'
+import { useVisibleLine } from './useVisibleLine.ts'
 import { moreWords, useWholeLines } from './useWholeLines.ts'
+import { linesOfNote } from './writing.ts'
 
 export interface NoteHandle {
   /**
@@ -32,7 +41,7 @@ interface PrivateNoteProps {
   ref: Ref<NoteHandle>
   /** `null` without the 3D scene. */
   engine: Engine | null
-  view: { notesDraft?: NoteDraft | null | undefined; privateNotes?: OpenBookView['privateNotes'] }
+  view: { notesDraft?: NoteDraft | null | undefined; privateNotes?: OpenBookView['privateNotes']; crossedOutNotes: OpenBookView['crossedOutNotes'] }
   /** `null` for a note that the user can only read. `onOpen` and `onFold` take its place. */
   model: OpenBookViewModel | null
   onOpen?: () => void
@@ -43,8 +52,14 @@ interface PrivateNoteProps {
   /** The note can be out now: the book lies open, and it doesn't go back. */
   canOpen: boolean
   isClosing: boolean
-  /** The stamp is on its way over the card, so the note waits. */
-  isStampBusy: boolean
+  /** The stamp or the rubber is on its way, so the note waits in its pocket. */
+  isToolBusy: boolean
+  /** The rubber can lie on the open note, so the note folds after it is gone. */
+  isRubberAway: boolean
+  /** `null` for a note that the user can only read. `openKey` and `onToggle` take its place. */
+  crossed: CrossedLines | null
+  openKey?: string | null
+  onToggle?: (key: string) => void
   /** Another paper is over the book. */
   isInert: boolean
   /** Something covers the pages, so the 3D scene must have the words of the corner. */
@@ -58,8 +73,9 @@ export type NoteState = 'in' | 'moving' | 'out'
 /**
  * The private note of the reader: a folded slip in the pocket of the library card (P-084). One line of it stands out of the
  * pocket. The open note lies on the title page and is always ready for the pen. Friends never see it.
+ * The notes that the user crossed out are below the text (P-125).
  */
-export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, at, pixelRatio, canOpen, isClosing, isStampBusy, isInert, isCovered, onState }: PrivateNoteProps) {
+export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, at, pixelRatio, canOpen, isClosing, isToolBusy, isRubberAway, crossed, openKey, onToggle, isInert, isCovered, onState }: PrivateNoteProps) {
   const { notesDraft, privateNotes } = view
   const root = useRef<HTMLDivElement>(null)
   const corner = useRef<HTMLButtonElement>(null)
@@ -103,18 +119,18 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
   }, [isClosing, isCovered, restState, kept?.text, pixelRatio])
 
   const isUp = state !== 'in'
-  const canLeave = isWanted && (isUp || !isStampBusy)
+  const canLeave = isWanted && (isUp || !isToolBusy)
   useLayoutEffect(() => {
     const note = engine?.pulled.note
     if (!note || canLeave === (note.isAway && note.isWanted)) return
     if (canLeave) {
       latest.current.change('moving')
       note.pull()
-    } else if (!isWanted) {
+    } else if (!isWanted && (isRubberAway || isClosing)) {
       latest.current.change('moving')
       note.putBack(isClosing)
     }
-  }, [engine, canLeave, isWanted, isClosing])
+  }, [engine, canLeave, isWanted, isClosing, isRubberAway])
 
   const wasWanted = useRef(false)
   /** The user pressed the corner. Safari doesn't give the focus to a button that the mouse presses. */
@@ -125,7 +141,7 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
     wasWanted.current = isWanted
     const { activeElement } = document
     if (isWanted) {
-      const field = root.current?.querySelector<HTMLElement>('textarea, .note-text')
+      const field = root.current?.querySelector<HTMLElement>('textarea, .note-text, .crossed button')
       if (activeElement === document.body || wantsFocus.current) {
         field?.focus({ preventScroll: true })
         if (field instanceof HTMLTextAreaElement) field.setSelectionRange(field.value.length, field.value.length)
@@ -164,7 +180,7 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
         aria-label={isWritten ? t('note.open.spoken') : undefined}
         aria-expanded={isUp}
         aria-disabled={isSaving}
-        disabled={!model && !isWritten}
+        disabled={!model && !isWritten && view.crossedOutNotes.length === 0}
         style={at({ ...folded, height: NOTE_CORNER_MM })}
         onClick={() => {
           if (isSaving) return
@@ -180,13 +196,19 @@ export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, a
           draft={kept}
           isOpen={isWanted}
           style={at(open)}
+          view={view}
           model={model}
+          crossed={crossed}
+          openKey={crossed ? crossed.openKey : (openKey ?? null)}
+          onToggle={onToggle}
           onPutBack={putBack}
           onRemove={
             model && isWritten
               ? () => {
                   playSound('strike')
-                  model.removeNotes()
+                  model.crossOutNotes()
+                  // The sheet is ready for the next text.
+                  root.current?.querySelector('textarea')?.focus({ preventScroll: true })
                 }
               : null
           }
@@ -200,15 +222,40 @@ interface NoteSheetProps {
   draft: NoteDraft
   isOpen: boolean
   style: CSSProperties
+  view: PrivateNoteProps['view']
   model: OpenBookViewModel | null
+  crossed: CrossedLines | null
+  openKey: string | null
+  onToggle: ((key: string) => void) | undefined
   onPutBack: () => void
   /** `null` when the book has no saved note. */
   onRemove: (() => void) | null
 }
 
-function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteSheetProps) {
+function NoteSheet({ draft, isOpen, style, view, model, crossed, openKey, onToggle, onPutBack, onRemove }: NoteSheetProps) {
   const rows = useRef<HTMLDivElement>(null)
-  const lines = useWholeLines(rows, isOpen)
+  const { privateNotes, crossedOutNotes } = view
+  const [shown, setShown] = useState({ privateNotes, crossedOutNotes })
+  const [notes, setNotes] = useState(() => firstLines(linesOfNote(privateNotes ?? null, crossedOutNotes)))
+  if (shown.privateNotes !== privateNotes || shown.crossedOutNotes !== crossedOutNotes) {
+    setShown({ privateNotes, crossedOutNotes })
+    setNotes(nextLines(notes, linesOfNote(privateNotes ?? null, crossedOutNotes)))
+  }
+  const crossedNotes = notes.filter(({ read }) => read.isCrossed)
+  const lines = useWholeLines(rows, `${String(isOpen)} ${String(crossedNotes.length)}`)
+  const follow = useFollow(rows, () => rows.current?.querySelector('textarea') ?? null)
+  const crossing = crossedNotes.find(({ state }) => state === 'crossing')?.key
+  // The pen strikes the text through at its place, and then the text goes down to the other ones.
+  useLayoutEffect(() => {
+    const { current } = rows
+    const line = crossing === undefined ? null : current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(crossing)}"]`)
+    if (!current || !line) return
+    current.scrollTop = 0
+    if (prefersReducedMotion()) return
+    const from = `translateY(${String(current.getBoundingClientRect().top - line.getBoundingClientRect().top)}px)`
+    holdStill(line, line.animate([{ transform: from }, { transform: from, offset: 0.5 }, { transform: 'none' }], { duration: tokens['motion.strike'] * 1.6, easing: 'ease-in-out' }))
+  }, [crossing])
+  useVisibleLine(rows, '.crossed[data-open="true"]', `${openKey ?? ''} ${String(crossedNotes.length)}`)
   const { problem, remaining } = draft
   return (
     <div
@@ -225,7 +272,7 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
     >
       <p className="note-head">{t('note.head')}</p>
       <div className="note-place">
-        <div ref={rows} className="note-rows" data-clip>
+        <div ref={rows} className="note-rows" data-clip data-crossed={crossedNotes.length > 0}>
           {model ? (
             <GrowingText
               name={t('note.label')}
@@ -237,7 +284,25 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
               }}
             />
           ) : (
-            <p className="note-text" tabIndex={0} dir="auto">{draft.text}</p>
+            draft.text && <p className="note-text" tabIndex={0} dir="auto">{draft.text}</p>
+          )}
+          {crossedNotes.length > 0 && (
+            <ol className="crossed-notes" aria-label={t('book.crossed.notes.spoken')}>
+              {crossedNotes.map((line) => !model || !crossed ? (
+                <StillCrossedLine key={line.key} read={line.read} isOpen={openKey === line.key} onToggle={() => { onToggle?.(line.key) }} />
+              ) : (
+                <CrossedLine
+                  key={line.key}
+                  {...crossed.props(line, model, crossedNotes, follow)}
+                  onCrossed={() => {
+                    setNotes((all) => all.map((each) => (each.key === line.key ? { ...each, state: 'still' } : each)))
+                  }}
+                  onGone={() => {
+                    setNotes((all) => all.filter(({ key }) => key !== line.key))
+                  }}
+                />
+              ))}
+            </ol>
           )}
         </div>
       </div>

@@ -99,9 +99,6 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
     private val pending = mutableListOf<Pending>()
     private val held = mutableMapOf<HeldChange, Pending>()
 
-    /** The decisions of [untilNextChange]. */
-    private val waiting = mutableListOf<CompletableDeferred<Boolean>>()
-
     /** Increases when the session ends. An answer for an older session must not reach the next account. */
     private var session = 0
     private var saved: Library? = null
@@ -166,7 +163,6 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         preview: (Library) -> Library,
         send: suspend LibraryApi.(Library) -> LibraryChange,
     ): ChangeResult {
-        endWaiting()
         val entry = Pending(preview)
         val session = session
         pending += entry
@@ -212,18 +208,6 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         return change.isFinal.complete(false)
     }
 
-    /**
-     * Returns a decision about a change that the server has already. The next call of [change] and the end of the session complete it with true. The
-     * caller completes it with false for an undo.
-     */
-    internal fun untilNextChange(): CompletableDeferred<Boolean> = CompletableDeferred<Boolean>().also { waiting += it }
-
-    private fun endWaiting() {
-        val decisions = waiting.toList()
-        waiting.clear()
-        for (decision in decisions) decision.complete(true)
-    }
-
     /** Tells the room where the user put a book. */
     internal fun markPlaced(itemId: String): PlacedItem =
         PlacedItem(itemId, ++placedNumber).also { mutableState.value = state.value.copy(lastPlaced = it) }
@@ -261,7 +245,6 @@ class LibraryStore(private val api: LibraryApi) : RoomSource {
         pending.clear()
         mutableState.value = StoredLibrary(number = state.value.number + 1)
         for (change in changes) change.isFinal.complete(true)
-        endWaiting()
     }
 
     /** Returns true when the change isn't sent yet. The end of the wait can send it at once. */

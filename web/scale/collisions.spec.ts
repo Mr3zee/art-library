@@ -1,6 +1,7 @@
 import { expect, type Locator, type Page } from '@playwright/test'
 import { within } from '../scripts/limits.ts'
-import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, slowFrames, someBook, test, wheel } from './room.ts'
+import { crossedLine, rubAll, rubOut } from './card.ts'
+import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slowFrames, someBook, test, wheel } from './room.ts'
 import { expectSolid } from './watch.ts'
 
 /** A small library, and one with 2,000 books. */
@@ -207,12 +208,13 @@ for (const books of LIBRARIES) {
         await rest(page)
         if ((await page.locator('.ribbon-card').count()) > 0) await page.getByRole('button', { name: 'Put away' }).click()
       })
-      await expectSolid(page, `the slip beside the book ${at}`, async () => {
+      await expectSolid(page, `the crossed-out line ${at}`, async () => {
         await book.getByRole('button', { name: /^Change the line of/ }).first().click()
         await book.getByRole('button', { name: 'Cross out' }).click()
-        // The slip stays for 8 seconds only.
-        await expect(slip(page)).toHaveAttribute('data-still', 'true')
-        await slip(page).getByRole('button', { name: 'Take it back' }).click()
+        await crossedLine(book).first().click()
+        await rubOut(book).click()
+        await rest(page)
+        await rubAll(book).click()
       })
       await expectSolid(page, `the book closes with a form ${at}`, async () => {
         await book.getByRole('button', { name: 'Write a line' }).click()

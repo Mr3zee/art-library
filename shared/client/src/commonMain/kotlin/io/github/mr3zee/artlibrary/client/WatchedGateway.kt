@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
 import io.github.mr3zee.artlibrary.client.auth.AuthApi
 import io.github.mr3zee.artlibrary.client.books.BooksApi
@@ -122,8 +123,10 @@ internal class WatchedGateway(
         override suspend fun setOpinion(itemId: String, request: OpinionRequest) = watch { api.setOpinion(itemId, request) }
         override suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest) = watch { api.setPrivateNotes(itemId, request) }
         override suspend fun addRead(itemId: String, request: ReadRequest) = watch { api.addRead(itemId, request) }
-        override suspend fun updateRead(readId: String, request: ReadRequest) = watch { api.updateRead(readId, request) }
-        override suspend fun deleteRead(readId: String) = watch { api.deleteRead(readId) }
+        override suspend fun updateRead(readId: String, request: UpdateReadRequest) = watch { api.updateRead(readId, request) }
+        override suspend fun crossOutRead(readId: String) = watch { api.crossOutRead(readId) }
+        override suspend fun restoreLine(lineId: String) = watch { api.restoreLine(lineId) }
+        override suspend fun rubOutLine(lineId: String) = watch { api.rubOutLine(lineId) }
         override suspend fun createShelf(name: String, index: Int) = watchVerified { api.createShelf(name, index) }
         override suspend fun renameShelf(shelfId: String, name: String) = watch { api.renameShelf(shelfId, name) }
         override suspend fun moveShelf(shelfId: String, index: Int) = watch { api.moveShelf(shelfId, index) }

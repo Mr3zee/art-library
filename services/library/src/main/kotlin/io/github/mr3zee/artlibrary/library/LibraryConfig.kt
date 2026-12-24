@@ -11,6 +11,7 @@ import io.github.mr3zee.artlibrary.library.account.RegistrationMode
  * @property instanceName the name on the sign-in screen
  * @property maxCrateItems the maximum number of books in the crate of one account. It only stops a wrong client: the app knows the size of the
  *   books and refuses a book much earlier.
+ * @property maxCrossedOutLines the maximum number of crossed-out lines on the library card and the private note of one book
  * @property attemptLimits the limits for sign-in and for changes of a password. Each of the two has its own count. The
  *   limits have no environment variable.
  */
@@ -22,10 +23,12 @@ data class LibraryConfig(
     val registrationLimits: AttemptLimits = AttemptLimits.REGISTRATION,
     val passwordLinkLimits: AttemptLimits = AttemptLimits.PASSWORD_LINK,
     val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
+    val maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
 ) {
     companion object {
         /** The crate in the room has space for at most 24 books, with the thinnest ones. So a smaller limit refuses books that fit. */
         private val MAX_CRATE_ITEMS = 24..1_000
+        private val MAX_CROSSED_OUT_LINES = 1..1_000
 
         fun fromEnvironment(environment: Environment = Environment()): LibraryConfig {
             val default = LibraryConfig(GrpcServiceConfig.fromEnvironment("library", defaultPort = 8482, environment))
@@ -33,12 +36,14 @@ data class LibraryConfig(
                 instanceName = environment.string("INSTANCE_NAME", default.instanceName),
                 registrationMode = environment.optional("REGISTRATION_MODE")?.let(::parseMode)
                     ?: default.registrationMode,
-                maxCrateItems = environment.optional("CRATE_MAX_BOOKS")?.let(::parseMaxCrateItems) ?: default.maxCrateItems,
+                maxCrateItems = environment.optional("CRATE_MAX_BOOKS")?.let { parseNumber("CRATE_MAX_BOOKS", it, MAX_CRATE_ITEMS) } ?: default.maxCrateItems,
+                maxCrossedOutLines = environment.optional("CARD_MAX_CROSSED_OUT_LINES")
+                    ?.let { parseNumber("CARD_MAX_CROSSED_OUT_LINES", it, MAX_CROSSED_OUT_LINES) } ?: default.maxCrossedOutLines,
             )
         }
 
-        private fun parseMaxCrateItems(text: String): Int = text.toIntOrNull()?.takeIf { it in MAX_CRATE_ITEMS }
-            ?: throw StartupException("CRATE_MAX_BOOKS must be a number from ${MAX_CRATE_ITEMS.first} to ${MAX_CRATE_ITEMS.last}, but it is \"$text\".")
+        private fun parseNumber(name: String, text: String, range: IntRange): Int = text.toIntOrNull()?.takeIf { it in range }
+            ?: throw StartupException("$name must be a number from ${range.first} to ${range.last}, but it is \"$text\".")
 
         private fun parseMode(text: String): RegistrationMode =
             RegistrationMode.entries.find { it.name.equals(text, ignoreCase = true) }

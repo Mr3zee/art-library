@@ -198,7 +198,7 @@ class CrateViewModel(
             val origin = crated.from?.let { target ->
                 CrateOrigin(target, shelfName = next.shelves.find { it.id == (target.place as? ItemPlace.OnShelf)?.shelfId }?.name)
             }
-            CrateBook(checkNotNull(faces[crated.item.id]), CrateSlot(crated.item.id, offsetMm = 0.0, thicknessMm = 0), origin, crated.item.privateNotes)
+            CrateBook(checkNotNull(faces[crated.item.id]), CrateSlot(crated.item.id, offsetMm = 0.0, thicknessMm = 0), origin, crated.item.privateNotes, crated.item.crossedOutNotes)
         }.toMutableList()
         // The server deleted the books, but the room can't let them fall before the state has the fall.
         val kept = if (isFalling) fallingBooksWithout(crated.map { it.face.itemId }) else emptyList()

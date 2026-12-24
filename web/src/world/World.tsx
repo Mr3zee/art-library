@@ -574,6 +574,7 @@ export default function World() {
           engine={engine}
           book={cratedBook.shown}
           privateNotes={crateView.books.find(({ book }) => book.itemId === cratedBook.shown?.itemId)?.privateNotes ?? null}
+          crossedOutNotes={crateView.books.find(({ book }) => book.itemId === cratedBook.shown?.itemId)?.crossedOutNotes ?? []}
           sign={t('crate.sign')}
           label={t('crate.open.spoken', { title: cratedBook.shown.title })}
           cardLabel={t('page.card.spoken')}

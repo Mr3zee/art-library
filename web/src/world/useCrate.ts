@@ -39,9 +39,10 @@ export interface CrateControls {
 }
 
 /** What is lost with the book, for example "3 reads and a private note". `null` for a book with an empty card. */
-export function writingOf({ book, privateNotes }: CrateBookView): string | null {
+export function writingOf({ book, privateNotes, crossedOutNotes }: CrateBookView): string | null {
   const count = book.reads.length
-  const parts = [count > 0 && t('crate.card.reads', { count }), book.opinion && t('crate.card.opinion'), privateNotes && t('crate.card.note')]
+  const crossed = book.crossedOut.length + crossedOutNotes.length
+  const parts = [count > 0 && t('crate.card.reads', { count }), book.opinion && t('crate.card.opinion'), privateNotes && t('crate.card.note'), crossed > 0 && t('crate.card.crossed', { count: crossed })]
   return formats().list(parts.filter((part) => typeof part === 'string')) || null
 }
 

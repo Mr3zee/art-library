@@ -7,6 +7,7 @@ import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -15,6 +16,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.domain.BookFormat
@@ -78,7 +80,7 @@ interface LibraryApi {
     suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>): LibraryChange
 
     /**
-     * Deletes these items of the crate for good, with their reads and private notes. When one of them isn't in the crate, the call fails with
+     * Deletes these items of the crate for good, with their reads, private notes, and crossed-out lines. When one of them isn't in the crate, the call fails with
      * [ApiErrorCode.CRATE_CHANGED] and deletes nothing.
      *
      * @param itemIds at least one item that the user saw in the crate
@@ -95,12 +97,12 @@ interface LibraryApi {
     suspend fun setFormat(itemId: String, format: BookFormat?): LibraryChange
 
     /**
-     * Sets the rating and the review of a book that the user didn't finish. Without both, the item has no opinion after it. The reads and
+     * Sets the rating and the review of a book that the user didn't finish. Without both, it crosses the opinion out. The reads and
      * the status stay. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart.
      */
     suspend fun setOpinion(itemId: String, request: OpinionRequest): LibraryChange
 
-    /** Sets the notes that only the owner gets, also for an item on the cart. A blank text or `null` deletes them. */
+    /** Sets the notes that only the owner gets, also for an item on the cart. A blank text or `null` crosses them out. */
     suspend fun setPrivateNotes(itemId: String, request: PrivateNotesRequest): LibraryChange
 
     /**
@@ -110,10 +112,22 @@ interface LibraryApi {
     suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse
 
     /** Replaces the date, the rating, and the review. The status of the item stays. */
-    suspend fun updateRead(readId: String, request: ReadRequest): LibraryChange
+    suspend fun updateRead(readId: String, request: UpdateReadRequest): LibraryChange
 
-    /** Deletes a read. The status of the item stays. */
-    suspend fun deleteRead(readId: String): LibraryChange
+    /**
+     * Crosses out a read. The status of the item stays. This call, [updateRead], [setOpinion], and [setPrivateNotes] fail with
+     * [ApiErrorCode.CROSSED_OUT_LIMIT] when they need one more [CrossedOutLine] than a book can have. Then nothing changes.
+     */
+    suspend fun crossOutRead(readId: String): LibraryChange
+
+    /**
+     * Writes a crossed-out line again. A read returns to its place on the card with a new ID. An opinion or private notes that the item has now
+     * become a crossed-out line. The status stays. Fails with [ApiErrorCode.ITEM_NOT_IN_LIBRARY] for an item on the cart, except for private notes.
+     */
+    suspend fun restoreLine(lineId: String): LibraryChange
+
+    /** Deletes a crossed-out line for good. */
+    suspend fun rubOutLine(lineId: String): LibraryChange
 
     /** @param index the position in the bookcase, with the rules of [ItemTarget.index] */
     suspend fun createShelf(name: String, index: Int): CreateShelfResponse

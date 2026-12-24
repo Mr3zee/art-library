@@ -74,12 +74,18 @@ its Postgres container, or one process of the unit tests.
 - You do nothing for it: `pnpm test`, each `pnpm test:...`, `./gradlew test`, `tools/verify.sh`, `tools/e2e.sh`, and `tools/ci-like.sh` take their
   slots themselves and give them back at their end, also after a crash. With fewer free slots, a run has fewer workers.
 - `Waiting for a test slot: 10 of 10 in use by: ...` means that the run waits for its turn. It is no failure and no hang: the line comes again every 30
-  seconds, and the first run that asked is the first one that starts. Let it wait, and do other work meanwhile. Don't stop it and start it again: then
-  it goes to the end of the queue.
-- `No test slot after ... s` (code 75) means that no test ran. After it, look at `tools/slots.sh status`, and report a holder that seems forgotten.
+  seconds, and it says why the run waits. Let it wait, and do other work meanwhile. Don't stop it and start it again: then it goes to the end of the
+  queue.
+- The runs start in the order of their requests. When too few slots are free for a run, a later run that needs fewer can pass it. After a wait of 10
+  minutes, nothing passes a run any more: the free slots are kept for it.
+- Two kinds of runs go before the others. The first one is the run that has the lock of `tools/heavy-run.sh`, because it blocks all other heavy runs.
+  Nothing passes it. The second kind is each run in the main checkout: the checks of the coordinator. `tools/verify.sh` in a worktree waits like each
+  other run.
+- `No test slot after ... s` (code 75) means that no test ran in 90 minutes of waiting, and that the run lost its place. Look at
+  `tools/slots.sh status`. Report a holder that seems forgotten. If there is none, start the same command again in the background.
 - Never go around the budget: no own `playwright test` command, no own number of workers or test JVMs, no own `TEST_SLOTS...` variable. Never delete
   the files of the budget. `web/testSlots.test.ts` fails for a script that goes around it.
-- `tools/slots.sh status` shows who has slots and who waits. Only the coordinator uses `tools/slots.sh set N`.
+- `tools/slots.sh status` shows who has slots, who waits, and why. Only the coordinator uses `tools/slots.sh set N`.
 - A script of yours that starts several workers runs with `tools/slots.sh run --slots N --name "what it is" -- COMMAND`.
 
 ### Heavy runs

@@ -90,12 +90,25 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
         model.saveEntry()
     }
 
-    fun removeEntry(readId: String) {
-        model.removeEntry(readId)
+    fun crossOut(readId: String) {
+        model.crossOut(readId)
     }
 
-    fun removeOpinion() {
-        model.removeOpinion()
+    fun crossOutOpinion() {
+        model.crossOutOpinion()
+    }
+
+    fun writeAgain(lineId: String) {
+        model.writeAgain(lineId)
+    }
+
+    /** The first call starts it, and [OpenBookView.rubbingId] has the line then. The second call deletes the line for good. */
+    fun rubOut(lineId: String) {
+        model.rubOut(lineId)
+    }
+
+    fun leaveLine() {
+        model.leaveLine()
     }
 
     fun openNotes() {
@@ -114,8 +127,8 @@ class JsOpenBookViewModel internal constructor(private val model: OpenBookViewMo
         model.saveNotes()
     }
 
-    fun removeNotes() {
-        model.removeNotes()
+    fun crossOutNotes() {
+        model.crossOutNotes()
     }
 
     /** Hides the book from all friends, or shows it again. [BookView.isHidden] has the state. */
@@ -177,6 +190,8 @@ class OpenBookView internal constructor(state: OpenBookState, val book: BookView
     val entry: EntryView? = state.entry?.let(::EntryView)
     val offersOpinion: Boolean = state.offersOpinion
     val privateNotes: String? = state.privateNotes
+    val crossedOutNotes: Array<CrossedOutLineView> = state.crossedOutNotes.map(::CrossedOutLineView).toTypedArray()
+    val rubbingId: String? = state.rubbingId
     val notesDraft: NotesDraftView? = state.notesDraft?.let(::NotesDraftView)
     val statuses: Array<StatusOptionView> = state.statuses.options.map(::StatusOptionView).toTypedArray()
     val statusLimitReason: String? = state.statuses.limitReason

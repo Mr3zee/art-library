@@ -22,6 +22,7 @@ Terms:
 | Read | One time that the user finished the book (P-018). A date, a rating, and a review, all optional. |
 | Opinion | The rating and the review of a book that the user didn't finish. At most one for each item. |
 | Private notes | One text for each item that only the owner reads |
+| Crossed-out line | A read, an opinion, or a private note that the user crossed out (P-125). It isn't one of them any more, so no rule of this document counts it. |
 | Shelf rating | The one rating that the sticker shows and the tidy-up action uses |
 
 ## Model
@@ -148,12 +149,12 @@ Rule 6 is necessary for the order of changes: an import, an undo, or another dev
 | Rule | Value |
 |---|---|
 | Size | At most 10,000 characters, counted as for a review |
-| Text | Trimmed, with its line breaks. A blank text deletes the notes. |
+| Text | Trimmed, with its line breaks. A blank text crosses the notes out (P-125). |
 | Place of the item | A shelf or the cart. Imported "to-read" books can have notes, and they go to the cart (P-071). |
 | Move | A move in both directions keeps the notes. |
 | Delete | The delete of the item deletes the notes. |
 | Storage | An own table `private_notes`, not a column of `item` |
-| Two devices | The last text wins, as for a review. |
+| Two devices | The last text wins. A text that the writer never saw stays as a crossed-out note, as for a review. |
 
 The own library has the notes in `Item`, so the room needs no second call.
 
@@ -441,8 +442,8 @@ screen reader.
   "Not finished? Write why". The foot has it for a book on a shelf without a read and without an opinion. The words are dark when the status is
   dropped or postponed, and faded otherwise.
 - The form is the form of a read without the date field: the same stamp, the same pad, and the same review.
-- "Cross out" removes the opinion with the same stroke as a read, and the undo slip brings it back for 8 seconds (P-064). For an undo while a form
-  is open, see `UndoStore` in [architecture.md](architecture.md).
+- "Cross out" strikes the opinion through with the same stroke as a read. The line stays on the card, crossed out, until the user writes it again or rubs
+  it out (P-125). See [Ways back](ways-back.md#crossed-out-lines-of-the-card-and-of-the-note).
 - The sticker is the same as for a read.
 - When the user adds a read later, its line comes above the opinion. The sticker comes off, and the sticker with the
   rating of the read goes on.
@@ -466,7 +467,7 @@ The first option is built. The note is a part of the open book (`FoldedNote.ts`)
   third. It goes above the stamp, and it waits while the stamp is on its way. The card stays visible. The head of the sheet has the words "Only you see this".
 - **Write:** the sheet is always ready for the pen, in the handwriting of the card.
 - **Close:** the words "Fold it back", a press beside the note, and Escape save the text, and the note goes back into the pocket. "Leave it" drops
-  the change. "Cross out" erases the note, with an undo.
+  the change. "Cross out" strikes the text through. The sheet stays open for the next text, and the crossed-out note is one line high below it (P-125).
 - **Too long:** the note stays open and shows the reason.
 - **Long text:** the text slides by whole lines, as on the card. The words "More below" show the next lines.
 - **Drafts:** when the user closes the book with a text that isn't valid, the draft stays, and the note comes out again with the book.
