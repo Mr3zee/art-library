@@ -44,8 +44,10 @@ interface Label {
 /** The label is at its board, but it can still be in front of it. */
 const isPlaced = ({ x, y }: Label) => x.isAtRest && y.isAtRest
 
-/** A label in the hand is in front of the books. */
-const HAND_Z = 60
+/** A new label comes from here. */
+const NEW_Z = 60
+/** A label in the hand is in front of the books and of the crate. */
+const HAND_Z = 82
 /** A label goes to another board in front of the knobs of the doors, and behind the books. One that goes up passes in front of one that goes down. */
 const OVER_Z = { down: 20, up: 23.3 }
 
@@ -147,7 +149,7 @@ export class ShelfLabels implements Body {
         continue
       }
       const size = this.isHidden(label) ? 0 : Math.max(0, label.in.value)
-      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * HAND_Z)
+      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * NEW_Z)
       this.brass.setMatrixAt(index, matrix)
       if (label.picture < 0) matrix.makeScale(0, 0, 0)
       this.paper.setMatrixAt(index, matrix)
@@ -173,9 +175,14 @@ export class ShelfLabels implements Body {
   private move(label: Label, seconds: number): boolean {
     const isHeld = label.shelfId === this.dragged
     const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
-    if (!isHeld) label.z.aim(isPlaced(label) ? 0 : over)
+    if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? HAND_Z : over)
     const isLifted = isHeld || label.z.value > over - 1
     return [...(isLifted ? [label.x, label.y] : []), label.z, label.in].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
+  }
+
+  /** The hand let the label go beside the shelves, where the crate is. */
+  private isBesideBays({ x }: Label): boolean {
+    return x.value + labelSize().width / 2 > (this.room.bays.at(-1)?.right ?? 0)
   }
 
   /** The hand has a label. */
