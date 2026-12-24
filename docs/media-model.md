@@ -335,6 +335,7 @@ This is a sketch. The parameters of today stay. The rate limits, the HTTP client
 | `Target` | M2: `pose` |
 | `CreateShelfRequest`, `CreateCustomStatusRequest` | M2: `wing` |
 | `ListWings`, `OpenWing`, `ReorderWings` | M2: new calls for the rooms of an account |
+| `FindUsedRecords` | M2: the new name of `FindUsedEditions`. It looks at the items of all kinds, so the deletion of an account keeps a film that another user has. |
 
 - A call with an item ID or a shelf ID needs no wing. The service reads the wing from the row.
 - An empty or unknown wing or kind is an error. Only an old client needed "empty means books", and none exists (T-148).

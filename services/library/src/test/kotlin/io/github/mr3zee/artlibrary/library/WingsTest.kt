@@ -2,7 +2,7 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
-import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsRequest
+import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsRequest
 import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.OpenedWing
 import io.github.mr3zee.artlibrary.library.v1.Wing
@@ -189,15 +189,29 @@ class WingsTest {
         }
     }
 
-    /** The catalog deletes the unused editions, so a film with the same ID must not keep one. */
+    /** The catalog deletes the manual records of a deleted account, except for the ones in this answer. */
     @Test
-    fun onlyABookUsesAnEdition() = test {
-        films.openWing()
-        val (edition, film) = List(2) { Uuid.random().toString() }
-        books.addItem(CART, 0, edition)
-        films.addItem(CART, 0, film)
-        val used = server.administration.findUsedEditions(FindUsedEditionsRequest { editionIds = listOf(edition, film) })
-        assertEquals(listOf(edition), used.usedEditionIds)
+    fun aRecordOfEachKindIsUsedWhileAnotherAccountHasIt() = test {
+        val other = server.register("wings${accounts.incrementAndGet()}").account.id
+        val kinds = listOf(Wing.BOOKS to ItemKind.BOOK, Wing.VIDEO to ItemKind.FILM, Wing.VIDEO to ItemKind.SERIES, Wing.GAMES to ItemKind.GAME)
+        val shared = kinds.map { Uuid.random().toString() }
+        val own = kinds.map { Uuid.random().toString() }
+        val itemsOfOther = kinds.mapIndexed { index, (wing, kind) ->
+            val calls = AccountCalls(server.library, account, wing).also { it.openWing() }
+            for (record in listOf(shared[index], own[index])) calls.addItem(CART, 0, record, kind)
+            val othersCalls = AccountCalls(server.library, other, wing).also { it.openWing() }
+            othersCalls to othersCalls.addItem(CART, 0, shared[index], kind).itemId
+        }
+        suspend fun used() = server.administration.findUsedRecords(FindUsedRecordsRequest { recordIds = shared + own }).usedRecordIds.toSet()
+        assertEquals((shared + own).toSet(), used())
+
+        server.execute("DELETE FROM account WHERE id = '$account'")
+        assertEquals(shared.toSet(), used())
+        // An item in the crate can come back, so it still needs its record.
+        for ((calls, item) in itemsOfOther) calls.putInCrate(item)
+        assertEquals(shared.toSet(), used())
+        for ((calls, item) in itemsOfOther) calls.emptyCrate(listOf(item))
+        assertEquals(emptySet(), used())
     }
 
     @Test

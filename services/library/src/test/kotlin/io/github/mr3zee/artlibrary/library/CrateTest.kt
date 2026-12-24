@@ -4,7 +4,7 @@ import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
-import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsRequest
+import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsRequest
 import io.github.mr3zee.artlibrary.library.v1.InCrate
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
@@ -349,7 +349,7 @@ class CrateTest {
             calls.addRead(item, content("2020", review = "Mine"))
             for (text in listOf("Mine", null, "Mine")) calls.setPrivateNotes(item, text)
             val edition = calls.putInCrate(item).crate.items.single().item.recordId
-            suspend fun used() = server.administration.findUsedEditions(FindUsedEditionsRequest { editionIds = listOf(edition) }).usedEditionIds
+            suspend fun used() = server.administration.findUsedRecords(FindUsedRecordsRequest { recordIds = listOf(edition) }).usedRecordIds
             assertEquals(listOf(edition), used())
 
             server.administration.deleteAccount(DeleteAccountRequest {

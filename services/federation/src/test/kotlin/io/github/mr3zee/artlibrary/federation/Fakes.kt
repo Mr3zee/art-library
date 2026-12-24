@@ -25,8 +25,8 @@ import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.FindAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.FindAccountResponse
-import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsRequest
-import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsResponse
+import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsRequest
+import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsResponse
 import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionRequest
 import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionResponse
 import io.github.mr3zee.artlibrary.library.v1.GetInstanceInfoRequest
@@ -281,8 +281,8 @@ class FakeLibrary {
     @Volatile
     var failsToFinish = false
 
-    /** The answer to FindUsedEditions has only these editions. */
-    val usedEditions: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    /** The answer to FindUsedRecords has only these records. */
+    val usedRecords: MutableSet<String> = ConcurrentHashMap.newKeySet()
 
     fun owner(userName: String): FakeOwner = owners.getValue(userName)
 
@@ -343,8 +343,8 @@ class FakeLibrary {
             return ListAccountDeletionsResponse { deletions = open }
         }
 
-        override suspend fun findUsedEditions(message: FindUsedEditionsRequest): FindUsedEditionsResponse =
-            FindUsedEditionsResponse { usedEditionIds = message.editionIds.filter { it in usedEditions } }
+        override suspend fun findUsedRecords(message: FindUsedRecordsRequest): FindUsedRecordsResponse =
+            FindUsedRecordsResponse { usedRecordIds = message.recordIds.filter { it in usedRecords } }
 
         override suspend fun finishAccountDeletion(message: FinishAccountDeletionRequest): FinishAccountDeletionResponse {
             if (failsToFinish) throw GrpcStatusCode.UNAVAILABLE.asException("No library")

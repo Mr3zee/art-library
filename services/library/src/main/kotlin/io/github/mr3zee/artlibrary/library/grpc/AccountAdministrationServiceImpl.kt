@@ -12,8 +12,8 @@ import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteAccountRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteAccountResponse
-import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsRequest
-import io.github.mr3zee.artlibrary.library.v1.FindUsedEditionsResponse
+import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsRequest
+import io.github.mr3zee.artlibrary.library.v1.FindUsedRecordsResponse
 import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionRequest
 import io.github.mr3zee.artlibrary.library.v1.FinishAccountDeletionResponse
 import io.github.mr3zee.artlibrary.library.v1.ListAccountDeletionsRequest
@@ -77,9 +77,9 @@ internal class AccountAdministrationServiceImpl(private val administration: Admi
         }
     }
 
-    override suspend fun findUsedEditions(message: FindUsedEditionsRequest): FindUsedEditionsResponse = answer {
-        val used = administration.usedEditions(message.editionIds)
-        FindUsedEditionsResponse { usedEditionIds = used.map { it.toString() } }
+    override suspend fun findUsedRecords(message: FindUsedRecordsRequest): FindUsedRecordsResponse = answer {
+        val used = administration.usedRecords(message.recordIds)
+        FindUsedRecordsResponse { usedRecordIds = used.map { it.toString() } }
     }
 
     override suspend fun finishAccountDeletion(message: FinishAccountDeletionRequest): FinishAccountDeletionResponse = answer {

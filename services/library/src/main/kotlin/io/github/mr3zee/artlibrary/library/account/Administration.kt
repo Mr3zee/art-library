@@ -1,7 +1,6 @@
 package io.github.mr3zee.artlibrary.library.account
 
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
-import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.library.AccountDeletionTable
 import io.github.mr3zee.artlibrary.library.AccountTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
@@ -21,7 +20,6 @@ import kotlin.time.Duration.Companion.hours
 import kotlin.time.Instant
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.ResultRow
-import org.jetbrains.exposed.v1.core.and
 import org.jetbrains.exposed.v1.core.anyFrom
 import org.jetbrains.exposed.v1.core.eq
 import org.jetbrains.exposed.v1.core.greater
@@ -172,10 +170,11 @@ class Administration(
             .map { AccountDeletion(it[AccountDeletionTable.accountId], it[AccountDeletionTable.userName]) }
     }
 
-    suspend fun usedEditions(editionIds: List<String>): List<Uuid> = database.query {
-        // One parameter for all IDs, so the number of editions has no limit.
+    /** The query has no condition on the kind or the wing: a record of any kind stays in the catalog as long as one account has it. */
+    suspend fun usedRecords(recordIds: List<String>): List<Uuid> = database.query {
+        // One parameter for all IDs, so the number of records has no limit.
         ItemTable.select(ItemTable.recordId).withDistinct()
-            .where { (ItemTable.kind eq ItemKind.BOOK) and (ItemTable.recordId eq anyFrom(editionIds.mapNotNull(::parseId))) }
+            .where { ItemTable.recordId eq anyFrom(recordIds.mapNotNull(::parseId)) }
             .map { it[ItemTable.recordId] }
     }
 
