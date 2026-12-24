@@ -1395,6 +1395,8 @@ Address book:
   with it. The rack has the item of the pointer, of the keyboard, and of the mirror. Its second space is empty until the letters come.
 - One body has all states of the book: in the rack, on its way, open, and with a turning leaf. Three springs move it: the way, the cover, and the
   leaf. The book leaves its rack only when no other thing is in front of the shelves (`canLeave`).
+- The shut book is one mesh, and the wires of the rack throw no shadow. So both things need 5 draw calls while the book is in its rack.
+- The front desk waits until the book is in its rack (`isBookLeaving` in `useDesk`), because the camera moves down with it.
 - `useAddressBook` has the phases `none`, `open`, and `leaving`. The visit of a card waits in it until the book is in the rack.
 - `BookPages` has the words. They are HTML on the pages, and `quad.ts` puts them into the perspective of a page that turns. In front of the reader,
   the pages have no perspective, so the letters lie on whole pixels. The cards, the tabs, and the pocket are parts of one mesh for each side.
