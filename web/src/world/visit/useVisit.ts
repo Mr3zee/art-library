@@ -172,6 +172,8 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
     /** The view of the friend's bookcase, or `null` in the own room. */
     view: isFriendRoom ? shown.view : null,
     isFriendRoom,
+    /** Another number for each library that comes into the room. */
+    libraryNumber: shown.number,
     /** From the wish to go to a friend until the own room is free again. */
     isActive: phase !== 'HOME' || isFriendRoom || goal.kind !== 'away' || place !== 'away',
     /** The passage is in the way, so nothing in the room reacts. */

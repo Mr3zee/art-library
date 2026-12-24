@@ -420,7 +420,9 @@ export default function World() {
           onLost={setIsLost}
         />
       )}
+      {/* Each library has its own mirror. Otherwise React keeps the last one of a friend for the next time. */}
       <Mirror
+        key={visit.libraryNumber}
         view={view}
         items={items.filter(({ name }) => name !== POINTER_ONLY)}
         owner={owner}
