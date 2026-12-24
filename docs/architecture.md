@@ -1634,16 +1634,21 @@ Nobody measured the room on such computers. Two stand-ins run in Chromium on a f
 - Don't wait with `expect` while a motion is measured. Until it is fulfilled, it writes a text of the complete page, and with slow scripts this stops the
   frames for a second.
 
-The lever and the scroll on the stand-ins, with scripts at full speed:
+The frames of 20 motions with 2,000 books, with scripts at full speed. The screen has 60 pictures in a second, so a frame is in time when it comes with the
+second picture at the latest (33 ms). The next longer frame has 50 ms.
 
-| Stand-in | Window | N | Median | Longest | Frames over 33 ms |
-|---|---|---|---|---|---|
-| 4 to 6 years old | 1920x1080, density 1 | 11 | 17 ms | 17 ms | 0 |
-| 4 to 6 years old | 1440x900, density 2 | 8 | 17 ms | 17 ms | 0 |
-| From 2015 | 1920x1080, density 1 | 46 | 33 ms | 50 to 67 ms | 19 to 37 % |
-| From 2015 | 1440x900, density 2 | 33 | 33 to 50 ms | 67 to 83 ms | 51 to 61 % |
+| Window | Laptop | 21 times slower | 30 times slower | 46 times slower |
+|---|---|---|---|---|
+| 1366x768, density 1 | The average one from 2015 | All frames of 20 motions | All frames of 20 motions | All frames of 15, 95 % in the other 5 |
+| 1920x1080, density 1 | A better one from 2015 | All frames of 18 motions, 95 % in the other 2 | All frames of 15, 95 % in the other 5 | All frames of 8, 95 % in 2, 10 motions miss |
+| 1440x900, density 2 | One from 2015 with a high-resolution screen | All frames of 10, 95 % in 1, 9 motions miss | All frames of 8, 95 % in 2, 10 motions miss | All frames of 4, 95 % in 3, 13 motions miss |
 
-So the stand-in for a laptop from 2015 doesn't reach the target yet (D-PERF3-4).
+- We calculate with 30. The columns 21 and 46 are the two ends of the uncertainty.
+- With 7 times slower graphics (Iris Xe), all frames of all motions come in time at 1920x1080 and at 1440x900 with density 2, and 95 % come with the
+  first picture (60 in a second). Nobody measured the slow scripts of that laptop in the same way.
+- With 6 times slower scripts at 1366x768, 95 % of the frames of each motion come in time, also together with 30 times slower graphics. Single frames
+  need 50 to 100 ms: a book that comes out or goes back, and a label that is dragged.
+- The motions that miss are in D-PERF4-2 to D-PERF4-5 and D-PERF4-9.
 
 To measure all motions, run this on a quiet computer:
 
