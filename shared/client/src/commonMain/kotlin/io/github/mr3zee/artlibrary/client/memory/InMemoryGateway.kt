@@ -3,6 +3,9 @@ package io.github.mr3zee.artlibrary.client.memory
 import io.github.mr3zee.artlibrary.api.ApiError
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.auth.RegistrationMode
+import io.github.mr3zee.artlibrary.api.federation.FederationMode
+import io.github.mr3zee.artlibrary.api.friends.VisitedLibrary
+import io.github.mr3zee.artlibrary.api.library.LibraryChange
 import io.github.mr3zee.artlibrary.client.GatewayApi
 import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.admin.AccountAdminApi
@@ -13,11 +16,11 @@ import io.github.mr3zee.artlibrary.client.friends.FriendsApi
 import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import kotlin.time.Clock
+import kotlin.time.Duration
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlin.time.Clock
-import kotlin.time.Duration
 
 /**
  * A gateway without a server, for the development of the UI and for tests. It has the rules, the limits,
@@ -60,7 +63,7 @@ class InMemoryGateway(
     override val auth: AuthApi = MemoryAuthApi(state, calls)
     override val library: LibraryApi = MemoryLibraryApi(state, calls)
     override val books: BooksApi = MemoryBooksApi(state, calls, batchDelay)
-    override val friends: FriendsApi = MemoryFriendsApi(state, memoryFriends, calls)
+    override val friends: FriendsApi = MemoryFriendsApi(state, memoryFriends, calls) { isFriendsFailing }
     override val visits: VisitApi = MemoryVisitApi(state, memoryFriends, calls)
     override val sharing: SharingApi = MemorySharingApi(state, memoryFriends, calls)
     override val federation: FederationAdminApi = MemoryFederationAdminApi(state, memoryFriends, calls)
@@ -88,6 +91,27 @@ class InMemoryGateway(
     fun failNextLookup() {
         state.failsNextLookup = true
     }
+
+    /** The administrator ends the contact with other instances. Friends on this instance stay. For tests of the UI. */
+    fun turnContactOff() {
+        memoryFriends.mode = FederationMode.OFF
+    }
+
+    /** Hides the second book of the first shelf and the last one of the cart from friends. For tests of the UI. */
+    fun hideSomeBooks() {
+        val account = state.session()
+        val ids = listOfNotNull(account.library.shelves.first().itemIds.getOrNull(1), account.library.cart.lastOrNull())
+        account.apply(LibraryChange(revision = 0, items = account.library.items.filter { it.id in ids }.map { it.copy(hidden = true) }))
+    }
+
+    /** The calls of [friends] fail with the HTTP status 503. For tests of the UI. */
+    var isFriendsFailing: Boolean = false
+
+    /** The library of this session as each friend sees it. For tests of the UI. */
+    fun seeAsFriend(): VisitedLibrary? = state.signedIn?.let { state.visibleLibrary(state.session(), memoryFriends) }
+
+    /** The addresses of the friends of this session. For tests of the UI. */
+    fun friendAddresses(): List<String> = memoryFriends.view(state.session().account.id).friends.map { it.address }
 
     init {
         if (seed == MemorySeed.DEMO) {
