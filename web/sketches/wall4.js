@@ -1,7 +1,7 @@
 // Sketch code, not product code. The painted walls of the games room: real paint, no pattern.
 import { BoxGeometry, MeshStandardMaterial, PlaneGeometry } from 'three'
 import { hash } from '../src/design/noise.ts'
-import { WALL_Z } from '../src/world/objects/furniture.ts'
+import { WALL_Z } from '../src/world/objects/parts.ts'
 import * as P from './paint.js'
 import { Group, put, soft } from './kit3.js'
 import { F } from './objects3.js'
