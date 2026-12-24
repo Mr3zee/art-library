@@ -1,5 +1,5 @@
 import type { LetterView } from 'art-library-client'
-import { useEffect, useImperativeHandle, useRef, useState, type Ref } from 'react'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type Ref } from 'react'
 import { tokens } from '../../design/design.ts'
 import { playSound } from '../../sound/player.ts'
 import { t } from '../../texts/texts.ts'
@@ -117,8 +117,6 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
       if (now && !isCard && !isLeaving) envelopeOf(paper.current)?.unfold()
     },
     onGone: letters.onGone,
-    // The rack is behind the front edge of the bookcase, so the letter first comes straight to the reader.
-    route: (value: number) => (phase === 'open' || phase === 'back' ? fromWall(value) : { across: value, deep: value }),
     onWay: (value: number) => {
       engine?.objects.letters.bringNear(value)
     },
@@ -213,6 +211,11 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
     },
   }))
 
+  const [flight] = useState(() => new Flight())
+  const isAtRack = phase !== 'card' && phase !== 'away'
+  useLayoutEffect(() => {
+    flight.goTo(isAtRack)
+  }, [flight, isAtRack])
   const [build] = useState(() => (materials: Materials) => {
     if (!engine) return { parts: [], dispose: () => undefined }
     const envelope = new Envelope3D({
@@ -237,7 +240,8 @@ function Sheet({ ref, engine, letters, book, signature, announce, held, letter, 
         engine.objects.addressBook.setCovered([])
       },
       onWay: (value: number) => { latest.onWay(value) },
-      route: (value: number) => latest.route(value),
+      // The rack is behind the front edge of the bookcase, so the letter first comes straight to the reader.
+      route: (value: number) => (flight.isAtRack ? fromWall(value) : { across: value, deep: value }),
       onPlace: () => {
         const sheet = own()
         const [now] = sheet?.covered ?? []
@@ -304,6 +308,15 @@ function send(answer: LetterAnswer, letter: LetterView, { model }: LettersState,
       break
     case 'put-away':
       model.putAway(id)
+  }
+}
+
+/** Where the way of the paper begins or ends. */
+class Flight {
+  isAtRack = true
+
+  goTo(isAtRack: boolean) {
+    this.isAtRack = isAtRack
   }
 }
 

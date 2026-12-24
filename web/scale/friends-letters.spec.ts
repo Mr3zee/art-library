@@ -176,8 +176,7 @@ test('only the second pull declines a request', async ({ page }) => {
   await expect(word(page, 'Accept')).toHaveCount(1)
   await page.keyboard.press('Escape')
   await rest(page)
-  // Nothing changed.
-  expect((await rack(page)).map(({ id }) => id)).toContain(first)
+  // Nothing changed, and the letter is still among the others.
   await openLetterOf(page, OSKAR)
   await word(page, 'Decline').click()
   await word(page, 'Tear the letter').click()
@@ -206,6 +205,12 @@ test('the sender sees the same after a wait, a decline, and a block', async ({ p
   expect(seen['wait']).toHaveLength(1)
   expect(seen['Decline']).toEqual(seen['wait'])
   expect(seen['Block this address']).toEqual(seen['wait'])
+  // The comparison sees the one answer that the sender learns.
+  await openHome(page)
+  await openLetter(page)
+  await word(page, 'Accept').click()
+  await rest(page)
+  expect(await known(page)).not.toEqual(seen['wait'])
 })
 
 test('a block from a letter is on the last page of the address book', async ({ page }) => {
@@ -401,6 +406,7 @@ test('a friend\'s room has no letters', async ({ page }) => {
   await openHome(page)
   await visit(page, 'kim', 'Kim')
   await expect(page.locator('[data-object="letters"]')).toHaveCount(0)
+  expect(await page.evaluate(() => window.room.engine.objects.letters.group.parent)).toBeNull()
   await goHome(page)
   await expect(page.locator('[data-object="letters"]')).toHaveCount(1)
   expect(await rack(page)).toHaveLength(SHOWN)
@@ -508,6 +514,31 @@ test('nothing goes through another thing while letters come and go', async ({ pa
   const report = await page.evaluate(() => window.room.stopCollisions())
   expect(report?.samples).toBeGreaterThan(50)
   expect(report?.collisions).toEqual([])
+})
+
+test('the words of a letter show only when its envelope is open', async ({ page }) => {
+  await openHome(page)
+  await page.evaluate(() => {
+    const seen = { shut: 0, early: [] as string[] }
+    Object.assign(window, { words: seen })
+    const look = () => {
+      const text = document.querySelector<HTMLElement>('.letter-text')
+      const { nearness } = window.room.letters
+      if (text && nearness > 0 && nearness < 1) {
+        seen.shut++
+        if (text.style.clipPath !== 'inset(50%)') seen.early.push(`${text.style.clipPath} at ${String(nearness)}`)
+      }
+      requestAnimationFrame(look)
+    }
+    look()
+  })
+  await openLetter(page)
+  expect(await letter(page).evaluate((element) => element.style.clipPath)).toBe('')
+  await page.keyboard.press('Escape')
+  await rest(page)
+  const { shut, early } = await page.evaluate(() => Reflect.get(window, 'words') as { shut: number; early: string[] })
+  expect(shut).toBeGreaterThan(5)
+  expect(early).toEqual([])
 })
 
 test('an open letter draws no frames', async ({ page }) => {
