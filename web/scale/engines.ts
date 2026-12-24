@@ -8,7 +8,7 @@
 const GROUPS: { reason: string; tests: string[] }[] = [
   {
     reason: 'The engine paints the shutter and its motion with styles, and it applies the policy of the gateway.',
-    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter'],
+    tests: ['the shutter ', 'the sign of progress', 'the light between the slats', 'a fast load has', 'the last picture of a computer', 'the room gets no input', 'nothing on the shutter moves', 'a paper on the shutter', 'the page works with the policy', 'the room draws no frames after the shutter'],
   },
   {
     reason: 'The engine sets the letters, makes the pictures of the papers, and mixes the colors.',
@@ -16,7 +16,7 @@ const GROUPS: { reason: string; tests: string[] }[] = [
   },
   {
     reason: 'The engine has its own graphics driver, pixel density, and loss of the graphics card.',
-    tests: ['the scene stays in its budgets', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards'],
+    tests: ['the scene stays in its budgets', 'only a computer without a graphics card has', 'a computer without a graphics card moves', 'a screen with another pixel density', 'the room comes back after the graphics card stops', 'a book in the hand goes back when the graphics card stops', 'without WebGL', 'all books stand on their boards'],
   },
   {
     reason: 'The engine decides where the focus goes and which keys, clicks, and touches arrive.',
@@ -24,6 +24,10 @@ const GROUPS: { reason: string; tests: string[] }[] = [
       'the keyboard reaches, opens, and moves each book', 'the keyboard hands in the card', 'the keyboard writes a read', 'the invisible button puts the book back', 'the bell and the closed drawer show the focus',
       'the focus goes to the free line', 'the private note comes out', 'a key that stays down', 'a click without a pointer', 'a pointer carries a book', 'a finger scrolls with a swipe', 'the shelves stay under a slow finger', 'the lever and all other inputs', 'a finger on a label', 'the keyboard sets, changes, and hears', 'the mouse wheel, a drag, and a finger',
     ],
+  },
+  {
+    reason: 'The engine runs the line of ink on a slip, and a slip has 8 seconds of its time.',
+    tests: ['the user has 8 seconds for the slip of a removed book'],
   },
   {
     reason: 'The engine reads files, stores the settings, writes dates in a language, plays the audio, and sends the requests.',

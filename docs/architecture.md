@@ -830,7 +830,8 @@ Rules for the modules:
   a 401 from any call ends the session: the library is empty, and the drafts stay for the same account. A call that loads
   the library or creates an object first checks that the cookie still has the same account.
 - `Drafts` holds the texts that aren't saved and the work that saves them, so both stay when a view model closes.
-- `UndoStore` shows a removal at once and sends it after 8 seconds. The next change of the library sends it earlier,
+- `UndoStore` shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
+  rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
   because the positions in that change don't count the removed object. A new text that replaces an older one is different: the server gets it at
   once, and the undo sends the old text. The next change of the library ends this undo.
 - An undo can bring a text back while a form of the open book is open: a read, the line "Not finished", or the private note. It closes a form in
@@ -983,7 +984,7 @@ How the tokens become a room:
   - `eye.ts` is the tone mapping. At night, all things lose most of their color, and pale things sink to the level of the
     dark ones. So a label is only a little brighter than its wood. A material with `OWN_LIGHT` has no such change: the desk
     with its lamp, and each paper in front of the reader. A thing that gives light, such as the bulb, keeps its light too.
-  - On the lowest level of `quality.ts`, the picture of the light around the furniture changes only in each third frame.
+  - At the levels 3 to 5 of `quality.ts`, the picture of the light around the furniture changes only in each third frame.
   An environment picture from the light tokens gives the metal its reflections.
 - Motion: each spring gets the weight of its book, so a heavy book moves slowly and swings less. `Spring` in
   `springs.ts` also applies reduced motion.
@@ -1032,8 +1033,27 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
-- `quality.ts` lowers the pixel density after several slow phases in a row, and tries the higher one again later.
-  The lower density is only for motions. 200 ms after the last motion, the room draws one frame with the full density and the full shadows, so the picture at rest is always sharp.
+- `quality.ts` has six levels of the quality. It goes one level down after several slow phases in a row, and tries the higher
+  one again later:
+
+  | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
+  |---|---|---|---|---|---|
+  | 0 | 2 | 2048 | Each frame | Each frame | The start with a graphics card |
+  | 1 | 1.5 | 2048 | Each frame | Each frame | A slower graphics card |
+  | 2 | 1.25 | 1024 | Each frame | Each frame | A slower graphics card |
+  | 3 | 1 | 1024 | Each frame | Each third frame | The last level that a graphics card reaches step by step |
+  | 4 | 0.75 | 1024 | Each third frame | Each third frame | The step up from level 5 |
+  | 5 | 0.5 | 1024 | Each third frame | Each third frame | No graphics card, or less than 10 frames in a second |
+
+  A level is only for motions. 200 ms after the last motion, the room draws one frame with level 0, so the picture at rest is
+  sharp. At the levels 4 and 5, this frame comes after a pause of one second and has level 3.
+- All motions have one clock. A frame moves them by a tenth of a second at most, in steps of 1/24 second or less. So a slow
+  computer shows a motion in fewer frames, and it still shows all of it (P-103).
+- A computer without a graphics card draws with its processor, and one frame at full quality takes about half a second.
+  `findWebGl.ts` finds it by the name of the renderer. Then the canvas has no antialiasing, which is more than a half of the
+  time of a frame, the duster has fewer and wider plumes, the pictures of the materials are smaller, and the quality control
+  starts at level 5. A slow graphics card gets level 5 after 6 frames, and it keeps the antialiasing and the plumes.
+- `drawOrder.ts` draws the near things first, and the wall last, so a graphics card computes no light for a hidden wall.
 
 First picture (P-102):
 
@@ -1041,8 +1061,8 @@ First picture (P-102):
   `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
   only when one of them ends. It never goes back.
-- Behind the shutter, `Motor` runs each motion to its end in a few frames. The shutter rolls up when the room is ready and
-  draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
+- Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, at each
+  level of the quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
 - A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
   without WebGL, the shutter fades. After that, it isn't in the page anymore.
 - When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
@@ -1064,7 +1084,8 @@ Ways of the books (P-089):
 - During a tidy-up, the books that keep their order slide, and the other ones fly. They come out after the duster passed
   them.
 - The book of the reader leaves its row before it turns. Its cover is shut before it goes back into its gap.
-- The books in the crate stand side by side, and each one stays for its own 8 seconds. Then it goes down behind the front
+- The books in the crate stand side by side. The newest one stays as long as its slip, and an older one stays for 8 seconds
+  after it came. Then it goes down behind the front
   of the crate. When there is no space for a new book, the oldest one goes down earlier, and the new one waits over the
   crate. The slip takes only the last book back.
 
@@ -1098,8 +1119,13 @@ Papers in front of the reader:
 - `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `UndoSlip` shows each removal, each move of a shelf by hand, each new book, each new list, and each problem of the view models. It lies beside the
-  crate or beside the open book (`slipRect.ts`). The line of ink on it uses the start time of the removal, so it is right
-  after a new start of the graphics card too.
+  crate or beside the open book (`slipRect.ts`). The line of ink on it uses the time when the slip came to rest, so it is
+  right after a new start of the graphics card too.
+- The 8 seconds of each slip start when it lies still and the user can press it, and the ink starts to dry then. On a slow
+  computer, the way of the slip takes some seconds. `Paper` reports the rest, and `useSlip.ts` passes it to the owner of the
+  time: `UndoStore` for a removal, and `slipTime.ts` for a moved shelf, a new book, and a list. A new text on a slip that
+  lies there already has its own 8 seconds. When the user goes to the desk, the time starts too, because the slip waits
+  below the window then.
 - A removed book is in the mode `crate` of its `Actor` until its time ends. It isn't in the layout of the library then.
 - `CatalogCard` shows the index cards of an open drawer. Each kind of card is one `IndexCard`: for one book, for a card by
   hand, and for a list. `GuideCards` is the guide behind them. Its three tabs bring another card.

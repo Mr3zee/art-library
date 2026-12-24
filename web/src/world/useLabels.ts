@@ -3,9 +3,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { playSound } from '../sound/player.ts'
 import { useLatest } from '../useLatest.ts'
 import type { LabelActions } from './objects/RoomObject.ts'
-
-/** The user can take a move back in this time, as long as a removal. */
-const UNDO_MS = 8000
+import { UNDO_MS, useSlipTime } from './slipTime.ts'
 
 /** The last move of a label by hand. */
 export interface ShelfMove {
@@ -15,21 +13,17 @@ export interface ShelfMove {
   /** The position before the move. */
   from: number
   startedAtMillis: number
+  /** The slip lies still since this time, or `null`. */
+  restedAtMillis: number | null
   windowMillis: number
 }
 
 /** The actions of the labels. A press on another label saves the open one first, so the next one waits for the server. */
 export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewModel) {
-  const [lastMove, setLastMove] = useState<ShelfMove | null>(null)
-  useEffect(() => {
-    if (!lastMove) return
-    const timer = setTimeout(() => {
-      setLastMove(null)
-    }, lastMove.windowMillis)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [lastMove])
+  const [lastMove, setLastMove] = useState<Omit<ShelfMove, 'restedAtMillis' | 'windowMillis'> | null>(null)
+  const { restedAtMillis, slipRested } = useSlipTime(lastMove, () => {
+    setLastMove(null)
+  })
   const [next, setNext] = useState<(() => void) | null>(null)
   const isSaving = draft?.isSaving === true
   const { run, move } = useLatest({
@@ -39,7 +33,7 @@ export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewMode
       playSound('label')
       model.moveShelf(shelfId, index)
       const text = `The shelf ${labels[from]?.name ?? ''} has another place.`
-      setLastMove((before) => ({ number: (before?.number ?? 0) + 1, shelfId, text, from, startedAtMillis: Date.now(), windowMillis: UNDO_MS }))
+      setLastMove((before) => ({ number: (before?.number ?? 0) + 1, shelfId, text, from, startedAtMillis: Date.now() }))
     },
     run: (action: () => void) => {
       if (isSaving) setNext(() => action)
@@ -77,7 +71,8 @@ export function useLabels({ draft, labels }: ShelvesView, model: ShelvesViewMode
   const isMoved = !!lastMove && labels.some(({ shelfId }) => shelfId === lastMove.shelfId) && labels[lastMove.from]?.shelfId !== lastMove.shelfId
   return {
     actions,
-    lastMove: isMoved ? lastMove : null,
+    lastMove: isMoved ? { ...lastMove, restedAtMillis, windowMillis: UNDO_MS } : null,
+    slipRested,
     undoMove: () => {
       if (lastMove) model.moveShelf(lastMove.shelfId, lastMove.from)
       setLastMove(null)

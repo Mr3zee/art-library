@@ -51,6 +51,7 @@ packages. After a change in `shared/*` or a merge that changes it, run `pnpm kot
 | Room, all three browsers with the real clock: only at night or when your brief asks for it | `pnpm test:scale`. It waits for other heavy runs on this machine. |
 | Everything that a merge can break: only the coordinator | `tools/verify.sh`, and `tools/verify.sh --nightly` for all tests |
 | How often does a test pass? | `pnpm test:repeat papers -g "the title" --times 20` |
+| Room, as the CI runs it: no graphics card, before a push | `tools/ci-like.sh`, or one part of it: `tools/ci-like.sh --part 2`. All parts need about an hour. |
 | IDs in the docs | `node tools/check-ids.mjs` |
 | Two instances through their reverse proxies | `deploy/two-instances-test.sh`, after a change in `deploy` or in the calls between instances. It removes its instances at the end. |
 | Images and a new instance | `tools/smoke-stack.sh`. It removes its containers, volumes, and images at the end. |

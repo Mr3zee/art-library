@@ -93,7 +93,7 @@ export class DusterObject implements Body {
     this.x = new Spring(this.hook.x, 0.15, tokens['motion.follow'])
     this.y = new Spring(this.hook.y, 0.15, tokens['motion.follow'])
     this.z = new Spring(this.hook.z, 0.2, tokens['motion.settle'])
-    const { wood, brass, feathers, handle } = buildDuster()
+    const { wood, brass, feathers, handle } = buildDuster(materials.isSlow)
     this.feathers = new Mesh(feathers, materials.feather)
     this.feathers.customDepthMaterial = materials.featherShadow
     this.feathers.position.y = -handle
@@ -450,7 +450,7 @@ function buildHook(): BufferGeometry {
 }
 
 /** The duster hangs with the handle up. The origin is the ring at the end of the handle. */
-function buildDuster() {
+function buildDuster(isSlow: boolean) {
   const length = tokens['size.duster']
   const handle = length * 0.42
   const wood = new SolidBuilder()
@@ -468,7 +468,7 @@ function buildDuster() {
     at(0, -handle, 0),
   )
   brass.add(new CylinderGeometry(0.6, 0.6, 4, 8), lying(0, 0.6, 0))
-  return { wood: wood.build(), brass: brass.build(), feathers: buildFeatherHead(length - handle - FERRULE).translate(0, -FERRULE, 0), handle }
+  return { wood: wood.build(), brass: brass.build(), feathers: buildFeatherHead(length - handle - FERRULE, isSlow).translate(0, -FERRULE, 0), handle }
 }
 
 /** The feathers begin in the ferrule. */

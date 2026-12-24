@@ -22,7 +22,11 @@ interface Slot extends Cell {
 /** The space around a text, so the small versions of the texture don't mix two spines. */
 const GUTTER = 6
 const MAX_SIDE = 4096
-/** One text needs from 0.3 to 1.4 ms. The texts take this part of a frame, so the motion stays smooth. */
+/**
+ * One text needs from 0.3 to 1.4 ms. The texts take this part of the time of a motion, so it stays smooth. In a slow frame
+ * they have more time. Otherwise a slow computer would show the texts minutes later.
+ */
+const PAINT_SHARE = 0.3
 const PAINT_MS = 5
 /** The texts of one frame are side by side in a picture of this width, and they go to the graphics card together. */
 const DESK_PX = 1024
@@ -218,10 +222,11 @@ export class SpineAtlas {
    * slow, so they are computed only after the last visible text, and after the last text. Returns `true` when new texts
    * can be on their books.
    *
-   * @param isComplete draws all texts now. Otherwise it stops after a part of a frame.
+   * @param seconds the time of the motion. It stops after a part of it. With `Infinity`, it draws all texts now.
    */
-  paint(isComplete = false): boolean {
-    const end = isComplete ? Infinity : performance.now() + PAINT_MS
+  paint(seconds: number): boolean {
+    const isComplete = seconds === Infinity
+    const end = performance.now() + Math.max(PAINT_MS, seconds * 1000 * PAINT_SHARE)
     let hasNew = false
     do hasNew = this.paintDesk(end) || hasNew
     while (isComplete && this.queue.size > 0)

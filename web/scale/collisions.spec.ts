@@ -1,6 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs'
-import { expect, type Page } from '@playwright/test'
-import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, someBook, test } from './room.ts'
+import { expect, type Locator, type Page } from '@playwright/test'
+import { within } from '../scripts/limits.ts'
+import { labelOf, lift, objectOf, open, openBook, pointOf, press, rest, slip, slowFrames, someBook, test, wheel } from './room.ts'
 
 /** A small library, and one with 2,000 books. */
 const LIBRARIES = [0, 2000] as const
@@ -54,11 +55,25 @@ const inPlace = (page: Page) =>
     throw new Error('The book in the hand never stops.')
   })
 
+/** Presses a button, and the second one while the first press still moves something. The page does both, so a slow computer isn't too late. */
+const pressTwice = async (first: Locator, second: Locator) => {
+  const other = await second.elementHandle()
+  await first.evaluate(async (button: HTMLElement, other) => {
+    button.click()
+    const start = performance.now()
+    while (!window.room.isMoving) {
+      if (performance.now() - start > 20_000) throw new Error('The first press moves nothing.')
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    ;(other as HTMLElement).click()
+  }, other)
+}
+
 /** Waits until a book is on its way. */
 const inFlight = (page: Page) => page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'flight'))
 
 /** Each book in the crate goes when its own time is over. */
-const emptyCrate = (page: Page) => expect.poll(() => page.evaluate(() => window.room.books.filter(({ mode }) => mode !== 'shelf').length), { timeout: 30_000 }).toBe(0)
+const emptyCrate = (page: Page) => expect.poll(() => page.evaluate(() => window.room.books.filter(({ mode }) => mode !== 'shelf').length), { timeout: within(30_000, 60) }).toBe(0)
 
 const resize = async (page: Page, width: number, height: number) => {
   await page.setViewportSize({ width, height })
@@ -184,10 +199,7 @@ for (const books of LIBRARIES) {
         await book.getByRole('button', { name: 'Write a line' }).click()
         await page.keyboard.type('2020')
         await rest(page)
-        await book.getByRole('button', { name: '8 of 10', exact: true }).click()
-        // The second press comes while the stamp is on its way.
-        await page.waitForFunction(() => window.room.isMoving)
-        await book.getByRole('button', { name: '3 of 10', exact: true }).click()
+        await pressTwice(book.getByRole('button', { name: '8 of 10', exact: true }), book.getByRole('button', { name: '3 of 10', exact: true }))
         await rest(page)
         await book.getByRole('button', { name: 'Write it down' }).click()
         await rest(page)
@@ -202,8 +214,9 @@ for (const books of LIBRARIES) {
       await expectSolid(page, `the slip beside the book ${at}`, async () => {
         await book.getByRole('button', { name: /^Change the line of/ }).first().click()
         await book.getByRole('button', { name: 'Cross out' }).click()
-        await rest(page)
-        await page.locator('.slip').getByRole('button', { name: 'Take it back' }).click()
+        // The slip stays for 8 seconds only.
+        await expect(slip(page)).toHaveAttribute('data-still', 'true')
+        await slip(page).getByRole('button', { name: 'Take it back' }).click()
       })
       await expectSolid(page, `the book closes with a form ${at}`, async () => {
         await book.getByRole('button', { name: 'Write a line' }).click()
@@ -229,7 +242,7 @@ for (const books of LIBRARIES) {
         await page.mouse.move(from.x, 330, { steps: 6 })
         for (let step = 0; step < 6; step++) {
           const before = await page.evaluate(() => window.room.scroll.bookcase)
-          await page.mouse.wheel(0, 550)
+          await wheel(page, 550)
           await page.waitForFunction((before) => window.room.scroll.bookcase - before > 200, before)
         }
         await page.mouse.up()
@@ -285,7 +298,7 @@ for (const books of LIBRARIES) {
       const book = await middleBook(page, 1)
       await openBook(page, book.title)
       await page.keyboard.press('Escape')
-      await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: 5000 })
+      await expect(page.getByRole('dialog')).toHaveCount(0, { timeout: within(5000, 40) })
       await tidyUp(page, book, 1)
     })
     await expectSolid(page, 'a book opens during a tidy-up', async () => {
@@ -301,3 +314,18 @@ for (const books of LIBRARIES) {
   })
 }
 
+test.describe('with slow frames', () => {
+  // The fast clock would hide them.
+  test.use({ clock: 'real' })
+
+  test('the doors of a new shelf are gone before its book comes, also on a slow computer', async ({ page }) => {
+    await open(page, 0)
+    await slowFrames(page, 60)
+    const doors = await page.evaluate(() => window.room.engine.plan.ends.join())
+    // The shelf on the right becomes full and gets one more board, and one of its books goes down to it.
+    for (let count = 1; count <= 3; count++) {
+      await expectSolid(page, `book ${String(count)}`, async () => { await drag(page, await middleBook(page, 0), await middleBook(page, 1), 6) })
+    }
+    expect(await page.evaluate(() => window.room.engine.plan.ends.join()), 'No doors opened.').not.toBe(doors)
+  })
+})

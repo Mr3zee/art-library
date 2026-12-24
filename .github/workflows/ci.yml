@@ -87,7 +87,6 @@ jobs:
   build:
     needs: dependencies
     runs-on: ubuntu-latest
-    # The browser draws the room without a graphics card, which needs more than ten minutes.
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -151,14 +150,6 @@ jobs:
         working-directory: web
         run: pnpm build
 
-      - name: Install Chromium
-        working-directory: web
-        run: pnpm exec playwright install --with-deps chromium
-
-      - name: Test the room with 2,000 books
-        working-directory: web
-        run: pnpm test:scale --project=chromium
-
       # At the end, so that a failure doesn't hide the results of the web app.
       - name: Run the slow tests
         if: github.event_name == 'push'
@@ -210,6 +201,79 @@ jobs:
         with:
           name: timing-test-reports
           path: '**/build/reports/tests/timingTest/'
+
+  # The browser tests of the room. A runner has no graphics card, so Chromium draws with the processors, and each page needs
+  # about 20 seconds to start. Each runner has a sixth of the tests.
+  room:
+    needs: dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    strategy:
+      # The other parts still show their results.
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6.5.0
+        with:
+          cache-provider: external
+
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ needs.dependencies.outputs.cache-key }}
+          restore-keys: gradle-deps-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Build the Kotlin package of the web app
+        run: ./gradlew :shared:client:jsBrowserProductionLibraryDistribution --max-workers=4 -Dorg.gradle.jvmargs="-Xmx2g -Dfile.encoding=UTF-8"
+
+      # The daemons keep some gigabytes, and the browsers need the processors.
+      - name: Stop Gradle
+        run: ./gradlew --stop
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          package_json_file: web/package.json
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+          cache-dependency-path: web/pnpm-lock.yaml
+
+      - name: Install web dependencies
+        working-directory: web
+        run: pnpm install --frozen-lockfile
+
+      - name: Install Chromium
+        working-directory: web
+        run: pnpm exec playwright install --with-deps chromium
+
+      # The end of the log and the summary of the run name each failed test.
+      - name: Test the room
+        id: room
+        working-directory: web
+        run: pnpm test:scale --project=chromium --shard=${{ matrix.part }}/6
+
+      # Open a trace with `pnpm exec playwright show-trace <trace.zip>`.
+      - name: Upload the traces of the failed tests
+        if: ${{ !cancelled() && steps.room.outcome == 'failure' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: room-test-traces-${{ matrix.part }}
+          path: web/node_modules/.scale/results/
+          # The name of the directory starts with a dot.
+          include-hidden-files: true
+          if-no-files-found: ignore
 
   images:
     needs: dependencies

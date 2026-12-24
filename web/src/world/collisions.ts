@@ -1,4 +1,4 @@
-import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Material, type Object3D } from 'three'
+import { InstancedMesh, Matrix4, Mesh, Scene, Vector3, type BufferGeometry, type Material, type Object3D, type WebGLRenderer } from 'three'
 import type { Engine } from './Engine.ts'
 import { CRATE_BOTTOM_MM } from './objects/CrateObject.ts'
 import type { Body } from './objects/RoomObject.ts'
@@ -81,8 +81,28 @@ export class CollisionCheck {
   private picture: string | null = null
   private worst = 0
 
-  constructor(engine: Engine) {
+  /** Draws the room as always, also while the check replaces it. */
+  private readonly render: WebGLRenderer['render']
+  private readonly giveBack: () => void
+
+  /** @param isDrawing with `false`, the frames have all motions and no pixels, for a computer without a graphics card */
+  constructor(engine: Engine, isDrawing = true) {
     this.engine = engine
+    const { renderer } = engine
+    const render = renderer.render.bind(renderer)
+    this.render = render
+    this.giveBack = () => {
+      if (isDrawing) return
+      renderer.render = render
+      engine.motor.redraw()
+    }
+    if (!isDrawing) {
+      // The places of the pointer and of the books come from the matrices, and a drawn frame updates them.
+      renderer.render = (scene, camera) => {
+        scene.updateMatrixWorld()
+        camera.updateMatrixWorld()
+      }
+    }
     engine.inspect = (seconds, step) => {
       const count = Math.min(MAX_STEPS, Math.max(1, Math.ceil(seconds / STEP - 0.01)))
       const part = Math.min(STEP, seconds / count)
@@ -97,6 +117,7 @@ export class CollisionCheck {
 
   stop(): CollisionReport {
     this.engine.inspect = null
+    this.giveBack()
     return {
       collisions: [...this.found.values()].sort((a, b) => b.depth - a.depth),
       samples: this.samples,
@@ -315,7 +336,7 @@ export class CollisionCheck {
     const { renderer, rig, field } = this.engine
     const scene = field.group.parent?.parent
     if (!(scene instanceof Scene)) return null
-    renderer.render(scene, rig.camera)
+    this.render(scene, rig.camera)
     const canvas = Object.assign(document.createElement('canvas'), PICTURE)
     canvas.getContext('2d')?.drawImage(renderer.domElement, 0, 0, PICTURE.width, PICTURE.height)
     return canvas.toDataURL('image/jpeg', 0.8)
