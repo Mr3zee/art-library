@@ -12,6 +12,9 @@ export interface Solid {
   max: Triple
 }
 
+/** The mark in `userData` of a mesh that is solid but throws no shadow. The collision check looks for it. */
+export const SOLID = 'isSolid'
+
 /** @param matrix 16 numbers, column by column, with the same scale in all directions */
 export function box(matrix: ArrayLike<number>, low: Readonly<Triple>, high: Readonly<Triple>): Solid {
   const center: Triple = [matrix[12] ?? 0, matrix[13] ?? 0, matrix[14] ?? 0]

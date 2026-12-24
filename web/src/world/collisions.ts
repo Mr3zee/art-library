@@ -3,7 +3,7 @@ import type { Engine } from './Engine.ts'
 import { CRATE_BOTTOM_MM } from './objects/CrateObject.ts'
 import type { Body } from './objects/RoomObject.ts'
 import type { SolidPart } from './objects/SolidBuilder.ts'
-import { box, depthBetween, type Bounds, type Solid } from './solids.ts'
+import { SOLID, box, depthBetween, type Bounds, type Solid } from './solids.ts'
 
 /** Two solid things that are deeper in each other than the tolerance. */
 export interface Collision {
@@ -233,10 +233,10 @@ export class CollisionCheck {
     for (const mesh of this.solidMeshes(engine.stamp.group)) yield { mesh, kind: 'stamp', name: 'stamp', owner: 'stamp', clip: none }
   }
 
-  /** The visible meshes that throw a shadow. Feathers, strings, and ribbons bend, so they aren't solid. */
+  /** The visible meshes that throw a shadow, and the ones with the mark `SOLID`. Feathers, strings, and ribbons bend, so they aren't solid. */
   private *solidMeshes(object: Object3D): Generator<Mesh> {
     if (!object.visible) return
-    if (object instanceof Mesh && object.castShadow && !this.soft.has(object.material as Material)) yield object as Mesh
+    if (object instanceof Mesh && (object.castShadow || object.userData[SOLID] === true) && !this.soft.has(object.material as Material)) yield object as Mesh
     for (const child of object.children) yield* this.solidMeshes(child)
   }
 
