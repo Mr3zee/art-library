@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine } from './card.ts'
-import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectSolid } from './watch.ts'
 
@@ -465,13 +465,7 @@ test('a screen reader hears each save in the book', { tag: NIGHTLY }, async ({ p
 })
 
 test('without WebGL, the lists have the labels, the crate, and the ribbon', { tag: NIGHTLY }, async ({ page }) => {
-  await page.addInitScript(() => {
-    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
-    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
-      return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
-    })
-  })
-  await page.goto('/')
+  await openWithoutScene(page)
   await page.getByRole('button', { name: 'Label of the shelf Classics' }).click()
   await page.getByRole('textbox', { name: 'Name of the shelf' }).fill('Old friends')
   await page.keyboard.press('Enter')

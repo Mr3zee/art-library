@@ -81,6 +81,18 @@ export async function rest(page: Page) {
   }, START_LIMIT)
 }
 
+/** Opens the library in a browser without WebGL. Behind the shutter, the lists are there but inert, and `press` of Playwright sends a key to nothing then. */
+export async function openWithoutScene(page: Page) {
+  await page.addInitScript(() => {
+    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
+    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
+      return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
+    })
+  })
+  await page.goto('/')
+  await expect(page.locator('.world:not([inert])')).toBeVisible({ timeout: START_LIMIT })
+}
+
 /** Turns the wheel. Chromium divides the way by the density of a test, so the page would get four times as much in the CI. */
 export const wheel = (page: Page, y: number) => page.mouse.wheel(0, process.env['CI'] ? y * SOFTWARE_DENSITY : y)
 
