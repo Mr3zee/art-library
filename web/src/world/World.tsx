@@ -4,12 +4,13 @@ import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { chooseReducedMotion } from '../design/reducedMotion.ts'
 import { playSound, prepareAudio, setSoundOn, startAudio } from '../sound/player.ts'
+import { chooseRegion } from '../texts/region.ts'
+import { formats, writeDate } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import { useViewModel } from '../useViewModel.ts'
 import { pagesOf, spreadOf } from './books/spread.ts'
 import { forgetOldCarets } from './caret.ts'
 import type { Engine } from './Engine.ts'
-import { dateOrderOf } from './dates.ts'
 import { frameRoom } from './framing.ts'
 import { findWebGl } from './findWebGl.ts'
 import { useShutter } from './first/useShutter.ts'
@@ -50,9 +51,11 @@ import './world.css'
 /** The fonts load at the same time as the first picture of the room. */
 const fonts = loadFonts()
 
-const createBookcase = () => createBookcaseViewModel(gateway)
+chooseRegion()
+
+const createBookcase = () => createBookcaseViewModel(gateway, formats().compare)
 const createShelves = () => createShelvesViewModel(gateway)
-const createCatalog = () => createCardCatalogViewModel(gateway, dateOrderOf(navigator.language))
+const createCatalog = () => createCardCatalogViewModel(gateway, formats().dateOrder, writeDate)
 const createUndo = () => createUndoViewModel(gateway)
 
 /**

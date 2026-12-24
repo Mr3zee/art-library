@@ -8,11 +8,13 @@ import kotlinx.coroutines.flow.asStateFlow
  * The settings of this device. The server doesn't know them.
  *
  * @property isLampOn false gives the room its night look
+ * @property region the region for the dates and the numbers, for example `DE`, or `null` for the region of the browser
  */
 data class Settings(
     val isSoundOn: Boolean = true,
     val isLampOn: Boolean = true,
     val motion: MotionSetting = MotionSetting.SYSTEM,
+    val region: String? = null,
 )
 
 enum class MotionSetting {
@@ -59,6 +61,11 @@ class SettingsStore(private val storage: SettingsStorage) {
         mutableState.value = mutableState.value.copy(motion = motion)
     }
 
+    fun setRegion(region: String?) {
+        storage.write(REGION_KEY, region.orEmpty())
+        mutableState.value = mutableState.value.copy(region = region)
+    }
+
     // An unknown text is a value of a newer version, so it means the default.
     private fun load(): Settings {
         val default = Settings()
@@ -66,6 +73,7 @@ class SettingsStore(private val storage: SettingsStorage) {
             isSoundOn = storage.read(SOUND_KEY)?.toBooleanStrictOrNull() ?: default.isSoundOn,
             isLampOn = storage.read(LAMP_KEY)?.toBooleanStrictOrNull() ?: default.isLampOn,
             motion = storage.read(MOTION_KEY).let { text -> MotionSetting.entries.find { it.name == text } } ?: default.motion,
+            region = storage.read(REGION_KEY)?.ifEmpty { null },
         )
     }
 
@@ -73,5 +81,6 @@ class SettingsStore(private val storage: SettingsStorage) {
         const val SOUND_KEY = "sound"
         const val LAMP_KEY = "lamp"
         const val MOTION_KEY = "motion"
+        const val REGION_KEY = "region"
     }
 }

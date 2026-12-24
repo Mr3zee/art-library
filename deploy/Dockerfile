@@ -76,6 +76,7 @@ RUN --mount=type=cache,target=/pnpm-store \
 COPY --from=client /out ../shared/client/build/dist/js/productionLibrary
 RUN --mount=type=cache,target=/pnpm-store \
     pnpm install --offline --frozen-lockfile --store-dir /pnpm-store
+COPY shared/messages ../shared/messages
 COPY web .
 RUN pnpm build
 

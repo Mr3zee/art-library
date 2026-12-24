@@ -23,12 +23,16 @@ import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookLimits
 import io.github.mr3zee.artlibrary.domain.CatalogText
 import io.github.mr3zee.artlibrary.domain.DateOrder
+import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.parseAuthors
 import io.github.mr3zee.artlibrary.domain.parseTypedDate
 import io.github.mr3zee.artlibrary.domain.readCatalogText
 import io.github.mr3zee.artlibrary.domain.readIsbnLines
 import io.github.mr3zee.artlibrary.domain.toWords
 import io.github.mr3zee.artlibrary.domain.valueOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -44,9 +48,6 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
-import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
-import kotlin.time.Duration.Companion.seconds
 
 /**
  * The drawer of the card catalog, where the user adds a book.
@@ -66,6 +67,7 @@ class CardCatalogViewModel(
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val pause: Duration = 400.milliseconds,
     private val shape: BookcaseShape = BookcaseShape(),
+    private val writeDate: (PartialDate) -> String = PartialDate::toWords,
 ) : ViewModel<CardCatalogState>(CardCatalogState(), dispatcher) {
     /** The search, the lookup, or the import. A new one cancels the old one, so an old answer never shows. */
     private var work: Job? = null
@@ -693,7 +695,7 @@ class CardCatalogViewModel(
                 texts = input.texts,
                 problems = input.problems().filterKeys { it in input.checked },
                 understoodAuthors = parseAuthors(input.texts[ManualField.AUTHORS].orEmpty()),
-                understoodDate = parseTypedDate(input.texts[ManualField.PUBLISH_DATE].orEmpty(), dateOrder).valueOrNull()?.toWords(),
+                understoodDate = parseTypedDate(input.texts[ManualField.PUBLISH_DATE].orEmpty(), dateOrder).valueOrNull()?.let(writeDate),
                 cover = drafts.cover,
                 isSaving = drafts.isManualSaving,
                 problem = drafts.manualProblem,

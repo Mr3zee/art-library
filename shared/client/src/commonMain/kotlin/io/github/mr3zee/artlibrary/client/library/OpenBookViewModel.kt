@@ -20,8 +20,10 @@ import io.github.mr3zee.artlibrary.client.friends.SharingApi
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import io.github.mr3zee.artlibrary.domain.DateOrder
+import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.Validation
+import io.github.mr3zee.artlibrary.domain.toWords
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -60,7 +62,8 @@ data class OpenBookState(
  * its form again. So no text goes away without an undo.
  *
  * @param sharing hides the book from the friends
- * @param dateOrder the order of the locale of the user, for a date such as `3/4/2015`
+ * @param dateOrder the order of the region of the user, for a date such as `3/4/2015`
+ * @param writeDate the text of a date in the region of the user. `parseTypedDate` can read it.
  * @param shape the bookcase that the book comes from. The book has the same size in the hand and on its board.
  */
 class OpenBookViewModel(
@@ -71,6 +74,7 @@ class OpenBookViewModel(
     private val sharing: SharingApi,
     dispatcher: CoroutineDispatcher = Dispatchers.Main.immediate,
     private val shape: BookcaseShape = BookcaseShape(),
+    private val writeDate: (PartialDate) -> String = PartialDate::toWords,
 ) : ViewModel<OpenBookState>(OpenBookState(), dispatcher) {
     private var itemId: String? = null
 
@@ -113,7 +117,7 @@ class OpenBookViewModel(
         val item = openItem() ?: return refuse()
         if (readId == UNSAVED_READ_ID) return refuse(Messages.STILL_SAVING)
         val read = item.reads.find { it.id == readId } ?: return refuse()
-        openEntry(ReadKey(item.id, readId)) { ReadInput(read) }
+        openEntry(ReadKey(item.id, readId)) { ReadInput(read, writeDate) }
     }
 
     /**
@@ -712,7 +716,7 @@ class OpenBookViewModel(
         val key = item?.let { drafts.openReads[it.id] }
         mutableState.value = OpenBookState(
             book = item?.let { library?.bookFace(it.id, shape) },
-            entry = key?.let { drafts.reads.getValue(it).toDraft(it, isSaving = it in drafts.savingReads, dateOrder) },
+            entry = key?.let { drafts.reads.getValue(it).toDraft(it, isSaving = it in drafts.savingReads, dateOrder, writeDate) },
             offersOpinion = item != null && item.place != ItemPlace.Cart && item.reads.isEmpty() && item.opinion == null,
             privateNotes = item?.privateNotes,
             notesDraft = item?.let { drafts.notes[it.id]?.toDraft(isSaving = it.id in drafts.savingNotes) },

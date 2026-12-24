@@ -2,6 +2,8 @@
 
 package io.github.mr3zee.artlibrary.client.js
 
+import io.github.mr3zee.artlibrary.client.Message
+import io.github.mr3zee.artlibrary.client.MessageProblem
 import io.github.mr3zee.artlibrary.client.Problem
 
 /**
@@ -15,6 +17,25 @@ import io.github.mr3zee.artlibrary.client.Problem
 class ProblemView internal constructor(problem: Problem) {
     val kind: String = problem.kind.name
     val text: String = problem.text
+}
+
+/**
+ * A message of the catalog. The function `say` of the web app writes its text.
+ *
+ * @property id the name of the message, or an empty text for a sentence that isn't in the catalog yet
+ * @property args an object with a value for each parameter
+ */
+@JsExport
+class MessageView internal constructor(message: Message) {
+    val id: String = message.id
+    val args: Any = js("({})").unsafeCast<dynamic>().also { all -> message.args.forEach { (name, value) -> all[name] = value } }.unsafeCast<Any>()
+}
+
+/** A [ProblemView] whose text is a message of the catalog. */
+@JsExport
+class MessageProblemView internal constructor(problem: MessageProblem) {
+    val kind: String = problem.kind.name
+    val message: MessageView = MessageView(problem.message)
 }
 
 /** One field of a form. [problem] is a text for the user, or `null`. */

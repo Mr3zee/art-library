@@ -96,24 +96,6 @@ internal object Messages {
     const val COPY_LATER = "Try again later"
     const val COPY_AGAIN = "Try again"
 
-    const val NO_FORM = "Turn the card to a form first."
-    const val FORM_NOT_POSSIBLE = "Sign in or out first to use this form."
-    const val ONLY_ADMINISTRATOR = "Only the administrator can invite readers."
-    const val WRITE_USER_NAME = "Write your user name."
-    const val WRITE_PASSWORD = "Write your password."
-    const val WRITE_INVITE = "Write your invite code."
-    const val WRONG_CREDENTIALS = "The user name or the password is wrong."
-    const val WRONG_PASSWORD = "The current password is wrong."
-    const val NAME_TAKEN = "Another reader has this user name."
-    const val WRONG_INVITE = "The invite code isn't valid. Ask for a new one."
-    const val REGISTRATION_CLOSED = "This library doesn't accept new readers."
-    /** The server doesn't send the time. A user name has the longest limit for a sign-in, and a source for a registration. */
-    const val TOO_MANY_ATTEMPTS = "Too many attempts. Wait 15 minutes, then try again."
-    const val TOO_MANY_REGISTRATIONS = "Too many attempts. Wait an hour, then try again."
-    const val ACCOUNT_UNCONFIRMED = "The library didn't confirm your account. Try to sign in before you register again."
-    const val PASSWORD_UNCONFIRMED = "The library didn't confirm the new password. It can be valid already."
-    const val PASSWORD_CHANGED = "Your password is changed."
-    const val NAME_CHANGED = "Your name is changed."
 
     fun onShelf(name: String) = "This book is on the shelf $name."
 

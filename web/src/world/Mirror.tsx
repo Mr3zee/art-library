@@ -1,5 +1,6 @@
 import type { BookcaseView, PlacedBookView, RowView } from 'art-library-client'
 import { memo, useEffect, useRef, type FocusEvent, type KeyboardEvent } from 'react'
+import { t } from '../texts/texts.ts'
 import { useLatest } from '../useLatest.ts'
 import { describeBook } from './books/text.ts'
 import { rowsOf, type Step } from './library.ts'
@@ -54,7 +55,7 @@ export function Mirror(props: MirrorProps) {
           <Row
             key={row.id}
             row={row}
-            label={row === view.cart ? `Wishlist cart, ${String(row.books.length)} books` : `${row.name}, ${String(row.books.length)} books`}
+            label={row === view.cart ? t('shelf.cart.spoken', { count: row.books.length }) : t('shelf.row.spoken', { name: row.name, count: row.books.length })}
             tabStop={tabStops[row.id] ?? null}
             awayId={props.awayId}
             actions={actions}

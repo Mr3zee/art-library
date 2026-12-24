@@ -669,7 +669,7 @@ export class BookField {
     this.materials.book.uDrawer.value = drawer.bottom
     this.hadBooksInDrawer = true
     this.isTakingOut = true
-    stored.sort((a, b) => Number(b.isEmerging) - Number(a.isEmerging) || a.place.area.localeCompare(b.place.area) || a.place.board - b.place.board || a.place.x - b.place.x)
+    stored.sort((a, b) => Number(b.isEmerging) - Number(a.isEmerging) || Number(a.place.area > b.place.area) - Number(a.place.area < b.place.area) || a.place.board - b.place.board || a.place.x - b.place.x)
     for (const actor of stored) {
       this.limitTip(actor)
       actor.store(drawer, speedFor(stored.length))
