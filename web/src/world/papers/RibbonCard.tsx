@@ -26,8 +26,8 @@ const HEAD = 15
 const FOOT = 13
 /** The reason why there is no new ribbon takes two lines. */
 const FOOT_WITH_REASON = 20
-/** Two lines about the loss, and the two words below them. */
-const FOOT_WITH_LOSS = 28
+/** Three lines about the loss, and the two words below them. */
+const FOOT_WITH_LOSS = 33
 const ROW = 14.5
 const STRIP = 15
 const GAP = 5.5

@@ -109,6 +109,8 @@ export class DusterObject implements Body {
   private sweepTime = 0
   private sweepBox: Box | null = null
   onMove: () => void = () => undefined
+  /** The rail has other tags, and they have new places. */
+  onTags: () => void = () => undefined
   /** The depth in front of the books that fly now. */
   frontOf: () => number = () => 0
   /** No book is in front of the hook, and none comes there. */
@@ -229,7 +231,9 @@ export class DusterObject implements Body {
     this.papers.forEach((tag, index) => {
       tag.visible = index < this.count
     })
-    if (this.state === 'shelf') this.placeTagHotspots()
+    if (this.state !== 'shelf') return
+    this.placeTagHotspots()
+    this.onTags()
   }
 
   /** Books wait for the way home of the duster, or one of them is in front of it. */
@@ -253,9 +257,9 @@ export class DusterObject implements Body {
     return this.isHome || (this.state === 'hook' && this.z.value >= depth - 1)
   }
 
-  /** The depth in front of all books, and never nearer to the shelves than before. */
+  /** The depth in front of all books, and never nearer to the shelves than before on the same way. At the wall, a new way starts. */
   private stayInFront(least: number) {
-    this.depth = Math.max(least, this.frontOf(), this.isHome ? 0 : this.depth)
+    this.depth = Math.max(least, this.frontOf(), this.z.value < 0 ? 0 : this.depth)
     this.z.aim(this.depth)
   }
 

@@ -268,6 +268,9 @@ export class Engine {
     }
     this.objects = createBodies({ materials, room, cart: this.cart, motor: this.motor, travels: this.travels })
     const { duster, doors, labels } = this.objects
+    duster.onTags = () => {
+      this.placeFocusLine()
+    }
     duster.frontOf = () => this.field.front
     const hook = room.duster
     duster.isHookFree = () => !this.field.isInUse({ left: hook.x - HOOK_MM, right: hook.x + HOOK_MM, bottom: hook.y - tokens['size.duster'] - HOOK_MM, top: hook.y + HOOK_MM })
