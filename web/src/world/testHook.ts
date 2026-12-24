@@ -1,10 +1,10 @@
-import { failNextChange, failNextLookup } from 'art-library-client'
+import { failNextChange, failNextLookup, type BookView, type RatingView } from 'art-library-client'
 import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { Formats } from '../texts/Formats.ts'
 import type { Area } from './books/Actor.ts'
-import { placeLines } from './books/paintSpine.ts'
+import { paintSticker, placeLines } from './books/paintSpine.ts'
 import { layOutSpine } from './books/spineLayout.ts'
 import { CollisionCheck, type CollisionReport } from './collisions.ts'
 import { createDeskProbe } from './deskHook.ts'
@@ -37,7 +37,12 @@ export interface BookProbe extends ScreenBox {
   thickness: number
   height: number
   hasText: boolean
+  /** The sides show a cover: the picture or a drawn title. */
   hasCover: boolean
+  /** The sides show the picture. */
+  hasPicture: boolean
+  /** The picture is in the memory of the covers, whether the book shows it or not. */
+  isPictureReady: boolean
   hasRibbon: boolean
   isAway: boolean
   /** A book under the pointer or with the focus is a little out of its row. */
@@ -197,6 +202,26 @@ function createProbe(engine: Engine) {
     },
     /** How whole the letters of each spine are on the screen, see `spineProbe.ts`. */
     readLetters: (least: number) => readLetters(engine, least),
+    /**
+     * The sticker of a rating as the spine texture has it, without its ring. The middle of the ring is the middle of the picture.
+     *
+     * @param scale pixels for one pixel of the spine texture
+     * @param hasRing draws the ring too, for a picture to look at
+     */
+    paintStickerInk(quarters: number, thicknessMm: number, scale = 1, hasRing = false) {
+      const density = (Reflect.get(engine.atlas, 'density') as number) * scale
+      const canvas = document.createElement('canvas')
+      const context = canvas.getContext('2d')
+      if (!context) return ''
+      canvas.width = canvas.height = 2 * Math.ceil(8 * density)
+      const heightMm = 200
+      const stickerMm = Math.min(13, Math.min(13, thicknessMm - 0.9) * 1.3)
+      context.setTransform(density, 0, 0, density, canvas.width / 2 - (density * thicknessMm) / 2, canvas.height / 2 - density * (heightMm - 5.5 - stickerMm / 2))
+      if (!hasRing) context.stroke = () => undefined
+      // A variation in the middle of its range turns the sticker the least.
+      paintSticker(context, { thicknessMm, heightMm, variation: 0 } as unknown as BookView, { quarters } as unknown as RatingView)
+      return canvas.toDataURL()
+    },
     /** The texts that don't fit on their spines. */
     findWideTexts(): string[] {
       const context = document.createElement('canvas').getContext('2d')

@@ -17,8 +17,8 @@ const LETTER = /\p{L}/u
 const HOLE = '\ufffc'
 /** Two or more words that start with a capital letter, a value, or a number. */
 const SENTENCE = new RegExp(`^[\\s"“(]*(?:\\p{Lu}[\\p{L}’']*|${HOLE}['’]?s?|\\d+(?= \\p{Ll}))[\\s,.:;]+.*\\p{Ll}{2}`, 'su')
-/** The code of a shader or of a style sheet, and the name of a font. */
-const CODE = /[;{}]\s*(?:\n|$)|#include|:not\(| Variable$/
+/** The code of a shader or of a style sheet, and a font with its size or its name. */
+const CODE = /[;{}]\s*(?:\n|$)|#include|:not\(| Variable$|\ufffcpx /
 
 const textOf = (node) => (node.type === 'TemplateLiteral' ? node.quasis.map(({ value }) => value.cooked ?? '').join(HOLE) : typeof node.value === 'string' ? node.value : null)
 

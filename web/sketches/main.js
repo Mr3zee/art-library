@@ -9,20 +9,23 @@ import { createMaterials } from '../src/world/materials/materials.ts'
 import { bakeSurfaces } from '../src/world/materials/surfaces.ts'
 import { Motor } from '../src/world/springs.ts'
 import { prepareRooms } from './rooms.js'
+import { prepareEpochs } from './rooms2.js'
 import { scenes } from './scenes.js'
+import { scenes2, sheetOf } from './scenes2.js'
 import { S } from './things.js'
 
 const name = new URLSearchParams(location.search).get('scene') ?? 'film-a-shelf'
 chooseReducedMotion(true)
 await loadFonts()
-const what = scenes[name]
+// Round two has the names without a prefix in the folder `round-2`: ?scene=2/film-shelf
+const what = name.startsWith('2/') ? scenes2[name.slice(2)] : scenes[name]
 const { width = 1600, height = 900 } = what
 const renderer = new WebGLRenderer({ antialias: true, preserveDrawingBuffer: true })
 renderer.setPixelRatio(2); renderer.setSize(width, height); renderer.toneMapping = EYE_TONE_MAPPING; renderer.shadowMap.enabled = true; renderer.shadowMap.type = PCFShadowMap
 document.body.append(renderer.domElement)
 const materials = createMaterials(renderer, tokens, false)
 const baker = new Baker(renderer); S.surfaces = bakeSurfaces(baker, tokens)
-prepareRooms(materials, baker)
+prepareRooms(materials, baker); if (what.r2) prepareEpochs()
 const scene = new Scene(); scene.environment = materials.environment.now
 const motor = new Motor()
 const view = { x: 684, y: 397, height: 794, ...what.view }
@@ -31,12 +34,15 @@ if (what.k) S.k = what.k
 const camera = new PerspectiveCamera(tokens['scene.lens'], width / height, 20, 20000)
 const z = view.z ?? 0
 camera.position.set(view.x, view.y, z + view.height / 2 / Math.tan((tokens['scene.lens'] * Math.PI) / 360)); camera.lookAt(view.x, view.y, z)
-what.build({ scene, motor, materials, camera, view })
+const many = what.frames?.({ scene, motor, materials, camera, view }); if (!many) what.build({ scene, motor, materials, camera, view })
 if (what.night !== undefined) materials.eye(what.night ? 1 : 0)
 scene.traverse((o) => { if (o.isLight && o.shadow) o.shadow.needsUpdate = true })
 renderer.shadowMap.needsUpdate = true
-renderer.render(scene, camera)
-renderer.render(scene, camera)
+if (many) {
+  camera.position.set(0, 417, 419 / Math.tan((tokens['scene.lens'] * Math.PI) / 360)); camera.rotation.set(0, 0, 0)
+  const pics = many.xs.map((x, i) => { camera.position.x = x; many.show(i); renderer.render(scene, camera); renderer.render(scene, camera); const c = document.createElement('canvas'); c.width = 1600; c.height = 900; c.getContext('2d').drawImage(renderer.domElement, 0, 0, 1600, 900); return c })
+  renderer.domElement.remove(); document.body.append(sheetOf(pics, many.xs, what.words))
+} else { renderer.render(scene, camera); renderer.render(scene, camera) }
 if (what.after) what.after(document.body)
 window.info = renderer.info.render
 requestAnimationFrame(() => { window.ready = true })

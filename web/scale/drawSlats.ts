@@ -1,10 +1,9 @@
-import { chromium } from '@playwright/test'
 import { execFileSync } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import type { RoomProbe } from '../src/world/testHook.ts'
 import { SLATS } from '../firstPicture.ts'
-import { prepare } from './silent.ts'
+import { launch, prepare } from './silent.ts'
 
 declare global {
   interface Window {
@@ -20,7 +19,7 @@ const url = process.argv[2]
 if (!url) throw new Error('Give the address of a dev server.')
 const temp = fileURLToPath(new URL('../node_modules/.slats.png', import.meta.url))
 
-const browser = await chromium.launch({ headless: false, channel: 'chromium', args: ['--mute-audio', '--ignore-gpu-blocklist', '--enable-gpu'] })
+const browser = await launch('chromium')
 
 const context = await prepare(await browser.newContext({ viewport: { width: 1380, height: 800 }, deviceScaleFactor: 2 }))
 const page = await context.newPage()

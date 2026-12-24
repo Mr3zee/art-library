@@ -42,6 +42,7 @@ void test('code, styles, and texts for developers aren\'t a problem', async () =
     'console.error(\'The room is broken.\')',
     'const a = `translate(${x}px, ${x}px) scale(${x})`',
     'const a = `600 ${x}px "EB Garamond", serif`',
+    'const a = `${x} ${x}px ${x}`',
     'const a = `M 0 ${x} A ${x} ${x} 0 1 1`',
     'const a = `Vec x = 1;\nfloat shade = 2.0;\n`',
     'const a = event.key === \'Escape\'',
