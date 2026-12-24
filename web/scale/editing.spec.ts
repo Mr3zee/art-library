@@ -362,7 +362,7 @@ test('a book that returns takes the focus only when the user is not somewhere el
   await expect(slip(page)).toHaveCount(0)
 
   // The slip had the focus before the book moved, and the user did nothing after that.
-  book = await cutRibbon('Lent')
+  book = await cutRibbon('On paper')
   await undo.focus()
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)

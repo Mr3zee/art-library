@@ -70,7 +70,9 @@ export function LibraryCard({ book, view, model, stamp, crossed }: LibraryCardPr
         if (openKey === NEW) field?.select()
       }
     } else if (document.activeElement === document.body || (document.activeElement?.closest('.page, .ink-pad') && !document.activeElement.closest('.note-layer'))) {
-      const button = line === undefined ? null : buttonOf(list.current, line)
+      const button = line === undefined
+        ? before && list.current?.querySelector<HTMLElement>(`[data-read="${CSS.escape(before)}"]:not([data-state="leaving"]) button`)
+        : buttonOf(list.current, line)
       const words = before === OPINION && foot.current?.querySelector<HTMLElement>('[data-opinion]')
       ;(button || words || free.current)?.focus({ preventScroll: true })
     }
