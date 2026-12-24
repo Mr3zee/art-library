@@ -51,6 +51,8 @@ export interface FrameWatcher {
   keepLevel: (level: number) => void
 }
 
+const countFonts = () => [...document.fonts].filter(({ status }) => status === 'loaded').length
+
 export interface EngineListeners {
   onRead: (isReading: boolean) => void
   onReturned: (itemId: string) => void
@@ -138,6 +140,8 @@ export class Engine {
   /** Where the shelves and the camera went for the last book of a list. Another place means that the user moved them. */
   private followed: { target: number; x: number } | null = null
   private watcher: FrameWatcher | null = null
+  /** The number of fonts that were there for the last texts. */
+  private fontCount = 0
   /** The collision check of a test. It runs the motions in small steps and looks at the room after each one. */
   inspect: ((seconds: number, step: (seconds: number) => void) => void) | null = null
   private wasMoving = false
@@ -378,8 +382,9 @@ export class Engine {
    * wait for them: the library comes and the texts of the books are painted meanwhile.
    */
   private async prepare() {
-    this.compile()
+    const target = this.compile()
     await this.compiler.finish((share) => { this.onPrepared(share) })
+    target.dispose()
     if (this.isDisposed) return
     performance.mark('room shaders')
     this.materials.finish()
@@ -387,8 +392,12 @@ export class Engine {
     performance.mark('room textures')
   }
 
-  /** Names the shaders of the room, also the ones of the objects that come later. Otherwise a compile would stop the first motion of an object. */
-  private compile() {
+  /**
+   * Names the shaders of the room, also the ones of the objects that come later. Otherwise a compile would stop the first motion of an object.
+   *
+   * @returns a small picture that the shaders of the shadows need until they are ready
+   */
+  private compile(): WebGLRenderTarget {
     const { compiler, materials, root } = this
     const { camera } = this.rig
     // The shaders depend on the lights. The scene of the canvas gets the room only when it is ready.
@@ -414,6 +423,7 @@ export class Engine {
     for (const material of [endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       compiler.add(this.focusLine, camera, { material, scene })
     }
+    return target
   }
 
   tick(seconds: number) {
@@ -673,6 +683,7 @@ export class Engine {
     const density = TEXT_DENSITY * ratio
     if (density === this.density) return
     this.density = density
+    this.fontCount ||= countFonts()
     for (const body of this.bodies) {
       body.print?.(density)
       this.builds++
@@ -1006,6 +1017,9 @@ export class Engine {
   }
 
   fontsChanged() {
+    // The browser also tells about the fonts that the first texts already have.
+    if (this.fontCount === countFonts()) return
+    this.fontCount = countFonts()
     forgetWidths()
     forgetLines()
     this.field.repaint()

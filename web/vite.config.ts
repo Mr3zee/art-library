@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 import { firstPicture } from './firstPicture.ts'
 import { kotlinPackage } from './scripts/kotlinPackage.ts'
+import { preloadRoom } from './scripts/preloadRoom.ts'
 
 /** The drawer of the desk shows the version (P-080). A build can give its own one. */
 process.env['VITE_APP_VERSION'] ??= (JSON.parse(readFileSync(new URL('package.json', import.meta.url), 'utf8')) as { version: string }).version
@@ -14,9 +15,25 @@ export default defineConfig({
     react(),
     firstPicture(),
     kotlinPackage(),
+    preloadRoom(),
   ],
-  // Three.js is large, and it is in its own file with the scene.
-  build: { chunkSizeWarningLimit: 2000 },
+  build: {
+    // `chunks.test.ts` has a limit for each file.
+    chunkSizeWarningLimit: 2000,
+    rolldownOptions: {
+      output: {
+        codeSplitting: {
+          // A browser keeps a file until its name changes. three.js and the Kotlin code change less often than the room.
+          includeDependenciesRecursively: false,
+          groups: [
+            { name: 'client', test: /art-library-client/, priority: 2 },
+            { name: 'react', test: /node_modules\/(react|react-dom|scheduler)\//, priority: 1 },
+            { name: 'three', test: /node_modules\/.*\.m?js$/ },
+          ],
+        },
+      },
+    },
+  },
   server: {
     proxy: {
       '/api': gateway,

@@ -36,9 +36,9 @@ export function startShutter() {
   progress.reach('script')
 }
 
-/** @param part the part of the stage that is done, from 0 to 1 */
-export function reachStage(stage: Stage, part?: number) {
-  progress.reach(stage, part)
+/** @param part the part of the stage that is done, from 0 to 1. With the calm setting, the knob has only the places of the complete stages. */
+export function reachStage(stage: Stage, part = 1) {
+  if (part === 1 || !prefersReducedMotion()) progress.reach(stage, part)
 }
 
 /** The app stopped before the room was there. A paper on the shutter says it. */

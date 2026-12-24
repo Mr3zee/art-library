@@ -2,8 +2,8 @@ import {
   BackSide,
   BoxGeometry,
   Color,
+  FrontSide,
   Mesh,
-  MeshBasicMaterial,
   NoBlending,
   OrthographicCamera,
   PlaneGeometry,
@@ -174,10 +174,15 @@ function lightNight(add: Add, tokens: Tokens) {
 function buildRoom(light: (add: Add) => void) {
   const scene = new Scene()
   const box = new BoxGeometry(1, 1, 1)
-  const materials: MeshBasicMaterial[] = []
+  const materials: ShaderMaterial[] = []
   light((color, power, size, at, isRoom = false) => {
-    const material = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power) })
-    if (isRoom) material.side = BackSide
+    // A basic material would need the large shader for all its options.
+    const material = new ShaderMaterial({
+      side: isRoom ? BackSide : FrontSide,
+      uniforms: { uColor: { value: new Color(color).multiplyScalar(power) } },
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.0); }',
+    })
     materials.push(material)
     const mesh = new Mesh(box, material)
     mesh.scale.set(...size)
