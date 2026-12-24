@@ -395,10 +395,9 @@
 }
 
 .page-rating {
-  /* The place of a printed number, the ring of the stamp, and the ring of a rating with a quarter. */
+  /* The place of a printed number, and the ring of the stamp. */
   --cell: min(calc(var(--mm) * 6), 6cqi);
   --ring: min(calc(var(--mm) * 6), calc(var(--cell) * 1.2));
-  --quarter-ring: min(calc(var(--mm) * 8.6), 13cqi);
   display: flex;
   align-items: center;
   height: var(--line);
@@ -414,30 +413,27 @@
 
 .page-rating i,
 .page-rating button {
+  position: relative;
   flex: none;
   box-sizing: border-box;
   width: var(--cell);
   height: var(--ring);
-  border: calc(var(--mm) * 0.5) solid transparent;
-  border-radius: 50%;
   text-align: center;
-  line-height: calc(var(--ring) - var(--mm) * 0.8);
+  line-height: calc(var(--ring) + var(--mm) * 0.2);
   font-style: normal;
   color: var(--color-ink-faded);
 }
 
 .page-rating button {
-  position: relative;
   padding: 0;
+  border: none;
   background: none;
   font: inherit;
-  line-height: calc(var(--ring) - var(--mm) * 0.8);
+  line-height: calc(var(--ring) + var(--mm) * 0.2);
   cursor: pointer;
 }
 
-.page-rating i[data-stamped='true'],
-.page-rating button[data-stamped='true'] {
-  border-color: var(--color-ink-stamp);
+.page-rating [data-stamped='true'] {
   color: var(--color-ink-stamp);
 }
 
@@ -446,52 +442,83 @@
   width: var(--ring);
 }
 
-.page-rating i[data-stamped='true']:not(:last-child) {
+.page-ring {
+  position: absolute;
+  top: 0;
+  left: calc(50% - var(--ring) / 2);
   width: var(--ring);
-  margin-inline: calc((var(--cell) - var(--ring)) / 2);
-}
-
-/* The text of a quarter is wider than a printed number. The ring grows over the paper at its two sides. */
-.page-rating [data-quarter='true'],
-.page-rating i[data-quarter='true']:not(:last-child) {
-  position: relative;
-  width: var(--quarter-ring);
-  margin-inline: calc((var(--cell) - var(--quarter-ring)) / 2);
-  border-radius: calc(var(--ring) / 2);
-  font-size: 0.8em;
-}
-
-/* The ink of the stamp covers the printed numbers next to it. */
-.page-rating i:has(+ [data-quarter='true']),
-.page-rating i[data-quarter='true'] + i {
-  visibility: hidden;
-}
-
-/* In the form, the 10 is next to the ring and stays visible. */
-.page-rating button[data-quarter='true']:nth-child(9) {
-  margin-inline: calc((var(--cell) - var(--quarter-ring)) / 2 - var(--mm) * 0.6) calc((var(--cell) - var(--quarter-ring)) / 2 + var(--mm) * 0.6);
+  height: var(--ring);
+  overflow: visible;
+  fill: none;
+  stroke: var(--color-ink-stamp);
+  pointer-events: none;
 }
 
 /* The ink is there when the stamp hits the paper, and it is a little too much at first. */
-[data-landing='true'] {
+.page-rating [data-change='lands'] {
   animation: ink-lands var(--motion-light) var(--motion-stamp) backwards;
+}
+
+.page-ring[data-change='lands'] {
+  animation-name: ring-lands;
+}
+
+/* The next print takes the place of the old one in the moment in which the stamp hits the paper. */
+.page-ring[data-change='covered'] {
+  opacity: 0;
+  animation: ring-goes var(--motion-stamp) step-end;
+}
+
+.page-rating button[data-change='covered'] {
+  animation: number-goes var(--motion-stamp) step-end;
+}
+
+/* A removed print fades. */
+.page-ring[data-change='fades'] {
+  opacity: 0;
+  animation: ring-goes var(--motion-write) backwards;
+}
+
+.page-rating button[data-change='fades'] {
+  animation: number-goes var(--motion-write) backwards;
 }
 
 @keyframes ink-lands {
   from {
-    border-color: transparent;
     color: var(--color-ink-faded);
   }
 
   1% {
-    border-color: var(--color-ink-stamp);
     color: var(--color-ink-stamp);
     filter: contrast(1.6) saturate(1.5);
   }
 }
 
+@keyframes ring-lands {
+  from {
+    opacity: 0;
+  }
+
+  1% {
+    opacity: 1;
+    filter: contrast(1.6) saturate(1.5);
+  }
+}
+
+@keyframes ring-goes {
+  from {
+    opacity: 1;
+  }
+}
+
+@keyframes number-goes {
+  from {
+    color: var(--color-ink-stamp);
+  }
+}
+
 [data-motion='reduced'] {
-  [data-landing='true'],
+  .page-rating [data-change],
   .page-card li[data-state='new'] {
     animation: none;
   }

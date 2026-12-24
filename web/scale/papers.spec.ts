@@ -199,8 +199,9 @@ test('the ink is on the picture of the page when the stamp lifts', { tag: [NIGHT
       if (!canvas || !page) return 0
       const box = button.getBoundingClientRect()
       const scale = canvas.width / page.width
-      const { data } = canvas.getContext('2d')?.getImageData((box.left - page.left - 1) * scale, (box.top + box.height / 2 - page.top) * scale, 4 * scale, 1) ?? { data: [] }
-      return Math.max(0, ...data.filter((_, at) => at % 4 === 3))
+      const { data } = canvas.getContext('2d')?.getImageData((box.left + box.width / 2 - (box.height / 2) * 0.86 - page.left - 2) * scale, (box.top + box.height / 2 - page.top) * scale, 4 * scale, 1) ?? { data: [] }
+      // The line is thinner than a pixel, so two pixels can share it.
+      return Array.from(data).reduce((sum, value, at) => (at % 4 === 3 ? sum + value : sum), 0) / scale
     }
     const seen: { time: number; alpha: number }[] = []
     const start = performance.now()
