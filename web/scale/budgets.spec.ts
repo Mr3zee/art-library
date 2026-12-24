@@ -94,17 +94,17 @@ const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a bo
 async function measureMotions(page: Page) {
   await installRecorder(page)
   const intervals: number[] = []
-  let firstRatio: number | null = null
+  const ratios = new Set<number>()
   let worstDelay = { milliseconds: 0, motion: '' }
   for (const motion of MOTIONS) {
     await motion.prepare?.(page)
     const { frames, inputDelay } = await record(page, () => motion.start(page), rest)
-    firstRatio ??= frames[0]?.ratio ?? null
+    for (const { ratio } of frames) ratios.add(ratio)
     if (!TIMED.includes(motion.name)) continue
     intervals.push(...frames.flatMap(({ interval }) => interval ?? []))
     if (inputDelay !== null && inputDelay > worstDelay.milliseconds) worstDelay = { milliseconds: inputDelay, motion: motion.name }
   }
-  return { p95: percentile(intervals, 0.95), p99: percentile(intervals, 0.99), firstRatio, worstDelay }
+  return { p95: percentile(intervals, 0.95), p99: percentile(intervals, 0.99), ratios: [...ratios], worstDelay }
 }
 
 test.describe('on the stand-in for an average computer', () => {
@@ -114,9 +114,8 @@ test.describe('on the stand-in for an average computer', () => {
   test('a graphics card that is 10 times slower draws the motions in time', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await slowGraphics(context, 10)
     await open(page)
-    const { p95, firstRatio } = await measureMotions(page)
-    // Later, slow frames also give a lower level. But then the reader has seen them.
-    expect(firstRatio, 'The first motion after the shutter has the best quality on a slow card. See `QualityControl.start` in `quality.ts`.').toBeLessThan(2)
+    const { p95, ratios } = await measureMotions(page)
+    expect(ratios, 'A slow card draws fewer pixels.').toEqual([2])
     expectFaster('a slow frame (95 %) with a slow card', p95, 20)
   })
 

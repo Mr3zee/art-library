@@ -1,0 +1,80 @@
+/* The paper of the documentation website: an index card on a sheet, see `site/styles/site.css`. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.no-card {
+  box-sizing: border-box;
+  min-height: 100%;
+  padding: 4vh 20px;
+  background: var(--color-paper-base);
+  color: var(--color-ink-print);
+  font: 400 18px/1.6 var(--font-print);
+}
+
+.no-card article {
+  box-sizing: border-box;
+  max-width: 660px;
+  margin: 0 auto;
+  padding: 36px 40px 30px;
+  border: 1px solid var(--color-paper-dark);
+  background: color-mix(in srgb, var(--color-paper-card) 55%, white);
+}
+
+.no-card :is(h1, h2) {
+  margin: 0 0 14px;
+  font-family: var(--font-typewriter);
+  font-weight: 400;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.no-card h1 {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--color-paper-margin);
+  font-size: 30px;
+}
+
+.no-card h2 {
+  margin-top: 26px;
+  font-size: 21px;
+}
+
+.no-card :is(p, dl) {
+  margin: 0 0 14px;
+}
+
+.no-card dt {
+  font-weight: 650;
+}
+
+.no-card dd {
+  margin: 0;
+  padding-bottom: 10px;
+}
+
+.no-card dd:not(:last-child) {
+  margin-bottom: 10px;
+  border-bottom: 1px solid var(--color-paper-rule);
+}
+
+.no-card-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 28px;
+  margin-top: 24px;
+}
+
+.no-card a {
+  color: var(--color-ink-pen);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.18em;
+}
+
+.no-card a:focus-visible {
+  outline: 3px solid var(--color-ink-pen);
+  outline-offset: 3px;
+}

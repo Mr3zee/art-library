@@ -27,7 +27,7 @@ import { outlineOf } from './papers/cutOut.ts'
 import { Papers } from './papers/Papers.ts'
 import { StampTool } from './papers/StampTool.ts'
 import { Picture } from './picture/Picture.ts'
-import { GRAPHICS_MS, type Quality } from './quality.ts'
+import type { Quality } from './quality.ts'
 import type { Room } from './room.ts'
 import { locate, planShelving, type Hit, type Shelving } from './sections.ts'
 import { Motor, Spring } from './springs.ts'
@@ -51,16 +51,10 @@ export interface RoomExtra {
 }
 
 export interface FrameWatcher {
-  /** The time of a frame of a motion. */
-  onTime: (milliseconds: number) => void
   /** Called after the motions of each frame. */
   onFrame: (isMoving: boolean) => void
   /** A sharper picture follows when nothing moves. */
   isPending: () => boolean
-  /** The room is ready, and the shutter still hides it. */
-  onReady: () => void
-  /** For a measurement: the quality stays at this level. */
-  keepLevel: (level: number) => void
 }
 
 /** The fonts that the pictures of the texts can have. Only the page of an open book has italic letters. */
@@ -104,10 +98,6 @@ const FOCUS_MARGIN = 5
 const SHADOW_SIDES = { [FrontSide]: BackSide, [BackSide]: FrontSide, [DoubleSide]: DoubleSide } as const
 /** The first frames of a canvas can be incomplete, so the page shows it after these. */
 const SHOWN_FRAMES = 3
-/** The frames of one measurement. One frame alone would mostly measure the wait for the answer. */
-const MEASURED_FRAMES = 3
-/** A time up to this many times the limit is near it. */
-const NEAR = 1.3
 
 /**
  * The 3D scene. React creates it one time for the fixed room and gives it the library and the size of the window. The
@@ -205,7 +195,6 @@ export class Engine {
   /** The pixels for one CSS pixel. 0: the quality isn't known yet. */
   private ratio = 0
   private isInFrame = false
-  private isCardAwake = false
   private readonly compiler: PatientCompiler
   /** The scene of the canvas, also while the room isn't in it yet. */
   private scene: Scene | null = null
@@ -220,7 +209,7 @@ export class Engine {
   /** The number of the geometries and pictures that the engine made, for the tests. */
   builds = 0
 
-  /** @param isSlow the computer has no graphics card, so the objects can be simpler */
+  /** @param isSlow the computer of the tests has no graphics card, so the objects can be simpler */
   constructor(renderer: WebGLRenderer, room: Room, isSlow: boolean) {
     this.renderer = renderer
     this.room = room
@@ -508,7 +497,6 @@ export class Engine {
   tick(seconds: number) {
     if (!this.isPreparing) this.frames++
     if (this.frames === SHOWN_FRAMES && !this.isCalm) this.showWhenCalm()
-    if (this.wasMoving && !this.motor.isHurried) this.reportFrameTime(seconds * 1000)
     // The time since the last frame is long after a rest.
     const time = this.wasMoving ? seconds : 1 / 60
     const frameMs = this.wasMoving ? seconds * 1000 : 0
@@ -560,7 +548,7 @@ export class Engine {
    *
    * @param ratio the pixels for one CSS pixel
    */
-  setQuality({ shadowSize, shadowEvery, lightEvery = 1 }: Quality, ratio: number) {
+  setQuality({ shadowSize, shadowEvery, lightEvery }: Quality, ratio: number) {
     const { lamp } = this.objects
     this.ratio = ratio
     this.shadowEvery = shadowEvery
@@ -575,49 +563,6 @@ export class Engine {
     if (this.renderer.getPixelRatio() === this.ratio) return false
     this.renderer.setPixelRatio(this.ratio)
     return true
-  }
-
-  /** The room is ready, but nobody sees it. The quality for this computer is chosen now. */
-  prepareToShow() {
-    performance.mark('room still')
-    this.watcher?.onReady()
-    performance.mark('room measured')
-  }
-
-  /** Leaves out what a slow graphics card can't draw in time. The user must not see the change. */
-  simplify() {
-    this.objects.duster.simplify()
-  }
-
-  /**
-   * Measures how long the computer needs for one frame of a motion with all shadows. The user must not see the canvas.
-   *
-   * @param ratio the pixels for one CSS pixel
-   * @returns milliseconds
-   */
-  measureFrame(ratio: number): number {
-    const { renderer, ratio: before } = this
-    this.ratio = ratio
-    const context = renderer.getContext()
-    const pixel = new Uint8Array(4)
-    const draw = (count: number) => {
-      const start = performance.now()
-      for (let frame = 0; frame < count; frame++) {
-        this.picture.watch.forget()
-        this.renderNow()
-      }
-      // The answer comes only after the graphics card has drawn all of it.
-      context.readPixels(0, 0, 1, 1, context.RGBA, context.UNSIGNED_BYTE, pixel)
-      return (performance.now() - start) / count
-    }
-    // A graphics card that rests is slow at first. Another program can also make one measurement slow, and only near the limit does it matter.
-    if (!this.isCardAwake) draw(MEASURED_FRAMES)
-    this.isCardAwake = true
-    let time = draw(MEASURED_FRAMES)
-    if (time > GRAPHICS_MS && time < GRAPHICS_MS * NEAR) time = Math.min(time, draw(MEASURED_FRAMES))
-    this.ratio = before
-    if (ratio !== before) this.renderNow()
-    return time
   }
 
   /** Nothing moves, and the picture has its last quality. */
@@ -655,14 +600,6 @@ export class Engine {
 
   watchFrames(watcher: FrameWatcher | null) {
     this.watcher = watcher
-  }
-
-  keepLevel(level: number) {
-    this.watcher?.keepLevel(level)
-  }
-
-  reportFrameTime(milliseconds: number) {
-    this.watcher?.onTime(milliseconds)
   }
 
   /** The window has a new size. Only the camera changes. */

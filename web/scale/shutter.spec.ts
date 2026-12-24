@@ -200,7 +200,7 @@ test.describe('on a screen with two pixels for one', () => {
   test.use({ deviceScaleFactor: 2 })
   test('the last picture of a computer without a graphics card is there before the shutter starts', async ({ page }) => {
     await setFirstPaint(page, 1000)
-    // The page thinks that the processor draws, so it starts with the lowest quality on each computer.
+    // The page thinks that the processor draws. The switch of the tests is on, so the room starts with few pixels.
     await page.addInitScript(() => {
       const getParameter = Reflect.get(WebGL2RenderingContext.prototype, 'getParameter')
       WebGL2RenderingContext.prototype.getParameter = function (this: WebGL2RenderingContext, name) {

@@ -355,19 +355,6 @@ function createProbe(engine: Engine) {
       const { bookcase, cart } = engine.travels
       return { bookcase: bookcase.position, bookcaseLimit: bookcase.limit, cart: cart.position, cartLimit: cart.limit, row: engine.room.row }
     },
-    /** Frames that are so slow that the quality control goes to the lowest level for a computer with a graphics card. */
-    slowDown() {
-      // Each step down must make the frames faster. Otherwise the control takes the step back.
-      for (const [milliseconds, frames] of [[95, 96], [70, 120], [45, 120]] as const) for (let count = 0; count < frames; count++) engine.reportFrameTime(milliseconds)
-    },
-    /** Keeps a level of `quality.ts`, for a measurement. */
-    keepLevel(level: number) {
-      engine.keepLevel(level)
-    },
-    /** Frames as on a computer without a graphics card. */
-    crawl() {
-      for (let count = 0; count < 6; count++) engine.reportFrameTime(500)
-    },
     /** The pixels for one CSS pixel, and the size of the picture of the shadows. */
     get sharpness() {
       return { ratio: engine.renderer.getPixelRatio(), shadow: engine.objects.lamp.shadowSize }

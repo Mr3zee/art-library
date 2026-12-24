@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { expectReady, expectStill, findProblems, NIGHTLY, open, pointOf, rest, slowFrames, test } from './room.ts'
+import { expectReady, findProblems, NIGHTLY, open, pointOf, rest, slowFrames, test } from './room.ts'
 
 // The fast clock would hide the slow frames.
 test.use({ clock: 'real' })
@@ -55,27 +55,4 @@ test('the books of a tidy-up fly in more than one frame, also on a slow computer
   await rest(page)
   expect(await page.evaluate(() => (Reflect.get(window, 'flying') as { frames: number }).frames)).toBeGreaterThan(8)
   expect(await findProblems(page)).toEqual([])
-})
-
-test.describe('on a screen with two pixels for one', () => {
-  test.use({ deviceScaleFactor: 2 })
-  test('a computer without a graphics card moves with few pixels and rests with one for one', { tag: NIGHTLY }, async ({ page }) => {
-    await open(page)
-    const inMotion = await page.evaluate(async () => {
-      const { room } = window
-      room.crawl()
-      room.engine.travels.bookcase.stepBy(1)
-      const seen: number[] = []
-      while (room.isMoving) {
-        await new Promise((resolve) => requestAnimationFrame(resolve))
-        // All frames of such a computer are slow. After about 100 fast ones, the room would take it for a faster computer.
-        room.crawl()
-        seen.push(room.sharpness.ratio)
-      }
-      return Math.min(...seen)
-    })
-    expect(inMotion).toBe(0.5)
-    await expectStill(page)
-    expect((await page.evaluate(() => window.room.sharpness)).ratio).toBe(1)
-  })
 })

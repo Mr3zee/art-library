@@ -113,7 +113,6 @@ export class DusterObject implements Body {
   private next: (() => void) | null = null
   /** The depth of the duster in front of a shelf. */
   private depth = LAY_Z
-  private isLight = false
 
   constructor({ materials, room, motor }: BodyParts) {
     this.motor = motor
@@ -298,14 +297,6 @@ export class DusterObject implements Body {
   private travel() {
     this.x.configure(tokens['motion.travel'])
     this.y.configure(tokens['motion.travel'])
-  }
-
-  /** Gives the duster a head with fewer plumes. Its plumes are transparent and cover each other, so they cost up to a third of a frame. */
-  simplify() {
-    if (this.materials.isSlow || this.isLight) return
-    this.isLight = true
-    this.feathers.geometry.dispose()
-    this.feathers.geometry = buildFeathers(true)
   }
 
   /**

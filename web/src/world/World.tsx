@@ -428,7 +428,7 @@ export default function World() {
         <Stage
           engine={engine}
           room={room}
-          isSlow={webGl === 'processor'}
+          isSlow={webGl === 'tests'}
           maxPixelRatio={Math.min(MAX_PIXEL_RATIO, screen.ratio)}
           isShown={isShown}
           onEngine={setEngine}

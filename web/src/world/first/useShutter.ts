@@ -80,7 +80,7 @@ export function useShutter({ engine, hasScene, isShown, hasFonts, isSessionKnown
       frames = engine?.frames ?? -1
       if (still < STILL_FRAMES) request = requestAnimationFrame(look)
       else {
-        engine?.prepareToShow()
+        performance.mark('room still')
         setIsOpen(true)
       }
     }

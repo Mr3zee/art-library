@@ -1,6 +1,5 @@
 import { expect } from '@playwright/test'
-import { within } from '../scripts/limits.ts'
-import { BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, someBook, test, WINDOWS } from './room.ts'
+import { BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, slowFrames, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
 const MAX_DRAW_CALLS = 130
@@ -233,29 +232,26 @@ test('a book that goes two boards down moves the other books in one motion, and 
 
 test.describe('on a screen with two pixels for one', () => {
   test.use({ deviceScaleFactor: 2 })
-  test('the room at rest is sharp also on a slow computer, and it draws nothing', { tag: NIGHTLY }, async ({ page }) => {
+  test('a slow computer keeps all pixels and all shadows in a motion, and it draws nothing at rest', { tag: NIGHTLY }, async ({ page }) => {
     await open(page)
     const textures = await page.evaluate(() => window.room.stats.textures)
-    const full = await page.evaluate(() => window.room.sharpness)
-    expect(full).toEqual({ ratio: 2, shadow: 2048 })
-    await page.evaluate(() => {
-      const { engine } = window.room
-      const ratios: number[] = []
-      Object.assign(window, { ratios })
-      const draw = engine.picture.draw.bind(engine.picture)
-      engine.picture.draw = (...values: Parameters<typeof draw>) => {
-        draw(...values)
-        const ratio = engine.renderer.getPixelRatio()
-        if (ratios.at(-1) !== ratio) ratios.push(ratio)
+    await slowFrames(page, 120)
+    const seen = await page.evaluate(async () => {
+      const { room } = window
+      const seen: string[] = []
+      for (let step = 0; step < 6; step++) {
+        room.engine.travels.bookcase.stepBy(1)
+        while (room.isMoving) {
+          await new Promise(requestAnimationFrame)
+          const { ratio, shadow } = room.sharpness
+          seen.push(`${String(ratio)} ${String(shadow)} ${String(room.engine.picture.keepsShadows)}`)
+        }
       }
-      window.room.slowDown()
-      engine.travels.bookcase.stepBy(1)
+      return { frames: seen.length, kinds: [...new Set(seen)] }
     })
-    await page.waitForFunction(() => !window.room.isMoving && window.room.sharpness.ratio === 2 && (Reflect.get(window, 'ratios') as number[]).length > 1, null, { timeout: within(30_000, 40) })
+    expect(seen.frames).toBeGreaterThan(20)
+    expect(seen.kinds).toEqual(['2 2048 false'])
     await expectStill(page)
-    expect(await page.evaluate(() => window.room.sharpness)).toEqual(full)
-    // One change for the motion and one for the rest.
-    expect((await page.evaluate(() => Reflect.get(window, 'ratios') as number[])).slice(-2)).toEqual([1, 2])
     const frames = await page.evaluate(() => window.room.frames)
     await pass(page, 10_000)
     expect(await page.evaluate(() => window.room.frames)).toBe(frames)

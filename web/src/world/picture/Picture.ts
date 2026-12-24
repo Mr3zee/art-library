@@ -188,6 +188,10 @@ export class Picture {
     state.bindFramebuffer(gl.DRAW_FRAMEBUFFER, null)
   }
 
+  get hasSmoothEdges(): boolean {
+    return this.samples > 0
+  }
+
   /** A part of the picture as bytes, or all of it, for the tests. The first row is the lowest one. */
   read(x = 0, y = 0, width = this.size.x, height = this.size.y): Uint8Array {
     const { gl, renderer: { state } } = this

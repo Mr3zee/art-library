@@ -14,7 +14,7 @@ const noEvents = () => ({ enabled: false, priority: 0 })
 
 interface EngineOwnerProps {
   room: Room
-  /** The computer has no graphics card. */
+  /** The computer of the tests has no graphics card. */
   isSlow: boolean
   onEngine: (engine: Engine | null) => void
   onLost: (isLost: boolean) => void
@@ -22,7 +22,7 @@ interface EngineOwnerProps {
 
 interface StageProps extends EngineOwnerProps {
   engine: Engine | null
-  /** The pixels for one CSS pixel at rest. A motion on a slow computer has fewer. */
+  /** The pixels for one CSS pixel. */
   maxPixelRatio: number
   /** The first frames can be incomplete, so the canvas isn't visible at once. */
   isShown: boolean
