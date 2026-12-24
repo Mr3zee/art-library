@@ -794,18 +794,24 @@ export class Engine {
     return this.absence.value > 0
   }
 
+  private get scene(): Scene | null {
+    const { parent } = this.root
+    return parent instanceof Scene ? (parent as Scene) : null
+  }
+
   /** Draws a frame now. A canvas with a new size is empty until then. */
   renderNow() {
-    if (this.isPreparing || !(this.root.parent instanceof Scene)) return
+    const { scene } = this
+    if (this.isPreparing || !scene) return
     if (this.ratio > 0) this.applyRatio()
     this.pulled.showText(this.renderer.getPixelRatio())
-    this.picture.draw(this.root.parent, this.rig.camera, true)
+    this.picture.draw(scene, this.rig.camera, true)
   }
 
   /** Draws what `tick` changed. */
   draw() {
-    if (this.isPreparing || !(this.root.parent instanceof Scene)) return
-    this.picture.draw(this.root.parent, this.rig.camera)
+    const { scene } = this
+    if (!this.isPreparing && scene) this.picture.draw(scene, this.rig.camera)
   }
 
   /** Draws the texts for the pixel density of the screen. */

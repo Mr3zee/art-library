@@ -70,6 +70,7 @@ class Values {
   }
 }
 
+const isInstanced = (mesh: Mesh): mesh is InstancedMesh => mesh instanceof InstancedMesh
 const isNumbers = (value: unknown): value is ArrayLike<number> => Array.isArray(value) || ArrayBuffer.isView(value)
 
 /** Adds all numbers of a value of a shader. */
@@ -222,7 +223,7 @@ export class SceneWatch {
       const box = new Box3()
       const added: Known = { frame: this.frame, geometry, shape, material, look, order, casts, receives, matrix: matrixWorld.clone(), box, instances: null }
       this.known.set(mesh, added)
-      if (mesh instanceof InstancedMesh) this.measureInstances(mesh, added)
+      if (isInstanced(mesh)) this.measureInstances(mesh, added)
       else this.measure(mesh, box, true)
       this.change(box, casts)
       return
@@ -231,7 +232,7 @@ export class SceneWatch {
     const hasNewLook = known.look !== look || known.material !== material
     const hasNewForm = known.geometry !== geometry || known.shape !== shape || known.order !== order || known.casts !== casts || known.receives !== receives || !known.matrix.equals(matrixWorld) || (hasNewLook && reachOf(material)?.isForm === true)
     if (!hasNewLook && !hasNewForm) {
-      if (mesh instanceof InstancedMesh) this.compareInstances(mesh, known)
+      if (isInstanced(mesh)) this.compareInstances(mesh, known)
       return
     }
     const isCaster = hasNewForm && (casts || known.casts)
@@ -239,7 +240,7 @@ export class SceneWatch {
     const hasNewShape = known.geometry !== geometry || known.shape !== shape
     Object.assign(known, { geometry, shape, material, look, order, casts, receives })
     known.matrix.copy(matrixWorld)
-    if (mesh instanceof InstancedMesh) this.measureInstances(mesh, known)
+    if (isInstanced(mesh)) this.measureInstances(mesh, known)
     else if (hasNewForm) this.measure(mesh, known.box, hasNewShape)
     this.change(known.box, isCaster)
   }
