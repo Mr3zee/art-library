@@ -290,6 +290,12 @@ export class CabinetDoors implements Body {
     this.group.add(...this.wood, ...this.brass)
   }
 
+  /** Another library comes while nobody sees the room. Its doors are closed from the start. */
+  forget() {
+    this.cabinets.clear()
+    this.hasPlan = false
+  }
+
   /** @param ends the first free board of each bay @param rows the number of the boards of the highest bay */
   arrange(ends: readonly number[], rows: number) {
     const wanted = new Map<string, Omit<Cabinet, 'open' | 'isLeaving'>>()

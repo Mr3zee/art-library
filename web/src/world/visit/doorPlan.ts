@@ -6,7 +6,7 @@ import type { Framing } from '../framing.ts'
 export const DOOR = {
   /** The window shows this height of the door, whatever its size is. So the door has the same distance to the camera in each window. */
   height: 440,
-  thickness: 30,
+  thickness: 22,
   /** The panels repeat from the left edge. The first upright is wider, because it has the bolt and the handle. */
   first: 48,
   stile: 34,
@@ -72,5 +72,3 @@ export function planDoor(framing: Framing): DoorPlan {
   }
 }
 
-/** The width of the edge of the door in the room, in CSS pixels, with the side of the door that the reader sees. */
-export const EDGE_COVER_PX = EDGE_PX + 10

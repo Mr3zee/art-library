@@ -96,6 +96,18 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
     }
   }, [place, goal.kind, isSettled, isAtRest, hasAnswer, isLeaving, phase, progress, friendView, model, shown.number])
 
+  // An open room asks for a newer version when the reader comes back to the window.
+  useEffect(() => {
+    if (!isFriendRoom) return
+    const refresh = () => {
+      model.refresh()
+    }
+    window.addEventListener('focus', refresh)
+    return () => {
+      window.removeEventListener('focus', refresh)
+    }
+  }, [isFriendRoom, model])
+
   // The books of the friend go back before the passage closes.
   useEffect(() => {
     if (!isFriendRoom || isGoingOn) return

@@ -16,7 +16,7 @@ const ROWS = [
   { bottom: -HALF + 36, top: -34 },
   { bottom: 34, top: HALF - 78 },
 ] as const
-const SUNK = -13
+const SUNK = -12
 const MOLD = 7
 /** The slope from the edge of a panel to its raised field. */
 const SLOPE = 17
@@ -29,7 +29,7 @@ const STRAP = { width: 20, z: 14, depth: 3.2, bottom: HALF - 82 }
 /** The places of the wheels along the door. */
 export const HANGERS = Array.from({ length: Math.ceil(DOOR.modules / 2) }, (_, index) => (index === 0 ? DOOR.first / 2 : DOOR.first - DOOR.stile / 2 + index * 2 * DOOR.module))
 
-export const HANDLE = { x: 12, bottom: -178, height: 92, z: 19, radius: 4.2 } as const
+export const HANDLE = { x: 9, bottom: -178, height: 92, z: 19, radius: 4.2 } as const
 /** The middle of the bolt, and how far it goes out of the door. */
 export const BOLT = { x: 5, y: 100, length: 58, travel: 24, z: 8.4, radius: 4 } as const
 
@@ -38,6 +38,8 @@ export function buildDoorWood(): BufferGeometry {
   const wood = new SolidBuilder()
   const { first, stile, module, modules, thickness } = DOOR
   const depth = thickness
+  // The back of the panels closes the joints.
+  wood.block({ x: 4, y: BOTTOM + 4, z: -depth + 0.6, width: first + modules * module - 8, height: TOP - BOTTOM - 8, depth: 4, bevel: 0.4, grain: 'y', seed: 1200, tint: 0.6 })
   wood.block({ x: 0, y: BOTTOM, z: -depth, width: first, height: TOP - BOTTOM, depth, bevel: 2.2, grain: 'y', seed: 1201 })
   for (let index = 0; index < modules; index++) {
     const left = first + index * module

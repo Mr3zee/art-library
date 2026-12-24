@@ -27,7 +27,6 @@
 }
 
 .door-of {
-  color: var(--color-ink-faded);
   font-size: calc(var(--u) * 8);
 }
 
@@ -68,12 +67,13 @@
   color: var(--color-ink-pencil);
   font-family: var(--font-handwriting);
   font-size: calc(var(--u) * 10);
-  opacity: 0;
-  transition: opacity var(--motion-write);
+  animation: door-pencil var(--motion-write) ease-out;
 }
 
-.door-pencil[data-shown='true'] {
-  opacity: 1;
+@keyframes door-pencil {
+  from {
+    opacity: 0;
+  }
 }
 
 .door-note {

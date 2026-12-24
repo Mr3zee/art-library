@@ -80,7 +80,7 @@ export class NameCard implements RoomExtra {
     }
     const { status } = this
     write(this.name, 3.2, status ? 12.4 : 15.6, 14)
-    write(this.address, status ? 16 : 20.2, status ? 9.6 : 12.6, 8.8)
+    write(this.address, status ? 15.4 : 19, status ? 11 : 14, status ? 9 : 10.6)
     if (status) {
       context.fillStyle = tokens['color.ink.pencil']
       write(status, 26, 8, 7.4, fontOf(tokens['font.handwriting']))

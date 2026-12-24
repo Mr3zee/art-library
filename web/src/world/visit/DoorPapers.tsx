@@ -51,7 +51,7 @@ export function DoorPapers({ engine, door, visit, framing }: { engine: Engine | 
         <p className="door-of">Library of</p>
         <p className="door-name" dir="auto" data-long={host.name.length > 22}>{host.name}</p>
         <p className="door-address" data-long={letters > 200 ? 3 : letters > 90 ? 2 : letters > 32 ? 1 : 0}>{host.address}</p>
-        <p className="door-pencil" data-shown={isLong && !isRefused && phase === 'WAITING'}>Waiting for an answer</p>
+        {isLong && !isRefused && phase === 'WAITING' && <p className="door-pencil">Waiting for an answer</p>}
       </DoorSheet>
       {reason && (
         <DoorSheet engine={engine} door={door} paper="note" size={NOTE} unit={cardUnit} className="door-note" isInert={!isRefused} role="group" label="Note on the door">
@@ -104,6 +104,8 @@ function DoorSheet({ engine, door, paper, size, unit, className, isInert, role, 
       door?.listen(paper, ({ x, y, scale, angle }) => {
         const { current } = element
         if (!current) return
+        // Outside of the window, the words of the card are gone for a screen reader. The note keeps the focus on its way.
+        current.style.visibility = paper === 'card' && x - width / 2 > window.innerWidth ? 'hidden' : 'visible'
         current.style.transform = `translate(${(x - width / 2).toFixed(2)}px, ${(y - height / 2).toFixed(2)}px) rotate(${angle.toFixed(5)}rad) scale(${(scale / unit).toFixed(5)})`
       }),
     [door, paper, unit, width, height],

@@ -9,13 +9,15 @@ import type { Hotspot } from '../objects/RoomObject.ts'
 import { SolidBuilder } from '../objects/SolidBuilder.ts'
 import { Spring } from '../springs.ts'
 import { BOLT, buildBolt, buildDoorBrass, buildDoorWood, buildHolder, buildRail, buildWheel, HANDLE, HANGERS, WHEEL, WHEEL_Y } from './doorParts.ts'
-import { CARD, DOOR, EDGE_COVER_PX, NOTE, type DoorPlan } from './doorPlan.ts'
+import { CARD, DOOR, NOTE, type DoorPlan } from './doorPlan.ts'
 import type { PassageGoal, PassagePlace } from './passage.ts'
 
 /** The place of the door on its way: 0 covers the window, 1 leaves only the edge, and 1.1 is out of the window. */
 const EDGE = 1
 const AWAY = 1.1
 const STILL = 0.0004
+/** The hand wants to go a little further than the stops at both ends, so the heavy door arrives there with a knock and doesn't creep. */
+const OVER = 0.05
 /** The card lies in the holder at this depth, in its own millimeters. */
 const CARD_Z = 2.3
 /** The note comes from the reader to the wood. */
@@ -208,14 +210,19 @@ export class SlidingDoor implements RoomExtra {
     const isLocked = !isShut && way.value === 0 && (shot.value > 0 || pinned.value > 0)
     if (!isShut) this.wantsBolt = false
     const before = hand.isAtRest && way.isAtRest
-    if (!isLocked) hand.aim(Math.max(0, this.target - (this.pulled ?? 0)))
+    const target = Math.max(0, this.target - (this.pulled ?? 0))
+    const stop = this.pulled !== null || way.value === target ? null : target === 0 ? 0 : goal.kind === 'open' ? EDGE : null
+    if (!isLocked) hand.aim(stop === null ? target : target + Math.sign(target - way.value) * OVER)
     if (before && hand.value !== hand.target) playSound('door')
     // The rail comes when the door wants to cover the window. It leaves after the door.
     guide.aim(isShut || way.value < EDGE - STILL ? 0 : 1)
     const wasShut = way.isAtRest && way.value === 0
     let isMoving = hand.step(seconds)
     way.aim(hand.value)
+    const side = Math.sign(way.value - (stop ?? 0))
     isMoving = way.step(seconds) || isMoving
+    // The wheels are at the stop of the rail.
+    if (stop !== null && Math.sign(way.value - stop) !== side) for (const each of [hand, way]) each.jump(stop)
     if (!hand.isAtRest) isMoving = true
     const isStill = hand.isAtRest && way.value === hand.value && way.velocity === 0
     if (isStill && way.value === 0 && !wasShut) playSound('thud', { weight: 0.9 })
@@ -291,7 +298,7 @@ export class SlidingDoor implements RoomExtra {
   get handle(): Hotspot | null {
     const { plan, group, leaf } = this
     if (!plan || !group.visible) return null
-    const wide = Math.max(TOUCH_PX, EDGE_COVER_PX) / plan.unit
+    const wide = TOUCH_PX / plan.unit
     const left = group.position.x + leaf.position.x
     const bottom = group.position.y + HANDLE.bottom
     return { order: 21, box: new Box3(new Vector3(left - 2, bottom - 6, group.position.z), new Vector3(left + wide, bottom + HANDLE.height + 6, group.position.z + HANDLE.z)) }

@@ -114,6 +114,7 @@ export class Engine {
   /** The floor of the room ends at the desk. Without it, the floor would lie in front of the lower part of the desk. */
   private readonly floorEnd = new Plane(new Vector3(0, 0, -1), FAR)
   private deskPlan: DeskPlan | null = null
+  private framing: Framing | null = null
   private deskView: DeskView = 'library'
   private readonly focusLine: Mesh
   private readonly veil: Mesh
@@ -445,9 +446,10 @@ export class Engine {
 
   /** The window has a new size. Only the camera changes. */
   frame(framing: Framing) {
+    this.framing = framing
     this.deskPlan = planDesk(framing, tokens)
     this.objects.desk.setPlan(this.deskPlan)
-    this.rig.frame(framing)
+    this.rig.frame(this.guest.isFriend ? besideEdge(framing) : framing)
     this.look(this.deskView, true)
   }
 
@@ -587,11 +589,13 @@ export class Engine {
     this.waitingId = null
     this.focusedItem = null
     this.field.forget()
+    this.objects.doors.forget()
     for (const travel of Object.values(travels)) travel.jumpTo(0)
     this.atlas.forget()
     this.covers.drop(endedCovers)
     this.materials.paintWalls(isFriend)
     this.setPrivateThings(!isFriend)
+    if (this.framing) this.frame(this.framing)
     if (isFriend) this.rig.goTo(0)
     this.changeShadows()
   }
@@ -965,6 +969,13 @@ export class Engine {
 const VEIL_Z = 96
 /** The tools and the signs of the own room. A friend's room has none of them. */
 const PRIVATE_THINGS = ['deskBell', 'duster', 'spareLabel', 'crate', 'note'] as const
+/** The way home covers the right side of the window during a visit, in CSS pixels. So the last place of the camera is further to the right. */
+const EDGE_PX = 21
+const besideEdge = (framing: Framing): Framing => ({
+  ...framing,
+  stops: framing.stops.map((stop, index, { length }) => (index === length - 1 ? stop + EDGE_PX / framing.scale : stop)),
+})
+
 /** A card so near to a book, in CSS pixels, leaves no space for its head. */
 const NEAR_CARD = 12
 /** Half of the width of a book in a drawer. */
