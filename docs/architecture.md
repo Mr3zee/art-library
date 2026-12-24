@@ -1416,8 +1416,9 @@ The stand-in for this computer runs in Chromium on a fast one:
 To measure all motions, run this on a quiet computer:
 
 ```sh
-tools/heavy-run.sh --measure -- node web/scale/frames.ts --slow 4
-tools/heavy-run.sh --measure -- node web/scale/frames.ts --graphics 10
+cd web
+pnpm frames --slow 4
+pnpm frames --graphics 10
 ```
 
 `web/scale/budgets.spec.ts` checks the budgets. The counts are the same on each computer, and the merge check has them:

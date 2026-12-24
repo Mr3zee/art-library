@@ -1,7 +1,6 @@
-import { chromium } from '@playwright/test'
-import { SOFTWARE_ARGS, SOFTWARE_DENSITY } from '../scripts/browserArgs.ts'
+import { SOFTWARE_DENSITY } from '../scripts/browserArgs.ts'
 import type {} from './room.ts'
-import { prepare } from './silent.ts'
+import { launch, prepare } from './silent.ts'
 
 const FRAMES = 12
 const MAX_WAIT_MS = 120_000
@@ -13,7 +12,7 @@ const MAX_WAIT_MS = 120_000
  * @returns the median in milliseconds
  */
 async function measureFrame(url: string): Promise<number> {
-  const browser = await chromium.launch({ args: SOFTWARE_ARGS })
+  const browser = await launch('chromium', { software: true })
   try {
     const page = await browser.newPage({ viewport: { width: 1150, height: 650 }, deviceScaleFactor: SOFTWARE_DENSITY })
     page.setDefaultTimeout(MAX_WAIT_MS)

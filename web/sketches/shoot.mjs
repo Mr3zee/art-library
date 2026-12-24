@@ -1,12 +1,10 @@
 /* global process, window, console */
 // Draws the sketches without a window: SKETCH_PORT=5430 node sketches/shoot.mjs OUT_DIR [scene…]
 import { writeFileSync } from 'node:fs'
-import { chromium } from '@playwright/test'
-import { CARD_ARGS } from '../scripts/browserArgs.ts'
-import { prepare } from '../scale/silent.ts'
+import { launch, prepare } from '../scale/silent.ts'
 
 const [out = '.', ...names] = process.argv.slice(2)
-const browser = await chromium.launch({ headless: true, channel: 'chromium', args: CARD_ARGS })
+const browser = await launch('chromium')
 const context = await prepare(await browser.newContext({ viewport: { width: 1600, height: 900 }, deviceScaleFactor: 1 }))
 for (const name of names) {
   const page = await context.newPage()

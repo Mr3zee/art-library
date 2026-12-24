@@ -145,6 +145,7 @@ To change a decision, add a new row that names the row it replaces. Don't edit t
 | P-134 | 2026-12-24 | The furniture of each room has the style of an epoch: the 1960s and 1970s for films, the 2000s for video games. | Stakeholder, comments on the first sketches for films and games, 2026-12-24 |
 | P-135 | 2026-12-24 | Friends see the hours played of a game, the episodes seen of a series, and the stores of a game, under the existing switches. | Stakeholder, comments on the first sketches for films and games, 2026-12-24 |
 | P-136 | 2026-12-24 | The library never writes to an outside service. Original covers are wanted for films and above all for games, and original spines too. Imports and pictures can come through the user's own account at a service, not through one central place, if that helps with the rights. To explore: imports from IMDb, Kinopoisk, PlayStation, Xbox, and Nintendo. | Stakeholder, comments on the first sketches for films and games, 2026-12-24 |
+| P-137 | 2026-12-24 | The product shows the original logos of the platforms on the spines and cases of video games. Sketches can show stylized stand-ins of the own invention. The research on outside services reports what the published guidelines of each platform say, and which platform needs more than that. | Stakeholder: "for sketches can be stylised in a non copyrightable way, but for real assets - original logos. It is a fair use under their terms" |
 
 ## Technical decisions
 

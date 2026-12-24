@@ -1,16 +1,16 @@
 import { loadavg } from 'node:os'
 import { parseArgs } from 'node:util'
-import { chromium, firefox, webkit, type Page } from '@playwright/test'
+import type { Page } from '@playwright/test'
 import { MOTIONS } from './motions.ts'
 import { countCommits, installRecorder, percentile, record, slowGraphics } from './recorder.ts'
 import { rest } from './room.ts'
-import { prepare } from './silent.ts'
-import { CARD_ARGS, SOFTWARE_ARGS } from '../scripts/browserArgs.ts'
+import { launch, prepare } from './silent.ts'
+import { ENGINES } from '../scripts/browserArgs.ts'
 import { serveRoom } from '../scripts/serveRoom.ts'
 
-const HELP = `Measures the frames of each motion in a real browser and prints a table.
+const HELP = `Measures the frames of each motion in a real browser and prints a table. It opens no window.
 
-Usage: node scale/frames.ts [options]
+Usage: pnpm frames [options]
 
   --url URL        A server of the built app. Without it, the script builds and serves this worktree.
   --browser NAME   chromium, firefox, or webkit. The default is chromium.
@@ -21,26 +21,27 @@ Usage: node scale/frames.ts [options]
   --density N      The pixels for one CSS pixel. The default is 2.
   --books N        The default is 2000.
   --level N        Keeps one level of the quality.
-  --headed         Opens a window.
   --only TEXT      Only the motions whose names have this text. The motions before them run too, but the table doesn't show them.
   --json           Prints all frames.
 
-Run it with: tools/heavy-run.sh --measure -- node scale/frames.ts`
+pnpm frames waits for the other heavy runs, and it refuses when the load of the machine is high.
+Without a window, Chromium and WebKit draw at most 60 frames in a second, and Firefox as many as the screen has.`
 
 const { values } = parseArgs({
   options: {
     url: { type: 'string' }, browser: { type: 'string', default: 'chromium' }, software: { type: 'boolean', default: false }, slow: { type: 'string', default: '1' }, graphics: { type: 'string', default: '1' }, size: { type: 'string', default: '1440x900' },
-    density: { type: 'string', default: '2' }, books: { type: 'string', default: '2000' }, level: { type: 'string' }, headed: { type: 'boolean', default: false }, only: { type: 'string', default: '' }, json: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
+    density: { type: 'string', default: '2' }, books: { type: 'string', default: '2000' }, level: { type: 'string' }, only: { type: 'string', default: '' }, json: { type: 'boolean', default: false }, help: { type: 'boolean', default: false },
   },
 })
 
 async function main() {
-  const { software: isSoftware, browser: name } = values
+  const { software: isSoftware } = values
+  const name = ENGINES.find((each) => each === values.browser)
+  if (!name) throw new Error(`--browser is one of ${ENGINES.join(', ')}.`)
   const slow = Number(values.slow)
   const [width = 1440, height = 900] = values.size.split('x').map(Number)
   const server = values.url === undefined ? await serveRoom() : { url: values.url, stop: () => undefined }
-  const headless = !values.headed
-  const browser = name === 'firefox' ? await firefox.launch({ headless }) : name === 'webkit' ? await webkit.launch({ headless }) : await chromium.launch({ headless, args: isSoftware ? SOFTWARE_ARGS : CARD_ARGS, ...(isSoftware ? {} : { channel: 'chromium' }) })
+  const browser = await launch(name, { software: isSoftware })
   try {
     const context = await browser.newContext({ viewport: { width, height }, deviceScaleFactor: Number(values.density) })
     await prepare(context)

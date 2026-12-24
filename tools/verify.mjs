@@ -25,6 +25,7 @@ if (!/^al-[a-z0-9-]+$/.test(name)) {
 const PARTS = [
   { id: 'package', stage: 0, tier: 'merge', what: 'The Kotlin package for the web app, and the npm packages', commands: [['tools/setup-worktree.sh']] },
   { id: 'ids', stage: 1, tier: 'merge', what: 'The IDs in the docs', commands: [['node', 'tools/check-ids.mjs']] },
+  { id: 'site', stage: 1, tier: 'merge', what: 'The documentation website: build, links, commands, settings, objects, colors', cwd: join(root, 'site'), commands: [['pnpm', 'install', '--frozen-lockfile'], ['pnpm', 'test']] },
   { id: 'gradle', stage: 1, tier: 'merge', what: 'Kotlin: build and all tests except the slow and the timed ones', commands: [['./gradlew', 'build', '-x', 'timingTest', '--continue', '--console=plain']] },
   { id: 'web', stage: 1, tier: 'merge', what: 'Web: lint, types, unit tests, build', cwd: web, commands: [['pnpm', 'lint'], ['pnpm', 'typecheck'], ['pnpm', 'test'], ['pnpm', 'build']] },
   { id: 'room', stage: 1, tier: 'merge-only', what: 'Room: all tests in Firefox, the ones that depend on the engine also in WebKit and Chromium, with the fast clock', cwd: web, commands: [['pnpm', 'test:merge']] },
@@ -97,7 +98,7 @@ if (unknown.length > 0 || only?.length === 0) {
 }
 
 const chosen = PARTS.filter((part) => (only ? only.includes(part.id) : part.tier === 'merge' || part.tier === (isNightly ? 'nightly' : 'merge-only')))
-const needsDocker = chosen.some(({ id }) => !['ids', 'web', 'package', 'room', 'room-full', 'stress'].includes(id))
+const needsDocker = chosen.some(({ id }) => !['ids', 'site', 'web', 'package', 'room', 'room-full', 'stress'].includes(id))
 if (needsDocker && spawnSync('tools/docker-space.sh', ['--check'], { cwd: root, stdio: 'inherit' }).status !== 0) process.exit(1)
 
 const git = (...args) => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).stdout.trim()
