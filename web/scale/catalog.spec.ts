@@ -228,7 +228,7 @@ test('a book by hand has its own cover, and the card explains a wrong file', asy
   await card(page).getByRole('button', { name: 'Ideas' }).click()
   await expect(item(page, 'The Winter Garden')).toContainText('Anna Berg')
   await rest(page)
-  await expect.poll(() => page.evaluate(() => window.room.books.find(({ title }) => title === 'The Winter Garden')?.hasCover)).toBe(true)
+  await expect.poll(() => page.evaluate(() => window.room.books.find(({ title }) => title === 'The Winter Garden')?.hasPicture)).toBe(true)
 })
 
 test('the card shows where the library has the book', async ({ page }) => {

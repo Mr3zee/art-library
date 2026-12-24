@@ -36,7 +36,12 @@ export interface BookProbe extends ScreenBox {
   thickness: number
   height: number
   hasText: boolean
+  /** The sides show a cover: the picture or a drawn title. */
   hasCover: boolean
+  /** The sides show the picture. */
+  hasPicture: boolean
+  /** The picture is in the memory of the covers, whether the book shows it or not. */
+  isPictureReady: boolean
   hasRibbon: boolean
   isAway: boolean
   /** A book under the pointer or with the focus is a little out of its row. */

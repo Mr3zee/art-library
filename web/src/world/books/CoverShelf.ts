@@ -28,7 +28,8 @@ const MIN_IMAGE_PX = 20
 /**
  * The covers of the books near the view. The small images are in one texture for the sides of the books on the boards, and
  * they stay in the memory for the book that the reader pulls out. So a cover is there from the first frame, and the
- * medium image replaces it. The covers that nobody saw for the longest time make space for new ones.
+ * medium image replaces it. The covers that nobody saw for the longest time make space for new ones. The book field
+ * chooses what a book shows: a late picture changes no book that the reader saw.
  */
 export class CoverShelf {
   private readonly entries = new Map<string, Entry>()
@@ -75,23 +76,36 @@ export class CoverShelf {
     this.clock++
   }
 
-  /** The cover of a book near the view. The first call starts to load it. */
-  request(book: BookView): Entry | null {
+  /** A book is near the view. The first call starts to load its cover. */
+  request(book: BookView) {
     const url = book.smallCoverUrl
     if (url && !this.entries.has(url)) {
       const entry = this.create(url, null)
       if (entry) this.queue.add(entry)
       this.load()
     }
-    const known = this.find(book)
-    if (known) known.usedAt = this.clock
-    return known ?? null
+    for (const key of [url, titleKey(book)]) {
+      const known = key ? this.entries.get(key) : undefined
+      if (known) known.usedAt = this.clock
+    }
   }
 
-  /** The picture of the edition, or the drawn title until the picture is there. */
-  private find(book: BookView): Entry | undefined {
-    const picture = book.smallCoverUrl ? this.entries.get(book.smallCoverUrl) : undefined
-    return picture?.state === 'ready' ? picture : (this.entries.get(titleKey(book)) ?? picture)
+  /** The cell that is in the texture, or `null`. */
+  cell(key: string): CoverCell | null {
+    const entry = this.entries.get(key)
+    return entry?.state === 'ready' ? entry : null
+  }
+
+  /** The best cover in the texture for a side of the book: the picture, the drawn title, or `null` for the plain cloth. */
+  coverOf(book: BookView): string | null {
+    const url = book.smallCoverUrl
+    return url && this.cell(url) ? url : this.titleOf(book)
+  }
+
+  /** The drawn title of the book in the texture, or `null`. */
+  titleOf(book: BookView): string | null {
+    const key = titleKey(book)
+    return this.cell(key) ? key : null
   }
 
   /**
@@ -99,15 +113,24 @@ export class CoverShelf {
    * a plain cover, because the reader sees only their spines.
    */
   drawTitle(book: BookView) {
-    if (this.isReady(book)) return
+    if (this.coverOf(book) !== null) return
     const entry = this.create(titleKey(book), book)
     if (entry) this.paintEntry(entry, true)
   }
 
-  /** The picture of the book can still come. */
+  /** The image of the picture didn't arrive yet. */
   isLoading(book: BookView): boolean {
-    const state = book.smallCoverUrl ? this.entries.get(book.smallCoverUrl)?.state : undefined
-    return state === 'waiting' || state === 'loading'
+    const entry = book.smallCoverUrl ? this.entries.get(book.smallCoverUrl) : undefined
+    return !!entry && !entry.image && (entry.state === 'waiting' || entry.state === 'loading')
+  }
+
+  /** Draws the picture of this book now, when its image arrived and it isn't in the texture yet. */
+  paintNow(book: BookView) {
+    const entry = book.smallCoverUrl ? this.entries.get(book.smallCoverUrl) : undefined
+    const at = entry ? this.painted.indexOf(entry) : -1
+    if (!entry || at < 0) return
+    this.painted.splice(at, 1)
+    this.paintEntry(entry, true)
   }
 
   private create(url: string, title: BookView | null): Entry | null {
@@ -129,10 +152,6 @@ export class CoverShelf {
     }
     this.entries.set(url, entry)
     return entry
-  }
-
-  isReady(book: BookView): boolean {
-    return this.find(book)?.state === 'ready'
   }
 
   /** Starts to load the medium image of the book in the hand. `null` is the empty hand. */

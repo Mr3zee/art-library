@@ -1146,6 +1146,9 @@ Frames:
 - The texts of the spines are in one texture. A book gets its text when the shelves come near to a stop.
 - A book on a board uses the small image of its cover, and the book in the hand uses the medium one. The scene doesn't load
   the large one.
+- A cover picture that arrives late changes no book on its shelf (P-119). Behind the shutter, each picture goes onto its
+  book. Later, a book that the reader saw without its picture gets it when the reader takes it, or when the room opens
+  again. The pictures go into their texture while the room is at rest, without a new frame.
 - `quality.ts` has six levels of the quality:
 
   | Level | Density in a motion | Shadow picture | Shadows of a motion | Light around the furniture, while the lamp changes | For |
