@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { item, labelOf, NIGHTLY, open, openBook, press, rest, slip, test } from './room.ts'
+import { readSheet, turnLampOff } from './contrast.ts'
 import { findInkOnOtherPapers, LEAST_SIZE, readSizes } from './words.ts'
 
 const LONG_TEXT = 'A long text has many lines, and the paper shows the first ones. '.repeat(12)
@@ -129,5 +130,73 @@ test('the words "Not finished" and the rating have a place on one line, also on 
     await page.keyboard.press('Escape')
     await expect(book).toHaveCount(0)
     await rest(page)
+  }
+})
+
+/** The middle of a 3D paper on the window, without its edge. */
+const middleOf = (page: Page, name: 'note' | 'sign') =>
+  page.evaluate((name) => {
+    const { objects, rig } = window.room.engine
+    const { group } = objects[name]
+    const box = name === 'note' ? objects.note.hotspot.box : (() => {
+      const at = group.position
+      const [x, y] = [55 * group.scale.x, 9 * group.scale.x]
+      return { min: { x: at.x - x, y: at.y - y, z: at.z }, max: { x: at.x + x, y: at.y + y, z: at.z } }
+    })()
+    const on = (x: number, y: number, z: number) => {
+      const point = group.position.clone().set(x, y, z).project(rig.camera)
+      return { x: ((point.x + 1) / 2) * innerWidth, y: ((1 - point.y) / 2) * innerHeight }
+    }
+    const [from, to] = [on(box.min.x, box.max.y, box.min.z), on(box.max.x, box.min.y, box.min.z)]
+    const [width, height] = [to.x - from.x, to.y - from.y]
+    return { x: from.x + width * 0.06, y: from.y + height * 0.2, width: width * 0.88, height: height * 0.7, isInside: from.y > 0 && from.x > 0 }
+  }, name)
+
+test.describe('the messages of the room', () => {
+  test.use({ deviceScaleFactor: 2 })
+
+  const expectReadable = async (page: Page, name: 'note' | 'sign', light: string) => {
+    await rest(page)
+    const { isInside, ...clip } = await middleOf(page, name)
+    expect(isInside, light).toBe(true)
+    if (name === 'note') expect(await page.evaluate(() => window.room.coversOf('note')), light).toEqual([])
+    const { contrast } = await readSheet(page, clip)
+    if (process.env['CONTRAST_LOG']) console.log(`${name}, ${light}: ${contrast.toFixed(1)}`)
+    expect(contrast, `the ${name}, ${light}`).toBeGreaterThan(4.5)
+  }
+
+  test('a note on the wall and the refusal of the cart are readable with the lamp on and off', { tag: NIGHTLY }, async ({ page }) => {
+    await open(page, 0)
+    for (const light of ['with the lamp', 'without the lamp']) {
+      if (light === 'without the lamp') await turnLampOff(page)
+      await page.evaluate(() => {
+        const { note, sign } = window.room.engine.objects
+        note.show('The library doesn\'t answer. Try again later.')
+        sign.refuse(true)
+      })
+      await expectReadable(page, 'note', light)
+      await expectReadable(page, 'sign', light)
+      await page.evaluate(() => {
+        const { note, sign } = window.room.engine.objects
+        note.show(null)
+        sign.refuse(false)
+      })
+      await rest(page)
+    }
+  })
+
+  for (const [name, answer] of [
+    ['no network', null],
+    ['a gateway without its server', { status: 502, contentType: 'text/html', body: '<h1>502 Bad Gateway</h1>' }],
+    ['an error of the server', { status: 500, body: '' }],
+  ] as const) {
+    test(`after a failed load, the note is readable and has no technical words: ${name}`, { tag: NIGHTLY }, async ({ page }) => {
+      await page.route('**/api/**', (route) => (answer ? route.fulfill(answer) : route.abort()))
+      await page.goto('/?http=1')
+      const live = page.locator('[aria-live]').first()
+      await expect(live).toHaveText(/Pull the lamp cord to try again/)
+      expect(await live.textContent()).not.toMatch(/\d|HTTP|status|server|gateway/i)
+      await expectReadable(page, 'note', name)
+    })
   }
 })

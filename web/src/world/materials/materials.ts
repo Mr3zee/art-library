@@ -89,6 +89,13 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, isOnDesk, ...(shelf ? { shelf } : {}) },
     )
 
+  /** A paper that tells the reader something. It keeps enough light to read in each light of the room. */
+  const message = () =>
+    createSolidMaterial(
+      { color: tokens['color.paper.base'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal, side: DoubleSide },
+      { detail: surfaces.paper.detail, tile: surfaces.paper.tile, hasPictures: true, night },
+    )
+
   const all = {
     wood: wood(),
     shelfWood: { bookcase: wood(shelves.bookcase), cart: wood(shelves.cart) },
@@ -105,7 +112,9 @@ export function createMaterials(renderer: WebGLRenderer, tokens: Tokens, isSlow:
     counter: paper(),
     cartCounter: paper(),
     sign: paper(),
-    note: paper(),
+    /** The back of the sign. It has the picture of `sign`. */
+    refusal: message(),
+    note: message(),
     indexCard: createSolidMaterial(
       { color: tokens['color.paper.light'], roughness: tokens['material.paper.roughness'], normalMap: surfaces.paper.normal },
       { detail: surfaces.paper.detail, tile: surfaces.paper.tile, night },

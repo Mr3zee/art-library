@@ -365,8 +365,8 @@ export class Engine {
     const picture = new Texture()
     picture.colorSpace = SRGBColorSpace
     for (const material of [this.materials.deskPlate, this.materials.deskLabel]) material.map ??= picture
-    const { endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = this.materials
-    for (const material of [endpaper, pastedown, card, privateNote, tag, note, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
+    const { endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass } = this.materials
+    for (const material of [endpaper, pastedown, card, privateNote, tag, note, refusal, sign, counter, focus, shade, veil, slip, nearSlip, indexCard, crate, twine, padFelt, padTin, roll, deskCard, deskPlate, deskLabel, deskFelt, deskBrass]) {
       const mesh = new Mesh(this.focusLine.geometry, material)
       mesh.receiveShadow = true
       group.add(mesh)

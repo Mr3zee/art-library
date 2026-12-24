@@ -284,7 +284,7 @@ test('a new reader pulls the blank card forward, fills it in, and gets an empty 
   await rest(page)
   await page.evaluate(() => { window.desk.failNextEntry(null, null) })
   await fill('ann')
-  await expect(note(page)).toHaveText('The server didn\'t confirm your account. Try to sign in before you register again.')
+  await expect(note(page)).toHaveText('The library didn\'t confirm your account. Try to sign in before you register again.')
   await rest(page)
   expect(await findLoose(page)).toEqual([])
   await fill('ann')

@@ -19,7 +19,7 @@ internal object Messages {
     const val UNAVAILABLE = "$NO_ANSWER Try again later."
     const val TOO_MANY_REQUESTS = "$NEEDS_PAUSE Try again later."
 
-    const val NOT_SENT = "The server doesn't answer, so nothing was sent. Try again later."
+    const val NOT_SENT = "The library doesn't answer, so nothing was sent. Try again later."
     const val NO_OPEN_BOOK = "Take a book from the room first."
     const val NO_OPEN_LINE = "Start a line on the card first."
     const val NO_OPEN_NOTES = "Open the private note first."
@@ -40,7 +40,7 @@ internal object Messages {
     const val REMOVED_BOOK = "The book is removed."
     const val REMOVED_SHELF = "The shelf is removed."
     const val REMOVED_STATUS = "The status is removed."
-    const val REMOVAL_LOST = "The session ended before the server got your last removal. What you removed is back."
+    const val REMOVAL_LOST = "Your card ran out before your last removal was written down. What you removed is back."
 
     const val NO_BOOK_WITH_ISBN = "No book with this ISBN was found. You can write the card by hand."
     const val NO_BOOK_WITH_TEXT = "No book was found. You can write the card by hand."
@@ -73,7 +73,7 @@ internal object Messages {
     const val REQUEST_LIMIT = "You can send ${FriendLimits.MAX_REQUESTS_PER_DAY} requests in one day. Try again tomorrow."
     const val FRIEND_LIMIT = "The address book is full. It has space for ${FriendLimits.MAX_FRIENDS} friends and requests."
     const val INVITE_LIMIT = "You have ${FriendLimits.MAX_OPEN_INVITES} open invite links. Revoke one first."
-    const val FRIENDS_UNCONFIRMED = "The server didn't confirm the change. Look at the address book before you try again."
+    const val FRIENDS_UNCONFIRMED = "The library didn't confirm the change. Look at the address book before you try again."
 
     const val VISIT_OFFLINE = "Nobody answers. The library is offline at the moment."
     const val VISIT_TOO_LARGE = "This library is too large for a visit."
@@ -104,8 +104,8 @@ internal object Messages {
     /** The server doesn't send the time. A user name has the longest limit for a sign-in, and a source for a registration. */
     const val TOO_MANY_ATTEMPTS = "Too many attempts. Wait 15 minutes, then try again."
     const val TOO_MANY_REGISTRATIONS = "Too many attempts. Wait an hour, then try again."
-    const val ACCOUNT_UNCONFIRMED = "The server didn't confirm your account. Try to sign in before you register again."
-    const val PASSWORD_UNCONFIRMED = "The server didn't confirm the new password. It can be valid already."
+    const val ACCOUNT_UNCONFIRMED = "The library didn't confirm your account. Try to sign in before you register again."
+    const val PASSWORD_UNCONFIRMED = "The library didn't confirm the new password. It can be valid already."
     const val PASSWORD_CHANGED = "Your password is changed."
     const val NAME_CHANGED = "Your name is changed."
 
