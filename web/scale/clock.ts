@@ -6,7 +6,7 @@
  * the same frames as on a screen with 60 Hz. While nothing moves, the time is the real one: a slip stays for its 8 seconds, so a test on a busy
  * computer has the time to press it. `hurry` skips such a wait, see `pass` and `rest` in `room.ts`.
  *
- * It says nothing about the speed of the room. A test that measures it needs the real clock, see `ALONE` and `REAL_CLOCK` in `room.ts`.
+ * It says nothing about the speed of the room. A test that measures it needs the real clock: the tag `ALONE` of `room.ts`, or `test.use({ clock: 'real' })`.
  *
  * It runs in the page, so it uses nothing from this file.
  */

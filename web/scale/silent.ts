@@ -28,9 +28,8 @@ export const test = base.extend<{ clock: 'fast' | 'real' }>({
   clock: ['fast', { option: true }],
   context: async ({ context, clock }, provide, { tags }) => {
     await context.addInitScript(silence)
-    // `room.ts` has these tags.
-    const isReal = clock === 'real' || tags.includes('@alone') || tags.includes('@real-clock')
-    if (!isReal && SPEED > 1) await context.addInitScript(fastClock, SPEED)
+    // A test with the tag `ALONE` of `room.ts` measures.
+    if (clock === 'fast' && !tags.includes('@alone') && SPEED > 1) await context.addInitScript(fastClock, SPEED)
     await provide(context)
   },
 })

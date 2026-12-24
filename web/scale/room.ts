@@ -23,9 +23,6 @@ export const NIGHTLY = '@nightly'
  */
 export const ALONE = '@alone'
 
-/** A test that needs the real clock of `clock.ts` and doesn't measure anything. A whole file uses `test.use({ clock: 'real' })`. */
-export const REAL_CLOCK = '@real-clock'
-
 export const BOOKS = 2000
 export const CART_BOOKS = 150
 /** A part of a millimeter, and a pixel on the screen. */
