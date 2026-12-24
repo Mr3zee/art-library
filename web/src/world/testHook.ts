@@ -1,5 +1,5 @@
 import { failNextChange, failNextLookup } from 'art-library-client'
-import { Box3, InstancedMesh, Light, Scene, Vector3, type Object3D } from 'three'
+import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import type { Area } from './books/Actor.ts'
@@ -273,6 +273,27 @@ function createProbe(engine: Engine) {
       const gaps = places.filter((_, at) => !shown[at]?.some((value, channel) => Math.abs(value - (without[at]?.[channel] ?? 0)) > VISIBLE)).map(({ share }) => share)
       return { top: places[0]?.y ?? 0, bottom: places.at(-1)?.y ?? 0, gaps }
     },
+    /** The solid things between the reader and the front of an object of the room, looked for at its corners, its edges, and its middle. */
+    coversOf(name: keyof Engine['objects']): string[] {
+      const { group } = engine.objects[name]
+      const { min, max } = new Box3().setFromObject(group)
+      const casters: Object3D[] = []
+      topOf(group).traverseVisible((object) => {
+        if (object instanceof Mesh && object.castShadow) casters.push(object)
+      })
+      const own = new Set<Object3D>()
+      group.traverse((object) => own.add(object))
+      const { position } = engine.rig.camera
+      const covers = new Set<string>()
+      for (const x of [0.01, 0.25, 0.5, 0.75, 0.99]) {
+        for (const y of [0.02, 0.5, 0.98]) {
+          const place = new Vector3(min.x + (max.x - min.x) * x, min.y + (max.y - min.y) * y, max.z)
+          const ray = new Raycaster(position, place.clone().sub(position).normalize(), 0, position.distanceTo(place))
+          for (const { object } of ray.intersectObjects(casters, false)) if (!own.has(object)) covers.add(`${object.name || object.parent?.name || 'a thing'} at ${String(x)}, ${String(y)}`)
+        }
+      }
+      return [...covers]
+    },
     /** The papers in front of the reader: the place of the 3D parts and of the text on them. */
     get papers() {
       return engine.papers.all.map((paper) => {
@@ -396,10 +417,14 @@ const MIPS = 4 / 3
 function countLights(engine: Engine): number {
   let count = 0
   // The lights and the room have the same scene.
-  let top: Object3D = engine.papers.group
-  while (top.parent) top = top.parent
-  top.traverse((object) => { if (object instanceof Light) count++ })
+  topOf(engine.papers.group).traverse((object) => { if (object instanceof Light) count++ })
   return count
+}
+
+function topOf(object: Object3D): Object3D {
+  let top = object
+  while (top.parent) top = top.parent
+  return top
 }
 
 /** The memory of the pictures that depend on the library. The materials have a fixed size. */
