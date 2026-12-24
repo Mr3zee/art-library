@@ -306,11 +306,14 @@ export class Engine {
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
     this.objects.desk.project = (x, y, z) => this.project(x, y, z)
-    const { addressBook, deskBell } = this.objects
+    const { addressBook, deskBell, letters } = this.objects
     addressBook.view = () => this.rig.view
     addressBook.project = (x, y, z) => this.project(x, y, z)
     // The way of the book goes through the lanes of the other books and through the place of the cards.
-    addressBook.canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
+    addressBook.canLeave = letters.canLeave = () => this.next.length === 0 && this.field.isFrontEmpty && !this.papers.hasCard && duster.isAtHook && !doors.isInWay && !labels.isInWay && this.pulled.awayId === null
+    letters.isHidden = () => this.motor.isHurried
+    // After a sign-out, the letters go also while the reader is at the desk.
+    letters.isCalm = () => !this.motor.isMoving && !this.guest.isFriend && (this.absence.target > 0 || (this.isRoomFree && this.absence.isAtRest))
     deskBell.neighbor = {
       text: () => ({ ...AddressBook.label, text: t('friends.book.cover'), size: 17, font: 'font.print', lines: 2 }),
       onPrint: (rect) => {
@@ -531,6 +534,7 @@ export class Engine {
     if (this.inspect) this.inspect(time, (part) => { this.move(part, frameMs) })
     else this.move(time, frameMs)
     this.wasMoving = this.motor.isMoving
+    if (!this.wasMoving) this.objects.letters.settle()
     if (this.wasMoving) this.linesAhead.stop()
     else this.linesAhead.start(this.field.ahead)
     this.covers.wait(this.wasMoving && !this.motor.isHurried)
@@ -538,7 +542,7 @@ export class Engine {
     this.isInFrame = true
     this.watcher?.onFrame(this.wasMoving)
     this.isInFrame = false
-    const dim = Math.max(this.pulled.progress, this.objects.addressBook.progress) ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
+    const dim = Math.max(this.pulled.progress, this.objects.addressBook.progress, this.objects.letters.nearness) ** 2 * tokens['light.reading-dim'] * 0.8 * (1 - DIM_LESS_AT_NIGHT * this.objects.lamp.night)
     this.materials.veil.opacity = dim
     this.veil.visible = dim > 0.002
     this.pulled.showText(this.renderer.getPixelRatio())
@@ -758,6 +762,11 @@ export class Engine {
   /** A reader is here, but the shelves of the last one are still in the case. Nobody can use the room then. */
   get isSwitching(): boolean {
     return this.isReturnWaiting
+  }
+
+  /** Nothing is in front of the own room or in the hand of the reader. */
+  private get isRoomFree(): boolean {
+    return this.next.length === 0 && !this.wanted && !this.view?.heldItemId && this.papers.all.length === 0 && this.pulled.awayId === null && this.objects.addressBook.isHome && this.deskView === 'library' && this.objects.duster.isHome
   }
 
   /** For the tests. */
@@ -1354,7 +1363,7 @@ export class Engine {
 
 const VEIL_Z = 96
 /** The tools and the signs of the own room. A friend's room has none of them. */
-const PRIVATE_THINGS = ['deskBell', 'friendsRack', 'addressBook', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'] as const
+const PRIVATE_THINGS = ['deskBell', 'friendsRack', 'addressBook', 'letters', 'duster', 'spareLabel', 'oldLabels', 'crate', 'note'] as const
 /** The way home covers the right side of the window during a visit, in CSS pixels. So the last place of the camera is further to the right. */
 const EDGE_PX = 21
 const besideEdge = (framing: Framing): Framing => ({

@@ -138,7 +138,7 @@ export async function createHeadlessRoom(books: number) {
         view: isAtDesk ? 'desk' : 'library', isOut, isCardUp: isAtDesk, isSending: false, isDrawerOpen: false, hasForm: false, hasLostName: false,
         cards: { front: 'reader', hasOther: false, isTaken: false }, ring: none, leave: none, handIn: none, takeCard: none, setDrawer: none, toggleSound: none,
       },
-      isReady: true, announce: none, refresh: none, focusItem: none, addressBook: { isOpen: false, isClasped: false, open: () => undefined },
+      isReady: true, announce: none, refresh: none, focusItem: none, letters: { waiting: [], isOpen: false, open: () => undefined }, addressBook: { isOpen: false, isClasped: false, open: () => undefined },
       lastFocusedId: () => null,
     }
     engine.arrange(view)

@@ -21,6 +21,9 @@ import type { AddressBookState } from './useAddressBook.ts'
 import '../papers/papers.css'
 import './friends.css'
 
+// The letters have the script of the address book: an accepted letter always needs its pages.
+export { LetterPaper } from './LetterPaper.tsx'
+
 export interface BookHandle {
   /** Puts the card back that is out of its slits. @returns `false` when no card is out */
   dismiss: () => boolean
@@ -34,6 +37,8 @@ export interface BookPagesProps {
   book: AddressBookState
   screen: { width: number; height: number }
   announce: (text: string) => void
+  /** The place on the window for the card of `book.arriving`, when its page is open. */
+  onSlot?: (slot: Rect) => void
 }
 
 /** The sizes of the words on a card in its slits, in CSS pixels. `friends.css` gets them from here, and the layout counts with them. */
@@ -108,19 +113,19 @@ function layOut({ cards, hidden, tabs }: Contents, blocks: AddressBookState['fri
 }
 
 /** The open address book: the words on its pages, and the card that the reader took out. The paper is in `objects/AddressBook.ts`. */
-export function BookPages({ ref, engine, book, screen, announce }: BookPagesProps) {
-  const { friends, friendsModel, invites, invitesModel, sharing, sharingModel, isOpen } = book
+export function BookPages({ ref, engine, book, screen, announce, onSlot }: BookPagesProps) {
+  const { friends, friendsModel, invites, invitesModel, sharing, sharingModel, isOpen, arriving } = book
   const plan = useMemo(() => planBook(screen.width, screen.height), [screen.width, screen.height])
   const { hasTwoPages } = plan
   // The places on the pages stay while the book is open: a torn card leaves its slits empty. Only a card that the reader sent gives new places, and a leaf
   // turns to them.
-  const [start, setStart] = useState<Contents>(() => ({ cards: friends.cards, hidden: sharing.hiddenBooks }))
+  const [start, setStart] = useState<Contents>(() => ({ cards: friends.cards.filter(({ id }) => id !== arriving), hidden: sharing.hiddenBooks }))
   const isEmpty = start.cards.length === 0
   const laid = useMemo(() => layOut(start, friends.blocks, plan), [start, friends.blocks, plan])
   const { pages } = laid
   const [page, setPage] = useState(() => {
     const first = pages.findIndex(({ kind }) => kind === 'cards')
-    return sharing.mustReview && !isEmpty ? 1 : first
+    return book.isAtSharing ? pages.findIndex(({ kind }) => kind === 'sharing') : sharing.mustReview && !isEmpty && arriving === null ? 1 : first
   })
   const last = lastSpread(pages.length, hasTwoPages)
   const spread = Math.min(last, spreadOfPage(page, hasTwoPages))
@@ -130,7 +135,7 @@ export function BookPages({ ref, engine, book, screen, announce }: BookPagesProp
   const old = turn?.old ?? null
   const [taken, setTaken] = useState<Taken | null>(null)
   const [loose, setLoose] = useState<Loose | null>(null)
-  const isCardOut = taken?.isOpen === true || loose?.isOpen === true
+  const isCardOut = taken?.isOpen === true || loose?.isOpen === true || arriving !== null
   /** The card is on its way to the friend, or the book must tell why it wasn't sent, also after the reader closed the book. */
   const [isSending, setIsSending] = useState(() => friends.draft.phase === 'SENDING' || (friends.draft.phase === 'CHECKING' && friends.problem !== null))
   const [rubbed, setRubbed] = useState<ReadonlySet<string>>(new Set())
@@ -145,7 +150,7 @@ export function BookPages({ ref, engine, book, screen, announce }: BookPagesProp
   const takenId = taken?.id
   const isTaken = taken !== null || loose !== null
   const hasNoBlank = invites.limitReason !== null || (loose?.kind === 'calling' && loose.invite === null)
-  const missing = useMemo(() => new Set([...gone.split('\n'), ...(takenId === undefined ? [] : [takenId]), ...(hasNoBlank ? [CALLING_CARD] : [])]), [gone, takenId, hasNoBlank])
+  const missing = useMemo(() => new Set([...gone.split('\n'), ...(takenId === undefined ? [] : [takenId]), ...(arriving === null ? [] : [arriving]), ...(hasNoBlank ? [CALLING_CARD] : [])]), [gone, takenId, arriving, hasNoBlank])
   const { left: leftPage } = pagesOfSpread(spread, hasTwoPages)
   const shownPages = [leftPage, pagesOfSpread(spread, hasTwoPages).right]
 
@@ -276,8 +281,26 @@ export function BookPages({ ref, engine, book, screen, announce }: BookPagesProp
     if (engine) setTurn({ from: spread, to: spreadOfPage(at, hasTwoPages), old: { laid, written: address } })
     announce(t('friends.new.sent.spoken', { address }))
   }
+  /** The card of a new friend comes from a letter. The leaf turns to its page first, as for a sent card. */
+  const [hasPlace, setHasPlace] = useState(false)
+  const needsPlace = arriving !== null && !hasPlace && hasOpened && isOpen && turn === null
+  const makePlace = () => {
+    const next: Contents = { cards: friends.cards, hidden: start.hidden, tabs: laid.tabs }
+    const at = layOut(next, friends.blocks, plan).pages.findIndex((leaf) => leaf.kind === 'cards' && leaf.cards.some(({ id }) => id === arriving))
+    setHasPlace(true)
+    if (at < 0) return
+    setStart(next)
+    setPage(at)
+    wantsFocus.current = arriving
+    if (engine) setTurn({ from: spread, to: spreadOfPage(at, hasTwoPages), old: { laid, written: null } })
+  }
+  const isPlaceOpen = arriving !== null && hasPlace && turn === null
   const isAnswered = isSending && hasOpened && isOpen && !isTaken && turn === null && friends.draft.phase !== 'SENDING'
   const latest = useLatest({
+    makePlace,
+    tellPlace: () => {
+      if (arriving !== null) onSlot?.(slotOf(arriving))
+    },
     onAnswer: () => {
       const { phase, recipient } = friends.draft
       if (phase === 'SENT') {
@@ -292,6 +315,12 @@ export function BookPages({ ref, engine, book, screen, announce }: BookPagesProp
   useEffect(() => {
     if (isAnswered) latest.onAnswer()
   }, [isAnswered, latest])
+  useEffect(() => {
+    if (needsPlace) latest.makePlace()
+  }, [needsPlace, latest])
+  useEffect(() => {
+    if (isPlaceOpen) latest.tellPlace()
+  }, [isPlaceOpen, latest])
   const jump = (letter: string): boolean => {
     const found = findByLetter(start.cards.filter(({ id }) => cardOf(id)).map((card) => ({ id: card.id, sortName: sortNameOf(card) })), letter, lastFound, formats().compare)
     if (found === null) return false
@@ -347,7 +376,7 @@ export function BookPages({ ref, engine, book, screen, announce }: BookPagesProp
         className="book-card"
         data-card={id}
         data-pencil={name === null}
-        data-away={id === takenId}
+        data-away={id === takenId || id === arriving}
         aria-label={speakCard(card)}
         style={{ top, height }}
         onClick={() => {

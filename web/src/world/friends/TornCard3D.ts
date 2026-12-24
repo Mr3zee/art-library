@@ -1,6 +1,8 @@
-import { BufferAttribute, Group, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type Object3D } from 'three'
+import { BufferAttribute, Group, Mesh, PlaneGeometry, Shape, ShapeGeometry, Vector2, type BufferGeometry, type Object3D } from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { tokens } from '../../design/design.ts'
 import type { Materials } from '../materials/materials.ts'
+import { within, type Point } from '../papers/cutOut.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { halfOf, tearLine } from './tearLine.ts'
 
@@ -16,6 +18,25 @@ export interface HalfPlace {
   angle: number
 }
 
+/** One sheet of the thing that tears. The outline is in parts of its width and height, clockwise, and it is convex. */
+export interface Layer {
+  outline: readonly Point[] | null
+  tint: number
+  z: number
+}
+
+const ONE_SHEET: readonly Layer[] = [{ outline: null, tint: 1, z: 0 }]
+
+/** A flat piece of card with its middle at the origin. @param outline in parts of the width and the height */
+export function cutPaper(outline: readonly Point[], width: number, height: number, tint: number, z = 0): BufferGeometry {
+  const geometry = new ShapeGeometry(new Shape(outline.map(({ x, y }) => new Vector2((x - 0.5) * width, (0.5 - y) * height))))
+  const { count } = geometry.getAttribute('position')
+  geometry.setAttribute('tint', new BufferAttribute(new Float32Array(count).fill(tint), 1))
+  const uv = geometry.getAttribute('uv')
+  for (let index = 0; index < count; index++) uv.setXY(index, uv.getX(index) / TILE.width, uv.getY(index) / TILE.height)
+  return geometry.translate(0, 0, z)
+}
+
 /** A card of two halves. They lie side by side as one sheet until the reader tears it. */
 export class TornCard3D {
   readonly parts: Object3D[]
@@ -28,17 +49,17 @@ export class TornCard3D {
   private onHalves: (left: HalfPlace, right: HalfPlace) => void = () => undefined
   private depth = 0
 
-  constructor(materials: Materials, motor: Motor, width: number, height: number, seed: number) {
+  constructor(materials: Materials, motor: Motor, width: number, height: number, seed: number, layers = ONE_SHEET) {
     this.motor = motor
     this.line = tearLine(seed)
     this.shade = new Mesh(new PlaneGeometry(width + 6.8, height + 6.8).translate(0.4, -1.4, -0.5), materials.shade)
     const half = (side: 'left' | 'right') => {
-      const outline = halfOf(this.line, side).map(({ x, y }) => new Vector2((x - 0.5) * width, (0.5 - y) * height))
-      const geometry = new ShapeGeometry(new Shape(outline))
-      const { count } = geometry.getAttribute('position')
-      geometry.setAttribute('tint', new BufferAttribute(new Float32Array(count).fill(1), 1))
-      const uv = geometry.getAttribute('uv')
-      for (let index = 0; index < count; index++) uv.setXY(index, uv.getX(index) / TILE.width, uv.getY(index) / TILE.height)
+      const pieces = layers.flatMap(({ outline, tint, z }) => {
+        const piece = outline ? within(halfOf(this.line, side), outline) : halfOf(this.line, side)
+        return piece.length < 3 ? [] : [cutPaper(piece, width, height, tint, z)]
+      })
+      const geometry = mergeGeometries(pieces)
+      for (const piece of pieces) piece.dispose()
       const mesh = new Mesh(geometry, materials.indexCard)
       mesh.castShadow = mesh.receiveShadow = true
       const group = new Group()

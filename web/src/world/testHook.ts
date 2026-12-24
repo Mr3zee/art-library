@@ -1,4 +1,4 @@
-import { failFriends, failNextChange, failNextLookup, friendsOnServer, openInvitesOnServer, requestsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
+import { createFriendsViewModel, failFriends, failNextChange, failNextLookup, friendsOnServer, knownBySender, openInvitesOnServer, requestsOnServer, seeAsFriend, simulateFriend, type BookView, type RatingView } from 'art-library-client'
 import { Box3, InstancedMesh, Light, type Material, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -393,6 +393,21 @@ function createProbe(engine: Engine) {
       const { progress, openness, isStill, isHome } = engine.objects.addressBook
       return { way: progress, openness, isStill, isHome, isThere: engine.objects.addressBook.group.parent !== null }
     },
+    /** The envelopes in the rack, the front one first. */
+    get letters() {
+      const { standing, nearness } = engine.objects.letters
+      return { standing, nearness }
+    },
+    /** Something happens at a friend or at another person, see `simulateFriend` in `shared/client`. The room learns it with the next request. */
+    simulateFriend(event: string, address: string) {
+      simulateFriend(gateway, event, address)
+    },
+    /** Asks the server for the friends and the letters now. The room itself asks each 5 minutes. */
+    askForLetters() {
+      createFriendsViewModel(gateway).refresh()
+    },
+    /** What a reader of the own instance knows about the demo account. */
+    knownBySender: (userName: string) => [...knownBySender(gateway, userName)],
     /** The addresses of the friends on the server of the demo. */
     get friendsOnServer() {
       return [...friendsOnServer(gateway)]

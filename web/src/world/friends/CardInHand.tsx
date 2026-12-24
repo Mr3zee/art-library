@@ -5,9 +5,9 @@ import type { Engine } from '../Engine.ts'
 import type { Materials } from '../materials/materials.ts'
 import { cutOut, outlineOf, type Point } from '../papers/cutOut.ts'
 import { PaperLayer } from '../papers/PaperLayer.tsx'
-import type { Paper, ScreenPose } from '../papers/Papers.ts'
+import type { Paper } from '../papers/Papers.ts'
 import type { Rect } from '../papers/rect.ts'
-import { CARD_Z, middleOf } from './cardPlace.ts'
+import { CARD_Z, homeOf, middleOf } from './cardPlace.ts'
 import { halfOf, tearLine } from './tearLine.ts'
 import { TornCard3D, type HalfPlace } from './TornCard3D.ts'
 
@@ -136,8 +136,6 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
 const sheets = new WeakMap<HTMLElement, TornCard3D>()
 
 const toPolygon = (points: readonly Point[]) => `polygon(${points.map(({ x, y }) => `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`).join(', ')})`
-
-const homeOf = (slot: Rect, width: number, height: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: 262, flat: Math.min(1, slot.height / ((slot.width / width) * height)) })
 
 const cornersOf = ({ left, top, width, height }: Rect) => outlineOf([{ x: left, y: top }, { x: left + width, y: top }, { x: left, y: top + height }, { x: left + width, y: top + height }])
 
