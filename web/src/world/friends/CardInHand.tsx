@@ -118,7 +118,7 @@ export function CardInHand({ ref, engine, label, place, slot, isOpen, isLifted =
   }, [engine, isTorn, width, height, seed])
   const line = tearLine(seed)
   return (
-    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen} rect={rect} unit={UNIT} z={CARD_Z} home={() => homeOf(slot, width)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
+    <PaperLayer engine={engine} className="friend-card" isOpen={isOpen} rect={rect} unit={UNIT} z={CARD_Z} home={() => homeOf(slot, width, height)} build={build} handleRef={paper} onGone={() => { latestGone.current() }}>
       <div ref={text} className="friend-card-text" role="group" aria-label={label} inert={isTorn}>
         {isTorn
           ? (['left', 'right'] as const).map((side) => (
@@ -137,7 +137,7 @@ const sheets = new WeakMap<HTMLElement, TornCard3D>()
 
 const toPolygon = (points: readonly Point[]) => `polygon(${points.map(({ x, y }) => `${(x * 100).toFixed(2)}% ${(y * 100).toFixed(2)}%`).join(', ')})`
 
-const homeOf = (slot: Rect, width: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: 262 })
+const homeOf = (slot: Rect, width: number, height: number): ScreenPose => ({ ...middleOf(slot), scale: slot.width / width, angle: 0, z: 262, flat: Math.min(1, slot.height / ((slot.width / width) * height)) })
 
 const cornersOf = ({ left, top, width, height }: Rect) => outlineOf([{ x: left, y: top }, { x: left + width, y: top }, { x: left, y: top + height }, { x: left + width, y: top + height }])
 

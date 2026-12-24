@@ -51,7 +51,7 @@
 }
 
 .book-nobody {
-  margin-bottom: 1.4em;
+  padding-top: calc(var(--mm) * 4);
 }
 
 .book-page p {
@@ -462,6 +462,8 @@
 }
 
 .friend-line span {
+  display: block;
+  margin-bottom: 0.35em;
   color: var(--color-ink-print);
   font-size: 0.87em;
 }
