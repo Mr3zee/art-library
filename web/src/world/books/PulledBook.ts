@@ -251,6 +251,11 @@ export class PulledBook {
     this.note.ink.forget()
   }
 
+  /** Nobody sees the pages before the cover opens, so their first picture can wait for some frames. */
+  get isShut(): boolean {
+    return !this.isReading && this.cover.value === 0 && !this.motor.isHurried && !prefersReducedMotion()
+  }
+
   /** The memory has a picture of the text of a page. */
   get hasInk(): boolean {
     return this.ink.isPainted || this.note.ink.isPainted

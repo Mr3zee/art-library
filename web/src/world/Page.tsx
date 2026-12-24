@@ -24,6 +24,8 @@ import './page.css'
 const REPAINT_MS = 220
 /** The ink of the stamp has its color a moment after the start of its animation. */
 const LANDED_MS = 34
+/** The first picture of a shut book. The cover needs at least 400 ms before it opens. */
+const FIRST_PAINT_MS = 60
 
 /** What the room can ask from the open book. */
 export interface PageHandle {
@@ -135,14 +137,14 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
     },
   }))
 
-  // The first picture must be there before the first frame.
+  // An open book needs the first picture before the first frame. A shut one gets it from the effect below: the page itself is work enough for a frame.
   const scale = spread?.scale ?? 0
   const spreadX = spread?.x ?? 0
   const spreadY = spread?.y ?? 0
   const latestPaint = useRef(paint)
   useLayoutEffect(() => {
     latestPaint.current = paint
-    if (hasScene && !isPainted.current) paint()
+    if (hasScene && !isPainted.current && !engine?.pulled.isShut) paint()
   })
   useEffect(() => {
     const { current } = ink
@@ -154,7 +156,8 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
         latestPaint.current()
       }, !isCovered ? REPAINT_MS : type === 'animationstart' ? LANDED_MS : 0)
     }
-    repaint()
+    if (isPainted.current || !engine?.pulled.isShut) repaint()
+    else timer = setTimeout(() => { latestPaint.current() }, FIRST_PAINT_MS)
     const observer = new MutationObserver(() => {
       repaint()
     })
@@ -166,7 +169,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
       observer.disconnect()
       for (const name of ['input', 'scroll', 'animationstart', 'animationend', 'transitionend']) current.removeEventListener(name, repaint, true)
     }
-  }, [scale, spreadX, spreadY, pixelRatio, hasScene, isCovered, isNight])
+  }, [engine, scale, spreadX, spreadY, pixelRatio, hasScene, isCovered, isNight])
 
   useEffect(() => {
     engine?.stamp.listen(setIsStampBusy)

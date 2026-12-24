@@ -53,6 +53,9 @@ interface PrivateNoteProps {
   onState: (state: NoteState) => void
 }
 
+/** The first picture of a shut book. */
+const FIRST_PAINT_MS = 120
+
 export type NoteState = 'in' | 'moving' | 'out'
 
 /**
@@ -92,8 +95,11 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
     note.attach(root.current, (isOut) => {
       latest.current.change(isOut ? 'out' : 'in')
     })
-    latest.current.paint()
+    // The page paints its own picture first, see `FIRST_PAINT_MS` there.
+    const timer = engine.pulled.isShut ? setTimeout(() => { latest.current.paint() }, FIRST_PAINT_MS) : undefined
+    if (timer === undefined) latest.current.paint()
     return () => {
+      clearTimeout(timer)
       note.attach(null)
     }
   }, [engine])

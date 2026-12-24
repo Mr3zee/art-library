@@ -1,5 +1,5 @@
 import { createBookcaseViewModel, createCardCatalogViewModel, createSettingsViewModel, createShelvesViewModel, createUndoViewModel, type BookView } from 'art-library-client'
-import { useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
+import { useEffect, useDeferredValue, useLayoutEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { loadFonts, tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
 import { chooseReducedMotion, prefersReducedMotion } from '../design/reducedMotion.ts'
@@ -414,6 +414,10 @@ export default function World() {
     canPan: framing.stops.length > 1,
   }
   const deskPlan = planDesk(framing, tokens)
+  // The page is the most work of React in the room. The book starts to move without it, and React builds the page in parts between the frames. It
+  // is there before the cover opens.
+  const pageId = shown?.itemId ?? null
+  const isPageThere = useDeferredValue(pageId) === pageId
   const spreadFor = (book: BookView | null) => (book && hasScene ? spreadOf(book, screen.width, screen.height) : null)
   const spread = spreadFor(shown)
   const owner = isFriendRoom ? { name: nameOf(visit.visit), address: visit.visit.address ?? '', status: loadedText(visit.visit) } : null
@@ -468,7 +472,7 @@ export default function World() {
       />
       <ReaderCard isRoomOpen={isOpen} engine={hasScene ? engine : null} plan={deskPlan} card={card} model={cardModel} desk={desk} announce={announce} />
       <DrawerList engine={hasScene ? engine : null} plan={deskPlan} desk={desk} settings={settings} onMotion={(motion) => { settingsModel.setMotion(motion) }} />
-      {shownView && shown && (isAfterStart || !hasScene || prefersReducedMotion()) && (
+      {shownView && shown && isPageThere && (isAfterStart || !hasScene || prefersReducedMotion()) && (
         <Page
           key={shown.itemId}
           ref={page}
