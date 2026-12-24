@@ -19,8 +19,8 @@ const DADO_MM = 270
 const POST = { radius: 8, z: -9.5 }
 /** The groove in each board (P-157). A can stands in it and doesn't roll. */
 export const GROOVE = { front: 74, back: 122, deep: 3 } as const
-/** The tint of the inside of the cabinet: almost black. */
-const DARK = 0.13
+/** The tint of the inside of the cabinet: walnut in the shade. */
+const DARK = 0.34
 
 /** A board with rounded edges and the groove, as a closed outline of [z, y]. Its upper side is at `top`. */
 function boardOutline(back: number, front: number, top: number, thick: number) {

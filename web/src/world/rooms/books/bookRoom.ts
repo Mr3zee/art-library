@@ -39,6 +39,7 @@ export const room: RoomDescription = {
     hand: { color: tokens['color.brass.base'], metalness: tokens['material.brass.metalness'], roughness: tokens['material.brass.roughness'] },
     nightLight: tokens['light.night'],
   },
+  shutter: 'slats',
   furniture,
   objects: { lever, cartLever, lamp, bell, duster, drawers, note, sign, labels, spareLabel, oldLabels, crate, doors, deskBell, friendsRack, addressBook },
   fixings: {

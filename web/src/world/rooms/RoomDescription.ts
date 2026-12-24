@@ -2,6 +2,7 @@ import type { BookcaseView } from 'art-library-client'
 import type { BufferGeometry, Material } from 'three'
 import type { Tokens } from '../../design/schema.ts'
 import type { SoundName } from '../../sound/recipes.ts'
+import type { ShutterLook } from '../first/looks.ts'
 import type { ItemKind } from '../books/itemKind.ts'
 import type { Materials } from '../materials/materials.ts'
 import type { SurfaceRecipe, WoodColors } from '../materials/surfaces.ts'
@@ -27,6 +28,8 @@ export interface RoomDescription {
   /** The places and the measures of the furniture: the bays, the rows, the base, the cart, and the place of each object. */
   readonly layout: (shape: Shape, tokens: Tokens) => Room
   readonly look: RoomLook
+  /** What hides the room while it loads. The page knows it before this script, see `first/looks.ts`. */
+  readonly shutter: ShutterLook
   readonly furniture: FurnitureBuilders
   /** The objects that the user can use, in the order of the Tab key. The desk of the reader comes after them: it is the same in all rooms. */
   readonly objects: RoomObjects

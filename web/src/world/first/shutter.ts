@@ -1,5 +1,7 @@
 import { tokens } from '../../design/design.ts'
 import { prefersReducedMotion } from '../../design/reducedMotion.ts'
+import { FOLDS, moveFold } from './curtain.ts'
+import { shutterOf } from './looks.ts'
 import { createProgress, isFastLoad, type Stage } from './progress.ts'
 import { ABOVE, BANDS, placeCloth } from './roll.ts'
 
@@ -59,9 +61,17 @@ export async function openShutter(hasRoom: boolean): Promise<void> {
   if (!root || root.dataset['phase'] === 'open') return
   root.dataset['phase'] = 'open'
   progress.finish()
-  const motion = hasRoom && !prefersReducedMotion() ? lift(root, isFastLoad(performance.now(), firstPaint())) : [root.animate({ opacity: [1, 0] }, { duration: tokens['motion.fade'], fill: 'forwards' })]
-  await Promise.allSettled(motion.map(({ finished }) => finished))
+  const motions = openingOf(root, hasRoom)
+  await Promise.allSettled(motions.map(({ finished }) => finished))
   root.remove()
+}
+
+function openingOf(root: HTMLElement, hasRoom: boolean): Animation[] {
+  const isCalm = prefersReducedMotion()
+  const isFast = isFastLoad(performance.now(), firstPaint())
+  if (hasRoom && shutterOf(document.documentElement.dataset['room']) === 'curtain') return raise(root, isFast, isCalm)
+  if (hasRoom && !isCalm) return lift(root, isFast)
+  return [root.animate({ opacity: [1, 0] }, { duration: tokens['motion.fade'], fill: 'forwards' })]
 }
 
 const firstPaint = () => performance.getEntriesByName('first-contentful-paint')[0]?.startTime ?? null
@@ -93,4 +103,18 @@ function lift(root: HTMLElement, isFast: boolean): Animation[] {
   })
   const shade = root.querySelector('.first-shade')?.animate({ opacity: [1, 1, 0], offset: [0, 0.75, 1] }, timing)
   return shade ? [...motions, shade] : motions
+}
+
+/** The part of the lift in which the board above the curtain stays. Then it goes up too. */
+const PELMET_SHARE = 0.72
+
+/** The curtain goes up behind the board above it, fold by fold. */
+function raise(root: HTMLElement, isFast: boolean, isCalm: boolean): Animation[] {
+  if (isFast) hurry(root)
+  const way = root.clientHeight + SHADOW
+  const timing = { duration: tokens[isFast ? 'motion.shutter-fast' : 'motion.shutter'], delay: isFast ? 0 : LIFT_DELAY_MS, fill: 'both' as const }
+  const width = root.clientWidth / FOLDS
+  const folds = [...root.querySelectorAll('.first-fold')].map((fold, index) => fold.animate(moveFold(index, way, width, isCalm), timing))
+  const pelmet = root.querySelector('.first-pelmet')?.animate({ translate: ['0 0', '0 0', '0 -300%'], offset: [0, PELMET_SHARE, 1], easing: ['linear', 'ease-in', 'linear'] }, timing)
+  return pelmet ? [...folds, pelmet] : folds
 }

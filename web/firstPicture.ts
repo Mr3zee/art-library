@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import type { Plugin } from 'vite'
+import { curtain, curtainStyles } from './firstCurtain.ts'
 import type { Tokens } from './src/design/schema.ts'
 import { parseDesign } from './src/design/validate.ts'
 import { STAGES } from './src/world/first/progress.ts'
@@ -11,7 +12,11 @@ export const SLATS = { count: 6, width: 1300, height: 34, pixels: { width: 720, 
 /** Without the app, the paper with the link to try again comes after this time. */
 const LIMIT_S = 20
 
-/** `?bar=slats` in a page with demo data: the light between the slats shows the progress, and not the knob on the rail. */
+/**
+ * The choices of a page with demo data:
+ * - `?bar=slats`: the light between the slats shows the progress, and not the knob on the rail.
+ * - `?room=films`: the page starts with this room and its shutter.
+ */
 const CHOICE = 'first-bar.js'
 const CHOICE_SCRIPT = `const asked = new URLSearchParams(location.search)
 if (asked.get('bar') === 'slats') document.documentElement.dataset.bar = 'slats'
@@ -52,7 +57,7 @@ export function drawShutter(tokens: Tokens, hasChoice: boolean): string {
   const slats = '<i class="first-slats"><i class="first-leaks"><i></i></i></i>'
   const things = `${plate()}<i class="first-rail"><i class="first-gauge"><i class="first-run"><i class="first-slot"><i class="first-fill"></i></i><i class="first-knob"></i></i></i>${pull()}</i>`
   const bands = BANDS.map((_, index) => `<i class="first-band"><i class="first-cloth">${slats}${index === 0 ? things : ''}</i></i>`).join('')
-  return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE : '')).replace(/\s*\n\s*/g, '')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${note()}</div>`
+  return `<style>${(styles(tokens) + (hasChoice ? SLATS_CHOICE + curtainStyles(tokens) : '')).replace(/\s*\n\s*/g, '')}</style><div id="first"><p class="first-status" role="status"></p><div aria-hidden="true">${bands}<i class="first-shade"></i></div>${hasChoice ? curtain() : ''}${note()}</div>`
 }
 
 const px = (value: number) => `${String(value)}px`

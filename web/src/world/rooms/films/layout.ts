@@ -8,6 +8,8 @@ const SPACE_MM = 205
 export const LEG_MM = 54
 /** The lower ends of the fronts, from the bottom of the cabinet, and their upper ends below the first board. */
 export const BASE = { below: 17, above: 13 }
+/** The phone stands between the lever and the back post of the trolley. */
+const AISLE_MM = 212
 const COLUMNS = 4
 const ROWS = 2
 /** The film goes from the lever through two slots into the cabinet, so the lever has this distance to its side. */
@@ -23,7 +25,7 @@ const CART_LEVER_MORE_MM = 12
 /** The room of the films has the outer size, the bays, and the aisle of the first room. Its rows are lower, and its base is higher by the difference. */
 export function layOutFilmRoom(shape: Shape, tokens: Tokens): Room {
   const base = tokens['size.base'] + shape.visibleBoards * (shape.spaceMm - SPACE_MM)
-  const room = createRoom({ ...shape, spaceMm: SPACE_MM }, { ...tokens, 'size.base': base })
+  const room = createRoom({ ...shape, spaceMm: SPACE_MM }, { ...tokens, 'size.base': base, 'size.aisle': AISLE_MM })
   const { opening, floor, cart, bays } = room
   // The phone and the spare label are between the lever and the trolley.
   const free = (opening.right + LEVER_RIGHT_MM + cart.left) / 2 - BEFORE_POST_MM

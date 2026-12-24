@@ -10,6 +10,8 @@ import { behind } from '../../room.ts'
 import { PAINTS, paintOf } from './paints.ts'
 
 const SIGN = { width: 122, height: 32 }
+/** A narrow window sees the wall from the left bay, so the sign is not at the edge. */
+const FROM_LEFT_MM = 44
 const TEXT = { width: 84, height: 22, left: 28 }
 
 /** A sign of green enamel in the upper corner of the wall. It shows the way to the books. It has no use before the reader can go from room to room. */
@@ -23,7 +25,7 @@ class WaySign implements Body {
   constructor({ materials, room }: BodyParts) {
     this.material = materials.waySign
     const { width, height } = SIGN
-    this.group.position.copy(behind(room, room.bookcase.left + width / 2, (room.bookcase.top + room.height) / 2 + 12, WALL_Z))
+    this.group.position.copy(behind(room, room.bookcase.left + width / 2 + FROM_LEFT_MM, (room.bookcase.top + room.height) / 2 + 12, WALL_Z))
     const enamel = new SolidBuilder()
     enamel.plate({ x: -width / 2, y: -height / 2, z: 1, width, height, depth: 3, bevel: 1.2, round: 3, corners: 4 })
     const brass = new SolidBuilder()
