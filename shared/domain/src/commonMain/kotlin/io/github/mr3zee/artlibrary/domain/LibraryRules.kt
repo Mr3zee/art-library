@@ -15,6 +15,9 @@ object LibraryLimits {
 
     /** The space for cut ribbons at the foot of the ribbon card. */
     const val MAX_CUT_STATUSES = 20
+
+    /** The crossed-out lines of one book. The default of the server. An instance can have another value. */
+    const val MAX_CROSSED_OUT_LINES = 50
 }
 
 /** The name of the shelf that each new account has. */

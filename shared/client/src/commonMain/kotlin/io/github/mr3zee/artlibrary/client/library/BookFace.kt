@@ -2,6 +2,8 @@ package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.Library
 import io.github.mr3zee.artlibrary.api.library.LibraryItem
@@ -22,6 +24,7 @@ import io.github.mr3zee.artlibrary.domain.valueOrNull
  *
  * @property edition `null` when the catalog doesn't have the edition. The room shows a plain book.
  * @property ribbon `null` for a book on the cart
+ * @property crossedOut the crossed-out reads in the order of the card, then the crossed-out lines "Not finished". Always empty in the room of a friend.
  * @property isHidden no friend sees the book. Always false in the room of a friend.
  */
 data class BookFace(
@@ -33,6 +36,7 @@ data class BookFace(
     val reads: List<BookRead>,
     val opinion: Opinion? = null,
     val isHidden: Boolean = false,
+    val crossedOut: List<CrossedOutLine> = emptyList(),
 ) {
     val title: String get() = edition?.title ?: "Unknown book"
     val authors: List<String> get() = edition?.authors.orEmpty()
@@ -64,6 +68,7 @@ internal class BookFaces private constructor(
 
     fun update(next: Library?): BookFaces {
         if (next == null) return BookFaces(shape)
+        if (next === library) return this
         val editions = next.editions.associateBy { it.id }
         val statuses = next.customStatuses.associateBy { it.id }
         val isSameContext = next.customStatuses == library?.customStatuses
@@ -109,7 +114,11 @@ private fun LibraryItem.toFace(edition: BookEdition?, statuses: Map<String, Cust
     reads = reads,
     opinion = opinion,
     isHidden = hidden,
+    crossedOut = crossedOut.filter { it.kind != CrossedOutKind.NOTES },
 )
+
+/** Only the owner sees them, so [BookFace] doesn't have them. The last crossed-out one is first. */
+internal val LibraryItem.crossedOutNotes: List<CrossedOutLine> get() = crossedOut.filter { it.kind == CrossedOutKind.NOTES }
 
 /** A very tall book is a little lower than it is, so it fits on the boards. */
 internal fun BookLook.onABoard(shape: BookcaseShape): BookLook = copy(heightMm = heightMm.coerceAtMost(shape.tallestBookMm))
@@ -119,6 +128,8 @@ internal val BookRead.rating: Rating? get() = ratingQuarters?.let { Rating.ofQua
 internal val Opinion.rating: Rating? get() = ratingQuarters?.let { Rating.ofQuarters(it).valueOrNull() }
 
 internal val BookRead.partialDate: PartialDate? get() = date?.let { PartialDate.parse(it).valueOrNull() }
+
+internal val CrossedOutLine.partialDate: PartialDate? get() = date?.let { PartialDate.parse(it).valueOrNull() }
 
 internal fun BookFace.toShelfBook() = ShelfBook(
     itemId = itemId,

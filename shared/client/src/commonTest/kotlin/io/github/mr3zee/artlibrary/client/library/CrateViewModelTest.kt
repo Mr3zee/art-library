@@ -81,6 +81,8 @@ class CrateViewModelTest {
     @Test
     fun aBookGoesInAndComesBack() = test { model ->
         val book = shelfItems()[3]
+        gateway.library.setPrivateNotes(book, PrivateNotesRequest("Old"))
+        gateway.library.setPrivateNotes(book, PrivateNotesRequest(text = null))
         gateway.library.setPrivateNotes(book, PrivateNotesRequest("Mine"))
         store.refresh()
         val before = saved()
@@ -89,7 +91,7 @@ class CrateViewModelTest {
 
         val crated = model.state.value.books.single()
         assertEquals(before.bookFace(book, BookcaseShape()), crated.face)
-        assertEquals("Mine", crated.privateNotes)
+        assertEquals("Mine" to listOf("Old"), crated.privateNotes to crated.crossedOutNotes.map { it.text })
         val shelf = before.shelves[0]
         assertEquals(CrateOrigin(ItemTarget(ItemPlace.OnShelf(shelf.id), 3), shelf.name), crated.origin)
         assertFalse(crated.origin!!.isFromCart)

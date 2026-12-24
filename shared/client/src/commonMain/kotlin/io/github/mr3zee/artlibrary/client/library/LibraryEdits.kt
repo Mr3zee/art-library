@@ -1,6 +1,8 @@
 package io.github.mr3zee.artlibrary.client.library
 
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CutStatus
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -18,13 +20,19 @@ import io.github.mr3zee.artlibrary.client.Problem
 import io.github.mr3zee.artlibrary.client.toProblem
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.afterNewRead
 import io.github.mr3zee.artlibrary.domain.newestDateFirst
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 
-/** The ID of a read until the server gives it one. */
-internal const val UNSAVED_READ_ID = "unsaved-read"
+private const val UNSAVED = "unsaved-"
+
+/** The ID of a new read until the server gives it one. */
+internal const val UNSAVED_READ_ID = "${UNSAVED}read"
+
+/** The server didn't answer yet, so the user can't change this read or this crossed-out line, or bring this thing back. */
+internal fun isUnsaved(id: String): Boolean = id.startsWith(UNSAVED)
 
 /**
  * Sends a change and returns `null` when the library has it. After an unknown result, the store has loaded the
@@ -60,30 +68,90 @@ internal fun Library.withoutItem(itemId: String): Library {
 }
 
 internal fun Library.withNewRead(itemId: String, request: ReadRequest): Library = withItem(itemId) { item ->
-    item.copy(
-        reads = item.reads.withRead(request.toRead(UNSAVED_READ_ID)),
-        status = item.status?.toDomain()?.afterNewRead()?.toApi(),
-    )
+    item.withRead(request.toRead(UNSAVED_READ_ID)).copy(status = item.status?.toDomain()?.afterNewRead()?.toApi())
 }.let { if (it.item(itemId)?.status == item(itemId)?.status) it else it.withoutCutStatusOf(itemId) }
 
 internal fun Library.withChangedRead(readId: String, request: ReadRequest): Library {
     val item = itemWithRead(readId) ?: return this
     val read = request.toRead(readId)
-    val isSameDate = item.reads.any { it.id == readId && it.date == read.date }
-    val reads = if (isSameDate) item.reads.map { if (it.id == readId) read else it }
-    else item.reads.filter { it.id != readId }.withRead(read)
-    return withItem(item.id) { it.copy(reads = reads) }
+    return withItem(item.id) {
+        if (it.reads.any { old -> old.id == readId && old.date == read.date }) it.copy(reads = it.reads.map { old -> if (old.id == readId) read else old })
+        else it.withoutRead(readId).withRead(read)
+    }
 }
 
-internal fun Library.withoutRead(readId: String): Library {
+/** @param opinion `null` crosses the opinion out */
+internal fun Library.withOpinion(itemId: String, opinion: Opinion?): Library = withItem(itemId) {
+    if (it.place == ItemPlace.Cart) it else (if (opinion == null) it.withCrossedOutOpinion() else it).copy(opinion = opinion)
+}
+
+/** @param notes `null` crosses the notes out */
+internal fun Library.withPrivateNotes(itemId: String, notes: String?): Library =
+    withItem(itemId) { (if (notes == null) it.withCrossedOutNotes() else it).copy(privateNotes = notes) }
+
+internal fun Library.withCrossedOutRead(readId: String): Library {
     val item = itemWithRead(readId) ?: return this
-    return withItem(item.id) { it.copy(reads = it.reads.filter { read -> read.id != readId }) }
+    return withItem(item.id) {
+        val index = it.reads.indexOfFirst { read -> read.id == readId }
+        val line = it.reads[index].run { CrossedOutLine("${UNSAVED}line-$id", CrossedOutKind.READ, date, ratingQuarters, review, readsAbove = index) }
+        // The lines above the read stay above its line.
+        val above = it.crossedOut.takeWhile { other -> other.kind == CrossedOutKind.READ && other.readsAbove <= index }
+        val rest = it.withoutRead(readId)
+        rest.copy(crossedOut = rest.crossedOut.take(above.size) + line + rest.crossedOut.drop(above.size))
+    }
 }
 
-internal fun Library.withOpinion(itemId: String, opinion: Opinion?): Library =
-    withItem(itemId) { if (it.place == ItemPlace.Cart) it else it.copy(opinion = opinion) }
+/** Returns the library after [LibraryApi.restoreLine]. */
+internal fun Library.withRestoredLine(lineId: String): Library {
+    val item = itemWithLine(lineId) ?: return this
+    val index = item.crossedOut.indexOfFirst { it.id == lineId }
+    val line = item.crossedOut[index]
+    return withItem(item.id) {
+        when (line.kind) {
+            CrossedOutKind.READ -> it.copy(
+                reads = it.reads.take(line.readsAbove) + line.toRequest().toRead("$UNSAVED_READ_ID-$lineId") + it.reads.drop(line.readsAbove),
+                crossedOut = it.crossedOut.take(index) +
+                    it.crossedOut.drop(index + 1).map { other -> if (other.kind == CrossedOutKind.READ) other.copy(readsAbove = other.readsAbove + 1) else other },
+            )
+            CrossedOutKind.OPINION -> it.withoutLine(lineId).withCrossedOutOpinion().copy(opinion = line.toRequest().toOpinion())
+            CrossedOutKind.NOTES -> it.withoutLine(lineId).withCrossedOutNotes().copy(privateNotes = line.text)
+        }
+    }
+}
 
-internal fun Library.withPrivateNotes(itemId: String, notes: String?): Library = withItem(itemId) { it.copy(privateNotes = notes) }
+internal fun Library.withoutLine(lineId: String): Library {
+    val item = itemWithLine(lineId) ?: return this
+    return withItem(item.id) { it.withoutLine(lineId) }
+}
+
+internal fun Library.itemWithLine(lineId: String): LibraryItem? = items.find { item -> item.crossedOut.any { it.id == lineId } }
+
+private fun LibraryItem.withoutLine(lineId: String) = copy(crossedOut = crossedOut.filter { it.id != lineId })
+
+private fun LibraryItem.withCrossedOutOpinion(): LibraryItem =
+    opinion?.let { withFirstLine(CrossedOutLine(newLineId(), CrossedOutKind.OPINION, date = null, it.ratingQuarters, it.review)) } ?: this
+
+private fun LibraryItem.withCrossedOutNotes(): LibraryItem =
+    privateNotes?.let { withFirstLine(CrossedOutLine(newLineId(), CrossedOutKind.NOTES, text = it)) } ?: this
+
+private fun LibraryItem.newLineId() = "${UNSAVED}line-${crossedOut.size}"
+
+/** Adds a line without a date before the other ones. */
+private fun LibraryItem.withFirstLine(line: CrossedOutLine): LibraryItem {
+    val reads = crossedOut.takeWhile { it.kind == CrossedOutKind.READ }
+    return copy(crossedOut = reads + line + crossedOut.drop(reads.size))
+}
+
+private fun LibraryItem.withoutRead(readId: String): LibraryItem {
+    val index = reads.indexOfFirst { it.id == readId }
+    if (index < 0) return this
+    return copy(
+        reads = reads.filter { it.id != readId },
+        crossedOut = crossedOut.map { if (it.readsAbove > index) it.copy(readsAbove = it.readsAbove - 1) else it },
+    )
+}
+
+private fun CrossedOutLine.toRequest() = ReadRequest(date, ratingQuarters, text)
 
 /** Returns `null` for a line without a rating and a review. */
 internal fun ReadRequest.toOpinion(): Opinion? =
@@ -99,9 +167,13 @@ private fun ReadRequest.toRead(id: String) = BookRead(id, date, ratingQuarters, 
  * Adds a read as the last added one. A changed read can be older than another read with the same date. Then the answer of the
  * server puts it one or more places lower.
  */
-private fun List<BookRead>.withRead(read: BookRead): List<BookRead> {
-    val newer = takeWhile { newestDateFirst.compare(it.partialDate, read.partialDate) < 0 }
-    return newer + read + drop(newer.size)
+private fun LibraryItem.withRead(read: BookRead): LibraryItem {
+    fun isNewer(date: PartialDate?) = newestDateFirst.compare(date, read.partialDate) < 0
+    val newer = reads.takeWhile { isNewer(it.partialDate) }
+    return copy(
+        reads = newer + read + reads.drop(newer.size),
+        crossedOut = crossedOut.map { if (it.kind != CrossedOutKind.READ || isNewer(it.partialDate)) it else it.copy(readsAbove = it.readsAbove + 1) },
+    )
 }
 
 internal fun Library.withStatus(itemId: String, status: StatusRef): Library =
@@ -127,11 +199,7 @@ internal fun Library.withoutCustomStatus(statusId: String, replacement: BuiltInS
 }
 
 /** Until the server answers, a thing that the user removed has this ID, and the user can't bring it back. */
-private fun unsavedId(id: String) = "$UNSAVED_PREFIX$id"
-
-internal fun isUnsaved(id: String): Boolean = id.startsWith(UNSAVED_PREFIX)
-
-private const val UNSAVED_PREFIX = "unsaved-"
+private fun unsavedId(id: String) = "$UNSAVED$id"
 
 internal fun Library.withShelfName(shelfId: String, name: String): Library =
     copy(shelves = shelves.map { if (it.id == shelfId) it.copy(name = name) else it })

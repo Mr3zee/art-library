@@ -1,6 +1,7 @@
 package io.github.mr3zee.artlibrary.library.collection
 
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.library.CrossedOutLineTable
 import io.github.mr3zee.artlibrary.library.CustomStatusTable
 import io.github.mr3zee.artlibrary.library.CutStatusItemTable
 import io.github.mr3zee.artlibrary.library.CutStatusTable
@@ -78,14 +79,24 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
     /** Returns the items in the order of their positions. */
     private fun items(condition: Op<Boolean>): List<Item> {
         val rows = ItemTable.selectAll().where { condition }.orderBy(ItemTable.position).toList()
+        val ids = rows.map { it[ItemTable.id] }
         val reads = ReadTable.selectAll()
-            .where { ReadTable.itemId eq anyFrom(rows.map { it[ItemTable.id] }) }
+            .where { ReadTable.itemId eq anyFrom(ids) }
             .orderBy(*ReadTable.newestFirst)
-            .groupBy({ it[ReadTable.itemId] }, { it.toRead() })
+            .groupBy { it[ReadTable.itemId] }
         val notes = PrivateNotesTable.selectAll()
-            .where { PrivateNotesTable.itemId eq anyFrom(rows.map { it[ItemTable.id] }) }
+            .where { PrivateNotesTable.itemId eq anyFrom(ids) }
             .associate { it[PrivateNotesTable.itemId] to it[PrivateNotesTable.text] }
-        return rows.map { it.toItem(reads[it[ItemTable.id]].orEmpty(), notes[it[ItemTable.id]]) }
+        val crossedOut = CrossedOutLineTable.selectAll()
+            .where { CrossedOutLineTable.itemId eq anyFrom(ids) }
+            .orderBy(*CrossedOutLineTable.inCardOrder)
+            .groupBy { it[CrossedOutLineTable.itemId] }
+        return rows.map { row ->
+            val id = row[ItemTable.id]
+            val ownReads = reads[id].orEmpty()
+            row.toItem(ownReads.map { it.toRead() }, notes[id])
+                .copy(crossedOut = crossedOut[id].orEmpty().map { line -> line.toCrossedOutLine(ownReads) })
+        }
     }
 
     /** The item with this edition, also in the crate, or `null`. */
@@ -112,6 +123,12 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
 
     fun updateItem(id: Uuid, body: ItemTable.(UpdateBuilder<*>) -> Unit) {
         ItemTable.update({ ItemTable.id eq id }) { body(it) }
+    }
+
+    /** @param opinion `null` deletes the opinion */
+    fun setOpinion(itemId: Uuid, opinion: Opinion?) = updateItem(itemId) {
+        it[opinionRatingQuarters] = opinion?.ratingQuarters?.toShort()
+        it[opinionReview] = opinion?.review
     }
 
     /** @param text `null` deletes the notes */
@@ -143,6 +160,72 @@ internal class AccountLibrary(private val transaction: JdbcTransaction, private 
         val item = itemId?.let { items(listOf(it[ReadTable.itemId])).singleOrNull() }
             ?: notFound("This read doesn't exist.")
         return item to item.reads.single { it.id == id }
+    }
+
+    /** @param sequence the place among the reads with the same date, or `null` for the first one */
+    fun insertRead(id: Uuid, itemId: Uuid, values: ReadValues, sequence: Long? = null) {
+        ReadTable.insert {
+            it[ReadTable.id] = id
+            it[ReadTable.itemId] = itemId
+            it.setRead(values)
+            if (sequence != null) it[ReadTable.sequence] = sequence
+        }
+    }
+
+    private fun sequenceOf(readId: Uuid): Long =
+        ReadTable.select(ReadTable.sequence).where { ReadTable.id eq readId }.single()[ReadTable.sequence]
+
+    // Crossed-out lines.
+
+    fun itemWithLine(lineId: String): Pair<Item, CrossedOutLine> {
+        val id = parseId(lineId)
+        val itemId = id?.let {
+            CrossedOutLineTable.select(CrossedOutLineTable.itemId).where { CrossedOutLineTable.id eq it }.singleOrNull()
+        }
+        val item = itemId?.let { items(listOf(it[CrossedOutLineTable.itemId])).singleOrNull() }
+            ?: notFound("This crossed-out line doesn't exist.")
+        return item to item.crossedOut.single { it.id == id }
+    }
+
+    fun countOfLines(itemId: Uuid): Long =
+        CrossedOutLineTable.select(CrossedOutLineTable.id).where { CrossedOutLineTable.itemId eq itemId }.count()
+
+    fun insertLine(itemId: Uuid, read: Read) = insertLine(itemId, CrossedOutKind.READ) {
+        it[date] = read.date
+        it[ratingQuarters] = read.ratingQuarters?.toShort()
+        it[text] = read.review
+        it[readSequence] = sequenceOf(read.id)
+    }
+
+    fun insertLine(itemId: Uuid, opinion: Opinion) = insertLine(itemId, CrossedOutKind.OPINION) {
+        it[ratingQuarters] = opinion.ratingQuarters?.toShort()
+        it[text] = opinion.review
+    }
+
+    fun insertLine(itemId: Uuid, privateNotes: String) = insertLine(itemId, CrossedOutKind.NOTES) { it[text] = privateNotes }
+
+    private fun insertLine(itemId: Uuid, kind: CrossedOutKind, content: CrossedOutLineTable.(UpdateBuilder<*>) -> Unit) {
+        CrossedOutLineTable.insert {
+            it[id] = Uuid.random()
+            it[CrossedOutLineTable.itemId] = itemId
+            it[CrossedOutLineTable.kind] = kind
+            content(it)
+        }
+    }
+
+    fun deleteLine(id: Uuid) {
+        CrossedOutLineTable.deleteWhere { CrossedOutLineTable.id eq id }
+    }
+
+    /** The old sequence of a crossed-out read. `null` when the card still has the read: then the line is an older text of it. */
+    fun freeSequenceOf(lineId: Uuid): Long? {
+        val line = CrossedOutLineTable.select(CrossedOutLineTable.itemId, CrossedOutLineTable.readSequence)
+            .where { CrossedOutLineTable.id eq lineId }.single()
+        val sequence = line[CrossedOutLineTable.readSequence] ?: return null
+        val isTaken = ReadTable.select(ReadTable.id)
+            .where { (ReadTable.itemId eq line[CrossedOutLineTable.itemId]) and (ReadTable.sequence eq sequence) }
+            .count() > 0
+        return sequence.takeUnless { isTaken }
     }
 
     // Shelves.
@@ -391,3 +474,25 @@ private fun ResultRow.toRead() = Read(
     ratingQuarters = this[ReadTable.ratingQuarters]?.toInt(),
     review = this[ReadTable.review],
 )
+
+internal fun UpdateBuilder<*>.setRead(values: ReadValues) {
+    this[ReadTable.date] = values.date
+    this[ReadTable.ratingQuarters] = values.ratingQuarters?.toShort()
+    this[ReadTable.review] = values.review
+}
+
+/** @param reads the reads of the same item */
+private fun ResultRow.toCrossedOutLine(reads: List<ResultRow>) = CrossedOutLine(
+    id = this[CrossedOutLineTable.id],
+    kind = this[CrossedOutLineTable.kind],
+    date = this[CrossedOutLineTable.date],
+    ratingQuarters = this[CrossedOutLineTable.ratingQuarters]?.toInt(),
+    text = this[CrossedOutLineTable.text],
+    readsAbove = this[CrossedOutLineTable.readSequence]?.let { sequence -> reads.count { it.isAbove(this[CrossedOutLineTable.date], sequence) } } ?: 0,
+)
+
+/** The order of [ReadTable.newestFirst]. A read is above an older text of itself. */
+private fun ResultRow.isAbove(date: String?, sequence: Long): Boolean {
+    val order = compareValues(this[ReadTable.date], date)
+    return if (order == 0) this[ReadTable.sequence] >= sequence else order > 0
+}

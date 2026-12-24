@@ -27,6 +27,7 @@ import io.github.mr3zee.artlibrary.api.library.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.api.library.SetFormatRequest
 import io.github.mr3zee.artlibrary.api.library.SetStatusRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.client.GatewayHttp
 import io.github.mr3zee.artlibrary.client.jsonBody
 import io.github.mr3zee.artlibrary.client.pathPart
@@ -66,10 +67,14 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
     override suspend fun addRead(itemId: String, request: ReadRequest): AddReadResponse =
         http.post("${item(itemId)}/reads") { jsonBody(request) }
 
-    override suspend fun updateRead(readId: String, request: ReadRequest): LibraryChange =
+    override suspend fun updateRead(readId: String, request: UpdateReadRequest): LibraryChange =
         http.put(read(readId)) { jsonBody(request) }
 
-    override suspend fun deleteRead(readId: String): LibraryChange = http.delete(read(readId))
+    override suspend fun crossOutRead(readId: String): LibraryChange = http.post("${read(readId)}/cross-out")
+
+    override suspend fun restoreLine(lineId: String): LibraryChange = http.post("${line(lineId)}/restore")
+
+    override suspend fun rubOutLine(lineId: String): LibraryChange = http.delete(line(lineId))
 
     override suspend fun createShelf(name: String, index: Int): CreateShelfResponse =
         http.post("library/shelves") { jsonBody(CreateShelfRequest(name, index)) }
@@ -111,6 +116,7 @@ internal class HttpLibraryApi(private val http: GatewayHttp) : LibraryApi {
 
     private fun item(id: String) = "library/items/${pathPart(id)}"
     private fun read(id: String) = "library/reads/${pathPart(id)}"
+    private fun line(id: String) = "library/crossed-out/${pathPart(id)}"
     private fun shelf(id: String) = "library/shelves/${pathPart(id)}"
     private fun oldShelf(id: String) = "library/old-shelves/${pathPart(id)}"
     private fun status(id: String) = "library/statuses/${pathPart(id)}"

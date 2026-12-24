@@ -23,7 +23,8 @@ run doesn't wait.
 TEXT
 }
 
-if [ "$(uname)" = Darwin ]; then temp=$(getconf DARWIN_USER_TEMP_DIR); else temp=/tmp; fi
+# Only the tests of the scripts set TEST_SLOTS_DIR. tools/slots.mjs reads the info file at the same place.
+if [ -n "${TEST_SLOTS_DIR:-}" ]; then temp=$TEST_SLOTS_DIR; elif [ "$(uname)" = Darwin ]; then temp=$(getconf DARWIN_USER_TEMP_DIR); else temp=/tmp; fi
 lock=${temp%/}/heavy-run-$(id -u).lock
 info=$lock.info
 name= measure= docker=1 timeout= inside=
@@ -82,7 +83,8 @@ if [ -n "$inside" ] || [ -n "${HEAVY_RUN:-}" ]; then
   # After the wait, because the runs before this one use the space too.
   if [ -n "$docker" ] && docker info > /dev/null 2>&1; then "$(dirname "$0")/docker-space.sh" --check >&2; fi
   if [ -n "$inside" ]; then echo "$name, in $PWD, since $(date +%H:%M:%S), process $$" > "$info"; fi
-  HEAVY_RUN=1
+  # The process ID proves to tools/slots.mjs that this run has the lock.
+  HEAVY_RUN=${HEAVY_RUN:-$$}
   export HEAVY_RUN
   exec "$@"
 fi

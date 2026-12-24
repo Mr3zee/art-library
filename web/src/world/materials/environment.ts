@@ -2,26 +2,33 @@ import {
   BackSide,
   BoxGeometry,
   Color,
+  FrontSide,
   Mesh,
-  MeshBasicMaterial,
   NoBlending,
   OrthographicCamera,
   PlaneGeometry,
   PMREMGenerator,
   Scene,
   ShaderMaterial,
+  type Camera,
+  type Material,
+  type Object3D,
   type Texture,
   type WebGLCubeRenderTarget,
   type WebGLRenderer,
 } from 'three'
 import type { Tokens } from '../../design/schema.ts'
+import type { PatientCompiler } from './patience.ts'
 
 export interface Environment {
-  day: Texture
+  /** The light with the lamp, or `null` before `finish`. */
+  readonly day: Texture | null
   /** The light around the furniture now. */
   now: Texture
   /** Adds the light of the lamp to the light of the night. */
   mix: (lamp: Color, night: number) => void
+  /** Draws all pictures of the light. The shaders must be ready. */
+  finish: () => void
   dispose: () => void
 }
 
@@ -32,17 +39,34 @@ const FACES = ['1.0, -at.y, -at.x', '-1.0, -at.y, at.x', 'at.x, 1.0, at.y', 'at.
  * The light of the room with the lamp, and the light of the night through a window at the left. The sum of both is a third
  * picture. The graphics card draws it only while the light changes, so a frame reads one picture, as with one light.
  */
-export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens): Environment {
-  const day = drawRoom(renderer, (add) => {
-    lightRoom(add, tokens)
-  })
-  const night = drawRoom(renderer, (add) => {
-    lightNight(add, tokens)
-  })
-  const now = drawRoom(renderer, () => undefined)
+export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens, compiler: PatientCompiler): Environment {
+  let isStarting = true
+  // The generator has its materials for itself. In the first run, it compiles each of them, and it draws nothing.
+  const generator = new PMREMGenerator(
+    new Proxy(renderer, {
+      get: (target, name) =>
+        name === 'render' && isStarting
+          ? (object: Object3D, camera: Camera) => { compiler.add(object, camera, { material: object instanceof Mesh ? (object.material as Material) : null, target: renderer.getRenderTarget() }) }
+          : (Reflect.get(target, name) as unknown),
+    }),
+  )
+  const rooms = [
+    buildRoom((add) => {
+      lightRoom(add, tokens)
+    }),
+    buildRoom((add) => {
+      lightNight(add, tokens)
+    }),
+  ] as const
+  // The first run gives an empty picture with the right form.
+  const now = filterRoom(generator, rooms[0].scene)
+  // A shader compiles later for this picture. If the picture were gone, the compile would make it again, and nothing would release it.
+  const spare = filterRoom(generator, rooms[1].scene)
+  isStarting = false
+  let pictures: WebGLCubeRenderTarget[] = []
   const uniforms = {
-    uDay: { value: day.texture },
-    uNight: { value: night.texture },
+    uDay: { value: null as Texture | null },
+    uNight: { value: null as Texture | null },
     uLamp: { value: new Color(-1, -1, -1) },
     uMoon: { value: 0 },
     uFace: { value: 0 },
@@ -69,39 +93,62 @@ export function createEnvironment(renderer: WebGLRenderer, tokens: Tokens): Envi
   })
   const quad = new Mesh(new PlaneGeometry(2, 2), sum)
   const camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
+  compiler.add(quad, camera, { target: now })
   /** Each level is the light for one roughness of a material. */
   const levels = now.texture.mipmaps.length
+  const draw = () => {
+    if (pictures.length === 0) return
+    const before = renderer.getRenderTarget()
+    const { needsUpdate } = renderer.shadowMap
+    renderer.shadowMap.needsUpdate = false
+    for (let level = 0; level < levels; level++) {
+      // The renderer doesn't make the view smaller for a smaller level.
+      now.viewport.set(0, 0, now.width >> level, now.height >> level)
+      for (let face = 0; face < FACES.length; face++) {
+        uniforms.uFace.value = face
+        uniforms.uLevel.value = level
+        renderer.setRenderTarget(now, face, level)
+        renderer.render(quad, camera)
+      }
+    }
+    now.viewport.set(0, 0, now.width, now.height)
+    renderer.setRenderTarget(before)
+    renderer.shadowMap.needsUpdate = needsUpdate
+  }
+  const forgetRooms = () => {
+    generator.dispose()
+    spare.dispose()
+    for (const room of rooms) room.dispose()
+  }
   return {
-    day: day.texture,
+    get day() {
+      return uniforms.uDay.value
+    },
     now: now.texture,
     mix: (lamp, moon) => {
       if (uniforms.uLamp.value.equals(lamp) && uniforms.uMoon.value === moon) return
       uniforms.uLamp.value.copy(lamp)
       uniforms.uMoon.value = moon
-      const before = renderer.getRenderTarget()
-      const { needsUpdate } = renderer.shadowMap
-      renderer.shadowMap.needsUpdate = false
-      for (let level = 0; level < levels; level++) {
-        // The renderer doesn't make the view smaller for a smaller level.
-        now.viewport.set(0, 0, now.width >> level, now.height >> level)
-        for (let face = 0; face < FACES.length; face++) {
-          uniforms.uFace.value = face
-          uniforms.uLevel.value = level
-          renderer.setRenderTarget(now, face, level)
-          renderer.render(quad, camera)
-        }
-      }
-      now.viewport.set(0, 0, now.width, now.height)
-      renderer.setRenderTarget(before)
-      renderer.shadowMap.needsUpdate = needsUpdate
+      draw()
+    },
+    finish: () => {
+      const [day, night] = [filterRoom(generator, rooms[0].scene), filterRoom(generator, rooms[1].scene)]
+      uniforms.uDay.value = day.texture
+      uniforms.uNight.value = night.texture
+      pictures = [day, night]
+      forgetRooms()
+      draw()
     },
     dispose: () => {
-      for (const target of [day, night, now]) target.dispose()
+      forgetRooms()
+      for (const target of [...pictures, now]) target.dispose()
       sum.dispose()
       quad.geometry.dispose()
     },
   }
 }
+
+const filterRoom = (generator: PMREMGenerator, scene: Scene) => generator.fromScene(scene, 0.03)
 
 type Vector = readonly [number, number, number]
 type Add = (color: string, power: number, size: Vector, at: Vector, isRoom?: boolean) => void
@@ -126,23 +173,29 @@ function lightNight(add: Add, tokens: Tokens) {
   add(tokens['color.moon'], 0.7, [7, 3, 0.2], [-0.6, 1, 4.8])
 }
 
-function drawRoom(renderer: WebGLRenderer, light: (add: Add) => void): WebGLCubeRenderTarget {
+function buildRoom(light: (add: Add) => void) {
   const scene = new Scene()
   const box = new BoxGeometry(1, 1, 1)
-  const materials: MeshBasicMaterial[] = []
+  const materials: ShaderMaterial[] = []
   light((color, power, size, at, isRoom = false) => {
-    const material = new MeshBasicMaterial({ color: new Color(color).multiplyScalar(power) })
-    if (isRoom) material.side = BackSide
+    // A basic material would need the large shader for all its options.
+    const material = new ShaderMaterial({
+      side: isRoom ? BackSide : FrontSide,
+      uniforms: { uColor: { value: new Color(color).multiplyScalar(power) } },
+      vertexShader: 'void main() { gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'uniform vec3 uColor; void main() { gl_FragColor = vec4(uColor, 1.0); }',
+    })
     materials.push(material)
     const mesh = new Mesh(box, material)
     mesh.scale.set(...size)
     mesh.position.set(...at)
     scene.add(mesh)
   })
-  const generator = new PMREMGenerator(renderer)
-  const target = generator.fromScene(scene, 0.03)
-  generator.dispose()
-  box.dispose()
-  for (const material of materials) material.dispose()
-  return target
+  return {
+    scene,
+    dispose: () => {
+      box.dispose()
+      for (const material of materials) material.dispose()
+    },
+  }
 }

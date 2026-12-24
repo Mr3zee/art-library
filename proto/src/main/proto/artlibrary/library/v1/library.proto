@@ -35,9 +35,9 @@ import "google/protobuf/timestamp.proto";
 //
 // Rules for the crate:
 // - An item is on a shelf, on the cart, or in the crate. An item in the crate is out of the library: `items`, the shelves, the cart, and the
-//   calls of SharingService don't have it. Only `crate` has it, complete, with its status, reads, opinion, and private notes.
-// - PutInCrate, MoveItem, and EmptyCrate are the only calls for an item in the crate. Each other call with the ID of such an item, or of one of
-//   its reads, is FAILED_PRECONDITION.
+//   calls of SharingService don't have it. Only `crate` has it, complete, with its status, reads, opinion, private notes, and crossed-out lines.
+// - PutInCrate, MoveItem, and EmptyCrate are the only calls for an item in the crate. Each other call with the ID of such an item, of one of
+//   its reads, or of one of its crossed-out lines is FAILED_PRECONDITION.
 // - The crate remembers the old place of each item. See `CratedItem.from`.
 //
 // Rules for old shelves:
@@ -61,6 +61,14 @@ import "google/protobuf/timestamp.proto";
 // Rules for the order by hand:
 // - The first ReorderShelf keeps the order that the shelf had. More calls of ReorderShelf keep this first order. RestoreShelfOrder brings it back.
 // - When an item joins the shelf, leaves it, or moves on it, the present order is the order by hand, and nothing can come back.
+//
+// Rules for crossed-out lines:
+// - A read, an opinion, or private notes that the user crosses out stay as a CrossedOutLine of the item. It isn't a read, an opinion, or a note any
+//   more: no rule counts it, and no call of SharingService shows it. RestoreLine writes it again, and RubOutLine deletes it for good.
+// - UpdateRead, SetOpinion, and SetPrivateNotes have the values that the user saw (`shown`). When the stored values are other ones and also differ
+//   from the new ones, another device wrote them. Then they stay as a crossed-out line. A text that the user saw and changed goes away.
+// - A crossed-out line never changes. Each crossing makes a line with a new ID. So a client that sends an ID names exactly the text that it showed.
+// - An item has a maximum number of crossed-out lines. A call that needs one more is RESOURCE_EXHAUSTED and changes nothing.
 service LibraryService {
   // Returns everything that the room of the account needs.
   //
@@ -95,7 +103,7 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the target has no place, the target is the crate, or the index is negative.
   // - NOT_FOUND: no item or no shelf of the account has the ID.
-  // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion.
+  // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion. Crossed-out lines can go to the cart.
   rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
 
   // Sets the order of all items on a shelf. The tidy-up action uses it.
@@ -117,7 +125,7 @@ service LibraryService {
   // - FAILED_PRECONDITION: the shelf has the order by hand already. It changed after the client loaded it.
   rpc RestoreShelfOrder(RestoreShelfOrderRequest) returns (RestoreShelfOrderResponse);
 
-  // Deletes an item with its reads and its private notes. An item in the crate goes only with EmptyCrate.
+  // Deletes an item with its reads, its private notes, and its crossed-out lines. An item in the crate goes only with EmptyCrate.
   //
   // Changes: the removed item, and the shelf or the cart.
   //
@@ -139,7 +147,7 @@ service LibraryService {
   // - RESOURCE_EXHAUSTED: the crate has the maximum number of items.
   rpc PutInCrate(PutInCrateRequest) returns (PutInCrateResponse);
 
-  // Deletes exactly these items of the crate, with their reads, opinions, and private notes. Nothing brings them back. The other items of
+  // Deletes exactly these items of the crate, with their reads, opinions, private notes, and crossed-out lines. Nothing brings them back. The other items of
   // the crate stay, so an item that the user didn't see is never deleted. The editions stay in the catalog.
   //
   // Changes: the crate. The sharing counter stays, because no friend can see a difference.
@@ -168,7 +176,7 @@ service LibraryService {
   // - NOT_FOUND: no item of the account has the ID.
   rpc SetFormat(SetFormatRequest) returns (SetFormatResponse);
 
-  // Sets or deletes the rating and the review of a library item without a read. The reads and the status stay, and an item with
+  // Sets the rating and the review of a library item without a read, or crosses them out. The reads and the status stay, and an item with
   // reads can have an opinion too.
   //
   // Changes: the item.
@@ -176,10 +184,11 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the rating or the review is not valid.
   // - NOT_FOUND: no item of the account has the ID.
-  // - FAILED_PRECONDITION: the item is on the cart, also when the request deletes the opinion.
+  // - FAILED_PRECONDITION: the item is on the cart, also when the request has no opinion.
+  // - RESOURCE_EXHAUSTED: the old opinion needs a crossed-out line, and the item has the maximum number of them.
   rpc SetOpinion(SetOpinionRequest) returns (SetOpinionResponse);
 
-  // Sets or deletes the private notes of an item. An item on the cart can have notes, and a move keeps them. No friend can see the
+  // Sets the private notes of an item, or crosses them out. An item on the cart can have notes, and a move keeps them. No friend can see the
   // notes or a sign of them.
   //
   // Changes: the item.
@@ -187,6 +196,7 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the text is not valid.
   // - NOT_FOUND: no item of the account has the ID.
+  // - RESOURCE_EXHAUSTED: the old text needs a crossed-out line, and the item has the maximum number of them.
   rpc SetPrivateNotes(SetPrivateNotesRequest) returns (SetPrivateNotesResponse);
 
   // Adds a read to a library item. When the status is UNREAD or READING, it becomes READ. Another status
@@ -207,15 +217,35 @@ service LibraryService {
   // Errors:
   // - INVALID_ARGUMENT: the date, the rating, or the review is not valid.
   // - NOT_FOUND: no read of the account has the ID.
+  // - RESOURCE_EXHAUSTED: the old values need a crossed-out line, and the item has the maximum number of them.
   rpc UpdateRead(UpdateReadRequest) returns (UpdateReadResponse);
 
-  // Deletes a read. The status of the item stays, also when the item has no more reads.
+  // Crosses out a read. The status of the item stays, also when the item has no more reads.
   //
   // Changes: the item.
   //
   // Errors:
   // - NOT_FOUND: no read of the account has the ID.
-  rpc DeleteRead(DeleteReadRequest) returns (DeleteReadResponse);
+  // - RESOURCE_EXHAUSTED: the item has the maximum number of crossed-out lines.
+  rpc CrossOutRead(CrossOutReadRequest) returns (CrossOutReadResponse);
+
+  // Writes a crossed-out line again. The status of the item stays. A read gets a new ID and its old place on the card. An opinion or private notes
+  // that the item has now take the place of the line among the crossed-out lines.
+  //
+  // Changes: the item. For private notes, the sharing counter stays.
+  //
+  // Errors:
+  // - NOT_FOUND: no crossed-out line of the account has the ID.
+  // - FAILED_PRECONDITION: the item is on the cart, and the line isn't private notes.
+  rpc RestoreLine(RestoreLineRequest) returns (RestoreLineResponse);
+
+  // Deletes a crossed-out line for good.
+  //
+  // Changes: the item. The sharing counter stays, because no friend can see a difference.
+  //
+  // Errors:
+  // - NOT_FOUND: no crossed-out line of the account has the ID. Another device can have restored it or rubbed it out.
+  rpc RubOutLine(RubOutLineRequest) returns (RubOutLineResponse);
 
   // Creates an empty shelf. Two shelves can have the same name.
   //
@@ -371,6 +401,31 @@ message Item {
   optional Opinion opinion = 9;
   // At most 10,000 characters. Absent: no notes. Only the owner gets them. Don't add them to a type in sharing.proto.
   optional string private_notes = 10;
+  // The reads in the order of the card, then the opinions and the private notes, the last crossed-out one first. Only the owner gets them. Don't add
+  // them to a type in sharing.proto.
+  repeated CrossedOutLine crossed_out = 11;
+}
+
+enum CrossedOutKind {
+  CROSSED_OUT_KIND_UNSPECIFIED = 0;
+  CROSSED_OUT_KIND_READ = 1;
+  CROSSED_OUT_KIND_OPINION = 2;
+  CROSSED_OUT_KIND_NOTES = 3;
+}
+
+// See the rules for crossed-out lines at LibraryService.
+message CrossedOutLine {
+  // UUID. It isn't the ID of the old read.
+  string id = 1;
+  CrossedOutKind kind = 2;
+  // Only for a read with a date.
+  optional string date = 3;
+  // 4 to 40: the rating times 4. Absent for private notes.
+  optional int32 rating_quarters = 4;
+  // The review or the private notes.
+  optional string text = 5;
+  // The number of reads of the item that are above this line on the card. 0 for an opinion and for private notes.
+  int32 reads_above = 6;
 }
 
 // At least one of the two values is present.
@@ -632,8 +687,10 @@ message SetFormatResponse {
 message SetOpinionRequest {
   string account_id = 1;
   string item_id = 2;
-  // Absent, or without a rating and a review: deletes the opinion.
+  // Absent, or without a rating and a review: crosses the opinion out.
   optional Opinion opinion = 3;
+  // The opinion that the user saw before the change. Absent: the user saw none.
+  optional Opinion shown = 4;
 }
 
 message SetOpinionResponse {
@@ -643,8 +700,10 @@ message SetOpinionResponse {
 message SetPrivateNotesRequest {
   string account_id = 1;
   string item_id = 2;
-  // At most 10,000 characters. The service trims it. Absent or blank: deletes the notes.
+  // At most 10,000 characters. The service trims it. Absent or blank: crosses the notes out.
   optional string private_notes = 3;
+  // The notes that the user saw before the change. Absent: the user saw none.
+  optional string shown = 4;
 }
 
 message SetPrivateNotesResponse {
@@ -667,18 +726,38 @@ message UpdateReadRequest {
   string read_id = 2;
   // A field without a value deletes the old value.
   ReadContent content = 3;
+  // The values that the user saw before the change.
+  ReadContent shown = 4;
 }
 
 message UpdateReadResponse {
   LibraryChange change = 1;
 }
 
-message DeleteReadRequest {
+message CrossOutReadRequest {
   string account_id = 1;
   string read_id = 2;
 }
 
-message DeleteReadResponse {
+message CrossOutReadResponse {
+  LibraryChange change = 1;
+}
+
+message RestoreLineRequest {
+  string account_id = 1;
+  string line_id = 2;
+}
+
+message RestoreLineResponse {
+  LibraryChange change = 1;
+}
+
+message RubOutLineRequest {
+  string account_id = 1;
+  string line_id = 2;
+}
+
+message RubOutLineResponse {
   LibraryChange change = 1;
 }
 

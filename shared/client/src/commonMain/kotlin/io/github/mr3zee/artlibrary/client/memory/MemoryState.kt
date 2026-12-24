@@ -30,6 +30,9 @@ internal class MemoryAccount(var account: Account, var password: String, library
     var kept = KeptThings()
         private set
 
+    /** The place of each crossed-out line, by its ID. */
+    val lineNumbers = mutableMapOf<String, LineNumbers>()
+
     /** An administrator turned the account off. */
     var isOff = false
 
@@ -66,6 +69,12 @@ internal class MemoryAccount(var account: Account, var password: String, library
         return next
     }
 }
+
+/**
+ * @property read the number of the old read, or `null` for an opinion and for private notes
+ * @property line a larger number means that the user crossed the line out later
+ */
+internal class LineNumbers(val read: Int?, val line: Int)
 
 /** An edition in the catalog. [createdBy] is the account ID for a manual edition. */
 internal class StoredEdition(val edition: BookEdition, val createdBy: String? = null)

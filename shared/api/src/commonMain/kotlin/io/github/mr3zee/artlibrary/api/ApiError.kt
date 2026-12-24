@@ -66,6 +66,9 @@ enum class ApiErrorCode {
     /** The account has the maximum number of cut statuses, so a status can't go. */
     CUT_STATUS_LIMIT,
 
+    /** The card of the book has the maximum number of crossed-out lines. The call changed nothing. */
+    CROSSED_OUT_LIMIT,
+
     /** The address of a friend isn't valid, or it is the own address. The code never tells if a user exists. */
     INVALID_ADDRESS,
     /** The two users are friends. */

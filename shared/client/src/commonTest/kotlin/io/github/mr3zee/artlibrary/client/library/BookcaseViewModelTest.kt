@@ -383,7 +383,7 @@ class BookcaseViewModelTest {
         val shelf = library.shelves[0]
         val place = ItemPlace.OnShelf(shelf.id)
         val (unfinished, finished, unrated) = shelf.itemIds
-        for (read in shelf.itemIds.take(3).flatMap { id -> library.items.first { it.id == id }.reads }) gateway.library.deleteRead(read.id)
+        for (read in shelf.itemIds.take(3).flatMap { id -> library.items.first { it.id == id }.reads }) gateway.library.crossOutRead(read.id)
         for (id in listOf(finished, unrated)) gateway.library.setOpinion(id, OpinionRequest(40))
         gateway.library.setOpinion(unfinished, OpinionRequest(30))
         gateway.library.addRead(finished, ReadRequest("2020", ratingQuarters = 20))
@@ -621,7 +621,7 @@ class BookcaseViewModelTest {
         val shelf = library.shelves.first { it.itemIds.size >= 5 }
         val place = ItemPlace.OnShelf(shelf.id)
         val (undated, mixed, unread) = shelf.itemIds
-        for (read in shelf.itemIds.take(3).flatMap { id -> library.items.first { it.id == id }.reads }) gateway.library.deleteRead(read.id)
+        for (read in shelf.itemIds.take(3).flatMap { id -> library.items.first { it.id == id }.reads }) gateway.library.crossOutRead(read.id)
         gateway.library.addRead(undated, ReadRequest(ratingQuarters = 20))
         gateway.library.addRead(mixed, ReadRequest("0001", ratingQuarters = 39))
         gateway.library.addRead(mixed, ReadRequest(ratingQuarters = 4))

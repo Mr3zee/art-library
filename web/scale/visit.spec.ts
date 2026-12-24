@@ -75,13 +75,13 @@ test('a friend\'s book opens, and no key and no drag changes the library', async
   await goHome(page)
 })
 
-test('nothing in a friend\'s room says that a book is hidden or that a private note exists', async ({ page }) => {
+test('nothing in a friend\'s room says that a book is hidden, that a line is crossed out, or that a private note exists', async ({ page }) => {
   await openHome(page)
   await visit(page, 'mila', 'Mila Stern, mila@a.example')
   const open = async () => {
     const words = await wordsOf(page)
     expect(words).not.toContain(HIDDEN)
-    expect(words).not.toMatch(/hidden|private|only you/i)
+    expect(words).not.toMatch(/hidden|private|only you|crossed|written? again|rub it out|2019/i)
   }
   await open()
   for (const { title } of await page.evaluate(() => window.room.books.map(({ title }) => ({ title })))) {
@@ -89,6 +89,9 @@ test('nothing in a friend\'s room says that a book is hidden or that a private n
     await openBook(page, title)
     await open()
     expect(await page.evaluate(() => window.room.engine.pulled.note.group.children.length)).toBe(0)
+    // Each book on Mila's shelf has a crossed-out read, opinion, and note (P-125).
+    await expect(page.locator('.crossed, .crossed-fold, [data-crossed]')).toHaveCount(0)
+    expect(await page.locator('.page-card .page-line').count()).toBeLessThan(2)
     await page.keyboard.press('Escape')
     await expect(page.locator('.page')).toHaveCount(0)
     await rest(page)

@@ -7,6 +7,8 @@ import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.BookRead
 import io.github.mr3zee.artlibrary.api.library.CratedBook
+import io.github.mr3zee.artlibrary.api.library.CrossedOutKind
+import io.github.mr3zee.artlibrary.api.library.CrossedOutLine
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -20,6 +22,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest
 import io.github.mr3zee.artlibrary.api.library.with
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -83,6 +86,18 @@ abstract class LibraryApiSuite : GatewaySuite() {
 
     private suspend fun addRead(itemId: String, date: String?, ratingQuarters: Int? = null, review: String? = null): String =
         library.addRead(itemId, ReadRequest(date, ratingQuarters, review)).also { it.change.applied() }.readId
+
+    /** Changes a read as a client that showed its last values. */
+    private suspend fun changeRead(readId: String, request: ReadRequest) {
+        val old = client.items.firstNotNullOf { item -> item.reads.find { it.id == readId } }
+        library.updateRead(readId, UpdateReadRequest(request, ReadRequest(old.date, old.ratingQuarters, old.review))).applied()
+    }
+
+    /** Adds a read and crosses it out. Returns the ID of the crossed-out line. */
+    private suspend fun addLine(itemId: String, date: String? = "2019"): String {
+        library.crossOutRead(addRead(itemId, date)).applied()
+        return item(itemId).crossedOut.last().id
+    }
 
     // Items.
 
@@ -179,7 +194,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val item = add()
         val readId = addRead(item, "2020")
         assertError(409, ApiErrorCode.ITEM_HAS_READS) { library.moveItem(item, ItemTarget(cart, 0)) }
-        library.deleteRead(readId).applied()
+        library.crossOutRead(readId).applied()
         move(item, cart, index = 0)
         assertEquals(listOf(item), client.cart)
     }
@@ -255,7 +270,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val secondMarch = addRead(item, "2020-03")
         assertEquals(listOf(day, secondMarch, march, year, old), item(item).reads.map { it.id })
 
-        library.updateRead(old, ReadRequest("2020-03")).applied()
+        changeRead(old, ReadRequest("2020-03"))
         assertEquals(listOf(day, secondMarch, old, march, year), item(item).reads.map { it.id })
     }
 
@@ -269,11 +284,11 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertEquals(listOf(old, second, first), item(item).reads.map { it.id })
 
         // A read that gets a date or loses it keeps its order of creation.
-        library.updateRead(first, ReadRequest("2020", review = "Good")).applied()
+        changeRead(first, ReadRequest("2020", review = "Good"))
         assertEquals(listOf(first, old, second), item(item).reads.map { it.id })
-        library.updateRead(old, ReadRequest()).applied()
+        changeRead(old, ReadRequest())
         assertEquals(listOf(first, old, second), item(item).reads.map { it.id })
-        library.updateRead(first, ReadRequest()).applied()
+        changeRead(first, ReadRequest())
         assertEquals(listOf(old, second, first), item(item).reads.map { it.id })
         assertEquals(BookRead(first), item(item).reads.last())
     }
@@ -295,7 +310,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
             } else {
                 val read = expected.random(random)
                 read.date = date
-                library.updateRead(read.id, ReadRequest(date)).applied()
+                changeRead(read.id, ReadRequest(date))
             }
             val order = expected.sortedWith(compareByDescending<Expected> { it.date.orEmpty() }.thenByDescending { it.number })
             assertEquals(order.map { it.id to it.date }, item(item).reads.map { it.id to it.date }, "step $step")
@@ -303,28 +318,28 @@ abstract class LibraryApiSuite : GatewaySuite() {
     }
 
     @Test
-    fun updateAndDeleteOfReadKeepStatus() = test {
+    fun updateAndCrossOutOfReadKeepStatus() = test {
         val item = add()
         val readId = addRead(item, "2020", ratingQuarters = 32, review = " Good.\n")
         assertEquals("Good.", item(item).latestRead?.review)
         library.setStatus(item, unread).applied()
 
-        library.updateRead(readId, ReadRequest("2021", review = " ")).applied()
+        changeRead(readId, ReadRequest("2021", review = " "))
         assertEquals("2021", item(item).latestRead?.date)
         assertNull(item(item).latestRead?.ratingQuarters)
         assertNull(item(item).latestRead?.review)
         assertEquals(unread, item(item).status)
 
         library.setStatus(item, read).applied()
-        library.deleteRead(readId).applied()
+        library.crossOutRead(readId).applied()
         assertEquals(emptyList(), item(item).reads)
         assertEquals(read, item(item).status)
-        assertError(404, ApiErrorCode.NOT_FOUND) { library.deleteRead(readId) }
-        assertError(404, ApiErrorCode.NOT_FOUND) { library.updateRead(readId, ReadRequest("2021")) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.crossOutRead(readId) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.updateRead(readId, UpdateReadRequest(ReadRequest("2021"), ReadRequest())) }
     }
 
     @Test
-    fun setsAndDeletesTheOpinion() = test {
+    fun setsAndCrossesOutTheOpinion() = test {
         val item = add()
         library.setStatus(item, StatusRef.BuiltIn(BuiltInStatus.DROPPED)).applied()
         library.setOpinion(item, OpinionRequest(17, " Too slow.\n")).applied()
@@ -333,7 +348,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
 
         val readId = addRead(item, "2020", ratingQuarters = 36)
         assertEquals(Opinion(17, "Too slow."), item(item).opinion)
-        library.setOpinion(item, OpinionRequest(40, " ")).applied()
+        library.setOpinion(item, OpinionRequest(40, " ", shown = item(item).opinion)).applied()
         assertEquals(Opinion(40), item(item).opinion)
         assertEquals(listOf(BookRead(readId, "2020", 36)), item(item).reads)
         library.setOpinion(item, OpinionRequest(review = " ")).applied()
@@ -365,15 +380,16 @@ abstract class LibraryApiSuite : GatewaySuite() {
     }
 
     @Test
-    fun setsChangesAndDeletesPrivateNotes() = test {
+    fun setsChangesAndCrossesOutPrivateNotes() = test {
         for (item in listOf(add(), add(cart))) {
             val before = item(item)
             library.setPrivateNotes(item, PrivateNotesRequest(" Lent to Bob.\nAsk in May. ")).applied()
             assertEquals(before.copy(privateNotes = "Lent to Bob.\nAsk in May."), item(item))
             for (empty in listOf(null, " \n")) {
-                library.setPrivateNotes(item, PrivateNotesRequest("Bob has it")).applied()
+                library.setPrivateNotes(item, PrivateNotesRequest("Bob has it", shown = item(item).privateNotes)).applied()
                 assertEquals("Bob has it", item(item).privateNotes)
                 library.setPrivateNotes(item, PrivateNotesRequest(empty)).applied()
+                for (line in item(item).crossedOut) library.rubOutLine(line.id).applied()
                 assertEquals(before, item(item))
             }
         }
@@ -409,7 +425,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val item = add()
         val readId = addRead(item, "2020", ratingQuarters = 4)
         for (quarters in listOf(33, 34, 35, 40)) {
-            library.updateRead(readId, ReadRequest("2020", quarters)).applied()
+            changeRead(readId, ReadRequest("2020", quarters))
             assertEquals(quarters, item(item).latestRead?.ratingQuarters)
         }
     }
@@ -538,6 +554,127 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) { library.createCustomStatus(request) }
     }
 
+    // The crossed-out lines.
+
+    private fun CrossedOutLine.content() = listOf(kind, date, ratingQuarters, text, readsAbove)
+
+    /** The dates of the card from the top to the bottom, with "-" before a crossed-out one. */
+    private fun card(itemId: String): List<String> {
+        val reads = item(itemId).reads
+        val lines = item(itemId).crossedOut.filter { it.kind == CrossedOutKind.READ }
+        return (0..reads.size).flatMap { above ->
+            lines.filter { it.readsAbove == above }.map { "-${it.date} ${it.text}" } + listOfNotNull(reads.getOrNull(above)?.let { "${it.date} ${it.review}" })
+        }
+    }
+
+    @Test
+    fun aCrossedOutReadStaysOnTheCard() = test {
+        val item = add()
+        addRead(item, "2020", review = "A")
+        val read = addRead(item, "2020", ratingQuarters = 36, review = "B")
+        addRead(item, "2021", review = "C")
+        addRead(item, null, review = "D")
+        library.crossOutRead(read).applied()
+        val line = item(item).crossedOut.single()
+        assertEquals(listOf(CrossedOutKind.READ, "2020", 36, "B", 1), line.content())
+        assertEquals(listOf("2021 C", "-2020 B", "2020 A", "null D"), card(item))
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.crossOutRead(read) }
+
+        // A new read with the same date is above it.
+        addRead(item, "2020", review = "E")
+        assertEquals(listOf("2021 C", "2020 E", "-2020 B", "2020 A", "null D"), card(item))
+        library.restoreLine(line.id).applied()
+        assertEquals(listOf("2021 C", "2020 E", "2020 B", "2020 A", "null D"), card(item))
+        assertEquals(this.read, item(item).status)
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.restoreLine(line.id) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.rubOutLine(line.id) }
+    }
+
+    @Test
+    fun theOpinionAndTheNotesAreExchangedWithTheirLines() = test {
+        val item = add()
+        library.setOpinion(item, OpinionRequest(16, "Old")).applied()
+        library.setOpinion(item, OpinionRequest()).applied()
+        library.setPrivateNotes(item, PrivateNotesRequest("Old")).applied()
+        library.setPrivateNotes(item, PrivateNotesRequest(text = null)).applied()
+        val lines = item(item).crossedOut
+        assertEquals(listOf(listOf(CrossedOutKind.NOTES, null, null, "Old", 0), listOf(CrossedOutKind.OPINION, null, 16, "Old", 0)), lines.map { it.content() })
+        // With nothing on the paper, there is nothing to cross out.
+        library.setOpinion(item, OpinionRequest()).applied()
+        library.setPrivateNotes(item, PrivateNotesRequest(" ")).applied()
+        assertEquals(lines, item(item).crossedOut)
+
+        library.setOpinion(item, OpinionRequest(review = "New")).applied()
+        library.setPrivateNotes(item, PrivateNotesRequest("New")).applied()
+        for (line in lines) library.restoreLine(line.id).applied()
+        assertEquals(Opinion(16, "Old") to "Old", item(item).let { it.opinion to it.privateNotes })
+        assertEquals(listOf("New", "New"), item(item).crossedOut.map { it.text })
+        library.setPrivateNotes(item, PrivateNotesRequest(text = null)).applied()
+        // The last crossed-out one is first.
+        assertEquals(listOf("Old", "New", "New"), item(item).crossedOut.map { it.text })
+    }
+
+    /** The client tells what it showed before the save. Another text of the server is from another device. */
+    @Test
+    fun aSaveKeepsATextThatTheClientNeverShowed() = test {
+        val item = add()
+        val read = addRead(item, "2020", review = "Phone")
+        val old = ReadRequest("2019", review = "Start")
+        library.updateRead(read, UpdateReadRequest(ReadRequest("2021", review = "Desk"), shown = old)).applied()
+        assertEquals(listOf("2021 Desk", "-2020 Phone"), card(item))
+        library.updateRead(read, UpdateReadRequest(ReadRequest("2021", review = "Desk"), shown = old)).applied()
+        assertEquals(1, item(item).crossedOut.size)
+        library.restoreLine(item(item).crossedOut.single().id).applied()
+        assertEquals(listOf("2021 Desk", "2020 Phone"), card(item))
+        // An older text of the same read is below it.
+        library.updateRead(read, UpdateReadRequest(ReadRequest("2021", review = "Newer"), shown = old)).applied()
+        assertEquals(listOf("2021 Newer", "-2021 Desk", "2020 Phone"), card(item))
+        library.rubOutLine(item(item).crossedOut.single().id).applied()
+
+        library.setOpinion(item, OpinionRequest(16, "Phone")).applied()
+        library.setOpinion(item, OpinionRequest(16, "Desk")).applied()
+        library.setPrivateNotes(item, PrivateNotesRequest("Phone")).applied()
+        library.setPrivateNotes(item, PrivateNotesRequest("Desk", shown = "Start")).applied()
+        assertEquals(listOf("Phone", "Phone"), item(item).crossedOut.map { it.text })
+        library.setOpinion(item, OpinionRequest(20, "Desk", shown = Opinion(16, "Desk"))).applied()
+        library.setPrivateNotes(item, PrivateNotesRequest("Desk 2", shown = "Desk")).applied()
+        assertEquals(2, item(item).crossedOut.size)
+    }
+
+    @Test
+    fun theCartHasOnlyTheNotesAgain() = test {
+        val item = add()
+        val line = addLine(item)
+        library.setPrivateNotes(item, PrivateNotesRequest("Mine")).applied()
+        library.setPrivateNotes(item, PrivateNotesRequest(text = null)).applied()
+        // A crossed-out line doesn't keep a book away from the cart.
+        move(item, cart, index = 0)
+        assertEquals(2, item(item).crossedOut.size)
+        assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { library.restoreLine(line) }
+        library.restoreLine(item(item).crossedOut.last().id).applied()
+        assertEquals("Mine", item(item).privateNotes)
+        library.rubOutLine(line).applied()
+        assertEquals(emptyList(), item(item).crossedOut)
+    }
+
+    @Test
+    fun aFullCardKeepsEachText() = test {
+        val item = add()
+        repeat(LibraryLimits.MAX_CROSSED_OUT_LINES) { library.setPrivateNotes(item, PrivateNotesRequest("Text $it")).applied() }
+        library.setPrivateNotes(item, PrivateNotesRequest("Last")).applied()
+        for (text in listOf(null, "Next")) {
+            assertError(429, ApiErrorCode.CROSSED_OUT_LIMIT) { library.setPrivateNotes(item, PrivateNotesRequest(text)) }
+        }
+        val read = addRead(item, "2020")
+        assertError(429, ApiErrorCode.CROSSED_OUT_LIMIT) { library.crossOutRead(read) }
+        // An exchange needs no space.
+        library.restoreLine(item(item).crossedOut.last().id).applied()
+        assertEquals("Text 0", item(item).privateNotes)
+        library.rubOutLine(item(item).crossedOut.last().id).applied()
+        library.crossOutRead(read).applied()
+        assertEquals(LibraryLimits.MAX_CROSSED_OUT_LINES, item(item).crossedOut.size)
+    }
+
     // The crate.
 
     private fun crateIds() = client.crate.map { it.item.id }
@@ -553,6 +690,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         addRead(book, "2020", ratingQuarters = 30, review = "Good")
         library.setOpinion(book, OpinionRequest(16, "Slow")).applied()
         library.setPrivateNotes(book, PrivateNotesRequest("Mine")).applied()
+        addLine(book)
         library.setFormat(book, BookFormat.EBOOK).applied()
         val before = client
 
@@ -647,6 +785,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
     @Test
     fun aBookInTheCrateDoesNotChange() = test {
         val book = add()
+        val line = addLine(book)
         val read = addRead(book, "2020")
         put(book)
         val calls = listOf<suspend () -> Unit>(
@@ -656,8 +795,10 @@ abstract class LibraryApiSuite : GatewaySuite() {
             { library.setOpinion(book, OpinionRequest(null, null)) },
             { library.setPrivateNotes(book, PrivateNotesRequest(null)) },
             { library.addRead(book, ReadRequest("2020")) },
-            { library.updateRead(read, ReadRequest("2020")) },
-            { library.deleteRead(read) },
+            { library.updateRead(read, UpdateReadRequest(ReadRequest("2020"), ReadRequest())) },
+            { library.crossOutRead(read) },
+            { library.restoreLine(line) },
+            { library.rubOutLine(line) },
         )
         for (call in calls) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { call() }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.setStatus(book, StatusRef.Custom("x")) }
@@ -1025,6 +1166,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
     @Test
     fun entitiesOfAnotherAccountDoNotExist() = test {
         val item = add()
+        val line = addLine(item)
         val readId = addRead(item, "2020")
         val shelfId = firstShelf()
         val status = library.createCustomStatus(CustomStatusRequest("A", "#aabbcc")).also { it.change.applied() }.statusId
@@ -1037,8 +1179,10 @@ abstract class LibraryApiSuite : GatewaySuite() {
             { library.setStatus(item, read) },
             { library.setFormat(item, null) },
             { library.addRead(item, ReadRequest("2020")) },
-            { library.updateRead(readId, ReadRequest("2020")) },
-            { library.deleteRead(readId) },
+            { library.updateRead(readId, UpdateReadRequest(ReadRequest("2020"), ReadRequest())) },
+            { library.crossOutRead(readId) },
+            { library.restoreLine(line) },
+            { library.rubOutLine(line) },
             { library.renameShelf(shelfId, "S") },
             { library.moveShelf(shelfId, 0) },
             { library.reorderShelf(shelfId, listOf(item)) },

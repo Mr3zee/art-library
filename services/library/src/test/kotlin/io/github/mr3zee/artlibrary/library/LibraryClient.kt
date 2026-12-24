@@ -6,17 +6,17 @@ import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
 import io.github.mr3zee.artlibrary.library.v1.AddReadResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
-import io.github.mr3zee.artlibrary.library.v1.CratedItem
+import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CutStatus
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
-import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryRequest
@@ -31,14 +31,16 @@ import io.github.mr3zee.artlibrary.library.v1.OldShelf
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
-import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
+import io.github.mr3zee.artlibrary.library.v1.ReadContent
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.ReorderShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
+import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
 import io.github.mr3zee.artlibrary.library.v1.SetPrivateNotesRequest
@@ -127,17 +129,28 @@ class AccountCalls(private val service: LibraryService, private val account: Str
         value?.let { format = it }
     }).change
 
-    suspend fun setOpinion(item: String, value: Opinion?): LibraryChange = service.setOpinion(SetOpinionRequest {
+    /** The three saves of a text tell the server what the client showed before. Without a value for it, the call first reads the text of now. */
+    suspend fun setOpinion(item: String, value: Opinion?): LibraryChange =
+        setOpinion(item, value, seen = findItem { it.id == item }?.run { if (presence.hasOpinion) opinion else null })
+
+    suspend fun setOpinion(item: String, value: Opinion?, seen: Opinion?): LibraryChange = service.setOpinion(SetOpinionRequest {
         accountId = account
         itemId = item
         value?.let { opinion = it }
+        seen?.let { shown = it }
     }).change
 
-    suspend fun setPrivateNotes(item: String, value: String?): LibraryChange = service.setPrivateNotes(SetPrivateNotesRequest {
+    suspend fun setPrivateNotes(item: String, value: String?): LibraryChange =
+        setPrivateNotes(item, value, seen = findItem { it.id == item }?.run { if (presence.hasPrivateNotes) privateNotes else null })
+
+    suspend fun setPrivateNotes(item: String, value: String?, seen: String?): LibraryChange = service.setPrivateNotes(SetPrivateNotesRequest {
         accountId = account
         itemId = item
         value?.let { privateNotes = it }
+        seen?.let { shown = it }
     }).change
+
+    private suspend fun findItem(isWanted: (Item) -> Boolean): Item? = get().run { items + crate.items.map { it.item } }.find(isWanted)
 
     suspend fun addRead(item: String, read: ReadContent): AddReadResponse = service.addRead(AddReadRequest {
         accountId = account
@@ -145,15 +158,31 @@ class AccountCalls(private val service: LibraryService, private val account: Str
         content = read
     })
 
-    suspend fun updateRead(read: String, value: ReadContent): LibraryChange = service.updateRead(UpdateReadRequest {
+    suspend fun updateRead(read: String, value: ReadContent): LibraryChange {
+        val old = findItem { item -> item.reads.any { it.id == read } }?.reads?.single { it.id == read }
+        return updateRead(read, value, seen = old?.content ?: ReadContent {})
+    }
+
+    suspend fun updateRead(read: String, value: ReadContent, seen: ReadContent): LibraryChange = service.updateRead(UpdateReadRequest {
         accountId = account
         readId = read
         content = value
+        shown = seen
     }).change
 
-    suspend fun deleteRead(read: String): LibraryChange = service.deleteRead(DeleteReadRequest {
+    suspend fun crossOutRead(read: String): LibraryChange = service.crossOutRead(CrossOutReadRequest {
         accountId = account
         readId = read
+    }).change
+
+    suspend fun restoreLine(line: String): LibraryChange = service.restoreLine(RestoreLineRequest {
+        accountId = account
+        lineId = line
+    }).change
+
+    suspend fun rubOutLine(line: String): LibraryChange = service.rubOutLine(RubOutLineRequest {
+        accountId = account
+        lineId = line
     }).change
 
     suspend fun createShelf(shelfName: String, position: Int): CreateShelfResponse =

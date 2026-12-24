@@ -22,6 +22,7 @@ data class OldPlace(val place: Place, val index: Int)
  * @property hidden no friend sees the item
  * @property opinion always `null` for an item on the cart
  * @property privateNotes only the owner gets them
+ * @property crossedOut only the owner gets them. The reads are in the order of the card, and the opinions and the notes follow.
  * @property cratedFrom `null` for an item that isn't in the crate, and after the delete of its shelf
  */
 data class Item(
@@ -36,6 +37,7 @@ data class Item(
     val opinion: Opinion? = null,
     val privateNotes: String? = null,
     val cratedFrom: OldPlace? = null,
+    val crossedOut: List<CrossedOutLine> = emptyList(),
 )
 
 /** The rating and the review of a book that the user didn't finish. At least one of them isn't `null`. */
@@ -43,6 +45,24 @@ data class Opinion(val ratingQuarters: Int?, val review: String?)
 
 /** @property date `null` when the user doesn't know it */
 data class Read(val id: Uuid, val date: String?, val ratingQuarters: Int?, val review: String?)
+
+enum class CrossedOutKind { READ, OPINION, NOTES }
+
+/**
+ * A line that the user crossed out, or a text that a save replaced and that the user never saw (P-125). It never changes: each crossing makes a new
+ * [id]. It isn't a read, an opinion, or a note, so no rule counts it.
+ *
+ * @property text the review or the notes
+ * @property readsAbove the number of the reads of the item above this line on the card. 0 for an opinion and for notes.
+ */
+data class CrossedOutLine(
+    val id: Uuid,
+    val kind: CrossedOutKind,
+    val date: String? = null,
+    val ratingQuarters: Int? = null,
+    val text: String? = null,
+    val readsAbove: Int = 0,
+)
 
 /** @property handOrder the order that the user made by hand, after a tidy-up. Empty: the present order is the one of the user. */
 data class Shelf(val id: Uuid, val name: String, val itemIds: List<Uuid>, val handOrder: List<Uuid> = emptyList())

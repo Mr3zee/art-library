@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library
 
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.Place
@@ -38,7 +39,7 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
         val statuses = library.customStatuses.statuses
         val statusIndex = statuses.indices.randomOrNull(random)
         val status = statusIndex?.let { statuses[it].id }
-        return when (val action = random.nextInt(34)) {
+        return when (val action = random.nextInt(38)) {
             in 0..2 -> add(library)
             in 3..5 -> {
                 val place = if (item.reads.isEmpty() && !item.presence.hasOpinion) randomPlace(library) else shelfIndex
@@ -71,8 +72,8 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 done("update of a read", read, values)
             }
             15 -> {
-                read?.let { calls.deleteRead(reads[it].id) }
-                done("delete of a read", read)
+                read?.let { calls.crossOutRead(reads[it].id) }
+                done("cross out", read)
             }
             16 -> {
                 val format = listOf(null, BookFormat.PAPER, BookFormat.EBOOK).random(random)
@@ -108,15 +109,17 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 done("shelf", choice, shelfIndex, target)
             }
             20, 21 -> {
-                // Without a rating and a review, this deletes the opinion.
+                // Without a rating and a review, this crosses the opinion out.
                 val values = values()
                 shelfItem?.let { calls.setOpinion(items[it].id, opinion(values.ratingQuarters, values.review)) }
                 done("opinion", shelfItem, values)
             }
             22, 23 -> {
                 val text = listOf(null, PRIVATE_NOTES, "$PRIVATE_NOTES 2").random(random)
-                calls.setPrivateNotes(item.id, text)
-                done("private notes", index, text)
+                // An item without notes has nothing to cross out.
+                val target = if (text != null) index else items.indices.filter { items[it].presence.hasPrivateNotes }.randomOrNull(random) ?: index
+                calls.setPrivateNotes(items[target].id, text)
+                done("private notes", target, text)
             }
             24 -> {
                 calls.putInCrate(item.id, crated.map { it.item.id })
@@ -170,6 +173,20 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
             33 -> {
                 if (shelf.handItemIds.isNotEmpty()) calls.restoreOrder(shelf.id)
                 done("as it was", shelfIndex)
+            }
+            34, 35 -> {
+                // The private notes are only for the owner.
+                val isNotes = random.nextBoolean()
+                val lines = items.filter { it.place.kind is Place.Kind.ShelfId }.flatMap { it.crossedOut }.filter { (it.kind == CrossedOutKind.NOTES) == isNotes }
+                val line = lines.indices.randomOrNull(random)
+                line?.let { calls.restoreLine(lines[it].id) }
+                done(if (isNotes) "write notes again" else "write again", line)
+            }
+            36, 37 -> {
+                val lines = items.flatMap { it.crossedOut }
+                val line = lines.indices.randomOrNull(random)
+                line?.let { calls.rubOutLine(lines[it].id) }
+                done("rub out", line)
             }
             else -> error("$action")
         }

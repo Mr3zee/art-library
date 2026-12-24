@@ -15,6 +15,7 @@ import {
   type WebGLRenderer,
 } from 'three'
 import { noiseChunk } from './noiseChunk.ts'
+import type { PatientCompiler } from './patience.ts'
 
 export interface Bake {
   width: number
@@ -28,15 +29,24 @@ export interface Bake {
   relief: { widthMm: number; heightMm: number; strength: number }
 }
 
+interface Sheet {
+  material: ShaderMaterial
+  isRelief: boolean
+  target: WebGLRenderTarget
+}
+
 /**
  * Draws the textures of the materials on the graphics card, one time. There are no image files. The sheets
  * have mipmaps, so a fine weave becomes smooth in a small view and has no moiré.
+ *
+ * `draw` returns a texture at once, but it is empty. After `compile`, the shaders need some time. Then `finish` draws all textures.
  */
 export class Baker {
   private readonly camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly scene = new Scene()
   private readonly quad = new Mesh(new PlaneGeometry(2, 2))
   private readonly targets: WebGLRenderTarget[] = []
+  private readonly waiting: Sheet[] = []
   private readonly renderer: WebGLRenderer
 
   constructor(renderer: WebGLRenderer) {
@@ -92,9 +102,7 @@ export class Baker {
           result = vec4(normal * 0.5 + 0.5, 1.0);
         }`,
     })
-    this.quad.material = material
-    const before = this.renderer.getRenderTarget()
-    const pictures = reliefs.map((isRelief) => {
+    return reliefs.map((isRelief) => {
       const target = new WebGLRenderTarget(size[0], size[1], {
         wrapS: RepeatWrapping,
         wrapT: RepeatWrapping,
@@ -104,20 +112,41 @@ export class Baker {
         anisotropy: Math.min(8, this.renderer.capabilities.getMaxAnisotropy()),
         depthBuffer: false,
       })
-      const flag = material.uniforms['isRelief']
-      if (flag) flag.value = isRelief
-      this.renderer.setRenderTarget(target)
-      this.renderer.render(this.scene, this.camera)
       this.targets.push(target)
+      this.waiting.push({ material, isRelief, target })
       return target.texture
     })
+  }
+
+  /** Names the shaders of the textures. */
+  compile(compiler: PatientCompiler) {
+    for (const { material, target } of this.waiting) compiler.add(this.quad, this.camera, { material, target })
+  }
+
+  /** Draws the textures. */
+  finish() {
+    for (const { target } of this.eachSheet()) {
+      this.renderer.setRenderTarget(target)
+      this.renderer.render(this.scene, this.camera)
+    }
+    for (const { material } of this.waiting) material.dispose()
+    this.waiting.length = 0
+  }
+
+  private *eachSheet() {
+    const before = this.renderer.getRenderTarget()
+    for (const sheet of this.waiting) {
+      this.quad.material = sheet.material
+      const flag = sheet.material.uniforms['isRelief']
+      if (flag) flag.value = sheet.isRelief
+      yield sheet
+    }
     this.renderer.setRenderTarget(before)
-    material.dispose()
-    return pictures
   }
 
   dispose() {
     this.quad.geometry.dispose()
+    for (const { material } of this.waiting) material.dispose()
     for (const target of this.targets) target.dispose()
   }
 }

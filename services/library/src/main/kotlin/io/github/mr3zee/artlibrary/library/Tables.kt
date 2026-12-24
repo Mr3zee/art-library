@@ -3,6 +3,7 @@ package io.github.mr3zee.artlibrary.library
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.library.collection.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.account.AccountRole
 import java.time.OffsetDateTime
 import java.time.ZoneOffset
@@ -142,6 +143,25 @@ internal object CutStatusItemTable : Table("cut_status_item") {
 internal object PrivateNotesTable : Table("private_notes") {
     val itemId = uuid("item_id")
     val text = text("text")
+}
+
+/**
+ * An own table, so that no query for friends can select a crossed-out line by accident (P-125). The package `library.sharing` must not use it. A row
+ * never changes.
+ */
+internal object CrossedOutLineTable : Table("crossed_out_line") {
+    val id = uuid("id")
+    val itemId = uuid("item_id")
+    val kind = enumerationByName<CrossedOutKind>("kind", 10)
+    val date = text("date").nullable()
+    val ratingQuarters = short("rating_quarters").nullable()
+    val text = text("text").nullable()
+    val readSequence = long("read_sequence").nullable()
+    val sequence = long("sequence").databaseGenerated()
+
+    /** The crossed-out reads in the order of the card, then the opinions and the notes. For equal places, the line that was crossed out last is first. */
+    val inCardOrder: Array<Pair<Expression<*>, SortOrder>> =
+        arrayOf(date to SortOrder.DESC_NULLS_LAST, readSequence to SortOrder.DESC_NULLS_LAST, sequence to SortOrder.DESC)
 }
 
 internal object ReadTable : Table("read") {

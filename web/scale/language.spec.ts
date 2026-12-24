@@ -106,6 +106,39 @@ test.describe('in the test language', () => {
   }
 })
 
+test('the words below a crossed-out line stay on the card in the test language', async ({ page }) => {
+  await page.setViewportSize({ width: 820, height: 600 })
+  await open(page, 0)
+  await page.goto('/?language=test')
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await page.evaluate(() => document.fonts.ready)
+  await rest(page)
+  const book = await openBook(page, 'Foundation')
+  await book.getByRole('button', { name: /^Change the line of/ }).first().click()
+  await book.getByRole('button', { name: 'Cross out the line' }).click()
+  const line = page.locator('.crossed .page-line-edit')
+  await expect(line).toHaveAttribute('aria-disabled', 'false')
+  await line.click()
+  const words = page.locator('.crossed-actions button')
+  // The first press on the rubber changes both words.
+  for (const press of [false, true]) {
+    if (press) await words.last().click()
+    await rest(page)
+    await expect(words).toHaveText([/^\[.*\]$/, /^\[.*\]$/])
+    const { cut, lines } = await page.locator('.crossed-actions').evaluate((all) => {
+      // The row gets wider with its words, and the list doesn't.
+      const area = all.closest('ol')?.getBoundingClientRect() ?? new DOMRect()
+      return {
+        cut: [...all.children].filter((each) => each.scrollWidth > each.clientWidth + 1 || each.getBoundingClientRect().right > area.right + 1 || each.getBoundingClientRect().left < area.left - 1).map((each) => each.textContent),
+        lines: all.getBoundingClientRect().height / parseFloat(getComputedStyle(all).lineHeight),
+      }
+    })
+    expect(cut).toEqual([])
+    // The text below stays on the printed lines.
+    expect(Math.abs(lines - Math.round(lines))).toBeLessThan(0.03)
+  }
+})
+
 test('the engraved words of the slide have a space between them', async ({ page }) => {
   await open(page, 0)
   const words = await page.evaluate(() => window.desk.engraved)
@@ -130,8 +163,7 @@ for (const [region, written, until, rating] of [
     const field = page.getByRole('textbox', { name: 'Date read' })
     await field.fill('3/4/2015')
     await expect(book.locator('.entry-date-note')).toHaveText(`= ${written}`)
-    // Not a click on "Write it down": in WebKit, the card slides under the pointer when the date loses the focus (D-I18N-6).
-    await field.press('Enter')
+    await page.getByRole('button', { name: 'Write it down' }).click()
     await expect(page.locator('.entry')).toHaveCount(0)
     const line = page.getByRole('button', { name: `Change the line of ${written}` })
     await expect(line).toHaveCount(1)

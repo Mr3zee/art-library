@@ -93,6 +93,14 @@ import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkRequest
 import io.github.mr3zee.artlibrary.library.v1.CreatePasswordLinkResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
+import io.github.mr3zee.artlibrary.library.v1.CrossOutReadResponse
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
+import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineResponse
+import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
+import io.github.mr3zee.artlibrary.library.v1.RubOutLineResponse
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
 import io.github.mr3zee.artlibrary.library.v1.CutStatus
@@ -105,8 +113,6 @@ import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfResponse
-import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
-import io.github.mr3zee.artlibrary.library.v1.DeleteReadResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
@@ -197,7 +203,9 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest as ApiRegisterReques
 import io.github.mr3zee.artlibrary.api.auth.UsePasswordLinkRequest as ApiUsePasswordLinkRequest
 import io.github.mr3zee.artlibrary.api.library.CustomStatus as ApiCustomStatus
 import io.github.mr3zee.artlibrary.api.library.LibraryChange as ApiLibraryChange
+import io.github.mr3zee.artlibrary.api.library.Opinion as ApiOpinion
 import io.github.mr3zee.artlibrary.api.library.Shelf as ApiShelf
+import io.github.mr3zee.artlibrary.api.library.UpdateReadRequest as ApiUpdateReadRequest
 import io.github.mr3zee.artlibrary.domain.BookFormat as DomainBookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus as DomainBuiltInStatus
 
@@ -408,10 +416,13 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         }.let { SetFormatResponse { change = it } }
 
         override suspend fun setOpinion(message: SetOpinionRequest) =
-            change(message.accountId) { api.setOpinion(message.itemId, message.opinion.toApi()) }.let { SetOpinionResponse { change = it } }
+            change(message.accountId) { api.setOpinion(message.itemId, message.opinion.toApi().copy(shown = message.shown.takeIf { message.presence.hasShown }?.toApi()?.toOpinion())) }.let { SetOpinionResponse { change = it } }
 
         override suspend fun setPrivateNotes(message: SetPrivateNotesRequest) = change(message.accountId) {
-            api.setPrivateNotes(message.itemId, PrivateNotesRequest(if (message.presence.hasPrivateNotes) message.privateNotes else null))
+            api.setPrivateNotes(
+                message.itemId,
+                PrivateNotesRequest(message.privateNotes.takeIf { message.presence.hasPrivateNotes }, message.shown.takeIf { message.presence.hasShown }),
+            )
         }.let { SetPrivateNotesResponse { change = it } }
 
         override suspend fun addRead(message: AddReadRequest) = call {
@@ -424,11 +435,17 @@ internal class MemoryServices(private val memory: InMemoryGateway) {
         }
 
         override suspend fun updateRead(message: UpdateReadRequest) =
-            change(message.accountId) { api.updateRead(message.readId, message.content.toApi()) }
+            change(message.accountId) { api.updateRead(message.readId, ApiUpdateReadRequest(message.content.toApi(), message.shown.toApi())) }
                 .let { UpdateReadResponse { change = it } }
 
-        override suspend fun deleteRead(message: DeleteReadRequest) =
-            change(message.accountId) { api.deleteRead(message.readId) }.let { DeleteReadResponse { change = it } }
+        override suspend fun crossOutRead(message: CrossOutReadRequest) =
+            change(message.accountId) { api.crossOutRead(message.readId) }.let { CrossOutReadResponse { change = it } }
+
+        override suspend fun restoreLine(message: RestoreLineRequest) =
+            change(message.accountId) { api.restoreLine(message.lineId) }.let { RestoreLineResponse { change = it } }
+
+        override suspend fun rubOutLine(message: RubOutLineRequest) =
+            change(message.accountId) { api.rubOutLine(message.lineId) }.let { RubOutLineResponse { change = it } }
 
         override suspend fun createShelf(message: CreateShelfRequest) = call {
             checkAccount(message.accountId)
@@ -762,6 +779,16 @@ private fun LibraryItem.toProto(): Item {
                 }
             }
         }
+        crossedOut = api.crossedOut.map { line ->
+            CrossedOutLine {
+                id = line.id
+                kind = CrossedOutKind.entries.single { it.toString() == line.kind.name }
+                line.date?.let { date = it }
+                line.ratingQuarters?.let { ratingQuarters = it }
+                line.text?.let { text = it }
+                readsAbove = line.readsAbove
+            }
+        }
         addedAt = api.addedAt.toTimestamp()
         api.privateNotes?.let { privateNotes = it }
         api.opinion?.let { value ->
@@ -774,6 +801,8 @@ private fun LibraryItem.toProto(): Item {
 }
 
 private fun Opinion.toApi() = OpinionRequest(ratingQuarters.takeIf { presence.hasRatingQuarters }, review.takeIf { presence.hasReview })
+
+private fun OpinionRequest.toOpinion() = ApiOpinion(ratingQuarters, review)
 
 private fun Target.toApi() = ItemTarget(
     place = when (val kind = place.kind) {

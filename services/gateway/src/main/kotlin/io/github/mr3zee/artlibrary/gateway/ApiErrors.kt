@@ -160,6 +160,7 @@ internal fun defaultMessage(code: ApiErrorCode): String = when (code) {
     ApiErrorCode.OLD_SHELF_LIMIT -> "The ring is full. Throw an old label away first."
     ApiErrorCode.CUT_STATUSES_CHANGED -> "The cut ribbons changed. Look at them before you try again."
     ApiErrorCode.CUT_STATUS_LIMIT -> "You have the maximum number of cut ribbons. Throw one away first."
+    ApiErrorCode.CROSSED_OUT_LIMIT -> "The card has too many crossed-out lines. Rub one of them out first."
     ApiErrorCode.INVALID_ADDRESS -> "This isn't a valid address of a friend."
     ApiErrorCode.ALREADY_FRIENDS -> "You are friends already."
     ApiErrorCode.ADDRESS_BLOCKED -> "You block this address. Remove the block first."

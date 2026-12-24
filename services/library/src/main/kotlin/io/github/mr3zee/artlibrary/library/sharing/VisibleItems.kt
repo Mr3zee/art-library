@@ -56,6 +56,9 @@ internal object SharedItemsLimits {
  * - A hidden item is absent (P-044).
  * - An item in the crate is out of the library (P-116). It has no shelf, so without its condition it looks like an item on the cart.
  *
+ * Crossed-out lines and crossed-out private notes need no condition here. They are in their own table, which this package never uses (P-125), so for a
+ * friend a crossed-out line is a deleted one. `SharingServiceTest` checks the package.
+ *
  * Both are the same condition of the same query. So a friend gets one answer for a hidden, a crated, a deleted, and an unknown item, after the
  * same work (P-046).
  */

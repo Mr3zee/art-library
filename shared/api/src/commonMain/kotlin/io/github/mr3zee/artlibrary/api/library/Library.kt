@@ -62,7 +62,7 @@ data class CutStatus(val id: String, val name: String, val color: String, val it
 /**
  * A book in the crate. It is out of the library, also for friends, until the user takes it back or empties the crate.
  *
- * @property item complete, with its status, reads, opinion, and private notes. Its place is [ItemPlace.Crate].
+ * @property item complete, with its status, reads, opinion, private notes, and crossed-out lines. Its place is [ItemPlace.Crate].
  * @property from the old place, as a target for a move back. `null`: its shelf is deleted, and the user chooses a place.
  */
 @Serializable
@@ -107,6 +107,8 @@ data class LibraryItem(
     val opinion: Opinion? = null,
     /** Only the owner gets them. An item on the cart can have notes too. */
     val privateNotes: String? = null,
+    /** The crossed-out reads in the order of the card, then the opinions and the private notes, the last crossed-out one first. Only the owner gets them. */
+    val crossedOut: List<CrossedOutLine> = emptyList(),
 ) {
     /** The first read. The function `shelfRating` in `shared/domain` tells which rating the shelf shows. */
     val latestRead: BookRead? get() = reads.firstOrNull()
@@ -128,6 +130,29 @@ data class BookRead(
     /** 4 to 40: the rating times 4. */
     val ratingQuarters: Int? = null,
     val review: String? = null,
+)
+
+enum class CrossedOutKind { READ, OPINION, NOTES }
+
+/**
+ * A line of the library card or a private note that the user crossed out, or a text from another device that a save replaced. It isn't a read, an
+ * opinion, or a note any more, so no rating and no number counts it. No friend sees it.
+ *
+ * It never changes, and each crossing makes a new [id]. So the ID names exactly the text that a client shows.
+ *
+ * @property date only for a read with a date
+ * @property ratingQuarters 4 to 40: the rating times 4. Always `null` for private notes.
+ * @property text the review or the private notes
+ * @property readsAbove the number of [LibraryItem.reads] above this line on the card. 0 for an opinion and for private notes.
+ */
+@Serializable
+data class CrossedOutLine(
+    val id: String,
+    val kind: CrossedOutKind,
+    val date: String? = null,
+    val ratingQuarters: Int? = null,
+    val text: String? = null,
+    val readsAbove: Int = 0,
 )
 
 /** The list that an item is in. */

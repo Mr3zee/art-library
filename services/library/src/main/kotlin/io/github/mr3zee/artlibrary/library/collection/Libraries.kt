@@ -34,9 +34,7 @@ import kotlin.time.Clock
 import kotlin.uuid.Uuid
 import org.jetbrains.exposed.v1.core.anyFrom
 import org.jetbrains.exposed.v1.core.eq
-import org.jetbrains.exposed.v1.core.statements.UpdateBuilder
 import org.jetbrains.exposed.v1.jdbc.deleteWhere
-import org.jetbrains.exposed.v1.jdbc.insert
 import org.jetbrains.exposed.v1.jdbc.update
 
 /**
@@ -49,6 +47,7 @@ class Libraries(
     private val database: ServiceDatabase,
     private val clock: Clock,
     private val maxCrateItems: Int = LibraryLimits.MAX_CRATE_ITEMS,
+    private val maxCrossedOutLines: Int = LibraryLimits.MAX_CROSSED_OUT_LINES,
 ) {
     suspend fun get(accountId: String): Library = database.snapshot {
         val account = findAccount(accountId) ?: accountNotFound()
@@ -185,27 +184,34 @@ class Libraries(
         changeOf(items = listOf(item.copy(format = format)))
     }
 
-    suspend fun setOpinion(accountId: String, itemId: String, values: OpinionValues): LibraryChange {
+    /**
+     * Without a value, it crosses the opinion out.
+     *
+     * @param shown the opinion that the user saw. Another stored opinion stays as a crossed-out line.
+     */
+    suspend fun setOpinion(accountId: String, itemId: String, values: OpinionValues, shown: Opinion?): LibraryChange {
         val opinion = values.checked()
         return change(accountId) {
             val item = item(itemId)
             item.checkOnShelf()
-            updateItem(item.id) {
-                it[opinionRatingQuarters] = opinion?.ratingQuarters?.toShort()
-                it[opinionReview] = opinion?.review
-            }
-            changeOf(items = listOf(item.copy(opinion = opinion)))
+            item.opinion?.let { if (isKept(it, opinion, shown)) crossOut(item) { insertLine(item.id, it) } }
+            setOpinion(item.id, opinion)
+            changeOf(items = items(listOf(item.id)))
         }
     }
 
-    /** @param text `null` or a blank text deletes the notes */
-    suspend fun setPrivateNotes(accountId: String, itemId: String, text: String?): LibraryChange {
+    /**
+     * @param text `null` or a blank text crosses the notes out
+     * @param shown the notes that the user saw. Another stored text stays as a crossed-out line.
+     */
+    suspend fun setPrivateNotes(accountId: String, itemId: String, text: String?, shown: String?): LibraryChange {
         val notes = validatePrivateNotes(text).orInvalid().ifEmpty { null }
         return change(accountId, isOnlyForOwner = true) {
             val item = item(itemId)
             item.checkNotInCrate()
+            item.privateNotes?.let { if (isKept(it, notes, shown)) crossOut(item) { insertLine(item.id, it) } }
             setPrivateNotes(item.id, notes)
-            changeOf(items = listOf(item.copy(privateNotes = notes)))
+            changeOf(items = items(listOf(item.id)))
         }
     }
 
@@ -224,11 +230,7 @@ class Libraries(
         return Created(readId, change(accountId) {
             val item = item(itemId)
             item.checkOnShelf()
-            ReadTable.insert {
-                it[id] = readId
-                it[ReadTable.itemId] = item.id
-                it.setRead(checked)
-            }
+            insertRead(readId, item.id, checked)
             val status = item.status?.afterNewRead()
             if (status != item.status) forgetCutStatusOf(item.id)
             updateItem(item.id) { it.setStatus(status) }
@@ -236,21 +238,66 @@ class Libraries(
         })
     }
 
-    suspend fun updateRead(accountId: String, readId: String, values: ReadValues): LibraryChange {
+    /** @param shown the values that the user saw. Other stored values stay as a crossed-out line. */
+    suspend fun updateRead(accountId: String, readId: String, values: ReadValues, shown: ReadValues): LibraryChange {
         val checked = values.checked()
         return change(accountId) {
             val (item, read) = itemWithRead(readId)
             item.checkNotInCrate()
+            if (isKept(read.values(), checked, shown)) crossOut(item) { insertLine(item.id, read) }
             ReadTable.update({ ReadTable.id eq read.id }) { it.setRead(checked) }
             changeOf(items = items(listOf(item.id)))
         }
     }
 
-    suspend fun deleteRead(accountId: String, readId: String): LibraryChange = change(accountId) {
+    suspend fun crossOutRead(accountId: String, readId: String): LibraryChange = change(accountId) {
         val (item, read) = itemWithRead(readId)
         item.checkNotInCrate()
+        crossOut(item) { insertLine(item.id, read) }
         ReadTable.deleteWhere { id eq read.id }
-        changeOf(items = listOf(item.copy(reads = item.reads - read)))
+        changeOf(items = items(listOf(item.id)))
+    }
+
+    // Crossed-out lines (P-125). For a friend, a crossed-out line is a deleted line.
+
+    /** Writes a crossed-out line again. An opinion or a text of the notes that is there now takes its place among the crossed-out lines. */
+    suspend fun restoreLine(accountId: String, lineId: String): LibraryChange =
+        change(accountId, isOnlyForOwner = { itemWithLine(lineId).second.kind == CrossedOutKind.NOTES }) {
+            val (item, line) = itemWithLine(lineId)
+            if (line.kind == CrossedOutKind.NOTES) item.checkNotInCrate() else item.checkOnShelf()
+            val sequence = freeSequenceOf(line.id)
+            deleteLine(line.id)
+            when (line.kind) {
+                CrossedOutKind.READ -> insertRead(Uuid.random(), item.id, ReadValues(line.date, line.ratingQuarters, line.text), sequence)
+                CrossedOutKind.OPINION -> {
+                    item.opinion?.let { insertLine(item.id, it) }
+                    setOpinion(item.id, opinionOf(line.ratingQuarters, line.text))
+                }
+                CrossedOutKind.NOTES -> {
+                    item.privateNotes?.let { insertLine(item.id, it) }
+                    setPrivateNotes(item.id, line.text)
+                }
+            }
+            changeOf(items = items(listOf(item.id)))
+        }
+
+    /**
+     * Deletes a crossed-out line for good. The line left the view of the friends when the user crossed it out, and that step raised the sharing
+     * counter. A friend must not learn when the owner rubs it out, so this step doesn't raise it (T-092, T-104).
+     */
+    suspend fun rubOutLine(accountId: String, lineId: String): LibraryChange = change(accountId, isOnlyForOwner = true) {
+        val (item, line) = itemWithLine(lineId)
+        item.checkNotInCrate()
+        deleteLine(line.id)
+        changeOf(items = items(listOf(item.id)))
+    }
+
+    /** Runs [insert] when the card has space for one more crossed-out line. Without space, the complete call fails, so no text is lost. */
+    private fun AccountLibrary.crossOut(item: Item, insert: () -> Unit) {
+        if (countOfLines(item.id) >= maxCrossedOutLines) {
+            fail(ErrorKind.LIMIT_REACHED, "This card has $maxCrossedOutLines crossed-out lines. Rub one of them out first.")
+        }
+        insert()
     }
 
     // Shelves.
@@ -476,16 +523,24 @@ class Libraries(
         accountId: String,
         isOnlyForOwner: Boolean = false,
         block: AccountLibrary.() -> LibraryChange,
+    ): LibraryChange = change(accountId, { isOnlyForOwner }, block)
+
+    /** @param isOnlyForOwner sees the library before the change */
+    private suspend fun change(
+        accountId: String,
+        isOnlyForOwner: AccountLibrary.() -> Boolean,
+        block: AccountLibrary.() -> LibraryChange,
     ): LibraryChange =
         database.write {
             val account = lockAccount(parseId(accountId))
             val id = account[AccountTable.id]
             val revision = account[AccountTable.revision] + 1
             val library = AccountLibrary(this, id)
+            val isPrivate = library.isOnlyForOwner()
             val change = library.block()
             AccountTable.update({ AccountTable.id eq id }) {
                 it[AccountTable.revision] = revision
-                if (!isOnlyForOwner) it[sharingCounter] = account[sharingCounter] + 1
+                if (!isPrivate) it[sharingCounter] = account[sharingCounter] + 1
             }
             change.copy(
                 revision = revision,
@@ -532,6 +587,15 @@ private fun Item.checkOnShelf() {
     if (place == Place.Cart) fail(ErrorKind.WRONG_STATE, "This book is on the cart. Move it to a shelf first.")
 }
 
+/**
+ * True when a save must keep the [stored] text as a crossed-out line. A text that the user saw and changed goes away (P-125).
+ *
+ * @param new `null` when the user crosses the text out
+ */
+private fun <T : Any> isKept(stored: T, new: T?, shown: T?): Boolean = new == null || (stored != new && stored != shown)
+
+private fun Read.values() = ReadValues(date, ratingQuarters, review)
+
 private fun checkIndex(index: Int) {
     validateIndex(index, size = 0).orInvalid()
 }
@@ -552,9 +616,3 @@ private fun OpinionValues.checked(): Opinion? = opinionOf(checkedRating(ratingQu
 private fun checkedRating(quarters: Int?): Int? = quarters?.let { Rating.ofQuarters(it).orInvalid().quarters }
 
 private fun checkedReview(text: String?): String? = validateReview(text).orInvalid().ifEmpty { null }
-
-private fun UpdateBuilder<*>.setRead(values: ReadValues) {
-    this[ReadTable.date] = values.date
-    this[ReadTable.ratingQuarters] = values.ratingQuarters?.toShort()
-    this[ReadTable.review] = values.review
-}

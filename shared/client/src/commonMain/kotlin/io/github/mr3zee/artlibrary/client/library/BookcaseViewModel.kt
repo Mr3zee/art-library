@@ -167,12 +167,14 @@ class BookcaseViewModel(
         val shelfId = (state.value.duster as? Duster.OverShelf)?.shelfId ?: return
         val place = ItemPlace.OnShelf(shelfId)
         update { it.copy(duster = Duster.OnHook, lastTidyUp = TidyUp(shelfId, sort, (it.lastTidyUp?.number ?: 0) + 1)) }
-        val current = library?.itemIds(place) ?: return
-        if (library?.order(place, sort) == current) {
+        val library = library ?: return
+        val current = library.itemIds(place) ?: return
+        val order = orderOf(place, sort)
+        if (order(library) == current) {
             confirmTidyUp()
             return
         }
-        change({ it.tidied(shelfId, it.order(place, sort)) }, ::confirmTidyUp) { reorderShelf(shelfId, it.order(place, sort)) }
+        change({ it.tidied(shelfId, order(it)) }, ::confirmTidyUp) { reorderShelf(shelfId, order(it)) }
     }
 
     /** Brings the order back that the user made by hand on the shelf under the duster, and hangs the duster on its hook. */
@@ -181,6 +183,14 @@ class BookcaseViewModel(
         if (state.value.row(ItemPlace.OnShelf(shelfId))?.hasHandOrder != true) return
         update { it.copy(duster = Duster.OnHook, lastTidyUp = TidyUp(shelfId, sort = null, (it.lastTidyUp?.number ?: 0) + 1)) }
         change({ it.withHandOrder(shelfId) }, ::confirmTidyUp) { restoreShelfOrder(shelfId) }
+    }
+
+    /** The preview and the request usually get the same library, and a large shelf needs its order fast. */
+    private fun orderOf(place: ItemPlace, sort: ShelfSort): (Library) -> List<String> {
+        var last: Pair<Library, List<String>>? = null
+        return { library ->
+            last?.takeIf { it.first === library }?.second ?: library.order(place, sort).also { last = library to it }
+        }
     }
 
     private fun confirmTidyUp() {

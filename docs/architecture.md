@@ -532,11 +532,13 @@ All these routes need a session.
 | `DELETE /library/items/{itemId}` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `PUT /library/items/{itemId}/status` | `SetStatusRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
 | `PUT /library/items/{itemId}/format` | `SetFormatRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
-| `PUT /library/items/{itemId}/opinion` | `OpinionRequest`: the rating and the review of a book without a finished read (P-086). A request without a value deletes the opinion. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
-| `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text deletes the notes. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
+| `PUT /library/items/{itemId}/opinion` | `OpinionRequest`: the rating and the review of a book without a finished read (P-086). A request without a value crosses the opinion out. `shown` is the opinion that the user saw. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY`, 429 `CROSSED_OUT_LIMIT` |
+| `PUT /library/items/{itemId}/private-notes` | `PrivateNotesRequest`: at most 10,000 characters that only the owner reads (P-075). `null` or a blank text crosses the notes out. `shown` is the text that the user saw. | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
 | `POST /library/items/{itemId}/reads` | `ReadRequest`. `ratingQuarters` is the rating times 4, from 4 to 40. All values are optional. | 201 `AddReadResponse` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` |
-| `PUT /library/reads/{readId}` | `ReadRequest` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
-| `DELETE /library/reads/{readId}` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
+| `PUT /library/reads/{readId}` | `UpdateReadRequest`: the new values, and the values that the user saw in `shown` | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
+| `POST /library/reads/{readId}/cross-out` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate), 429 `CROSSED_OUT_LIMIT` |
+| `POST /library/crossed-out/{lineId}/restore` | | `LibraryChange` | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate, and for a read or an opinion also the cart) |
+| `DELETE /library/crossed-out/{lineId}` | | `LibraryChange`. The line is deleted for good. | 404 `NOT_FOUND`, 409 `ITEM_NOT_IN_LIBRARY` (crate) |
 | `POST /library/shelves` | `CreateShelfRequest` | 201 `CreateShelfResponse` | |
 | `PUT /library/shelves/{shelfId}/name` | `RenameShelfRequest` | `LibraryChange` | 404 `NOT_FOUND` |
 | `PUT /library/shelves/{shelfId}/index` | `MoveShelfRequest` | `LibraryChange` | 404 `NOT_FOUND` |
@@ -750,8 +752,8 @@ for shelves:
 | Move from the crate to the cart | None. Rejected as from a shelf. |
 | Add a read when the status is unread or reading | Read |
 | Add a read when the status is another one | No change |
-| Change or delete a read | No change |
-| Set, change, or delete the opinion or the private notes | No change |
+| Change a read, cross it out, or write it again | No change |
+| Set, change, cross out, or write again the opinion or the private notes | No change |
 | Delete a custom status | The built-in status that the user selects |
 
 The format stays in all these actions.
@@ -759,7 +761,7 @@ The format stays in all these actions.
 ### The crate
 
 An item has one of three places: a shelf, the cart, or the crate (P-116). A book in the crate waits there without a time limit. It is out of the
-library at once, but it keeps its status, reads, opinion, format, private notes, and the mark "hidden".
+library at once, but it keeps its status, reads, opinion, format, private notes, crossed-out lines, and the mark "hidden".
 
 | | A book in the crate |
 |---|---|
@@ -787,10 +789,27 @@ fill the crate above its space. An item that comes into the crate during `EmptyC
 **The space.** Only the client knows the sizes of the books, from their editions. `CrateShape` in `shared/client` has the inner width, and `arrange`
 computes the place of each book. The server has only a limit against a wrong client, `CRATE_MAX_BOOKS`.
 
-**Emptying the crate** deletes the items with their reads, opinions, and private notes. The editions, also the ones by hand with their covers, stay in
+**Emptying the crate** deletes the items with their reads, opinions, private notes, and crossed-out lines. The editions, also the ones by hand with their covers, stay in
 `catalog` (P-128).
 
 `DELETE /library/items/{itemId}` still deletes a book at once. The room uses it until it has the new crate, see [Ways back](ways-back.md#6-build-steps).
+
+### Crossed-out lines
+
+A read, an opinion, or a private note that the user crosses out stays with its item, without a time limit (P-125). `LibraryItem.crossedOut` has these
+lines, first the reads in the order of the card, and then the opinions and the notes with the last one first.
+
+| Rule | Value |
+|---|---|
+| What it counts for | Nothing: no rating, no sorting, no status, no last read, and not the rule for the cart |
+| Who gets it | Only the owner. For a friend, it is a deleted line, see [Hidden data](federation.md#hidden-data). |
+| ID | Each crossing makes a new one, and a line never changes. So the ID says exactly which text the user saw, and "Rub it out" needs no other check. |
+| Write it again | A read gets its old place among the reads with the same date. An opinion or a note changes its place with the one that is there now. |
+| A book on the cart | It keeps its lines. Only a note can be written again there, because a book on the cart has no read and no opinion. |
+| A book in the crate | It keeps its lines, and nobody can change them. |
+| A save from another device | A save has the values that its user saw (`shown`). When other values are stored, the save keeps them as a crossed-out line in the same transaction. |
+| Limit | 50 lines for one item (`CARD_MAX_CROSSED_OUT_LINES`). Above it, the call fails and changes nothing, also a save that would have to keep a text. |
+| End | "Rub it out", the end of the item, or the end of the account |
 
 ### Changes
 
@@ -918,7 +937,7 @@ Rules for the modules:
 | `OpenBookViewModel` | Open book | The library card, the ribbon with the statuses, the format |
 | `ShelvesViewModel` | Brass labels | The names, the order, new and removed shelves |
 | `CrateViewModel` | Crate | The books that are out of the library, their places in the crate, the floor, and the last fall. The room doesn't use it yet. |
-| `UndoViewModel` | Slip of paper after a removal | The last removal or replaced text, and the removal of a book |
+| `UndoViewModel` | Slip of paper after a removal | The last removal of a book |
 | `KeptThingsViewModel` | Ring of old labels, cut ribbons on the ribbon card | The things that can come back, the two steps to throw one away, and the problem of the last try |
 | `CardCatalogViewModel` | Card catalog drawer | The search, the card that the user writes by hand, the new book in the hand, a list of ISBNs |
 | `ReaderCardViewModel` | Reader card at the front desk | The session, the account, the invites |
@@ -941,13 +960,11 @@ Rules for the modules:
   server still has.
 - `KeptThingsViewModel` throws a thing away only after two calls of the room: `loosen`, then `tearOff`. When the kept things change between them, nothing is
   thrown away.
-- `UndoStore` works for the removal of a book, a read, the line "Not finished", and the private note. It shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
+- `UndoStore` works only for the removal of a book. It shows a removal at once and sends it 8 seconds after its slip came to rest (`slipRested`). A slip that never
   rests, for example under the note about a problem, has 20 seconds for its way before that. The next change of the library sends it earlier,
-  because the positions in that change don't count the removed object. A new text that replaces an older one is different: the server gets it at
-  once, and the undo sends the old text. The next change of the library ends this undo.
-- An undo can bring a text back while a form of the open book is open: a read, the line "Not finished", or the private note. It closes a form in
-  which the user wrote nothing. A form with text stays open. When a save replaces a text that its form never showed, the slip offers an undo, and
-  the undo also puts the new text into its form again.
+  because the positions in that change don't count the removed object. It has no part in the lines of the card and in the private note.
+- `OpenBookViewModel` crosses a line out, writes it again, and rubs it out. The first `rubOut` only sets `rubbingId`, and the second one for the same line
+  deletes it. Each other action between the two clears `rubbingId`.
 - After an unknown result of a change, a view model looks for the change in the loaded library. It never sends the change
   again by itself. When the user tries again, it first looks for the result of the last try.
 - `BookcaseShape` is the size of the furniture. The view models with a book in the hand use it too, so a book has the same
@@ -1042,6 +1059,7 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 | `cut_status`, `cut_status_item` | The deleted own statuses: account, name, color, order of creation, order of deletion. The items that get the status back. |
 | `read` | Item, date or null (P-069), rating as a number of quarters from 4 to 40 (T-102), review, order of creation |
 | `private_notes` | Item, text. The row goes away with its item. |
+| `crossed_out_line` | Item, kind (read, opinion, or notes), the values, the order of the read, the order of the crossings. A row never changes. It goes away with its item. |
 
 - An item without a shelf is on the cart (T-063), or in the crate when `crated` is true. The position is the place in its list.
 - An item in the crate has its old position, and its old shelf until somebody deletes the shelf. An item from a shelf has a status, and an item from the
@@ -1053,9 +1071,10 @@ the demo friends. `simulateFriend` lets something happen on another instance.
 - An item on a shelf or on the cart can have private notes. Only the calls of the owner read `private_notes`. The filter for friends doesn't use
   this table, and a change of the notes doesn't change the version of a visit. See
   [What a friend can read](federation.md#what-a-friend-can-read).
+- Only the calls of the owner read `crossed_out_line`. The package `library.sharing` must not name this table, and `SharingServiceTest` checks it.
 - An account has at most one item for each edition.
 - The sharing switches are on until the owner saves them (P-042, P-043). The sharing counter increases with each change of
-  the library, of the switches, and of the display name, but not with a change of the private notes or when the user empties the crate, throws an old label away, or throws a cut
+  the library, of the switches, and of the display name, but not with a change of the private notes or when the user rubs a crossed-out line out, empties the crate, throws an old label away, or throws a cut
   status away. For the filter, see [Hidden data](federation.md#hidden-data).
 - `library` checks the limits of the contract between instances for the visible library: 2,000 shelves, 200,000 items,
   100 own statuses, and 1,000 reads for one item. Above a limit, `GetSharedOutline` returns `RESOURCE_EXHAUSTED`. Hidden data doesn't count.
@@ -1204,7 +1223,7 @@ The web app draws the room with three.js (T-074). The code is in `web/src/world`
 | `Engine.ts` | Owns the 3D scene. It finds the item under the pointer. |
 | `Stage.tsx` | The canvas. It creates the engine, and a new one after the graphics card lost its data. |
 | `objects/` | One file for each object of the room. [Web app](../web/README.md#adding-an-object-to-the-room) describes how to add one. |
-| `papers/` | The papers and the stamp in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
+| `papers/` | The papers, the stamp, and the rubber in front of the reader: the lines of the library card, the text of the private note, the ribbon card, the label that the user types on, the slip, the cards of the front desk, and the printed card in the desk drawer |
 | `useDesk.ts`, `deskPlan.ts` | The state of the front desk, and its place in the window |
 | `first/` | The shutter in front of the room during the first load |
 | `books/` | `Boards` has the places, `Actor` moves one book, `BookInstances` draws all books, and `BookField` connects them |
@@ -1265,11 +1284,21 @@ First picture (P-102):
 - `web/firstPicture.ts` puts a wooden shutter into `index.html`: HTML and a `<style>` element, without a script and without
   `style` attributes. It is there before the scripts, and nothing on it moves until the app knows the setting for the motion.
 - `first/progress.ts` has the real waits of the load and the share of each one. The sign of progress on the shutter moves
-  only when one of them ends. It never goes back.
+  when one of them ends, and with each part of the shaders that is ready. It never goes back. With reduced motion, it moves only
+  when a wait ends.
 - Behind the shutter, `Motor` runs each motion to its end in a few frames, and the picture of the rest comes at once, at each
   level of the quality. The shutter rolls up when this picture is there and the room draws no more frames. Until then the room is `inert`, and a screen reader hears only the status of the shutter.
 - A page that is ready within 300 ms of its first paint has the same lift in less time (P-103). With reduced motion and
   without WebGL, the shutter fades. After that, it isn't in the page anymore.
+- The page names all scripts of the room, so the browser loads them at the same time (`scripts/preloadRoom.ts`). three.js,
+  React, and the Kotlin client have their own files. Their names change only with their content.
+- `Engine.prepare` compiles all shaders before the first frame, also the ones of the objects that come later, so no motion
+  waits for a shader. `PatientCompiler` in `materials/patience.ts` gives three programs at a time to the graphics card and asks
+  later whether they are ready. A question that must wait would stop the page: Firefox compiles one program after the other.
+- Meanwhile, the library comes, and `BookField` draws the first texts of the spines in parts of about 30 ms. The shutter
+  waits for the last part.
+- All solid things have one shader, and all parts of a book have another one. A thing chooses its parts with uniforms and not
+  with `#define`, because each new source is a new program. Put a new surface into `solidMaterial.ts` as a uniform.
 - When the code of the room doesn't load, a paper on the shutter has a link to try again. When no script runs, the style
   sheet shows the paper after 20 seconds.
 
@@ -1343,6 +1372,10 @@ Papers in front of the reader:
   `noteShape.ts` gives its places and folds. `PrivateNote` has its text. While the note moves, a picture of its own is on its panels, with the
   same shader as the pages. The picture goes away with the book. The cover of the book waits until the note is in its pocket.
 - `useWholeLines` slides a long text by whole lines, on the library card and on the private note.
+- `CrossedLine` is a crossed-out line of the card and of the note. `lines.ts` finds the same line again after a change, because its ID changes when the user
+  crosses it out or writes it again. Only one line of the open book is open at a time (`crossedLines.ts`).
+- `RubberTool` rubs a text out. While it moves, the pages show the picture of the text, and `inkPainter.ts` leaves the rubbed part out (`data-rubbed`,
+  `rubbing.ts`). The rubber waits at the place of the ink pad, so the pad comes only after the rubber is away. On the note, it waits beside the head of the sheet.
 - `ringFill` in `ratingRing.ts` gives the filled part of the ring for the card and for the sticker in `paintSpine.ts`. The
   painter of the page picture (`inkPainter.ts`) draws the circles and the paths of an SVG picture.
 - `LabelRing` is the ring on the wall. It uses the names and the material of the spare label holder, so it needs no texture. A label that comes back is drawn by the ring until it is in
@@ -1465,20 +1498,38 @@ pnpm frames --graphics 10
 | `drawCalls` | 195 | The most in one frame of a motion |
 | `triangles` | 760,000 | The most in one frame, with all shadows |
 | `shadows` | 2 | Pictures of the shadows in one frame |
-| `bufferBytes`, `textureBytes` | 750 KB, 3.3 MB | Bytes that go to the graphics card in one frame, with one pixel for one |
+| `bufferBytes`, `textureBytes` | 750 KB, 4.2 MB | Bytes that go to the graphics card in one frame, with one pixel for one. On a busy computer, the picture of the open page and a group of spine texts can come in the same frame: 3.8 MB. |
 | `programs` | 0 | Shaders that compile in a motion |
 | `lights`, `textures`, `textBytes` | 4, 40, 70 MB | The room at rest |
+| `MAX_PROGRAMS` | 40 | All shaders of a visit. All of them compile before the shutter goes up. |
 | Commits of React | 30 | One motion |
+| Commits and layout questions before the first frame | 5, 230 | From an input to the first frame after it |
 
 A visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
 
-The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured".
+`web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip.
+
+The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured":
+
+| Time | Limit |
+|---|---|
+| The longest stop of the page behind the shutter, with `--slow 4` | 900 ms |
+| The first frame after an input, with `--slow 4` | 110 ms |
+| Frames with `--slow 4`: 95 %, 99 % | 20 ms, 60 ms |
+| Frames with `--graphics 10`: 95 % | 20 ms |
+
+`web/scale/load.ts` measures a first visit in each browser, with the time of each step. A cold visit has a new profile and
+shaders that no cache of the system knows:
+
+```sh
+node web/scale/load.ts --runs 5
+```
 
 To raise a budget on purpose:
 
 1. Measure the motions before and after the change with both commands.
-2. Change the bound in `budgets.spec.ts` and in the table above.
+2. Change the bound in `budgets.spec.ts` or `chunks.test.ts`, and in the table above.
 3. Write both measurements into the commit.
 
 ## Federation (milestone 2)

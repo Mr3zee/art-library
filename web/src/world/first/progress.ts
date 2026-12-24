@@ -2,7 +2,7 @@
  * The real waits of the first load, with their usual share of its time in percent:
  * - `script`: the first script of the app runs.
  * - `scene`: the code of the room is there, with three.js and the Kotlin package.
- * - `room`: WebGL has all shaders, and the empty room is drawn.
+ * - `room`: WebGL has all shaders, and the empty room is drawn. The first visit needs the most time for it, so each shader moves the progress.
  * - `fonts`: the fonts are ready.
  * - `session`: the server said who the reader is.
  * - `library`: the books are there.
@@ -20,7 +20,7 @@ const FAST_LOAD_MS = 300
  * @param show gets each new sum, from 0 to 1
  */
 export function createProgress(show: (share: number) => void) {
-  const reached = new Set<Stage>()
+  const reached = new Map<Stage, number>()
   const sums: number[] = []
   const add = (share: number) => {
     if (share === sums.at(-1)) return
@@ -31,10 +31,11 @@ export function createProgress(show: (share: number) => void) {
   return {
     /** All sums so far, for the tests. */
     sums: sums as readonly number[],
-    reach: (stage: Stage) => {
-      if (isDone || reached.has(stage)) return
-      reached.add(stage)
-      add([...reached].reduce((sum, each) => sum + STAGES[each], 0) / 100)
+    /** @param part the part of the stage that is done, from 0 to 1 */
+    reach: (stage: Stage, part = 1) => {
+      if (isDone || part <= (reached.get(stage) ?? 0)) return
+      reached.set(stage, part)
+      add([...reached].reduce((sum, [each, done]) => sum + STAGES[each] * done, 0) / 100)
     },
     /** The room can open. A stage that didn't come isn't necessary, for example the books of a reader who isn't signed in. */
     finish: () => {

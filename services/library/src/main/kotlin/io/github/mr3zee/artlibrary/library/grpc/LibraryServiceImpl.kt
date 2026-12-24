@@ -2,6 +2,7 @@ package io.github.mr3zee.artlibrary.library.grpc
 
 import io.github.mr3zee.artlibrary.library.collection.Libraries
 import io.github.mr3zee.artlibrary.library.collection.OpinionValues
+import io.github.mr3zee.artlibrary.library.collection.opinionOf
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse
 import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
@@ -10,14 +11,14 @@ import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
+import io.github.mr3zee.artlibrary.library.v1.CrossOutReadResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteCutStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteOldShelfResponse
-import io.github.mr3zee.artlibrary.library.v1.DeleteReadRequest
-import io.github.mr3zee.artlibrary.library.v1.DeleteReadResponse
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.DeleteShelfResponse
 import io.github.mr3zee.artlibrary.library.v1.EmptyCrateRequest
@@ -43,6 +44,10 @@ import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfOrderResponse
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.RestoreShelfResponse
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineRequest
+import io.github.mr3zee.artlibrary.library.v1.RestoreLineResponse
+import io.github.mr3zee.artlibrary.library.v1.RubOutLineRequest
+import io.github.mr3zee.artlibrary.library.v1.RubOutLineResponse
 import io.github.mr3zee.artlibrary.library.v1.SetFormatRequest
 import io.github.mr3zee.artlibrary.library.v1.SetFormatResponse
 import io.github.mr3zee.artlibrary.library.v1.SetOpinionRequest
@@ -120,13 +125,15 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
 
     override suspend fun setOpinion(message: SetOpinionRequest): SetOpinionResponse = answer {
         val values = if (message.presence.hasOpinion) message.opinion.toCore() else OpinionValues(ratingQuarters = null, review = null)
-        val changed = libraries.setOpinion(message.accountId, message.itemId, values)
+        val shown = if (message.presence.hasShown) message.shown.toCore() else OpinionValues(ratingQuarters = null, review = null)
+        val changed = libraries.setOpinion(message.accountId, message.itemId, values, opinionOf(shown.ratingQuarters, shown.review))
         SetOpinionResponse { change = changed.toProto() }
     }
 
     override suspend fun setPrivateNotes(message: SetPrivateNotesRequest): SetPrivateNotesResponse = answer {
         val text = if (message.presence.hasPrivateNotes) message.privateNotes else null
-        val changed = libraries.setPrivateNotes(message.accountId, message.itemId, text)
+        val shown = if (message.presence.hasShown) message.shown else null
+        val changed = libraries.setPrivateNotes(message.accountId, message.itemId, text, shown)
         SetPrivateNotesResponse { change = changed.toProto() }
     }
 
@@ -139,13 +146,23 @@ internal class LibraryServiceImpl(private val libraries: Libraries) : LibrarySer
     }
 
     override suspend fun updateRead(message: UpdateReadRequest): UpdateReadResponse = answer {
-        val changed = libraries.updateRead(message.accountId, message.readId, message.content.toCore())
+        val changed = libraries.updateRead(message.accountId, message.readId, message.content.toCore(), message.shown.toCore())
         UpdateReadResponse { change = changed.toProto() }
     }
 
-    override suspend fun deleteRead(message: DeleteReadRequest): DeleteReadResponse = answer {
-        val changed = libraries.deleteRead(message.accountId, message.readId)
-        DeleteReadResponse { change = changed.toProto() }
+    override suspend fun crossOutRead(message: CrossOutReadRequest): CrossOutReadResponse = answer {
+        val changed = libraries.crossOutRead(message.accountId, message.readId)
+        CrossOutReadResponse { change = changed.toProto() }
+    }
+
+    override suspend fun restoreLine(message: RestoreLineRequest): RestoreLineResponse = answer {
+        val changed = libraries.restoreLine(message.accountId, message.lineId)
+        RestoreLineResponse { change = changed.toProto() }
+    }
+
+    override suspend fun rubOutLine(message: RubOutLineRequest): RubOutLineResponse = answer {
+        val changed = libraries.rubOutLine(message.accountId, message.lineId)
+        RubOutLineResponse { change = changed.toProto() }
     }
 
     override suspend fun createShelf(message: CreateShelfRequest): CreateShelfResponse = answer {

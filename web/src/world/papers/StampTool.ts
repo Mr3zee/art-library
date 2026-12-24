@@ -112,6 +112,11 @@ export class StampTool {
     this.onBusy = onBusy
   }
 
+  /** Does the slow work for the first line of the reader. */
+  prepare() {
+    this.wheel.print()
+  }
+
   /** The stamp waits on its pad while the reader writes a line. @param rest its place, or `null` without a pad */
   waitAt(rest: { x: number; y: number } | null, unit: number) {
     this.rest = rest

@@ -1,6 +1,6 @@
 // One budget of test workers for all worktrees on this machine. `tools/slots.sh --help` describes it.
 import { execFileSync, spawn } from 'node:child_process'
-import { mkdirSync, realpathSync } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, statSync } from 'node:fs'
 import { availableParallelism, constants, totalmem } from 'node:os'
 import { basename, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -12,7 +12,16 @@ const UNAVAILABLE = 69
 const POLL_MS = Number(process.env.TEST_SLOTS_POLL_MS ?? 1000)
 const LINE_MS = Number(process.env.TEST_SLOTS_LINE_MS ?? 30_000)
 const OLD_MS = 60 * 60_000
-const DEFAULT_TIMEOUT_S = 45 * 60
+/** On a full machine, a run can wait for an hour without a problem. After the timeout, it loses its place. */
+const DEFAULT_TIMEOUT_S = 90 * 60
+/** After this wait, no other run passes a run. */
+const TURN_MS = 10 * 60_000
+
+/** The order of the queue. Runs with the same number start in the order of their requests. */
+const OTHERS = 0
+const MAIN_CHECKOUT = 1
+/** It blocks all other heavy runs while it waits. */
+const HEAVY_LOCK = 2
 
 const HELP = `Usage: tools/slots.sh status
        tools/slots.sh set N | set default
@@ -33,7 +42,10 @@ You don't need this script to run tests: \`pnpm test\`, \`pnpm test:quick\` and 
     --name TEXT  A short text that other runs see while they wait.
     --timeout S  Fails with code ${String(TIMED_OUT)} when the wait is longer. The default is ${String(DEFAULT_TIMEOUT_S)} seconds.
 
-The first run that asks is the first one that gets slots. Only the checks of the coordinator go before the others.
+The first run that asks is the first one that gets slots. Two kinds of runs go before the others: first the run that has the lock of
+tools/heavy-run.sh, and then the runs in the main checkout, which are the checks of the coordinator.
+When too few slots are free for a run, a later run can take them. After a wait of ${String(TURN_MS / 60_000)} minutes, nothing passes a run any more: the free
+slots are kept for it. Nothing ever passes the run with the lock.
 A run whose process is gone loses its slots at the next request. Nobody has to clean anything, so never delete the files of the budget.
 
 Variables:
@@ -47,8 +59,34 @@ export function defaultBudget(processors = availableParallelism(), memory = tota
 /** The same place as the lock of `tools/heavy-run.sh`. An agent can have another TMPDIR, so the variable doesn't count. */
 function directory() {
   if (process.env.TEST_SLOTS_DIR) return process.env.TEST_SLOTS_DIR
-  const temp = process.platform === 'darwin' ? execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim() : '/tmp'
-  return join(temp, `test-slots-${String(process.getuid?.() ?? 0)}`)
+  return join(temporary(), `test-slots-${user()}`)
+}
+const user = () => String(process.getuid?.() ?? 0)
+const temporary = () => (process.platform === 'darwin' ? execFileSync('getconf', ['DARWIN_USER_TEMP_DIR'], { encoding: 'utf8' }).trim() : '/tmp')
+
+/** In a worktree of `git worktree add`, `.git` is a file that names the directory of the main checkout. */
+export function isMainCheckout(place) {
+  return statSync(join(place, '.git'), { throwIfNoEntry: false })?.isDirectory() ?? false
+}
+
+/**
+ * `tools/heavy-run.sh` writes its process ID into the file beside the lock and into HEAVY_RUN. The variable alone isn't enough: a process
+ * can live longer than the heavy run that started it. The daemon of Gradle is no child of the heavy run, so its parents say nothing.
+ */
+function hasHeavyLock() {
+  const pid = process.env.HEAVY_RUN
+  if (!pid) return false
+  try {
+    const info = readFileSync(join(process.env.TEST_SLOTS_DIR ?? temporary(), `heavy-run-${user()}.lock.info`), 'utf8')
+    return /, process (\d+)\s*$/.exec(info)?.[1] === pid && exists(Number(pid))
+  } catch {
+    return false
+  }
+}
+
+function priorityOfThisRun() {
+  if (hasHeavyLock()) return HEAVY_LOCK
+  return isMainCheckout(root) ? MAIN_CHECKOUT : OTHERS
 }
 
 /**
@@ -157,20 +195,53 @@ function budgetOf(db, scope) {
   return db.prepare("SELECT value FROM settings WHERE name = 'budget'").get()?.value ?? (/^[1-9]\d*$/.test(text ?? '') ? Number(text) : defaultBudget())
 }
 
-/** Gives slots to a run when it is the first one of the queue and enough slots are free. */
+/**
+ * Decides which waiting runs start now. `waiting` has the order of the queue.
+ *
+ * A run starts when its smallest number of slots is free. When it doesn't start, the next runs can take the free slots, until it has waited
+ * for `TURN_MS`. From then on, the free slots are kept for it.
+ *
+ * @returns for each run: `count`, its slots or 0, and `keeper`, the earlier run for which the free slots are kept.
+ */
+export function plan(waiting, free, budget, now = Date.now()) {
+  let left = free
+  let keeper = null
+  return waiting.map((row) => {
+    const least = Math.max(1, Math.min(row.least, budget))
+    const result = { row, least, left, count: !keeper && left >= least ? Math.min(row.want, left) : 0, keeper }
+    // The slots of an earlier run that starts too are not free, also when that run didn't take them yet.
+    left -= result.count
+    if (!keeper && result.count === 0 && now >= turnOf(row)) keeper = row
+    return result
+  })
+}
+
+const turnOf = ({ priority, asked }) => (priority === HEAVY_LOCK ? asked : asked + TURN_MS)
+
+function planOf(db, scope) {
+  const budget = budgetOf(db, scope)
+  const { used } = db.prepare('SELECT COALESCE(SUM(granted), 0) AS used FROM runs WHERE scope = ?').get(scope)
+  return plan(db.prepare('SELECT * FROM runs WHERE scope = ? AND granted = 0 ORDER BY priority DESC, id').all(scope), budget - used, budget)
+}
+
+/** Gives slots to a run when it is its turn. */
 function grant(db, id) {
   return change(db, () => {
-    const { scope, want, least } = db.prepare('SELECT * FROM runs WHERE id = ?').get(id)
-    const first = db.prepare('SELECT id FROM runs WHERE scope = ? AND granted = 0 ORDER BY priority DESC, id LIMIT 1').get(scope)
-    if (first.id !== id) return 0
-    const budget = budgetOf(db, scope)
-    const { used } = db.prepare('SELECT COALESCE(SUM(granted), 0) AS used FROM runs WHERE scope = ?').get(scope)
-    const free = budget - used
-    if (free < Math.max(1, Math.min(least, budget))) return 0
-    const granted = Math.min(want, free)
-    db.prepare('UPDATE runs SET granted = ?, since = ? WHERE id = ?').run(granted, Date.now(), id)
-    return granted
+    const { scope } = db.prepare('SELECT scope FROM runs WHERE id = ?').get(id)
+    const { count } = planOf(db, scope).find(({ row }) => row.id === id)
+    if (count > 0) db.prepare('UPDATE runs SET granted = ?, since = ? WHERE id = ?').run(count, Date.now(), id)
+    return count
   })
+}
+
+const clock = (time) => new Date(time).toTimeString().slice(0, 5)
+
+/** Why a run waits. */
+function reasonOf({ row, least, left, count, keeper }) {
+  if (count > 0) return 'starts now'
+  if (keeper) return `${left >= least ? 'fits, but' : `needs ${String(least)}, and`} the free slots are kept for ${keeper.place} (${keeper.name}) since ${clock(turnOf(keeper))}`
+  const needs = `needs ${String(least)}, ${String(left)} free`
+  return Date.now() < turnOf(row) ? `${needs}, others can pass it until ${clock(turnOf(row))}` : `${needs}, nothing passes it since ${clock(turnOf(row))}`
 }
 
 const minutesSince = (time) => Math.floor((Date.now() - time) / 60_000)
@@ -187,10 +258,10 @@ function describeHolders(db, scope) {
 /**
  * Waits for slots and takes them. The slots go back with `release`, or when this process ends.
  *
- * @param {{ want?: number, least?: number, name: string, timeout?: number, isFirst?: boolean, isShared?: boolean, say?: (line: string) => void }} options
+ * @param {{ want?: number, least?: number, name: string, timeout?: number, isShared?: boolean, say?: (line: string) => void }} options
  *   `isShared`: the processes with `env` divide the slots, and each one asks for its own. Without it, one command uses all slots.
  */
-export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIMEOUT_S, isFirst = Boolean(process.env.TEST_SLOTS_FIRST), isShared = false, say = (line) => { console.error(line) } }) {
+export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIMEOUT_S, isShared = false, say = (line) => { console.error(line) } }) {
   // A command inside a run that has slots already.
   const inherited = Number(process.env.TEST_SLOTS_GRANTED ?? 0)
   if (inherited > 0) return { count: Math.min(want, inherited), env: {}, setChild: () => {}, release: () => {} }
@@ -203,7 +274,7 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
     // The outer run can be gone.
     const scope = budgetOf(db, outer) > 0 ? outer : MACHINE
     return Number(db.prepare('INSERT INTO runs (scope, name, place, want, least, priority, asked, pid, started) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
-      .run(scope, name, basename(root), want, Math.min(least, want), isFirst ? 1 : 0, Date.now(), process.pid, started).lastInsertRowid)
+      .run(scope, name, basename(root), want, Math.min(least, want), priorityOfThisRun(), Date.now(), process.pid, started).lastInsertRowid)
   })
   let isHeld = true
   const release = () => {
@@ -232,11 +303,12 @@ export async function acquire({ want = 1, least = 1, name, timeout = DEFAULT_TIM
     if (Date.now() - start >= timeout * 1000) {
       const holders = describeHolders(db, scope)
       release()
-      throw Object.assign(new Error(`No test slot after ${String(timeout)} s, so the run did not start: ${holders}. This is no failure of a test. See tools/slots.sh status.`), { code: TIMED_OUT })
+      throw Object.assign(new Error(`No test slot after ${String(timeout)} s, so no test ran, and the run lost its place in the queue: ${holders}. This is no failure of a test. Look at tools/slots.sh status. When a holder seems forgotten, report it to the coordinator. If not, start the same command again in the background.`), { code: TIMED_OUT })
     }
     if (Date.now() >= nextLine) {
-      const { ahead } = db.prepare('SELECT COUNT(*) AS ahead FROM runs WHERE scope = :scope AND granted = 0 AND id <> :id AND (priority > :priority OR (priority = :priority AND id < :id))').get({ scope, id, priority: isFirst ? 1 : 0 })
-      say(`Waiting for a test slot: ${describeHolders(db, scope)}. ${String(ahead)} ${ahead === 1 ? 'run is' : 'runs are'} before this one.`)
+      const queue = planOf(db, scope)
+      const ahead = queue.findIndex(({ row }) => row.id === id)
+      say(`Waiting for a test slot: ${describeHolders(db, scope)}. ${String(ahead)} ${ahead === 1 ? 'run is' : 'runs are'} before this one. This run ${reasonOf(queue[ahead])}.`)
       nextLine = Date.now() + LINE_MS
     }
     await new Promise((resolve) => { setTimeout(resolve, POLL_MS) })
@@ -291,6 +363,8 @@ export async function readBudget() {
   return budget
 }
 
+const PLACES = { [MAIN_CHECKOUT]: ', goes first (main checkout)', [HEAVY_LOCK]: ', goes first (has the lock of the heavy runs)' }
+
 async function status() {
   const db = await openState()
   clean(db)
@@ -300,12 +374,12 @@ async function status() {
   const used = machine.reduce((sum, { granted }) => sum + granted, 0)
   const isSet = db.prepare("SELECT value FROM settings WHERE name = 'budget'").get() !== undefined
   console.log(`Budget: ${String(budget)} slots${isSet ? `, from \`set\`. The default is ${String(defaultBudget())}` : ''}. In use: ${String(used)}.`)
-  const clock = (time) => new Date(time).toTimeString().slice(0, 8)
+  const reasons = new Map([...new Set(rows.map(({ scope }) => scope))].flatMap((scope) => planOf(db, scope)).map((each) => [each.row.id, reasonOf(each)]))
   const print = (row, indent) => {
     const { id, granted, want, name, place, since, asked, pid, priority } = row
     const state = granted > 0
       ? `${String(granted).padStart(2)} ${granted === 1 ? 'slot ' : 'slots'} since ${clock(since)} (${String(minutesSince(since))} min)${Date.now() - since > OLD_MS ? ', is it forgotten?' : ''}`
-      : `waits since ${clock(asked)} (${String(minutesSince(asked))} min) for ${String(want)}${priority > 0 ? ', goes first' : ''}`
+      : `waits since ${clock(asked)} (${String(minutesSince(asked))} min) for ${String(want)}${PLACES[priority] ?? ''}: ${reasons.get(id) ?? 'starts now'}`
     console.log(`${indent}${state}  ${place}  ${name}  process ${String(pid)}`)
     for (const inner of rows.filter(({ scope }) => scope === id)) print(inner, `${indent}    `)
   }

@@ -1,8 +1,9 @@
 import type { BookView } from 'art-library-client'
 import { planSpine } from './paintSpine.ts'
 
-/** Without `requestIdleCallback`, as in Safari, the work comes in parts of this time, with a pause after each one. */
+/** The work comes in parts of this time. An input waits for the end of a part, and the last spine of a part can need 20 ms on a slow computer. */
 const PART_MS = 4
+/** The pause after each part without `requestIdleCallback`, as in Safari. */
 const PAUSE_MS = 30
 
 /**
@@ -13,6 +14,12 @@ export class LinesAhead {
   private readonly context = document.createElement('canvas').getContext('2d')
   private books: BookView[] = []
   private cancel: (() => void) | null = null
+  private readonly chores: (() => void)[]
+
+  /** @param chores work that a first motion needs one time. It comes before the lines. */
+  constructor(chores: (() => void)[]) {
+    this.chores = chores
+  }
 
   /** @param books the books in the order in which the reader can come to them */
   start(books: BookView[]) {
@@ -29,21 +36,24 @@ export class LinesAhead {
 
   private wait(): () => void {
     if (typeof requestIdleCallback === 'function') {
-      const id = requestIdleCallback((deadline) => { this.work(() => deadline.timeRemaining() > 1) })
+      const id = requestIdleCallback(() => { this.work() })
       return () => { cancelIdleCallback(id) }
     }
-    const id = setTimeout(() => {
-      const end = performance.now() + PART_MS
-      this.work(() => performance.now() < end)
-    }, PAUSE_MS)
+    const id = setTimeout(() => { this.work() }, PAUSE_MS)
     return () => { clearTimeout(id) }
   }
 
-  private work(hasTime: () => boolean) {
+  private work() {
     this.cancel = null
     const { context } = this
     if (!context) return
-    while (hasTime()) {
+    const end = performance.now() + PART_MS
+    while (performance.now() < end) {
+      const chore = this.chores.shift()
+      if (chore) {
+        chore()
+        continue
+      }
       const book = this.books.pop()
       if (!book) return
       planSpine(context, book)

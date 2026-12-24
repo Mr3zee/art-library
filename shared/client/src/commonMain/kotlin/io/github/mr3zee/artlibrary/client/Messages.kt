@@ -33,10 +33,6 @@ internal object Messages {
     const val LAST_SHELF = "The bookcase needs at least one shelf."
     const val CHOOSE_SHELF_FOR_BOOKS = "Choose another shelf for the books first."
 
-    const val REMOVED_READ = "The line is erased."
-    const val REMOVED_NOTES = "The private note is erased."
-    const val REPLACED_READ = "The new line replaced the old one."
-    const val REPLACED_NOTES = "The new private note replaced the old one."
     const val REMOVED_BOOK = "The book is removed."
     const val REMOVAL_LOST = "Your card ran out before your last removal was written down. What you removed is back."
 

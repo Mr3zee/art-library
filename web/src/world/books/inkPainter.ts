@@ -1,12 +1,13 @@
 import type { Rect } from '../papers/rect.ts'
 import { graphemes } from '../../texts/Formats.ts'
+import { restOfInk, rowsOfInk, SMEAR } from './rubbing.ts'
 
 /**
  * Draws the text of elements into a canvas, at the same place and with the same letters. The open book shows this
  * picture while it moves, and the elements take its place when it is at rest.
  *
- * It knows text, solid borders, the circles and paths of an SVG picture, and the ruled lines of `data-rules`. An element with `data-clip` cuts its content. A field
- * has no text nodes, so it shows its value, or an element with `data-ink` has the same text for the picture.
+ * It knows text, solid borders, the circles and paths of an SVG picture, the ruled lines of `data-rules`, and the strokes of `data-strokes`. An element with `data-clip` cuts its content. A field
+ * has no text nodes, so it shows its value, or an element with `data-ink` has the same text for the picture. An element with `data-rubbed` loses its ink, see `rubbing.ts`.
  *
  * @param scale pixels of the canvas for one CSS pixel
  * @returns the place of the picture on the window. Its edges are at whole pixels of the screen.
@@ -17,7 +18,7 @@ export function paintInk(root: HTMLElement, canvas: HTMLCanvasElement, scale: nu
   const top = Math.floor(area.top * scale)
   canvas.width = Math.max(1, Math.ceil(area.right * scale) - left)
   canvas.height = Math.max(1, Math.ceil(area.bottom * scale) - top)
-  const context = canvas.getContext('2d')
+  const context = canvas.getContext('2d', { willReadFrequently: true })
   if (context) {
     context.setTransform(scale, 0, 0, scale, -left, -top)
     paintElement(context, root)
@@ -35,9 +36,33 @@ function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
     if (element.value === '') paintValue(context, element, element.getBoundingClientRect(), style)
     return
   }
+  const rubbed = element.dataset['rubbed']
+  if (rubbed !== undefined) {
+    paintRubbed(context, element, Number(rubbed))
+    return
+  }
+  paintInside(context, element, style)
+}
+
+/** Without the ink that the rubber took away. A smear of it stays. */
+function paintRubbed(context: CanvasRenderingContext2D, element: HTMLElement, rubbed: number) {
+  const style = getComputedStyle(element)
+  context.save()
+  context.globalAlpha *= SMEAR
+  paintInside(context, element, style)
+  context.restore()
+  context.save()
+  context.beginPath()
+  for (const { left, top, width, height } of restOfInk(element.getBoundingClientRect(), rowsOfInk(element), rubbed)) context.rect(left, top, width, height)
+  context.clip()
+  paintInside(context, element, style)
+  context.restore()
+}
+
+function paintInside(context: CanvasRenderingContext2D, element: HTMLElement, style: CSSStyleDeclaration) {
   const box = element.getBoundingClientRect()
   context.save()
-  context.globalAlpha *= opacity
+  context.globalAlpha *= Number(style.opacity)
   if (element.dataset['clip'] !== undefined) {
     context.beginPath()
     context.rect(box.left, box.top, box.width, box.height)
@@ -46,6 +71,7 @@ function paintElement(context: CanvasRenderingContext2D, element: HTMLElement) {
   paintBorders(context, box, style)
   if (style.outlineStyle === 'solid') paintOutline(context, box, style)
   if (element.dataset['rules'] !== undefined) paintRules(context, element, box, style)
+  if (element.dataset['strokes'] !== undefined) paintStrokes(context, box, style)
   if (element instanceof HTMLInputElement) paintValue(context, element, box, style)
   for (const child of element.childNodes) {
     if (child instanceof HTMLElement) paintElement(context, child)
@@ -148,6 +174,16 @@ function paintRules(context: CanvasRenderingContext2D, element: HTMLElement, box
     context.fillRect(box.left, box.top + y - thickness, box.width, thickness)
   }
 }
+
+/** The strokes through the rows of a crossed-out text, see `.crossed-strokes` in `page.css`. */
+function paintStrokes(context: CanvasRenderingContext2D, box: DOMRect, style: CSSStyleDeclaration) {
+  const step = parseFloat(style.lineHeight)
+  context.fillStyle = style.color
+  for (let y = step * STROKE.at; y < box.height; y += step) context.fillRect(box.left, box.top + y, box.width, step * STROKE.thick)
+}
+
+/** The stroke through a row, in parts of its height. */
+export const STROKE = { at: 0.52, thick: 0.05 }
 
 /** The thickness of a ruled line, in parts of the height of a line. */
 export const RULE_SHARE = 0.045
