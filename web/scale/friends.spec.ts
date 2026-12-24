@@ -1059,7 +1059,7 @@ test('the script of the open book loads by itself after the shutter is gone, so 
   await page.waitForLoadState('networkidle')
   await page.route('**/*', (route) => route.abort())
   await openBook(page)
-  await expect(cardOn(page, 'ada@b.example')).toHaveCount(1)
+  await expect(book(page).getByRole('heading', { name: 'What friends see' })).toHaveCount(1)
 })
 
 test('a press before the script is there brings the shut book, and it opens when the script comes', async ({ page }) => {
@@ -1145,5 +1145,5 @@ test('when the script doesn\'t load, the book goes back and a slip gives the rea
   await page.waitForFunction(() => window.room.addressBook.isStill)
   await rest(page)
   await expect(slip).toHaveCount(0)
-  await expect(cardOn(page, 'ada@b.example')).toHaveCount(1)
+  await expect(book(page).getByRole('heading', { name: 'What friends see' })).toHaveCount(1)
 })

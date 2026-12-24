@@ -1438,6 +1438,9 @@ Address book:
 - The shut book is one mesh, and the wires of the rack throw no shadow. So both things need 5 draw calls while the book is in its rack.
 - The front desk waits until the book is in its rack (`isBookLeaving` in `useDesk`), because the camera moves down with it.
 - `useAddressBook` has the phases `none`, `open`, and `leaving`. The visit of a card waits in it until the book is in the rack.
+- `BookPages` and everything below it is a late script (`bookScript.ts`). The rack and the shut book are in the script of the room. When the reader presses the
+  book before the script is there, `OpenBook` brings the shut book to the reader, and it waits there without a frame. The cover opens after the first
+  `setPages`. When the script doesn't load, the book goes back, and `ClaspSlip` has the reason and "Try again".
 - `BookPages` has the words. They are HTML on the pages, and `quad.ts` puts them into the perspective of a page that turns. In front of the reader,
   the pages have no perspective, so the letters lie on whole pixels. The cards, the tabs, and the pocket are parts of one mesh for each side.
 - `layOutPages` fills the pages once for each opening. So a torn card leaves its slits empty, and no card jumps below the pointer. Only the open pages
@@ -1545,7 +1548,13 @@ pnpm frames --graphics 10
 The address book with 200 friends, a visit to a friend with 2,105 books, the way home, and a door that stays shut have the same bounds of a frame. The first door compiles its shaders
 while the room is at rest, before it moves.
 
-`web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip.
+`web/chunks.test.ts` builds the app and has a limit for the size of each script, without compression and with gzip. It has two lists:
+
+- The scripts of the first view. The page names all of them, so they load at the same time.
+- The late scripts, for example `BookPages` with the open address book. `useLateScripts` loads them one after the other when the shutter is gone and the
+  room is at rest. The page doesn't name them, and no script of the first view needs them at once.
+
+A new late script is a `createLateScript` in the list `LATE` of `World.tsx`. Its object must have a way to wait without it.
 
 The nightly tests measure the times on the stand-in. On a busy computer, they end as "not measured":
 
