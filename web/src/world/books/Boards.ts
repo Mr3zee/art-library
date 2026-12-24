@@ -31,6 +31,9 @@ export class Boards {
   /** The first board at the end of the travel, or `null` while it isn't known. */
   private readonly stops: Record<Area, number | null> = { bookcase: 0, cart: 0 }
 
+  /** The boards in the view while a finger holds the shelves, also between two stops, or `null`. */
+  private readonly held: Record<Area, Range | null> = { bookcase: null, cart: null }
+
   /** The sides of the boards. A bookcase has more than one part. */
   readonly sides: Record<Area, readonly Sides[]>
 
@@ -61,14 +64,21 @@ export class Boards {
     return before
   }
 
-  /** Returns what changed. */
-  scroll(area: Area, position: number, stop: number | null): { distance: number; hasMoved: boolean; hasNewRange: boolean; hasNewStop: boolean } {
+  /**
+   * Returns what changed. A finger can bring other boards into the view without a new stop, and `hasNewStop` is `true` for them too.
+   *
+   * @param isHeld a finger holds the shelves
+   */
+  scroll(area: Area, position: number, stop: number | null, isHeld = false): { distance: number; hasMoved: boolean; hasNewRange: boolean; hasNewStop: boolean } {
     const distance = position - this.scrolls[area]
     const hasMoved = this.scrolls[area] !== position
-    const hasNewStop = this.stops[area] !== stop
     this.scrolls[area] = position
-    this.stops[area] = stop
     const [first, last] = this.rangeAt(area, position)
+    const before = this.held[area]
+    const held: Range | null = isHeld && stop !== null ? this.viewOf(area) : null
+    const hasNewStop = this.stops[area] !== stop || (held !== null && (before?.[0] !== held[0] || before[1] !== held[1]))
+    this.stops[area] = stop
+    this.held[area] = held
     const range = this.ranges[area]
     const hasNewRange = first !== range[0] || last !== range[1]
     this.ranges[area] = [first, last]
@@ -110,9 +120,11 @@ export class Boards {
     for (const area of AREAS) {
       const stop = this.stops[area]
       if (stop === null) continue
-      const [first, last] = this.rangeAt(area, stop * this.row)
+      const held = this.held[area]
+      const [first, last] = held ? this.ranges[area] : this.rangeAt(area, stop * this.row)
       for (let board = first; board <= last; board++) {
-        const books = board >= stop && board < last ? visible : hidden
+        const isVisible = held ? board >= held[0] && board <= held[1] : board >= stop && board < last
+        const books = isVisible ? visible : hidden
         for (const { book } of this.boards[area][board] ?? []) books.push(book)
       }
     }
@@ -138,9 +150,15 @@ export class Boards {
 
   /** A part of the board is visible. The boards near the view aren't. */
   isInView({ area, board }: Pick<Place, 'area' | 'board'>): boolean {
+    const [first, last] = this.viewOf(area)
+    return board >= first && board <= last
+  }
+
+  /** The first and the last board with a visible part. */
+  private viewOf(area: Area): Range {
     const { top, bottom } = this.openings[area]
     const first = this.scrolls[area] / this.row
-    return board > first - 0.99 && board < first + (top - bottom) / this.row - 0.01
+    return [Math.floor(first - 0.99) + 1, Math.ceil(first + (top - bottom) / this.row - 0.01) - 1]
   }
 
   /** The height of the board under a book. */
