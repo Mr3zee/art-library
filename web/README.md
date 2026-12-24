@@ -162,7 +162,7 @@ page, and the failures of the network.
 
 ## Adding an object to the room
 
-An object is one file in `src/world/objects` and one name in `index.ts` of the same folder. The pointer, the keyboard, the
+An object is one file in `src/world/objects`, one role in `roles.ts` of the same folder, and one name in the description of its room. The pointer, the keyboard, the
 screen reader, and the line of light for the focus then work without more code.
 
 1. Write a class for the 3D part. It implements `Body` from `RoomObject.ts`: a `group`, `onMove`, and `dispose`.
@@ -178,7 +178,9 @@ screen reader, and the line of light for the focus then work without more code.
    })
    ```
 
-3. Add `postbox` to `roomObjects` in `index.ts`. The order there is the order of the Tab key.
+3. Add the role `postbox` to `RoleBodies` in `roles.ts`.
+4. Add `postbox` to `objects` and to `fixings` in the description of each room, for example `src/world/rooms/books/bookRoom.ts`. The order of
+   `objects` is the order of the Tab key. A mover has `isMover: true`, so the collision checks compare it with the other things.
 
 | Part | Rules |
 |---|---|
