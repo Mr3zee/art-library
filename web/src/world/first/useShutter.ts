@@ -85,7 +85,10 @@ export function useShutter({ engine, hasScene, isShown, hasFonts, isSessionKnown
       const isStill = !hasScene || (engine !== null && engine.isSettled && engine.frames === frames && !hasMotion())
       still = isStill ? still + 1 : 0
       frames = engine?.frames ?? -1
-      if (still >= STILL_FRAMES) stillAt ??= performance.now()
+      if (still >= STILL_FRAMES && stillAt === null) {
+        stillAt = performance.now()
+        performance.mark('room without covers')
+      }
       const isWaiting = stillAt !== null && performance.now() - stillAt < COVERS_MS && (engine?.field.isWaitingForCovers ?? false)
       if (still < STILL_FRAMES || isWaiting) request = requestAnimationFrame(look)
       else {

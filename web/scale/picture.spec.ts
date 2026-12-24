@@ -7,9 +7,10 @@ import { NIGHTLY, open, openBook, press, rest, test } from './room.ts'
  * The room keeps its picture between the frames and draws only the parts that changed, see `Picture.ts`. These tests compare it with a complete
  * new picture of the same moment.
  *
- * The books of the cart can get another order, and then thin lines of their shadows change a little. Everything else is equal.
+ * The books of the cart can get another order, and then thin lines of their shadows change a little: by 18 of 255 at most, in 20 scrolls. Everything
+ * else is equal.
  */
-const MOST = 16
+const MOST = 24
 const MOST_VALUES = 4000
 
 interface Difference {

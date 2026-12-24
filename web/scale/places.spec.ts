@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { BOOKS, CART_BOOKS, expectStill, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, slowFrames, someBook, test, WINDOWS } from './room.ts'
+import { BOOKS, CART_BOOKS, findProblems, IS_FULL, lift, NIGHTLY, open, pass, places, rest, someBook, test, WINDOWS } from './room.ts'
 
 /** For a frame that also draws the shadows. A frame without them has about a half. */
 const MAX_DRAW_CALLS = 130
@@ -160,7 +160,11 @@ test('a reload and another window keep the place of each book', { tag: NIGHTLY }
 
 test('the scene stays in its budgets and draws nothing at rest', async ({ page }) => {
   await open(page)
-  const atRest = await page.evaluate(() => window.room.stats)
+  // The last frame can have only a part of the picture.
+  const atRest = await page.evaluate(() => {
+    window.room.engine.takePicture()
+    return window.room.stats
+  })
   expect(atRest.drawCalls).toBeLessThan(MAX_DRAW_CALLS)
   const frames = await page.evaluate(() => window.room.frames)
   await pass(page, 10_000)
@@ -228,33 +232,4 @@ test('a book that goes two boards down moves the other books in one motion, and 
   expect(after).not.toEqual(before)
   await pass(page, 1500)
   expect(await places(page)).toEqual(after)
-})
-
-test.describe('on a screen with two pixels for one', () => {
-  test.use({ deviceScaleFactor: 2 })
-  test('a slow computer keeps all pixels and all shadows in a motion, and it draws nothing at rest', { tag: NIGHTLY }, async ({ page }) => {
-    await open(page)
-    const textures = await page.evaluate(() => window.room.stats.textures)
-    await slowFrames(page, 120)
-    const seen = await page.evaluate(async () => {
-      const { room } = window
-      const seen: string[] = []
-      for (let step = 0; step < 6; step++) {
-        room.engine.travels.bookcase.stepBy(1)
-        while (room.isMoving) {
-          await new Promise(requestAnimationFrame)
-          const { ratio, shadow } = room.sharpness
-          seen.push(`${String(ratio)} ${String(shadow)} ${String(room.engine.picture.keepsShadows)}`)
-        }
-      }
-      return { frames: seen.length, kinds: [...new Set(seen)] }
-    })
-    expect(seen.frames).toBeGreaterThan(20)
-    expect(seen.kinds).toEqual(['2 2048 false'])
-    await expectStill(page)
-    const frames = await page.evaluate(() => window.room.frames)
-    await pass(page, 10_000)
-    expect(await page.evaluate(() => window.room.frames)).toBe(frames)
-    expect(await page.evaluate(() => window.room.stats.textures)).toBeLessThanOrEqual(textures)
-  })
 })

@@ -87,7 +87,5 @@ async function main() {
   }
 }
 
-/** The quality doesn't react to the times of the frames anymore. */
-
 if (values.help) console.log(HELP)
 else await main()

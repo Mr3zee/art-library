@@ -185,7 +185,8 @@ function createProbe(engine: Engine) {
       const ratio = renderer.getPixelRatio()
       const height = context.drawingBufferHeight
       const read = () => {
-        const picture = engine.takePicture()
+        // The shadow of a hidden book isn't a book.
+        const picture = engine.takePicture(true)
         // The front edges of the boards are a little in front of the opening.
         return [[height - (top - EDGE_PX) * ratio, height], [0, height - (bottom + EDGE_PX) * ratio]].map(([low = 0, high = 0]) => {
           const [x, y, width, tall] = [left * ratio, low, (right - left) * ratio, high - low].map(Math.floor)

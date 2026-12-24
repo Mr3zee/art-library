@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import { expectReady, findProblems, NIGHTLY, open, pointOf, rest, slowFrames, test } from './room.ts'
+import { expectReady, expectStill, findProblems, NIGHTLY, open, pass, pointOf, rest, slowFrames, test } from './room.ts'
 
 // The fast clock would hide the slow frames.
 test.use({ clock: 'real' })
@@ -55,4 +55,33 @@ test('the books of a tidy-up fly in more than one frame, also on a slow computer
   await rest(page)
   expect(await page.evaluate(() => (Reflect.get(window, 'flying') as { frames: number }).frames)).toBeGreaterThan(8)
   expect(await findProblems(page)).toEqual([])
+})
+
+test.describe('on a screen with two pixels for one', () => {
+  test.use({ deviceScaleFactor: 2 })
+  test('a slow computer keeps all pixels and all shadows in a motion, and it draws nothing at rest', { tag: NIGHTLY }, async ({ page }) => {
+    await open(page)
+    const textures = await page.evaluate(() => window.room.stats.textures)
+    await slowFrames(page, 120)
+    const seen = await page.evaluate(async () => {
+      const { room } = window
+      const seen: string[] = []
+      for (let step = 0; step < 6; step++) {
+        room.engine.travels.bookcase.stepBy(1)
+        while (room.isMoving) {
+          await new Promise(requestAnimationFrame)
+          const { ratio, shadow } = room.sharpness
+          seen.push(`${String(ratio)} ${String(shadow)} ${String(room.engine.picture.keepsShadows)}`)
+        }
+      }
+      return { frames: seen.length, kinds: [...new Set(seen)] }
+    })
+    expect(seen.frames).toBeGreaterThan(20)
+    expect(seen.kinds).toEqual(['2 2048 false'])
+    await expectStill(page)
+    const frames = await page.evaluate(() => window.room.frames)
+    await pass(page, 10_000)
+    expect(await page.evaluate(() => window.room.frames)).toBe(frames)
+    expect(await page.evaluate(() => window.room.stats.textures)).toBeLessThanOrEqual(textures)
+  })
 })
