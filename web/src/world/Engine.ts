@@ -277,6 +277,9 @@ export class Engine {
     labels.canMove = () => !doors.isInWay && !this.field.isRowCrossed && this.pulled.awayId === null && this.papers.makeWay()
     this.field.isWayFree = (depth, isGroup) => !doors.isInWay && (depth === 0 || duster.makeWay(depth + SWING_MM, isGroup))
     this.field.areDoorsStill = () => !doors.isTurning
+    labels.onLeave = (shelfId, place) => {
+      this.objects.oldLabels.moveLeaving(shelfId, place)
+    }
     this.field.areLabelsStill = () => !labels.isCrossing
     this.field.isStill = (area) => !this.travels[area].isMoving && (this.absence.isAtRest || this.isLeaving)
     for (const area of AREAS) this.travels[area].isHeld = () => this.field.isAwaited(area)
@@ -1249,6 +1252,7 @@ export class Engine {
 
   /** The label of a shelf comes from the ring on the wall when the shelf is there. @param from its place in the room */
   bringLabel(shelfId: string, from: Vector3) {
+    this.objects.oldLabels.leave(shelfId, from)
     this.objects.labels.comeFrom(shelfId, from)
   }
 

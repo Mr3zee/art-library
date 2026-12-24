@@ -68,6 +68,8 @@ export class ShelfLabels implements Body {
   onMove: () => void = () => undefined
   /** No door turns, and none is at the new places. */
   canMove: () => boolean = () => true
+  /** A label comes from the ring, and the ring shows it. The place is `null` when the label shows itself. */
+  onLeave: (shelfId: string, place: Vector3 | null) => void = () => undefined
 
   constructor({ materials, room, motor }: BodyParts) {
     this.materials = materials
@@ -168,8 +170,9 @@ export class ShelfLabels implements Body {
         this.labels.delete(key)
         continue
       }
-      const size = this.isHidden(label) ? 0 : Math.max(0, label.in.value)
-      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + (label.origin ? label.z.value : Math.max(0, label.z.value)) + Math.max(0, 1 - label.in.value) * NEW_Z)
+      if (label.origin) this.onLeave(label.shelfId, new Vector3(label.x.value, label.origin.y, label.z.value))
+      const size = label.origin || this.isHidden(label) ? 0 : Math.max(0, label.in.value)
+      matrix.makeScale(size, size, size).setPosition(label.x.value, label.y.value, 0.2 + Math.max(0, label.z.value) + Math.max(0, 1 - label.in.value) * NEW_Z)
       const holder = Math.max(0, label.holder.value)
       this.brass.setMatrixAt(index, holder === 1 ? matrix : new Matrix4().copy(matrix).scale(new Vector3(holder, holder, holder)))
       if (label.picture < 0) matrix.makeScale(0, 0, 0)
@@ -193,7 +196,10 @@ export class ShelfLabels implements Body {
     const isHeld = label.shelfId === this.dragged
     const over = label.y.target > label.y.value ? OVER_Z.up : OVER_Z.down
     if (!isHeld) label.z.aim(isPlaced(label) ? 0 : this.isBesideBays(label) ? HAND_Z : over)
-    if (label.origin && label.z.value > FROM_RING_Z) label.origin = null
+    if (label.origin && label.z.value > FROM_RING_Z) {
+      label.origin = null
+      this.onLeave(label.shelfId, null)
+    }
     const isLifted = isHeld || (!label.origin && label.z.value > over - 1)
     if (!label.origin && isPlaced(label)) label.holder.aim(1)
     const isMoving = [...(isLifted ? [label.x, label.y] : []), label.z, label.in, label.holder].reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
@@ -459,7 +465,8 @@ export class CabinetDoors implements Body {
       for (const side of [0, 1]) {
         matrix.makeTranslation(side === 0 ? bay.left + 0.6 : bay.right - 0.6, y, 0)
         matrix.multiply(turn.makeRotationY(side === 0 ? -angle : angle))
-        matrix.multiply(turn.makeScale(1, Math.max(0.0001, size), 1))
+        // A flat door still has a shadow, so an open one isn't there at all.
+        matrix.multiply(size > 0 ? turn.makeScale(1, size, 1) : turn.makeScale(0, 0, 0))
         const index = counts[kind] ?? 0
         const leaf = leafSize(this.room, cabinet.rows)
         // The wood of the right leaf has its hinge at the other end. Its brass makes a half turn, so the knob is at the

@@ -58,6 +58,8 @@ export class LabelRing implements Body {
   readonly place: Vector3
   private readonly box: Box3
   private readonly hook: Vector3
+  /** All of it except a label that leaves. The origin is the hook. */
+  private readonly onHook = new Group()
   private readonly swinging = new Group()
   private readonly swing = new Spring(0, 0.002, tokens['motion.swing'])
   /** From 0 without labels to 1. */
@@ -76,6 +78,9 @@ export class LabelRing implements Body {
   /** The label that the hand gave to a shelf. */
   private takenId: string | null = null
   private hand: GrabPoint | null = null
+  /** A label on its way to a shelf. The ring shows it until it is in front of the furniture, because the labels of the shelves have the light of the bookcase. */
+  private leaving: (OldLabel & { place: Vector3 }) | null = null
+  private readonly leavingPaper: Mesh
   private spare: SpareLabel | null = null
   private isFirst = true
   private printed = ''
@@ -85,7 +90,6 @@ export class LabelRing implements Body {
     this.motor = motor
     const { x, y } = ringPlace(room)
     this.hook = behind(room, x, y, WALL_Z + 6)
-    this.group.position.copy(this.hook)
     this.place = this.hook.clone().add(new Vector3(0, RING.label, FRONT_Z))
     const { width } = labelPaper()
     this.box = new Box3(this.hook.clone().add(new Vector3(-width / 2 - 3, -RING_HANG_MM, -4)), this.hook.clone().add(new Vector3(width / 2 + 3, 6, 10)))
@@ -95,13 +99,17 @@ export class LabelRing implements Body {
     const loop = buildLoop(width)
     this.front = new Mesh(new BufferGeometry(), materials.spareLabel)
     this.older = new Mesh(new BufferGeometry(), materials.spareLabel)
+    this.leavingPaper = new Mesh(new BufferGeometry(), materials.spareLabel)
     this.swinging.add(new Mesh(loop.brass, materials.brass), new Mesh(loop.twine, materials.twine), this.older, this.front)
-    this.group.add(new Mesh(pin.build(), materials.brass), this.swinging)
+    this.onHook.add(new Mesh(pin.build(), materials.brass), this.swinging)
+    this.onHook.position.copy(this.hook)
+    this.group.add(this.onHook, this.leavingPaper)
     this.group.traverse((object) => {
       object.castShadow = true
       object.receiveShadow = true
     })
-    this.group.visible = false
+    this.onHook.visible = false
+    this.leavingPaper.visible = false
   }
 
   /** `null` while there is nothing to press. */
@@ -137,7 +145,7 @@ export class LabelRing implements Body {
     if (this.takenId !== null && labels.map(({ id }) => id).join() !== this.labels.map(({ id }) => id).join()) this.takenId = null
     this.labels = labels
     this.isAway = isAway
-    spare.setNames([...new Set(labels.map(({ name }) => name))].sort())
+    spare.setNames([...new Set([...labels, ...(this.leaving ? [this.leaving] : [])].map(({ name }) => name))].sort())
     this.build()
   }
 
@@ -174,6 +182,7 @@ export class LabelRing implements Body {
       }
       for (const paper of papers) paper.dispose()
     }
+    this.showLeaving()
     this.motor.start(this.step)
   }
 
@@ -200,14 +209,44 @@ export class LabelRing implements Body {
     return this.place.clone().add(new Vector3(0, -low, -deep))
   }
 
+  /** A label starts its way to a shelf. @param place where it is now */
+  leave(id: string, place: Vector3) {
+    const label = this.labels.find((each) => each.id === id)
+    if (!label) return
+    this.leaving = { ...label, place }
+    this.takenId = id
+    this.build()
+  }
+
+  /** The label of `leave` is here now. @param place `null` when the shelf shows it from now on */
+  moveLeaving(id: string, place: Vector3 | null) {
+    if (this.leaving?.id !== id) return
+    if (place) this.leaving.place = place
+    else this.leaving = null
+    this.showLeaving()
+    this.onMove()
+  }
+
+  private showLeaving() {
+    const { leaving, leavingPaper } = this
+    leavingPaper.visible = leaving !== null
+    if (!leaving) return
+    leavingPaper.position.copy(leaving.place)
+    const rect = this.spare?.rectOf(leaving.name) ?? [0, 0, 0, 0]
+    const key = [leaving.id, ...rect].join()
+    if (leavingPaper.name === key) return
+    leavingPaper.name = key
+    const { width, height } = labelPaper()
+    leavingPaper.geometry.dispose()
+    leavingPaper.geometry = createPaper(width, height, rect).translate(0, height / 2, 0)
+  }
+
   /** Gives the newest label to a shelf. @returns its place in the room */
   take(): Vector3 {
     const place = this.place.clone().add(this.front.position)
-    this.takenId = this.frontId
     this.hand = null
     for (const spring of [this.x, this.y, this.z]) spring.jump(0)
     this.front.position.set(0, 0, 0)
-    this.build()
     return place
   }
 
@@ -227,8 +266,8 @@ export class LabelRing implements Body {
     const isMoving = springs.reduce((isMoving, spring) => spring.step(seconds) || isMoving, false)
     this.swinging.rotation.z = this.swing.value * 0.4
     this.front.position.set(this.x.value, this.y.value, this.z.value)
-    this.group.scale.setScalar(Math.max(0.001, this.there.value))
-    this.group.visible = this.there.value > 0.01
+    this.onHook.scale.setScalar(Math.max(0.001, this.there.value))
+    this.onHook.visible = this.there.value > 0.01
     this.onMove()
     return isMoving || [this.x, this.y, this.z].some(({ isAtRest }) => !isAtRest)
   }
