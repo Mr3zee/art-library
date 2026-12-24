@@ -1,6 +1,6 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
-import { expectStill, open, openBook, pass, rest, test } from './room.ts'
+import { expectStill, open, openBook, pass, rest, START_LIMIT, test } from './room.ts'
 import { goHome, openHome, visit } from './visits.ts'
 
 /** A picture of one strong color, so each place that shows it is easy to see. */
@@ -40,14 +40,16 @@ async function coversOf(page: Page) {
   return arrive
 }
 
-/** Waits until each cover that the room asked for is in its memory. */
+/** Waits until each cover that the room asked for is in its memory. The first frames of a room stop the page, and the covers wait for them. */
 const coversLoaded = (page: Page) =>
   expect
-    .poll(() =>
-      page.evaluate(() => {
-        const { covers } = window.room.engine
-        return (Reflect.get(covers, 'requests') as number) + (Reflect.get(covers, 'queue') as Set<unknown>).size + (covers.hasWork ? 1 : 0)
-      }),
+    .poll(
+      () =>
+        page.evaluate(() => {
+          const { covers } = window.room.engine
+          return (Reflect.get(covers, 'requests') as number) + (Reflect.get(covers, 'queue') as Set<unknown>).size + (covers.hasWork ? 1 : 0)
+        }),
+      { timeout: START_LIMIT },
     )
     .toBe(0)
 
@@ -91,7 +93,7 @@ async function openBehindShutter(page: Page) {
     }) as typeof window.setTimeout
   }, HOLD_MS)
   await page.goto(`/?hold=${String(HOLD_MS)}`)
-  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0)
+  await page.waitForFunction(() => 'room' in window && window.room.books.length > 0, null, { timeout: START_LIMIT })
   return () =>
     page.evaluate(() => {
       ;(Reflect.get(window, 'releaseShutter') as () => void)()

@@ -1,9 +1,10 @@
 import { crc32, deflateSync } from 'node:zlib'
 import { expect, type Page } from '@playwright/test'
 import { LIST_FRAMES, within } from '../scripts/limits.ts'
+import design from '../src/design/warm-study.design.json' with { type: 'json' }
 import { findPaleWords, turnLampOff } from './contrast.ts'
 import { expectFaster } from './measure.ts'
-import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, rest, slip, test, WINDOWS } from './room.ts'
+import { ALONE, announced, BOOKS, expectOnShelf, expectStill, findProblems, isbnOf, item, NIGHTLY, open, press, pressSlip, rest, slip, test, WINDOWS } from './room.ts'
 
 const MATILDA = '9780142410370'
 const DRACULA = '9780141439846'
@@ -588,6 +589,9 @@ test('no way to close the card forgets a text, and Escape first turns the card b
   await expect(card(page).getByLabel('Subtitle')).toHaveValue('Found again')
 })
 
+/** The longest time for 40 books that come one after the other. Each one needs `motion.emerge`. */
+const LIST_MS = 40 * design.tokens['motion.emerge']
+
 test('one book comes while a list is on its way, and one more after lines without a book', async ({ page }) => {
   await open(page, 300)
   await openDrawer(page)
@@ -600,9 +604,9 @@ test('one book comes while a list is on its way, and one more after lines withou
   await word(page, CART).click()
   await expect(slip(page)).toContainText('On the wishlist cart: ')
   await expect(cards(page)).toHaveCount(0)
-  await expect.poll(() => page.evaluate(() => window.room.isMoving), { timeout: within(60_000, LIST_FRAMES) }).toBe(false)
+  await expect.poll(() => page.evaluate(() => window.room.isMoving), { timeout: within(LIST_MS, LIST_FRAMES) }).toBe(false)
   await openDrawer(page)
-  await expect(card(page)).toContainText('40 books are in.', { timeout: within(60_000, LIST_FRAMES) })
+  await expect(card(page)).toContainText('40 books are in.', { timeout: within(LIST_MS, LIST_FRAMES) })
   await word(page, 'Write the card by hand for line 1').click()
   await expect(card(page).getByLabel('Title', { exact: true })).toBeVisible()
   await word(page, 'Tear it up').click()
@@ -610,6 +614,8 @@ test('one book comes while a list is on its way, and one more after lines withou
   await line(page).fill(isbnOf(201))
   await word(page, CART).click()
   await expect(slip(page)).toContainText('On the wishlist cart: ')
+  // The slip can come before the book is at its place.
+  await rest(page)
   expect(await findProblems(page)).toEqual([])
 })
 
@@ -621,7 +627,7 @@ test('one slip takes the whole list back into the drawer', async ({ page }) => {
   await card(page).getByRole('textbox').fill(Array.from({ length: 24 }, (_, index) => isbnOf(index)).join('\n'))
   await word(page, CART).click()
   await expect(slip(page)).toContainText('On the wishlist cart: 24 new books.', { timeout: within(60_000, LIST_FRAMES) })
-  await slip(page).getByRole('button', { name: 'Take the list back' }).click()
+  await pressSlip(page, 'Take the list back')
   await expect(announced(page)).toHaveText('The books are back in the drawer.')
   await rest(page)
   expect(await page.evaluate(() => [...window.room.boards.keys()].sort())).toEqual(before)
