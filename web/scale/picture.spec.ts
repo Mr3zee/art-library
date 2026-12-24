@@ -47,20 +47,14 @@ const result = (page: Page) =>
 const tooLarge = ({ count, most }: Difference) => most > MOST || count > MOST_VALUES
 
 /**
- * The difference of the picture on the screen now from a new one.
- *
- * The texts of the hidden boards come at rest, without a frame. They change the visible spines by at most 2 of 255, because the small versions of
- * the texture mix the texts at their edges. So this asks for one more frame when all texts are there. The frame draws only what the room knows as changed.
+ * The difference of the picture on the screen now from a new one. Call `restTexts` before the change that you test: the texts of the hidden boards
+ * come at rest, without a frame, and they change the visible spines by at most 2 of 255. The small versions of the texture mix the texts at their edges.
  */
-async function differenceNow(page: Page) {
-  await restTexts(page)
-  await page.evaluate(() => { window.room.engine.motor.redraw() })
-  await rest(page)
-  return page.evaluate(() => {
+const differenceNow = (page: Page) =>
+  page.evaluate(() => {
     const { count, most, place } = window.room.engine.comparePicture()
     return count === 0 ? 'none' : `${String(count)} values, ${String(most)} at most, at ${JSON.stringify(place)}`
   })
-}
 
 test('each frame of a scroll is the same as a complete new picture', { tag: NIGHTLY }, async ({ page }) => {
   await open(page)
@@ -134,6 +128,7 @@ test('a small motion draws only a small part of the picture', async ({ page }) =
 
 test('the kept picture notices the pictures that go directly to the graphics card', async ({ page }) => {
   await open(page)
+  await restTexts(page)
   // The fonts changed: the texts have the same places in the texture and look different.
   await page.evaluate(() => {
     const { engine } = window.room
@@ -176,6 +171,7 @@ test('the feathers look as if each pixel had its own light', async ({ page }) =>
 
 test('the light of the lamp and the size of the window draw a new picture', async ({ page }) => {
   await open(page)
+  await restTexts(page)
   await press(page, 'lamp')
   await rest(page)
   expect(await differenceNow(page), 'the lamp').toBe('none')
