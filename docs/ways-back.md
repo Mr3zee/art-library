@@ -1,6 +1,6 @@
 # Ways back without a time limit
 
-Status: proposal. Nothing in this document is built. It follows P-116 and P-117: the room has no undo with a time limit, and each
+Status: step 1 of [section 6](#6-build-steps) is built, the crate on the server. The room doesn't use it yet. The document follows P-116 and P-117: the room has no undo with a time limit, and each
 action has its own way back in the world.
 
 - Sections 1 and 2 are for the stakeholder.
@@ -61,6 +61,13 @@ These need no special way back.
 
 ## 2. Decisions for the stakeholder
 
+The stakeholder answered these questions. Where the text below differs, the decision is right:
+
+- **The tag** keeps the words "Give away" (P-124). Read "Discarded" in section 3 as "Give away".
+- **A book in the crate** opens, and the user can only read it (P-124). So question 9 has the answer "Yes".
+- **A moved book or shelf** has no special way back (P-127).
+- **An edition by hand and its cover** stay in the catalog when the book falls (P-128). So question 10 has the answer "No", and step 8 goes away.
+
 | | Question | Recommended default | What the alternative costs |
 |---|---|---|---|
 | 1 | How large is the crate? The crate of today has space for about 4 books. | **Wider:** the space between the bookcase and the cart grows by 54 mm, and the crate holds about 7 books. The room gets 4% wider, so in some windows everything is a little smaller. | Same space: about 5 books. Two rows: about 9, but the rear books are hidden and hard to take out. |
@@ -84,8 +91,8 @@ The numbers come from `room.ts`, `CrateObject.ts`, and `warm-study.design.json`.
 | | Today | Same aisle | Recommended | Two rows |
 |---|---|---|---|---|
 | `size.aisle` | 146 mm | 146 mm | 200 mm, the limit of the schema | 146 mm |
-| `size.crate-width` | 114 mm | 130 mm, the limit of the schema | 180 mm, so the limit must grow | 130 mm |
-| Space for the books, side by side | 99 mm | 115 mm | 165 mm | About 2 × 115 mm |
+| `size.crate-width` | 114 mm | 130 mm, the limit of the schema | 168 mm, so the limit must grow | 130 mm |
+| Space for the books, side by side | 99 mm | 115 mm | 153 mm with the walls of today. Step 1 uses this number. | About 2 × 115 mm |
 | Typical books | 3 to 5 | 4 to 5 | 6 to 8 | About 9 |
 | Width of the room | 1,369 mm | 1,369 mm | 1,423 mm | 1,369 mm |
 
@@ -98,6 +105,8 @@ The numbers come from `room.ts`, `CrateObject.ts`, and `warm-study.design.json`.
   of -122. The wall is at -262. Then 300 mm fit, and the front stays at its place.
 - The size is a part of the world and not of the design. A new `CrateShape` in `shared/client`, next to `BookcaseShape`, has the inner width. `CrateLayout`
   computes the places, so each device has the same answer to "does it fit?". The two tokens leave the design schema, or they change only the look.
+- **Built in step 1:** `CrateShape` has 153 mm. Two books have 0.3 mm between them. A book from 243 mm needs 40 mm at its left side. The layout doesn't know the
+  posts of the crate, so step 2 must give a book of 300 mm width the complete 153 mm.
 
 ### How it fills
 
@@ -202,8 +211,9 @@ cover file in `catalog` always stay, also for a book by hand with an own picture
 
 **New:** the row of `item` stays, with a third place. So the reads, the opinion, the note, and the ID stay without a copy.
 
+`V10__crate.sql` has this and one more rule: an item from a shelf has a status. So the status tells the two reasons for a missing old shelf apart.
+
 ```sql
--- The next free number. Today it is V10.
 ALTER TABLE item
     -- True: the item is in the crate. Then shelf_id is NULL, and position is the place in the crate.
     ADD COLUMN crated boolean NOT NULL DEFAULT false,
@@ -237,12 +247,12 @@ Three existing constraints change in the same migration:
 - All other calls for a crated item fail with `FAILED_PRECONDITION`: status, format, opinion, note, hidden, and reads.
 - `DeleteShelf` with a target also changes `crated_from_shelf_id` to the target.
 - `DeleteCustomStatus` changes the crated books too. `itemsWithStatus` does this already.
-- The server doesn't know the thickness of a book: the size is in `catalog`. So the client checks the capacity. The server has only a safety limit of 200 books.
+- The server doesn't know the thickness of a book: the size is in `catalog`. So the client checks the capacity. The server has only a safety limit of 64 books (`CRATE_MAX_BOOKS`), with the error `CRATE_FULL`.
 - `PutInCrate` and `MoveItem` increase the sharing counter. `EmptyCrate` doesn't (`isOnlyForOwner`), because a friend sees no difference.
 
 **The JSON of the library:**
 
-- `Library.crate: List<CratedBook>` with the item, `fromShelfId`, and `fromIndex`. `LibraryChange.crate` is the complete list, or `null` without a change.
+- `Library.crate: List<CratedBook>` with the item and `from`. `from` is the target for the move back, or `null` when the shelf is gone. `LibraryChange.crate` is the complete list, or `null` without a change.
 - Crated books are **not** in `Library.items`. So each count, search, and layout of today stays right. An old tab ignores the unknown field (`ignoreUnknownKeys`)
   and sees a library without these books.
 - `Library.with` must keep the editions of the crated books. Today it drops each edition without an item.
@@ -261,15 +271,7 @@ Three existing constraints change in the same migration:
 | The import | A crated book still counts as placed. It is "Removed here" after it fell. |
 | The deletion of an account | `FindUsedEditions` counts crated books, because it reads all rows |
 
-**Deleting for good:** `EmptyCrate` deletes the item with its reads, notes, and crossed-out lines. For question 10, the editions by hand go too, with the way of the
-deletion of accounts:
-
-1. `EmptyCrate` stores the edition IDs in a new table `fallen_edition` in the same transaction.
-2. `federation` looks for these rows, as it does for `account_deletion`. It asks `library` which editions are still in use.
-3. `catalog` gets `DeleteManualEditions(account_id, edition_ids)`. It deletes only editions by hand of this account, and the uploaded covers that no edition uses.
-4. `library` deletes the rows. Each step can run again without an effect.
-
-An edition from a public source stays. It is shared data and says nothing about the user.
+**Deleting for good:** `EmptyCrate` deletes the item with its reads, notes, and crossed-out lines. The edition stays in `catalog`, also one by hand with its cover (P-128).
 
 ## 4. The other ways back
 
@@ -392,14 +394,15 @@ Each step is for one agent. "Size" compares the steps with each other: S, M, or 
 
 | Step | Content | API and database | Tests | After | Size |
 |---|---|---|---|---|---|
-| 1. Crate on the server | The third place, the calls, the filter for friends, `CrateShape` and `CrateLayout`, the in-memory gateway. The app doesn't change. | Migration for `crated`, `PutInCrate`, `EmptyCrate`, `MoveItem` from the crate, `CRATE_CHANGED` | Migration with data. Each call on a crated item. `RandomOwner` puts books into the crate, so the property tests prove that friends see no difference to a deleted book. The conformance test of the two gateways. | – | M |
+| 1. Crate on the server. **Done.** | The third place, the calls, the filter for friends, `CrateShape` and `CrateLayout`, the in-memory gateway. The app doesn't change. | Migration for `crated`, `PutInCrate`, `EmptyCrate`, `MoveItem` from the crate, `CRATE_CHANGED` | Migration with data. Each call on a crated item. `RandomOwner` puts books into the crate, so the property tests prove that friends see no difference to a deleted book. The conformance test of the two gateways. | – | M |
 | 2. Crate object | The wide aisle, the deep crate, the ring, the boards, the hole in the floor, the tag with its sides, the strip, the sounds. Shown only through the test hook. | None | Collisions for a full crate, the fall, a book of 262 mm height, and a book of 300 mm width. Both lamp states. Zero frames at rest. | – (parallel with 1) | L |
 | 3. Crate in use | A removed book goes into the crate for good. Refusal, take back, both pulls, one book alone, keyboard, mirror, the card catalog and the copy with a crated book. The slip for books ends here. | None | View models: full, changed on another device, an unknown result of the second pull. Browser: remove, reload, take back, empty. | 1, 2 | L |
 | 4. Crossed-out lines | Card and note, the rubber, the text from another device. The slip for lines and notes ends here. | Migration for `crossed_out_line`, cross out, restore, delete, the field with the expected values | A friend never gets a crossed-out line. Two devices write one line. The order after a restore. | 1 | L |
 | 5. Old labels and cut ribbons | The ring, the foot of the ribbon card. The slip for shelves and statuses ends here. | Migration for `old_shelf`, the cut status, their calls | A book that the user moved stays. The full ring. The limit of the statuses. | 1. Parallel with 4 when the migrations have fixed numbers. | M |
 | 6. "As it was" | The sixth tag of the duster | Migration for `hand_position`, `RestoreShelfOrder` | Two tidy-ups in a row. A move between them. | 1. Parallel with 4 and 5. | S |
 | 7. The slip goes away | New books, moved shelves, and copies without a slip. `ProblemSlip`. Section 5. The docs. | `RemoveItem` only for an untouched book on the cart | No timer in the room code. Each problem still has its paper. | 3, 4, 5, and the bag of the friends | M |
-| 8. Clean up the catalog | The editions by hand and their covers go after the fall | Migration for `fallen_edition`, `DeleteManualEditions` | A crash after each step. A cover that two editions use. An edition that another account has. | 1. Parallel with all. | M |
+
+Step 8, the clean-up of the catalog after a fall, went away with P-128.
 
 - Merge steps 2 and 3 into `main` together. Between them, the room would have a ring without an effect.
 - Steps 4 to 6 change `Libraries.kt`, `library.proto`, and `LibraryApi`. Give each one its migration number before the start, and merge them one after the other.

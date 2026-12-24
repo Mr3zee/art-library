@@ -80,6 +80,29 @@ class SharedLibraryPropertyTest {
         assertTrue(hiddenItems > 50, "$hiddenItems")
     }
 
+    /** The answers for a friend are the same bytes before and after the crate is emptied. Not even the counter tells `federation` about it. */
+    @Test
+    fun answerWithCratedItemsEqualsAnswerAfterTheirDelete() = runBlocking {
+        var cratedItems = 0
+        var reviews = 0
+        for (seed in 1..40) with(owner("crate", seed)) {
+            repeat(60) { actions.act() }
+            for (item in calls.get().itemsInOrder()) if (random.nextInt(3) == 0) calls.putInCrate(item.id)
+            val before = sharing.answers()
+            val counter = sharing.counter()
+            assertEquals(calls.get().visible("Name", sharing.settings().switches), sharing.visit().library, "seed $seed")
+
+            val crated = calls.get().crate.items.map { it.item }
+            cratedItems += crated.size
+            reviews += crated.count { item -> !item.hidden && item.reads.any { it.content.presence.hasReview } }
+            for (part in crated.map { it.id }.shuffled(random).chunked(3)) calls.emptyCrate(part)
+            assertEquals(0, calls.get().crate.items.size)
+            assertEquals(before, sharing.answers(), "seed $seed")
+            assertEquals(counter, sharing.counter(), "seed $seed")
+        }
+        assertTrue(cratedItems > 50 && reviews > 5, "$cratedItems, $reviews")
+    }
+
     /** The order of the reads comes from the hidden dates, so this test changes only the reads that are alone. */
     @Test
     fun answerWithoutDatesDoesNotShowAMissingDate() = runBlocking {
@@ -128,7 +151,7 @@ class SharedLibraryPropertyTest {
     @Test
     fun answerDoesNotShowPrivateNotes() = runBlocking {
         var deleted = 0
-        for (seed in 1..10) with(owner("notes", seed)) {
+        for (seed in 1..20) with(owner("notes", seed)) {
             repeat(80) { actions.act() }
             val before = sharing.answers()
             assertFalse(before.any { PRIVATE_NOTES_HEX in it.toByteArray().toHexString() }, "seed $seed")
@@ -157,10 +180,11 @@ class SharedLibraryPropertyTest {
                 assertEquals(expected, after.library, message)
                 assertEquals(before.library == after.library, before.version == after.version, message)
                 assertEquals(after.library, seen.getOrPut(after.version) { after.library }, message)
-                // The switches are the only change here that keeps the revision, and the private notes the only one that keeps the counter.
+                // The switches are the only change here that keeps the revision, and a change of the private notes and emptying the crate
+                // the only ones that keep the counter.
                 val changes = when (action) {
                     "switch" -> 1
-                    "private notes" -> 0
+                    "private notes", "empty" -> 0
                     else -> library.revision - revision
                 }
                 assertEquals(before.sharingCounter + changes, after.sharingCounter, message)
@@ -171,11 +195,11 @@ class SharedLibraryPropertyTest {
             assertEquals(seen.size, seen.values.toSet().size)
         }
         println("Changes by the action and by \"the friend sees no difference\": ${counts.toSortedMap(compareBy { "$it" })}")
-        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion")) {
+        for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back")) {
             assertTrue(action to false in counts, action)
         }
-        // No friend sees the private notes, so this change never has another version.
-        assertTrue("private notes" to true in counts && "private notes" to false !in counts)
+        // No friend sees the private notes or a book in the crate, so this change never has another version.
+        for (action in listOf("private notes", "empty")) assertTrue(action to true in counts && action to false !in counts, action)
         for (action in listOf("move", "hide", "switch", "remove", "read", "opinion")) assertTrue(action to true in counts, action)
     }
 }

@@ -32,6 +32,13 @@ import "google/protobuf/timestamp.proto";
 // - For a move, the index refers to the list without the moved entity.
 // - An index larger than the size of the list means the end of the list.
 // - A negative index is INVALID_ARGUMENT.
+//
+// Rules for the crate:
+// - An item is on a shelf, on the cart, or in the crate. An item in the crate is out of the library: `items`, the shelves, the cart, and the
+//   calls of SharingService don't have it. Only `crate` has it, complete, with its status, reads, opinion, and private notes.
+// - PutInCrate, MoveItem, and EmptyCrate are the only calls for an item in the crate. Each other call with the ID of such an item, or of one of
+//   its reads, is FAILED_PRECONDITION.
+// - The crate remembers the old place of each item. See `CratedItem.from`.
 service LibraryService {
   // Returns everything that the room of the account needs.
   //
@@ -46,9 +53,10 @@ service LibraryService {
   // Changes: the new item, and the shelf or the cart.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the target has no place, the index is negative, or `edition_id` is not a UUID.
+  // - INVALID_ARGUMENT: the target has no place, the target is the crate, the index is negative, or `edition_id` is not a UUID.
   // - NOT_FOUND: no shelf of the account has the ID.
-  // - ALREADY_EXISTS: the account has an item with this edition, in the library or on the cart.
+  // - ALREADY_EXISTS: the account has an item with this edition, in the library, on the cart, or in the crate. The description says when it is in the
+  //   crate.
   rpc AddItem(AddItemRequest) returns (AddItemResponse);
 
   // Moves an item to a place in the same list or in another list.
@@ -57,11 +65,13 @@ service LibraryService {
   // - Cart to shelf: UNREAD.
   // - Shelf to cart: no status.
   // - Shelf to shelf, and inside one list: no change.
+  // - Crate to shelf: no change, or UNREAD for an item without a status.
+  // - Crate to cart: no status.
   //
-  // Changes: the item, and each list that lost or got the item.
+  // Changes: the item, and each list that lost or got the item, also the crate.
   //
   // Errors:
-  // - INVALID_ARGUMENT: the target has no place, or the index is negative.
+  // - INVALID_ARGUMENT: the target has no place, the target is the crate, or the index is negative.
   // - NOT_FOUND: no item or no shelf of the account has the ID.
   // - FAILED_PRECONDITION: the target is the cart, and the item has reads or an opinion.
   rpc MoveItem(MoveItemRequest) returns (MoveItemResponse);
@@ -76,13 +86,37 @@ service LibraryService {
   //   changed after the client loaded it, so the client loads the library again.
   rpc ReorderShelf(ReorderShelfRequest) returns (ReorderShelfResponse);
 
-  // Deletes an item with its reads and its private notes.
+  // Deletes an item with its reads and its private notes. An item in the crate goes only with EmptyCrate.
   //
   // Changes: the removed item, and the shelf or the cart.
   //
   // Errors:
   // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the item is in the crate.
   rpc RemoveItem(RemoveItemRequest) returns (RemoveItemResponse);
+
+  // Puts an item from a shelf or from the cart into the crate, as the last one. MoveItem takes it out again.
+  //
+  // The client checks the space in the crate, because the service doesn't know the size of a book. So the request has the items that the client
+  // counted. The service has only a limit for the number of items.
+  //
+  // Changes: the crate, and the shelf or the cart. `removed_item_ids` has the item.
+  //
+  // Errors:
+  // - NOT_FOUND: no item of the account has the ID.
+  // - FAILED_PRECONDITION: the crate has other items than `expected_crate_ids`, in any order, or the item is in the crate.
+  // - RESOURCE_EXHAUSTED: the crate has the maximum number of items.
+  rpc PutInCrate(PutInCrateRequest) returns (PutInCrateResponse);
+
+  // Deletes exactly these items of the crate, with their reads, opinions, and private notes. Nothing brings them back. The other items of
+  // the crate stay, so an item that the user didn't see is never deleted. The editions stay in the catalog.
+  //
+  // Changes: the crate. The sharing counter stays, because no friend can see a difference.
+  //
+  // Errors:
+  // - INVALID_ARGUMENT: the request has no ID.
+  // - FAILED_PRECONDITION: one of the items isn't in the crate, also for an unknown ID. Nothing is deleted.
+  rpc EmptyCrate(EmptyCrateRequest) returns (EmptyCrateResponse);
 
   // Sets the status of a library item. Every change is allowed: the reads don't limit the status.
   //
@@ -179,7 +213,9 @@ service LibraryService {
 
   // Deletes a shelf. The items of the shelf move to the end of the target shelf and keep their order.
   //
-  // Changes: the shelf order. When items moved: the items and the target shelf.
+  // An item in the crate that was on the shelf gets the end of the target shelf as its old place. Without a target, it has no old place any more.
+  //
+  // Changes: the shelf order. When items moved: the items and the target shelf. When an old place changed: the crate.
   //
   // Errors:
   // - INVALID_ARGUMENT: the target is the deleted shelf.
@@ -207,9 +243,9 @@ service LibraryService {
   // - NOT_FOUND: no custom status of the account has the ID.
   rpc UpdateCustomStatus(UpdateCustomStatusRequest) returns (UpdateCustomStatusResponse);
 
-  // Deletes a custom status. Each item with this status gets the replacement.
+  // Deletes a custom status. Each item with this status gets the replacement, also in the crate.
   //
-  // Changes: the custom statuses, and each item that got the replacement.
+  // Changes: the custom statuses, and each item that got the replacement. When one of them is in the crate: the crate.
   //
   // Errors:
   // - INVALID_ARGUMENT: the replacement is unspecified.
@@ -225,8 +261,9 @@ service LibraryService {
 // The change is the difference between the revision before it and `revision`. A client with another revision
 // must load the library again.
 message LibraryChange {
-  // New items and changed items.
+  // New items and changed items, also an item that left the crate.
   repeated Item items = 1;
+  // The items that aren't on a shelf or on the cart any more: deleted, or in the crate.
   repeated string removed_item_ids = 2;
   // New shelves, and shelves with a changed name or changed items.
   repeated Shelf shelves = 3;
@@ -236,6 +273,7 @@ message LibraryChange {
   optional CustomStatuses custom_statuses = 6;
   // The revision of the library after the change.
   int64 revision = 7;
+  optional Crate crate = 8;
 }
 
 message Item {
@@ -244,7 +282,7 @@ message Item {
   // UUID of the edition in the catalog.
   string edition_id = 2;
   Place place = 3;
-  // Present for each item on a shelf. Absent for each item on the cart.
+  // Present for each item on a shelf, and for an item in the crate that was on a shelf. Absent for all other items.
   optional ItemStatus status = 4;
   // Absent: the user didn't set a format.
   optional BookFormat format = 5;
@@ -276,10 +314,14 @@ message Place {
   oneof kind {
     OnCart cart = 1;
     string shelf_id = 2;
+    // Only `CratedItem.item` has this place. A target with it is INVALID_ARGUMENT.
+    InCrate crate = 3;
   }
 }
 
 message OnCart {}
+
+message InCrate {}
 
 message Target {
   Place place = 1;
@@ -344,6 +386,21 @@ message Cart {
   repeated string item_ids = 1;
 }
 
+// The items that the user put away. They stay until EmptyCrate or MoveItem.
+message Crate {
+  // In the order in which they went in. The oldest is first.
+  repeated CratedItem items = 1;
+}
+
+message CratedItem {
+  // Complete, as before the crate.
+  Item item = 1;
+  // The old place, as a target for MoveItem: a shelf or the cart, and the old index. A list with fewer items now has its end there, by the rules for
+  // an index. A list with other items gets the item between them. After DeleteShelf with a target, it is the end of the target shelf. Absent: the
+  // shelf is deleted, and the user chooses a place.
+  optional Target from = 2;
+}
+
 message CustomStatus {
   // UUID.
   string id = 1;
@@ -371,6 +428,7 @@ message GetLibraryResponse {
   int64 revision = 5;
   // The account that owns the library: the `account_id` of the request.
   string account_id = 6;
+  Crate crate = 7;
 }
 
 message AddItemRequest {
@@ -411,6 +469,27 @@ message RemoveItemRequest {
 }
 
 message RemoveItemResponse {
+  LibraryChange change = 1;
+}
+
+message PutInCrateRequest {
+  string account_id = 1;
+  string item_id = 2;
+  // All items of the crate that the client knows, without the new one.
+  repeated string expected_crate_ids = 3;
+}
+
+message PutInCrateResponse {
+  LibraryChange change = 1;
+}
+
+message EmptyCrateRequest {
+  string account_id = 1;
+  // The items that the user saw, at least one. An ID can be in the list twice.
+  repeated string item_ids = 2;
+}
+
+message EmptyCrateResponse {
   LibraryChange change = 1;
 }
 

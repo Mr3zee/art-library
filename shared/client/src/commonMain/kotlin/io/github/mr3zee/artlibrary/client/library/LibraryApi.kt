@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
 import io.github.mr3zee.artlibrary.api.library.AddReadResponse
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
+import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
@@ -50,7 +51,7 @@ interface LibraryApi {
 
     /**
      * Adds a stored edition. On a shelf, the item gets the status [BuiltInStatus.UNREAD]. An edition that
-     * the account has fails with [ApiErrorCode.ALREADY_IN_LIBRARY].
+     * the account has, also in the crate, fails with [ApiErrorCode.ALREADY_IN_LIBRARY].
      */
     suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse
 
@@ -58,8 +59,31 @@ interface LibraryApi {
      * Moves an item. From the cart to a shelf, the status becomes [BuiltInStatus.UNREAD]. From a shelf to
      * the cart, the item loses its status. An item with reads or an opinion can't move to the cart
      * ([ApiErrorCode.ITEM_HAS_READS]).
+     *
+     * The move also takes an item out of the crate. With [CratedBook.from] as the target, it returns to its old place. The item keeps its
+     * status on a shelf, and it gets [BuiltInStatus.UNREAD] without one.
      */
     suspend fun moveItem(itemId: String, target: ItemTarget): LibraryChange
+
+    /**
+     * Puts an item from a shelf or from the cart into the crate. Then the item is out of the library, also for friends, but it keeps
+     * everything. Until the item leaves the crate, [moveItem] and [emptyCrate] are the only calls that accept it. The others fail with
+     * [ApiErrorCode.ITEM_NOT_IN_LIBRARY].
+     *
+     * The server doesn't know the size of a book, so the client checks the space ([CrateShape]).
+     *
+     * @param expectedCrateIds all items that the client knows in the crate. [ApiErrorCode.CRATE_CHANGED] means that the crate has other
+     * items, or that it has this item already.
+     */
+    suspend fun putInCrate(itemId: String, expectedCrateIds: List<String>): LibraryChange
+
+    /**
+     * Deletes these items of the crate for good, with their reads and private notes. When one of them isn't in the crate, the call fails with
+     * [ApiErrorCode.CRATE_CHANGED] and deletes nothing.
+     *
+     * @param itemIds at least one item that the user saw in the crate
+     */
+    suspend fun emptyCrate(itemIds: List<String>): LibraryChange
 
     /** Deletes an item with its reads and its private notes. */
     suspend fun removeItem(itemId: String): LibraryChange
@@ -107,7 +131,8 @@ interface LibraryApi {
 
     /**
      * Deletes a shelf. Its items move to the end of another shelf. The only shelf, and a shelf with items
-     * without [moveItemsToShelfId], fail with [ApiErrorCode.SHELF_NOT_DELETABLE].
+     * without [moveItemsToShelfId], fail with [ApiErrorCode.SHELF_NOT_DELETABLE]. The books in the crate that were on the shelf return to the
+     * end of the other shelf, or they have no old place any more.
      */
     suspend fun deleteShelf(shelfId: String, moveItemsToShelfId: String? = null): LibraryChange
 

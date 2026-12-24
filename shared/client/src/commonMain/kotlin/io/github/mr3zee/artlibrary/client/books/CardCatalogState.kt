@@ -136,8 +136,9 @@ internal fun Library.ownedBook(isSame: (BookEdition) -> Boolean): OwnedBook? {
 }
 
 internal fun Library.owned(isEdition: (String) -> Boolean): OwnedBook? {
-    val item = items.find { isEdition(it.editionId) } ?: return null
+    val item = (items + crate.map { it.item }).find { isEdition(it.editionId) } ?: return null
     val text = when (val place = item.place) {
+        ItemPlace.Crate -> Messages.IN_CRATE
         ItemPlace.Cart -> Messages.ON_CART
         is ItemPlace.OnShelf -> Messages.onShelf(shelves.find { it.id == place.shelfId }?.name.orEmpty())
     }

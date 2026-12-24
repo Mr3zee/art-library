@@ -685,6 +685,7 @@ class LibraryServiceTest {
                 { addItem(CART, 0) },
                 { createShelf("S", 0) },
                 { createStatus("A", "#aabbcc") },
+                { emptyCrate(listOf(item)) },
             ) + entityCalls(item, item, item, item)
             assertEquals(1, calls.map { notFound(it) }.distinct().size)
             invalid { createShelf("", 0) }
@@ -718,6 +719,7 @@ class LibraryServiceTest {
         listOf<suspend () -> Unit>(
             { moveItem(item, CART, 0) },
             { removeItem(item) },
+            { putInCrate(item, emptyList()) },
             { setStatus(item, unread) },
             { setFormat(item, null) },
             { setOpinion(item, opinion(8)) },

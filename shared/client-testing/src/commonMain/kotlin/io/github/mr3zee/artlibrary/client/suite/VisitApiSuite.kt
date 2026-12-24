@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.api.library.OpinionRequest
 import io.github.mr3zee.artlibrary.api.library.PrivateNotesRequest
 import io.github.mr3zee.artlibrary.api.library.ReadRequest
 import io.github.mr3zee.artlibrary.api.library.StatusRef
+import io.github.mr3zee.artlibrary.client.GatewayException
 import io.github.mr3zee.artlibrary.client.friends.CopyResult
 import io.github.mr3zee.artlibrary.client.friends.VisitApi
 import io.github.mr3zee.artlibrary.client.friends.VisitPart
@@ -28,6 +29,7 @@ import io.github.mr3zee.artlibrary.domain.BuiltInStatus
 import kotlin.io.encoding.Base64
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
@@ -293,6 +295,69 @@ abstract class VisitApiSuite : FriendsSuite() {
         assertEquals(before, visit())
         assertEquals(VisitResponse(before.version), visit(before.version))
         assertEquals(listOf(other), before.library?.items?.map { it.id })
+    }
+
+    // Books in the crate.
+
+    private suspend fun crate(vararg itemIds: String) = person("ann") {
+        for (id in itemIds) library.putInCrate(id, library.getLibrary().crate.map { it.item.id })
+    }
+
+    private suspend fun emptyCrate(vararg itemIds: String) = person("ann") { library.emptyCrate(itemIds.toList()) }
+
+    /** A book in the crate, a hidden book, a deleted book, and a book that never was there give the same answers. */
+    @Test
+    fun aBookInTheCrateLooksLikeADeletedBook() = test {
+        val items = listOf("A", "B", "C", "D").map { add(it, review = "Review of $it") }
+        val wishes = listOf("X", "Y").map { add(it, isOnCart = true) }
+        person("ann") {
+            val status = library.createCustomStatus(CustomStatusRequest("Lent", "#112233")).statusId
+            library.setStatus(items[1], StatusRef.Custom(status))
+            library.setPrivateNotes(items[1], PrivateNotesRequest("Mine"))
+        }
+        val before = visit()
+        crate(items[1], wishes[0])
+        val withCrate = visit()
+        assertNotEquals(before.version, withCrate.version)
+        for (hidden in listOf(true, false)) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { hide(items[1], hidden) }
+        val room = assertNotNull(withCrate.library)
+        assertEquals(listOf(items[0], items[2], items[3]), room.shelves.single().itemIds)
+        assertEquals(listOf(wishes[1]), room.cart)
+        assertEquals(emptyList(), room.customStatuses)
+        assertEquals(listOf("A", "C", "D", "Y"), room.items.map { it.edition.title })
+        assertEquals(3, person("ann") { sharing.getSharing() }.reviewCount)
+
+        emptyCrate(items[1], wishes[0])
+        assertEquals(withCrate, visit())
+        assertEquals(VisitResponse(withCrate.version), visit(withCrate.version))
+
+        // Back on its shelf, a book looks as before.
+        val now = visit()
+        crate(items[2])
+        person("ann") { library.moveItem(items[2], assertNotNull(library.getLibrary().crate.single().from)) }
+        assertEquals(now, visit())
+    }
+
+    /** The visit reads one page after the other while the owner puts books away. */
+    @Test
+    fun aBookGoesIntoTheCrateDuringAVisit() = test {
+        addLargeBook()
+        val second = add("Second")
+        val hidden = add("Hidden").also { hide(it) }
+        val friend = friend("bob", "ann").id
+        val page = person("bob") { assertNotNull(visits.firstPage(friend).nextPage) }
+        // Nobody saw this book, so its way into the crate and out of it changes nothing.
+        crate(hidden)
+        person("bob") { visits.nextPage(friend, page) }
+        emptyCrate(hidden)
+        person("bob") { visits.nextPage(friend, page) }
+
+        crate(second)
+        assertError(409, ApiErrorCode.FRIEND_LIBRARY_CHANGED) { person("bob") { visits.nextPage(friend, page) } }
+        val next = person("bob") { assertNotNull(visits.firstPage(friend).nextPage) }
+        emptyCrate(second)
+        person("bob") { visits.nextPage(friend, next) }
+        assertEquals(listOf("Large"), room().items.map { it.edition.title })
     }
 
     @Test
@@ -575,9 +640,16 @@ abstract class VisitApiSuite : FriendsSuite() {
         val friend = friend("bob", "ann").id
         assertError(404, ApiErrorCode.NOT_FOUND) { person("bob") { visits.copyCover(friend, "wrong") } }
         assertError(404, ApiErrorCode.NOT_FOUND) { person("bob") { visits.copyCover("wrong", item) } }
+        suspend fun answer(id: String) =
+            assertFailsWith<GatewayException> { person("bob") { visits.copyCover(friend, id) } }.let { it.status to it.error }
+        val unknown = answer("wrong")
         person("ann") { sharing.setHidden(item, true) }
-        assertError(404, ApiErrorCode.NOT_FOUND) { person("bob") { visits.copyCover(friend, item) } }
-        person("ann") { library.removeItem(item) }
+        assertEquals(unknown, answer(item))
+        person("ann") { sharing.setHidden(item, false) }
+        crate(item)
+        assertEquals(unknown, answer(item))
+        emptyCrate(item)
+        assertEquals(unknown, answer(item))
         assertEquals(own, person("bob") { library.getLibrary() }.editions.single())
     }
 

@@ -91,7 +91,7 @@ class Sharing(private val database: ServiceDatabase) {
         findAccount(accountId)?.also { if (it[AccountTable.isOff]) fail(ErrorKind.WRONG_STATE, "This library isn't open at the moment.") }
 
     private fun reviewCount(accountId: Uuid): Int {
-        val isShown = (ItemTable.accountId eq accountId) and (ItemTable.hidden eq false)
+        val isShown = itemsForFriends(accountId)
         val inReads = readsWithItems().select(ReadTable.id).where { isShown and ReadTable.review.isNotNull() }.count()
         val inOpinions = ItemTable.select(ItemTable.id).where { isShown and ItemTable.opinionReview.isNotNull() }.count()
         return (inReads + inOpinions).toInt()

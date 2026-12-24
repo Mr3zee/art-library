@@ -94,6 +94,18 @@ class WishlistCopyTest {
         assertEquals(CopyResult.AlreadyInLibrary, copy(visited))
     }
 
+    /** The app finds the book by its data, or only after the catalog has its edition. */
+    @Test
+    fun doesNotCopyABookThatIsInTheCrate() = runTest {
+        val own = assertIs<CopyResult.Added>(copy(visited)).response.itemId
+        gateway.library.putInCrate(own, emptyList())
+        assertEquals(CopyResult.InCrate, copy(visited))
+        val otherKey = visited.copy(sourceKey = null, isbn13 = book.isbn13)
+        assertEquals(CopyResult.InCrate, copy(otherKey))
+        gateway.library.emptyCrate(listOf(own))
+        assertIs<CopyResult.Added>(copy(visited))
+    }
+
     /** 300 characters with two UTF-16 units each. */
     @Test
     fun cutsALongTitle() = runTest {

@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.api.auth.RegisterRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ApplyResult
 import io.github.mr3zee.artlibrary.api.library.BookRead
+import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CustomStatus
 import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
@@ -53,6 +54,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         // The items and the editions have no order.
         fun Library.sorted() = copy(items = items.sortedBy { it.id }, editions = editions.sortedBy { it.id })
         assertEquals(expected.sorted(), actual.sorted())
+        assertEquals((actual.items + actual.crate.map { it.item }).map { it.editionId }.toSet(), actual.editions.map { it.id }.toSet())
     }
 
     private fun Library.after(change: LibraryChange): Library =
@@ -533,6 +535,148 @@ abstract class LibraryApiSuite : GatewaySuite() {
         assertError(429, ApiErrorCode.CUSTOM_STATUS_LIMIT) { library.createCustomStatus(request) }
     }
 
+    // The crate.
+
+    private fun crateIds() = client.crate.map { it.item.id }
+
+    private suspend fun put(itemId: String): LibraryChange = library.putInCrate(itemId, crateIds()).applied()
+
+    private suspend fun takeBack(itemId: String): LibraryChange =
+        library.moveItem(itemId, assertNotNull(client.crate.single { it.item.id == itemId }.from)).applied()
+
+    @Test
+    fun aBookGoesIntoTheCrateAndBackWithEverything() = test {
+        val (first, book, last) = List(3) { add() }
+        addRead(book, "2020", ratingQuarters = 30, review = "Good")
+        library.setOpinion(book, OpinionRequest(16, "Slow")).applied()
+        library.setPrivateNotes(book, PrivateNotesRequest("Mine")).applied()
+        library.setFormat(book, BookFormat.EBOOK).applied()
+        val before = client
+
+        val change = put(book)
+        assertEquals(listOf(book), change.removedItemIds)
+        assertEquals(before.revision + 1, change.revision)
+        assertEquals(listOf(CratedBook(before.items.single { it.id == book }.copy(place = ItemPlace.Crate), ItemTarget(shelf(), 1))), client.crate)
+        assertEquals(listOf(first, last), itemsOf(firstShelf()))
+        assertEquals(before.editions.toSet(), client.editions.toSet())
+
+        assertEquals(emptyList(), takeBack(book).crate)
+        assertSameLibrary(before.copy(revision = client.revision), client)
+    }
+
+    @Test
+    fun aWishKeepsNoStatusInTheCrate() = test {
+        val (first, wish) = List(2) { add(cart) }
+        put(wish)
+        assertEquals(CratedBook(client.crate.single().item, ItemTarget(cart, 1)), client.crate.single())
+        assertNull(client.crate.single().item.status)
+        takeBack(wish)
+        assertEquals(listOf(first, wish), client.cart)
+        put(wish)
+        move(wish, shelf(), 0)
+        assertEquals(unread, item(wish).status)
+    }
+
+    @Test
+    fun theCrateHasTheOldestBookFirst() = test {
+        val books = List(3) { add(if (it == 1) cart else shelf()) }
+        for (book in books) put(book)
+        assertEquals(books, crateIds())
+        takeBack(books[0])
+        put(books[0])
+        assertEquals(listOf(books[1], books[2], books[0]), crateIds())
+    }
+
+    @Test
+    fun theOldPlaceOfABookChangesWithTheShelves() = test {
+        val (a, b, c) = List(3) { add() }
+        put(c)
+        // The shelf has fewer books now, so the book goes to the end.
+        val other = addShelf()
+        move(a, shelf(other), 0)
+        takeBack(c)
+        assertEquals(listOf(b, c), itemsOf(firstShelf()))
+
+        // The books of the shelf move to another shelf, and then the book from the crate follows them.
+        put(b)
+        assertEquals(1, library.deleteShelf(firstShelf(), other).applied().crate?.size)
+        takeBack(b)
+        assertEquals(listOf(a, c, b), itemsOf(other))
+
+        // An empty shelf goes away without another shelf for its books.
+        val empty = addShelf()
+        move(b, shelf(empty), 0)
+        put(b)
+        library.deleteShelf(empty).applied()
+        assertEquals(listOf(null), client.crate.map { it.from })
+        assertEquals(unread, client.crate.single().item.status)
+        move(b, shelf(other), 0)
+        assertNull(library.deleteShelf(addShelf()).applied().crate)
+    }
+
+    @Test
+    fun refusesACrateThatTheClientDoesNotKnow() = test {
+        val (a, b) = List(2) { add() }
+        put(a)
+        assertError(409, ApiErrorCode.CRATE_CHANGED) { library.putInCrate(b, emptyList()) }
+        assertError(409, ApiErrorCode.CRATE_CHANGED) { library.putInCrate(b, listOf(a, b)) }
+        assertError(409, ApiErrorCode.CRATE_CHANGED) { library.putInCrate(a, listOf(a)) }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.putInCrate("x", emptyList()) }
+    }
+
+    @Test
+    fun emptiesOnlyTheseBooks() = test {
+        val books = List(4) { add() }
+        for (book in books.take(3)) put(book)
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.emptyCrate(emptyList()) }
+        for (wrong in listOf(books[3], "x")) {
+            assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(listOf(books[0], wrong)) }
+        }
+        val change = library.emptyCrate(listOf(books[1])).applied()
+        assertEquals(LibraryChange(revision = change.revision, crate = change.crate), change)
+        assertEquals(listOf(books[0], books[2]), crateIds())
+        assertEquals(3, client.editions.size)
+        assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(books.take(3)) }
+        library.emptyCrate(crateIds()).applied()
+        assertEquals(listOf(item(books[3]).editionId), client.editions.map { it.id })
+    }
+
+    @Test
+    fun aBookInTheCrateDoesNotChange() = test {
+        val book = add()
+        val read = addRead(book, "2020")
+        put(book)
+        val calls = listOf<suspend () -> Unit>(
+            { library.removeItem(book) },
+            { library.setStatus(book, unread) },
+            { library.setFormat(book, null) },
+            { library.setOpinion(book, OpinionRequest(null, null)) },
+            { library.setPrivateNotes(book, PrivateNotesRequest(null)) },
+            { library.addRead(book, ReadRequest("2020")) },
+            { library.updateRead(read, ReadRequest("2020")) },
+            { library.deleteRead(read) },
+        )
+        for (call in calls) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { call() }
+        assertError(404, ApiErrorCode.NOT_FOUND) { library.setStatus(book, StatusRef.Custom("x")) }
+        assertError(409, ApiErrorCode.ITEM_HAS_READS) { library.moveItem(book, ItemTarget(cart, 0)) }
+        val edition = client.editions.single().id
+        for (id in listOf(edition, "x")) {
+            assertError(400, ApiErrorCode.BAD_REQUEST) { library.addItem(id, ItemTarget(ItemPlace.Crate, 0)) }
+        }
+        assertError(400, ApiErrorCode.BAD_REQUEST) { library.moveItem(book, ItemTarget(ItemPlace.Crate, 0)) }
+        assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library.addItem(edition, ItemTarget(cart, 0)) }
+    }
+
+    @Test
+    fun aDeletedStatusIsReplacedInTheCrate() = test {
+        val book = add()
+        val status = library.createCustomStatus(CustomStatusRequest("Lent", "#aabbcc")).also { it.change.applied() }.statusId
+        library.setStatus(book, StatusRef.Custom(status)).applied()
+        put(book)
+        assertEquals(emptyList(), library.deleteCustomStatus(status, BuiltInStatus.READ).applied().items)
+        assertEquals(read, client.crate.single().item.status)
+    }
+
     // Revisions. Two clients of one account start from the same state.
 
     @Test
@@ -566,6 +710,10 @@ abstract class LibraryApiSuite : GatewaySuite() {
             assertNull(library.loadLibrary(tag))
         }
         assertChanged { library.setPrivateNotes(item, PrivateNotesRequest("Only for me")).applied() }
+        assertChanged { put(item) }
+        assertChanged { takeBack(item) }
+        assertChanged { put(item) }
+        assertChanged { library.emptyCrate(listOf(item)).applied() }
         // The revision stays the same.
         assertChanged {
             val edition = gateway.books.updateManual(book.id, ManualBookRequest("New"))
@@ -675,6 +823,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
         val calls = listOf<suspend () -> Unit>(
             { library.moveItem(item, ItemTarget(cart, 0)) },
             { library.removeItem(item) },
+            { library.putInCrate(item, emptyList()) },
             { library.setStatus(item, read) },
             { library.setFormat(item, null) },
             { library.addRead(item, ReadRequest("2020")) },
@@ -688,6 +837,7 @@ abstract class LibraryApiSuite : GatewaySuite() {
             { library.deleteCustomStatus(status, BuiltInStatus.READ) },
         )
         for (call in calls) assertError(404, ApiErrorCode.NOT_FOUND) { call() }
+        assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(listOf(item)) }
 
         // Two accounts can have the same edition.
         library.addItem(client.items.single().editionId, ItemTarget(cart, 0))

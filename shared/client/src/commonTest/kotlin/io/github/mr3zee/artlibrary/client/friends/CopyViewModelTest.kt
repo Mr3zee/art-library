@@ -4,13 +4,13 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.client.apiError
 import io.github.mr3zee.artlibrary.client.memory.DemoFriends
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.runCurrent
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.runCurrent
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class CopyViewModelTest {
@@ -60,6 +60,20 @@ class CopyViewModelTest {
         assertEquals(CopyKind.ALREADY_IN_LIBRARY, model.state.value.last?.kind)
         assertNull(model.state.value.last?.itemId)
         assertEquals(size + 1, room.server.library.getLibrary().items.size)
+    }
+
+    @Test
+    fun aBookInTheCrateIsNotCopied() = roomTest(DemoFriends.EACH_STATE) { room ->
+        val id = room.visitKim().first()
+        val model = room.copies()
+        model.copy(id)
+        val copy = assertNotNull(model.state.value.last?.itemId)
+        room.server.library.putInCrate(copy, emptyList())
+        room.session.library.refresh()
+        model.copy(id)
+        assertEquals(CopyKind.IN_CRATE, model.state.value.last?.kind)
+        assertNull(model.state.value.last?.itemId)
+        assertEquals(1, room.api.count("addItem"))
     }
 
     @Test

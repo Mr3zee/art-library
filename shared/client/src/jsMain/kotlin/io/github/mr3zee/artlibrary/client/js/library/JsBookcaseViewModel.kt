@@ -192,8 +192,14 @@ class NoticeView internal constructor(notice: Notice) {
 }
 
 private const val CART_ROW_ID = "cart"
+internal const val CRATE_ROW_ID = "crate"
 
-internal val ItemPlace.rowId: String get() = (this as? ItemPlace.OnShelf)?.shelfId ?: CART_ROW_ID
+internal val ItemPlace.rowId: String
+    get() = when (this) {
+        is ItemPlace.OnShelf -> shelfId
+        ItemPlace.Cart -> CART_ROW_ID
+        ItemPlace.Crate -> CRATE_ROW_ID
+    }
 
 /** Returns the same objects for the rows and the books that didn't change, so React renders only the others. */
 internal class BookcaseViews {

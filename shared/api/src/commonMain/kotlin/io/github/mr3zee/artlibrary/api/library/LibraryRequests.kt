@@ -23,6 +23,23 @@ data class AddItemResponse(val itemId: String, val change: LibraryChange)
 @Serializable
 data class MoveItemRequest(val target: ItemTarget)
 
+/**
+ * The body of `POST /api/v1/library/crate/items`.
+ *
+ * @property expectedCrateIds all items that the client knows in the crate, in any order, without the new one. The client checks the space with
+ * them.
+ */
+@Serializable
+data class PutInCrateRequest(val itemId: String, val expectedCrateIds: List<String>)
+
+/**
+ * The body of `POST /api/v1/library/crate/empty`. The server deletes exactly these items, or none.
+ *
+ * @property itemIds at least one item that the user saw in the crate
+ */
+@Serializable
+data class EmptyCrateRequest(val itemIds: List<String>)
+
 /** The body of `PUT /api/v1/library/items/{itemId}/status`. */
 @Serializable
 data class SetStatusRequest(val status: StatusRef)
