@@ -5,19 +5,23 @@ of 2015? It is for the builders of step F3 in `docs/media-rooms.md`. The code of
 
 ## 1. The answer
 
-**The work for the graphics card fits. The frame time isn't confirmed.**
+**Yes on Iris Xe. On a laptop of 2015: yes with limits at 1920×1080 with density 1, and no at 1440×900 with density 2.**
 
-- By the counts, a view of cans costs about the same as a view of books: 20% fewer triangles and 5% fewer draw calls in the most expensive frame, and the same number of shaded points (169 against 168 for 100 pixels). This holds only with the can of section 3.
-- No comparison of frame times ran, because the computer was never quiet enough. Section 7 has the commands. **Do them before F3 starts.**
-- The books are the reference, and in round three of the performance work they did not hold 30 frames per second on the stand-in for a laptop of 2015: the lever at 1440×900 with density 2 had a median of 50 ms. So nobody can promise 30 frames per second for cans at that size. A cheaper item alone doesn't solve this.
+| Computer (stand-in) | 1920×1080, density 1 | 1440×900, density 2 |
+|---|---|---|
+| Iris Xe | Yes: 60 frames per second | Yes: 60 frames per second |
+| Laptop of 2015 | With limits: 31 to 44 frames per second on average, and up to 6% of the frames are later than 34 ms | No: 24 to 28 frames per second on average |
+
+- **Cans are cheaper than books.** The graphics card needs 0.72 to 0.96 times the time of the books, in each motion and at both sizes. The mean frame is shorter too. But the cans alone don't make the room fast enough where the books aren't.
+- **The limits:** the can of section 3, no more things in the room than in the spike, and no slow scripts at the same time. The margin is small. In round three of the performance work, the calibration of the stand-in gave 46 copies at 1920×1080 in place of 35. With such a card, the cans would miss the target too.
 
 ## 2. How we measured
 
 - The room of the product draws all 2,000 items as cans. The lamp, the shadows, the motions, and the layout don't change. So "cans against books" compares only the items.
 - The film rows are lower, so a view has more items: 75 cans and 16 on the cart, against 60 books and 14.
 - **Counts** (triangles, draw calls, bytes, shaded points) don't depend on the load of the computer. They are final.
-- **Times** are ratios: cans against books, in turns in one run. No timed comparison ran in valid conditions (a load of 12 or less). Each time in this note was measured at a load of 14 to 45. It is an indication and needs a new run.
-- The stand-in for a slow laptop draws each thing many times. Its factor changes with the power state of the graphics card, so absolute frame times are only an indication.
+- **Times** are ratios: cans against books, in turns in one run. They come from a quiet window at a load of 3.5 to 6.1, and no pair of turns of section 4, "Frame time", differs by more than 15%.
+- The stand-in for a slow laptop draws each thing many times. Its factor changes with the power state of the graphics card. So the ratios are sure, and absolute frame times are only an indication. The calibration gave 35 copies (2015) and 9 (Iris Xe) at 1920×1080, and 27 and 6 at 1440×900 with density 2.
 
 ## 3. The recommended can
 
@@ -51,7 +55,7 @@ How many points of the picture differ by more than 24 of 255 from a can with 360
 - Lying cans in a stack need the same mesh: 437 points at 1920×1080, density 1.
 - Smooth normals hide each facet inside the rim. Only the outline can show one.
 - A can in the hand shows its full circle. There, 64 sides have an error of 0.29 pixels, and 96 sides 0.13. So 144 sides are more than enough.
-- Real lips need 476 triangles (5 rings) or 796 (9 rings). At the size of the shelf the only difference is a slightly brighter lip.
+- Real lips need 476 triangles (5 rings) or 796 (9 rings). At the size of the shelf, the only difference is a slightly brighter lip. On the stand-in for a laptop of 2015, a frame needs 1.06 to 1.19 times the time with 5 rings, and 1.11 to 1.27 times with 9.
 - A book has 360 (paper), 504 (cloth), or 1,848 (leather) triangles, and 26 more for the pages and the ribbon. So a can is lighter than each book, and a second mesh for far cans saves nothing that counts.
 
 ### Band
@@ -63,15 +67,17 @@ How many points of the picture differ by more than 24 of 255 from a can with 360
 | Atlas at density 2 | 111.8 MB | 111.8 MB |
 | Most bytes in one frame, lever and scroll at 1150×650 | 1,725 KB | 1,332 KB |
 
-One atlas for all 2,000 bands isn't necessary. The atlas of the product holds only the items near the view. Indications with scripts 6 times slower, at a load of 41 to 45:
+One atlas for all 2,000 bands isn't necessary. The atlas of the product holds only the items near the view. 
+
+With scripts 6 times slower:
 
 | Work | Time |
 |---|---|
-| Paint all 120 bands again | 16 to 22 ms, in 6 or 7 parts of at most 4.5 ms |
-| Paint all 105 spines again | 29 to 34 ms, and 276 ms with the search for the lines of the texts |
-| Poster: the page decodes the file (342×513, 25 KB) and draws a part | 7.0 ms for one |
-| Poster: `createImageBitmap` cuts and scales the file | 1.8 ms for one |
-| **Poster: the server cuts the part (64×140, 2.6 KB)** | **0.9 ms for one** |
+| Paint all 120 bands again | 10 to 19 ms, in 6 or 7 parts of at most 4.6 ms |
+| Paint all 105 spines again | 25 to 28 ms, and 153 ms with the search for the lines of the texts |
+| Poster: the page decodes the file (342×513, 25 KB) and draws a part | 5.2 ms for one |
+| Poster: `createImageBitmap` cuts and scales the file | 1.5 ms for one |
+| **Poster: the server cuts the part (64×140, 2.6 KB)** | **0.7 ms for one** |
 
 - Let the server cut the poster. For 120 cans, the page loads about 310 KB in place of 3 MB. At density 2 the part must have twice the width and height, which we didn't measure.
 - We don't know the time of the first search for the lines of the bands. The lines were probably known before the test of the cans.
@@ -79,9 +85,42 @@ One atlas for all 2,000 bands isn't necessary. The atlas of the product holds on
 
 ### Frame time
 
-**Not measured:** the ratio of cans to books on this computer, on the stand-in for Iris Xe, and on the stand-in for a laptop of 2015.
+Cans as a part of the books, in turns in one run. A range has the four turns of two runs, and "2 turns" the two of one run.
 
-Only this is known: at 1150×650 with density 1 on the computer of the test, at a load of 25 to 31, both rooms had a median of 16.7 ms and a p99 of 16.8 ms in the lever, the scroll, the tidy-up of a row, the way out and back of an item, and the lamp switch. The worst frame was 16.8 ms, except for the way out of a can: 50 ms, in the motion that compiles a program (see "Draw calls").
+| Motion | Card time, 1920×1080, density 1 | Card time, 1440×900, density 2 | Mean frame, 1920×1080, density 1 | Mean frame, 1440×900, density 2 |
+|---|---|---|---|---|
+| Lever | 0.82–0.86 | 0.86–0.91 | 0.85–0.90 | 0.88–0.93 |
+| Scroll through the shelves | 0.89–0.92 | 0.89–0.90 | 0.91–0.96 | 0.93–0.99 |
+| An item comes out | 0.72–0.81 | 0.82–0.84 | 0.81–0.85 | 0.87 |
+| An item goes back | 0.89–0.94 | 0.90–0.93 | 0.85–0.90 | 0.87–0.90 |
+| Lamp off | 0.88–0.93 | 0.88–0.89 | 0.88–0.93 | 0.88–0.91 |
+| Lamp on (2 turns) | 0.85 | not measured | 0.86–0.87 | not measured |
+| Tidy-up of a row (2 turns) | 0.86–0.96 | not measured | 0.87–0.95 | not measured |
+
+On the stand-in for Iris Xe, the card time is 0.75 to 0.92 times the time of the books, and all medians and p95 are 16.7 or 16.8 ms. One late frame of 100 ms exists when an item comes out, for the cans at both sizes and for the books at 1920×1080.
+
+Frames on the stand-in for a laptop of 2015, in ms. "Late" is the share of the frames above 34 ms. Median, p95, and p99 are the higher value of the two runs.
+
+| Motion | Item | 1920×1080, density 1: mean | median, p95, p99, worst | late | 1440×900, density 2: mean | median, p95, p99, worst | late |
+|---|---|---|---|---|---|---|---|
+| Lever | Books | 29–32 | 33, 50, 50, 50 | 6% | 40–41 | 50, 50, 50, 50 | 58% |
+| | Cans | 26–27 | 33, 33, 50, 50 | 4% | 35–38 | 33, 50, 50, 50 | 34% |
+| Scroll | Books | 29–31 | 33, 33, 50, 50 | 1% | 41–44 | 50, 50, 67, 67 | 62% |
+| | Cans | 26–29 | 33, 50, 50, 50 | 5% | 38–42 | 50, 50, 67, 67 | 49% |
+| Comes out | Books | 28–29 | 33, 50, 50, 100 | 4% | 41–44 | 50, 50, 67, 100 | 57% |
+| | Cans | 23–24 | 17, 33, 33, 100 | 0% | 35–38 | 33, 50, 67, 100 | 26% |
+| Goes back | Books | 29–31 | 33, 50, 50, 67 | 5% | 42–46 | 50, 50, 67, 117 | 71% |
+| | Cans | 25–28 | 33, 33, 50, 50 | 2% | 37–42 | 50, 67, 67, 117 | 47% |
+| Lamp off | Books | 31–34 | 33, 50, 50, 67 | 9% | 44–47 | 50, 67, 67, 67 | 76% |
+| | Cans | 28–30 | 33, 33, 50, 67 | 4% | 40–42 | 50, 50, 50, 50 | 51% |
+| Lamp on | Books | 35–37 | 33, 50, 50, 67 | 23% | not measured | | |
+| | Cans | 30–32 | 33, 50, 50, 50 | 6% | not measured | | |
+| Tidy-up | Books | 33–34 | 33, 50, 50, 50 | 8% | not measured | | |
+| | Cans | 29–32 | 33, 33, 50, 50 | 4% | not measured | | |
+
+- The scroll at 1920×1080 is the one motion where cans have more late frames than books, although their mean is lower.
+- With scripts 6 times slower and the usual graphics, the lever has no frame above 34 ms. In the scroll, 4 of 223 frames of the cans are above it, and 18 of 161 of the books. The two turns of the scroll differ too much for a ratio.
+- Slow scripts and slow graphics together are not measured. A real laptop of 2015 has both.
 
 Points that the card shades for 100 pixels at 1920×1080:
 
@@ -98,14 +137,14 @@ The order is free: the picture is the same in each point. The dark back is one f
 
 Points that differ by more than 8 of 255 from the picture with the full mesh in the shadow:
 
-| Shadow | Points of 2,073,600 | Time |
+| Shadow | Points of 2,073,600 | Time of a frame with new shadows, 2015 |
 |---|---|---|
-| **Full mesh for each can** | 0 | not measured |
-| A prism of 44 triangles for each can | 2,884 | not measured |
-| One prism for each group of six | 6,769 | not measured |
-| No shadow of the cans | 52,567 | not measured |
+| **Full mesh for each can** | 0 | 1 |
+| A prism of 44 triangles for each can | 2,884 | 0.99–1.01 |
+| One prism for each group of six | 6,769 | 0.99–1.01 |
+| No shadow of the cans | 52,567 | 0.96–1.11 |
 
-The prism saves 112 triangles for each can in the shadow picture, but it is one more mesh. Use it only if the run of section 7 shows a gain. Without the shadows, the picture is clearly wrong.
+The prism saves 112 triangles for each can in the shadow picture, but the frame isn't faster. So the shadows of the cans cost nothing that we can measure, and the can keeps its own mesh. Without the shadows, the picture is clearly wrong.
 
 ### Standing, lying, and rails
 
@@ -115,16 +154,26 @@ The prism saves 112 triangles for each can in the shadow picture, but it is one 
 | Two rails on each board | in the mesh of the boards | 0 |
 | 8 lying cans in place of 8 standing ones | the same | 0 |
 
-A stack hides more of the lids: 39 shaded points of the items for 100 pixels, against 45 for standing cans (both in the order of the row). The time of each part is not measured.
+A stack hides more of the lids: 39 shaded points of the items for 100 pixels, against 45 for standing cans (both in the order of the row).
+
+Time of a frame on the stand-in for a laptop of 2015, as a part of the time with standing cans, separators, and rails:
+
+| Room | Without new shadows | With new shadows |
+|---|---|---|
+| Without separators | 0.93–0.98 | 1.00 |
+| Without separators and rails | 0.95–0.97 | 0.97–1.02 |
+| 8 cans of each board in a stack | 0.97–1.01 | 1.00–1.02 |
+
+So separators and rails cost at most 7%, and a stack costs the same as standing cans.
 
 ### Series
 
-A closed case is a box with bevels, metal corners, a strap, and a label with the poster: 616 triangles. It takes the place of three cans (468 triangles). All cases are one draw call. The time is not measured.
+A closed case is a box with bevels, metal corners, a strap, and a label with the poster: 616 triangles. It takes the place of three cans (468 triangles). All cases are one draw call. With one case on each board, a frame needs 0.98 to 1.11 times the time, so a case costs about as much as the cans in its place.
 
 The open case and its punch card are paper, thus HTML. The 3D side has these tasks:
 
 - Show the case at the reader and hide its instance on the shelf, as for a book.
-- Show up to 20 season cans. With the mesh of the hand (lid and body as one mesh), they add one draw call and 57,520 triangles. The mesh of the shelf is enough for all cans except the one that comes out.
+- Show up to 20 season cans. With the mesh of the hand (lid and body as one mesh), they add one draw call and 57,520 triangles. **This is too much for a laptop of 2015:** a frame needs 1.27 to 1.40 times the time. Use the mesh of the shelf for all cans except the one that comes out, and measure it again in step F7.
 - Give the place of the card on the screen when the motion ends. While the card moves, the room draws no frames.
 
 ### Draw calls, programs, textures
@@ -134,11 +183,12 @@ The open case and its punch card are paper, thus HTML. The 3D side has these tas
 | Draw calls (lamp switch) | 182 | 173 | 195 |
 | Triangles (lamp switch) | 690,474 | 549,252 | 760,000 |
 | Bytes to the card, textures (can or book out) | 2,282 KB | 3,592 KB | 4,200 KB |
-| Programs in the whole visit | 23 | 22 | 40 |
+| Programs in the whole visit | 25 | 24 | 40 |
 | Textures | 39 | 39 | 40 |
 | Lights | 4 | 4 | 4 |
 
-- Use the shader of the books with one more branch. An own program gives the same picture, but each program needs about 220 ms to compile on the computer of the test, before the first lift of the shutter. This time is from a load of 14, and a slow laptop needs more.
+- Use the shader of the books with one more branch. An own program gives the same picture, but each program needs about 190 ms to compile on the computer of the test, before the first lift of the shutter. A slow laptop needs more.
+- The own program makes a frame faster: 0.81 to 0.98 times the time, because it has no light for fibers. The fastest frames differ by 5 or 6%. So it is the first reserve if F3 misses its target.
 - In the spike, the first can that comes out compiles one program in the motion. `Engine.compile` must know the material of the can in the hand.
 - Textures are the tightest budget: 39 of 40. The film room can't bring its own textures while the ones of the book room stay on the card.
 
@@ -160,43 +210,41 @@ const CAN_ROOM_BUDGETS = {
   textures: 40,            // spike: 39
   textBytes: 50_000_000,   // spike: 44,700,000
 }
-const MAX_PROGRAMS = 40    // spike: 22
+const MAX_PROGRAMS = 40    // spike: 24
 ```
 
-F3 also needs a test for the mesh: at most 160 triangles for a can on the shelf.
+F3 also needs two tests:
+
+- The mesh of a can on the shelf has at most 160 triangles.
+- In `web/scale`, a full frame of the film room needs at most the time of the book room, measured in turns in one run. This doesn't depend on the computer.
 
 ## 6. What doesn't fit, and the fallback
 
 | Not possible, or not safe | Fallback |
 |---|---|
-| A promise of 30 frames per second on a laptop of 2015 at 1440×900 with density 2. The books don't hold it. | The quality levels of the product lower the number of pixels. |
-| Real lips on all cans on the shelf: 5 times the triangles of the recommended can with 9 rings | Lips in the normals |
+| 30 frames per second on a laptop of 2015 at 1440×900 with density 2: 24 to 28 on average. The books have 21 to 25. | The quality levels of the product lower the number of pixels. The measurements kept the best level. |
+| Each frame in 34 ms on a laptop of 2015 at 1920×1080: up to 6% are later | The same quality levels, or the own program |
+| 20 cans with the mesh of the hand in an open case | The mesh of the shelf for all cans except one |
+| Real lips on all cans on the shelf: 6 to 27% more time | Lips in the normals |
 | 24 parts or fewer at density 2: the edge has an error of half a pixel at 1920×1080 | 32 parts at each density |
 | 70 MB of bands at density 2: books and cans both need 112 MB | The budget counts only density 1. Decide if density 2 needs its own budget. |
 | Own textures for the film room next to the ones of the book room | Use the same detail textures, or free one room before the other loads |
 
 Risks that stay open:
 
-- The frame times, see section 7.
+- The stand-in isn't a real laptop of 2015. Its calibration differs between two days by about a third at 1920×1080, and the margin of the cans is smaller than that.
+- Slow scripts and slow graphics together.
 - The cans were measured on the engine before round three of the performance work. Its new drawing order can change the ratio.
 - Real posters have more detail than the 24 drawn ones, and the time to load them isn't in any number.
 - The bands of lying cans have the layout of standing ones in the spike.
 - The spike can only change the order of the cans at the start. A row that moves needs the order of its new place.
 
-## 7. The run that confirms this
+## 7. How to repeat the measurement
 
-The computer needs a load of 5 or less, for about 45 minutes in pieces of 1 to 3 minutes. Start the two servers as the README of the spike says. Then run from `web/`:
+`web/spikes/cans/window.sh` has all timed comparisons in one script and needs about 12 minutes. Start the two servers as the README of the spike says, and run it in a quiet window:
 
 ```sh
-R='cans&front=32&back=8&order=middle'
-M="../tools/heavy-run.sh --no-docker --measure --name cans --"
-# The number of copies for 7 and 25 times the time of the books: compare 1, 8, and 24, then use the results as LOW and HIGH.
-for n in 1 8 24; do $M node spikes/cans/cost.ts 1920x1080@1 $n 6 books "$R"; done
-for s in 1920x1080@1 1440x900@2; do for n in 1 LOW HIGH; do $M node spikes/cans/motions.ts $s $n 1 2 books "$R"; done; done
-$M node spikes/cans/cost.ts 1920x1080@1 HIGH 8 "$R" "$R&shadow=light" "$R&shadow=row" "$R&shadow=none"
-$M node spikes/cans/cost.ts 1920x1080@1 HIGH 8 "$R" "$R&fins=0" "$R&fins=0&rails=0" "$R&stacks=1" "$R&cases=1" "$R&open=20"
-$M node spikes/cans/bands.ts 1920x1080@1 6 books "$R"
-$M node spikes/cans/compile.ts 'cans&program=own' books
+../tools/heavy-run.sh --quiet-window --no-docker --name NAME -- spikes/cans/window.sh DIRECTORY
 ```
 
-The number of copies is different for each size, so repeat the first step for 1440×900 with density 2.
+Repeat it when round three of the performance work is in `main`, and on a real laptop of 2015 when one is there.
