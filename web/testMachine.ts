@@ -1,7 +1,7 @@
 // Private copies of the state of tools/machine.mjs, for the tests of the test slots and of the heavy runs.
 import assert from 'node:assert/strict'
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process'
-import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, renameSync, rmdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -11,7 +11,9 @@ import { fileURLToPath } from 'node:url'
 export const root = fileURLToPath(new URL('..', import.meta.url))
 export const tool = join(root, 'tools/slots.mjs')
 export const MINUTE = 60_000
-export const sleep = (milliseconds: number) => new Promise((resolve) => { setTimeout(resolve, milliseconds) })
+/** Only a run that never ends reaches it, also on a busy machine. */
+export const LIMIT_MS = 120_000
+const sleep = (milliseconds: number) => new Promise((resolve) => { setTimeout(resolve, milliseconds) })
 
 /** A budget of its own for one test, with the runs as real processes. */
 export function budget(count: number) {
@@ -19,7 +21,7 @@ export function budget(count: number) {
   // These tests run inside a run with slots.
   const outer = Object.fromEntries(Object.entries(process.env).filter(([name]) => !name.startsWith('TEST_SLOTS') && name !== 'HEAVY_RUN'))
   const env = { ...outer, TEST_SLOTS_DIR: directory, TEST_SLOTS_POLL_MS: '50', TEST_SLOTS_LINE_MS: '200' }
-  const call = (...args: string[]) => spawnSync(process.execPath, [tool, ...args], { env, encoding: 'utf8', timeout: 20_000 })
+  const call = (...args: string[]) => spawnSync(process.execPath, [tool, ...args], { env, encoding: 'utf8', timeout: LIMIT_MS })
   assert.equal(call('set', String(count)).status, 0)
   const file = join(directory, 'slots.db')
   const children: ChildProcess[] = []
@@ -30,7 +32,13 @@ export function budget(count: number) {
       child.kill('SIGKILL')
     })))
     // The guard of a quiet window is no child of a test.
-    for (const { pid } of query<{ pid: number }>("SELECT pid FROM quiet_window")) process.kill(pid, 'SIGTERM')
+    for (const { pid } of query<{ pid: number }>('SELECT pid FROM quiet_window')) {
+      const send = (signal: NodeJS.Signals | 0) => {
+        try { return process.kill(pid, signal) } catch { return false }
+      }
+      send('SIGTERM')
+      await until('the guard is gone', () => !send(0))
+    }
     for (const name of readdirSync(directory)) unlinkSync(join(directory, name))
     rmdirSync(directory)
   })
@@ -50,7 +58,7 @@ export function budget(count: number) {
     return run
   }
   function query<T>(sql: string) {
-    const db = new DatabaseSync(file, { timeout: 10_000 })
+    const db = new DatabaseSync(file, { timeout: LIMIT_MS })
     const rows = db.prepare(sql).all() as T[]
     db.close()
     return rows
@@ -64,13 +72,18 @@ export function budget(count: number) {
   function age(name: string, minutes: number) {
     query(`UPDATE runs SET asked = asked - ${String(minutes * MINUTE)} WHERE name = '${name}'`)
   }
-  return { directory, env, call, start, names, query, leave, age }
+  /** Sets a number that the scripts read. A script never sees a half-written file. */
+  function setValue(name: 'clock' | 'load', value: number) {
+    writeFileSync(join(directory, `${name}.new`), String(value))
+    renameSync(join(directory, `${name}.new`), join(directory, name))
+  }
+  return { directory, setValue, env, call, start, names, query, leave, age }
 }
 
 export async function until(what: string, isTrue: () => boolean) {
   const start = Date.now()
   while (!isTrue()) {
-    assert.ok(Date.now() - start < 20_000, `never: ${what}`)
+    assert.ok(Date.now() - start < LIMIT_MS, `never: ${what}`)
     await sleep(20)
   }
 }

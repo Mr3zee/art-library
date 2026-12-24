@@ -8,7 +8,7 @@ import { constants } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runningInWindow } from './heavyQueue.mjs'
-import { change, clean, clock, currentLoad, describeWindow, directory, infoFile, LINE_MS, loadLimit, lockCommand, openState, place, POLL_MS, readInfo, readWindow, removeWindow, root, sleep, startOf, TIMED_OUT } from './machine.mjs'
+import { change, clean, clock, currentLoad, currentTime, describeWindow, directory, infoFile, LINE_MS, loadLimit, lockCommand, openState, place, POLL_MS, readInfo, readWindow, removeWindow, root, sleep, startOf, TIMED_OUT } from './machine.mjs'
 
 /** The slots of a run with the lock, in the table `runs`. */
 const HEAVY_LOCK = 2
@@ -30,7 +30,7 @@ const quietLine = ({ name, ends }) => `The machine is quiet: no test slot is in 
 /** Opens a window, and ends when the machine is quiet. */
 export async function openWindow(db, { name, length, bound, budget }) {
   clean(db)
-  const deadline = Date.now() + bound
+  const deadline = currentTime() + bound
   const pid = change(db, () => {
     const window = readWindow(db)
     if (window) {
@@ -45,7 +45,7 @@ export async function openWindow(db, { name, length, bound, budget }) {
     guard.unref()
     const started = startOf(guard.pid)
     const { lastInsertRowid } = db.prepare('INSERT INTO runs (scope, name, place, want, least, priority, asked, granted, since, pid, started) VALUES (0, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)')
-      .run(`quiet window for ${name}`, place, budget, budget, Date.now(), budget, Date.now(), guard.pid, started)
+      .run(`quiet window for ${name}`, place, budget, budget, currentTime(), budget, currentTime(), guard.pid, started)
     db.prepare('INSERT INTO quiet_window (only, name, length, deadline, blocker, pid, started) VALUES (1, ?, ?, ?, ?, ?, ?)').run(name, length, deadline, lastInsertRowid, guard.pid, started)
     return guard.pid
   })
@@ -58,20 +58,20 @@ export async function openWindow(db, { name, length, bound, budget }) {
   }
   console.log(`From now on, no test starts and no other heavy run starts: a quiet window is being prepared for ${name}, until ${clock(deadline)} at the latest.`)
   let noise = []
-  let nextLine = Date.now()
+  let nextLine = currentTime()
   for (;;) {
     clean(db)
     const window = readWindow(db)
     if (window?.pid !== pid) {
       end()
-      console.error(`${Date.now() >= deadline ? 'The machine did not get quiet in time' : 'The preparation ended early'}: ${noise.join('; ') || 'no reason is known, see quiet-window.log beside the state'}. The tests and the heavy runs go on.`)
+      console.error(`${currentTime() >= deadline ? 'The machine did not get quiet in time' : 'The preparation ended early'}: ${noise.join('; ') || 'no reason is known, see quiet-window.log beside the state'}. The tests and the heavy runs go on.`)
       process.exit(TIMED_OUT)
     }
     if (window.ends) return console.log(quietLine(window))
     noise = noiseOf(db, window)
-    if (noise.length > 0 && Date.now() >= nextLine) {
+    if (noise.length > 0 && currentTime() >= nextLine) {
       console.log(`Not quiet yet: ${noise.join('; ')}.`)
-      nextLine = Date.now() + LINE_MS
+      nextLine = currentTime() + LINE_MS
     }
     await sleep(POLL_MS)
   }
@@ -136,7 +136,7 @@ async function guard(budget) {
       const line = `quiet window for ${window.name}, in ${root.replace(/\/$/, '')}, since `
       if (!readFileSync(infoFile(), { encoding: 'utf8', flag: 'a+' }).startsWith(line)) writeFileSync(infoFile(), `${line}${new Date().toTimeString().slice(0, 8)}, process ${String(process.pid)}\n`)
       db.prepare('UPDATE quiet_window SET has_lock = 1').run()
-      if (!window.ends && noiseOf(db, { ...window, has_lock: 1 }).length === 0) db.prepare('UPDATE quiet_window SET ends = ?').run(Date.now() + window.length)
+      if (!window.ends && noiseOf(db, { ...window, has_lock: 1 }).length === 0) db.prepare('UPDATE quiet_window SET ends = ?').run(currentTime() + window.length)
     }
     return true
   })

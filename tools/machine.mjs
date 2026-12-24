@@ -47,11 +47,15 @@ export function readInfo() {
   return pid && exists(Number(pid)) ? { name, place: basename(path), since, pid: Number(pid) } : null
 }
 
-/** The load of the last minute. A test writes its own one. */
-export function currentLoad() {
-  const file = process.env.TEST_SLOTS_DIR && join(process.env.TEST_SLOTS_DIR, 'load')
-  return file && existsSync(file) ? Number(readFileSync(file, 'utf8')) : loadavg()[0]
+/** A number that a test of these scripts sets in its private state. */
+function testValue(name) {
+  const file = process.env.TEST_SLOTS_DIR && join(process.env.TEST_SLOTS_DIR, name)
+  return file && existsSync(file) ? Number(readFileSync(file, 'utf8')) : null
 }
+/** The load of the last minute. */
+export const currentLoad = () => testValue('load') ?? loadavg()[0]
+/** A test moves the clock forward, so it never depends on the speed of the machine. */
+export const currentTime = () => Date.now() + (testValue('clock') ?? 0)
 /** A measurement of times starts only below this load. */
 export const loadLimit = () => Number(process.env.HEAVY_RUN_MAX_LOAD ?? Math.floor(availableParallelism() / 3))
 
@@ -195,15 +199,15 @@ export function removeWindow(db, pid) {
 /** The quiet window that is open or in preparation, see tools/quietWindow.mjs. Its time counts, also when its guard hangs. */
 export function readWindow(db) {
   const window = db.prepare('SELECT * FROM quiet_window').get()
-  return window && Date.now() < (window.ends ?? window.deadline) ? window : null
+  return window && currentTime() < (window.ends ?? window.deadline) ? window : null
 }
 
 export const clock = (time) => new Date(time).toTimeString().slice(0, 5)
-export const minutesSince = (time) => Math.floor((Date.now() - time) / 60_000)
+export const minutesSince = (time) => Math.floor((currentTime() - time) / 60_000)
 
 /** For example: "a quiet window is being prepared for X; tests go on at about 14:20". */
 export function describeWindow({ name, ends, length }, what) {
-  return `${ends ? `a quiet window is open for ${name}` : `a quiet window is being prepared for ${name}`}; ${what} go on at about ${clock(ends ?? Date.now() + length)}`
+  return `${ends ? `a quiet window is open for ${name}` : `a quiet window is being prepared for ${name}`}; ${what} go on at about ${clock(ends ?? currentTime() + length)}`
 }
 
 export const sleep = (milliseconds) => new Promise((resolve) => { setTimeout(resolve, milliseconds) })
