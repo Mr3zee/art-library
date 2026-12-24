@@ -24,6 +24,7 @@ import io.github.mr3zee.artlibrary.domain.Rating
  * @property format `PAPER`, `EBOOK`, `AUDIOBOOK`, or `null`
  * @property reads newest first
  * @property opinion the line "Not finished" of the card, or `null`
+ * @property isHidden no friend sees the book. Always `false` for the book of a friend.
  * @property shelfRating the rating on the sticker, or `null` for a book without a sticker. Don't take it from [reads].
  */
 @JsExport
@@ -53,6 +54,7 @@ class BookView internal constructor(internal val face: BookFace) {
     val format: String? = face.format?.name
     val reads: Array<ReadView> = face.reads.map(::ReadView).toTypedArray()
     val opinion: OpinionView? = face.opinion?.let(::OpinionView)
+    val isHidden: Boolean = face.isHidden
     val shelfRating: RatingView? = face.shelfRating?.let(::RatingView)
 }
 

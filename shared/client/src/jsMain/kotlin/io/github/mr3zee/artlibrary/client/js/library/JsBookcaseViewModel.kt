@@ -98,6 +98,7 @@ class JsBookcaseViewModel internal constructor(private val model: BookcaseViewMo
 /**
  * @property isLoaded the room has a library. It can be out of date when [failure] isn't `null`.
  * @property failure the reason why the last load failed, or `null`
+ * @property hasCart `false`: a friend doesn't show the wishlist, so the room has no cart. Always `true` for the own library.
  * @property heldItemId the book in the hand of the user, or `null`
  * @property isRefused the cart doesn't take the held book, because the book has a line on its card: a read or an opinion
  * @property hasTarget the held book has a place to land. The rows have the book at this place.
@@ -111,6 +112,7 @@ class BookcaseView internal constructor(state: BookcaseState, val shelves: Array
     val isLoading: Boolean = state.loading == Loading.Running
     val failure: String? = (state.loading as? Loading.Failed)?.message
     val shape: ShapeView = ShapeView(state.shape)
+    val hasCart: Boolean = state.hasCart
     val heldItemId: String? = state.held?.face?.itemId
     val isRefused: Boolean = state.held?.isRefused == true
     val hasTarget: Boolean = state.held?.target != null
@@ -139,7 +141,7 @@ class ShapeView internal constructor(shape: BookcaseShape) {
  */
 @JsExport
 class RowView internal constructor(row: BookRow, val books: Array<PlacedBookView>) {
-    val id: String = (row.place as? ItemPlace.OnShelf)?.shelfId ?: CART_ROW_ID
+    val id: String = row.place.rowId
     val name: String = row.name
     val boards: Int = row.boards
 }
@@ -165,7 +167,7 @@ class PlacedBookView internal constructor(placed: PlacedBook, val book: BookView
 @JsExport
 class BookLocationView internal constructor(location: BookLocation) {
     val itemId: String = location.itemId
-    val rowId: String = (location.place as? ItemPlace.OnShelf)?.shelfId ?: CART_ROW_ID
+    val rowId: String = location.place.rowId
     val board: Int = location.board
     val index: Int = location.index
     val number: Int = location.number
@@ -191,8 +193,10 @@ class NoticeView internal constructor(notice: Notice) {
 
 private const val CART_ROW_ID = "cart"
 
+internal val ItemPlace.rowId: String get() = (this as? ItemPlace.OnShelf)?.shelfId ?: CART_ROW_ID
+
 /** Returns the same objects for the rows and the books that didn't change, so React renders only the others. */
-private class BookcaseViews {
+internal class BookcaseViews {
     private class CachedRow(val row: BookRow, val view: RowView, val books: Map<String, CachedBook>)
     private class CachedBook(val placed: PlacedBook, val view: PlacedBookView)
 

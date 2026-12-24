@@ -94,6 +94,29 @@ fun failNextLookup(gateway: JsGateway) {
     (gateway.api as? InMemoryGateway)?.failNextLookup()
 }
 
+/**
+ * Something happens on another instance. The app finds it with its next request. Only a gateway of [createInMemoryGateway] with a domain can do it.
+ *
+ * @param event `REQUEST` and `ACCEPT` need a user of the demo, and `END` a friend. `OFFLINE`, `ONLINE`, `PAUSED`, and `NEW_LOCK` are about the
+ *   complete instance.
+ * @param address the complete address of the user, for example `kim@b.example`
+ */
+@JsExport
+fun simulateFriend(gateway: JsGateway, event: String, address: String) {
+    val instances = (gateway.api as? InMemoryGateway)?.otherInstances ?: return
+    val domain = address.substringAfter('@')
+    when (event) {
+        "REQUEST" -> instances.sendRequest(address, InMemoryGateway.DEMO_USER_NAME)
+        "ACCEPT" -> instances.acceptRequest(address, InMemoryGateway.DEMO_USER_NAME)
+        "END" -> instances.end(address, InMemoryGateway.DEMO_USER_NAME)
+        "OFFLINE" -> instances.setOnline(domain, isOnline = false)
+        "ONLINE" -> instances.setOnline(domain, isOnline = true)
+        "PAUSED" -> instances.setPaused(domain, isPaused = true)
+        "NEW_LOCK" -> instances.changeLock(domain)
+        else -> error("The event $event doesn't exist.")
+    }
+}
+
 @JsExport
 fun getDemoUserName(): String = InMemoryGateway.DEMO_USER_NAME
 
