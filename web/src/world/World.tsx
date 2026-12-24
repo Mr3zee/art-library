@@ -430,6 +430,8 @@ export default function World() {
       {/* Each library has its own mirror. Otherwise React keeps the last one of a friend for the next time. */}
       <Mirror
         key={visit.libraryNumber}
+        isCovered={isVisiting}
+        onFill={visit.onMirror}
         view={view}
         items={items.filter(({ name }) => name !== POINTER_ONLY)}
         owner={owner}

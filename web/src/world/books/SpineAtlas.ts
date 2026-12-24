@@ -58,6 +58,8 @@ export class SpineAtlas {
   /** The density that the screen asks for. A full texture has fewer pixels. */
   private wantedDensity = 0
   private stripHeight = 0
+  /** The texture has no text of this library, so it can change its size. */
+  private isBlank = false
   /** The usual time for one text, in milliseconds. */
   private textMs = 1
   private clock = 0
@@ -87,12 +89,15 @@ export class SpineAtlas {
     const limit = Math.min(MAX_SIDE, this.renderer.capabilities.maxTextureSize)
     const stripsFor = (value: number, spare = SPARE) => Math.ceil(((totalMm * spare + 160) * value) / limit)
     // A change of the library must not draw all texts again only because the fullest boards have a little more or less.
-    if (this.target && this.wantedDensity === density && this.stripHeight === Math.ceil(tallestMm * this.density) + GUTTER && stripsFor(this.density, LEAST_SPARE) <= this.strips.length) return false
+    if (this.target && !this.isBlank && this.wantedDensity === density && this.stripHeight === Math.ceil(tallestMm * this.density) + GUTTER && stripsFor(this.density, LEAST_SPARE) <= this.strips.length) return false
     let fit = density
     while (stripsFor(fit) * (Math.ceil(tallestMm * fit) + GUTTER) > limit) fit *= 0.92
     const stripHeight = Math.ceil(tallestMm * fit) + GUTTER
     const needed = Math.min(limit, stripsFor(fit) * stripHeight)
     const height = needed <= limit / 4 ? limit / 4 : needed <= limit / 2 ? limit / 2 : limit
+    const isSame = this.target?.height === height && this.density === fit && this.wantedDensity === density && this.stripHeight === stripHeight
+    this.isBlank = false
+    if (isSame) return false
     this.target?.dispose()
     this.density = fit
     this.wantedDensity = density
@@ -214,8 +219,9 @@ export class SpineAtlas {
     strip?.splice(strip.indexOf(slot), 1)
   }
 
-  /** Another library comes into the room. Nothing of the last one stays in the texture. */
+  /** Another library comes into the room. Nothing of the last one stays in the texture, and the next one gets the size that it needs. */
   forget() {
+    this.isBlank = true
     this.slots.clear()
     this.queue.clear()
     this.fresh.clear()

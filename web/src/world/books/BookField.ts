@@ -100,6 +100,10 @@ export class BookField {
   private hasBooks = false
   /** The first texts are there before their books are visible. */
   private isTextMissing = true
+  /** Another library came while something covered the room. Its texts can come in parts until the room is visible. */
+  private isCovered = false
+  /** More books of this library come later, so the texture gets its last size now. */
+  private isGrowing = false
   private hoveredId: string | null = null
   private focusedId: string | null = null
   private heldId: string | null = null
@@ -525,6 +529,14 @@ export class BookField {
     })
   }
 
+  /** Another library comes, and nobody sees the room. @param isGrowing its books come in more than one part */
+  changeLibrary(isGrowing: boolean) {
+    this.forget()
+    this.atlas.forget()
+    this.isCovered = true
+    this.isGrowing = isGrowing
+  }
+
   /** All books are out of the view, and they belong to a reader who left. */
   forget() {
     // A book that goes down in the crate goes on, and it leaves by itself.
@@ -869,7 +881,7 @@ export class BookField {
 
   /** The texture has space for the fullest part of the library, so a scroll never changes its size. */
   private prepareTexts(density: number) {
-    const isNew = this.atlas.prepare(density, this.row - tokens['size.plank'], this.boards.fullest)
+    const isNew = this.atlas.prepare(density, this.row - tokens['size.plank'], this.isGrowing ? Math.max(this.boards.capacity, this.boards.fullest) : this.boards.fullest)
     const { book } = this.materials
     book.uAtlas.value = this.atlas.texture
     book.uAtlasTexel.value = [1 / this.atlas.size.width, 1 / this.atlas.size.height]
@@ -937,7 +949,7 @@ export class BookField {
     this.atlas.request(visible, hidden)
     if (this.isTextMissing) {
       this.isTextMissing = false
-      this.atlas.paint(Infinity)
+      if (!this.isCovered || !this.motor.isHurried) this.atlas.paint(Infinity)
     }
     if (this.atlas.hasWork) this.motor.start(this.paint)
     this.showTexts()

@@ -778,8 +778,9 @@ export class Engine {
    * The next call is `arrange`, and then `returnHome` for the own library.
    *
    * @param number another number for each change
+   * @param isGrowing more books of this library come later
    */
-  changeLibrary(isFriend: boolean, number: number) {
+  changeLibrary(isFriend: boolean, number: number, isGrowing: boolean) {
     const { guest, travels } = this
     if (guest.number === number) return
     if (isFriend && !guest.isFriend) this.home = { shelves: { bookcase: travels.bookcase.target, cart: travels.cart.target }, x: this.rig.targetX }
@@ -793,11 +794,10 @@ export class Engine {
     this.followed = null
     this.waitingId = null
     this.focusedItem = null
-    this.field.forget()
+    this.field.changeLibrary(isGrowing)
     this.objects.doors.forget()
     this.objects.labels.forget()
     for (const travel of Object.values(travels)) travel.jumpTo(0)
-    this.atlas.forget()
     this.materials.paintWalls(isFriend)
     this.setPrivateThings(!isFriend)
     if (this.framing) this.frame(this.framing)

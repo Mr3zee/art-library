@@ -1,5 +1,5 @@
 import { createVisitedBookcaseViewModel, createVisitedBookViewModel, createVisitViewModel, type BookcaseView, type BookView } from 'art-library-client'
-import { useEffect, useLayoutEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { gateway } from '../../gateway.ts'
 import { useLatest } from '../../useLatest.ts'
 import { useViewModel } from '../../useViewModel.ts'
@@ -55,6 +55,8 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
   /** The open book. It stays until it is back on its board. */
   const [pulled, setPulled] = useState<BookView | null>(null)
   const [isReading, setIsReading] = useState(false)
+  /** The mirror has all books of the library in the room. */
+  const isMirrorFull = useRef(true)
 
   const { phase, progress } = visit
   const hasAnswer = (phase === 'LOADING' || phase === 'OPEN') && friendView.isLoaded
@@ -126,7 +128,7 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
   const { endedCoverUrls } = visit
   /** Brings the library of the room into the engine. The books come with the next `arrange`. */
   const changeLibrary = () => {
-    engine?.changeLibrary(isFriendRoom, shown.number)
+    engine?.changeLibrary(isFriendRoom, shown.number, isFriendRoom && phase === 'LOADING')
   }
   // The pictures of the friend's books go when the own room is there again.
   useEffect(() => {
@@ -143,7 +145,7 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
     let frames = -1
     let still = 0
     const look = () => {
-      const isStill = !engine || (engine.isSettled && engine.frames === frames)
+      const isStill = isMirrorFull.current && (!engine || (engine.isSettled && engine.frames === frames))
       still = isStill ? still + 1 : 0
       frames = engine?.frames ?? -1
       if (still < STILL_FRAMES) request = requestAnimationFrame(look)
@@ -186,6 +188,9 @@ export function useVisit({ engine, hasScene, isOwnRoomFree, isOut }: VisitParts)
     /** The motion can be short: the library is there already. */
     isFast: phase === 'HOME' || phase === 'OPEN',
     onPlace: setPlace,
+    onMirror: (isFull: boolean) => {
+      isMirrorFull.current = isFull
+    },
     changeLibrary,
     book: pulled,
     isBookOpen,
