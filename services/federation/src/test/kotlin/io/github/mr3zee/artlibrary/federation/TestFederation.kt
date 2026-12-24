@@ -282,6 +282,7 @@ fun FriendLibraryPage.withoutToken() = FriendLibraryPage {
     firstItem = page.firstItem
     continuedReads = page.continuedReads
     items = page.items
+    unknownItems = page.unknownItems
 }
 
 fun address(text: String) = Address {

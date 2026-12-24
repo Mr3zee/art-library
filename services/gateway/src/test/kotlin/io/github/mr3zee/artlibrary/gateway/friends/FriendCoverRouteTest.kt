@@ -1,7 +1,7 @@
 package io.github.mr3zee.artlibrary.gateway.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookCover
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.catalog.v1.CatalogService
 import io.github.mr3zee.artlibrary.catalog.v1.Cover
 import io.github.mr3zee.artlibrary.catalog.v1.UploadCoverRequest
@@ -173,7 +173,7 @@ class FriendCoverRouteTest {
         testGateway(visits = visits, catalog = catalog) {
             val response = client.copy()
             assertEquals(HttpStatusCode.Created, response.status)
-            val cover = response.read<BookCover>()
+            val cover = response.read<RecordCover>()
             assertEquals(listOf("k", "/api/v1/covers/k", 2, 3), listOf(cover.key, cover.coverUrl, cover.width, cover.height))
             val upload = catalog.uploads.single()
             assertContentEquals(content, upload.content.toByteArray())

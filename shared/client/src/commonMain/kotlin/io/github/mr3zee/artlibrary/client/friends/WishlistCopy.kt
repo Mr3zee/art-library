@@ -1,11 +1,11 @@
 package io.github.mr3zee.artlibrary.client.friends
 
 import io.github.mr3zee.artlibrary.api.ApiErrorCode
-import io.github.mr3zee.artlibrary.api.books.BookCover
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.books.ImportBookRequest
 import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
+import io.github.mr3zee.artlibrary.api.books.RecordCover
 import io.github.mr3zee.artlibrary.api.friends.VisitedEdition
 import io.github.mr3zee.artlibrary.api.friends.VisitedItem
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
@@ -80,7 +80,7 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
     }
 
     /** A copy without the cover is better than no copy, so a failure isn't an error. */
-    private suspend fun copyCover(friendId: String, itemId: String): BookCover? = try {
+    private suspend fun copyCover(friendId: String, itemId: String): RecordCover? = try {
         visits.copyCover(friendId, itemId)
     } catch (e: GatewayException) {
         if (e.status == 401) throw e
@@ -130,7 +130,7 @@ class WishlistCopy(private val books: BooksApi, private val library: LibraryApi,
     }
 }
 
-internal fun Library.isInCrate(edition: BookEdition): Boolean = crate.any { it.item.editionId == edition.id }
+internal fun Library.isInCrate(edition: BookEdition): Boolean = crate.any { it.item.recordId == edition.id }
 
 /** The friend's library can have a false key or ISBN. */
 private fun BookEdition.isSameBook(book: VisitedEdition): Boolean =

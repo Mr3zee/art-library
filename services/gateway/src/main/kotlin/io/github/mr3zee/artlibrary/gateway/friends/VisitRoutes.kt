@@ -137,6 +137,7 @@ private suspend fun VisitService.readPage(friendId: String, request: ReadFriendL
         firstItem = page.firstItem,
         continuedReads = page.continuedReads.map { it.toApi() },
         items = page.items.map { it.toApi(friendId) },
+        unknownItems = page.unknownItems,
         nextPage = if (page.presence.hasNextPageToken) VERSION_FORMAT.encode(page.nextPageToken.toByteArray()) else null,
     )
 }

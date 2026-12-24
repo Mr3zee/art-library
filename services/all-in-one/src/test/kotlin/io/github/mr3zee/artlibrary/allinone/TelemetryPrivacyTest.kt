@@ -128,7 +128,7 @@ class TelemetryPrivacyTest {
         ann.send("POST", "/api/v1/library/statuses", """{"name":"Canarystatus","color":"#102030"}""").also(::mark)
         val item = ann.send(
             "POST", "/api/v1/library/items",
-            """{"editionId":"$matilda","target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""",
+            """{"recordId":"$matilda","target":{"place":{"type":"SHELF","shelfId":"$shelf"},"index":0}}""",
         ).also(::mark).text("itemId")
         secrets += "review" to "Canaryreview"
         ann.send("POST", "/api/v1/library/items/$item/reads", """{"date":"2020","ratingQuarters":28,"review":"Canaryreview"}""").also(::mark)
@@ -137,7 +137,7 @@ class TelemetryPrivacyTest {
         secrets += "private notes" to PRIVATE_MARKER
         val wish = ann.send(
             "POST", "/api/v1/library/items",
-            """{"editionId":"$manual","target":{"place":{"type":"CART"},"index":0}}""",
+            """{"recordId":"$manual","target":{"place":{"type":"CART"},"index":0}}""",
         ).also(::mark).text("itemId")
         for (id in listOf(item, wish)) ann.send("PUT", "/api/v1/library/items/$id/private-notes", """{"text":"$PRIVATE_MARKER"}""")
         ann.send("PUT", "/api/v1/library/items/$item/private-notes", """{"text":"$PRIVATE_MARKER ${"a".repeat(10_000)}"}""", expected = 400..400)

@@ -6,6 +6,7 @@ import io.github.mr3zee.artlibrary.domain.VisitLimits
 import io.github.mr3zee.artlibrary.federation.grpc.LibraryPage
 import io.github.mr3zee.artlibrary.federation.grpc.VERSION_BYTES
 import io.github.mr3zee.artlibrary.federation.grpc.bytesOf
+import io.github.mr3zee.artlibrary.federation.grpc.edition
 import io.github.mr3zee.artlibrary.federation.grpc.parseBytes
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedBookFormat
@@ -23,6 +24,7 @@ import io.github.mr3zee.artlibrary.federation.v1.SharedOpinion
 import io.github.mr3zee.artlibrary.federation.v1.SharedRead
 import io.github.mr3zee.artlibrary.federation.v1.SharedShelf
 import io.github.mr3zee.artlibrary.federation.v1.SharedStatus
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import java.time.DateTimeException
@@ -133,6 +135,7 @@ internal fun isSharedId(text: String): Boolean = ID.matches(text)
  * Checks one page of another instance, which can be hostile. The list of the errors and of the fallbacks is at `ReadSharedLibraryResponse` in
  * the contract.
  *
+ * @param wing the wing in the request
  * @param place the place in the request, or `null` for the first page
  * @param knownVersion the value in the request
  * @param ownerName the user name of the owner, for a display name without a visible character
@@ -140,6 +143,7 @@ internal fun isSharedId(text: String): Boolean = ID.matches(text)
  */
 internal fun readRemotePage(
     messages: List<ReadSharedLibraryResponse>,
+    wing: Wing,
     place: RemotePlace?,
     knownVersion: ByteString?,
     ownerName: String,
@@ -147,7 +151,7 @@ internal fun readRemotePage(
     val parts = messages.mapNotNull { it.part }
     val start = (parts.firstOrNull() as? ReadSharedLibraryResponse.Part.Start)?.value ?: return null
     val batches = parts.drop(1).map { (it as? ReadSharedLibraryResponse.Part.Batch)?.value ?: return null }
-    if (start.version.size != VERSION_BYTES) return null
+    if (start.wing != wing || start.version.size != VERSION_BYTES) return null
     if (start.unchanged) {
         val isValid = place == null && start.version == knownVersion && batches.isEmpty() && !start.presence.hasLibrary
         return if (isValid) RemotePage.Unchanged(start.version) else null
@@ -172,8 +176,9 @@ internal fun readRemotePage(
         firstItem = start.firstItem,
         continuedItem = place?.lastItem,
         continuedReads = content.continuedReads.map { it.cleaned() },
-        items = content.items.mapIndexed { index, (item, reads) -> item.cleaned(isOnCart = start.firstItem + index >= cartStart, reads) },
+        items = content.knownItems(isOnCart = { index -> start.firstItem + index >= cartStart }),
         hasNext = token != null,
+        unknownItems = content.unknownItems,
     )
     val pages = (place?.pages ?: 0) + 1
     val size = (place?.size ?: 0) + page.visitSize
@@ -194,6 +199,17 @@ private class PageContent(place: RemotePlace?) {
     private val ids = hashSetOf(lastItem)
     private var reads = 0
     val hasContent: Boolean get() = items.isNotEmpty() || continuedReads.isNotEmpty()
+
+    /**
+     * The places of the items with a kind that this release doesn't know. Such an item counts for the structure, as the other instance counted it, and
+     * nothing else of it goes on. Nobody shows or logs how many there are.
+     */
+    val unknownItems: List<Int> get() = items.indices.filter { items[it].first.edition == null }
+
+    /** The items with a known kind, with clean texts and only known values. */
+    fun knownItems(isOnCart: (index: Int) -> Boolean): List<SharedItem> = items.mapIndexedNotNull { index, (item, reads) ->
+        item.edition?.let { item.cleaned(it, isOnCart(index), reads) }
+    }
 
     /** Returns `false` for an error in the structure. */
     fun add(batch: SharedLibraryBatch): Boolean {
@@ -245,12 +261,13 @@ private fun SharedLibraryHeader.cleaned(ownerName: String) = SharedLibraryHeader
         }
     }
     itemCount = header.itemCount
+    wings = header.wings.filter { it != Wing.UNSPECIFIED && it !is Wing.UNRECOGNIZED }.distinct()
 }
 
-private fun SharedItem.cleaned(isOnCart: Boolean, allReads: List<SharedRead>) = SharedItem {
+private fun SharedItem.cleaned(edition: SharedEdition, isOnCart: Boolean, allReads: List<SharedRead>) = SharedItem {
     val item = this@cleaned
     id = item.id
-    edition = item.edition.cleaned()
+    record = SharedItem.Record.Edition(edition.cleaned())
     if (item.presence.hasStatus && !isOnCart) item.status.takeIf { it.isKnown() }?.let { status = it }
     if (item.presence.hasFormat && item.format != SharedBookFormat.UNSPECIFIED && item.format !is SharedBookFormat.UNRECOGNIZED) {
         format = item.format

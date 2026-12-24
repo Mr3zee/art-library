@@ -139,9 +139,9 @@ internal class SharedLibraryServiceImpl(
 
         fun friendshipWith(owner: AllowedRead) = ReadLimits.Friendship(owner.ownerId, caller.domain, userName)
 
-        /** A token works only for the same friendship, owner, and reader. */
-        fun visitTo(owner: AllowedRead) =
-            listOf("other instance", "${owner.ownerId}", caller.domain.toString(), userName, friendshipId.toHexString())
+        /** A token works only for the same friendship, owner, reader, and wing. */
+        fun visitTo(owner: AllowedRead, asked: AskedWing) =
+            listOf("other instance", "${owner.ownerId}", caller.domain.toString(), userName, friendshipId.toHexString(), "${asked.wing.number}")
     }
 
     /** The administrator can turn the owner off after the check of the friendship. */
@@ -158,8 +158,9 @@ internal class SharedLibraryServiceImpl(
         // The token has no effect before this check. So a caller without a friendship gets the same answer with each token.
         val allowed = reader.authorize()
         val friendship = reader.friendshipWith(allowed)
-        val visit = reader.visitTo(allowed)
-        val owner = OwnLibraries.Owner(allowed.ownerId, allowed.ownerName)
+        val asked = AskedWing(message.wing, message.features)
+        val visit = reader.visitTo(allowed, asked)
+        val owner = OwnLibraries.Owner(allowed.ownerId, allowed.ownerName, asked)
         val knownVersion = if (message.presence.hasKnownVersion) message.knownVersion.takeIf { it.size == VERSION_BYTES } else null
         val place = if (message.presence.hasPageToken) {
             limits.countPage(friendship)
@@ -190,6 +191,7 @@ internal class SharedLibraryServiceImpl(
                     emit(startMessage(SharedPageStart {
                         version = read.place.version
                         unchanged = true
+                        wing = asked.wing
                     }))
                     checkAgain(read.place)
                 }
@@ -199,7 +201,7 @@ internal class SharedLibraryServiceImpl(
                     checkAgain(read.next)
                     val token = if (read.page.hasNext) tokens.seal(read.next.toBytes(), visit) else null
                     // A reader can hold this page only for a short time. Nothing else would stop a reader that stops reading.
-                    withTimeoutOrNull(sendTimeLimit) { sendPage(read.page, token) } ?: throw FederationException(FederationError.ABORTED)
+                    withTimeoutOrNull(sendTimeLimit) { sendPage(read.page, token, asked) } ?: throw FederationException(FederationError.ABORTED)
                     // The page is only complete with the signature after this check.
                     checkAgain(read.next)
                 }
@@ -207,12 +209,13 @@ internal class SharedLibraryServiceImpl(
         }
     }
 
-    private suspend fun FlowCollector<ReadSharedLibraryResponse>.sendPage(page: LibraryPage, token: ByteString?) {
+    private suspend fun FlowCollector<ReadSharedLibraryResponse>.sendPage(page: LibraryPage, token: ByteString?, asked: AskedWing) {
         emit(startMessage(SharedPageStart {
             version = page.version
             page.header?.let { library = it }
             firstItem = page.firstItem
             token?.let { nextPageToken = it }
+            wing = asked.wing
         }))
         for (batch in page.batches()) emit(ReadSharedLibraryResponse { part = ReadSharedLibraryResponse.Part.Batch(batch) })
     }

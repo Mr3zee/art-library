@@ -28,7 +28,7 @@ data class BookEdition(
     val isbn10: String? = null,
     /** 13 digits without separators. */
     val isbn13: String? = null,
-    val cover: BookCover? = null,
+    val cover: RecordCover? = null,
     /** The user can change only an edition with the source [BookSource.MANUAL]. */
     val source: BookSource = BookSource.UNKNOWN,
     /** With [source], the same key as in [BookCandidate]. */
@@ -40,7 +40,7 @@ data class BookEdition(
  * change them. Without [smallUrl] or [mediumUrl] in the JSON, the image has only the size of [coverUrl].
  */
 @Serializable
-data class BookCover(
+data class RecordCover(
     /** The value for [ManualBookRequest.coverKey]. */
     val key: String,
     /** The address of the largest image. */
@@ -104,7 +104,7 @@ data class ManualBookRequest(
     val heightMm: Int? = null,
     val widthMm: Int? = null,
     val thicknessMm: Int? = null,
-    /** [BookCover.key] of an uploaded cover. */
+    /** [RecordCover.key] of an uploaded cover. */
     val coverKey: String? = null,
     /** An ISBN-10 or an ISBN-13, with or without separators. The edition has both forms without separators. */
     val isbn13: String? = null,

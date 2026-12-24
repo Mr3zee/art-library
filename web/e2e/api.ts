@@ -7,7 +7,7 @@ export interface Library {
   cart: string[]
   items: {
     id: string
-    editionId: string
+    recordId: string
     status?: { type: string; status?: string } | null
     reads: { id: string; date?: string | null; ratingQuarters?: number | null; review?: string | null }[]
     opinion?: { ratingQuarters?: number | null; review?: string | null } | null
@@ -79,13 +79,13 @@ export class Api {
   /** The titles on each shelf and on the cart. */
   async places(): Promise<Record<string, string[]>> {
     const { shelves, cart, items, editions } = await this.library()
-    const titleOf = (id: string) => editions.find((edition) => edition.id === items.find((item) => item.id === id)?.editionId)?.title ?? '?'
+    const titleOf = (id: string) => editions.find((edition) => edition.id === items.find((item) => item.id === id)?.recordId)?.title ?? '?'
     return Object.fromEntries([...shelves.map(({ name, itemIds }) => [name, itemIds.map(titleOf)] as const), ['cart', cart.map(titleOf)]])
   }
 
   async itemOf(title: string) {
     const { items, editions } = await this.library()
-    const item = items.find((each) => editions.find(({ id }) => id === each.editionId)?.title === title)
+    const item = items.find((each) => editions.find(({ id }) => id === each.recordId)?.title === title)
     if (!item) throw new Error(`The server has no book "${title}".`)
     return item
   }
@@ -97,7 +97,7 @@ export class Api {
     const shelfId = shelves.find(({ name }) => name === shelf)?.id
     if (shelf !== null && !shelfId) throw new Error(`The server has no shelf "${shelf}".`)
     const place = shelfId ? { type: 'SHELF', shelfId } : { type: 'CART' }
-    const { itemId } = await this.send<{ itemId: string }>('POST', 'library/items', { editionId: edition.id, target: { place, index: 10_000 } })
+    const { itemId } = await this.send<{ itemId: string }>('POST', 'library/items', { recordId: edition.id, target: { place, index: 10_000 } })
     return itemId
   }
 

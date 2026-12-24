@@ -13,7 +13,7 @@ test('a library with 2,000 books opens, and a change in it is saved', async ({ p
   const ids = shelves.map(({ id }) => id)
   const add = async (n: number) => {
     const { edition } = await api.send<{ edition: { id: string } }>('POST', 'books/manual', { title: titles(n), authors: [`Author ${String(n % 200)}`] })
-    await api.send('POST', 'library/items', { editionId: edition.id, target: { place: { type: 'SHELF', shelfId: ids[n % SHELVES] }, index: 0 } })
+    await api.send('POST', 'library/items', { recordId: edition.id, target: { place: { type: 'SHELF', shelfId: ids[n % SHELVES] }, index: 0 } })
   }
   // The server takes the changes of one library one after another, so more at the same time are no faster.
   while (numbers.length > 0) await Promise.all(numbers.splice(0, 8).map(add))

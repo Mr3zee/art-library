@@ -201,7 +201,7 @@ class CompressionTest {
                     items = List(100) {
                         SharedItem {
                             id = "i$it"
-                            edition = SharedEdition { title = "T" }
+                            record = SharedItem.Record.Edition(SharedEdition { title = "T" })
                         }
                     }
                 })

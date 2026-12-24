@@ -16,7 +16,9 @@ import io.github.mr3zee.artlibrary.domain.VisitLimits
  */
 internal class VisitBuilder(private val first: VisitPage) {
     private val statuses = first.room?.customStatuses.orEmpty().map { it.id }.toSet()
-    private val items = first.items.mapTo(mutableListOf()) { it.withKnownStatus() }
+
+    /** In the order of the visit. `null` is an item with a kind that the own instance doesn't know. It keeps its place until [part] removes it. */
+    private val items = first.places().orEmpty().toMutableList()
     private var hasMore = first.nextPage != null
     private var size = first.size()
 
@@ -25,25 +27,32 @@ internal class VisitBuilder(private val first: VisitPage) {
 
     var pages = 1
         private set
-    val itemCount: Int get() = items.size
-    val bookCount: Int = first.room?.itemCount ?: 0
+    private val placeCount: Int = first.room?.itemCount ?: 0
+
+    /** The items that the visitor can see: so far, and in all pages. An unknown item leaves the second number when its page arrives. */
+    val itemCount: Int get() = items.count { it != null }
+    val bookCount: Int get() = placeCount - items.count { it == null }
 
     /** The numbers in the room fit together. */
-    val isValid: Boolean = first.room == null || counts.all { it >= 0 } && counts.sumOf { it.toLong() } == bookCount.toLong()
+    val isValid: Boolean = first.places() != null &&
+        (first.room == null || counts.all { it >= 0 } && counts.sumOf { it.toLong() } == placeCount.toLong())
 
     /** All pages together have more than the first page allows. */
-    val isTooLarge: Boolean get() = size > VisitLimits.maxSize(bookCount)
+    val isTooLarge: Boolean get() = size > VisitLimits.maxSize(placeCount)
     val allowsNextPage: Boolean get() = VisitLimits.allowsNextPage(pages, size)
 
     /** Returns `false` for a page that doesn't follow the pages before. */
     fun add(page: VisitPage): Boolean {
         if (page.version != first.version || page.firstItem != items.size) return false
-        if (page.items.isEmpty() && page.continuedReads.isEmpty()) return false
+        val places = page.places() ?: return false
+        if (places.isEmpty() && page.continuedReads.isEmpty()) return false
         if (page.continuedReads.isNotEmpty()) {
-            val last = items.removeLastOrNull() ?: return false
-            items += last.copy(reads = last.reads + page.continuedReads)
+            if (items.isEmpty()) return false
+            // The reads of an unknown item have no item to go to.
+            val last = items.removeLast()
+            items += last?.copy(reads = last.reads + page.continuedReads)
         }
-        page.items.mapTo(items) { it.withKnownStatus() }
+        items += places
         hasMore = page.nextPage != null
         pages++
         size += page.size()
@@ -53,7 +62,7 @@ internal class VisitBuilder(private val first: VisitPage) {
     /** Returns `null` when the items don't fill the shelves and the wishlist. */
     fun build(): VisitResponse? {
         if (first.room == null) return VisitResponse(first.version)
-        if (!isValid || items.size != bookCount) return null
+        if (!isValid || items.size != placeCount) return null
         return VisitResponse(first.version, part()?.library)
     }
 
@@ -62,14 +71,14 @@ internal class VisitBuilder(private val first: VisitPage) {
         val room = first.room ?: return null
         // The next page can have more reads of the last item.
         val complete = if (hasMore) items.dropLast(1) else items
-        // An item with the ID of an earlier one is absent. The user interface needs different IDs.
+        // An unknown item is absent, and so is an item with the ID of an earlier one. The user interface needs different IDs.
         val seen = mutableSetOf<String>()
         val shown = mutableListOf<VisitedItem>()
         val lists = mutableListOf<List<String>>()
         var next = 0
         for (count in counts) {
             val end = next + count
-            val list = complete.subList(minOf(next, complete.size), minOf(end, complete.size)).filter { seen.add(it.id) }
+            val list = complete.subList(minOf(next, complete.size), minOf(end, complete.size)).filterNotNull().filter { seen.add(it.id) }
             shown += list
             lists += list.map { it.id }
             next = end
@@ -88,7 +97,17 @@ internal class VisitBuilder(private val first: VisitPage) {
         return VisitPart(library, growing)
     }
 
-    private fun VisitPage.size(): Long = items.sumOf { it.size() } + continuedReads.sumOf { it.size() }
+    /** The items of a page at their places. Returns `null` when [VisitPage.unknownItems] has a wrong place. */
+    private fun VisitPage.places(): List<VisitedItem?>? {
+        val unknown = unknownItems.toSet()
+        val count = items.size + unknownItems.size
+        if (unknown.size != unknownItems.size || unknown.any { it !in 0 until count }) return null
+        val known = items.iterator()
+        return List(count) { place -> if (place in unknown) null else known.next().withKnownStatus() }
+    }
+
+    private fun VisitPage.size(): Long =
+        items.sumOf { it.size() } + continuedReads.sumOf { it.size() } + unknownItems.size * VisitLimits.ITEM_SIZE
 
     private fun VisitedItem.size(): Long {
         val texts = edition.run {

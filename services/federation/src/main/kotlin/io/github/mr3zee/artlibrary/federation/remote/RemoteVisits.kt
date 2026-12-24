@@ -19,6 +19,7 @@ import io.github.mr3zee.artlibrary.federation.shareDomains
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.friends.v1.RoomClosedReason
 import io.github.mr3zee.artlibrary.friends.v1.invoke
@@ -113,8 +114,10 @@ internal class RemoteVisits(
                 friendshipId = ByteString(friend.friendshipId.toByteArray())
                 readerUserName = reader
                 if (place != null) pageToken = place.token else knownVersion?.let { this.knownVersion = it }
+                wing = Wing.BOOKS
+                features = ownFeatures()
             }
-            calls.readSharedLibrary(friend.destination, request) { readRemotePage(it, place, knownVersion, friend.owner.userName) }
+            calls.readSharedLibrary(friend.destination, request) { readRemotePage(it, request.wing, place, knownVersion, friend.owner.userName) }
         }
         return when (answer) {
             is Answer.Valid -> if (answer.value == RemotePage.TooLarge) Visit.Closed(RoomClosedReason.TOO_LARGE) else Visit.Open(answer.friend, answer.value)

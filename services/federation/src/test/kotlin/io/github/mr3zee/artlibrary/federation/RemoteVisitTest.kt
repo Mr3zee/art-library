@@ -4,6 +4,7 @@ import io.github.mr3zee.artlibrary.common.federation.FederationError
 import io.github.mr3zee.artlibrary.common.federation.FederationException
 import io.github.mr3zee.artlibrary.common.federation.InstanceKey
 import io.github.mr3zee.artlibrary.domain.VisitLimits
+import io.github.mr3zee.artlibrary.federation.grpc.edition
 import io.github.mr3zee.artlibrary.federation.remote.CallFailure
 import io.github.mr3zee.artlibrary.federation.v1.EndFriendshipRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverRequest
@@ -11,6 +12,9 @@ import io.github.mr3zee.artlibrary.federation.v1.ReadSharedCoverResponse
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryRequest
 import io.github.mr3zee.artlibrary.federation.v1.ReadSharedLibraryResponse
 import io.github.mr3zee.artlibrary.federation.v1.SharedCoverSize
+import io.github.mr3zee.artlibrary.federation.v1.SharedItem
+import io.github.mr3zee.artlibrary.federation.v1.SharedLibraryBatch
+import io.github.mr3zee.artlibrary.federation.v1.Wing
 import io.github.mr3zee.artlibrary.federation.v1.invoke
 import io.github.mr3zee.artlibrary.federation.v1.presence
 import io.github.mr3zee.artlibrary.friends.v1.FederationMode
@@ -241,6 +245,36 @@ class RemoteVisitTest {
         assertEquals(2, reads() - before)
     }
 
+    /** Ann's instance is older than Kim's. The visitor gets the other items, and only the place of the unknown one. */
+    @Test
+    fun anItemOfAnUnknownKindIsAbsentFromTheVisit() = test {
+        val books = List(3) { FakeBook(reviews = listOf("Text $it")) }
+        owner.setBooks { books }
+        network.changeLibrary = { messages -> messages.map { it.withoutKindOf(books[1]) } }
+        val page = visit().pages.single()
+        assertEquals(listOf(books[0].id, books[2].id), page.items.map { it.id })
+        assertEquals(listOf(1), page.unknownItems)
+        assertFalse(books[1].id in page.toString() || "Text 1" in page.toString())
+        assertEquals(3, page.library.itemCount)
+    }
+
+    /** An unknown field for the record looks like no record. `RemoteRoomTest` has the bytes of a later release. */
+    private fun ReadSharedLibraryResponse.withoutKindOf(book: FakeBook): ReadSharedLibraryResponse {
+        val batch = (part as? ReadSharedLibraryResponse.Part.Batch)?.value ?: return this
+        return ReadSharedLibraryResponse {
+            part = ReadSharedLibraryResponse.Part.Batch(SharedLibraryBatch {
+                items = batch.items.map { if (it.id == book.id) SharedItem { id = it.id; reads = it.reads } else it }
+            })
+        }
+    }
+
+    @Test
+    fun asksForTheBooksWithTheOwnFeatures() = test {
+        visit()
+        val request = network.calls.last { it.request is ReadSharedLibraryRequest }.request as ReadSharedLibraryRequest
+        assertEquals(Wing.BOOKS to listOf("friend-invites"), request.wing to request.features)
+    }
+
     /** Each page is an own call with all checks, on both sides. */
     @Test
     fun checksTheFriendshipForEachPage() = test {
@@ -430,7 +464,7 @@ class RemoteVisitTest {
         assertEquals("Kim B.", room.header().ownerDisplayName)
         assertEquals("Kim B.", ann.view().friends.single().displayName)
         assertEquals("Line 1\nLine 2", room.items().single().reads.single().review)
-        assertEquals("Title <b>x</b>", room.items().single().edition.title)
+        assertEquals("Title <b>x</b>", room.items().single().edition?.title)
     }
 
     /** All rows of the service. The documents of other instances have their own times, and a visit doesn't change them. */

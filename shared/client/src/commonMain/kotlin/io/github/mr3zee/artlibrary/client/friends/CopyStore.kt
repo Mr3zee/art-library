@@ -132,7 +132,7 @@ class CopyStore(
         val edition = unplaced[item.id]
         val result = try {
             if (edition == null) copier.copy(friendId, item, own, target)
-            else if (own.items.any { it.editionId == edition.id }) CopyResult.AlreadyInLibrary
+            else if (own.items.any { it.recordId == edition.id }) CopyResult.AlreadyInLibrary
             else if (own.isInCrate(edition)) CopyResult.InCrate
             else copier.place(edition, target)
         } catch (e: GatewayException) {
@@ -148,7 +148,7 @@ class CopyStore(
             CopyResult.SourceNotAvailable -> outcome(CopyKind.SOURCE_NOT_AVAILABLE)
             is CopyResult.NotPlaced -> {
                 // The server can have saved the book, and only the answer is lost.
-                val saved = library.state.value.current?.items?.find { it.editionId == result.edition.id }
+                val saved = library.state.value.current?.items?.find { it.recordId == result.edition.id }
                 if (saved != null) return outcome(CopyKind.ADDED, saved.id)
                 if (visit.visit.value.host?.friendId == friendId) unplaced[item.id] = result.edition
                 outcome(CopyKind.NOT_PLACED, problem = result.error.toProblem())
@@ -188,12 +188,12 @@ class CopyStore(
 
 /** Sends a new book through the store, so that the store has it with the correct revision. */
 private class StoredLibraryApi(private val api: LibraryApi, private val store: LibraryStore) : LibraryApi by api {
-    override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse {
+    override suspend fun addItem(recordId: String, target: ItemTarget): AddItemResponse {
         var response: AddItemResponse? = null
         var failure: GatewayException? = null
         val result = store.change(preview = { it }) {
             try {
-                addItem(editionId, target).also { response = it }.change
+                addItem(recordId, target).also { response = it }.change
             } catch (e: GatewayException) {
                 failure = e
                 throw e

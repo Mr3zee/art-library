@@ -89,8 +89,8 @@ data class CustomStatus(
 @Serializable
 data class LibraryItem(
     val id: String,
-    /** The ID of an edition in [Library.editions]. */
-    val editionId: String,
+    /** What the item is about. For a book, the ID of an edition in [Library.editions]. */
+    val recordId: String,
     val place: ItemPlace,
     /** `null` for each item on the cart, and for an item in the crate that was on the cart. */
     val status: StatusRef? = null,
@@ -99,7 +99,7 @@ data class LibraryItem(
      * Newest date first, and the reads without a date after all others. For equal dates and for reads without a date, the read
      * that was added last is first.
      */
-    val reads: List<BookRead> = emptyList(),
+    val reads: List<Experience> = emptyList(),
     val addedAt: Instant,
     /** No friend sees the item. */
     val hidden: Boolean = false,
@@ -111,7 +111,7 @@ data class LibraryItem(
     val crossedOut: List<CrossedOutLine> = emptyList(),
 ) {
     /** The first read. The function `shelfRating` in `shared/domain` tells which rating the shelf shows. */
-    val latestRead: BookRead? get() = reads.firstOrNull()
+    val latestRead: Experience? get() = reads.firstOrNull()
 }
 
 /**
@@ -122,8 +122,9 @@ data class LibraryItem(
 @Serializable
 data class Opinion(val ratingQuarters: Int? = null, val review: String? = null)
 
+/** One complete time through a work. For a book, it is a read. */
 @Serializable
-data class BookRead(
+data class Experience(
     val id: String,
     /** `2015`, `2015-03`, or `2015-03-14`. `null`: the user doesn't know the date. */
     val date: String? = null,

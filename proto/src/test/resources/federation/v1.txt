@@ -35,6 +35,7 @@ message ReadSharedLibraryRequest
   3 optional bytes known_version
   4 repeated string features
   5 optional bytes page_token
+  6 Wing wing
 message ReadSharedLibraryResponse
   1 oneof part SharedPageStart start
   2 oneof part SharedLibraryBatch batch
@@ -44,12 +45,14 @@ message SharedPageStart
   3 optional SharedLibraryHeader library
   4 int32 first_item
   5 optional bytes next_page_token
+  6 Wing wing
 message SharedLibraryHeader
   1 string owner_display_name
   2 repeated SharedShelf shelves
   3 optional SharedCart cart
   4 repeated SharedCustomStatus custom_statuses
   5 int32 item_count
+  6 repeated Wing wings
 message SharedShelf
   1 string id
   2 string name
@@ -68,11 +71,17 @@ message SharedItemReads
   2 repeated SharedRead reads
 message SharedItem
   1 string id
-  2 SharedEdition edition
+  2 oneof record SharedEdition edition
   3 optional SharedStatus status
   4 optional SharedBookFormat format
   5 repeated SharedRead reads
   6 optional SharedOpinion opinion
+  7 reserved
+  8 reserved
+  9 reserved
+  reserved film
+  reserved series
+  reserved game
 message SharedOpinion
   1 optional int32 rating_quarters
   2 optional string review
@@ -117,6 +126,11 @@ message SharedCoverHeader
   2 int32 width
   3 int32 height
   4 bool fallback
+enum Wing
+  0 WING_UNSPECIFIED
+  1 WING_BOOKS
+  2 WING_VIDEO
+  3 WING_GAMES
 enum SharedBuiltInStatus
   0 SHARED_BUILT_IN_STATUS_UNSPECIFIED
   1 SHARED_BUILT_IN_STATUS_UNREAD

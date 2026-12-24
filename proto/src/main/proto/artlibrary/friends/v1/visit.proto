@@ -79,7 +79,7 @@ message ReadFriendLibraryResponse {
   }
 }
 
-// The fields have the rules of `SharedPageStart`. A page has at most 500 items and about 1 MiB.
+// The books of the friend. The fields have the rules of `SharedPageStart`. A page has at most 500 items and about 1 MiB.
 message FriendLibraryPage {
   bytes version = 1;
   bool unchanged = 2;
@@ -90,6 +90,10 @@ message FriendLibraryPage {
   repeated artlibrary.federation.v1.SharedRead continued_reads = 5;
   // An item has all its reads that are in this page.
   repeated artlibrary.federation.v1.SharedItem items = 6;
+  // The places in this page, from 0 and in order, of the items with a kind that this instance doesn't know. They aren't in
+  // `items`, but `first_item` and the numbers in `library` count them. So the place of an item in the page follows from both
+  // lists. More reads of such an item are still in `continued_reads`. The client removes the place, and it tells the visitor no number.
+  repeated int32 unknown_items = 8;
   // Only for this visitor and this friend. At most 512 bytes.
   optional bytes next_page_token = 7;
 }

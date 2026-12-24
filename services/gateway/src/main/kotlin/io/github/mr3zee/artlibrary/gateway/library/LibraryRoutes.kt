@@ -142,7 +142,7 @@ private fun Route.itemRoutes(library: LibraryService, catalog: CatalogService) {
         val request = call.receiveJson<AddItemRequest>()
         val validTarget = request.target.toProto()
         // The library can't check the edition.
-        val edition = catalog.editions(listOf(request.editionId)).singleOrNull() ?: throw ApiException(
+        val edition = catalog.editions(listOf(request.recordId)).singleOrNull() ?: throw ApiException(
             HttpStatusCode.NotFound,
             ApiErrorCode.EDITION_NOT_FOUND,
             defaultMessage(ApiErrorCode.EDITION_NOT_FOUND),
