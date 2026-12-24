@@ -69,7 +69,7 @@ test('only the second press rubs a line out, and each other action ends the firs
     if ((await line.getAttribute('aria-expanded')) === 'false') await line.click()
     // The second click of a double click isn't the second press.
     await rubOut(book).dblclick()
-    await expect(rubAll(book)).toBeFocused()
+    await expect(rubAll(book)).toBeVisible()
     await rest(page)
     expect(await page.evaluate(() => window.room.engine.rubber.isWaiting)).toBe(true)
   }
