@@ -1,4 +1,4 @@
-import { failNextChange, failNextLookup, type BookView, type RatingView } from 'art-library-client'
+import { changeCrateElsewhere, failNextChange, failNextLookup, type BookView, type RatingView } from 'art-library-client'
 import { Box3, InstancedMesh, Light, Mesh, Raycaster, Scene, Vector3, type Object3D } from 'three'
 import { tokens } from '../design/design.ts'
 import { gateway } from '../gateway.ts'
@@ -384,6 +384,11 @@ function createProbe(engine: Engine) {
     /** The next change of the library fails as if the server had a problem. */
     failNextChange() {
       failNextChange(gateway)
+    },
+    /** The user changes the crate on another device, and then looks at this page again. See `changeCrateElsewhere`. */
+    async changeElsewhere(event: 'PUT' | 'TAKE_BACK' | 'EMPTY' | 'DELETE_SHELF', itemId: string | null = null, isSeen = true) {
+      await changeCrateElsewhere(gateway, event, itemId)
+      if (isSeen) document.dispatchEvent(new Event('visibilitychange'))
     },
     /** The next lookup or search fails as if the book sources didn't answer. */
     failNextLookup() {

@@ -30,6 +30,7 @@ import { CoverPicture } from './coverPicture.ts'
 import type { CoverShelf } from './CoverShelf.ts'
 import { isGilded } from './paintSpine.ts'
 import { smooth, type Pose } from './pose.ts'
+import { signSheet } from './noteShape.ts'
 import { FoldedNote } from './FoldedNote.ts'
 import { BEFORE_CRATE_MM, FRONT_MM } from './shuffle.ts'
 import { createSheet } from './sheetGeometry.ts'
@@ -40,6 +41,8 @@ import { foldOf, pagesOf, READING_Y, readingScale, type Sheet } from './spread.t
 const READING_Z = 250
 /** The part of the way until the book is out of its row. */
 const OUT_WAY = 0.4
+/** The part of the way until a book from the crate is over its edge. */
+const UP_WAY = 0.24
 /** The angle of the open cover. A real one doesn't become fully flat. */
 const OPEN_ANGLE = Math.PI * 0.994
 /** The way has two parts: out of the shelf, and to the reader. A book in a hand doesn't bounce. */
@@ -98,6 +101,8 @@ export class PulledBook {
   private isCovered = false
   private start: Pose | null = null
   private book: BookView | null = null
+  /** The book is from the crate and goes back there. */
+  private isCrated = false
   private isOpen = false
   private isCoverMoving = false
   private isLanding = false
@@ -174,6 +179,7 @@ export class PulledBook {
     this.isWaitingForNote = false
     if (this.book?.itemId !== book.itemId) {
       if (this.book) this.end()
+      this.isCrated = this.field.crated(book.itemId) !== undefined
       this.build(book)
       const weight = weightOf(book)
       this.start = { ...(this.field.poseOf(book.itemId) ?? { x: 0, y: 0, z: 0, tip: 0, lean: 0, yaw: 0, size: 1 }) }
@@ -391,7 +397,10 @@ export class PulledBook {
     const own = drawnWidth(book)
     const nearer = distance / (distance - READING_Z)
     // Straight out of the row first, and then to the reader.
-    const out = smooth(0, OUT_WAY, this.way.value)
+    const out = smooth(this.isCrated ? UP_WAY : 0, OUT_WAY, this.way.value)
+    // A book of the crate comes up between the other ones first, along its own side.
+    const up = this.isCrated ? smooth(0, UP_WAY, this.way.value) * Math.max(0, this.field.crateTop - pose.y) : 0
+    const from = { x: pose.x - up * Math.tan(pose.lean), y: pose.y + up }
     const turn = smooth(OUT_WAY, 1, this.way.value)
     const opened = smooth(0, 1, this.opened)
     const scale = readingScale(book, width, height) / nearer
@@ -407,13 +416,13 @@ export class PulledBook {
     // A very wide book is narrower on its board, like the drawn one there. It gets its real width while it turns.
     const deep = size * mix(own / book.widthMm, 1, smooth(0, 0.5, turn))
     // A book of the cart passes the crate at once.
-    const near = this.field.placeOf(book.itemId)?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
+    const near = this.isCrated || this.field.placeOf(book.itemId)?.area === 'cart' ? BEFORE_CRATE_MM : FRONT_MM
     // The book grows while it turns, and its back must not go into the shelf again.
     const clear = mix(near, BEFORE_CRATE_MM, Math.min(1, turn * 8)) + deep * book.widthMm * Math.cos((Math.PI / 2) * turn)
     const front = pose.z + out * (near + own - pose.z)
     position.set(
-      mix(pose.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
-      mix(pose.y, middle - (book.heightMm * scale) / 2, turn),
+      mix(from.x, x - fold * scale - (pages.width * scale * (1 - opened)) / 2, turn),
+      mix(from.y, middle - (book.heightMm * scale) / 2, turn),
       Math.max(mix(front, READING_Z - (book.thicknessMm - board) * thick, turn), turn > 0 ? front + (clear - front) * Math.min(1, turn * 8) : 0),
     )
     rotation.set((this.start?.tip ?? 0) * (1 - out), (-Math.PI / 2) * turn, pose.lean * (1 - turn))
@@ -434,7 +443,7 @@ export class PulledBook {
     }
     this.group.updateMatrixWorld()
     // On its way back, the book keeps its gap free, so no book beside it swings into the gap again.
-    const isInRow = (turn === 0 && position.z - own < 0) || (!this.isOpen && this.way.value < OUT_WAY + 0.1)
+    const isInRow = !this.isCrated && ((turn === 0 && position.z - own < 0) || (!this.isOpen && this.way.value < OUT_WAY + 0.1))
     this.field.setPulled({
       inRow: isInRow ? { x: pose.x, lean: pose.lean, wantedX: pose.x, wantedLean: pose.lean, thickness: book.thicknessMm, height: book.heightMm + own * Math.max(0, Math.sin(rotation.x)), isFixed: true } : null,
       y: pose.y,
@@ -530,6 +539,10 @@ export class PulledBook {
     this.card.clear()
     this.card.add(this.shadeOn(pages.card, -0.24), this.onCover(createSheet(pages.card, 'none'), pages.card, -0.4, materials.card))
     this.front.add(this.card, this.shadeOn(pages.pocket, -0.5), this.onCover(createSheet(pages.pocket, 'none'), pages.pocket, -0.65))
+    if (this.isCrated) {
+      const sign = signSheet(pages)
+      this.front.add(this.shadeOn(sign, -0.45), this.onCover(createSheet(sign, 'none'), sign, -0.56, materials.pastedown))
+    }
     // The place of the pages, seen from the open cover.
     const toCover = new Matrix4().makeRotationY(-OPEN_ANGLE).setPosition(top, 0, -fold).invert()
     this.note.build(pages, height, toCover, top, fold)

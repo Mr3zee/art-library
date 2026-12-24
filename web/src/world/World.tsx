@@ -21,6 +21,7 @@ import { isDeskItem } from './objects/DeskObject.ts'
 import { hangDuster, putDuster } from './objects/DusterObject.ts'
 import { describeItems, updateBodies } from './objects/index.ts'
 import type { LabelActions, RoomState } from './objects/RoomObject.ts'
+import { ReadOnlyPage } from './ReadOnlyPage.tsx'
 import { Page, type PageHandle } from './Page.tsx'
 import { CatalogCard } from './papers/CatalogCard.tsx'
 import { placeCard } from './papers/catalogRect.ts'
@@ -44,6 +45,7 @@ import { useFocus } from './useFocus.ts'
 import { useKeys } from './useKeys.ts'
 import { useLabels } from './useLabels.ts'
 import { useNotices } from './useNotices.ts'
+import { useCratedBook } from './useCratedBook.ts'
 import { useOpenBook } from './useOpenBook.ts'
 import { usePointer } from './usePointer.ts'
 import { useSameLibrary } from './useSameLibrary.ts'
@@ -87,8 +89,10 @@ export default function World() {
   const world = useRef<HTMLElement>(null)
   const focus = useFocus(engine, view, world)
   const openBook = useOpenBook(engine)
+  const cratedBook = useCratedBook(engine)
   const shownView = openBook.shown
-  const shown = shownView?.book ?? null
+  /** The book in front of the reader, from a shelf or from the crate. */
+  const shown = shownView?.book ?? cratedBook.shown
   const catalog = useCatalog({ engine, view, catalog: catalogView, model: catalogModel, undo, undoModel }, focus)
   /** The labels that the user types on, also on their way back. */
   const [labelCount, setLabelCount] = useState(0)
@@ -119,6 +123,7 @@ export default function World() {
     if (page.current?.dismiss(isKey)) return
     page.current?.paint()
     openBook.close()
+    cratedBook.close()
   }
 
   // The empty room is there before the fonts and the library.
@@ -152,7 +157,8 @@ export default function World() {
     engine?.look(desk.view)
   }, [engine, desk.view])
   useSession({ card, cardModel, failure: view.failure ?? null, announce, onSignedIn: focus.focusRoom })
-  const { isClosing, setIsReading } = openBook
+  const { setIsReading } = openBook
+  const isClosing = shownView ? openBook.isClosing : cratedBook.isClosing
   /** The element that had the focus when the book started to return. */
   const focusAtClose = useRef<Element | null>(null)
   useLayoutEffect(() => {
@@ -162,6 +168,11 @@ export default function World() {
     onLabelClosed: focus.giveBack,
     onReturned: (itemId: string) => {
       openBook.forget()
+      cratedBook.forget()
+      if (cratedBook.shown) {
+        focus.giveBack(`crate-book ${itemId}`)
+        return
+      }
       // The mirror is active again after the next render. The user can already be in a label or on the slip then.
       focus.giveBackToBook(itemId, focusAtClose.current)
     },
@@ -212,7 +223,10 @@ export default function World() {
       model.pickUp(itemId)
       focus.focusRoom()
     },
-    read: () => undefined,
+    read: (itemId) => {
+      catalog.close()
+      cratedBook.open(itemId)
+    },
   })
   const isCrated = (itemId: string) => crateView.books.some(({ book }) => book.itemId === itemId)
   const catalogLabelActions: LabelActions = {
@@ -243,12 +257,26 @@ export default function World() {
     if (engine) updateBodies(engine.objects, state)
   })
 
+  /** The hand gives a book back to the place where it took it. */
+  const putBack = () => {
+    const { heldItemId: itemId } = view
+    model.putBack()
+    if (itemId && isCrated(itemId)) {
+      announce(`${crateView.books.find(({ book }) => book.itemId === itemId)?.book.title ?? ''} is back in the crate.`)
+      focus.giveBack(`crate-book ${itemId}`)
+    }
+  }
+  const drop = () => {
+    // The pointer can have carried the book to a place after the last render. The cart says why it refuses a book.
+    const { hasTarget, isRefused } = model.getSnapshot()
+    if (hasTarget || isRefused) model.drop()
+    else putBack()
+  }
   /** The book goes from the hand into the crate. It stays there until the reader takes it out or lets it fall. */
   const giveAway = (itemId: string) => {
     const next = findNeighbor(view, itemId, 'right') ?? findNeighbor(view, itemId, 'left')
     if (isCrated(itemId)) {
-      model.putBack()
-      focus.giveBack(`crate-book ${itemId}`)
+      putBack()
       return
     }
     const title = findBook(view, itemId)?.placed.book.title ?? engine?.field.bookOf(itemId)?.title ?? ''
@@ -301,10 +329,10 @@ export default function World() {
     carryAway: () => {
       model.carryAway()
     },
-    drop: () => { model.drop() },
+    drop,
     fits: (itemId) => isCrated(itemId) || crateModel.fits(itemId),
     give: giveAway,
-    putBack: () => { model.putBack() },
+    putBack,
     putDuster: (point) => {
       putDuster(state, point)
     },
@@ -329,7 +357,7 @@ export default function World() {
     else if (shown) closeBook(true)
     else if (isHeld) {
       pointer?.cancel()
-      model.putBack()
+      putBack()
     } else if (isDusterInHand) hangDuster({ model, focusItem: focus.focusItem })
     else if (closeCrate()) return true
     else if (catalog.isCardOut) catalog.back(true)
@@ -341,8 +369,8 @@ export default function World() {
     ArrowRight: () => { model.carryRight() },
     ArrowUp: () => { model.carryUp() },
     ArrowDown: () => { model.carryDown() },
-    Enter: () => { model.drop() },
-    ' ': () => { model.drop() },
+    Enter: drop,
+    ' ': drop,
     Delete: () => { if (view.heldItemId) giveAway(view.heldItemId) },
     Backspace: () => { if (view.heldItemId) giveAway(view.heldItemId) },
     // The focus and the boards stay until the book has a place.
@@ -450,6 +478,25 @@ export default function World() {
           }}
         />
       )}
+      {cratedBook.shown && !shownView && (
+        <ReadOnlyPage
+          key={cratedBook.shown.itemId}
+          ref={page}
+          engine={engine}
+          book={cratedBook.shown}
+          privateNotes={crateView.books.find(({ book }) => book.itemId === cratedBook.shown?.itemId)?.privateNotes ?? null}
+          sign="Give away"
+          label={`${cratedBook.shown.title}, in the crate “Give away”`}
+          isClosing={isClosing}
+          spread={spread}
+          pixelRatio={settledRatio}
+          isReading={openBook.isReading}
+          onClose={() => {
+            page.current?.paint()
+            cratedBook.close()
+          }}
+        />
+      )}
       <LabelEditor
         engine={hasScene ? engine : null}
         shelves={shelves}
@@ -468,6 +515,12 @@ export default function World() {
         place={placeCard(framing, room, catalog.drawer, listTarget)}
         onShowBook={(itemId) => {
           catalog.close()
+          if (isCrated(itemId)) {
+            engine?.revealCrate()
+            crate.raise(itemId)
+            focus.giveBack(`crate-book ${itemId}`)
+            return
+          }
           engine?.reveal(itemId)
           focus.focusBook(itemId)
         }}

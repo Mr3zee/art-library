@@ -1,0 +1,236 @@
+import type { BookView, OpenBookView } from 'art-library-client'
+import { useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type CSSProperties, type Ref } from 'react'
+import { paintInk, RULE_SHARE } from './books/inkPainter.ts'
+import { NOTE_CORNER_MM, noteSheets, signSheet } from './books/noteShape.ts'
+import { pagesOf, type Sheet, type Spread } from './books/spread.ts'
+import { dateText, formatName, statusName, surnames } from './books/text.ts'
+import type { Engine } from './Engine.ts'
+import { NotFinished, Numbers } from './papers/EntryForm.tsx'
+import { PrivateNote, type NoteHandle, type NoteState } from './papers/PrivateNote.tsx'
+import { moreWords, useWholeLines } from './papers/useWholeLines.ts'
+import { useNight } from './useNight.ts'
+import type { PageHandle } from './Page.tsx'
+import './page.css'
+
+interface ReadOnlyPageProps {
+  ref: Ref<PageHandle>
+  /** `null` without the 3D scene. */
+  engine: Engine | null
+  book: BookView
+  privateNotes: string | null
+  /** The words on the slip in the pocket, for example the name of the crate. */
+  sign: string
+  /** The name for a screen reader. It says where the book is. */
+  label: string
+  /** The place of the pages on the screen, or `null` when there is no 3D scene. */
+  spread: Spread | null
+  pixelRatio: number
+  isReading: boolean
+  isClosing: boolean
+  onClose: () => void
+}
+
+/** CSS pixels for one millimeter without the 3D scene. */
+const PLAIN_SCALE = 2
+const mm = (value: number) => `calc(var(--mm) * ${value.toFixed(3)})`
+
+/**
+ * An open book that nobody can change: the same pages as `Page`, without a field, a stamp, or a ribbon to pull. It gets no view model that
+ * changes a book, so no later change of `Page` can bring a control in here.
+ */
+export function ReadOnlyPage({ ref, engine, book, privateNotes, sign, label, spread, pixelRatio, isReading, isClosing, onClose }: ReadOnlyPageProps) {
+  const root = useRef<HTMLDivElement>(null)
+  const ink = useRef<HTMLDivElement>(null)
+  const card = useRef<HTMLDivElement>(null)
+  const list = useRef<HTMLOListElement>(null)
+  const note = useRef<NoteHandle>(null)
+  const isNight = useNight(engine)
+  const long = useWholeLines(list, book)
+  const isLong = long.isAbove || long.isBelow
+  const hasScene = spread !== null
+  const { scale = 0, x: left = 0, y: top = 0 } = spread ?? {}
+  const [isNoteOut, setIsNoteOut] = useState(false)
+  const [noteState, setNoteState] = useState<NoteState>('in')
+  const notesDraft: OpenBookView['notesDraft'] = isNoteOut && !isClosing ? { text: privateNotes ?? '', isSaving: false, problem: null, remaining: null } : null
+  /** The note moves over the pages, so the 3D scene must have their text. */
+  const isCovered = hasScene && noteState === 'moving'
+
+  const paint = () => {
+    if (!ink.current || !engine) return
+    const canvas = document.createElement('canvas')
+    engine.pulled.setInk(canvas, paintInk(ink.current, canvas, pixelRatio))
+  }
+  const latestPaint = useRef(paint)
+  useLayoutEffect(() => {
+    latestPaint.current = paint
+  })
+  useImperativeHandle(ref, () => ({
+    dismiss: () => {
+      if (!isNoteOut) return false
+      setIsNoteOut(false)
+      return true
+    },
+    paint: () => {
+      paint()
+      note.current?.paint()
+    },
+  }))
+  useLayoutEffect(() => {
+    const { current } = ink
+    if (!current || !hasScene) return
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const repaint = () => {
+      clearTimeout(timer)
+      timer = setTimeout(() => { latestPaint.current() }, REPAINT_MS)
+    }
+    // The first picture must be there before the first frame.
+    latestPaint.current()
+    current.addEventListener('scroll', repaint, true)
+    return () => {
+      clearTimeout(timer)
+      current.removeEventListener('scroll', repaint, true)
+    }
+  }, [book, hasScene, scale, left, top, pixelRatio, isNight, isLong, noteState])
+  useLayoutEffect(() => {
+    engine?.pulled.setLayer(root.current)
+    return () => {
+      engine?.pulled.setLayer(null)
+    }
+  }, [engine])
+  // The engine changes from the elements to their picture in one frame, so the picture must be ready.
+  useLayoutEffect(() => {
+    if (isCovered) latestPaint.current()
+    engine?.pulled.setCovered(isCovered)
+  }, [engine, isCovered])
+  useEffect(() => {
+    card.current?.focus({ preventScroll: true })
+    // The focus stays in the book.
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== 'Tab') return
+      const stops = [...(root.current?.querySelectorAll<HTMLElement>('[tabindex="0"], button:enabled') ?? [])].filter((stop) => !stop.closest('[inert]') && getComputedStyle(stop).visibility !== 'hidden')
+      const current = stops.findIndex((stop) => stop === document.activeElement)
+      stops.at((current < 0 ? 0 : current + (event.shiftKey ? -1 : 1)) % stops.length)?.focus({ preventScroll: true })
+      event.preventDefault()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => {
+      window.removeEventListener('keydown', onKeyDown)
+    }
+  }, [])
+
+  const pages = pagesOf(book)
+  const at = (sheet: Sheet): CSSProperties => ({ left: mm(sheet.left + pages.width), top: mm(sheet.top), width: mm(sheet.width), height: mm(sheet.height) })
+  const place: CSSProperties = spread ? { left: left - pages.width * scale, top, width: mm(pages.width * 2), height: mm(pages.height) } : {}
+  const { reads, opinion } = book
+  const { open } = noteSheets(pages)
+  return (
+    <div
+      ref={root}
+      className="page"
+      role="dialog"
+      aria-label={label}
+      data-scale
+      data-ready={isReading || !hasScene}
+      data-night={isNight}
+      data-plain={!hasScene}
+      style={{ ...place, '--mm': `${String(spread?.scale ?? PLAIN_SCALE)}px`, '--rule-share': RULE_SHARE } as CSSProperties}
+    >
+      <div className="page-text">
+        <div ref={ink} className="page-ink" inert={isClosing}>
+          <div className="page-card" ref={card} tabIndex={0} role="group" aria-label="Library card" style={at({ ...pages.card, height: pages.pocket.top - pages.card.top })}>
+            <header>
+              <span dir="auto">{surnames(book.authors) || 'Unknown author'}</span>
+              <strong dir="auto">{book.title}</strong>
+            </header>
+            <div className="page-columns" aria-hidden>
+              <span>Date read</span>
+              <span>Rating</span>
+            </div>
+            <div className="page-lines">
+              <ol ref={list} data-rules data-clip aria-label="Reads">
+                {reads.map(({ id, date, rating, review }) => (
+                  <li key={id}>
+                    <div className="page-line">
+                      {date ? <span className="page-date">{dateText(date, 'short')}</span> : <span className="page-undated">No date</span>}
+                      {rating && <Numbers rating={rating} />}
+                      {review && <p dir="auto">{review}</p>}
+                    </div>
+                  </li>
+                ))}
+                {opinion && (
+                  <li>
+                    <div className="page-line">
+                      <NotFinished />
+                      {opinion.rating && <Numbers rating={opinion.rating} />}
+                      {opinion.review && <p dir="auto">{opinion.review}</p>}
+                    </div>
+                  </li>
+                )}
+                {reads.length === 0 && !opinion && <li className="visually-hidden">No reads on this card</li>}
+              </ol>
+            </div>
+            <div className="page-foot">
+              {isLong && (
+                <button type="button" className="page-foot-words" onClick={long.goOn}>
+                  {moreWords(long)}
+                </button>
+              )}
+            </div>
+          </div>
+          <div className="page-pocket" aria-hidden style={at(pages.pocket)}>
+            <span>Art Library</span>
+          </div>
+          <p className="page-sign" style={at({ ...signSheet(pages), height: NOTE_CORNER_MM })}>{sign}</p>
+          <div
+            className="page-title"
+            inert={noteState !== 'in'}
+            style={{ ...at({ left: 0, top: 0, width: pages.width, height: pages.height }), ...(hasScene && noteState !== 'in' ? { clipPath: around(open) } : {}) }}
+          >
+            <header>
+              <p className="page-authors" dir="auto">{book.authors.join(', ')}</p>
+              <h2 dir="auto" data-long={book.title.length > 40} data-clip>{book.title}</h2>
+              {book.subtitle && <p dir="auto">{book.subtitle}</p>}
+            </header>
+            <footer>
+              {book.format && <p>{formatName(book.format)}</p>}
+              {book.ribbon && <p className="page-status">{statusName(book.ribbon)}</p>}
+              {book.publisher && <p dir="auto">{book.publisher}</p>}
+              <p>{[book.publishDate && dateText(book.publishDate), book.pageCount && `${String(book.pageCount)} pages`].filter(Boolean).join(' · ')}</p>
+              {book.isPlaceholder && <p>The catalog has no data about this book.</p>}
+            </footer>
+          </div>
+        </div>
+      </div>
+      <PrivateNote
+        ref={note}
+        engine={hasScene ? engine : null}
+        view={{ notesDraft, privateNotes }}
+        model={null}
+        onOpen={() => { setIsNoteOut(true) }}
+        onFold={() => { setIsNoteOut(false) }}
+        pages={pages}
+        at={at}
+        pixelRatio={pixelRatio}
+        canOpen={(isReading || !hasScene) && !isClosing}
+        isClosing={isClosing}
+        isStampBusy={false}
+        isInert={isClosing}
+        isCovered={isCovered}
+        onState={setNoteState}
+      />
+      {/* A press beside the book does the same, so only the keyboard and a screen reader need the button (P-081). */}
+      <button type="button" className="page-back" inert={isClosing} onClick={onClose}>
+        Put back
+      </button>
+    </div>
+  )
+}
+
+/** The page without the part under the private note, because the text is over the 3D scene. */
+function around({ left, top, width, height }: Sheet): string {
+  const [x1, y1, x2, y2] = [left, top, left + width, top + height].map(mm)
+  return `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${[[x1, y1], [x1, y2], [x2, y2], [x2, y1], [x1, y1]].map((each) => each.join(' ')).join(', ')}, 0 0)`
+}
+
+/** The picture of the text waits until the card comes to rest. */
+const REPAINT_MS = 220

@@ -23,8 +23,11 @@ interface PrivateNoteProps {
   ref: Ref<NoteHandle>
   /** `null` without the 3D scene. */
   engine: Engine | null
-  view: OpenBookView
-  model: OpenBookViewModel
+  view: Pick<OpenBookView, 'notesDraft' | 'privateNotes'>
+  /** `null` for a note that the user can only read. `onOpen` and `onFold` take its place. */
+  model: OpenBookViewModel | null
+  onOpen?: () => void
+  onFold?: () => void
   pages: ReturnType<typeof pagesOf>
   at: (sheet: Sheet) => CSSProperties
   pixelRatio: number
@@ -47,7 +50,7 @@ export type NoteState = 'in' | 'moving' | 'out'
  * The private note of the reader: a folded slip in the pocket of the library card (P-084). One line of it stands out of the
  * pocket. The open note lies on the title page and is always ready for the pen. Friends never see it.
  */
-export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, canOpen, isClosing, isStampBusy, isInert, isCovered, onState }: PrivateNoteProps) {
+export function PrivateNote({ ref, engine, view, model, onOpen, onFold, pages, at, pixelRatio, canOpen, isClosing, isStampBusy, isInert, isCovered, onState }: PrivateNoteProps) {
   const { notesDraft, privateNotes } = view
   const root = useRef<HTMLDivElement>(null)
   const corner = useRef<HTMLButtonElement>(null)
@@ -113,10 +116,10 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
     wasWanted.current = isWanted
     const { activeElement } = document
     if (isWanted) {
-      const field = root.current?.querySelector('textarea')
+      const field = root.current?.querySelector<HTMLElement>('textarea, .note-text')
       if (activeElement === document.body || wantsFocus.current) {
         field?.focus({ preventScroll: true })
-        field?.setSelectionRange(field.value.length, field.value.length)
+        if (field instanceof HTMLTextAreaElement) field.setSelectionRange(field.value.length, field.value.length)
       }
       wantsFocus.current = false
     } else if (activeElement === document.body || activeElement?.closest('.note-sheet')) corner.current?.focus({ preventScroll: true })
@@ -124,6 +127,10 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
 
   const putBack = () => {
     if (!draft) return true
+    if (!model) {
+      onFold?.()
+      return true
+    }
     if (draft.problem) {
       // The browser takes the focus from the field after the press.
       requestAnimationFrame(() => root.current?.querySelector('textarea')?.focus({ preventScroll: true }))
@@ -148,11 +155,13 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
         aria-label={isWritten ? 'Open the private note. Only you see it.' : undefined}
         aria-expanded={isUp}
         aria-disabled={isSaving}
+        disabled={!model && !isWritten}
         style={at({ ...folded, height: NOTE_CORNER_MM })}
         onClick={() => {
           if (isSaving) return
           wantsFocus.current = true
-          model.openNotes()
+          if (model) model.openNotes()
+          else onOpen?.()
         }}
       >
         Private note
@@ -165,7 +174,7 @@ export function PrivateNote({ ref, engine, view, model, pages, at, pixelRatio, c
           model={model}
           onPutBack={putBack}
           onRemove={
-            isWritten
+            model && isWritten
               ? () => {
                   playSound('strike')
                   model.removeNotes()
@@ -182,7 +191,7 @@ interface NoteSheetProps {
   draft: NonNullable<OpenBookView['notesDraft']>
   isOpen: boolean
   style: CSSProperties
-  model: OpenBookViewModel
+  model: OpenBookViewModel | null
   onPutBack: () => void
   /** `null` when the book has no saved note. */
   onRemove: (() => void) | null
@@ -208,15 +217,19 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
       <p className="note-head">Only you see this</p>
       <div className="note-place">
         <div ref={rows} className="note-rows" data-clip>
-          <GrowingText
-            name="Private note"
-            text={draft.text}
-            describedBy="note-remark"
-            isInvalid={!!problem}
-            onType={(text) => {
-              model.typeNotes(text)
-            }}
-          />
+          {model ? (
+            <GrowingText
+              name="Private note"
+              text={draft.text}
+              describedBy="note-remark"
+              isInvalid={!!problem}
+              onType={(text) => {
+                model.typeNotes(text)
+              }}
+            />
+          ) : (
+            <p className="note-text" tabIndex={0} dir="auto">{draft.text}</p>
+          )}
         </div>
       </div>
       <p id="note-remark" className="note-remark" data-problem={!!problem} aria-live="polite">
@@ -228,20 +241,22 @@ function NoteSheet({ draft, isOpen, style, model, onPutBack, onRemove }: NoteShe
         </button>
       )}
       <div className="note-actions">
-        <button type="button" className="paper-word" aria-label="Fold it back and save the private note" onClick={onPutBack}>
+        <button type="button" className="paper-word" aria-label={model ? 'Fold it back and save the private note' : 'Fold the private note back'} onClick={onPutBack}>
           Fold it back
         </button>
-        <button
-          type="button"
-          className="paper-word"
-          data-quiet
-          aria-label="Leave it and drop the changes of the private note"
-          onClick={() => {
-            model.cancelNotes()
-          }}
-        >
-          Leave it
-        </button>
+        {model && (
+          <button
+            type="button"
+            className="paper-word"
+            data-quiet
+            aria-label="Leave it and drop the changes of the private note"
+            onClick={() => {
+              model.cancelNotes()
+            }}
+          >
+            Leave it
+          </button>
+        )}
         {onRemove && (
           <button type="button" className="paper-word" data-quiet aria-label="Cross out the private note" onClick={onRemove}>
             Cross out

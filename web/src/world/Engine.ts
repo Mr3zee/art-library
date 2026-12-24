@@ -820,6 +820,9 @@ export class Engine {
     this.field.expectList(list)
     // The user sees where the hand takes a book, and where one from the hand or from the crate lands.
     const kept = this.objects.crate.planFor(crate, (itemId) => this.field.lastPlaceOf(itemId))
+    // The open book from the crate goes back between the books that it left.
+    const { awayId } = this.pulled
+    if (awayId !== null && this.field.crated(awayId) && this.field.hasOtherCrate(kept)) return false
     for (const place of this.field.stopsOf({ boards, heldId, kept })) this.revealBoard(place)
     this.field.easeHand()
     if (!this.field.canArrange({ boards, heldId, kept, opensDoors: this.objects.doors.mustOpen(plan.ends, plan.rows) })) return false
@@ -991,10 +994,18 @@ export class Engine {
   private canPullOut({ itemId }: BookView): boolean {
     const place = this.field.placeOf(itemId)
     // A book in its row keeps its head out while it waits, so it doesn't start before the others are past it.
-    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || !this.field.isOnBoard(itemId)) return false
+    if (this.next.length > 0 || this.isReturnWaiting || !this.field.isPulledFree(itemId, false) || this.papers.hasCard || !this.objects.duster.isHome || this.objects.doors.isInWay || this.field.hasNewBook || (!this.field.isOnBoard(itemId) && !this.field.crated(itemId))) return false
+    if (this.field.crated(itemId)) return this.revealCrate()
     if (!place) return true
     this.revealBoard(place)
     return !this.travels[place.area].isMoving
+  }
+
+  /** Brings the crate into the view. @returns `false` while the view is on its way */
+  revealCrate(): boolean {
+    const { min, max } = this.objects.crate.hotspot.box
+    this.rig.reveal(min.x, max.x)
+    return this.rig.isStill
   }
 
   private pullOut(book: BookView) {

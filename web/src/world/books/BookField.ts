@@ -411,6 +411,11 @@ export class BookField {
     return actor?.isKept && actor.mode === 'crate' ? actor : undefined
   }
 
+  /** The crate must get other books or other places for them. */
+  hasOtherCrate(kept: readonly KeptBook[]): boolean {
+    return kept.length !== this.kept.length || kept.some(({ place: { book }, pose }, index) => this.kept[index]?.place.book.itemId !== book.itemId || this.kept[index]?.pose.x !== pose.x)
+  }
+
   /** The books on the trapdoor, and the ones that fall through it. */
   private get onTheTrap(): BookOnTrap[] {
     return [...this.actors.values()].flatMap((actor) => {
@@ -1549,7 +1554,8 @@ export class BookField {
     this.awayId = itemId
     if (before) {
       before.isAway = false
-      before.settle(this.floorOf(before.place))
+      // A book of the crate is at its place there all the time.
+      if (before.mode !== 'crate') before.settle(this.floorOf(before.place))
       this.wake(before)
     }
     const actor = itemId === null ? undefined : this.actors.get(itemId)
@@ -1586,9 +1592,10 @@ export class BookField {
   isPulledFree(itemId: string, isBack: boolean): boolean {
     const actor = this.actors.get(itemId)
     if (!actor) return true
+    if (actor.mode === 'crate' && !(this.trap?.isShut !== false && actor.standX.isAtRest && !this.isCrateBusy)) return false
     if ([...this.moving].some((other) => other.mode === 'flight' && (other.isRiding || !other.isAtCrate))) return false
     if (!this.isStill(actor.place.area) || !this.areLabelsStill()) return false
-    if (!isBack) return true
+    if (!isBack || actor.mode === 'crate') return true
     const { x, placed, book } = actor.place
     const own = { x, lean: placed.leanDegrees * RADIANS, thickness: book.thicknessMm, height: book.heightMm }
     const row = this.rowOf(actor.place).filter(({ book: { owner } }) => owner !== null)
@@ -1609,7 +1616,7 @@ export class BookField {
 
   private relax() {
     const away = this.awayId === null ? undefined : this.actors.get(this.awayId)
-    const leans = away && leansBeside(away, this.openness, this.neighborOf)
+    const leans = away?.mode === 'shelf' ? leansBeside(away, this.openness, this.neighborOf) : undefined
     for (const actor of this.actors.values()) {
       const target = actor.place.placed.leanDegrees * RADIANS + (leans?.get(actor) ?? 0)
       if (actor.lean.target === target) continue

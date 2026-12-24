@@ -203,7 +203,7 @@ test('a full crate refuses a book, and the book goes back to its shelf', async (
     await expect.poll(async () => (await stateOf(page)).tag).toBe('No space for this book')
     await page.mouse.up()
   })
-  await expect(announced(page)).toHaveText('The crate has no space for this book. Empty the crate, or take a book out of it.')
+  await expect(announced(page)).toHaveText('The crate is full. Empty it, or take a book out.')
   expect(await crated(page)).toEqual(before)
   await expect(page.locator(`.mirror [data-item="${book.itemId}"]`)).toHaveCount(1)
   await expect.poll(async () => (await stateOf(page)).tag).toBe('Full')
