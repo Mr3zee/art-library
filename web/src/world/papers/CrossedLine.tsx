@@ -95,7 +95,7 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
   const { kind, date, rating, text } = read
   const words = kind === 'note' && text ? /^\S{1,18}/.exec(text)?.[0] : null
   const review = text && (words ? <><span data-first>{words}</span>{text.slice(words.length)}</> : text)
-  /** The second click of a double click isn't the second press, and a key that stays down isn't it either. */
+  /** The second click of a double click isn't the second press. */
   const isRepeated = ({ detail }: MouseEvent) => detail > 1
   return (
     <li
@@ -170,9 +170,6 @@ export function CrossedLine({ line: { key, read, state }, isOpen: isChosen, isAr
               className="paper-word"
               data-quiet={!isArmed}
               aria-label={isArmed ? 'Rub all of it out. It is gone for good then.' : 'Rub it out. This asks a second time.'}
-              onKeyDown={(event) => {
-                if (event.repeat) event.preventDefault()
-              }}
               onClick={(event) => {
                 if (isArmed && isRepeated(event)) return
                 if (isArmed) isRubbedOut.current = true

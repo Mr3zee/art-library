@@ -350,6 +350,29 @@ test('the rubber passes through nothing, also while the stamp is on its pad', { 
     await expectDry(crossedLine(book, 'private note'))
     await rest(page)
     const at = `${String(width)}x${String(height)}`
+    await expectSolid(page, `the note folds while the rubber lies on it ${at}`, async () => {
+      await crossedLine(book, 'private note').click()
+      await rubOut(book).click()
+      await rest(page)
+      // The note folds only after the rubber is away.
+      await page.evaluate(() => {
+        const seen: boolean[] = []
+        Object.assign(window, { seen })
+        const look = () => {
+          const state = document.querySelector<HTMLElement>('.note-layer')?.dataset['state']
+          if (state === 'moving') seen.push(window.room.engine.rubber.group.visible)
+          if (state !== 'in') requestAnimationFrame(look)
+        }
+        look()
+      })
+      await book.getByRole('button', { name: /^Fold it back/ }).click()
+      await expect(page.locator('.note-layer')).toHaveAttribute('data-state', 'in')
+      await rest(page)
+      const seen = await page.evaluate(() => Reflect.get(window, 'seen') as boolean[])
+      expect(seen.length).toBeGreaterThan(0)
+      expect(seen.includes(true)).toBe(false)
+    })
+    await openNote(page, book)
     await expectSolid(page, `the note while the stamp is on its pad ${at}`, async () => {
       await book.getByRole('button', { name: 'Write a line' }).click()
       await rest(page)
@@ -359,17 +382,28 @@ test('the rubber passes through nothing, also while the stamp is on its pad', { 
       await rubAll(book).click()
       await rest(page)
     })
-    await expectSolid(page, `the note folds with the rubber on it ${at}`, async () => {
-      await page.keyboard.press('Escape')
-      await rest(page)
-    })
+    await page.keyboard.press('Escape')
+    await rest(page)
     await expectSolid(page, `the form opens while the rubber waits ${at}`, async () => {
       if ((await book.locator('.entry').count()) > 0) await book.getByRole('button', { name: 'Leave it and drop the changes', exact: true }).click()
       await crossedLine(book, 'read of').click()
       await rubOut(book).click()
       await rest(page)
+      // The rubber lies at the place of the pad, so the pad waits until the rubber is away.
+      await page.evaluate(() => {
+        const seen: boolean[] = []
+        Object.assign(window, { seen })
+        const look = () => {
+          const isPad = document.querySelector('.ink-pad') !== null
+          if (isPad) seen.push(window.room.engine.rubber.group.visible)
+          if (!isPad || seen.length < 5) requestAnimationFrame(look)
+        }
+        look()
+      })
       await book.getByRole('button', { name: 'Write a line' }).click()
+      await expect(page.locator('.ink-pad')).toHaveCount(1)
       await rest(page)
+      expect(await page.evaluate(() => (Reflect.get(window, 'seen') as boolean[]).includes(true))).toBe(false)
       await book.getByRole('button', { name: 'Leave it and drop the changes', exact: true }).click()
       await rest(page)
     })

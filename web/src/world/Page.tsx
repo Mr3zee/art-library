@@ -88,7 +88,7 @@ export function Page({ ref, engine, book, view, model, spread, pixelRatio, isRea
   const [openLine, setOpenLine] = useState<string | null>(null)
   const [noteState, setNoteState] = useState<NoteState>('in')
   // The ribbon card comes when the note is back in its pocket.
-  const canChoose = isChoosing && (isReading || !hasScene) && noteState === 'in' && rubber.isAway
+  const canChoose = isChoosing && (isReading || !hasScene) && noteState === 'in'
   if (canChoose && !isCardThere) setIsCardThere(true)
   const isCovered = hasScene && (isCardThere || isStampBusy || rubber.isBusy || noteState === 'moving')
   const isNoteCovered = hasScene && rubber.isBusy && !rubber.holdsPad

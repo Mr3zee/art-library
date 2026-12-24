@@ -16,7 +16,8 @@ export function useBookNews(view: OpenBookView, announce: (text: string) => void
   }, [view, latest])
 }
 
-function newsOf(before: OpenBookView, view: OpenBookView): string | null {
+/** What a screen reader says, or `null` when nothing changed for the reader. */
+export function newsOf(before: OpenBookView, view: OpenBookView): string | null {
   const { book, entry, notesDraft, privateNotes, problem } = view
   const old = before.book
   if (view.rubbingId && view.rubbingId !== before.rubbingId) return 'Press “Rub all of it out” to remove the line for good, or leave it.'
