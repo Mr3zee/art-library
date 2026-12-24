@@ -5,7 +5,7 @@ import io.github.mr3zee.artlibrary.api.ApiErrorCode
 import io.github.mr3zee.artlibrary.api.books.BookEdition
 import io.github.mr3zee.artlibrary.api.books.BookSource
 import io.github.mr3zee.artlibrary.api.library.AddItemResponse
-import io.github.mr3zee.artlibrary.api.library.AddReadResponse
+import io.github.mr3zee.artlibrary.api.library.AddExperienceResponse
 import io.github.mr3zee.artlibrary.api.library.CratedBook
 import io.github.mr3zee.artlibrary.api.library.CreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.api.library.CreateShelfResponse
@@ -41,8 +41,8 @@ import io.github.mr3zee.artlibrary.gateway.testGateway
 import io.github.mr3zee.artlibrary.gateway.unused
 import io.github.mr3zee.artlibrary.library.v1.AddItemRequest
 import io.github.mr3zee.artlibrary.library.v1.AddItemResponse as ProtoAddItemResponse
-import io.github.mr3zee.artlibrary.library.v1.AddReadRequest
-import io.github.mr3zee.artlibrary.library.v1.AddReadResponse as ProtoAddReadResponse
+import io.github.mr3zee.artlibrary.library.v1.AddExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.AddExperienceResponse as ProtoAddReadResponse
 import io.github.mr3zee.artlibrary.library.v1.BookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Cart
@@ -52,8 +52,8 @@ import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateCustomStatusResponse as ProtoCreateCustomStatusResponse
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfRequest
 import io.github.mr3zee.artlibrary.library.v1.CreateShelfResponse as ProtoCreateShelfResponse
-import io.github.mr3zee.artlibrary.library.v1.CrossOutReadRequest
-import io.github.mr3zee.artlibrary.library.v1.CrossOutReadResponse
+import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.CrossOutExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine
 import io.github.mr3zee.artlibrary.library.v1.CustomStatus
@@ -85,8 +85,8 @@ import io.github.mr3zee.artlibrary.library.v1.Opinion
 import io.github.mr3zee.artlibrary.library.v1.Place
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateRequest
 import io.github.mr3zee.artlibrary.library.v1.PutInCrateResponse
-import io.github.mr3zee.artlibrary.library.v1.Read
-import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.Experience
+import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemRequest
 import io.github.mr3zee.artlibrary.library.v1.RemoveItemResponse
 import io.github.mr3zee.artlibrary.library.v1.RenameShelfRequest
@@ -117,8 +117,8 @@ import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
 import io.github.mr3zee.artlibrary.library.v1.Target
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusRequest
 import io.github.mr3zee.artlibrary.library.v1.UpdateCustomStatusResponse
-import io.github.mr3zee.artlibrary.library.v1.UpdateReadRequest
-import io.github.mr3zee.artlibrary.library.v1.UpdateReadResponse
+import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceRequest
+import io.github.mr3zee.artlibrary.library.v1.UpdateExperienceResponse
 import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.ktor.client.HttpClient
@@ -168,7 +168,7 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
         }
     }
 
-    override suspend fun addRead(message: AddReadRequest) = record(message).let {
+    override suspend fun addRead(message: AddExperienceRequest) = record(message).let {
         ProtoAddReadResponse {
             readId = "new"
             change = it
@@ -197,8 +197,8 @@ private class FakeLibrary(private val result: LibraryChange = smallChange) : Lib
     override suspend fun setFormat(message: SetFormatRequest) = record(message).let { SetFormatResponse { change = it } }
     override suspend fun setOpinion(message: SetOpinionRequest) = record(message).let { SetOpinionResponse { change = it } }
     override suspend fun setPrivateNotes(message: SetPrivateNotesRequest) = record(message).let { SetPrivateNotesResponse { change = it } }
-    override suspend fun updateRead(message: UpdateReadRequest) = record(message).let { UpdateReadResponse { change = it } }
-    override suspend fun crossOutRead(message: CrossOutReadRequest) = record(message).let { CrossOutReadResponse { change = it } }
+    override suspend fun updateRead(message: UpdateExperienceRequest) = record(message).let { UpdateExperienceResponse { change = it } }
+    override suspend fun crossOutRead(message: CrossOutExperienceRequest) = record(message).let { CrossOutExperienceResponse { change = it } }
     override suspend fun restoreLine(message: RestoreLineRequest) = record(message).let { RestoreLineResponse { change = it } }
     override suspend fun rubOutLine(message: RubOutLineRequest) = record(message).let { RubOutLineResponse { change = it } }
     override suspend fun renameShelf(message: RenameShelfRequest) = record(message).let { RenameShelfResponse { change = it } }
@@ -425,10 +425,10 @@ class LibraryRoutesTest {
         Change(
             "POST /items/i/reads",
             """{"date":"2015-03","ratingQuarters":35,"review":" Good.\n"}""",
-            AddReadRequest {
+            AddExperienceRequest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
-                content = ReadContent {
+                content = ExperienceContent {
                     date = "2015-03"
                     ratingQuarters = 35
                     review = "Good."
@@ -440,11 +440,11 @@ class LibraryRoutesTest {
         Change(
             "PUT /reads/r",
             """{"content":{"date":"2015","review":" "},"shown":{"date":"2014","ratingQuarters":8,"review":"Old"}}""",
-            UpdateReadRequest {
+            UpdateExperienceRequest {
                 accountId = ACCOUNT_ID
                 readId = "r"
-                content = ReadContent { date = "2015" }
-                shown = ReadContent {
+                content = ExperienceContent { date = "2015" }
+                shown = ExperienceContent {
                     date = "2014"
                     ratingQuarters = 8
                     review = "Old"
@@ -455,21 +455,21 @@ class LibraryRoutesTest {
         Change(
             "PUT /reads/r",
             """{"content":{"date":null,"ratingQuarters":4},"shown":{}}""",
-            UpdateReadRequest {
+            UpdateExperienceRequest {
                 accountId = ACCOUNT_ID
                 readId = "r"
-                content = ReadContent { ratingQuarters = 4 }
-                shown = ReadContent {}
+                content = ExperienceContent { ratingQuarters = 4 }
+                shown = ExperienceContent {}
             },
             mapOf(notFound),
         ),
         Change(
             "POST /items/i/reads",
             "{}",
-            AddReadRequest {
+            AddExperienceRequest {
                 accountId = ACCOUNT_ID
                 itemId = "i"
-                content = ReadContent {}
+                content = ExperienceContent {}
             },
             mapOf(notFound, conflict(ApiErrorCode.ITEM_NOT_IN_LIBRARY)),
             created = true,
@@ -477,7 +477,7 @@ class LibraryRoutesTest {
         Change(
             "POST /reads/r/cross-out",
             null,
-            CrossOutReadRequest {
+            CrossOutExperienceRequest {
                 accountId = ACCOUNT_ID
                 readId = "r"
             },
@@ -690,7 +690,7 @@ class LibraryRoutesTest {
         suspend fun post(path: String) = changes.first { it.request == "POST $path" }.let { client.send(it.request, it.body) }
 
         assertEquals(AddItemResponse("new", change.copy(editions = listOf(edition("e")))), post("/items").read())
-        assertEquals(AddReadResponse("new", change), post("/items/i/reads").read())
+        assertEquals(AddExperienceResponse("new", change), post("/items/i/reads").read())
         assertEquals(CreateShelfResponse("new", change), post("/shelves").read())
         assertEquals(CreateCustomStatusResponse("new", change), post("/statuses").read())
     }
@@ -957,7 +957,7 @@ class LibraryRoutesTest {
         reads = listOf(
             Read {
                 id = "r2"
-                content = ReadContent {
+                content = ExperienceContent {
                     date = "2016"
                     ratingQuarters = 40
                     review = "Good."
@@ -965,11 +965,11 @@ class LibraryRoutesTest {
             },
             Read {
                 id = "r1"
-                content = ReadContent { date = "2015-03-14" }
+                content = ExperienceContent { date = "2015-03-14" }
             },
             Read {
                 id = "r0"
-                content = ReadContent { review = "Long ago." }
+                content = ExperienceContent { review = "Long ago." }
             },
         )
         addedAt = this@LibraryRoutesTest.addedAt.toTimestamp()

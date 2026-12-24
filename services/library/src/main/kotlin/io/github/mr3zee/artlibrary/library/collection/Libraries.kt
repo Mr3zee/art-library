@@ -3,6 +3,10 @@ package io.github.mr3zee.artlibrary.library.collection
 import io.github.mr3zee.artlibrary.common.ServiceDatabase
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.Copies
+import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.GameCopy
+import io.github.mr3zee.artlibrary.domain.ItemFact
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
 import io.github.mr3zee.artlibrary.domain.LibraryLimits
@@ -11,12 +15,20 @@ import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
 import io.github.mr3zee.artlibrary.domain.Wing
-import io.github.mr3zee.artlibrary.domain.afterNewRead
+import io.github.mr3zee.artlibrary.domain.afterNewExperience
+import io.github.mr3zee.artlibrary.domain.builtInStatusesOf
 import io.github.mr3zee.artlibrary.domain.optionalText
+import io.github.mr3zee.artlibrary.domain.suit
+import io.github.mr3zee.artlibrary.domain.validateCopies
+import io.github.mr3zee.artlibrary.domain.validateCoverCrop
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
+import io.github.mr3zee.artlibrary.domain.validateEpisodesSeen
+import io.github.mr3zee.artlibrary.domain.validateGameCopy
 import io.github.mr3zee.artlibrary.domain.validateIndex
+import io.github.mr3zee.artlibrary.domain.validatePlayMinutes
 import io.github.mr3zee.artlibrary.domain.validatePrivateNotes
 import io.github.mr3zee.artlibrary.domain.validateReview
+import io.github.mr3zee.artlibrary.domain.validateSeasonNumber
 import io.github.mr3zee.artlibrary.domain.validateShelfName
 import io.github.mr3zee.artlibrary.domain.wingOf
 import io.github.mr3zee.artlibrary.library.AccountTable
@@ -26,7 +38,7 @@ import io.github.mr3zee.artlibrary.library.CutStatusTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.ItemTable
 import io.github.mr3zee.artlibrary.library.OldShelfTable
-import io.github.mr3zee.artlibrary.library.ReadTable
+import io.github.mr3zee.artlibrary.library.ExperienceTable
 import io.github.mr3zee.artlibrary.library.ShelfTable
 import io.github.mr3zee.artlibrary.library.WingTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
@@ -46,7 +58,7 @@ import org.jetbrains.exposed.v1.jdbc.select
 import org.jetbrains.exposed.v1.jdbc.update
 
 /**
- * The wings, and in each wing the items, reads, shelves, the cart, and custom statuses. `library.proto` has the rules of each function.
+ * The wings, and in each wing the items, experiences, shelves, the cart, and custom statuses. `library.proto` has the rules of each function.
  *
  * Each function first checks the values. Then it starts the transaction, which checks the IDs and the
  * state, in this order.
@@ -87,8 +99,11 @@ class Libraries(
 
     // Items.
 
-    suspend fun addItem(accountId: String, kind: ItemKind, recordId: String, target: Target): Created {
+    /** @param edition only for a game: the edition whose case is on the shelf */
+    suspend fun addItem(accountId: String, kind: ItemKind, recordId: String, target: Target, edition: GameCopy? = null): Created {
         target.check()
+        val checkedEdition = edition?.let { validateGameCopy(it).orInvalid() }
+        if (edition != null && !ItemFact.EDITION.isOf(kind)) invalid("Only a game has an edition.")
         val record = parseId(recordId) ?: invalid("The record ID isn't valid.")
         val itemId = Uuid.random()
         return Created(itemId, change(accountId, inWing(wingOf(kind))) {
@@ -99,6 +114,7 @@ class Libraries(
             }
             val status = statusAt(place, before = null)
             val order = itemIds(place).inserted(itemId, target.index)
+            val pose = poseAt(target.pose, order, itemId, before = StoredPose(stackId = null, faceOut = false))
             val item = Item(
                 id = itemId,
                 kind = kind,
@@ -106,10 +122,12 @@ class Libraries(
                 place = place,
                 status = status,
                 format = null,
-                reads = emptyList(),
+                experiences = emptyList(),
                 addedAt = clock.nowInMicros(),
                 hidden = false,
-                stackId = stackAt(target.pose, order, itemId, before = null),
+                stackId = pose.stackId,
+                faceOut = pose.faceOut,
+                edition = checkedEdition,
             )
             insertItem(item, order.indexOf(itemId))
             setItemOrder(order)
@@ -123,13 +141,11 @@ class Libraries(
         return change(accountId, ofItem(itemId)) {
             val item = item(itemId)
             val place = place(target.place)
-            if (place == Place.Cart && (item.reads.isNotEmpty() || item.opinion != null)) {
-                fail(ErrorKind.WRONG_STATE, "This book has a read, a rating, or a review, so it can't move to the cart.")
-            }
+            if (place == Place.Cart) item.checkCanBeWish()
             val status = statusAt(place, item.status)
             val before = itemIds(place)
             val order = (before - item.id).inserted(item.id, target.index)
-            val stack = stackAt(target.pose, order, item.id, item.stackId)
+            val pose = poseAt(target.pose, order, item.id, before = StoredPose(item.stackId, item.faceOut))
             if (order != before) {
                 forgetOldShelvesOf(item.id)
                 forgetHandOrder(item.place, place)
@@ -142,27 +158,35 @@ class Libraries(
                 it[crated] = false
                 it[cratedFromShelfId] = null
                 it[cratedFromPosition] = null
-                it[stackId] = stack
+                it[stackId] = pose.stackId
+                it[faceOut] = pose.faceOut
             }
             setItemOrder(order)
             if (item.place != place) setItemOrder(itemIds(item.place))
-            changeOf(item.place, place, items = listOf(item.copy(place = place, status = status, cratedFrom = null, stackId = stack)))
+            val moved = item.copy(place = place, status = status, cratedFrom = null, stackId = pose.stackId, faceOut = pose.faceOut)
+            changeOf(item.place, place, items = listOf(moved))
         }
     }
 
+    /** How an item is stored: it stands without the two values. An item in a stack is never face-out (P-158). */
+    private class StoredPose(val stackId: Uuid?, val faceOut: Boolean)
+
     /**
-     * The stack of an item at its new place in [order], or `null` when it stands (P-140).
+     * How an item stands or lies at its new place in [order] (P-140, P-158).
      *
-     * @param before the stack at the old place. Without a [pose], the item keeps it, also away from the other items of the stack.
+     * @param before the pose at the old place. Without a [pose], the item keeps it, also away from the other items of the stack.
      */
-    private fun AccountLibrary.stackAt(pose: Pose?, order: List<Uuid>, itemId: Uuid, before: Uuid?): Uuid? = when (pose) {
+    private fun AccountLibrary.poseAt(pose: Pose?, order: List<Uuid>, itemId: Uuid, before: StoredPose): StoredPose = when (pose) {
         null -> before
-        Pose.Standing -> null
-        Pose.NewStack -> Uuid.random()
+        Pose.Standing -> StoredPose(stackId = null, faceOut = false)
+        Pose.FaceOut -> StoredPose(stackId = null, faceOut = true)
+        Pose.NewStack -> StoredPose(stackId = Uuid.random(), faceOut = false)
         is Pose.InStackOf -> {
             val index = order.indexOf(itemId)
             val neighbors = listOfNotNull(order.getOrNull(index - 1), order.getOrNull(index + 1))
-            parseId(pose.itemId)?.takeIf { it in neighbors }?.let(::stackOf) ?: fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.")
+            val stack = parseId(pose.itemId)?.takeIf { it in neighbors }?.let(::stackOf)
+                ?: fail(ErrorKind.WRONG_STATE, "The books on the shelf changed. Try again.")
+            StoredPose(stack, faceOut = false)
         }
     }
 
@@ -223,6 +247,9 @@ class Libraries(
             is ItemStatus.Custom -> ItemStatus.Custom(customStatus(status.id).toString())
         }
         item.checkOnShelf()
+        if (newStatus is ItemStatus.BuiltIn && newStatus.status !in builtInStatusesOf(item.kind)) {
+            fail(ErrorKind.WRONG_STATE, "A ${item.kind.word} doesn't have this status.")
+        }
         forgetCutStatusOf(item.id)
         updateItem(item.id) { it.setStatus(newStatus) }
         changeOf(items = listOf(item.copy(status = newStatus)))
@@ -239,30 +266,36 @@ class Libraries(
     /**
      * Without a value, it crosses the opinion out.
      *
+     * @param season `null` for the complete work
      * @param shown the opinion that the user saw. Another stored opinion stays as a crossed-out line.
      */
-    suspend fun setOpinion(accountId: String, itemId: String, values: OpinionValues, shown: Opinion?): LibraryChange {
+    suspend fun setOpinion(accountId: String, itemId: String, season: Int?, values: OpinionValues, shown: Opinion?): LibraryChange {
+        checkSeason(season)
         val opinion = values.checked()
         return change(accountId, ofItem(itemId)) {
             val item = item(itemId)
             item.checkOnShelf()
-            item.opinion?.let { if (isKept(it, opinion, shown)) crossOut(item) { insertLine(item.id, it) } }
-            setOpinion(item.id, opinion)
+            item.checkHasSeason(season)
+            item.opinionOf(season)?.let { if (isKept(it, opinion, shown)) crossOut(item, season) { insertLine(item, season, it) } }
+            setOpinion(item, season, opinion)
             changeOf(items = items(listOf(item.id)))
         }
     }
 
     /**
+     * @param season `null` for the notes of the item
      * @param text `null` or a blank text crosses the notes out
      * @param shown the notes that the user saw. Another stored text stays as a crossed-out line.
      */
-    suspend fun setPrivateNotes(accountId: String, itemId: String, text: String?, shown: String?): LibraryChange {
+    suspend fun setPrivateNotes(accountId: String, itemId: String, season: Int?, text: String?, shown: String?): LibraryChange {
+        checkSeason(season)
         val notes = validatePrivateNotes(text).orInvalid().ifEmpty { null }
         return change(accountId, ofItem(itemId), isOnlyForOwner = true) {
             val item = item(itemId)
             item.checkNotInCrate()
-            item.privateNotes?.let { if (isKept(it, notes, shown)) crossOut(item) { insertLine(item.id, it) } }
-            setPrivateNotes(item.id, notes)
+            item.checkHasSeason(season)
+            item.privateNotesOf(season)?.let { if (isKept(it, notes, shown)) crossOut(item, season) { insertLine(item, season, it) } }
+            setPrivateNotes(item, season, notes)
             changeOf(items = items(listOf(item.id)))
         }
     }
@@ -274,16 +307,81 @@ class Libraries(
         changeOf(items = listOf(item.copy(hidden = hidden)))
     }
 
-    // Reads.
+    /** Sets the crops for both positions. `null` deletes one. */
+    suspend fun setCoverCrops(accountId: String, itemId: String, standing: CoverCrop?, lying: CoverCrop?): LibraryChange {
+        for (crop in listOfNotNull(standing, lying)) validateCoverCrop(crop).orInvalid()
+        return change(accountId, ofItem(itemId)) {
+            val item = item(itemId)
+            item.checkNotInCrate()
+            updateItem(item.id) {
+                it[standingCrop] = standing?.toSql()
+                it[lyingCrop] = lying?.toSql()
+            }
+            changeOf(items = listOf(item.copy(standingCrop = standing, lyingCrop = lying)))
+        }
+    }
 
-    suspend fun addRead(accountId: String, itemId: String, values: ReadValues): Created {
-        val checked = values.checked()
-        val readId = Uuid.random()
-        return Created(readId, change(accountId, ofItem(itemId)) {
+    // Copies, episodes, and hours. For these, `shown` is the value that the user saw. No crossed-out line keeps an old value, so a value that another
+    // device wrote stops the call.
+
+    /** Replaces the edition on the shelf and the other copies in one step, so that they can change places (P-162). */
+    suspend fun setCopies(accountId: String, itemId: String, copies: Copies, shown: Copies): LibraryChange {
+        val checked = validateCopies(copies).orInvalid()
+        return change(accountId, ofItem(itemId)) {
+            val item = item(itemId)
+            item.checkNotInCrate()
+            if (!checked.suit(item.kind)) fail(ErrorKind.WRONG_STATE, "A ${item.kind.word} doesn't have such a copy.")
+            checkSeen(Copies(item.edition, item.holdings), checked, shown)
+            setCopies(item, checked)
+            changeOf(items = listOf(item.copy(edition = checked.edition, holdings = checked.holdings)))
+        }
+    }
+
+    /** The status stays, also with the last episode: the user says when the season is finished. */
+    suspend fun setEpisodesSeen(accountId: String, itemId: String, season: Int, episodes: Int, shown: Int): LibraryChange {
+        checkSeason(season)
+        validateEpisodesSeen(episodes).orInvalid()
+        return change(accountId, ofItem(itemId)) {
             val item = item(itemId)
             item.checkOnShelf()
-            insertRead(readId, item.id, checked)
-            val status = item.status?.afterNewRead()
+            item.checkHasSeason(season)
+            checkSeen(item.episodesSeen(season), episodes, shown)
+            setEpisodesSeen(item, season, episodes)
+            changeOf(items = items(listOf(item.id)))
+        }
+    }
+
+    /** @param minutes `null`: the total of the game is the sum of its plays again */
+    suspend fun setTotalMinutes(accountId: String, itemId: String, minutes: Int?, shown: Int?): LibraryChange {
+        minutes?.let { validatePlayMinutes(it).orInvalid() }
+        return change(accountId, ofItem(itemId)) {
+            val item = item(itemId)
+            item.checkOnShelf()
+            item.checkHas(ItemFact.MINUTES, minutes)
+            checkSeen(item.totalMinutes, minutes, shown)
+            updateItem(item.id) { it[totalMinutes] = minutes }
+            changeOf(items = listOf(item.copy(totalMinutes = minutes)))
+        }
+    }
+
+    private fun <T> checkSeen(stored: T, new: T, shown: T) {
+        if (stored != new && stored != shown) fail(ErrorKind.CHANGED_ELSEWHERE, "This changed on another device. Look at it before you try again.")
+    }
+
+    // Experiences.
+
+    /** @param season `null` for the complete work. Only that one changes the status. */
+    suspend fun addExperience(accountId: String, itemId: String, season: Int?, values: ExperienceValues): Created {
+        checkSeason(season)
+        val checked = values.checked()
+        val experienceId = Uuid.random()
+        return Created(experienceId, change(accountId, ofItem(itemId)) {
+            val item = item(itemId)
+            item.checkOnShelf()
+            item.checkHasSeason(season)
+            item.checkHas(checked)
+            insertExperience(item, Experience(experienceId, season, checked))
+            val status = if (season == null) item.status?.afterNewExperience() else item.status
             if (status != item.status) forgetCutStatusOf(item.id)
             updateItem(item.id) { it.setStatus(status) }
             changeOf(items = items(listOf(item.id)))
@@ -291,22 +389,23 @@ class Libraries(
     }
 
     /** @param shown the values that the user saw. Other stored values stay as a crossed-out line. */
-    suspend fun updateRead(accountId: String, readId: String, values: ReadValues, shown: ReadValues): LibraryChange {
+    suspend fun updateExperience(accountId: String, experienceId: String, values: ExperienceValues, shown: ExperienceValues): LibraryChange {
         val checked = values.checked()
-        return change(accountId, ofRead(readId)) {
-            val (item, read) = itemWithRead(readId)
+        return change(accountId, ofExperience(experienceId)) {
+            val (item, experience) = itemWithExperience(experienceId)
             item.checkNotInCrate()
-            if (isKept(read.values(), checked, shown)) crossOut(item) { insertLine(item.id, read) }
-            ReadTable.update({ ReadTable.id eq read.id }) { it.setRead(checked) }
+            item.checkHas(checked)
+            if (isKept(experience.values, checked, shown)) crossOut(item, experience.season) { insertLine(item, experience) }
+            ExperienceTable.update({ ExperienceTable.id eq experience.id }) { it.setExperience(checked) }
             changeOf(items = items(listOf(item.id)))
         }
     }
 
-    suspend fun crossOutRead(accountId: String, readId: String): LibraryChange = change(accountId, ofRead(readId)) {
-        val (item, read) = itemWithRead(readId)
+    suspend fun crossOutExperience(accountId: String, experienceId: String): LibraryChange = change(accountId, ofExperience(experienceId)) {
+        val (item, experience) = itemWithExperience(experienceId)
         item.checkNotInCrate()
-        crossOut(item) { insertLine(item.id, read) }
-        ReadTable.deleteWhere { id eq read.id }
+        crossOut(item, experience.season) { insertLine(item, experience) }
+        ExperienceTable.deleteWhere { id eq experience.id }
         changeOf(items = items(listOf(item.id)))
     }
 
@@ -320,14 +419,17 @@ class Libraries(
             val sequence = freeSequenceOf(line.id)
             deleteLine(line.id)
             when (line.kind) {
-                CrossedOutKind.READ -> insertRead(Uuid.random(), item.id, ReadValues(line.date, line.ratingQuarters, line.text), sequence)
+                CrossedOutKind.EXPERIENCE -> {
+                    val values = ExperienceValues(line.date, line.ratingQuarters, line.text, line.venue, line.extent, line.minutes)
+                    insertExperience(item, Experience(Uuid.random(), line.season, values), sequence)
+                }
                 CrossedOutKind.OPINION -> {
-                    item.opinion?.let { insertLine(item.id, it) }
-                    setOpinion(item.id, opinionOf(line.ratingQuarters, line.text))
+                    item.opinionOf(line.season)?.let { insertLine(item, line.season, it) }
+                    setOpinion(item, line.season, opinionOf(line.ratingQuarters, line.text))
                 }
                 CrossedOutKind.NOTES -> {
-                    item.privateNotes?.let { insertLine(item.id, it) }
-                    setPrivateNotes(item.id, line.text)
+                    item.privateNotesOf(line.season)?.let { insertLine(item, line.season, it) }
+                    setPrivateNotes(item, line.season, line.text)
                 }
             }
             changeOf(items = items(listOf(item.id)))
@@ -344,9 +446,13 @@ class Libraries(
         changeOf(items = items(listOf(item.id)))
     }
 
-    /** Runs [insert] when the card has space for one more crossed-out line. Without space, the complete call fails, so no text is lost. */
-    private fun AccountLibrary.crossOut(item: Item, insert: () -> Unit) {
-        if (countOfLines(item.id) >= maxCrossedOutLines) {
+    /**
+     * Runs [insert] when the card has space for one more crossed-out line. Without space, the complete call fails, so no text is lost.
+     *
+     * @param season each season has its own card. `null` for the card of the complete work.
+     */
+    private fun crossOut(item: Item, season: Int?, insert: () -> Unit) {
+        if (item.crossedOut.count { it.season == season } >= maxCrossedOutLines) {
             fail(ErrorKind.LIMIT_REACHED, "This card has $maxCrossedOutLines crossed-out lines. Rub one of them out first.")
         }
         insert()
@@ -533,6 +639,7 @@ class Libraries(
     ): LibraryChange =
         change(accountId, ofStatus(statusId)) {
             val status = customStatus(statusId)
+            if (replacement !in builtInStatusesOf(wing)) fail(ErrorKind.WRONG_STATE, "Not each item of this room can have the new status.")
             if (checkCutStatuses(expectedCutStatusIds).size >= LibraryLimits.MAX_CUT_STATUSES) {
                 fail(ErrorKind.LIMIT_REACHED, "You have ${LibraryLimits.MAX_CUT_STATUSES} cut ribbons. Throw one away first.")
             }
@@ -623,9 +730,9 @@ private fun ofOldShelf(id: String) = WingOfCall { OldShelfTable.wingOf(it, id) ?
 
 private fun ofCutStatus(id: String) = WingOfCall { CutStatusTable.wingOf(it, id) ?: cutStatusesChanged() }
 
-private fun ofRead(id: String) = WingOfCall { account ->
-    val item = parseId(id)?.let { read -> ReadTable.select(ReadTable.itemId).where { ReadTable.id eq read }.singleOrNull()?.get(ReadTable.itemId) }
-    item?.let { ItemTable.wingOf(account, it) } ?: readNotFound()
+private fun ofExperience(id: String) = WingOfCall { account ->
+    val item = parseId(id)?.let { experience -> ExperienceTable.select(ExperienceTable.itemId).where { ExperienceTable.id eq experience }.singleOrNull()?.get(ExperienceTable.itemId) }
+    item?.let { ItemTable.wingOf(account, it) } ?: experienceNotFound()
 }
 
 private fun ofLine(id: String) = WingOfCall { account ->
@@ -674,14 +781,43 @@ private fun Item.checkOnShelf() {
     if (place == Place.Cart) fail(ErrorKind.WRONG_STATE, "This book is on the cart. Move it to a shelf first.")
 }
 
+private val ItemKind.word: String get() = name.lowercase()
+
+/** Everything that the user did with an item keeps it off the wishlist. Copies, private notes, and crossed-out lines can go along. */
+private fun Item.checkCanBeWish() {
+    val reason = when {
+        experiences.isNotEmpty() || opinion != null || seasons.any { it.opinion != null } ->
+            if (kind == ItemKind.BOOK) "a read, a rating, or a review" else "a line, a rating, or a review on its card"
+        seasons.any { it.episodes > 0 } -> "episodes that you saw"
+        totalMinutes != null -> "a play time"
+        else -> return
+    }
+    fail(ErrorKind.WRONG_STATE, "This ${kind.word} has $reason, so it can't move to the cart.")
+}
+
+private fun checkSeason(season: Int?) {
+    season?.let { validateSeasonNumber(it).orInvalid() }
+}
+
+private fun Item.checkHasSeason(season: Int?) = checkHas(ItemFact.SEASON, season)
+
+private fun Item.checkHas(values: ExperienceValues) {
+    checkHas(ItemFact.VENUE, values.venue)
+    checkHas(ItemFact.EXTENT, values.extent)
+    checkHas(ItemFact.MINUTES, values.minutes)
+}
+
+/** The database has the same rule. This check gives the call its error. */
+private fun Item.checkHas(fact: ItemFact, value: Any?) {
+    if (value != null && !fact.isOf(kind)) fail(ErrorKind.WRONG_STATE, "A ${kind.word} doesn't have this value: ${fact.name}.")
+}
+
 /**
  * True when a save must keep the [stored] text as a crossed-out line. A text that the user saw and changed goes away (P-125).
  *
  * @param new `null` when the user crosses the text out
  */
 private fun <T : Any> isKept(stored: T, new: T?, shown: T?): Boolean = new == null || (stored != new && stored != shown)
-
-private fun Read.values() = ReadValues(date, ratingQuarters, review)
 
 private fun Target.check() {
     checkIndex(index)
@@ -697,10 +833,13 @@ private fun List<Uuid>.inserted(id: Uuid, index: Int): List<Uuid> {
     return take(position) + id + drop(position)
 }
 
-private fun ReadValues.checked() = ReadValues(
+private fun ExperienceValues.checked() = ExperienceValues(
     date = date?.let { PartialDate.parse(it).orInvalid().toString() },
     ratingQuarters = checkedRating(ratingQuarters),
     review = checkedReview(review),
+    venue = venue,
+    extent = extent,
+    minutes = minutes?.let { validatePlayMinutes(it).orInvalid() },
 )
 
 private fun OpinionValues.checked(): Opinion? = opinionOf(checkedRating(ratingQuarters), checkedReview(review))

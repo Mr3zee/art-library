@@ -6,7 +6,7 @@ import io.github.mr3zee.artlibrary.library.v1.CrossedOutLine
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.LibraryChange
 import io.github.mr3zee.artlibrary.library.v1.Place
-import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
 import java.sql.SQLException
@@ -53,20 +53,20 @@ class CrossedOutLinesTest {
     private fun LibraryChange.applied(): LibraryChange = also { client = client.with(it) }
     private suspend fun add(place: Place = shelf): String = calls.addItem(place, Int.MAX_VALUE).also { it.change.applied() }.itemId
     private suspend fun addRead(item: String, date: String?, ratingQuarters: Int? = null, review: String? = null): String =
-        calls.addRead(item, content(date, ratingQuarters, review)).also { it.change.applied() }.readId
+        calls.addRead(item, content(date, ratingQuarters, review)).also { it.change.applied() }.experienceId
 
     private fun item(id: String): Item = client.items[id] ?: client.crate.single { it.item.id == id }.item
     private fun lines(item: String): List<CrossedOutLine> = item(item).crossedOut
 
-    private fun CrossedOutLine.content(): ReadContent = content(
+    private fun CrossedOutLine.content(): ExperienceContent = content(
         if (presence.hasDate) date else null, if (presence.hasRatingQuarters) ratingQuarters else null, if (presence.hasText) text else null,
     )
 
     /** The card from the top to the bottom, with the reviews as the names of the lines. "-" is before a crossed-out one. */
     private fun card(item: String): List<String> {
-        val reads = item(item).reads.map { it.content.review }
-        val lines = lines(item).filter { it.kind == CrossedOutKind.READ }
-        return (0..reads.size).flatMap { above -> lines.filter { it.readsAbove == above }.map { "-${it.text}" } + listOfNotNull(reads.getOrNull(above)) }
+        val reads = item(item).experiences.map { it.content.review }
+        val lines = lines(item).filter { it.kind == CrossedOutKind.EXPERIENCE }
+        return (0..reads.size).flatMap { above -> lines.filter { it.experiencesAbove == above }.map { "-${it.text}" } + listOfNotNull(reads.getOrNull(above)) }
     }
 
     private suspend fun notFound(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.NOT_FOUND, call)
@@ -83,9 +83,9 @@ class CrossedOutLinesTest {
         val change = calls.crossOutRead(read).applied()
         assertEquals(listOf(item), change.items.map { it.id })
         assertEquals(content("2024-05", 8, "B\nb"), lines(item).single().content())
-        assertEquals(CrossedOutKind.READ to 0, lines(item).single().let { it.kind to it.readsAbove })
+        assertEquals(CrossedOutKind.EXPERIENCE to 0, lines(item).single().let { it.kind to it.experiencesAbove })
         assertNotEquals(read, lines(item).single().id)
-        assertEquals(listOf(content("2020", 40, "A")), item(item).reads.map { it.content })
+        assertEquals(listOf(content("2020", 40, "A")), item(item).experiences.map { it.content })
         assertEquals(status, item(item).status)
         // The read is gone for each other call.
         notFound { calls.crossOutRead(read) }
@@ -109,9 +109,9 @@ class CrossedOutLinesTest {
         val line = lines(item).single { it.text == "B" }
         calls.restoreLine(line.id).applied()
         assertEquals(listOf("New", "D", "-C", "B", "-A", "Old"), card(item))
-        assertFalse(item(item).reads.any { it.id in reads.values })
+        assertFalse(item(item).experiences.any { it.id in reads.values })
         // It is a line as each other one again, and a new crossing makes a new line.
-        calls.crossOutRead(item(item).reads.single { it.content.review == "B" }.id).applied()
+        calls.crossOutRead(item(item).experiences.single { it.content.review == "B" }.id).applied()
         assertEquals(listOf("New", "D", "-C", "-B", "-A", "Old"), card(item))
         assertFalse(lines(item).any { it.id == line.id })
     }
@@ -128,7 +128,7 @@ class CrossedOutLinesTest {
             notFound { calls.restoreLine(line) }
             notFound { calls.rubOutLine(line) }
         }
-        assertEquals(1, item(item).reads.size)
+        assertEquals(1, item(item).experiences.size)
         assertEquals(0, server.select("SELECT count(*) FROM crossed_out_line WHERE item_id = '$item'") { it.getInt(1) }.single())
         for (wrong in listOf("", "x", item)) notFound { calls.rubOutLine(wrong) }
     }
@@ -163,7 +163,7 @@ class CrossedOutLinesTest {
         calls.crossOutRead(addRead(item, "2020", review = "A")).applied()
         for (value in listOf(opinion(8), null)) calls.setOpinion(item, value).applied()
         for (value in listOf("Mine", null)) calls.setPrivateNotes(item, value).applied()
-        val before = listOf(CrossedOutKind.READ, CrossedOutKind.OPINION, CrossedOutKind.NOTES).map { kind -> lines(item).single { it.kind == kind } }
+        val before = listOf(CrossedOutKind.EXPERIENCE, CrossedOutKind.OPINION, CrossedOutKind.NOTES).map { kind -> lines(item).single { it.kind == kind } }
         calls.moveItem(item, CART, 0).applied()
         assertEquals(before.toSet(), lines(item).toSet())
         // The cart has no reads and no opinions.
@@ -198,9 +198,9 @@ class CrossedOutLinesTest {
         calls.restoreLine(lines(item).single().id).applied()
         assertEquals(listOf("Desk", "Phone"), card(item))
 
-        calls.setOpinion(item, opinion(8, "Phone"), null).applied()
-        calls.setOpinion(item, opinion(8, "Desk"), null).applied()
-        calls.setPrivateNotes(item, "Phone", null).applied()
+        calls.setOpinion(item, opinion(8, "Phone"), seen = null).applied()
+        calls.setOpinion(item, opinion(8, "Desk"), seen = null).applied()
+        calls.setPrivateNotes(item, "Phone", seen = null).applied()
         calls.setPrivateNotes(item, "Desk", "Start").applied()
         assertEquals(listOf("Phone", "Phone"), lines(item).map { it.text })
         assertEquals(opinion(8, "Desk") to "Desk", item(item).opinion to item(item).privateNotes)
@@ -226,13 +226,13 @@ class CrossedOutLinesTest {
             val item = calls.addItem(shelf(calls.get().shelves.single().id), 0).itemId
             for (text in listOf("One", null, "Two", null, "Three")) calls.setPrivateNotes(item, text)
             calls.setOpinion(item, opinion(8))
-            val read = calls.addRead(item, content("2020")).readId
+            val read = calls.addRead(item, content("2020")).experienceId
             val before = calls.get()
             val full = listOf<suspend () -> Unit>(
                 { calls.setPrivateNotes(item, null) },
                 { calls.setPrivateNotes(item, "Four", "Never saved") },
                 { calls.setOpinion(item, null) },
-                { calls.setOpinion(item, opinion(9), null) },
+                { calls.setOpinion(item, opinion(9), seen = null) },
                 { calls.crossOutRead(read) },
                 { calls.updateRead(read, content("2021"), content("2019")) },
             ).map { assertStatus(GrpcStatusCode.RESOURCE_EXHAUSTED, it) }
@@ -293,7 +293,7 @@ class CrossedOutLinesTest {
         fun line(kind: CrossedOutKind) = lines(item).first { it.kind == kind }.id
         raises(1) { calls.crossOutRead(read) }
         assertNotEquals(start.version, sharing.outline().version)
-        raises(1) { calls.restoreLine(line(CrossedOutKind.READ)) }
+        raises(1) { calls.restoreLine(line(CrossedOutKind.EXPERIENCE)) }
         raises(1) { calls.setOpinion(item, null) }
         raises(1) { calls.restoreLine(line(CrossedOutKind.OPINION)) }
         raises(0) { calls.setPrivateNotes(item, null) }
@@ -301,7 +301,7 @@ class CrossedOutLinesTest {
         // The friends see the restored lines as before.
         assertEquals(start.version, sharing.outline().version)
 
-        calls.crossOutRead(item(item).reads.single().id).applied()
+        calls.crossOutRead(item(item).experiences.single().id).applied()
         calls.setOpinion(item, null).applied()
         calls.setPrivateNotes(item, null).applied()
         val before = sharing.outline()
@@ -313,24 +313,24 @@ class CrossedOutLinesTest {
     fun databaseRejectsBrokenInvariants() = test {
         val item = add()
         fun insert(columns: String, values: String) =
-            "INSERT INTO crossed_out_line (id, item_id, kind, $columns) VALUES (gen_random_uuid(), '$item', $values)"
+            "INSERT INTO crossed_out_line (id, item_id, item_kind, kind, $columns) VALUES (gen_random_uuid(), '$item', 'BOOK', $values)"
         val statements = listOf(
-            insert("text", "'READ', 'x'"),
+            insert("text", "'EXPERIENCE', 'x'"),
             insert("text", "'OTHER', 'x'"),
-            insert("text, read_sequence", "'OPINION', 'x', 1"),
+            insert("text, experience_sequence", "'OPINION', 'x', 1"),
             insert("text, date", "'OPINION', 'x', '2020'"),
             insert("text", "'OPINION', NULL"),
             insert("text", "'NOTES', NULL"),
             insert("text", "'NOTES', ''"),
             insert("text, rating_quarters", "'NOTES', 'x', 8"),
             insert("rating_quarters", "'OPINION', 3"),
-            insert("date, read_sequence", "'READ', '20', 1"),
+            insert("date, experience_sequence", "'EXPERIENCE', '20', 1"),
         )
         for (sql in statements) {
             val failure = runCatching { server.execute(sql) }.exceptionOrNull()
             assertTrue((failure as? SQLException)?.sqlState?.startsWith("23") == true, "$sql: $failure")
         }
-        server.execute(insert("date, read_sequence", "'READ', '2020', 1"))
+        server.execute(insert("date, experience_sequence", "'EXPERIENCE', '2020', 1"))
         client = ClientLibrary(calls.get())
     }
 }

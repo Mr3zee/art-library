@@ -42,7 +42,7 @@ class LargeLibraryTest {
 
             assertEquals(3_000, library.items.size)
             assertEquals(3_000, library.shelves.single().itemIds.size)
-            assertTrue(library.items.all { it.reads.single().content.review.length == LibraryLimits.REVIEW_MAX_LENGTH })
+            assertTrue(library.items.all { it.experiences.single().content.review.length == LibraryLimits.REVIEW_MAX_LENGTH })
             // The gateway waits for 10 seconds.
             assertTrue(duration < 10.seconds, "$duration")
 
@@ -60,7 +60,7 @@ class LargeLibraryTest {
         runBlocking {
             val account = server.register("ann").account.id
             server.execute(insertItems(account, count = 1_500, "repeat('ж', ${LibraryLimits.REVIEW_MAX_LENGTH})"))
-            server.execute("INSERT INTO private_notes SELECT id, repeat('ж', ${LibraryLimits.PRIVATE_NOTES_MAX_LENGTH}) FROM item")
+            server.execute("INSERT INTO private_notes (item_id, kind, text) SELECT id, kind, repeat('ж', ${LibraryLimits.PRIVATE_NOTES_MAX_LENGTH}) FROM item")
             val (library, duration) = measureTimedValue { AccountCalls(server.library, account).get() }
             println("GetLibrary with 1,500 items, 30 MB of reviews, and 30 MB of private notes: $duration")
             assertEquals(1_500, library.items.count { it.privateNotes.length == LibraryLimits.PRIVATE_NOTES_MAX_LENGTH })
@@ -88,7 +88,7 @@ class LargeLibraryTest {
                     addLogger(logger)
                     AccountLibrary(this, account, Wing.BOOKS).load(revision = 0)
                 }
-                assertEquals(count, library.items.sumOf { it.reads.size })
+                assertEquals(count, library.items.sumOf { it.experiences.size })
                 val ownQueries = queries.size
                 fun isPrivate(query: String) = "private_notes" in query || "crossed_out_line" in query
                 assertEquals(2, queries.count(::isPrivate))
@@ -169,8 +169,8 @@ class LargeLibraryTest {
 
             val item = calls.addItem(shelf(calls.get().shelves.single().id), 0).itemId
             fun addReads(count: Int) = server.execute(
-                "INSERT INTO read (id, item_id, date) " +
-                    "SELECT gen_random_uuid(), '$item', '2020' FROM generate_series(1, $count)",
+                "INSERT INTO experience (id, item_id, kind, date) " +
+                    "SELECT gen_random_uuid(), '$item', 'BOOK', '2020' FROM generate_series(1, $count)",
             )
             addReads(SharedLibraryLimits.MAX_READS_OF_ITEM)
             assertEquals(SharedLibraryLimits.MAX_READS_OF_ITEM, sharing.visit().library.items.single().reads.size)
@@ -225,7 +225,7 @@ class LargeLibraryTest {
 
             // The first item with its opinion doesn't fit into one part.
             server.execute(
-                "INSERT INTO read (id, item_id, date, review) SELECT gen_random_uuid(), (SELECT id FROM item WHERE position = 0), '2020', " +
+                "INSERT INTO experience (id, item_id, kind, date, review) SELECT gen_random_uuid(), (SELECT id FROM item WHERE position = 0), 'BOOK', '2020', " +
                     "n || repeat('ж', 5000) FROM generate_series(1, 100) n",
             )
             sharing.setSwitches(switches())
@@ -246,7 +246,7 @@ class LargeLibraryTest {
             val shelf = calls.get().shelves.single().id
             val items = List(3) { calls.addItem(shelf(shelf), it).itemId }
             server.execute(
-                "INSERT INTO read (id, item_id, date, review) SELECT gen_random_uuid(), '${items[1]}', '2020', n || repeat('ж', 5000) " +
+                "INSERT INTO experience (id, item_id, kind, date, review) SELECT gen_random_uuid(), '${items[1]}', 'BOOK', '2020', n || repeat('ж', 5000) " +
                     "FROM generate_series(1, 100) n",
             )
             val visit = sharing.visit()
@@ -269,8 +269,8 @@ class LargeLibraryTest {
             FROM generate_series(1, $count) number
             RETURNING id
         )
-        INSERT INTO read (id, item_id, date, rating_quarters, review)
-        SELECT gen_random_uuid(), id, '2020-03', 32, $review FROM new_item
+        INSERT INTO experience (id, item_id, kind, date, rating_quarters, review)
+        SELECT gen_random_uuid(), id, 'BOOK', '2020-03', 32, $review FROM new_item
     """.trimIndent()
 
     private companion object {

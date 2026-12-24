@@ -104,7 +104,7 @@ class RulesTest {
     @Test
     fun changesStatusAfterNewRead() {
         val custom = ItemStatus.Custom("1")
-        assertEquals(custom, custom.afterNewRead())
+        assertEquals(custom, custom.afterNewExperience())
         assertEquals(
             listOf(
                 BuiltInStatus.FINISHED,
@@ -113,7 +113,7 @@ class RulesTest {
                 BuiltInStatus.POSTPONED,
                 BuiltInStatus.DROPPED,
             ).map(ItemStatus::BuiltIn),
-            BuiltInStatus.entries.map { ItemStatus.BuiltIn(it).afterNewRead() },
+            BuiltInStatus.entries.map { ItemStatus.BuiltIn(it).afterNewExperience() },
         )
     }
 

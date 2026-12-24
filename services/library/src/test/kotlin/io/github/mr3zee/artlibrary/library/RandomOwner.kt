@@ -7,7 +7,11 @@ import io.github.mr3zee.artlibrary.library.v1.GetLibraryResponse
 import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemKind
 import io.github.mr3zee.artlibrary.library.v1.Place
+import io.github.mr3zee.artlibrary.library.v1.PlayExtent
 import io.github.mr3zee.artlibrary.library.v1.Pose
+import io.github.mr3zee.artlibrary.library.v1.Venue
+import io.github.mr3zee.artlibrary.library.v1.VideoMedium
+import io.github.mr3zee.artlibrary.library.v1.Wing
 import io.github.mr3zee.artlibrary.library.v1.presence
 import kotlin.random.Random
 
@@ -16,6 +20,12 @@ fun GetLibraryResponse.itemsInOrder(): List<Item> {
     val byId = items.associateBy { it.id }
     return (shelves.flatMap { it.itemIds } + cart.itemIds).map(byId::getValue)
 }
+
+fun Item.episodesSeen(season: Int): Int = seasons.find { it.season == season }?.episodes ?: 0
+
+/** The rule of the service for a move to the cart. */
+fun Item.canBeWish(): Boolean = experiences.isEmpty() && !presence.hasOpinion && !presence.hasTotalMinutes &&
+    seasons.none { it.episodes > 0 || it.presence.hasOpinion }
 
 /**
  * An owner who makes random changes. The service makes random IDs, so each choice uses a position and never an ID. The same
@@ -34,17 +44,17 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
         val index = items.indices.random(random)
         val item = items[index]
         val shelfItem = items.indices.filter { items[it].place.kind is Place.Kind.ShelfId }.randomOrNull(random)
-        val reads = items.flatMap { it.reads }
+        val reads = items.flatMap { item -> item.experiences.map { item to it } }
         val read = reads.indices.randomOrNull(random)
         val shelfIndex = library.shelves.indices.random(random)
         val shelf = library.shelves[shelfIndex]
         val statuses = library.customStatuses.statuses
         val statusIndex = statuses.indices.randomOrNull(random)
         val status = statusIndex?.let { statuses[it].id }
-        return when (val action = random.nextInt(38)) {
+        return when (val action = random.nextInt(48)) {
             in 0..2 -> add(library)
             in 3..5 -> {
-                val place = if (item.reads.isEmpty() && !item.presence.hasOpinion) randomPlace(library) else shelfIndex
+                val place = if (item.canBeWish()) randomPlace(library) else shelfIndex
                 val target = random.nextInt(6)
                 val pose = poseFor(place, target)
                 calls.moveItem(item.id, library.place(place), target, pose)
@@ -66,16 +76,16 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
             }
             12, 13 -> {
                 val values = values()
-                shelfItem?.let { calls.addRead(items[it].id, values.toContent()) }
+                shelfItem?.let { calls.addRead(items[it].id, values.toContent(items[it].kind)) }
                 done("read", shelfItem, values)
             }
             14 -> {
                 val values = values()
-                read?.let { calls.updateRead(reads[it].id, values.toContent()) }
+                read?.let { calls.updateRead(reads[it].second.id, values.toContent(reads[it].first.kind)) }
                 done("update of a read", read, values)
             }
             15 -> {
-                read?.let { calls.crossOutRead(reads[it].id) }
+                read?.let { calls.crossOutRead(reads[it].second.id) }
                 done("cross out", read)
             }
             16 -> {
@@ -191,11 +201,47 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
                 line?.let { calls.rubOutLine(lines[it].id) }
                 done("rub out", line)
             }
+            in 38..47 -> media(items, action)
             else -> error("$action")
         }
     }
 
+    /** The facts that only films, series, and games have. Friends see none of them before step M6 of `docs/media-model.md`. */
+    private suspend fun media(items: List<Item>, action: Int): String {
+        val onShelves = items.indices.filter { items[it].place.kind is Place.Kind.ShelfId }
+        val series = onShelves.filter { items[it].kind == ItemKind.SERIES }.randomOrNull(random)
+        val game = onShelves.filter { items[it].kind == ItemKind.GAME }.randomOrNull(random)
+        val index = items.indices.filter { items[it].kind != ItemKind.BOOK }.randomOrNull(random)
+        val season = random.nextInt(3)
+        val values = values()
+        when (action) {
+            38, 39 -> series?.let { calls.addRead(items[it].id, values.toContent(ItemKind.SERIES), season) }
+            40, 41 -> series?.let { calls.setEpisodes(items[it].id, season, random.nextInt(4), items[it].episodesSeen(season)) }
+            42 -> series?.let { calls.setOpinion(items[it].id, opinion(values.ratingQuarters, values.review), season) }
+            43 -> {
+                series?.let { calls.setPrivateNotes(items[it].id, "$PRIVATE_NOTES $season", season) }
+                return done("season notes", series, season)
+            }
+            44 -> game?.let {
+                val total = items[it].run { if (presence.hasTotalMinutes) totalMinutes else null }
+                calls.setTotalMinutes(items[it].id, listOf(null, 90, 600).random(random), total)
+            }
+            45, 46 -> index?.let {
+                val copies = when (items[it].kind) {
+                    ItemKind.GAME -> listOf(games(null), games(PC), games(SWITCH, PC)).random(random)
+                    else -> listOf(videos(), videos(VideoMedium.DVD), videos(VideoMedium.VHS, VideoMedium.DIGITAL)).random(random)
+                }
+                calls.setCopies(items[it].id, copies, items[it].copies())
+            }
+            else -> index?.let { calls.setCrops(items[it].id, crop(season, 1, 5_000), null) }
+        }
+        return done("media", action, series, game, index, season, values)
+    }
+
     companion object {
+        private val PC = gameCopy("PC", "DIGITAL", store = "GOG")
+        private val SWITCH = gameCopy("SWITCH", "CARD_CASE")
+
         /** A part of all private notes. */
         const val PRIVATE_NOTES = "Canarynotes ж"
     }
@@ -209,12 +255,16 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
         val place = randomPlace(library)
         val target = random.nextInt(8)
         val pose = poseFor(place, target)
-        calls.addItem(library.place(place), target, pose = pose)
-        return done("add", place, target, pose?.kind?.let { it::class.simpleName })
+        val kind = when (library.wing) {
+            Wing.VIDEO -> if (random.nextBoolean()) ItemKind.SERIES else ItemKind.FILM
+            else -> kindOf(library.wing)
+        }
+        calls.addItem(library.place(place), target, itemKind = kind, pose = pose)
+        return done("add", kind.number, place, target, pose?.kind?.let { it::class.simpleName })
     }
 
     /** Only an item on a shelf has one. */
-    private fun poseFor(place: Int, target: Int): Pose? = if (place < 0) null else listOf(null, NEW_STACK, null, STANDING)[target % 4]
+    private fun poseFor(place: Int, target: Int): Pose? = if (place < 0) null else listOf(null, NEW_STACK, FACE_OUT, STANDING)[target % 4]
 
     /** Returns the position of a shelf, or -1 for the cart. */
     private fun randomPlace(library: GetLibraryResponse): Int =
@@ -223,7 +273,13 @@ class RandomOwner(private val random: Random, private val calls: AccountCalls, p
     private fun GetLibraryResponse.place(position: Int): Place = if (position < 0) CART else shelf(shelves[position].id)
 
     private data class Values(val date: String?, val ratingQuarters: Int?, val review: String?) {
-        fun toContent() = content(date, ratingQuarters, review)
+        /** Each film, series, and game has all facts of its kind, so a leak of one of them always shows. */
+        fun toContent(kind: ItemKind) = content(
+            date, ratingQuarters, review,
+            venue = Venue.CINEMA.takeIf { kind == ItemKind.FILM || kind == ItemKind.SERIES },
+            extent = PlayExtent.STORY.takeIf { kind == ItemKind.GAME },
+            minutes = 90.takeIf { kind == ItemKind.GAME },
+        )
     }
 
     /** Few different values, so equal dates and changes without an effect are frequent. */

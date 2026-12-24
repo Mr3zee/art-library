@@ -6,7 +6,7 @@ import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.AccountTable
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.ItemTable
-import io.github.mr3zee.artlibrary.library.ReadTable
+import io.github.mr3zee.artlibrary.library.ExperienceTable
 import io.github.mr3zee.artlibrary.library.accountNotFound
 import io.github.mr3zee.artlibrary.library.collection.AccountWings
 import io.github.mr3zee.artlibrary.library.collection.WingState
@@ -116,7 +116,7 @@ class Sharing(private val database: ServiceDatabase, private val releasedWings: 
 
     private fun reviewCount(accountId: Uuid, wing: Wing): Int {
         val isShown = itemsForFriends(accountId, wing)
-        val inReads = readsWithItems().select(ReadTable.id).where { isShown and ReadTable.review.isNotNull() }.count()
+        val inReads = experiencesWithItems().select(ExperienceTable.id).where { isShown and experiencesForFriends and ExperienceTable.review.isNotNull() }.count()
         val inOpinions = ItemTable.select(ItemTable.id).where { isShown and ItemTable.opinionReview.isNotNull() }.count()
         return (inReads + inOpinions).toInt()
     }

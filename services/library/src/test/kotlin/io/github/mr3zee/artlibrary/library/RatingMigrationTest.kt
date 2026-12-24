@@ -34,9 +34,9 @@ class RatingMigrationTest {
         }
 
         ServiceDatabase.open("library", config).use { database ->
-            val saved = Libraries(database, Clock.System).get("$account", Wing.BOOKS).items.single().reads
+            val saved = Libraries(database, Clock.System).get("$account", Wing.BOOKS).items.single().experiences
             val expected = ratings.map { Triple("${2000 + (it ?: 0)}", it?.times(4), "Review $it") }
-            assertEquals(expected.reversed(), saved.map { Triple(it.date, it.ratingQuarters, it.review) })
+            assertEquals(expected.reversed(), saved.map { Triple(it.values.date, it.values.ratingQuarters, it.values.review) })
         }
     }
 }

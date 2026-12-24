@@ -34,8 +34,8 @@ import io.github.mr3zee.artlibrary.library.v1.Item
 import io.github.mr3zee.artlibrary.library.v1.ItemStatus
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.Place
-import io.github.mr3zee.artlibrary.library.v1.Read
-import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.Experience
+import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
 import io.github.mr3zee.artlibrary.library.v1.Target
 import io.github.mr3zee.artlibrary.library.v1.invoke
 import io.github.mr3zee.artlibrary.library.v1.presence
@@ -185,11 +185,11 @@ internal fun ItemTarget.toProto(): Target {
 internal fun validPosition(index: Int): Int = validateIndex(index, size = Int.MAX_VALUE).orBadRequest()
 
 /** Checks and normalizes the values. */
-internal fun ReadRequest.toProto(): ReadContent {
+internal fun ReadRequest.toProto(): ExperienceContent {
     val validDate = date?.let { PartialDate.parse(it).orBadRequest().toString() }
     val validRating = ratingQuarters?.let { Rating.ofQuarters(it).orBadRequest().quarters }
     val validReview = validateReview(review).orBadRequest()
-    return ReadContent {
+    return ExperienceContent {
         validDate?.let { date = it }
         validRating?.let { ratingQuarters = it }
         if (validReview.isNotEmpty()) review = validReview
@@ -207,9 +207,9 @@ internal fun OpinionRequest.toProto(): ProtoOpinion {
 }
 
 /** The values that the user saw. The library only compares them, so a wrong value isn't an error. */
-internal fun ReadRequest.toUncheckedProto(): ReadContent {
+internal fun ReadRequest.toUncheckedProto(): ExperienceContent {
     val shown = this
-    return ReadContent {
+    return ExperienceContent {
         shown.date?.let { date = it }
         shown.ratingQuarters?.let { ratingQuarters = it }
         shown.review?.let { review = it }

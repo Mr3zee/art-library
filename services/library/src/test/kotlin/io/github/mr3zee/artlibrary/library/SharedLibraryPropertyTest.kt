@@ -38,10 +38,10 @@ class SharedLibraryPropertyTest {
         val actions = RandomOwner(random, calls, sharing)
     }
 
-    /** Each second owner acts in the second wing, so each rule here holds for each wing. */
+    /** The owners take turns in the three wings, so each rule here holds for each wing. */
     private suspend fun owner(name: String, seed: Int): Owner {
         val account = server.register("$name$seed").account.id
-        val wing = if (seed % 2 == 0) Wing.BOOKS else Wing.VIDEO
+        val wing = listOf(Wing.BOOKS, Wing.VIDEO, Wing.GAMES)[seed % 3]
         val calls = AccountCalls(server.library, account, wing)
         if (wing != Wing.BOOKS) {
             calls.openWing()
@@ -105,7 +105,7 @@ class SharedLibraryPropertyTest {
 
             val crated = calls.get().crate.items.map { it.item }
             cratedItems += crated.size
-            reviews += crated.count { item -> !item.hidden && item.reads.any { it.content.presence.hasReview } }
+            reviews += crated.count { item -> !item.hidden && item.experiences.any { it.content.presence.hasReview } }
             for (part in crated.map { it.id }.shuffled(random).chunked(3)) calls.emptyCrate(part)
             assertEquals(0, calls.get().crate.items.size)
             assertEquals(before, sharing.answers(), "seed $seed")
@@ -154,7 +154,7 @@ class SharedLibraryPropertyTest {
         for (seed in 1..25) with(owner("lines", seed)) {
             repeat(60) { actions.act() }
             for (item in calls.get().itemsInOrder()) {
-                for (read in item.reads) if (random.nextBoolean()) calls.crossOutRead(read.id)
+                for (read in item.experiences) if (random.nextBoolean()) calls.crossOutRead(read.id)
                 if (item.presence.hasOpinion && random.nextBoolean()) calls.setOpinion(item.id, null)
                 if (item.presence.hasPrivateNotes && random.nextBoolean()) calls.setPrivateNotes(item.id, null)
             }
@@ -179,12 +179,15 @@ class SharedLibraryPropertyTest {
             repeat(80) { actions.act() }
             sharing.setSwitches(switches(dates = false))
             val before = sharing.visit()
-            for (item in calls.get().itemsInOrder().filter { it.reads.size == 1 }) {
-                val content = item.reads.single().content
-                calls.updateRead(item.reads.single().id, content(
+            for (item in calls.get().itemsInOrder().filter { it.experiences.size == 1 }) {
+                val content = item.experiences.single().content
+                calls.updateRead(item.experiences.single().id, content(
                     date = if (content.presence.hasDate) null else "2022",
                     ratingQuarters = if (content.presence.hasRatingQuarters) content.ratingQuarters else null,
                     review = if (content.presence.hasReview) content.review else null,
+                    venue = if (content.presence.hasVenue) content.venue else null,
+                    extent = if (content.presence.hasExtent) content.extent else null,
+                    minutes = if (content.presence.hasMinutes) content.minutes else null,
                 ))
                 changed++
             }
@@ -219,6 +222,7 @@ class SharedLibraryPropertyTest {
     @Test
     fun answerDoesNotShowPrivateNotes() = runBlocking {
         var deleted = 0
+        var ofSeasons = 0
         for (seed in 1..35) with(owner("notes", seed)) {
             repeat(80) { actions.act() }
             val before = sharing.answers()
@@ -227,14 +231,47 @@ class SharedLibraryPropertyTest {
                 calls.setPrivateNotes(item.id, null)
                 deleted++
             }
+            for (item in calls.get().items) for (season in item.seasons.filter { it.presence.hasPrivateNotes }) {
+                calls.setPrivateNotes(item.id, null, season.season)
+                ofSeasons++
+            }
             assertEquals(before, sharing.answers(), "seed $seed")
         }
-        assertTrue(deleted > 20, "$deleted")
+        assertTrue(deleted > 20 && ofSeasons > 5, "$deleted, $ofSeasons")
+    }
+
+    /**
+     * Until step M6 of `docs/media-model.md`, friends get none of the facts that came with films, series, and games. The answers are the same bytes after all
+     * of them are gone.
+     */
+    @Test
+    fun answerDoesNotShowTheFactsOfFilmsSeriesAndGames() = runBlocking {
+        var removed = 0
+        for (seed in (1..45).filter { it % 3 != 0 }) with(owner("media", seed)) {
+            repeat(80) { actions.act() }
+            sharing.setSwitches(switches())
+            val before = sharing.answers()
+            for (item in calls.get().items) {
+                val id = item.id
+                for (experience in item.experiences) {
+                    if (experience.presence.hasSeason) server.execute("DELETE FROM experience WHERE id = '${experience.id}'")
+                    server.execute("UPDATE experience SET venue = NULL, extent = NULL, minutes = NULL WHERE id = '${experience.id}'")
+                    removed++
+                }
+                server.execute("DELETE FROM season_progress WHERE item_id = '$id'; DELETE FROM holding WHERE item_id = '$id'")
+                server.execute(
+                    "UPDATE item SET face_out = false, stack_id = NULL, edition_platform = NULL, edition_case = NULL, edition_store = NULL, " +
+                        "total_minutes = NULL, standing_crop = NULL WHERE id = '$id'",
+                )
+            }
+            assertEquals(before, sharing.answers(), "seed $seed")
+        }
+        assertTrue(removed > 50, "$removed")
     }
 
     @Test
     fun versionChangesExactlyWhenTheVisibleLibraryChanges() = runBlocking {
-        val onlyForOwner = listOf("private notes", "empty", "rub out", "write notes again", "throw away")
+        val onlyForOwner = listOf("private notes", "season notes", "empty", "rub out", "write notes again", "throw away")
         val counts = mutableMapOf<Pair<String, Boolean>, Int>()
         for (seed in 1..10) with(owner("version", seed)) {
             val seen = mutableMapOf<ByteString, SharedLibrary>()
@@ -267,8 +304,9 @@ class SharedLibraryPropertyTest {
         for (action in listOf("add", "move", "hide", "switch", "remove", "read", "opinion", "crate", "take back", "cross out", "write again", "hang up", "sew", "tidy up")) {
             assertTrue(action to false in counts, action)
         }
-        // No friend sees the private notes, a book in the crate, a crossed-out line, an old shelf, or a cut status, so this change never has another version.
-        for (action in onlyForOwner) assertTrue(action to true in counts && action to false !in counts, action)
+        // No friend sees the private notes, a book in the crate, a crossed-out line, an old shelf, a cut status, or a new fact of a film, a series, or
+        // a game, so this change never has another version.
+        for (action in onlyForOwner + "media") assertTrue(action to true in counts && action to false !in counts, action)
         for (action in listOf("move", "hide", "switch", "remove", "read", "opinion")) assertTrue(action to true in counts, action)
     }
 }

@@ -38,7 +38,7 @@ import io.github.mr3zee.artlibrary.domain.LibraryLimits
 import io.github.mr3zee.artlibrary.domain.PartialDate
 import io.github.mr3zee.artlibrary.domain.Rating
 import io.github.mr3zee.artlibrary.domain.RgbColor
-import io.github.mr3zee.artlibrary.domain.afterNewRead
+import io.github.mr3zee.artlibrary.domain.afterNewExperience
 import io.github.mr3zee.artlibrary.domain.newestDateFirst
 import io.github.mr3zee.artlibrary.domain.optionalText
 import io.github.mr3zee.artlibrary.domain.validateCustomStatusName
@@ -193,7 +193,7 @@ internal class MemoryLibraryApi(private val state: MemoryState, private val call
         item.checkInLibrary()
 
         session.readNumbers[read.id] = state.nextNumber()
-        val changed = session.inCardOrder(item.copy(reads = item.reads + read)).copy(status = item.status?.toDomain()?.afterNewRead()?.toApi())
+        val changed = session.inCardOrder(item.copy(reads = item.reads + read)).copy(status = item.status?.toDomain()?.afterNewExperience()?.toApi())
         val kept = if (changed.status == item.status) session.kept else session.kept.withoutCutStatusOf(itemId)
         AddReadResponse(read.id, session.apply(change(items = listOf(changed)), kept))
     }

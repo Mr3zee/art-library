@@ -4,8 +4,20 @@ import com.google.protobuf.kotlin.Timestamp
 import com.google.protobuf.kotlin.invoke
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
+import io.github.mr3zee.artlibrary.domain.Copies
+import io.github.mr3zee.artlibrary.domain.CoverCrop
+import io.github.mr3zee.artlibrary.domain.GameCase
+import io.github.mr3zee.artlibrary.domain.GameCopy
+import io.github.mr3zee.artlibrary.domain.GameEdition
+import io.github.mr3zee.artlibrary.domain.GamePlatform
+import io.github.mr3zee.artlibrary.domain.GameStore
+import io.github.mr3zee.artlibrary.domain.Holding
 import io.github.mr3zee.artlibrary.domain.ItemKind
 import io.github.mr3zee.artlibrary.domain.ItemStatus
+import io.github.mr3zee.artlibrary.domain.OwnPlatform
+import io.github.mr3zee.artlibrary.domain.PlayExtent
+import io.github.mr3zee.artlibrary.domain.Venue
+import io.github.mr3zee.artlibrary.domain.VideoMedium
 import io.github.mr3zee.artlibrary.domain.Wing
 import io.github.mr3zee.artlibrary.library.ErrorKind
 import io.github.mr3zee.artlibrary.library.RequestException
@@ -23,8 +35,9 @@ import io.github.mr3zee.artlibrary.library.collection.Opinion
 import io.github.mr3zee.artlibrary.library.collection.OpinionValues
 import io.github.mr3zee.artlibrary.library.collection.Place
 import io.github.mr3zee.artlibrary.library.collection.Pose
-import io.github.mr3zee.artlibrary.library.collection.Read
-import io.github.mr3zee.artlibrary.library.collection.ReadValues
+import io.github.mr3zee.artlibrary.library.collection.Experience
+import io.github.mr3zee.artlibrary.library.collection.ExperienceValues
+import io.github.mr3zee.artlibrary.library.collection.SeasonProgress
 import io.github.mr3zee.artlibrary.library.collection.Shelf
 import io.github.mr3zee.artlibrary.library.collection.Target
 import io.github.mr3zee.artlibrary.library.collection.TargetPlace
@@ -36,6 +49,8 @@ import io.github.mr3zee.artlibrary.library.v1.AccountState
 import io.github.mr3zee.artlibrary.library.v1.BookFormat as ProtoBookFormat
 import io.github.mr3zee.artlibrary.library.v1.BuiltInStatus as ProtoBuiltInStatus
 import io.github.mr3zee.artlibrary.library.v1.Cart
+import io.github.mr3zee.artlibrary.library.v1.Copies as ProtoCopies
+import io.github.mr3zee.artlibrary.library.v1.CoverCrop as ProtoCoverCrop
 import io.github.mr3zee.artlibrary.library.v1.Crate
 import io.github.mr3zee.artlibrary.library.v1.CratedItem
 import io.github.mr3zee.artlibrary.library.v1.CrossedOutKind as ProtoCrossedOutKind
@@ -44,6 +59,8 @@ import io.github.mr3zee.artlibrary.library.v1.CustomStatus as ProtoCustomStatus
 import io.github.mr3zee.artlibrary.library.v1.CustomStatuses
 import io.github.mr3zee.artlibrary.library.v1.CutStatus as ProtoCutStatus
 import io.github.mr3zee.artlibrary.library.v1.CutStatuses
+import io.github.mr3zee.artlibrary.library.v1.GameCopy as ProtoGameCopy
+import io.github.mr3zee.artlibrary.library.v1.Holding as ProtoHolding
 import io.github.mr3zee.artlibrary.library.v1.InCrate
 import io.github.mr3zee.artlibrary.library.v1.Item as ProtoItem
 import io.github.mr3zee.artlibrary.library.v1.ItemKind as ProtoItemKind
@@ -54,14 +71,19 @@ import io.github.mr3zee.artlibrary.library.v1.OldShelves
 import io.github.mr3zee.artlibrary.library.v1.OnCart
 import io.github.mr3zee.artlibrary.library.v1.OpenedWing
 import io.github.mr3zee.artlibrary.library.v1.Opinion as ProtoOpinion
+import io.github.mr3zee.artlibrary.library.v1.OwnPlatform as ProtoOwnPlatform
 import io.github.mr3zee.artlibrary.library.v1.Place as ProtoPlace
+import io.github.mr3zee.artlibrary.library.v1.PlayExtent as ProtoPlayExtent
 import io.github.mr3zee.artlibrary.library.v1.Pose as ProtoPose
-import io.github.mr3zee.artlibrary.library.v1.Read as ProtoRead
-import io.github.mr3zee.artlibrary.library.v1.ReadContent
+import io.github.mr3zee.artlibrary.library.v1.Experience as ProtoExperience
+import io.github.mr3zee.artlibrary.library.v1.ExperienceContent
 import io.github.mr3zee.artlibrary.library.v1.RegistrationMode as ProtoRegistrationMode
+import io.github.mr3zee.artlibrary.library.v1.SeasonProgress as ProtoSeasonProgress
 import io.github.mr3zee.artlibrary.library.v1.Shelf as ProtoShelf
 import io.github.mr3zee.artlibrary.library.v1.ShelfOrder
 import io.github.mr3zee.artlibrary.library.v1.Target as ProtoTarget
+import io.github.mr3zee.artlibrary.library.v1.Venue as ProtoVenue
+import io.github.mr3zee.artlibrary.library.v1.VideoMedium as ProtoVideoMedium
 import io.github.mr3zee.artlibrary.library.v1.Wing as ProtoWing
 import io.github.mr3zee.artlibrary.library.v1.WingSharing
 import io.github.mr3zee.artlibrary.library.v1.invoke
@@ -106,6 +128,7 @@ private fun ProtoPose.toCore(): Pose = when (val kind = kind) {
     is ProtoPose.Kind.Standing -> Pose.Standing
     is ProtoPose.Kind.NewStack -> Pose.NewStack
     is ProtoPose.Kind.StackOfItemId -> Pose.InStackOf(kind.value)
+    is ProtoPose.Kind.FaceOut -> Pose.FaceOut
     null -> invalid("The pose is empty.")
 }
 
@@ -138,6 +161,8 @@ internal fun ProtoBuiltInStatus.toCore(): BuiltInStatus = when (this) {
     ProtoBuiltInStatus.FINISHED -> BuiltInStatus.FINISHED
     ProtoBuiltInStatus.POSTPONED -> BuiltInStatus.POSTPONED
     ProtoBuiltInStatus.DROPPED -> BuiltInStatus.DROPPED
+    ProtoBuiltInStatus.WAITING -> BuiltInStatus.WAITING
+    ProtoBuiltInStatus.ENDLESS -> BuiltInStatus.ENDLESS
     ProtoBuiltInStatus.UNSPECIFIED, is ProtoBuiltInStatus.UNRECOGNIZED -> invalid("The status is unknown.")
 }
 
@@ -148,11 +173,60 @@ internal fun ProtoBookFormat.toCore(): BookFormat = when (this) {
     ProtoBookFormat.UNSPECIFIED, is ProtoBookFormat.UNRECOGNIZED -> invalid("The format is unknown.")
 }
 
-internal fun ReadContent.toCore() = ReadValues(
+internal fun ExperienceContent.toCore() = ExperienceValues(
     date = if (presence.hasDate) date else null,
     ratingQuarters = if (presence.hasRatingQuarters) ratingQuarters else null,
     review = if (presence.hasReview) review else null,
+    venue = if (presence.hasVenue) venue.toCore() else null,
+    extent = if (presence.hasExtent) extent.toCore() else null,
+    minutes = if (presence.hasMinutes) minutes else null,
 )
+
+private fun ProtoVenue.toCore(): Venue = when (this) {
+    ProtoVenue.CINEMA -> Venue.CINEMA
+    ProtoVenue.HOME -> Venue.HOME
+    ProtoVenue.ELSEWHERE -> Venue.ELSEWHERE
+    ProtoVenue.UNSPECIFIED, is ProtoVenue.UNRECOGNIZED -> invalid("The venue is unknown.")
+}
+
+private fun ProtoPlayExtent.toCore(): PlayExtent = when (this) {
+    ProtoPlayExtent.STORY -> PlayExtent.STORY
+    ProtoPlayExtent.EVERYTHING -> PlayExtent.EVERYTHING
+    ProtoPlayExtent.UNSPECIFIED, is ProtoPlayExtent.UNRECOGNIZED -> invalid("The extent is unknown.")
+}
+
+internal fun ProtoCopies.toCore() = Copies(
+    edition = if (presence.hasEdition) edition.toCore() else null,
+    holdings = holdings.map { it.toCore() },
+)
+
+private fun ProtoHolding.toCore(): Holding = when (val kind = kind) {
+    is ProtoHolding.Kind.Video -> Holding.Video(kind.value.toCore())
+    is ProtoHolding.Kind.Game -> Holding.Game(kind.value.toCore())
+    null -> invalid("The copy is empty.")
+}
+
+private fun ProtoVideoMedium.toCore(): VideoMedium = when (this) {
+    ProtoVideoMedium.VHS -> VideoMedium.VHS
+    ProtoVideoMedium.DVD -> VideoMedium.DVD
+    ProtoVideoMedium.BLU_RAY -> VideoMedium.BLU_RAY
+    ProtoVideoMedium.UHD_BLU_RAY -> VideoMedium.UHD_BLU_RAY
+    ProtoVideoMedium.DIGITAL -> VideoMedium.DIGITAL
+    ProtoVideoMedium.UNSPECIFIED, is ProtoVideoMedium.UNRECOGNIZED -> invalid("The medium is unknown.")
+}
+
+internal fun ProtoGameCopy.toCore() = GameCopy(
+    edition = GameEdition(
+        platform = GamePlatform.entries.named(platform) ?: invalid("The platform is unknown."),
+        case = GameCase.entries.named(caseFamily) ?: invalid("The case is unknown."),
+        ownPlatform = if (presence.hasOwnPlatform) OwnPlatform(ownPlatform.name, ownPlatform.code) else null,
+    ),
+    store = if (presence.hasStore) GameStore.entries.named(store) ?: invalid("The store is unknown.") else null,
+)
+
+private fun <T : Enum<T>> List<T>.named(name: String): T? = find { it.name == name }
+
+internal fun ProtoCoverCrop.toCore() = CoverCrop(left = left, top = top, height = height)
 
 internal fun ProtoOpinion.toCore() = OpinionValues(
     ratingQuarters = if (presence.hasRatingQuarters) ratingQuarters else null,
@@ -229,27 +303,91 @@ internal fun Item.toProto() = ProtoItem {
     place = item.place.toProto()
     item.status?.let { status = it.toProto() }
     item.format?.let { format = it.toProto() }
-    reads = item.reads.map { it.toProto() }
+    experiences = item.experiences.map { it.toProto() }
     addedAt = item.addedAt.toProto()
     hidden = item.hidden
     item.opinion?.let { opinion = it.toProto() }
     item.privateNotes?.let { privateNotes = it }
     crossedOut = item.crossedOut.map { it.toProto() }
     item.stackId?.let { stackId = it.toString() }
+    faceOut = item.faceOut
+    item.edition?.let { edition = it.toProto() }
+    holdings = item.holdings.map { it.toProto() }
+    seasons = item.seasons.map { it.toProto() }
+    item.totalMinutes?.let { totalMinutes = it }
+    item.standingCrop?.let { standingCrop = it.toProto() }
+    item.lyingCrop?.let { lyingCrop = it.toProto() }
+}
+
+private fun SeasonProgress.toProto() = ProtoSeasonProgress {
+    val progress = this@toProto
+    season = progress.season
+    episodes = progress.episodes
+    progress.opinion?.let { opinion = it.toProto() }
+    progress.privateNotes?.let { privateNotes = it }
+}
+
+private fun Holding.toProto() = ProtoHolding {
+    kind = when (val holding = this@toProto) {
+        is Holding.Video -> ProtoHolding.Kind.Video(holding.medium.toProto())
+        is Holding.Game -> ProtoHolding.Kind.Game(holding.copy.toProto())
+    }
+}
+
+private fun VideoMedium.toProto(): ProtoVideoMedium = when (this) {
+    VideoMedium.VHS -> ProtoVideoMedium.VHS
+    VideoMedium.DVD -> ProtoVideoMedium.DVD
+    VideoMedium.BLU_RAY -> ProtoVideoMedium.BLU_RAY
+    VideoMedium.UHD_BLU_RAY -> ProtoVideoMedium.UHD_BLU_RAY
+    VideoMedium.DIGITAL -> ProtoVideoMedium.DIGITAL
+}
+
+private fun GameCopy.toProto() = ProtoGameCopy {
+    val copy = this@toProto
+    platform = copy.edition.platform.name
+    caseFamily = copy.edition.case.name
+    copy.store?.let { store = it.name }
+    copy.edition.ownPlatform?.let { own ->
+        ownPlatform = ProtoOwnPlatform {
+            name = own.name
+            code = own.code
+        }
+    }
+}
+
+private fun CoverCrop.toProto() = ProtoCoverCrop {
+    left = this@toProto.left
+    top = this@toProto.top
+    height = this@toProto.height
+}
+
+private fun Venue.toProto(): ProtoVenue = when (this) {
+    Venue.CINEMA -> ProtoVenue.CINEMA
+    Venue.HOME -> ProtoVenue.HOME
+    Venue.ELSEWHERE -> ProtoVenue.ELSEWHERE
+}
+
+private fun PlayExtent.toProto(): ProtoPlayExtent = when (this) {
+    PlayExtent.STORY -> ProtoPlayExtent.STORY
+    PlayExtent.EVERYTHING -> ProtoPlayExtent.EVERYTHING
 }
 
 private fun CrossedOutLine.toProto() = ProtoCrossedOutLine {
     val line = this@toProto
     id = line.id.toString()
     kind = when (line.kind) {
-        CrossedOutKind.READ -> ProtoCrossedOutKind.READ
+        CrossedOutKind.EXPERIENCE -> ProtoCrossedOutKind.EXPERIENCE
         CrossedOutKind.OPINION -> ProtoCrossedOutKind.OPINION
         CrossedOutKind.NOTES -> ProtoCrossedOutKind.NOTES
     }
     line.date?.let { date = it }
     line.ratingQuarters?.let { ratingQuarters = it }
     line.text?.let { text = it }
-    readsAbove = line.readsAbove
+    experiencesAbove = line.experiencesAbove
+    line.season?.let { season = it }
+    line.venue?.let { venue = it.toProto() }
+    line.extent?.let { extent = it.toProto() }
+    line.minutes?.let { minutes = it }
 }
 
 private fun Opinion.toProto() = ProtoOpinion {
@@ -279,6 +417,8 @@ private fun BuiltInStatus.toProto(): ProtoBuiltInStatus = when (this) {
     BuiltInStatus.FINISHED -> ProtoBuiltInStatus.FINISHED
     BuiltInStatus.POSTPONED -> ProtoBuiltInStatus.POSTPONED
     BuiltInStatus.DROPPED -> ProtoBuiltInStatus.DROPPED
+    BuiltInStatus.WAITING -> ProtoBuiltInStatus.WAITING
+    BuiltInStatus.ENDLESS -> ProtoBuiltInStatus.ENDLESS
 }
 
 internal fun BookFormat.toProto(): ProtoBookFormat = when (this) {
@@ -287,13 +427,18 @@ internal fun BookFormat.toProto(): ProtoBookFormat = when (this) {
     BookFormat.AUDIOBOOK -> ProtoBookFormat.AUDIOBOOK
 }
 
-private fun Read.toProto() = ProtoRead {
-    val read = this@toProto
-    id = read.id.toString()
-    content = ReadContent {
-        read.date?.let { date = it }
-        read.ratingQuarters?.let { ratingQuarters = it }
-        read.review?.let { review = it }
+private fun Experience.toProto() = ProtoExperience {
+    val experience = this@toProto
+    id = experience.id.toString()
+    experience.season?.let { season = it }
+    content = ExperienceContent {
+        val values = experience.values
+        values.date?.let { date = it }
+        values.ratingQuarters?.let { ratingQuarters = it }
+        values.review?.let { review = it }
+        values.venue?.let { venue = it.toProto() }
+        values.extent?.let { extent = it.toProto() }
+        values.minutes?.let { minutes = it }
     }
 }
 

@@ -76,7 +76,7 @@ class CrateTest {
 
     /** An item without its place, for a comparison. */
     private fun Item.content() =
-        listOf(id, kind, recordId, if (presence.hasStatus) status else null, format, reads, addedAt, hidden, opinion, privateNotes, crossedOut)
+        listOf(id, kind, recordId, if (presence.hasStatus) status else null, format, experiences, addedAt, hidden, opinion, privateNotes, crossedOut)
 
     private suspend fun invalid(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.INVALID_ARGUMENT, call)
     private suspend fun notFound(call: suspend () -> Unit) = assertStatus(GrpcStatusCode.NOT_FOUND, call)
@@ -89,7 +89,7 @@ class CrateTest {
         calls.setFormat(item, BookFormat.EBOOK).applied()
         calls.addRead(item, content("2020", 30, "Good")).change.applied()
         calls.addRead(item, content("2024-05", 20, "Worse")).change.applied()
-        calls.crossOutRead(calls.addRead(item, content("2023", 8, "Bad")).also { it.change.applied() }.readId).applied()
+        calls.crossOutRead(calls.addRead(item, content("2023", 8, "Bad")).also { it.change.applied() }.experienceId).applied()
         calls.setOpinion(item, opinion(16, "Slow")).applied()
         calls.setPrivateNotes(item, "Mine").applied()
         sharing.setHidden(item).applied()
@@ -266,7 +266,7 @@ class CrateTest {
     @Test
     fun noOtherCallTouchesABookInTheCrate() = test {
         val item = fullBook()
-        val read = client.items.getValue(item).reads.first().id
+        val read = client.items.getValue(item).experiences.first().id
         val line = client.items.getValue(item).crossedOut.first().id
         put(item)
         val before = client
@@ -301,7 +301,7 @@ class CrateTest {
         assertContains(inCrate.orEmpty(), "in the crate")
         calls.emptyCrate(listOf(item)).applied()
         calls.addItem(CART, 0, edition).change.applied()
-        assertEquals(0, client.items.values.single().reads.size)
+        assertEquals(0, client.items.values.single().experiences.size)
     }
 
     @Test

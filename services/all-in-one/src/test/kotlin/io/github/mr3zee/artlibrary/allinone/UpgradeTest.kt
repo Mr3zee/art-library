@@ -109,7 +109,7 @@ class UpgradeTest {
         run(domain = null) { client ->
             client.auth.login(LoginRequest("ann", password))
             assertEquals(before, data())
-            assertEquals(listOf("36"), library.read("SELECT rating_quarters FROM read"))
+            assertEquals(listOf("36"), library.read("SELECT rating_quarters FROM experience"))
             assertEquals(listOf("1", "7"), library.read("SELECT revision FROM wing_state WHERE wing = 'BOOKS' ORDER BY revision"))
             assertEquals(listOf("$edition"), library.read("SELECT record_id FROM item WHERE kind = 'BOOK'"))
             assertEquals(listOf("$item"), client.library.getLibrary().shelves.single().itemIds)

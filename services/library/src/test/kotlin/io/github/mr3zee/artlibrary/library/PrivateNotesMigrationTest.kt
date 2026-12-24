@@ -43,10 +43,10 @@ class PrivateNotesMigrationTest {
             assertEquals(setOf(onShelf, onCart), before.keys)
             for (item in before.values) assertNull(item.privateNotes)
             assertEquals(Place.Cart, before.getValue(onCart).place)
-            assertEquals(35 to "Good", before.getValue(onShelf).reads.single().let { it.ratingQuarters to it.review })
+            assertEquals(35 to "Good", before.getValue(onShelf).experiences.single().values.let { it.ratingQuarters to it.review })
             assertEquals(Opinion(16, "Slow"), before.getValue(onShelf).opinion)
 
-            for (item in before.keys) libraries.setPrivateNotes("$account", "$item", "Notes of $item", shown = null)
+            for (item in before.keys) libraries.setPrivateNotes("$account", "$item", season = null, "Notes of $item", shown = null)
             assertEquals(before.mapValues { (id, item) -> item.copy(privateNotes = "Notes of $id") }, items())
         }
     }
