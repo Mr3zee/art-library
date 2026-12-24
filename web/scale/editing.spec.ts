@@ -1,6 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine, crossOut, editOf, expectDry, writeAgain } from './card.ts'
-import { announced, expectStill, findProblems, item, labelOf, lift, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, rowOf, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, findProblems, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, places, pointOf, press, rest, slip, test, WINDOWS } from './room.ts'
 
 async function expectSound(page: Page) {
   await expectStill(page)
@@ -355,7 +355,7 @@ test('a shelf gets another name, a new shelf comes, and a shelf with books goes 
 
 test('the keyboard and the hand move a shelf', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
-  const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+  const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
   await page.locator(`[data-object="${await labelOf(page, 'Classics')}"]`).focus()
   await page.keyboard.press('Enter')
   await page.getByRole('button', { name: 'Move the shelf one place earlier' }).press('Enter')
@@ -374,64 +374,35 @@ test('the keyboard and the hand move a shelf', { tag: NIGHTLY }, async ({ page }
   await expectSound(page)
 })
 
-test('a book goes into the crate, comes back, and is gone after the time', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page, 0)
-  const before = await places(page)
-  await lift(page, await pointOf(page, 'Hyperion'))
-  const crate = await objectOf(page, 'crate')
-  await page.mouse.move(crate.x, crate.y - 60, { steps: 8 })
-  await page.mouse.up()
-  await expect(slip(page)).toContainText('The book is removed.')
-  await expect.poll(() => page.evaluate(() => window.room.given)).toBe('Hyperion')
-  await rest(page)
-  await press(page, 'crate')
-  await expect(slip(page)).toHaveCount(0)
-  await expectSound(page)
-  expect(await places(page)).toEqual(before)
-
-  // Only with the keyboard.
-  await item(page, 'Neuromancer').focus()
-  await page.keyboard.press('Space')
-  await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
-  await page.keyboard.press('Delete')
-  await expect(announced(page)).toContainText('The book is removed. Press Control Z to take it back.')
-  await expect(page.locator('.mirror [data-item]:focus')).toHaveCount(1)
-  await expect(slip(page)).toHaveCount(0)
-  await rest(page)
-  expect(await page.evaluate(() => window.room.given)).toBeNull()
-  expect(await rowOf(page, 'Neuromancer')).toBeNull()
-  await expectSound(page)
-})
-
 test('a book that returns takes the focus only when the user is not somewhere else', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
-  const undo = slip(page).getByRole('button', { name: 'Take it back' })
-  /** Opens a book while the slip of another one is there. */
+  const putAway = slip(page).getByRole('button', { name: 'Put away' })
+  /** Opens a book while a slip with a problem is there. It has no time limit. */
   const openBesideSlip = async () => {
-    await item(page, 'Neuromancer').focus()
-    await page.keyboard.press('Space')
-    await page.keyboard.press('Delete')
-    await expect(undo).toBeVisible()
+    await page.evaluate(() => { window.room.failNextChange() })
+    await moveShelf(page, 'Classics', 'Other worlds')
+    await expect(putAway).toBeVisible()
+    await rest(page)
     return openBook(page, 'Foundation')
   }
   // The user goes to the slip while the book is on its way.
   let book = await openBesideSlip()
   await page.keyboard.press('Escape')
-  await undo.focus()
+  await putAway.focus()
   await expect(book).toHaveCount(1)
   await expect(book).toHaveCount(0)
   await rest(page)
-  await expect(undo).toBeFocused()
+  await expect(putAway).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(slip(page)).toHaveCount(0)
 
   // The slip had the focus before the book moved, and the user did nothing after that.
   book = await openBesideSlip()
-  await undo.focus()
+  await putAway.focus()
   await page.keyboard.press('Escape')
   await expect(book).toHaveCount(0)
   await expect(item(page, 'Foundation')).toBeFocused()
-  await undo.press('Enter')
+  await putAway.press('Enter')
   await expect(slip(page)).toHaveCount(0)
   await expectSound(page)
 })

@@ -8,11 +8,14 @@ export { isDemo }
 /** The address of the own library in the demo. */
 const DEMO_DOMAIN = 'a.example'
 
+/** The crate never holds so many books. */
+const ALL_THAT_FIT = 1000
 const MODES = ['OPEN', 'INVITE', 'CLOSED']
 
 /**
  * The address changes the demo data:
  * - `?books=2000` creates a large library with difficult books.
+ * - `?crate=5` starts with 5 books in the crate, and `?crate=full` with as many as fit.
  * - `?signedOut=1` starts at the front desk, without a session.
  * - `?firstRun=1` is a library without accounts.
  * - `?registration=INVITE` or `CLOSED` limits who can register.
@@ -26,6 +29,7 @@ const MODES = ['OPEN', 'INVITE', 'CLOSED']
 function createDemoGateway(): Gateway {
   const address = new URLSearchParams(window.location.search)
   const books = Number(address.get('books'))
+  const crated = address.get('crate')
   const delay = Number(address.get('delay'))
   const mode = address.get('registration') ?? ''
   const hasFriends = address.get('friends') !== '0' && (address.has('friends') || address.has('visit'))
@@ -41,6 +45,7 @@ function createDemoGateway(): Gateway {
     hasFriends ? DEMO_DOMAIN : null,
     !hasFriends || count > 0 ? 'NONE' : wanted === 'switches' ? 'EACH_SWITCH' : 'EACH_STATE',
     count,
+    crated === 'full' ? ALL_THAT_FIT : Math.max(0, Math.floor(Number(crated)) || 0),
   )
   if (address.get('contact') === 'off') turnContactOff(demo)
   if (address.has('hidden')) hideSomeBooks(demo)

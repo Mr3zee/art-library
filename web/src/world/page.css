@@ -610,8 +610,20 @@
   padding-bottom: var(--line);
 }
 
+.note-text {
+  margin: 0;
+  min-height: 100%;
+  padding-bottom: var(--line);
+  outline: none;
+  color: var(--color-ink-pen);
+  font-family: var(--font-handwriting);
+  font-size: min(var(--size-page-pencil), calc(var(--line) * 0.8));
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
 /* The first two crossed-out notes are visible below the place for the pen. */
-.note-rows[data-crossed='true'] .entry-review {
+.note-rows[data-crossed='true'] :is(.entry-review, .note-text) {
   min-height: max(calc(100% - var(--line) * 1), calc(var(--line) * 2));
 }
 
@@ -917,6 +929,19 @@
   font-family: var(--font-typewriter);
   font-size: var(--size-page-type);
   color: var(--color-ink-faded);
+}
+
+/* The words on the slip in the pocket of a book that isn't on its shelf. */
+.page-sign {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  color: var(--color-ink-stamp);
+  font-family: var(--font-typewriter);
+  font-size: var(--size-page-type);
+  white-space: nowrap;
 }
 
 .page-title {

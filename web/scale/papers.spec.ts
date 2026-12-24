@@ -1,7 +1,8 @@
 import { expect, type Page } from '@playwright/test'
 import { crossedLine } from './card.ts'
-import { announced, expectStill, item, labelOf, NIGHTLY, objectOf, open, openBook, pass, press, rest, slip, test, WINDOWS } from './room.ts'
+import { announced, expectStill, item, labelOf, moveShelf, NIGHTLY, objectOf, open, openBook, openWithoutScene, pass, press, rest, slip, test, WINDOWS } from './room.ts'
 import { findPaleWords, turnLampOff } from './contrast.ts'
+import { expectSolid } from './watch.ts'
 
 /** Winds own ribbons until the card says that there are enough. */
 async function windRibbons(page: Page, count: number, first = 1) {
@@ -79,10 +80,22 @@ for (const isOn of [true, false]) {
     await page.keyboard.press('Space')
     await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
     await page.keyboard.press('Delete')
-    await expect(slip(page)).toContainText('The book is removed.')
-    await pass(page, 700)
+    await rest(page)
+    await page.getByRole('button', { name: /^Neuromancer by .* From / }).press('Enter')
+    await look('strip of a crated book')
+    const strip = page.locator('.crate-strip')
+    await strip.getByRole('button', { name: 'Open it' }).click()
+    await look('crated book')
+    await page.keyboard.press('Escape')
+    await expect(page.locator('.page')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Empty the crate' }).press('Enter')
+    await look('strip over the open floor')
+    await strip.getByRole('button', { name: 'Close the floor' }).click()
+    await expect(strip).toHaveCount(0)
+    await moveShelf(page, 'Classics', 'Other worlds')
+    await expect(slip(page)).toHaveAttribute('data-still', 'true')
     pale.push(...(await findPaleWords(page, 'slip')))
-    await slip(page).getByRole('button', { name: 'Remove it now' }).click()
+    await slip(page).getByRole('button', { name: 'Take it back' }).click()
     const unfinished = await openBook(page, 'Thinking, Fast and Slow')
     await look('book with the line "Not finished"')
     await page.keyboard.press('Escape')
@@ -326,7 +339,7 @@ test('the keyboard moves a shelf to the first and to the last place, and the typ
     await expect(word).toBeFocused()
     await expect(word).toHaveAttribute('aria-disabled', 'true')
     await expect(field).toHaveValue('Half a na')
-    const names = await page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+    const names = await page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
     expect(way === 'earlier' ? names[0] : names.at(-1)).toBe(last)
   }
   await page.keyboard.press('Escape')
@@ -334,33 +347,17 @@ test('the keyboard moves a shelf to the first and to the last place, and the typ
   await expect(page.getByRole('region', { name: /^Ideas/ })).toHaveCount(1)
 })
 
-test('after two removals, the crate names and returns the last book', { tag: NIGHTLY }, async ({ page }) => {
-  await open(page, 0)
-  const crate = page.locator('[data-object="crate"]')
-  for (const title of ['Hyperion', 'Neuromancer']) {
-    await item(page, title).focus()
-    await page.keyboard.press('Space')
-    await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
-    await page.keyboard.press('Delete')
-    await expect(crate).toHaveText(`Take ${title} back out of the crate`)
-  }
-  await expect.poll(() => page.evaluate(() => window.room.given)).toBe('Neuromancer')
-  await crate.press('Enter')
-  await expect(item(page, 'Neuromancer')).toHaveCount(1)
-  await expect(item(page, 'Hyperion')).toHaveCount(0)
-  await expect(crate).toHaveText('Crate for books to give away')
-  await expectStill(page)
-})
-
 test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
   for (const [width, height] of [...WINDOWS, [1300, 700], [1440, 900], [1920, 1080], [390, 844]] as const) {
     await page.setViewportSize({ width, height })
     await rest(page)
-    await item(page, 'Hyperion').focus()
-    await page.keyboard.press('Space')
-    await page.waitForFunction(() => window.room.books.some(({ mode }) => mode === 'hand'))
-    await page.keyboard.press('Delete')
+    // A narrow window shows only one bay of the bookcase.
+    if (width < height) {
+      await page.evaluate(() => { window.room.engine.rig.goTo(0) })
+      await rest(page)
+      await moveShelf(page, 'Other worlds', 'Ideas')
+    } else await moveShelf(page, 'Classics', 'Other worlds')
     await expect(slip(page)).toHaveAttribute('data-still', 'true')
     const { paper, crate } = await page.evaluate(() => {
       const { left, right, top, bottom } = document.querySelector('.slip')?.getBoundingClientRect() ?? new DOMRect()
@@ -372,6 +369,12 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
     const isAbove = paper.bottom <= (await objectOf(page, 'crate')).bottom - 40 && width < height
     expect(paper.left >= crate.right || paper.right <= crate.left || isAbove, size).toBe(true)
     expect(paper.left >= 0 && paper.right <= width && paper.top >= 0 && paper.bottom <= height, size).toBe(true)
+    // A narrow slip has its two actions below each other.
+    const isCut = await page.evaluate(() => {
+      const paper = document.querySelector('.slip')?.getBoundingClientRect()
+      return [...document.querySelectorAll('.slip-actions button')].some((each) => each.getBoundingClientRect().right > (paper?.right ?? 0) - 6)
+    })
+    expect(isCut, size).toBe(false)
     await slip(page).getByRole('button', { name: 'Take it back' }).click()
     await expect(slip(page)).toHaveCount(0)
   }
@@ -379,7 +382,7 @@ test('the slip leaves the crate and its tag free at each size', { tag: NIGHTLY }
 
 test('a finger on a label scrolls, and after a long press it moves the shelf with a slip to take it back', { tag: NIGHTLY }, async ({ page }) => {
   await open(page, 0)
-  const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
+  const order = () => page.evaluate(() => [...document.querySelectorAll('.mirror section:not([data-group])')].map((each) => each.getAttribute('aria-label')?.split(',')[0]))
   const before = await order()
   const from = await objectOf(page, await labelOf(page, 'Classics'))
   const to = await objectOf(page, await labelOf(page, 'Ideas'))
@@ -462,13 +465,7 @@ test('a screen reader hears each save in the book', { tag: NIGHTLY }, async ({ p
 })
 
 test('without WebGL, the lists have the labels, the crate, and the ribbon', { tag: NIGHTLY }, async ({ page }) => {
-  await page.addInitScript(() => {
-    const getContext = Reflect.get(HTMLCanvasElement.prototype, 'getContext') as (this: HTMLCanvasElement, ...values: unknown[]) => unknown
-    Reflect.set(HTMLCanvasElement.prototype, 'getContext', function (this: HTMLCanvasElement, type: string, ...values: unknown[]) {
-      return type.startsWith('webgl') ? null : getContext.call(this, type, ...values)
-    })
-  })
-  await page.goto('/')
+  await openWithoutScene(page)
   await page.getByRole('button', { name: 'Label of the shelf Classics' }).click()
   await page.getByRole('textbox', { name: 'Name of the shelf' }).fill('Old friends')
   await page.keyboard.press('Enter')
@@ -477,12 +474,27 @@ test('without WebGL, the lists have the labels, the crate, and the ribbon', { ta
   await item(page, 'Hyperion').focus()
   await page.keyboard.press('Space')
   await page.keyboard.press('Delete')
-  await page.getByRole('button', { name: 'Take Hyperion back out of the crate' }).click()
+  await page.getByRole('button', { name: /^Hyperion by .* From / }).click()
+  await page.getByRole('button', { name: /^Put it back on / }).click()
   await expect(item(page, 'Hyperion')).toHaveCount(1)
   await item(page, 'Foundation').click()
   await page.getByRole('button', { name: /^Status/ }).click()
   await page.getByRole('button', { name: 'Postponed', exact: true }).click()
   await expect(page.getByRole('button', { name: 'Status: Postponed' })).toBeVisible()
+})
+
+test('the ribbon card touches nothing on its way, also in a high window with much floor', { tag: NIGHTLY }, async ({ page }) => {
+  for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+    await page.setViewportSize({ width, height })
+    await open(page, 0)
+    const book = await openBook(page, 'Foundation')
+    await expectSolid(page, `${String(width)}x${String(height)}`, async () => {
+      await book.getByRole('button', { name: /^Status/ }).click()
+      await rest(page)
+      await page.keyboard.press('Escape')
+      await expect(page.locator('.ribbon-card')).toHaveCount(0)
+    })
+  }
 })
 
 test('nothing covers the ribbon of the open book, from the head of the page to its free end', { tag: NIGHTLY }, async ({ page }) => {

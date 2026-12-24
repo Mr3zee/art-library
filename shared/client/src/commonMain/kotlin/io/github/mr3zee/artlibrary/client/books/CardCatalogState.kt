@@ -103,14 +103,12 @@ enum class CoverFailure { EMPTY, TOO_LARGE, NOT_AN_IMAGE, SERVER_BUSY, OTHER }
 /**
  * A list of ISBNs. The server looks for all of them, and the books come one at a time.
  *
- * @property waitsForUndo the next book waits, because a new book ends the time to undo the last removal
  * @property problem the reason why the list stopped before its end. The user can continue it.
  */
 data class IsbnList(
     val lines: List<ListLine>,
     val place: ItemPlace,
     val isRunning: Boolean,
-    val waitsForUndo: Boolean = false,
     val problem: Problem? = null,
 )
 

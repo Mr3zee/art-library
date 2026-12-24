@@ -1,9 +1,10 @@
 import { expect, type Page } from '@playwright/test'
-import { expectFaster } from './measure.ts'
+import { CARDS, copiesFor, measureCard } from './graphicsCard.ts'
+import { expectFaster, NOT_MEASURED } from './measure.ts'
 import { MOTIONS } from './motions.ts'
 import { installLoadRecorder, type LoadRecording } from './loadRecorder.ts'
 import { countCommits, countPrograms, installRecorder, percentile, record, slowGraphics, type FrameRecord } from './recorder.ts'
-import { ALONE, NIGHTLY, open, press, rest, test } from './room.ts'
+import { ALONE, BOOKS, NIGHTLY, open, press, rest, someBook, test } from './room.ts'
 import { goHome, goTo, openHome, refused, visit } from './visits.ts'
 
 /**
@@ -32,7 +33,7 @@ const budgetsOf = async (page: Page) => ({ ...FRAME_BUDGETS, ...(await page.eval
  * The motions that change each pixel: the camera moves, the light changes, or a large thing is near the reader. All others draw only the parts
  * that changed, so a slow graphics card has less work, see `Picture.ts`.
  */
-const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'lamp off', 'lamp on', 'desk', 'desk away', 'address book', 'address book away'])
+const WHOLE_PICTURE = new Set(['tidy up', 'book out', 'book back', 'crated book out', 'crated book back', 'lamp off', 'lamp on', 'desk', 'desk away', 'address book', 'address book away'])
 /** Nothing with a shadow moves, so the pictures of the shadows stay. */
 const WITHOUT_SHADOWS = new Set(['stamp wheel', 'stamp'])
 
@@ -47,7 +48,7 @@ const RAISE = 'Make it cheaper, or raise the budget on purpose: see "Performance
 test('no motion goes over the budgets of a frame', { tag: NIGHTLY }, async ({ page }) => {
   await page.addInitScript(countCommits)
   await page.addInitScript(countPrograms)
-  await open(page)
+  await open(page, BOOKS, 'full')
   const budgets = await budgetsOf(page)
   const programs = await page.evaluate(() => (Reflect.get(window, 'programCounter') as { programs: number }).programs)
   expect.soft(programs, `The room needs more shaders than its budget. ${RAISE}`).toBeLessThanOrEqual(budgets.programs)
@@ -131,7 +132,7 @@ test('no frame of the address book goes over the budgets', { tag: NIGHTLY }, asy
 })
 
 /** The motions that a reader sees most often. The other ones cost less, or they are the same frames again. */
-const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a book', 'lamp off', 'desk away']
+const TIMED = ['lever', 'scroll', 'tidy up', 'book out', 'book back', 'drag a book', 'into the crate', 'floor closes', 'books fall', 'lamp off', 'desk away']
 
 /** The times of the frames of `TIMED`. The motions between them run too, because they depend on each other. */
 async function measureMotions(page: Page) {
@@ -156,7 +157,7 @@ test.describe('on the stand-in for an average computer', () => {
 
   test('a graphics card that is 10 times slower draws the motions in time', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await slowGraphics(context, 10)
-    await open(page)
+    await open(page, BOOKS, 'full')
     const { p95, ratios } = await measureMotions(page)
     expect(ratios, 'A slow card draws fewer pixels.').toEqual([2])
     expectFaster('a slow frame (95 %) with a slow card', p95, 20)
@@ -170,12 +171,53 @@ test.describe('on the stand-in for an average computer', () => {
     expectFaster('the longest stop of the page behind the shutter', block, 900)
   })
 
+  test('the first book comes out without a stop, also with scripts that are 6 times slower', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
+    await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 6 })
+    await open(page)
+    const { x, y } = await someBook(page)
+    await page.mouse.move(x, y)
+    await rest(page)
+    // Only the page itself measures: a question from the test in the motion takes time from the frames.
+    const longest = page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          let longest = 0
+          new PerformanceObserver((list) => {
+            for (const { duration } of list.getEntries()) longest = Math.max(longest, duration)
+          }).observe({ type: 'long-animation-frame' })
+          const check = () => {
+            if (document.querySelector('.page[data-ready="true"]')) setTimeout(() => { resolve(longest) }, 500)
+            else requestAnimationFrame(check)
+          }
+          check()
+        }),
+    )
+    await page.mouse.click(x, y)
+    expectFaster('the longest frame while the first book comes out, with slow scripts', await longest, 100)
+  })
+
   test('scripts that are 4 times slower keep the motions smooth', { tag: [NIGHTLY, ALONE] }, async ({ page, context }) => {
     await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 })
-    await open(page)
+    await open(page, BOOKS, 'full')
     const { p95, p99, worstDelay } = await measureMotions(page)
     expectFaster(`the first frame after an input (${worstDelay.motion}) with slow scripts`, worstDelay.milliseconds, 110)
     expectFaster('a slow frame (95 %) with slow scripts', p95, 20)
     expectFaster('a slow frame (99 %) with slow scripts', p99, 60)
+  })
+})
+
+test.describe('on the stand-in for the average laptop from 2015', () => {
+  test.use({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: 1 })
+  test.skip(({ browserName }) => browserName !== 'chromium', 'Only Chromium can draw with a known card.')
+
+  test('at least 95 of 100 frames of the motions come in time for 30 in a second', { tag: [NIGHTLY, ALONE] }, async ({ page, context, browser }) => {
+    const card = await measureCard(browser)
+    test.skip(card.isBusy, `${NOT_MEASURED}: other programs use the graphics card.`)
+    await slowGraphics(context, copiesFor(CARDS['from 2015'], card))
+    await open(page)
+    const { p95, ratios } = await measureMotions(page)
+    expect(ratios, 'A slow card draws fewer pixels.').toEqual([1])
+    // The screen has 60 pictures in a second, so a frame that comes in time needs 33.4 ms, and the next longer one 50 ms.
+    expectFaster('a slow frame (95 %) on a laptop from 2015', p95, 40)
   })
 })

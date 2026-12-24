@@ -82,8 +82,29 @@
 
 .slip-actions {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   white-space: nowrap;
+}
+
+/* The strip of a book in the crate. */
+.strip-actions {
+  row-gap: 0.2em;
+}
+
+.strip-actions .paper-word {
+  overflow: hidden;
+  max-width: 100%;
+  text-overflow: ellipsis;
+}
+
+.slip-text small {
+  flex: none;
+  margin-block: 0.3em 0.6em;
+  color: var(--color-ink-pen);
+  font-family: var(--font-typewriter);
+  font-size: inherit;
+  line-height: 1.2;
 }
 
 .slip-line {

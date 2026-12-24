@@ -4,7 +4,7 @@ import { Spring, type Motor } from '../springs.ts'
 import { behind, PICTURE_RAIL_MM } from '../room.ts'
 import { addFrame, addScrew, at, WALL_Z } from './parts.ts'
 import { CART_POST_MM } from './furniture.ts'
-import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
+import { defineObject, type Body, type BodyParts, type Hotspot, type RoomState } from './RoomObject.ts'
 import { createPaper } from './paperSheet.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
@@ -226,23 +226,28 @@ const OLD_SHELVES = 'The shelves can be out of date. Pull the lamp cord to look 
 
 export const note = defineObject({
   create: (parts) => new PinnedNote(parts),
-  update: (body, { view: { failure, notice, isLoaded } }) => {
-    // The sign of the cart says the messages of the cart.
+  update: (body, state) => {
+    const { failure, isLoaded } = state.view
     if (failure) body.show(isLoaded ? OLD_SHELVES : NOT_OPEN, failure)
-    else body.show(notice && !notice.isFromCart ? notice.text : null)
+    else body.show(newsOf(state)?.text ?? null)
   },
-  describe: (body, { view: { failure, notice }, model }) =>
-    failure || !notice || notice.isFromCart
-      ? []
-      : [
-          {
-            role: 'button',
-            name: 'note',
-            label: `Take the note away: ${notice.text}`,
-            hotspot: () => (body?.isVisible ? body.hotspot : null),
-            use: () => {
-              model.dismissNotice()
-            },
-          },
-        ],
+  describe: (body, state) => {
+    const news = state.view.failure ? null : newsOf(state)
+    if (!news) return []
+    return [
+      {
+        role: 'button',
+        name: 'note',
+        label: `Take the note away: ${news.text}`,
+        hotspot: () => (body?.isVisible ? body.hotspot : null),
+        use: news.takeAway,
+      },
+    ]
+  },
 })
+
+/** What went wrong with the shelves or the crate, or `null`. The sign of the cart says the messages of the cart. */
+function newsOf({ view: { notice }, model, crate }: RoomState): { text: string; takeAway: () => void } | null {
+  if (notice && !notice.isFromCart) return { text: notice.text, takeAway: () => { model.dismissNotice() } }
+  return crate.problem
+}

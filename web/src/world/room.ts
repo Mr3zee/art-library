@@ -110,12 +110,13 @@ export function createRoom(shape: Shape, tokens: Tokens): Room {
     bayWidth: shape.boardMm,
     cart: { left: cartLeft, right: cartRight, boardLeft: cartLeft + post, boardWidth: shape.cartBoardMm, rows: CART_ROWS },
     duster: { x: aisle, y: opening.top - 6 },
-    bell: { x: aisle + 14, y: opening.top - 30 - tokens['size.duster'] * 1.14 },
+    bell: { x: aisle + 14, y: opening.top - 14 - tokens['size.duster'] * 1.14 },
     deskBell: { x: upright },
     note: { x: upright - NOTE_BESIDE_BELL_MM },
-    // The wall is far behind the cart. From the middle of the room, the back post of the cart is in front of the right part of the aisle.
-    spare: { x: aisle - 9, y: floor + 158 },
-    crate: { x: aisle + 2 },
+    // It hangs above the rail of the wall and above the books in the crate, with space for the ring of old labels. From the middle of the room, the back post of the cart is in front of the
+    // right part of the aisle.
+    spare: { x: aisle + 12, y: floor + 349 },
+    crate: { x: aisle + 1 },
     lever: { x: opening.right + 5, y: opening.bottom + row * 1.22, z: -14, top: opening.top - 6, size: 1 },
     cartLever: { x: cartRight + 2.6, y: floor + row * 0.95, z: -14, top: floor + row * 1.9, size: CART_LEVER_SIZE },
     lamp: { x: (cartLeft + cartRight) / 2, top: height + 150 },

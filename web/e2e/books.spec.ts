@@ -1,6 +1,6 @@
 import { deflateSync, crc32 } from 'node:zlib'
 import { expect } from '@playwright/test'
-import { announced, catalogCard, enter, ENGINE, FAILED_REQUESTS, item, object, ON_CART, ON_SHELF, openDrawer, press, slip, tab, test, word } from './story.ts'
+import { announced, catalogCard, enter, ENGINE, expectOpen, FAILED_REQUESTS, item, object, ON_CART, ON_SHELF, openDrawer, press, slip, tab, test, word } from './story.ts'
 
 /** A PNG of the given size with one color. */
 function picture(width: number, height: number): Buffer {
@@ -127,21 +127,45 @@ test('a book moves from the cart to a shelf and to another place, also after a r
   expect(texts.map((text) => text.split(' by ')[0])).toEqual(before[name])
 })
 
-test('a book in the crate comes back with the slip, and without it the book is gone', async ({ page, api }) => {
-  await api.addBook('To give', null)
+test('a removed book waits in the crate, goes back to its place, and falls for good after two pulls', { tag: ENGINE }, async ({ page, api }) => {
+  const name = (await api.library()).shelves[0]?.name ?? ''
+  for (const title of ['Before', 'To give', 'After']) await api.addBook(title, name)
+  const { id } = await api.itemOf('To give')
   await enter(page)
+  const crated = (of = page) => object(of, `crate-book ${id}`)
   const give = async () => {
     await press(item(page, 'To give'), 'Space')
     await page.keyboard.press('Delete')
-    await expect(slip(page)).toContainText('The book is removed.')
+    await expect(announced(page)).toHaveText('To give is in the crate.')
+    // The server has it out of the library at once, so a friend doesn't see it anymore.
+    await expect.poll(async () => (await api.places())[name]).toEqual(['Before', 'After'])
+    expect(await api.crate()).toEqual(['To give'])
+    await expect(slip(page)).toHaveCount(0)
   }
   await give()
-  await slip(page).getByRole('button', { name: 'Take it back' }).click()
-  await expect(item(page, 'To give')).toBeAttached()
-  expect((await api.places())['cart']).toEqual(['To give'])
+  await page.reload()
+  await expectOpen(page)
+  await expect(item(page, 'To give')).toHaveCount(0)
+  await press(crated())
+  const strip = page.locator('.crate-strip')
+  await strip.getByRole('button', { name: `Put it back on ${name}` }).click()
+  await expect.poll(async () => (await api.places())[name]).toEqual(['Before', 'To give', 'After'])
+  expect(await api.crate()).toEqual([])
   await give()
-  await slip(page).getByRole('button', { name: 'Remove it now' }).click()
-  await expect.poll(async () => (await api.places())['cart']).toEqual([])
-  await expect(announced(page)).not.toHaveText(/doesn't answer/)
-  await expect(object(page, 'crate')).toHaveText('Crate for books to give away')
+  // Another tab has it in its crate too.
+  const other = await page.context().newPage()
+  await enter(other)
+  await expect(crated(other)).toBeAttached()
+  await press(object(page, 'crate-ring'))
+  await expect(object(page, 'crate-ring')).toHaveText('Pull again to let 1 book fall. It is gone for good.')
+  expect(await api.crate()).toEqual(['To give'])
+  // The second pull works when the floor is open.
+  await expect(async () => {
+    await press(object(page, 'crate-ring'))
+    await expect(announced(page)).toHaveText('1 book fell through the floor.', { timeout: 1000 })
+  }).toPass()
+  expect(await api.crate()).toEqual([])
+  expect((await api.places())[name]).toEqual(['Before', 'After'])
+  await other.evaluate(() => { document.dispatchEvent(new Event('visibilitychange')) })
+  await expect(crated(other)).toHaveCount(0)
 })

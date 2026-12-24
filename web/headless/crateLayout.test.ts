@@ -1,0 +1,97 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { createHeadlessRoom } from './HeadlessRoom.ts'
+
+const { getCrateShape } = await import('art-library-client')
+const { tokens } = await import('../src/design/design.ts')
+const { CRATE, CRATE_BOTTOM_MM, LEAN } = await import('../src/world/objects/crateForm.ts')
+
+/** The lower right corners of the counter and of the arm of the lever, from its axis. */
+const LEVER_PARTS = [{ x: 43, y: -65 }, { x: 62, y: -45 }] as const
+/** A smaller difference is nothing that an eye finds beside a book. */
+const NEARLY_MM = 1
+
+/** The free space of the crate object, as the room draws it. All places count from the left wall. */
+function measure({ room, objects }: Awaited<ReturnType<typeof createHeadlessRoom>>['engine']) {
+  const width = tokens['size.crate-width'] - 2 * CRATE.board
+  const foot = room.floor + CRATE_BOTTOM_MM
+  return {
+    width,
+    // The head of the first book touches the edge of the right wall.
+    lean: (tokens['size.crate-height'] - CRATE_BOTTOM_MM) * Math.tan(-LEAN),
+    // A book passes beside the lever on its way over the edge, and its head leans away from it.
+    parts: LEVER_PARTS.map(({ x, y }) => ({
+      over: room.lever.y + y - objects.crate.rim - 4,
+      left: room.lever.x + x - (room.lever.y + y - foot) * Math.tan(-LEAN) - room.crate.x + width / 2,
+    })),
+  }
+}
+
+void test('the client knows the space of the crate object: it promises nothing that isn’t there, and it refuses nothing that fits', async () => {
+  const room = await createHeadlessRoom(0)
+  const { width, lean, parts } = measure(room.engine)
+  const shape = getCrateShape()
+  const isJustEnough = (name: string, given: number, needed: number) => {
+    assert.ok(given >= needed - 1e-9 && given < needed + NEARLY_MM, `${name}: the client has ${String(given)} mm, and the object needs ${String(needed)} mm.`)
+  }
+  assert.equal(shape.innerMm, width)
+  isJustEnough('lean', shape.leanMm, lean)
+  isJustEnough('left side', shape.sideMm, 0.5)
+  isJustEnough('post', shape.postMm, CRATE.post + 0.5)
+  assert.equal(shape.betweenPostsMm, CRATE.depth - 2 * (CRATE.board + CRATE.post) - 2)
+  const { shape: bookcase } = room.model.getSnapshot()
+  const tallestMm = bookcase.spaceMm - 6
+  const [low, high] = parts
+  assert.ok(low && high)
+  isJustEnough('height under the lever', low.over + 1, shape.tallBookMm)
+  isJustEnough('place beside the lever', shape.tallBookStartMm, low.left)
+  assert.ok(tallestMm <= high.over, 'A book can meet the arm of the lever too, so `CrateShape` needs a second limit.')
+  await room.close()
+})
+
+void test('each book of a full crate stands where the client has it, and touches nothing', async () => {
+  for (const books of [0, 2000]) {
+    const room = await createHeadlessRoom(books, 1000)
+    const check = room.watch()
+    await room.rest()
+    const { books: crated, isFull } = room.crateModel.getSnapshot()
+    assert.ok(isFull && crated.length > 4, String(crated.length))
+    const left = room.engine.room.crate.x - getCrateShape().innerMm / 2
+    for (const { book, offsetMm } of crated) {
+      const pose = room.engine.field.crated(book.itemId)?.pose
+      assert.ok(pose, book.title)
+      assert.ok(Math.abs(pose.x - left - offsetMm) < 0.2, `${book.title}: ${String(pose.x - left)} and not ${String(offsetMm)}`)
+    }
+    assert.deepEqual(check.stop().collisions, [])
+    // Not even one book of the shelves fits.
+    const { shelves } = room.model.getSnapshot()
+    assert.ok(shelves.every((row) => row.books.every(({ book }) => !room.crateModel.fits(book.itemId))))
+    await room.close()
+  }
+})
+
+void test('the hand gets the same answer over the crate as the change of the library', async () => {
+  const room = await createHeadlessRoom(0)
+  await room.rest()
+  const { shelves } = room.model.getSnapshot()
+  let refused = 0
+  for (const { book } of shelves.flatMap((row) => row.books)) {
+    const before = room.crateModel.getSnapshot().books
+    const last = before.at(-1)
+    const free = (last ? last.offsetMm : getCrateShape().innerMm - getCrateShape().leanMm) - book.thicknessMm
+    const fits = room.crateModel.fits(book.itemId)
+    // The words of the eye: the free space at the left end is as wide as the book, or not.
+    if (book.heightMm < getCrateShape().tallBookMm && book.widthMm <= getCrateShape().betweenPostsMm) assert.equal(fits, free - 0.3 * Number(last !== undefined) >= getCrateShape().sideMm - 1e-6, book.title)
+    room.crateModel.put(book.itemId)
+    const { books, notice } = room.crateModel.getSnapshot()
+    assert.equal(books.length, before.length + Number(fits))
+    assert.equal(notice?.kind === 'NO_SPACE', !fits)
+    refused += Number(!fits)
+    await room.run(0.3)
+  }
+  assert.ok(refused > 10)
+  const check = room.watch()
+  await room.rest()
+  assert.deepEqual(check.stop().collisions, [])
+  await room.close()
+})
