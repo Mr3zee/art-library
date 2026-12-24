@@ -701,6 +701,29 @@ test('only the second press of the rubber takes a sent request back', async ({ p
   await expect(emptyCard(page)).toBeFocused()
 })
 
+test('a card that is back before the rubber is away leaves no hole in the words of its page', async ({ page }) => {
+  await openHome(page)
+  await openBook(page)
+  await take(page, 'ada', 'ada@b.example')
+  await word(page, 'Rub it out').click()
+  await rest(page)
+  await page.evaluate(() => {
+    const { rubber, objects: { addressBook } } = window.room.engine
+    // The rubber stays, as on a slow computer, and it moves once more in the frame in which the card comes back.
+    rubber.withdraw = () => undefined
+    const setCovered = addressBook.setCovered.bind(addressBook)
+    addressBook.setCovered = (outlines) => {
+      setCovered(outlines)
+      if (outlines.length === 0) queueMicrotask(() => { rubber.place() })
+    }
+  })
+  await page.keyboard.press('Escape')
+  await rest(page)
+  await expect(taken(page)).toHaveCount(0)
+  await cardOn(page, 'ada@b.example').click()
+  await expect(taken(page)).toHaveAttribute('data-still', 'true')
+})
+
 /** The clipboard of the page. The test reads the link there, because no part of the page has it. */
 const watchClipboard = (page: Page) => page.addInitScript(() => {
   const copied: string[] = []
