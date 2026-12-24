@@ -220,7 +220,7 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         library.setStatus(item, StatusRef.BuiltIn(BuiltInStatus.POSTPONED)).applied()
         move(item, cart, index = 0)
         assertNull(item(item).status)
-        assertEquals(BookFormat.PAPER, item(item).format)
+        assertEquals(BookFormat.PAPER.takeIf { wing == Wing.BOOKS }, item(item).format)
         move(item, shelf(), index = 0)
         assertEquals(unread, item(item).status)
     }
@@ -812,10 +812,10 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         val change = library.emptyCrate(listOf(books[1])).applied()
         assertEquals(LibraryChange(wing, revision = change.revision, crate = change.crate), change)
         assertEquals(listOf(books[0], books[2]), crateIds())
-        assertEquals(3, client.editions.size)
+        assertEquals(3, client.recordIds().size)
         assertError(409, ApiErrorCode.CRATE_CHANGED) { library.emptyCrate(books.take(3)) }
         library.emptyCrate(crateIds()).applied()
-        assertEquals(listOf(item(books[3]).recordId), client.editions.map { it.id })
+        assertEquals(listOf(item(books[3]).recordId), client.recordIds())
     }
 
     @Test
@@ -839,12 +839,12 @@ abstract class LibraryApiSuite(private val wing: Wing = Wing.BOOKS) : GatewaySui
         for (call in calls) assertError(409, ApiErrorCode.ITEM_NOT_IN_LIBRARY) { call() }
         assertError(404, ApiErrorCode.NOT_FOUND) { library.setStatus(book, StatusRef.Custom("x")) }
         assertError(409, ApiErrorCode.ITEM_HAS_READS) { library.moveItem(book, ItemTarget(cart, 0)) }
-        val edition = client.editions.single().id
-        for (id in listOf(edition, "x")) {
+        val record = client.recordIds().single()
+        for (id in listOf(record, "x")) {
             assertError(400, ApiErrorCode.BAD_REQUEST) { library.addItem(id, ItemTarget(ItemPlace.Crate, 0)) }
         }
         assertError(400, ApiErrorCode.BAD_REQUEST) { library.moveItem(book, ItemTarget(ItemPlace.Crate, 0)) }
-        assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library.addItem(edition, ItemTarget(cart, 0)) }
+        assertError(409, ApiErrorCode.ALREADY_IN_LIBRARY) { library.addItem(record, ItemTarget(cart, 0)) }
     }
 
     @Test

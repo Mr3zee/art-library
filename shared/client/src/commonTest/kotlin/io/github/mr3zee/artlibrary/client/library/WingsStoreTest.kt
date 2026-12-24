@@ -31,6 +31,9 @@ class WingsStoreTest {
         it.auth.register(RegisterRequest("ann", "long password", "Ann"))
     }
 
+    /** The calls without the questions about the session and the instance. */
+    private fun FaultyGateway.withoutChecks() = calls.filter { it != "me" && it != "instance" }
+
     private fun TestScope.dispatcher() = UnconfinedTestDispatcher(testScheduler)
 
     // The session.
@@ -42,7 +45,7 @@ class WingsStoreTest {
         val session = SessionStore(api, dispatcher())
         val load = api.stop("getLibrary")
         session.check()
-        assertEquals(listOf("me", "getWings", "getLibrary"), api.calls - "instance")
+        assertEquals(listOf("getWings", "getLibrary"), api.withoutChecks())
         assertEquals(Wing.entries, session.wings.state.value.wings?.opened)
         assertNull(session.library.state.value.library)
         load.complete(Unit)
@@ -62,7 +65,7 @@ class WingsStoreTest {
         val api = FaultyGateway(newAccount())
         val session = SessionStore(api, dispatcher())
         session.check()
-        assertEquals(listOf("me", "getWings", "openWing", "getLibrary"), api.calls - "instance")
+        assertEquals(listOf("getWings", "openWing", "getLibrary"), api.withoutChecks())
         assertEquals(Wings(listOf(Wing.BOOKS), listOf(Wing.VIDEO, Wing.GAMES)), session.wings.state.value.wings)
         assertEquals(1, session.library.state.value.library?.shelves?.size)
     }

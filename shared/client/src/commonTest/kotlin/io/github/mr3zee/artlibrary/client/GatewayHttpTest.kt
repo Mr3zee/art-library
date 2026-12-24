@@ -9,7 +9,11 @@ import io.github.mr3zee.artlibrary.api.friends.BlockTarget
 import io.github.mr3zee.artlibrary.api.friends.InviteTicket
 import io.github.mr3zee.artlibrary.api.friends.SharingSwitches
 import io.github.mr3zee.artlibrary.api.friends.VisitResponse
+import io.github.mr3zee.artlibrary.api.library.CustomStatusRequest
+import io.github.mr3zee.artlibrary.api.library.ItemPlace
+import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
+import io.github.mr3zee.artlibrary.api.library.Wings
 import io.github.mr3zee.artlibrary.client.friends.HttpFriendsApi
 import io.github.mr3zee.artlibrary.client.friends.HttpVisitApi
 import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
@@ -189,7 +193,7 @@ class GatewayHttpTest {
 
     @Test
     fun encodesIds() = runTest {
-        val engine = engine(HttpStatusCode.OK, "application/json", """{"revision":1}""")
+        val engine = engine(HttpStatusCode.OK, "application/json", """{"wing":"BOOKS","revision":1}""")
         GatewayClient("http://gateway", engine).library.run {
             renameShelf("a/b?c", "d&e")
             deleteOldShelf("a/b", emptyList())
@@ -207,7 +211,7 @@ class GatewayHttpTest {
 
     @Test
     fun asksForTheLibraryOnlyWhenItChanged() = runTest {
-        val body = """{"shelves":[],"cart":[],"items":[],"customStatuses":[],"editions":[],"revision":7}"""
+        val body = """{"wing":"BOOKS","shelves":[],"cart":[],"items":[],"customStatuses":[],"editions":[],"revision":7}"""
         var tag: String? = "W/\"a\""
         val engine = MockEngine { request ->
             if (tag != null && request.headers[HttpHeaders.IfNoneMatch] == tag) respond("", HttpStatusCode.NotModified)
@@ -226,6 +230,42 @@ class GatewayHttpTest {
         assertEquals(TaggedLibrary(first.library, null), library.loadLibrary(first.tag))
     }
 
+    /** The calls with an ID have no wing. The server knows the wing of each thing. */
+    @Test
+    fun sendsTheWingOnlyWithoutAnId() = runTest {
+        val change = """{"wing":"VIDEO","revision":1}"""
+        val engine = MockEngine { request ->
+            val body = when (request.url.encodedPath.substringAfterLast('/')) {
+                "library" -> """{"wing":"VIDEO","shelves":[],"cart":[],"items":[],"customStatuses":[],"editions":[],"revision":7}"""
+                "items" -> """{"itemId":"i","change":$change}"""
+                "shelves" -> """{"shelfId":"s","change":$change}"""
+                "statuses" -> """{"statusId":"c","change":$change}"""
+                "wings", "GAMES" -> """{"opened":["VIDEO"],"openable":["BOOKS"]}"""
+                else -> change
+            }
+            respond(body, HttpStatusCode.OK, jsonHeaders)
+        }
+        val gateway = GatewayClient("http://gateway", engine)
+        gateway.library(Wing.VIDEO).run {
+            getLibrary()
+            addItem("r", ItemTarget(ItemPlace.Cart, 0))
+            createShelf("S", 0)
+            createCustomStatus(CustomStatusRequest("A", "#aabbcc"))
+            removeItem("i")
+        }
+        assertEquals(Wings(listOf(Wing.VIDEO), listOf(Wing.BOOKS)), gateway.wings.getWings())
+        gateway.wings.openWing(Wing.GAMES)
+        gateway.wings.reorderWings(listOf(Wing.VIDEO, Wing.BOOKS))
+        assertEquals(
+            listOf(
+                "GET library?wing=VIDEO", "POST library/items?wing=VIDEO", "POST library/shelves?wing=VIDEO", "POST library/statuses?wing=VIDEO",
+                "DELETE library/items/i", "GET library/wings", "PUT library/wings/GAMES", "PUT library/wings",
+            ),
+            engine.requestHistory.map { "${it.method.value} ${it.url.toString().removePrefix("http://gateway/api/v1/")}" },
+        )
+        assertEquals("""{"wings":["VIDEO","BOOKS"]}""", engine.requestHistory.last().body.toByteArray().decodeToString())
+    }
+
     /** Without a tag in the request, the client has no library to keep. */
     @Test
     fun rejectsNotModifiedWithoutATag() = runTest {
@@ -235,7 +275,7 @@ class GatewayHttpTest {
 
     @Test
     fun sendsJsonBody() = runTest {
-        val engine = engine(HttpStatusCode.OK, "application/json", """{"revision":1}""")
+        val engine = engine(HttpStatusCode.OK, "application/json", """{"wing":"BOOKS","revision":1}""")
         GatewayClient("http://gateway", engine).library.setFormat("i", null)
 
         val request = engine.requestHistory.single()
@@ -291,7 +331,7 @@ class GatewayHttpTest {
                 request.url.encodedPath.endsWith("/copy") ->
                     """{"key":"k","coverUrl":"u","width":1,"height":1,"dominantColors":["#112233"]}"""
 
-                request.url.encodedPath.endsWith("/hidden") -> """{"revision":1}"""
+                request.url.encodedPath.endsWith("/hidden") -> """{"wing":"BOOKS","revision":1}"""
                 request.url.encodedPath.endsWith("/sharing") || request.url.encodedPath.endsWith("/letter") ->
                     """{"switches":{"showRatings":true,"showDates":true,"showReviews":true,"showWishlist":true},"reviewed":true,"reviewCount":0}"""
 
