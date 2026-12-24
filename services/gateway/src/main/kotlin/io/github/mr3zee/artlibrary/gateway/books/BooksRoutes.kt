@@ -33,6 +33,7 @@ import io.github.mr3zee.artlibrary.domain.validateOpenLibraryKey
 import io.github.mr3zee.artlibrary.domain.validateSearchLimit
 import io.github.mr3zee.artlibrary.domain.validateSearchQuery
 import io.github.mr3zee.artlibrary.gateway.ApiException
+import io.github.mr3zee.artlibrary.gateway.allowCompression
 import io.github.mr3zee.artlibrary.gateway.auth.accountId
 import io.github.mr3zee.artlibrary.gateway.badRequest
 import io.github.mr3zee.artlibrary.gateway.grpcCall
@@ -71,6 +72,7 @@ internal fun Route.booksRoutes(catalog: CatalogService) {
         get("/search") {
             val message = searchRequest(call.request.queryParameters)
             val response = grpcCall { catalog.searchEditions(message) }
+            call.allowCompression()
             call.respond(BookSearchResponse(response.candidates.map { it.toApi() }))
         }
         post("/import") {
@@ -135,6 +137,7 @@ internal fun Route.booksRoutes(catalog: CatalogService) {
                     },
                 )
             }
+            call.allowCompression()
             call.respond(response.batch.toApi())
         }
         post("/batch/{batchId}/cancel") {

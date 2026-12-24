@@ -22,6 +22,7 @@ import io.github.mr3zee.artlibrary.api.library.StatusRef
 import io.github.mr3zee.artlibrary.api.library.toApi
 import io.github.mr3zee.artlibrary.api.library.toDomain
 import io.github.mr3zee.artlibrary.client.library.LibraryApi
+import io.github.mr3zee.artlibrary.client.library.TaggedLibrary
 import io.github.mr3zee.artlibrary.client.library.partialDate
 import io.github.mr3zee.artlibrary.domain.BookFormat
 import io.github.mr3zee.artlibrary.domain.BuiltInStatus
@@ -44,9 +45,16 @@ import io.github.mr3zee.artlibrary.domain.validateShelfName
  * it applies one [LibraryChange]. So a call that fails changes nothing.
  */
 internal class MemoryLibraryApi(private val state: MemoryState, private val call: MemoryCalls) : LibraryApi {
-    override suspend fun getLibrary(): Library = call {
-        val library = state.session().library
-        library.copy(editions = library.items.mapNotNull { state.editions[it.editionId]?.edition })
+    /** The last answer of [loadLibrary] for each account. */
+    private val tagged = mutableMapOf<String, TaggedLibrary>()
+    private var tags = 0
+
+    override suspend fun loadLibrary(known: String?): TaggedLibrary? = call {
+        val library = state.session().library.run { copy(editions = items.mapNotNull { state.editions[it.editionId]?.edition }) }
+        val account = state.session().account.id
+        val answer = tagged[account]?.takeIf { it.library == library } ?: TaggedLibrary(library, "library-${++tags}")
+        tagged[account] = answer
+        answer.takeIf { it.tag != known }
     }
 
     override suspend fun addItem(editionId: String, target: ItemTarget): AddItemResponse = call {

@@ -123,6 +123,7 @@ export default function World() {
     })
   }, [])
   const [isShown, setIsShown] = useState(false)
+  const [isSwitching, setIsSwitching] = useState(false)
   const isReady = hasFonts && (isShown || !canDraw) && view.isLoaded
   const { isOpen, isLifted } = useShutter({
     engine, hasScene: canDraw && !isLost, isShown, hasFonts,
@@ -168,6 +169,7 @@ export default function World() {
       onReturned,
       onLanded,
       onDrawerFree,
+      onSwitch: setIsSwitching,
       onShown: () => {
         setIsShown(true)
       },
@@ -234,6 +236,15 @@ export default function World() {
     else focus.focusItem('crate')
   }
   const { isDusterInHand } = view
+  const { onDuster } = useLatest({
+    // The duster goes over the front of the shelves, where the card stands.
+    onDuster: () => {
+      catalog.close()
+    },
+  })
+  useEffect(() => {
+    if (isDusterInHand) onDuster()
+  }, [isDusterInHand, onDuster])
   // Nothing stays in the hand of a reader who left.
   useEffect(() => {
     if (isOut && isDusterInHand) hangDuster({ model, focusItem: () => undefined })
@@ -359,7 +370,7 @@ export default function World() {
         isInert={shown !== null}
         isVisible={!hasScene}
         isAtDesk={isAtDesk}
-        isClosed={isOut}
+        isClosed={isOut || isSwitching}
         awayId={shown?.itemId ?? null}
         onOpen={(itemId) => {
           if (!isBusy) openOnly(itemId)

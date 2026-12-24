@@ -2,7 +2,7 @@ import { Box3, BufferAttribute, Group, Mesh, PlaneGeometry, SphereGeometry, Vect
 import { tokens } from '../../design/design.ts'
 import { Spring, type Motor } from '../springs.ts'
 import { behind, PICTURE_RAIL_MM } from '../room.ts'
-import { addFrame, addScrew, at, WALL_Z } from './furniture.ts'
+import { addFrame, addScrew, at, CART_POST_MM, WALL_Z } from './furniture.ts'
 import { defineObject, type Body, type BodyParts, type Hotspot } from './RoomObject.ts'
 import { SolidBuilder } from './SolidBuilder.ts'
 import { fitPaper, TextSheet, type PaperText } from './TextSheet.ts'
@@ -20,8 +20,8 @@ const REFUSAL = 'This book has a line on its card. It stays in the library.'
 const SIGN = { width: 136, height: 25 }
 /** The length of the pins between the sign and the upper rail of the cart. */
 const PIN = 7
-/** The sign comes near to the reader when it has something to say. */
-const NEAR = { scale: 1.9, z: 60 }
+/** The sign comes near to the reader when it has something to say. It stays above the books that go to the cart, and behind the ones that come across the room. */
+const NEAR = { scale: 1.9, z: 50 }
 
 /** The sign of the cart. Its back says why the cart doesn't take a book. */
 export class CartSign implements Body {
@@ -40,7 +40,7 @@ export class CartSign implements Body {
   constructor({ materials, room, cart, motor }: BodyParts) {
     this.motor = motor
     this.sides = [materials.sign, materials.refusal]
-    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + 10 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
+    this.rest = new Vector3((room.cart.left + room.cart.right) / 2, cart.top + CART_POST_MM - 1 + SIGN.height / 2, -tokens['size.cart-post'] / 2)
     this.group.position.copy(this.rest)
     const wood = new SolidBuilder()
     const brass = new SolidBuilder()
@@ -99,8 +99,10 @@ export class CartSign implements Body {
     const isTurning = this.turn.step(seconds)
     const isComing = this.near.step(seconds)
     this.board.rotation.x = this.turn.value
-    this.group.scale.setScalar(1 + (NEAR.scale - 1) * this.near.value)
-    this.group.position.set(this.rest.x, this.rest.y - 12 * this.near.value, this.rest.z + NEAR.z * this.near.value)
+    const larger = (NEAR.scale - 1) * this.near.value
+    this.group.scale.setScalar(1 + larger)
+    // Its lower end stays above the books.
+    this.group.position.set(this.rest.x, this.rest.y + larger * (SIGN.height / 2 + PIN), this.rest.z + NEAR.z * this.near.value)
     this.onMove()
     return isTurning || isComing
   }
@@ -129,6 +131,8 @@ const HEAD_MM = 13
 /** The pin is in the wall above the picture rail, and the note hangs down in front of the rail. The cornice doesn't cover its lower edge. */
 const NOTE_Z = WALL_Z + 13
 const OVER_RAIL_MM = 36
+/** Nobody pins a note exactly level. */
+const TILT = 0.016
 
 /** A message about the whole library: a paper with a pin in the wall. It hangs over the bookcase. A press takes it away. */
 export class PinnedNote implements Body {
@@ -208,7 +212,8 @@ export class PinnedNote implements Body {
   private readonly step = (seconds: number): boolean => {
     const isMoving = this.swing.step(seconds)
     const { value } = this.swing
-    this.group.rotation.z = value * 0.5 - 0.016
+    // It swings on its pin. It hangs on the wall, far behind the books.
+    this.group.rotation.z = value * 0.5 - TILT
     this.group.scale.setScalar(Math.max(0.001, 1 - Math.abs(value) ** 1.5))
     if (!isMoving && this.text === null) this.group.visible = false
     this.onMove()

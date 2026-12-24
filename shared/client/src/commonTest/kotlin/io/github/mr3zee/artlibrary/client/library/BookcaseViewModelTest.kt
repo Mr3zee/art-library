@@ -1,5 +1,6 @@
 package io.github.mr3zee.artlibrary.client.library
 
+import io.github.mr3zee.artlibrary.api.books.ManualBookRequest
 import io.github.mr3zee.artlibrary.api.library.ItemPlace
 import io.github.mr3zee.artlibrary.api.library.ItemTarget
 import io.github.mr3zee.artlibrary.api.library.Library
@@ -16,6 +17,7 @@ import io.github.mr3zee.artlibrary.domain.DateOrder
 import io.github.mr3zee.artlibrary.domain.ShelfSort
 import kotlin.test.assertFalse
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -26,6 +28,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -79,6 +82,67 @@ class BookcaseViewModelTest {
             assertEquals(3, api.loads)
             assertShowsSavedLibrary(model)
         }
+    }
+
+    @Test
+    fun catchesUpWithoutALibraryInTheAnswerWhenNothingChanged() = runTest {
+        val store = LibraryStore(api)
+        model(store).use { model ->
+            model.start()
+            val item = gateway.library.getLibrary().cart.first()
+            model.pickUp(item)
+            val states = mutableListOf<StoredLibrary>()
+            val collector = launch(UnconfinedTestDispatcher(testScheduler)) { store.state.collect { states += it } }
+            val before = model.state.value
+            store.catchUp()
+            assertEquals(2 to 1, api.loads to api.answers)
+            assertSame(before, model.state.value)
+            assertEquals(1, states.size)
+            collector.cancel()
+        }
+    }
+
+    /** Another device changes a manual edition, which keeps the revision. */
+    @Test
+    fun catchesUpWithAnEdition() = runTest {
+        val store = LibraryStore(api)
+        val book = gateway.books.createManual(ManualBookRequest("Old title"))
+        val item = gateway.library.addItem(book.id, ItemTarget(ItemPlace.Cart, 0)).itemId
+        model(store).use { model ->
+            model.start()
+            gateway.books.updateManual(book.id, ManualBookRequest("New title"))
+            store.catchUp()
+            assertEquals("New title", model.state.value.row(ItemPlace.Cart)!!.books.first { it.face.itemId == item }.face.title)
+        }
+    }
+
+    /** After an own change, the store doesn't have the library of the tag. So the tag must not name it. */
+    @Test
+    fun forgetsTheTagAfterAChange() = runTest {
+        val store = LibraryStore(api)
+        store.load()
+        val (first, second) = gateway.library.getLibrary().cart
+        suspend fun change(item: String) = store.change(preview = { it }) { removeItem(item) }
+        change(first)
+        store.catchUp()
+        assertEquals(listOf<String?>(null, null), api.knownTags)
+        store.catchUp()
+        assertNotNull(api.knownTags.last())
+        store.replaceEditions(listOf(store.state.value.library!!.editions.first().copy(title = "Other")))
+        store.catchUp()
+        assertNull(api.knownTags.last())
+        change(second)
+        assertEquals(gateway.library.getLibrary(), store.state.value.library)
+    }
+
+    @Test
+    fun loadsCompletelyAfterTheEndOfTheSession() = runTest {
+        val store = LibraryStore(api)
+        store.load()
+        store.clear()
+        store.load()
+        assertEquals(listOf<String?>(null, null), api.knownTags)
+        assertNotNull(store.state.value.library)
     }
 
     @Test
@@ -561,7 +625,8 @@ class BookcaseViewModelTest {
     @Test
     fun showsAPlaceholderForAMissingEdition() = runTest {
         val library = object : LibraryApi by gateway.library {
-            override suspend fun getLibrary() = gateway.library.getLibrary().copy(editions = emptyList())
+            override suspend fun loadLibrary(known: String?) =
+                TaggedLibrary(gateway.library.getLibrary().copy(editions = emptyList()), tag = null)
         }
         model(LibraryStore(library)).start().use { model ->
             val face = model.state.value.shelves.first().books.first().face

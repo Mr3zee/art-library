@@ -1,14 +1,14 @@
 import { tokens } from '../../design/design.ts'
 import type { Engine } from '../Engine.ts'
 import { CARD_Z, type CardPlace } from './catalogRect.ts'
-import type { PaperLayerProps } from './PaperLayer.tsx'
+import type { PaperSpec, ScreenPose } from './Papers.ts'
 
 export const UNIT = tokens['size.slip-grain']
-/** The card rises when the drawer is so far out. */
-const OPEN_ENOUGH = 0.6
+/** The card rises when the drawer is so far out. Then the card is in front of the ledge above the drawers. */
+const OPEN_ENOUGH = 0.72
 
 /** How each card of the catalog stands in its drawer. */
-export function standIn(engine: Engine | null, drawer: number, { rect, drawerX }: CardPlace): Pick<PaperLayerProps, 'home' | 'stands'> {
+export function standIn(engine: Engine | null, drawer: number, { rect, drawerX, drawerY }: CardPlace): { home: (engine: Engine) => ScreenPose; stands: NonNullable<PaperSpec['stands']> } {
   const { drawers } = engine?.objects ?? {}
   return {
     home: (scene) => {
@@ -20,11 +20,12 @@ export function standIn(engine: Engine | null, drawer: number, { rect, drawerX }
       return { ...point, scale: Math.min((width * scale) / rect.width, ((top - bottom - 5) * scale) / rect.height), angle: 0, z }
     },
     stands: {
-      canRise: () => (drawers?.opennessOf(drawer) ?? 1) > OPEN_ENOUGH,
+      canRise: () => !drawers || (drawers.opennessOf(drawer) > OPEN_ENOUGH && !drawers.isClosing(drawer)),
       drift: () => {
-        if (!engine) return 0
+        if (!engine) return { x: 0, y: 0 }
         const { x, top } = engine.objects.drawers.spaceOf(drawer)
-        return engine.project(x, top, CARD_Z).x - drawerX
+        const now = engine.project(x, top, CARD_Z)
+        return { x: now.x - drawerX, y: now.y - drawerY }
       },
     },
   }

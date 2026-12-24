@@ -19,7 +19,7 @@ export function useOpenBook(engine: Engine | null) {
     if (!engine) return
     if (book) engine.open(book)
     else {
-      engine.pulled.close()
+      engine.close()
       engine.stamp.withdraw()
     }
   }, [engine, book])

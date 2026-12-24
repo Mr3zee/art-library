@@ -42,7 +42,8 @@ export function pushNeighbors(landed: Actor, neighborOf: NeighborOf): Actor[] {
   const strength = tokens['motion.push'] * RADIANS * (0.5 + 1.4 * landed.weight) * PUSH_SPEED
   return [-3, -2, -1, 1, 2, 3].flatMap((step) => {
     const other = neighborOf(landed, step)
-    if (other?.mode !== 'shelf') return []
+    // The reader has the book in the hand, so nothing pushes it.
+    if (other?.mode !== 'shelf' || other.isAway) return []
     other.lean.push((-Math.sign(step) * strength) / Math.abs(step))
     return [other]
   })
